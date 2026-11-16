@@ -65,7 +65,9 @@ class MaterialSoluteTest {
             assertTrue(tag.hazard().isEmpty(),row.id());
         }
         var solid=catalog.tag("coke_fines").orElseThrow().solid().orElseThrow();
-        assertEquals("icheme:coke",solid.material());assertEquals(50e-6,solid.size().diameterMetres(),1e-18);assertEquals(1e-6,solid.flagMassFraction());
+        assertEquals("icheme:coke",solid.material());assertEquals("50",solid.sizeMicrometres());
+        // The fluid layer makes the population's size from the text: every bundled tag's size is one it accepts.
+        for(var tag:tags)tag.solid().ifPresent(s->assertEquals(50e-6,com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres(s.sizeMicrometres()).diameterMetres(),1e-18,tag.id()));assertEquals(1e-6,solid.flagMassFraction());
         var coke=catalog.solids().require("icheme:coke");
         assertEquals("coke-r1",coke.revision());assertEquals(1200,coke.density());assertEquals(1300,coke.heatCapacity());
         assertEquals(.032065,catalog.tag("sulfur").orElseThrow().molarMass());

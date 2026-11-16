@@ -1,7 +1,7 @@
 package com.wormzjl.icheme.science.solute;
 
-import com.wormzjl.icheme.science.fluid.state.ParticleSize;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,20 +45,26 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
     public enum Distribution { PROFILE, HEAVIEST_CUT }
 
     /**
-     * The solid a particulate tag becomes in a vessel: a {@code solids} record of the same resource set, its particle size
-     * and the mass fraction of the carrier above which the vessel flags it.
+     * The solid a particulate tag becomes in a vessel: a {@code solids} record of the same resource set, its particle size in
+     * micrometres as the record's {@code size_micrometres} text, and the mass fraction of the carrier above which the vessel
+     * flags it.
+     *
+     * <p>The size stays text so that the tag records stay below the fluid layer: the network makes the population's size
+     * with {@code ParticleSize.micrometres(solid.sizeMicrometres())} where it uses one (WP4c). The constructor mirrors that
+     * method's grammar without naming it: a decimal of at most 96 characters that {@link BigDecimal} reads, above 0, whose
+     * value in metres (scaled by 1e-6) is a finite double above 0 with a scale, trailing zeros stripped, of at most 300.</p>
      */
-    public record Solid(String material, ParticleSize size, double flagMassFraction) {
+    public record Solid(String material, String sizeMicrometres, double flagMassFraction) {
         public Solid {
-            Objects.requireNonNull(material); Objects.requireNonNull(size);
+            Objects.requireNonNull(material); Objects.requireNonNull(sizeMicrometres);
+            if (sizeMicrometres.length() > 96) throw new IllegalArgumentException("solid.size_micrometres: at most 96 characters");
+            BigDecimal size;
+            try { size = new BigDecimal(sizeMicrometres); }
+            catch (NumberFormatException invalid) { throw new IllegalArgumentException("solid.size_micrometres: not a decimal: " + sizeMicrometres, invalid); }
+            var metres = size.scaleByPowerOfTen(-6).stripTrailingZeros();
+            if (size.signum() <= 0 || !Double.isFinite(metres.doubleValue()) || metres.doubleValue() <= 0 || Math.abs(metres.scale()) > 300)
+                throw new IllegalArgumentException("solid.size_micrometres: must be a positive finite diameter, got " + sizeMicrometres);
             if (!(flagMassFraction > 0 && flagMassFraction < 1)) throw new IllegalArgumentException("solid.flag_mass_fraction: must lie in (0, 1)");
-        }
-        /** A solid with its size given in micrometres, as the record's {@code size_micrometres} text. */
-        public static Solid of(String material, String sizeMicrometres, double flagMassFraction) {
-            ParticleSize size;
-            try { size = ParticleSize.micrometres(sizeMicrometres); }
-            catch (RuntimeException invalid) { throw new IllegalArgumentException("solid.size_micrometres: " + invalid.getMessage(), invalid); }
-            return new Solid(material, size, flagMassFraction);
         }
     }
 

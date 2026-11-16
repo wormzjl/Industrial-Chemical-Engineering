@@ -1090,7 +1090,7 @@ public final class MaterialCatalog {
                 if(!solids.materials().containsKey(material))throw new IllegalArgumentException("material: unresolved "+material+", not a solids record");
                 double flag=number(s,"flag_mass_fraction");
                 if(!(flag>0&&flag<1))throw new IllegalArgumentException("flag_mass_fraction: must lie in (0, 1)");
-                solid=Optional.of(TagKind.Solid.of(material,text(s,"size_micrometres"),flag));
+                solid=Optional.of(new TagKind.Solid(material,text(s,"size_micrometres"),flag));
             } catch (RuntimeException invalid) {
                 String m=invalid.getMessage();
                 throw new IllegalArgumentException(m!=null&&m.startsWith("solid.")?m:"solid."+m,invalid);
