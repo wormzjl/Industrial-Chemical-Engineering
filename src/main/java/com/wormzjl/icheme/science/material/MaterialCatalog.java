@@ -219,6 +219,15 @@ public final class MaterialCatalog {
         }
     }
     /**
+     * A dataset's default solute contents, its optional {@code content} sub-record (batch 2026-11-16-solute-reaction-system,
+     * plan 5.1): kg of each tag per kg of the compound, by tag id (each a tag the pseudocomponents carry, with the
+     * distribution {@code profile}, at most its {@code maximum_per_kg_carrier}); whether estimated, its source and the
+     * sub-record's own revision. In no identity, like {@link Corrosion}. Read through {@link MaterialCatalog#contentProfile}.
+     */
+    public record Content(Map<String, Double> values, boolean estimated, String source, String revision) {
+        public Content { values = Map.copyOf(values); Objects.requireNonNull(source); Objects.requireNonNull(revision); }
+    }
+    /**
      * A dataset's or water model's lower heating value, its optional {@code combustion} sub-record (batch
      * 2026-11-09-furnace-fuel-power, owner decision F2): J/mol of the ideal gas at 298.15 K burnt to CO2, H2O (gas), SO2
      * and N2, prebuilt from the record's {@link Thermochemistry} by {@code tools/heating-values}; 0 for a record that gives
@@ -367,6 +376,8 @@ public final class MaterialCatalog {
     private final Map<String, Hazard> hazards;
     /** Each dataset's {@link Corrosion} by record key ({@code properties/<id>}). */
     private final Map<String, Corrosion> corrosion;
+    /** Each dataset's {@link Content} by record key ({@code properties/<id>}). */
+    private final Map<String, Content> contents;
     /**
      * The group data of batch 2026-11-11-aqueous-solvents (data for the derived pairs, in no identity): each record's
      * {@code group_counts} by scheme and each gas's {@code henry_in_water}, by record key ({@code properties/<id>},
@@ -388,9 +399,9 @@ public final class MaterialCatalog {
             Map<String, FluidAppearance> assayAppearances, Map<String, FluidAppearance> componentAppearances, Map<String, LiquidMixtureCorrection> liquidMixtures, MaterialPresets presets, FluidData fluidData,
             Map<String, Validity> propertyValidity, Map<String, Validity> packageValidity,
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
-            Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, SolidMaterialCatalog solids,
+            Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
             List<TagKind> tags, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
-        this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion);
+        this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
         this.groupData = Objects.requireNonNull(groupData);
         this.derivedPairs = Objects.requireNonNull(derivedPairs);
         this.propertyValidity = Map.copyOf(propertyValidity); this.packageValidity = Map.copyOf(packageValidity);
@@ -414,7 +425,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,solids,tags,fuels,records,definitions,groupData,derivedPairs);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,fuels,records,definitions,groupData,derivedPairs);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -705,6 +716,7 @@ public final class MaterialCatalog {
         var flammability = new HashMap<String, Flammability>();
         var hazards = new HashMap<String, Hazard>();
         var corrosion = new HashMap<String, Corrosion>();
+        var contents = new HashMap<String, Content>();
         var propertyRevisions = new HashMap<String, String>();
         // The solids first, then the tags: a particulate tag names the solid it becomes (plan 5.5). The tag axis is sorted by id.
         var solids = SolidMaterialCatalog.parse(resources);
@@ -804,6 +816,7 @@ public final class MaterialCatalog {
             if (o.has("flammability")) flammability.put("properties/"+id,readFlammability(object(o,"flammability")));
             if (o.has("hazard")) hazards.put("properties/"+id,readHazard(object(o,"hazard")));
             if (o.has("corrosion")) corrosion.put("properties/"+id,readCorrosion(object(o,"corrosion")));
+            if (o.has("content")) contents.put("properties/"+id,readContent(object(o,"content"),tagsById));
             // Data for the derived pairs (batch 2026-11-11-aqueous-solvents), kept apart from the Property: in no identity.
             if (o.has("group_counts")) groupCounts.put("properties/"+id,readGroupCounts(object(o,"group_counts"),activityTables));
             if (o.has("henry_in_water")) henry.put("properties/"+id,HenryConstant.read(object(o,"henry_in_water")));
@@ -880,7 +893,7 @@ public final class MaterialCatalog {
             throw new IllegalArgumentException(record.origin()+": no package holds every compound of assay "+record.id());
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
-                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,solids,tags,SolidFuelCatalog.parse(resources),records,definitions,
+                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,SolidFuelCatalog.parse(resources),records,definitions,
                 new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache());
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
@@ -1086,6 +1099,45 @@ public final class MaterialCatalog {
         try {
             return new Corrosion(number(o,"sulfur_mass_percent"),number(o,"acid_number"),number(o,"fouling"),bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("corrosion."+invalid.getMessage(),invalid); }
+    }
+    /**
+     * A dataset's {@code content} sub-record ({@link Content}); a refusal names the field, {@code content.<tag>} for a
+     * tag's value. Every key but {@code estimated}, {@code source} and {@code revision} is a tag the pseudocomponents carry,
+     * with the distribution {@code profile}; its value lies in [0, the tag's {@code maximum_per_kg_carrier}].
+     */
+    static Content readContent(JsonObject o,Map<String,TagKind> tags) {
+        try {
+            var values=new TreeMap<String,Double>();
+            for(String key:o.keySet()) {
+                if(key.equals("estimated")||key.equals("source")||key.equals("revision"))continue;
+                var tag=tags.get(key);
+                if(tag==null)throw new IllegalArgumentException(key+": unknown tag");
+                if(!tag.carriers().contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException(key+": the tag has no carrier pseudocomponents");
+                if(tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException(key+": the tag's distribution is "+TagKind.jsonName(tag.distribution())+", it has no profile");
+                double value=number(o,key);
+                if(!(value>=0&&value<=tag.maximumPerKgCarrier()))throw new IllegalArgumentException(key+": must lie in [0, "+tag.maximumPerKgCarrier()+"] kg per kg");
+                values.put(key,value);
+            }
+            return new Content(values,bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
+        } catch (RuntimeException invalid) { throw new IllegalArgumentException("content."+invalid.getMessage(),invalid); }
+    }
+    /**
+     * Package {@code packageId}'s default solute contents, kg of tag per kg of compound, {@code [tag index][conserved index]}
+     * on the tag axis ({@link #tags}) and the fluid network's conserved order (its components, then the water): each
+     * dataset's {@link Content}, 0 where it states none; the water's column is 0. Aliases: where a dataset has a
+     * {@link Corrosion} and its {@code content} does not state the tag, {@code sulfur} is {@code sulfur_mass_percent / 100}
+     * and {@code acid} is {@code acid_number * 1e-3} (mg KOH per g to kg per kg). A new array on every call.
+     */
+    public double[][] contentProfile(String packageId) {
+        var keys=datasetKeys(packageId);var out=new double[tags.size()][conservedComponents(packageId).size()];
+        int sulfur=tagIndex("sulfur"),acid=tagIndex("acid");
+        for(int k=0;k<keys.size();k++) {
+            var content=contents.get(keys.get(k));var c=corrosion.get(keys.get(k));
+            if(content!=null)for(var entry:content.values().entrySet())out[tagIndex(entry.getKey())][k]=entry.getValue();
+            if(c!=null&&sulfur>=0&&(content==null||!content.values().containsKey("sulfur")))out[sulfur][k]=c.sulfurMassPercent()/100;
+            if(c!=null&&acid>=0&&(content==null||!content.values().containsKey("acid")))out[acid][k]=c.acidNumber()*1e-3;
+        }
+        return out;
     }
     /** A compound's {@link Corrosion} in a package: the {@code corrosion} of the dataset the package takes for it; none for the water. */
     public Optional<Corrosion> corrosion(String packageId,String componentId) {

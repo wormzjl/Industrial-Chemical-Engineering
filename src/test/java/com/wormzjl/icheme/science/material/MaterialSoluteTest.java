@@ -14,10 +14,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The solute data layer (batch 2026-11-16-solute-reaction-system, WP1, plan sections 5.1 and 5.2): the thirteen tag records
- * of kind {@code solutes} and their refusals.
+ * of kind {@code solutes} and their refusals; the cuts' default profile ({@code content} sub-records, with the aliases from
+ * the {@code corrosion} blocks) and its anchors on the medium crude.
  */
 class MaterialSoluteTest {
     private static final String ROOT="data/icheme/materials/";
+    /** The network package, which holds the twelve crude cuts and the medium crude. */
+    private static final String WORLD="icheme:refinery";
+    /** The five tags of tools/crude-grades/content-profile.mjs and the medium crude's whole-crude anchors, kg per kg. */
+    private static final Map<String,Double> ANCHORS=Map.of("nitrogen",.0015,"resins",.09,"asphaltenes",.03,"nickel",15e-6,"vanadium",40e-6);
 
     private static Map<String,String> changed(String path,Consumer<JsonObject> edit) { return MaterialCatalogTest.changed(path,edit); }
     private static void refused(Map<String,String> resources,String path,String field) {
@@ -82,5 +87,68 @@ class MaterialSoluteTest {
         refused(changed("solutes/coke_fines.json",o->o.remove("particulate")),"solutes/coke_fines.json","solid: ");
         refused(changed("solutes/coke_fines.json",o->o.getAsJsonObject("solid").addProperty("size_micrometres","-5")),"solutes/coke_fines.json","solid.size_micrometres: ");
         refused(changed("solutes/coke_fines.json",o->o.getAsJsonObject("solid").addProperty("flag_mass_fraction",1)),"solutes/coke_fines.json","solid.flag_mass_fraction: ");
+    }
+
+    /** The mass shares of an assay on a package's conserved axis (the components, then the water), from its mole fractions. */
+    static double[] massShares(MaterialCatalog catalog,String packageId,String assayId) {
+        var p=catalog.requirePackage(packageId);var x=MaterialPresets.moleFractions(p,assayId);var names=catalog.conservedComponents(packageId);
+        var out=new double[names.size()];double total=0;
+        for(int i=0;i<x.length;i++)total+=x[i]*p.properties().get(i).molecularWeight();
+        for(int i=0;i<x.length;i++)out[names.indexOf(p.components().get(i))]=x[i]*p.properties().get(i).molecularWeight()/total;
+        return out;
+    }
+
+    /** Case 3: the profile's sulfur and acid rows are the corrosion arrays bit for bit; the five tags sit on cuts only; the water's column is 0. */
+    @Test void theProfileAliasesTheCorrosionBlocksAndPutsTheFiveTagsOnCuts() {
+        var catalog=MaterialCatalog.bundled();
+        for(String pkg:List.of(WORLD,"icheme:tjl20_methane")) {
+            var names=catalog.conservedComponents(pkg);var profile=catalog.contentProfile(pkg);
+            assertEquals(catalog.tags().size(),profile.length);
+            double[] sulfur=catalog.sulfurShares(pkg),acid=catalog.acidNumbers(pkg);
+            var s=profile[catalog.tagIndex("sulfur")];var a=profile[catalog.tagIndex("acid")];
+            for(int k=0;k<names.size();k++) {
+                assertEquals(Double.doubleToRawLongBits(sulfur[k]/100),Double.doubleToRawLongBits(s[k]),names.get(k));
+                assertEquals(Double.doubleToRawLongBits(acid[k]*1e-3),Double.doubleToRawLongBits(a[k]),names.get(k));
+            }
+            for(int t=0;t<profile.length;t++) {
+                var tag=catalog.tags().get(t).id();assertEquals(names.size(),profile[t].length,tag);
+                assertEquals(0,profile[t][names.size()-1],tag+": the water's column");
+                for(int k=0;k<names.size();k++) {
+                    assertTrue(profile[t][k]>=0,tag);
+                    if(profile[t][k]>0)assertTrue(names.get(k).startsWith("crude_pc"),tag+" on "+names.get(k));
+                }
+                boolean any=Arrays.stream(profile[t]).anyMatch(v->v>0);
+                assertEquals(ANCHORS.containsKey(tag)||tag.equals("sulfur")||tag.equals("acid"),any,tag+": a row of the profile");
+            }
+            assertEquals(0,profile[catalog.tagIndex("asphaltenes")][names.indexOf("crude_pc09")]);
+            assertTrue(profile[catalog.tagIndex("asphaltenes")][names.indexOf("crude_pc10")]>0);
+        }
+        assertNotSame(catalog.contentProfile(WORLD),catalog.contentProfile(WORLD),"a new array on every call");
+    }
+
+    /** Case 4: the medium crude's whole values from the bundled profile and the bundled assay meet the anchors (6-digit data). */
+    @Test void theMediumCrudeMeetsTheProfilesAnchors() {
+        var catalog=MaterialCatalog.bundled();var w=massShares(catalog,WORLD,"icheme:medium_crude");var profile=catalog.contentProfile(WORLD);
+        double sum=0;for(double v:w)sum+=v;assertEquals(1,sum,1e-12);
+        for(var anchor:ANCHORS.entrySet()) {
+            double whole=0;var row=profile[catalog.tagIndex(anchor.getKey())];
+            for(int k=0;k<w.length;k++)whole+=w[k]*row[k];
+            assertEquals(anchor.getValue(),whole,1e-5*anchor.getValue(),anchor.getKey());
+        }
+    }
+
+    /** Case 6: a content block that names an unknown tag, a heaviest_cut tag, a tag without the carrier pseudocomponents or a value above the cap is refused. */
+    @Test void anInvalidContentBlockIsRefusedWithItsFileAndTag() {
+        String cut="properties/crude_pc12.json";
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("chlorine",.001)),cut,"content.chlorine: ");
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("salt",.001)),cut,"content.salt: ");
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("ammonium",.001)),cut,"content.ammonium: ");
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("nickel",.003)),cut,"content.nickel: ");
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("nickel",-1e-9)),cut,"content.nickel: ");
+        refused(changed(cut,o->o.getAsJsonObject("content").remove("revision")),cut,"content.revision: ");
+        // A content block that states sulfur overrides the corrosion alias on that cut alone.
+        var stated=MaterialCatalog.parse(changed(cut,o->o.getAsJsonObject("content").addProperty("sulfur",.05)));
+        var names=stated.conservedComponents(WORLD);var row=stated.contentProfile(WORLD)[stated.tagIndex("sulfur")];
+        assertEquals(.05,row[names.indexOf("crude_pc12")]);assertEquals(.047,row[names.indexOf("crude_pc11")],1e-15);
     }
 }
