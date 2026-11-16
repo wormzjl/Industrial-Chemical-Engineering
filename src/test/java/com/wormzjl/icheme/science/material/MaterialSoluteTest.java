@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The solute data layer (batch 2026-11-16-solute-reaction-system, WP1, plan sections 5.1 and 5.2): the thirteen tag records
  * of kind {@code solutes} and their refusals; the cuts' default profile ({@code content} sub-records, with the aliases from
- * the {@code corrosion} blocks) and its anchors on the medium crude.
+ * the {@code corrosion} blocks) and its anchors on the medium crude; an assay's {@code content} block.
  */
 class MaterialSoluteTest {
     private static final String ROOT="data/icheme/materials/";
@@ -135,6 +135,61 @@ class MaterialSoluteTest {
             for(int k=0;k<w.length;k++)whole+=w[k]*row[k];
             assertEquals(anchor.getValue(),whole,1e-5*anchor.getValue(),anchor.getKey());
         }
+    }
+
+    /** The bundled medium crude as a new assay {@code icheme:<id>} with a {@code content} block, added to the bundled set. */
+    private static Map<String,String> withAssay(String id,String content) {
+        var resources=new HashMap<>(MaterialCatalog.bundled().resources());
+        var assay=JsonParser.parseString(resources.get(ROOT+"assays/medium_crude.json")).getAsJsonObject();
+        assay.addProperty("id","icheme:"+id);assay.add("content",JsonParser.parseString(content));
+        resources.put(ROOT+"assays/"+id+".json",assay.toString());
+        return resources;
+    }
+
+    /** Case 5: an assay's targets are met on its own cut amounts, the chloride on the heaviest cut that holds 1 %; factors scale the profile; bad blocks are refused. */
+    @Test void anAssaysContentBlockMeetsItsTargetsOrScalesTheProfile() {
+        var targets=MaterialCatalog.parse(withAssay("targeted","{\"targets\":{\"sulfur_mass_percent\":1.2,\"nitrogen_mg_per_kg\":2000,"
+                +"\"nickel_mg_per_kg\":20,\"vanadium_mg_per_kg\":30,\"asphaltenes_mass_percent\":4,\"resins_mass_percent\":8,"
+                +"\"acid_number\":0.5,\"chloride_mg_per_kg\":10,\"hydrolysable_share\":0.25}}"));
+        var expected=Map.of("sulfur",.012,"nitrogen",2e-3,"nickel",20e-6,"vanadium",30e-6,"asphaltenes",.04,"resins",.08,"acid",5e-4,
+                "salt",7.5e-6,"hydrolysable_chloride",2.5e-6);
+        for(String pkg:List.of(WORLD,"icheme:tjl20_methane")) {
+            var content=targets.assayContent(pkg,"icheme:targeted").orElseThrow();var names=targets.conservedComponents(pkg);
+            var w=massShares(targets,pkg,"icheme:targeted");
+            for(var e:expected.entrySet()) {
+                int t=targets.tagIndex(e.getKey());
+                assertEquals(e.getValue(),content.reached()[t],1e-12*e.getValue(),pkg+" "+e.getKey());
+                double whole=0;for(int k=0;k<w.length;k++)whole+=w[k]*content.contents()[t][k];
+                assertEquals(e.getValue(),whole,1e-12*e.getValue(),pkg+" "+e.getKey()+" from the contents");
+                assertFalse(content.capped()[t],pkg+" "+e.getKey());
+            }
+            // The chloride sits on one cut, the heaviest that holds 1 % (crude_pc12, 5.3 % of the medium crude), split by the share.
+            int h=names.indexOf("crude_pc12");assertTrue(w[h]>=.01);
+            var salt=content.contents()[targets.tagIndex("salt")];var hydrolysable=content.contents()[targets.tagIndex("hydrolysable_chloride")];
+            for(int k=0;k<names.size();k++)if(k!=h){assertEquals(0,salt[k]);assertEquals(0,hydrolysable[k]);}
+            assertEquals(7.5e-6/w[h],salt[h],1e-18);assertEquals(2.5e-6/w[h],hydrolysable[h],1e-18);assertEquals(3,salt[h]/hydrolysable[h],1e-12);
+            // A tag without a target keeps factor 1: its default profile.
+            var profile=targets.contentProfile(pkg);int fines=targets.tagIndex("coke_fines");
+            assertArrayEquals(profile[fines],content.contents()[fines]);
+            assertTrue(targets.assayContent(pkg,"icheme:medium_crude").isEmpty(),"an assay without content has the default contents");
+        }
+        var factors=MaterialCatalog.parse(withAssay("scaled","{\"factors\":{\"nitrogen\":2,\"nickel\":0.5}}"));
+        var content=factors.assayContent(WORLD,"icheme:scaled").orElseThrow();var profile=factors.contentProfile(WORLD);
+        for(int t=0;t<profile.length;t++) {
+            var tag=factors.tags().get(t);
+            double f=tag.id().equals("nitrogen")?2:tag.id().equals("nickel")?.5:1;
+            for(int k=0;k<profile[t].length;k++)
+                assertEquals(tag.distribution()==TagKind.Distribution.HEAVIEST_CUT?0:f*profile[t][k],content.contents()[t][k],tag.id());
+            assertFalse(content.capped()[t],tag.id());
+        }
+        assertNotSame(content.contents(),factors.assayContent(WORLD,"icheme:scaled").orElseThrow().contents(),"a copy on every call");
+        String path="assays/bad.json";
+        refused(withAssay("bad","{\"factors\":{\"nitrogen\":2},\"targets\":{\"acid_number\":1}}"),path,"content.factors/targets: ");
+        refused(withAssay("bad","{}"),path,"content.factors/targets: ");
+        refused(withAssay("bad","{\"targets\":{\"chlorine_ppm\":1}}"),path,"content.targets.chlorine_ppm: ");
+        refused(withAssay("bad","{\"factors\":{\"salt\":2}}"),path,"content.factors.salt: ");
+        refused(withAssay("bad","{\"factors\":{\"nitrogen\":-1}}"),path,"content.factors.nitrogen: ");
+        refused(withAssay("bad","{\"targets\":{\"chloride_mg_per_kg\":10,\"hydrolysable_share\":1.5}}"),path,"content.targets.hydrolysable_share: ");
     }
 
     /** Case 6: a content block that names an unknown tag, a heaviest_cut tag, a tag without the carrier pseudocomponents or a value above the cap is refused. */

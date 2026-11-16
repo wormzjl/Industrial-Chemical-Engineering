@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.material;
 import com.google.gson.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import com.wormzjl.icheme.science.solute.ContentProfile;
 import com.wormzjl.icheme.science.solute.TagKind;
 import java.util.*;
 import static com.wormzjl.icheme.science.material.JsonFields.*;
@@ -378,6 +379,8 @@ public final class MaterialCatalog {
     private final Map<String, Corrosion> corrosion;
     /** Each dataset's {@link Content} by record key ({@code properties/<id>}). */
     private final Map<String, Content> contents;
+    /** Each package's {@link AssayContent} by assay id, for the assays that carry a {@code content} block; built with the catalog. */
+    private final Map<String, Map<String, AssayContent>> assayContents;
     /**
      * The group data of batch 2026-11-11-aqueous-solvents (data for the derived pairs, in no identity): each record's
      * {@code group_counts} by scheme and each gas's {@code henry_in_water}, by record key ({@code properties/<id>},
@@ -421,6 +424,7 @@ public final class MaterialCatalog {
         this.viscosities = Map.copyOf(viscosities); this.waterModels = Map.copyOf(waterModels);
         this.assayAppearances = Map.copyOf(assayAppearances);
         this.componentAppearances = Map.copyOf(componentAppearances);
+        this.assayContents = assayContents();
     }
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
@@ -863,7 +867,7 @@ public final class MaterialCatalog {
         });
         // The fluid reference records come before the packages: each package's fluid identity is bounded at load.
         var fluidData=FluidData.read(group(groups,"transport"),origins,names.keySet());
-        var assayRecords=AssayRecord.read(group(groups,"assays"),origins,names,assayAppearances);
+        var assayRecords=AssayRecord.read(group(groups,"assays"),origins,names,assayAppearances,tagsById);
         var entries=Entries.resolve(group(groups,"packages"),origins,defaults);
         var spinesByComponent=new HashMap<String,List<String>>();
         for(var spine:spines.values())spinesByComponent.computeIfAbsent(spine.component(),unused->new ArrayList<>()).add(spine.id());
@@ -1633,10 +1637,10 @@ public final class MaterialCatalog {
      * that holds its compounds with a non-zero amount; a compound it gives as zero may be absent.
      */
     private record AssayRecord(String id,String basis,Map<String,Double> amounts,double volumeScale,double amountTotal,
-            double standardTemperature,double standardPressure,String origin) {
+            double standardTemperature,double standardPressure,String origin,ContentSpec content) {
         AssayRecord { amounts=Map.copyOf(amounts); }
         static Map<String,AssayRecord> read(Map<String,JsonObject> records,Map<JsonObject,String> origins,Map<String,MaterialName> names,
-                Map<String,FluidAppearance> appearances) {
+                Map<String,FluidAppearance> appearances,Map<String,TagKind> tags) {
             var result=new HashMap<String,AssayRecord>();
             for(var a:records.values()) checked(origins,a,() -> {
                 String id=text(a,"id");
@@ -1652,8 +1656,9 @@ public final class MaterialCatalog {
                 String basis=text(a,"basis"); if(!Set.of("mole","mass","standard_liquid_volume").contains(basis)) throw new IllegalArgumentException("Unknown assay basis");
                 boolean volume=basis.equals("standard_liquid_volume");
                 appearances.put(id,readAppearance(a));
+                var content=a.has("content")?ContentSpec.read(object(a,"content"),tags):null;
                 result.put(id,new AssayRecord(id,basis,amounts,a.has("volume_scale")?positive(a,"volume_scale"):1,a.has("amount_total")?positive(a,"amount_total"):1,
-                        volume?number(a,"standard_temperature_kelvin"):Double.NaN,volume?number(a,"standard_pressure_pascal"):Double.NaN,origins.get(a)));
+                        volume?number(a,"standard_temperature_kelvin"):Double.NaN,volume?number(a,"standard_pressure_pascal"):Double.NaN,origins.get(a),content));
             });
             return result;
         }
@@ -1669,6 +1674,144 @@ public final class MaterialCatalog {
             }
             return new Assay(id,basis,axis,ordered,volumeScale,amountTotal);
         }
+    }
+    /**
+     * An assay's {@code content} block (plan 5.1): exactly one of {@code factors} (tag id to a factor on the default profile,
+     * at least 0, only tags with the distribution {@code profile}; an absent tag has factor 1) or {@code targets} (whole-crude
+     * values, here converted to kg per kg of crude by tag id; an absent key leaves its tag at factor 1, or at 0 for a
+     * {@code heaviest_cut} tag). Exactly one map is non-null.
+     */
+    private record ContentSpec(Map<String,Double> factors,Map<String,Double> targets) {
+        /** A target key: its tag and its scale to kg per kg of crude. */
+        private record Target(String tag,double scale) {}
+        private static final Map<String,Target> TARGETS=Map.of(
+                "sulfur_mass_percent",new Target("sulfur",.01),"nitrogen_mg_per_kg",new Target("nitrogen",1e-6),
+                "nickel_mg_per_kg",new Target("nickel",1e-6),"vanadium_mg_per_kg",new Target("vanadium",1e-6),
+                "asphaltenes_mass_percent",new Target("asphaltenes",.01),"resins_mass_percent",new Target("resins",.01),
+                "acid_number",new Target("acid",1e-3));
+        static ContentSpec read(JsonObject o,Map<String,TagKind> tags) {
+            try {
+                for(String key:o.keySet())if(!key.equals("factors")&&!key.equals("targets"))throw new IllegalArgumentException(key+": expected factors or targets");
+                if(o.has("factors")==o.has("targets"))throw new IllegalArgumentException("factors/targets: exactly one of the two is required");
+                if(o.has("factors")) {
+                    var block=object(o,"factors");var factors=new TreeMap<String,Double>();
+                    try {
+                        for(String id:block.keySet()) {
+                            var tag=tags.get(id);
+                            if(tag==null)throw new IllegalArgumentException(id+": unknown tag");
+                            if(tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException(id+": the tag's distribution is "+TagKind.jsonName(tag.distribution())+", it takes no factor");
+                            double factor=number(block,id);
+                            if(factor<0)throw new IllegalArgumentException(id+": must not be negative");
+                            factors.put(id,factor);
+                        }
+                    } catch (RuntimeException invalid) { throw new IllegalArgumentException("factors."+invalid.getMessage(),invalid); }
+                    return new ContentSpec(Map.copyOf(factors),null);
+                }
+                var block=object(o,"targets");var targets=new TreeMap<String,Double>();
+                try {
+                    for(String key:block.keySet()) {
+                        if(key.equals("chloride_mg_per_kg")||key.equals("hydrolysable_share"))continue;
+                        var target=TARGETS.get(key);
+                        if(target==null)throw new IllegalArgumentException(key+": unknown target");
+                        targets.put(requireTag(tags,target.tag(),key),value(block,key)*target.scale());
+                    }
+                    if(block.has("hydrolysable_share")&&!block.has("chloride_mg_per_kg"))throw new IllegalArgumentException("hydrolysable_share: given without chloride_mg_per_kg");
+                    if(block.has("chloride_mg_per_kg")) {
+                        double chloride=value(block,"chloride_mg_per_kg")*1e-6,share=block.has("hydrolysable_share")?value(block,"hydrolysable_share"):0;
+                        if(share>1)throw new IllegalArgumentException("hydrolysable_share: must lie in [0, 1]");
+                        targets.put(requireTag(tags,"salt","chloride_mg_per_kg"),chloride*(1-share));
+                        targets.put(requireTag(tags,"hydrolysable_chloride","chloride_mg_per_kg"),chloride*share);
+                    }
+                } catch (RuntimeException invalid) { throw new IllegalArgumentException("targets."+invalid.getMessage(),invalid); }
+                return new ContentSpec(null,Map.copyOf(targets));
+            } catch (RuntimeException invalid) { throw new IllegalArgumentException("content."+invalid.getMessage(),invalid); }
+        }
+        private static String requireTag(Map<String,TagKind> tags,String tag,String key) {
+            if(!tags.containsKey(tag))throw new IllegalArgumentException(key+": the catalog has no tag "+tag);
+            return tag;
+        }
+        private static double value(JsonObject o,String key) {
+            double v=number(o,key);
+            if(v<0)throw new IllegalArgumentException(key+": must not be negative");
+            return v;
+        }
+    }
+    /**
+     * An assay's contents on one package (plan 5.1, D13): {@code contents[tag][conserved]}, kg of tag per kg of the carrier,
+     * on the tag axis and the package's conserved order; {@code reached}, per tag, the whole crude's value, kg per kg of
+     * crude; {@code capped}, per tag, whether a carrier's cap cut the factor or the target off. The accessor gives a copy.
+     */
+    public record AssayContent(double[][] contents, double[] reached, boolean[] capped) {
+        private AssayContent copy() {
+            var rows=new double[contents.length][];for(int t=0;t<rows.length;t++)rows[t]=contents[t].clone();
+            return new AssayContent(rows,reached.clone(),capped.clone());
+        }
+    }
+    /**
+     * The contents assay {@code assayId} gives on package {@code packageId} ({@link AssayContent}), from its {@code content}
+     * block on the package's default profile ({@link #contentProfile}) and its own mass shares there; empty when the assay
+     * states no content (its stocks then have the default contents, D8). Refuses an assay the package does not hold.
+     */
+    public Optional<AssayContent> assayContent(String packageId,String assayId) {
+        var p=requirePackage(packageId);
+        if(!p.assays().containsKey(assayId))throw new IllegalArgumentException("Unknown assay "+assayId+" for "+packageId);
+        var content=assayContents.get(packageId).get(assayId);
+        return content==null?Optional.empty():Optional.of(content.copy());
+    }
+    /** Every package's {@link AssayContent} of each assay it holds that carries a {@code content} block. */
+    private Map<String,Map<String,AssayContent>> assayContents() {
+        var out=new HashMap<String,Map<String,AssayContent>>();
+        for(var p:packages.values()) {
+            var byAssay=new HashMap<String,AssayContent>();
+            for(String assayId:p.assays().keySet()) {
+                var record=records.assays().get(assayId);
+                if(record!=null&&record.content()!=null)byAssay.put(assayId,assayContent(p,assayId,record.content()));
+            }
+            out.put(p.id(),Map.copyOf(byAssay));
+        }
+        return Map.copyOf(out);
+    }
+    private AssayContent assayContent(Package p,String assayId,ContentSpec spec) {
+        var axis=conservedComponents(p.id());int size=axis.size();
+        // Mass shares on the conserved axis, by the presets' own route from the assay to mole fractions.
+        var x=MaterialPresets.moleFractions(p,assayId);var w=new double[size];double total=0;
+        for(int i=0;i<x.length;i++)total+=x[i]*p.properties().get(i).molecularWeight();
+        for(int i=0;i<x.length;i++)w[axis.indexOf(p.components().get(i))]=x[i]*p.properties().get(i).molecularWeight()/total;
+        // Each cut's lower bound (0 K for the open lightest cut), NaN for a compound that is no cut and for the water.
+        var lower=new double[size];
+        for(int k=0;k<size;k++) {
+            var name=names.get(axis.get(k));
+            lower[k]=k<size-1&&name!=null&&name.kind().equals("petroleum_fraction")?(name.lowerKelvin()==null?0:name.lowerKelvin()):Double.NaN;
+        }
+        var profile=contentProfile(p.id());int n=tags.size();
+        var factors=new double[n];var caps=new double[n];var reached=new double[n];var capped=new boolean[n];
+        for(int t=0;t<n;t++) {
+            var tag=tags.get(t);caps[t]=tag.maximumPerKgCarrier();
+            if(tag.distribution()!=TagKind.Distribution.PROFILE)continue;
+            if(spec.targets()!=null&&spec.targets().containsKey(tag.id())) {
+                var fit=ContentProfile.fit(profile[t],w,spec.targets().get(tag.id()),caps[t]);
+                factors[t]=fit.factor();reached[t]=fit.reached();capped[t]=fit.capped();
+            } else {
+                factors[t]=spec.factors()!=null?spec.factors().getOrDefault(tag.id(),1.):1;
+                for(double value:profile[t])if(factors[t]*value>caps[t])capped[t]=true;
+            }
+        }
+        var contents=ContentProfile.contents(profile,factors,caps);
+        int heaviest=ContentProfile.heaviest(w,lower);
+        for(int t=0;t<n;t++) {
+            var tag=tags.get(t);
+            if(tag.distribution()==TagKind.Distribution.HEAVIEST_CUT) {
+                Arrays.fill(contents[t],0);
+                double target=spec.targets()==null?0:spec.targets().getOrDefault(tag.id(),0.);
+                if(target>0&&heaviest<0)capped[t]=true;
+                else if(target>0) {
+                    double asked=target/w[heaviest];
+                    contents[t][heaviest]=Math.min(caps[t],asked);capped[t]=asked>caps[t];
+                }
+                reached[t]=ContentProfile.whole(contents[t],w);
+            } else if(spec.targets()==null||!spec.targets().containsKey(tag.id())) reached[t]=ContentProfile.whole(contents[t],w);
+        }
+        return new AssayContent(contents,reached,capped);
     }
     /**
      * A package's envelope on the fluid network: the hull of its members' data ranges, its lowest temperature no higher than
