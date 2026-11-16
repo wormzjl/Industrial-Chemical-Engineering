@@ -1,0 +1,86 @@
+package com.wormzjl.icheme.science.material;
+
+import com.google.gson.*;
+import com.wormzjl.icheme.science.solute.TagKind;
+import com.wormzjl.icheme.science.solute.TagKind.Carrier;
+import com.wormzjl.icheme.science.solute.TagKind.Distribution;
+import com.wormzjl.icheme.science.solute.TagKind.Ion;
+import com.wormzjl.icheme.science.solute.TagKind.Stranded;
+import com.wormzjl.icheme.science.solute.TagKind.TagClass;
+import java.util.*;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The solute data layer (batch 2026-11-16-solute-reaction-system, WP1, plan sections 5.1 and 5.2): the thirteen tag records
+ * of kind {@code solutes} and their refusals.
+ */
+class MaterialSoluteTest {
+    private static final String ROOT="data/icheme/materials/";
+
+    private static Map<String,String> changed(String path,Consumer<JsonObject> edit) { return MaterialCatalogTest.changed(path,edit); }
+    private static void refused(Map<String,String> resources,String path,String field) {
+        var failure=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(resources));
+        assertTrue(failure.getMessage().startsWith(ROOT+path+": "+field),failure.getMessage());
+    }
+    /** One row of the brief's table: id, carriers, class, stranded, ion, distribution, cap. */
+    private record Row(String id,Set<Carrier> carriers,TagClass tagClass,Stranded stranded,Ion ion,Distribution distribution,double cap) {}
+    private static final Set<Carrier> P=EnumSet.of(Carrier.PSEUDOCOMPONENTS),PW=EnumSet.of(Carrier.PSEUDOCOMPONENTS,Carrier.WATER),W=EnumSet.of(Carrier.WATER);
+    /** The table, in id order. */
+    private static final List<Row> ROWS=List.of(
+            new Row("acid",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
+            new Row("acid_chloride",PW,TagClass.ACID_GAS,null,Ion.ANION,Distribution.PROFILE,.5),
+            new Row("ammonium",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
+            new Row("asphaltenes",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
+            new Row("caustic",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
+            new Row("coke_fines",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
+            new Row("nickel",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.002),
+            new Row("nitrogen",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
+            new Row("resins",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
+            new Row("salt",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
+            new Row("sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
+            new Row("vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005));
+
+    /** Case 1: the thirteen tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm. */
+    @Test void theThirteenTagsLoadInIdOrderWithTheirFields() {
+        var catalog=MaterialCatalog.bundled();var tags=catalog.tags();
+        assertEquals(ROWS.stream().map(Row::id).toList(),tags.stream().map(TagKind::id).toList());
+        for(int t=0;t<ROWS.size();t++) {
+            var row=ROWS.get(t);var tag=tags.get(t);
+            assertEquals(t,catalog.tagIndex(row.id()));assertSame(tag,catalog.tag(row.id()).orElseThrow());
+            assertEquals(row.carriers(),tag.carriers(),row.id());assertEquals(row.tagClass(),tag.tagClass(),row.id());
+            assertEquals(row.stranded(),tag.stranded(),row.id());assertEquals(row.ion(),tag.ion(),row.id());
+            assertEquals(row.distribution(),tag.distribution(),row.id());assertEquals(row.cap(),tag.maximumPerKgCarrier(),row.id());
+            assertEquals(row.id()+"-r1",tag.revision());
+            assertTrue(tag.source().contains("batch 2026-11-16-solute-reaction-system"),row.id());
+            assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
+            assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());
+            assertTrue(tag.hazard().isEmpty(),row.id());
+        }
+        var solid=catalog.tag("coke_fines").orElseThrow().solid().orElseThrow();
+        assertEquals("icheme:coke",solid.material());assertEquals(50e-6,solid.size().diameterMetres(),1e-18);assertEquals(1e-6,solid.flagMassFraction());
+        var coke=catalog.solids().require("icheme:coke");
+        assertEquals("coke-r1",coke.revision());assertEquals(1200,coke.density());assertEquals(1300,coke.heatCapacity());
+        assertEquals(.032065,catalog.tag("sulfur").orElseThrow().molarMass());
+        assertEquals(-1,catalog.tagIndex("chlorine"));assertTrue(catalog.tag("chlorine").isEmpty());
+    }
+
+    /** Case 2: an invalid tag record is refused with its file and field. */
+    @Test void anInvalidTagIsRefusedWithItsFileAndField() {
+        refused(changed("solutes/sulfur.json",o->o.addProperty("stranded","stay")),"solutes/sulfur.json","stranded: ");
+        refused(changed("solutes/nickel.json",o->o.remove("stranded")),"solutes/nickel.json","stranded: ");
+        refused(changed("solutes/coke_fines.json",o->o.getAsJsonObject("solid").addProperty("material","icheme:soot")),"solutes/coke_fines.json","solid.material: ");
+        refused(changed("solutes/nitrogen.json",o->o.addProperty("ion","cation")),"solutes/nitrogen.json","ion: ");
+        refused(changed("solutes/sulfur.json",o->o.addProperty("maximum_per_kg_carrier",1.5)),"solutes/sulfur.json","maximum_per_kg_carrier: ");
+        refused(changed("solutes/sulfur.json",o->o.addProperty("class","solid")),"solutes/sulfur.json","class: ");
+        refused(changed("solutes/sulfur.json",o->o.add("carriers",new JsonArray())),"solutes/sulfur.json","carriers: ");
+        refused(changed("solutes/sulfur.json",o->{var a=new JsonArray();a.add("water");a.add("water");o.add("carriers",a);}),"solutes/sulfur.json","carriers: ");
+        refused(changed("solutes/sulfur.json",o->o.addProperty("id","Sulfur")),"solutes/sulfur.json","id: ");
+        refused(changed("solutes/sulfur.json",o->o.addProperty("molar_mass_kg_per_mol",0)),"solutes/sulfur.json","molar_mass_kg_per_mol: ");
+        refused(changed("solutes/coke_fines.json",o->o.remove("particulate")),"solutes/coke_fines.json","solid: ");
+        refused(changed("solutes/coke_fines.json",o->o.getAsJsonObject("solid").addProperty("size_micrometres","-5")),"solutes/coke_fines.json","solid.size_micrometres: ");
+        refused(changed("solutes/coke_fines.json",o->o.getAsJsonObject("solid").addProperty("flag_mass_fraction",1)),"solutes/coke_fines.json","solid.flag_mass_fraction: ");
+    }
+}

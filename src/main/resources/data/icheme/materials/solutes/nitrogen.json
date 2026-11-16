@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "nitrogen",
+  "revision": "nitrogen-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of nitrogen bound in a crude cut.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "bound",
+  "molar_mass_kg_per_mol": 0.014007,
+  "maximum_per_kg_carrier": 0.02
+}

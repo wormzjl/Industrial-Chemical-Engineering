@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.material;
 import com.google.gson.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import com.wormzjl.icheme.science.solute.TagKind;
 import java.util.*;
 import static com.wormzjl.icheme.science.material.JsonFields.*;
 
@@ -326,6 +327,19 @@ public final class MaterialCatalog {
     public boolean lens(String packageId){requirePackage(packageId);return !definitions.containsKey(packageId);}
     private final SolidMaterialCatalog solids;
     public SolidMaterialCatalog solids(){return solids;}
+    /**
+     * The tag axis (kind {@code solutes}, batch 2026-11-16-solute-reaction-system): every {@link TagKind} sorted by id. A
+     * tag's index is its position here. The order is state, never saved: saved data key a tag by its id, so a tag added
+     * by a datapack moves the indices and nothing else. No identity names a tag.
+     */
+    private final List<TagKind> tags;
+    private final Map<String, Integer> tagIndex;
+    /** The tag axis: every tag record sorted by id ({@link #tags}). */
+    public List<TagKind> tags(){return tags;}
+    /** A tag's index on the tag axis, -1 when the catalog has no tag {@code id}. */
+    public int tagIndex(String id){Integer t=tagIndex.get(id);return t==null?-1:t;}
+    /** The tag record {@code id}, empty when the catalog has none. */
+    public Optional<TagKind> tag(String id){int t=tagIndex(id);return t<0?Optional.empty():Optional.of(tags.get(t));}
     /** Solid fuel records (kind {@code fuels}, batch 2026-11-09-batch-distiller): a firebox item's heat. */
     private final SolidFuelCatalog fuels;
     public SolidFuelCatalog fuels(){return fuels;}
@@ -375,7 +389,7 @@ public final class MaterialCatalog {
             Map<String, Validity> propertyValidity, Map<String, Validity> packageValidity,
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, SolidMaterialCatalog solids,
-            SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
+            List<TagKind> tags, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
         this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion);
         this.groupData = Objects.requireNonNull(groupData);
         this.derivedPairs = Objects.requireNonNull(derivedPairs);
@@ -383,6 +397,8 @@ public final class MaterialCatalog {
         this.spines = Map.copyOf(spines); this.crystals = Map.copyOf(crystals); this.combustion = Map.copyOf(combustion); this.formulas = Map.copyOf(formulas);
         this.records=Objects.requireNonNull(records); this.definitions=Map.copyOf(definitions);
         this.solids=Objects.requireNonNull(solids);
+        this.tags=List.copyOf(tags);
+        var tagIndex=new HashMap<String,Integer>();for(int t=0;t<this.tags.size();t++)tagIndex.put(this.tags.get(t).id(),t);this.tagIndex=Map.copyOf(tagIndex);
         this.fuels=Objects.requireNonNull(fuels);
         // A solid population names its record by id (owner decision D23: crystals are solids), a crystal or a custom solid:
         // the two kinds never share an id.
@@ -398,7 +414,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,solids,fuels,records,definitions,groupData,derivedPairs);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,solids,tags,fuels,records,definitions,groupData,derivedPairs);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -656,7 +672,7 @@ public final class MaterialCatalog {
                 String path = entry.getKey(); int start = path.indexOf("materials/");
                 if (start < 0) throw new IllegalArgumentException("Expected materials resource path");
                 String kind = path.substring(start + 10).split("/")[0];
-                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions").contains(kind))
+                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes").contains(kind))
                     throw new IllegalArgumentException("Unknown record kind: " + kind + (kind.equals("bases") ? " (a package names its compounds and may extend another package)" : ""));
                 String id = text(o, "id");
                 if (!kind.equals("components") && !id.matches("[a-z][a-z0-9_.:-]{0,127}"))
@@ -690,6 +706,11 @@ public final class MaterialCatalog {
         var hazards = new HashMap<String, Hazard>();
         var corrosion = new HashMap<String, Corrosion>();
         var propertyRevisions = new HashMap<String, String>();
+        // The solids first, then the tags: a particulate tag names the solid it becomes (plan 5.5). The tag axis is sorted by id.
+        var solids = SolidMaterialCatalog.parse(resources);
+        var tagsById = new TreeMap<String, TagKind>();
+        for (var o : group(groups,"solutes").values()) checked(origins,o,() -> { var tag=readTag(o,solids); tagsById.put(tag.id(),tag); });
+        var tags = List.copyOf(tagsById.values());
         for (var o : group(groups,"components").values()) checked(origins,o,() -> {
             JsonObject cut = o.has("cut") ? object(o,"cut") : null;
             String id=text(o,"id"), kind=text(o,"kind");
@@ -859,7 +880,7 @@ public final class MaterialCatalog {
             throw new IllegalArgumentException(record.origin()+": no package holds every compound of assay "+record.id());
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
-                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,SolidMaterialCatalog.parse(resources),SolidFuelCatalog.parse(resources),records,definitions,
+                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,solids,tags,SolidFuelCatalog.parse(resources),records,definitions,
                 new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache());
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
@@ -1018,6 +1039,47 @@ public final class MaterialCatalog {
             };
             return new Hazard(channel,number(o,"reference_ppm"),bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("hazard."+invalid.getMessage(),invalid); }
+    }
+    /**
+     * A {@code solutes} record ({@link TagKind}); a refusal names the field. A {@code solid.material} must be a record of
+     * {@code solids}, the same resource set's.
+     */
+    static TagKind readTag(JsonObject o,SolidMaterialCatalog solids) {
+        String id=text(o,"id");
+        if(!id.matches(TagKind.ID_PATTERN))throw new IllegalArgumentException("id: expected "+TagKind.ID_PATTERN+", got "+id);
+        var carriers=EnumSet.noneOf(TagKind.Carrier.class);
+        for(String name:strings(o,"carriers"))if(!carriers.add(TagKind.parse(TagKind.Carrier.class,"carriers",name)))
+            throw new IllegalArgumentException("carriers: duplicate carrier "+name);
+        if(carriers.isEmpty())throw new IllegalArgumentException("carriers: at least one carrier required");
+        var tagClass=TagKind.parse(TagKind.TagClass.class,"class",text(o,"class"));
+        boolean dissolved=tagClass==TagKind.TagClass.DISSOLVED;
+        if(o.has("stranded")!=dissolved)throw new IllegalArgumentException("stranded: "+(dissolved?"required for the class dissolved":"allowed only for the class dissolved"));
+        var stranded=dissolved?TagKind.parse(TagKind.Stranded.class,"stranded",text(o,"stranded")):null;
+        double molarMass=positive(o,"molar_mass_kg_per_mol");
+        boolean particulate=o.has("particulate")&&bool(o,"particulate");
+        var ion=o.has("ion")?TagKind.parse(TagKind.Ion.class,"ion",text(o,"ion")):TagKind.Ion.NONE;
+        if(ion==TagKind.Ion.NONE&&o.has("ion"))throw new IllegalArgumentException("ion: expected cation or anion, got none");
+        if(ion!=TagKind.Ion.NONE&&!carriers.contains(TagKind.Carrier.WATER))throw new IllegalArgumentException("ion: only a tag the water carries has an ion");
+        var distribution=o.has("distribution")?TagKind.parse(TagKind.Distribution.class,"distribution",text(o,"distribution")):TagKind.Distribution.PROFILE;
+        double maximum=positive(o,"maximum_per_kg_carrier");
+        if(maximum>1)throw new IllegalArgumentException("maximum_per_kg_carrier: must be at most 1");
+        var hazard=o.has("hazard")?Optional.of(readHazard(object(o,"hazard"))):Optional.<Hazard>empty();
+        Optional<TagKind.Solid> solid=Optional.empty();
+        if(o.has("solid")) {
+            if(!particulate)throw new IllegalArgumentException("solid: only a particulate tag becomes a solid");
+            var s=object(o,"solid");
+            try {
+                String material=text(s,"material");
+                if(!solids.materials().containsKey(material))throw new IllegalArgumentException("material: unresolved "+material+", not a solids record");
+                double flag=number(s,"flag_mass_fraction");
+                if(!(flag>0&&flag<1))throw new IllegalArgumentException("flag_mass_fraction: must lie in (0, 1)");
+                solid=Optional.of(TagKind.Solid.of(material,text(s,"size_micrometres"),flag));
+            } catch (RuntimeException invalid) {
+                String m=invalid.getMessage();
+                throw new IllegalArgumentException(m!=null&&m.startsWith("solid.")?m:"solid."+m,invalid);
+            }
+        }
+        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid);
     }
     /** A dataset's {@code corrosion} sub-record ({@link Corrosion}); a refusal names the field. */
     static Corrosion readCorrosion(JsonObject o) {

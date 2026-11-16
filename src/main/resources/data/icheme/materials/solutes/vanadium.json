@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "vanadium",
+  "revision": "vanadium-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of vanadium in the porphyrins and asphaltenes of a crude cut.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "stay",
+  "molar_mass_kg_per_mol": 0.050942,
+  "maximum_per_kg_carrier": 0.005
+}

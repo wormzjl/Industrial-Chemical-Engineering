@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "ammonium",
+  "revision": "ammonium-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of nitrogen as ammonium ions in water.",
+  "carriers": [
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "heaviest_cut",
+  "molar_mass_kg_per_mol": 0.014007,
+  "ion": "cation",
+  "maximum_per_kg_carrier": 0.5
+}

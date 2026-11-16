@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "hydrolysable_chloride",
+  "revision": "hydrolysable_chloride-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of chlorine in chlorides that can hydrolyse to hydrogen chloride (magnesium chloride, part of calcium chloride).",
+  "carriers": [
+    "pseudocomponents",
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "heaviest_cut",
+  "molar_mass_kg_per_mol": 0.035453,
+  "distribution": "heaviest_cut",
+  "maximum_per_kg_carrier": 0.05
+}

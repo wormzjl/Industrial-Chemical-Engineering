@@ -1,0 +1,89 @@
+package com.wormzjl.icheme.science.solute;
+
+import com.wormzjl.icheme.science.fluid.state.ParticleSize;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * A solute tag, a record of the material kind {@code solutes} (batch 2026-11-16-solute-reaction-system, plan sections 5.1
+ * and 5.2, decisions D1 to D3): an amount (kg) carried by one carrier compound, a crude pseudocomponent or the water. It has
+ * no mass, volume, heat capacity or pressure of its own, so no flash, step or identity reads it, and it is in no identity.
+ *
+ * <p>{@code carriers}: who may carry it. {@code tagClass}: its phase affinity (D3). {@code stranded}: where a
+ * {@link TagClass#DISSOLVED} amount goes when its carrier's liquid is gone (present exactly for that class).
+ * {@code molarMass}, kg/mol of the unit the amount counts (the tag's {@code source} names it). {@code particulate}: counts
+ * as solid share in the erosion and tray fouling laws. {@code ion}: one charge per mole in the speciation law's charge
+ * balance ({@link Ion#NONE} for none). {@code distribution}: how a crude's amount is spread over the cuts.
+ * {@code maximumPerKgCarrier}: the largest content a carrier holds, kg per kg. {@code hazard}: its channel and reference for
+ * a release to the air. {@code solid}: the solid it becomes in a vessel (5.5).</p>
+ *
+ * <p>The catalog reads the records ({@code MaterialCatalog.readTag}) and refuses each invalid field by name; this record
+ * checks the same invariants again so that no invalid tag can be built.</p>
+ */
+public record TagKind(String id, String revision, String source, Set<Carrier> carriers, TagClass tagClass,
+        Stranded stranded, double molarMass, boolean particulate, Ion ion, Distribution distribution,
+        double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid) {
+    /** A tag id: lower case, digits and underscores, at most 64 characters. */
+    public static final String ID_PATTERN = "[a-z][a-z0-9_]{0,63}";
+
+    /** Who may carry a tag. JSON {@code "pseudocomponents"}, {@code "water"}. */
+    public enum Carrier { PSEUDOCOMPONENTS, WATER }
+    /** Phase affinity (D3). JSON {@code "bound"}, {@code "dissolved"}, {@code "acid_gas"}. */
+    public enum TagClass { BOUND, DISSOLVED, ACID_GAS }
+    /** Where a dissolved amount goes when its carrier's liquid is gone. JSON {@code "heaviest_cut"}, {@code "water"}, {@code "stay"}. */
+    public enum Stranded { HEAVIEST_CUT, WATER, STAY }
+    /** A tag's charge in the speciation law. JSON {@code "cation"}, {@code "anion"}; absent: {@link #NONE}. */
+    public enum Ion { NONE, CATION, ANION }
+    /**
+     * How a crude's amount is spread: {@link #PROFILE}, a factor on the cuts' default profile; {@link #HEAVIEST_CUT}, all on
+     * the heaviest cut that holds at least 1 % of the crude's mass ({@link ContentProfile#heaviest}), with no profile.
+     * JSON {@code "profile"}, {@code "heaviest_cut"}; absent: {@link #PROFILE}.
+     */
+    public enum Distribution { PROFILE, HEAVIEST_CUT }
+
+    /**
+     * The solid a particulate tag becomes in a vessel: a {@code solids} record of the same resource set, its particle size
+     * and the mass fraction of the carrier above which the vessel flags it.
+     */
+    public record Solid(String material, ParticleSize size, double flagMassFraction) {
+        public Solid {
+            Objects.requireNonNull(material); Objects.requireNonNull(size);
+            if (!(flagMassFraction > 0 && flagMassFraction < 1)) throw new IllegalArgumentException("solid.flag_mass_fraction: must lie in (0, 1)");
+        }
+        /** A solid with its size given in micrometres, as the record's {@code size_micrometres} text. */
+        public static Solid of(String material, String sizeMicrometres, double flagMassFraction) {
+            ParticleSize size;
+            try { size = ParticleSize.micrometres(sizeMicrometres); }
+            catch (RuntimeException invalid) { throw new IllegalArgumentException("solid.size_micrometres: " + invalid.getMessage(), invalid); }
+            return new Solid(material, size, flagMassFraction);
+        }
+    }
+
+    public TagKind {
+        Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source);
+        Objects.requireNonNull(tagClass); Objects.requireNonNull(ion); Objects.requireNonNull(distribution);
+        Objects.requireNonNull(hazard); Objects.requireNonNull(solid);
+        carriers = Set.copyOf(carriers);
+        if (!id.matches(ID_PATTERN)) throw new IllegalArgumentException("id: expected " + ID_PATTERN + ", got " + id);
+        if (carriers.isEmpty()) throw new IllegalArgumentException("carriers: at least one carrier required");
+        if ((stranded != null) != (tagClass == TagClass.DISSOLVED))
+            throw new IllegalArgumentException("stranded: required exactly for the class dissolved");
+        if (!(molarMass > 0) || !Double.isFinite(molarMass)) throw new IllegalArgumentException("molar_mass_kg_per_mol: must be finite and above 0");
+        if (!(maximumPerKgCarrier > 0 && maximumPerKgCarrier <= 1)) throw new IllegalArgumentException("maximum_per_kg_carrier: must lie in (0, 1]");
+        if (ion != Ion.NONE && !carriers.contains(Carrier.WATER)) throw new IllegalArgumentException("ion: only a tag the water carries has an ion");
+        if (solid.isPresent() && !particulate) throw new IllegalArgumentException("solid: only a particulate tag becomes a solid");
+    }
+
+    /** The JSON name of an enum constant: its name in lower case. */
+    public static String jsonName(Enum<?> constant) { return constant.name().toLowerCase(Locale.ROOT); }
+    /** The constant of {@code type} whose JSON name is {@code name}; a refusal names the field and the allowed names. */
+    public static <E extends Enum<E>> E parse(Class<E> type, String field, String name) {
+        for (E constant : type.getEnumConstants()) if (jsonName(constant).equals(name)) return constant;
+        var allowed = new StringBuilder();
+        for (E constant : type.getEnumConstants()) allowed.append(allowed.isEmpty() ? "" : ", ").append(jsonName(constant));
+        throw new IllegalArgumentException(field + ": expected one of " + allowed + ", got " + name);
+    }
+}

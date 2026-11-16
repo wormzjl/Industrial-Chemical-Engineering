@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "acid_chloride",
+  "revision": "acid_chloride-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of chlorine as the ions of hydrogen chloride in water.",
+  "carriers": [
+    "water",
+    "pseudocomponents"
+  ],
+  "class": "acid_gas",
+  "molar_mass_kg_per_mol": 0.035453,
+  "ion": "anion",
+  "maximum_per_kg_carrier": 0.5
+}
