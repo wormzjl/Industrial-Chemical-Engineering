@@ -109,7 +109,7 @@ A gasifier unit needs more than the module, in the reactor design task (CK-5): t
 
 ## 6. Simplifications
 
-Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main thread as the approval of K1 to K9.
+Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main thread as the approval of K1 to K9. K10 to K12 (CK-2), put to the owner with their numbers on 2026-11-17: "Approve all three".
 
 | | Simplification | Effect |
 |---|---|---|
@@ -122,6 +122,9 @@ Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main th
 | K7 | The term is set at the dispatch from the last interval, at the reactions' cadence (S4 of the decoking plan) | One cadence of lag |
 | K8 | A reverse runs at its forward step's constant over the equilibrium constant | The gas rests at the right equilibrium; how fast it gets there is a game value. Methane forms in the gas (4.7 % at 850 °C and 25 bar within 2 s); in a plant it forms on the char and the ash |
 | K9 | The surface steps are first order in pressure against their equilibrium; no saturation, no hindrance by hydrogen or monoxide | At 25 bar the carbon gasified (0.76 kg/s) is overstated |
+| K10 | A coked side gets no decoking term while the coke’s flux at the inlet state is below 1e-9 kg/(m² s) | A wall fouled to 0.6 kg/m² would lose it in 19 years at that flux. Steam at 370 °C (4.4e-11) is left out, steam at 450 °C (1.6e-9) is in. Without it every coked side in service would be solved slice by slice |
+| K11 | A passage’s residence time is its volume over the volume flow of all phases together (no slip) | With liquid in the passage the gas stays as long as the liquid |
+| K12 | In a passage, gas compounds other than the mechanism’s six species do not react: nitrogen and the other gases with thermochemistry are inert, the rest is a diluent | Oil vapour left in a coil does not burn in the decoke’s term (methane only until CK-3 and CK-4) |
 
 ## 7. Work packages
 
