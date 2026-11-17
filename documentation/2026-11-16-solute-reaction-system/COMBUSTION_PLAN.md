@@ -77,6 +77,19 @@ Owner, 2026-11-17: "how combustion efficiency of different product stands out fr
 
 So with K1 the module separates hydrogen (burns at once, wide limits), carbon monoxide (slow, narrow limits, nothing without steam) and the hydrocarbons as one group: with enough air and time every gas burns out, and they differ by heating value, air demand and flame temperature, as today. It does not give what separates fuels in a plant: a fuel’s phase (a heavy oil’s droplets and a solid’s char need time and more excess air and leave unburnt carbon), soot (olefins and aromatics), and the hydrocarbon families’ own speeds (with one constant set a heavier fuel even looks a little slower, by its fewer moles; in a real flame methane is the slowest). This is an option for CK-3 and CK-4: (A) phase and soot as losses on top of K1; (B) constants per hydrocarbon family from their sources; (C) both.
 
+### Gasification
+
+Owner, 2026-11-17: "Could it deal with gasification situations?" The two gasifiers of the mod (`FixedBedGasifierDesign`, `FluidizedBedGasifierDesign`) are shapes without a process model. Run (`tmp/laws-audit/combustion-gasifier.mjs`): the four gas steps, the stirred reactor and the integrator as planned, and three surface steps on a bed of char (with oxygen, with steam, with carbon dioxide; constants of Wen and Chaung 1979, recalled), at a set bed temperature; 1 t of 1 mm char, the gas 2 s in the bed:
+
+| Feed | Carbon gasified | Dry gas | Heat |
+|---|---|---|---|
+| Steam 1 kg/s, 900 °C, 1 bar | 0.149 kg/s | H2 60.8 %, CO 17.6 %, CO2 21.6 % | the bed needs 1 343 kW |
+| Steam 1 kg/s, oxygen 0.3 kg/s, 1 000 °C, 1 bar | 0.458 kg/s | H2 44.3 %, CO 39.8 %, CO2 15.9 % | −33 kW: the bed carries itself |
+| Steam 1 kg/s, oxygen 0.6 kg/s, 1 000 °C, 1 bar | 0.570 kg/s | H2 35.8 %, CO 42.0 %, CO2 22.2 % | gives 3 490 kW |
+| Steam 0.3 kg/s, air with 0.6 kg/s of oxygen, 1 000 °C, 1 bar | 0.363 kg/s | H2 5.8 %, CO 15.6 %, CO2 12.6 %, N2 65.9 % | gives 5 634 kW |
+
+So the module’s chemistry gives a water gas, a synthesis gas at its self-carrying oxygen share, and a producer gas, each near what such gasifiers make, with two more surface records (the steam step is the one K5 leaves out; decoking above 800 °C needs it too). A gasifier unit needs more, outside the module, in the reactor design task (CK-5): the solid fuel’s drying and pyrolysis (volatiles, tar, sulfur and nitrogen gases) as a yield record; the bed’s own heat balance with its solids instead of a set temperature; methane (a pressure gasifier makes 8 to 12 %; the mechanism makes none: its reforming step has no reverse, and the char’s step with hydrogen is missing); surface rates that saturate with pressure (first order in pressure overstates 25 bar); and the zones (a fixed bed is a stack of stirred cells against the falling solids, a fluidized bed one stirred zone and a plug above it).
+
 ## 5. Who uses it, in order
 
 | | User | What changes | Decision |
