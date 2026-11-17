@@ -46,7 +46,42 @@ class HoldFuzzTest {
     static final double[] CRUDE=Arrays.copyOf(com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.thermo("icheme:tjl20_methane_nitrogen").crudeFeed(com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.ASSAY_ID).moleFractions(),COMPONENTS);
     /** {@code holdFuzz.timeScale} (batch 2026-11-11-minecraft-time-delta, W2): the time factor, 1 to 72; unset, the game's default ({@link com.wormzjl.icheme.science.fluid.SimulationTime#DEFAULT_FACTOR}, valve follow-ups item 5). */
     static final com.wormzjl.icheme.science.fluid.SimulationTime TIME=com.wormzjl.icheme.science.fluid.SimulationTime.of(Integer.getInteger("holdFuzz.timeScale",com.wormzjl.icheme.science.fluid.SimulationTime.DEFAULT_FACTOR));
+    /**
+     * {@code holdFuzz.hot} (batch 2026-11-16-solute-reaction-system, WPC-1, second draw): a crude generator delivers the crude's
+     * oil liquid at 753 K ({@link #HOT_LIQUID}) at the pressure the seed draws, at least 120 kPa; the draw {@code u} that
+     * gives {@code 290 + u 110} K without it is still made, so a seed's layout and order stay. Nothing else changes: tanks
+     * are placed empty (decision D54) and fill from what their connections deliver.
+     */
+    static final boolean HOT=Boolean.getBoolean("holdFuzz.hot");
+    /**
+     * {@code holdFuzz.coking} (WPC-1): the world wires the walls and the reactions as {@code FluidWorldAuthority} does, and a
+     * crude generator states the crude's contents ({@link #CRUDE_CONTENTS}), so its stock carries its resins and asphaltenes.
+     */
+    static final boolean COKING=Boolean.getBoolean("holdFuzz.coking");
+    /**
+     * The contents a crude generator states under {@link #COKING} (none otherwise): the game's medium crude preset's (the
+     * network package carries no Tia Juana assay, so the harness's crude has no contents of its own). Contents are per kg of
+     * compound, so they hold for the harness's composition of the same compounds.
+     */
+    static final Map<String,Map<String,Double>> CRUDE_CONTENTS=COKING?crudeContents():Map.of();
+    static Map<String,Map<String,Double>> crudeContents() {
+        for(var p:FluidPresetCatalog.resolve(CATALOG))if(p.id().equals("icheme:medium_crude"))return p.contents();
+        throw new IllegalStateException("no medium crude preset");
+    }
     static final ThreadLocal<FluidThermodynamics> MODELS=ThreadLocal.withInitial(()->FluidTestSupport.networkModel().withTime(TIME));
+    /** The hot generators' temperature, K, and their lowest pressure, Pa (WPC-1). */
+    static final double HOT_TEMPERATURE=753,HOT_LEAST_PRESSURE=120000;
+    /**
+     * Under {@link #HOT}: the oil liquid {@link #CRUDE} holds at equilibrium at 753 K and 101 325 Pa, as mole fractions (its
+     * bubble point is that pressure at that temperature by construction, so a generator of it at 120 kPa or more is liquid).
+     */
+    static final double[] HOT_LIQUID=HOT?hotLiquid():null;
+    static double[] hotLiquid() {
+        var state=MODELS.get().flashTP(HOT_TEMPERATURE,101325,CRUDE.clone(),()->{});var n=state.liquidAmountsView().clone();
+        double sum=0;for(double v:n)sum+=v;
+        if(!(sum>0))throw new IllegalStateException("the crude holds no oil liquid at 753 K and 1 atm");
+        for(int c=0;c<n.length;c++)n[c]/=sum;return n;
+    }
 
     record Block(int x,int y,int z,Kind kind,PhysicalFluidTopology.Direction facing,double bore,FlowControl control,FluidDeviceSpec spec,String fluid) {
         PhysicalFluidTopology.Position position(){return new PhysicalFluidTopology.Position(DIM,x,y,z);}
@@ -60,7 +95,16 @@ class HoldFuzzTest {
     }
     record Placement(long tick,Block block) {}
     record Held(long tick,long island,long committed,String status) {}
-    record Outcome(long seed,List<Placement> placements,List<Held> held,List<String> exceptions,List<String> refused,long millis,long finalTick,String islands) {}
+    record Outcome(long seed,List<Placement> placements,List<Held> held,List<String> exceptions,List<String> refused,long millis,long finalTick,String islands,Coking coking) {}
+    /**
+     * What a seed's world did with its coke (WPC-1): the kg of {@code icheme:coke} over its vessels at the end, the tick of the
+     * first, the slices solved after it, the island-slices of islands holding coke after it and how many of them were
+     * certified, the refusal words that ended or refused those certificates, and the worst relative closure of an accepted
+     * interval over the cuts' mass and solids together and over the tags.
+     */
+    record Coking(double cokeKg,long firstCoke,long solvedAfter,long islandSlicesAfter,long certifiedAfter,Map<String,Integer> refusals,double massClosure,double tagClosure,String tanks) {
+        static final Coking NONE=new Coking(0,-1,0,0,0,Map.of(),0,0,"");
+    }
 
     // ---------------- world generation ----------------
 
@@ -101,9 +145,11 @@ class HoldFuzzTest {
                     case 0->{n[WATER]=1;fluid="water";t=280+r.nextDouble()*80;p=101325+r.nextDouble()*300000;}
                     case 1->{n[NITROGEN]=1;fluid="N2";t=250+r.nextDouble()*150;p=60000+r.nextDouble()*440000;}
                     case 2->{n[METHANE]=1;fluid="CH4";t=250+r.nextDouble()*150;p=60000+r.nextDouble()*440000;}
-                    default->{n=CRUDE.clone();fluid="crude";t=290+r.nextDouble()*110;p=101325+r.nextDouble()*300000;}
+                    default->{double u=r.nextDouble();p=101325+r.nextDouble()*300000;fluid="crude";
+                        if(HOT){n=HOT_LIQUID.clone();t=HOT_TEMPERATURE;p=Math.max(p,HOT_LEAST_PRESSURE);}else{n=CRUDE.clone();t=290+u*110;}}
                 }
                 spec=new FluidDeviceSpec(1,t,p,n);
+                if(COKING&&fluid.equals("crude"))spec=spec.withContents(CRUDE_CONTENTS);
             }
             default->{}
         }
@@ -163,6 +209,10 @@ class HoldFuzzTest {
         final List<Held> held=new ArrayList<>();
         final IslandCoordinator coordinator;
         final PhysicalRegistry registry;
+        /** Under {@link #COKING}: the shafts, the health, the walls and the reactions, as FluidWorldAuthority builds them; null otherwise. */
+        ShaftTrains shafts;MachineHealth health;Integrity integrity;Reactions reactions;
+        /** Under {@link #COKING}: the coke and closure measures of {@link Coking}. */
+        double massClosure,tagClosure;long firstCoke=-1,solvedAfter,islandSlicesAfter,certifiedAfter;final Map<String,Integer> refusals=new TreeMap<>();
         World(FluidThermodynamics model) {
             this.model=model;
             coordinator=new IslandCoordinator(new IslandCoordinator.Dispatcher() {
@@ -183,6 +233,25 @@ class HoldFuzzTest {
                 public void committed(Set<Long> removed,Set<Long> recompiled){}
             });
             registry.load();
+            if(COKING) {
+                // As FluidWorldAuthority's constructor (its lines on the shafts, the health, the walls and the reactions), with
+                // the game's default settings (no config loaded) and a host with no breach valves, no pollution and the
+                // world's corrosion standards. Left out: electric stores, stills, columns, converters, the separators' port (the
+                // harness wires no coordinator ports in any form), controls and the presentation, which the harness's worlds do
+                // not build.
+                shafts=new ShaftTrains(ledger,registry::owner,coordinator);coordinator.shafts(shafts);shafts.host(ShaftTrains.Host.NONE);
+                health=new MachineHealth(ledger,registry::owner,coordinator,id->MachineHealth.tracked(ledger.active().get(id)),id->{var r=ledger.active().get(id);return r==null?null:r.device().control();},com.wormzjl.icheme.IChemE::wearSettings,com.wormzjl.icheme.IChemE::integritySettings);shafts.health(health);
+                var standards=FluidWorldAuthority.corrosionStandards(CATALOG,model);
+                integrity=new Integrity(ledger,registry::owner,coordinator,health,com.wormzjl.icheme.IChemE::integritySettings,new Integrity.Host() {
+                    public boolean close(long id){return true;}
+                    public boolean open(long id){return true;}
+                    public void release(long id){}
+                    public double corrosiveAir(PhysicalFluidTopology.Position p){return 0;}
+                    public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds){return standards.apply(compounds);}
+                });shafts.integrity(integrity);
+                reactions=new Reactions(ledger,registry::owner,coordinator,CATALOG.reactions(),com.wormzjl.icheme.IChemE::integritySettings);integrity.deposits(reactions::depositRate);integrity.booksCoke(reactions::booksCoke);integrity.salts(CATALOG.reactions());reactions.saltLoads(integrity::saltLoad);shafts.reactions(reactions);coordinator.tagPlans(reactions::plan);
+                reactions.combustion(CATALOG);reactions.cokeLoads(integrity::cokeLoad);coordinator.decokes(reactions::decokes);
+            }
         }
         /**
          * As FluidWorldAuthority.place, with the block's own control, bore and spec (a player's edits made at placement).
@@ -203,14 +272,87 @@ class HoldFuzzTest {
             registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
         }
         void tick() {
-            ledger.tick();coordinator.tick();
+            ledger.tick();
+            // FluidWorldAuthority.tick's order: the shafts' cadence and the reactions' growth before the runtime's tick, the
+            // shafts', walls' and health's queued events after the topology's, the health's, walls' and reactions' cadence last.
+            if(COKING){if(ledger.onlineTick()%ElectricStores.CADENCE==0)shafts.cadence();reactions.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));}
+            coordinator.tick();
             if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}
+            if(COKING) {
+                if(shafts.hasEvents()){shafts.apply();if(ledger.hasPendingEvents())registry.applyPending();coordinator.pumpIfUseful();}
+                if(integrity.hasEvents()){integrity.apply();if(ledger.hasPendingEvents())registry.applyPending();coordinator.pumpIfUseful();}
+                if(health.hasEvents()){health.apply();coordinator.pumpIfUseful();}
+            }
             for(long request:List.copyOf(attempts.keySet())) {
                 var attempt=attempts.remove(request);var command=commands.remove(request);
                 var result=(ProcessSolveJobs.FluidIslandSolveResult)command.solve(NEVER);
+                if(COKING){result.candidate().ifPresent(c->closure(command.model(),command.snapshot(),c));if(firstCoke>=0)solvedAfter++;}
                 coordinator.completed(attempt,Optional.of(result));
             }
             coordinator.pump();
+            if(COKING) {
+                if(ledger.onlineTick()%ElectricStores.CADENCE==0){health.cadence();integrity.cadence();reactions.cadence();}
+                if(ledger.onlineTick()%100==0)cokeSlice();
+            }
+        }
+        /** The COKING_TANKS lines of this seed (WPC-1). */
+        final StringBuilder tanks=new StringBuilder();
+        /**
+         * One COKING_TANKS line at slice {@code slice}: per tank (a RESERVOIR node), its temperature, its oil liquid's kg, its
+         * asphaltene cores and coke fines per kg of that liquid (a tank without tags at its defaults) and its coke solid's kg.
+         */
+        void tanks(String slice) {
+            tanks.append("  COKING_TANKS slice=").append(slice);
+            for(var s:coordinator.observe()) {
+                var on=coordinator.model(s.id());var axis=on.tagModel();int cores=-1,fines=-1;
+                if(axis!=null)for(int t=0;t<axis.tagCount();t++){var id=axis.tags().get(t).id();if(id.equals("asphaltene_cores"))cores=t;if(id.equals("coke_fines"))fines=t;}
+                for(var node:s.graph().reservoirs()) {
+                    if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;
+                    var st=node.state();double oil=on.phaseMass(st,FluidThermodynamics.OIL);
+                    var held=axis==null||axis.tagCount()==0?null:node.inventory().tags()!=null?node.inventory().tags():axis.defaults(node.inventory().moles());
+                    double c=held==null||cores<0||!(oil>0)?0:held.total(cores)/oil,f=held==null||fines<0||!(oil>0)?0:held.total(fines)/oil;
+                    double coke=0;for(var p:node.inventory().solids().populations())if(p.material().id().equals("icheme:coke"))coke+=p.massKg();
+                    tanks.append(String.format(Locale.ROOT," [%d T=%.1f oil=%.4g cores=%.4g fines=%.4g coke=%.4g]",node.id(),st.temperature(),oil,c,f,coke));
+                }
+            }
+            tanks.append('\n');
+        }
+        /** The kg of icheme:coke over the vessels of island snapshot {@code s}. */
+        static double coke(PassiveNetwork graph) {
+            double kg=0;
+            for(var node:graph.reservoirs())if(!node.fixed())for(var p:node.inventory().solids().populations())if(p.material().id().equals("icheme:coke"))kg+=p.massKg();
+            return kg;
+        }
+        /** At each slice boundary: the first coke, then each island holding coke, certified or not, and its refusal words. */
+        void cokeSlice() {
+            for(var s:coordinator.observe()) {
+                if(coke(s.graph())<=0)continue;
+                if(firstCoke<0){firstCoke=ledger.onlineTick();continue;}
+                islandSlicesAfter++;
+                if(s.certificate().isPresent())certifiedAfter++;
+                else{var why=coordinator.certificationRefusal(s.id());if(why!=null&&!why.isEmpty())refusals.merge(why.length()>90?why.substring(0,90):why,1,Integer::sum);}
+            }
+        }
+        /**
+         * One accepted interval's closure: the vessels' and junctions' fluid mass and solids at its end less its start against
+         * what its boundaries moved (moles times molar mass, solids by their direction), and per tag the stock's change against
+         * its tag boundaries (a stock without tags at its defaults), as TagLedgerTest reads them; the largest relative difference.
+         * Both on the island's own model {@code on}: its components and its tag axis, not the world's.
+         */
+        void closure(FluidThermodynamics on,PassiveNetwork start,PassiveIntervalSolver.Result result) {
+            var mw=on.molecularWeights();var end=result.graph();
+            double s=0,e=0,in=0,scale=0;
+            for(var node:start.reservoirs())if(!node.fixed()){var n=node.inventory().moles();for(int c=0;c<n.length;c++)s+=n[c]*mw[c];s+=node.inventory().solids().massKg();}
+            for(var node:end.reservoirs())if(!node.fixed()){var n=node.inventory().moles();for(int c=0;c<n.length;c++)e+=n[c]*mw[c];e+=node.inventory().solids().massKg();}
+            for(var b:result.boundaries()){var n=b.moles();double kg=0;for(int c=0;c<n.length&&c<mw.length;c++)kg+=n[c]*mw[c];in+=kg+b.solidDirection()*b.solids().massKg();scale+=Math.abs(kg)+b.solids().massKg();}
+            double denominator=Math.max(Math.max(s,e),scale);
+            if(denominator>0)massClosure=Math.max(massClosure,Math.abs((e-s)-in)/denominator);
+            var axis=on.tagModel();if(axis==null||axis.tagCount()==0)return;
+            var st=new double[axis.tagCount()];var et=new double[st.length];var entered=new double[st.length];var left=new double[st.length];
+            for(var node:start.reservoirs())if(!node.fixed()){var held=node.inventory().tags()!=null?node.inventory().tags():axis.defaults(node.inventory().moles());for(int t=0;t<st.length;t++)st[t]+=held.total(t);}
+            for(var node:end.reservoirs())if(!node.fixed()){var held=node.inventory().tags()!=null?node.inventory().tags():axis.defaults(node.inventory().moles());for(int t=0;t<et.length;t++)et[t]+=held.total(t);}
+            for(var b:result.tagBoundaries())for(int t=0;t<st.length;t++)(b.direction()>0?entered:left)[t]+=b.kg().total(t);
+            for(int t=0;t<st.length;t++){double d=Math.max(Math.max(Math.abs(st[t]),Math.abs(et[t])),Math.max(Math.abs(entered[t]),Math.abs(left[t])));if(d>0)tagClosure=Math.max(tagClosure,Math.abs((et[t]-st[t])-(entered[t]-left[t]))/d);}
         }
         void runTo(long tick){while(ledger.onlineTick()<tick)tick();}
         String describe(long island) {
@@ -236,22 +378,30 @@ class HoldFuzzTest {
                 try{w.place(p.block);}
                 catch(IllegalArgumentException invalid){refused.add(p.block.label()+": "+invalid.getMessage());}
             }
-            long end=placements.getLast().tick+100L*slices;
+            long from=placements.getLast().tick,end=from+100L*slices;
             int reported=0;
             while(w.ledger.onlineTick()<end) {
                 w.tick();
+                if(COKING&&(w.ledger.onlineTick()==from+2000||w.ledger.onlineTick()==from+8000))w.tanks(Long.toString((w.ledger.onlineTick()-from)/100));
                 if(verbose&&w.held.size()>reported){for(var h:w.held.subList(reported,w.held.size()))System.out.println("FUZZ_VERBOSE_HELD seed="+seed+" "+h+"\n"+w.describe(h.island()));reported=w.held.size();}
                 // Owner, 2026-11-10: a seed stops at its first hold. A held island is retried at every publication, so running on
                 // to the window's end only burns its wall deadline again (seed 575: 119 times, 400 s); the first hold classifies the seed.
                 if(!w.held.isEmpty())break;
             }
+            if(COKING)w.tanks("end@"+(w.ledger.onlineTick()-from)/100);
             var b=new StringBuilder();for(var s:w.coordinator.observe())b.append(s.id()).append(':').append(s.status().length()>60?s.status().substring(0,60):s.status()).append(';');islands=b.toString();
             if(verbose)for(var s:w.coordinator.observe())System.out.println("FUZZ_VERBOSE_END seed="+seed+" "+w.describe(s.id()));
         } catch(Throwable failure) {
             var sw=new StringWriter();failure.printStackTrace(new PrintWriter(sw));var lines=sw.toString().lines().limit(12).toList();
             exceptions.add(String.join(" | ",lines));
         }
-        return new Outcome(seed,placements,w==null?List.of():List.copyOf(w.held),exceptions,refused,(System.nanoTime()-started)/1_000_000,w==null?-1:w.ledger.onlineTick(),islands);
+        Coking coking=Coking.NONE;
+        if(COKING&&w!=null) {
+            double kg=0;for(var s:w.coordinator.observe())kg+=World.coke(s.graph());
+            coking=new Coking(kg,w.firstCoke,w.solvedAfter,w.islandSlicesAfter,w.certifiedAfter,Map.copyOf(w.refusals),w.massClosure,w.tagClosure,w.tanks.toString());
+            if(Math.max(w.massClosure,w.tagClosure)>1e-9)exceptions.add(String.format(Locale.ROOT,"CLOSURE mass %.3e tags %.3e above 1e-9",w.massClosure,w.tagClosure));
+        }
+        return new Outcome(seed,placements,w==null?List.of():List.copyOf(w.held),exceptions,refused,(System.nanoTime()-started)/1_000_000,w==null?-1:w.ledger.onlineTick(),islands,coking);
     }
 
     /** The reproduction of one hold class (repro/): the seed's world, replayed alone, must commit without a hold or an
@@ -315,6 +465,19 @@ class HoldFuzzTest {
             for(var h:o.held)report.append("  HELD tick=").append(h.tick()).append(" island=").append(h.island()).append(" committed=").append(h.committed()).append(" class=").append(classify(h.status())).append(" status=").append(h.status()).append('\n');
             for(var e:o.exceptions)report.append("  EXCEPTION ").append(e).append('\n');
             for(var e:o.refused)report.append("  REFUSED ").append(e).append('\n');
+            if(COKING)report.append(String.format(Locale.ROOT,"  COKING_SEED kg=%.6e first=%d solvedAfter=%d islandSlicesAfter=%d certifiedAfter=%d mass=%.3e tags=%.3e refusals=%s%n",o.coking.cokeKg(),o.coking.firstCoke(),o.coking.solvedAfter(),o.coking.islandSlicesAfter(),o.coking.certifiedAfter(),o.coking.massClosure(),o.coking.tagClosure(),o.coking.refusals()));
+            if(COKING)report.append(o.coking.tanks());
+        }
+        if(COKING) {
+            int with=0;double kg=0,worst=0;long worstSeed=-1;
+            for(var o:outcomes){if(o.coking.cokeKg()>0){with++;kg+=o.coking.cokeKg();}double c=Math.max(o.coking.massClosure(),o.coking.tagClosure());if(c>worst){worst=c;worstSeed=o.seed;}}
+            report.append(String.format(Locale.ROOT,"COKING seeds=%d kg=%.6e closure=%.3e worstSeed=%d%n",with,kg,worst,worstSeed));
+            var axis=MODELS.get().tagModel();var feed=HOT?HOT_LIQUID:CRUDE;var spec=new FluidDeviceSpec(1,HOT?HOT_TEMPERATURE:723,HOT?HOT_LEAST_PRESSURE:2e5,feed.clone()).withContents(CRUDE_CONTENTS);var mw=MODELS.get().molecularWeights();
+            // Per kg of the generator's fluid: the hot liquid under holdFuzz.hot, the crude otherwise.
+            double mass=0;for(int c=0;c<feed.length;c++)mass+=feed[c]*mw[c];var held=spec.stated(MODELS.get(),feed.clone());
+            report.append("CONTENTS stated=").append(!CRUDE_CONTENTS.isEmpty());
+            for(var id:List.of("resins","asphaltenes","asphaltene_cores","coke_fines"))for(int t=0;t<axis.tagCount();t++)if(axis.tags().get(t).id().equals(id))report.append(' ').append(id).append('=').append(String.format(Locale.ROOT,"%.6e",held.total(t)/mass));
+            report.append(" kg/kg\n");
         }
         report.append("SUMMARY seeds=").append(outcomes.size()).append(" clean=").append(clean).append(" threads=").append(threads).append(" slices=").append(slices).append(" factor=").append(TIME.factor())
                 .append(" wallMs=").append(wall).append(" seedMsSum=").append(cpu).append('\n');
@@ -328,7 +491,7 @@ class HoldFuzzTest {
         }
         classes.forEach((c,list)->report.append("CLASS ").append(c).append(" seeds=").append(list.size()).append(" smallest=").append(list.stream().min(Comparator.naturalOrder()).orElseThrow()).append(" list=").append(list).append('\n'));
         var path=Path.of(out);Files.createDirectories(path.toAbsolutePath().getParent());Files.writeString(path,report.toString(),StandardCharsets.UTF_8);
-        System.out.println(report.toString().lines().filter(l->l.startsWith("SUMMARY")||l.startsWith("COUNTERS")||l.startsWith("CLASS")||seeds.size()<=5).reduce("",(a,b)->a+b+"\n"));
+        System.out.println(report.toString().lines().filter(l->l.startsWith("SUMMARY")||l.startsWith("COUNTERS")||l.startsWith("CLASS")||l.startsWith("COKING ")||l.startsWith("CONTENTS")||seeds.size()<=5).reduce("",(a,b)->a+b+"\n"));
         if(Boolean.getBoolean("holdFuzz.strict"))assertEquals(outcomes.size(),clean,"seeds with a hold or an exception: "+classes);
     }
 }
