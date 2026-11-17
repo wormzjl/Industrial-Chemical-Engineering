@@ -93,6 +93,27 @@ public final class Speciation {
         return new Result(pH, ions, ionic);
     }
 
+    /**
+     * The pH of a wet stock on the law's acid side (WP5, plan section 9): {@code acidMol} the strong acid in all its forms
+     * (compound and account), {@code baseMol} the base's, {@code causticMol} the caustic's, {@code waterKg} the water of the
+     * aqueous liquid, {@code kw} water's product at the stock's temperature. All the acid counts as ions; the base is ions up
+     * to the acid the caustic leaves, {@code b = min(B, max(0, A - C))}; the net acid molality {@code c = (A - C - b)/W} and
+     * {@code h = (c + sqrt(c^2 + 4 Kw))/2}, {@code pH = -log10 h}. Exact below pH 7, where the base is all ions and the
+     * molecular acid a trace. An amount below 0 (a debt) counts as 0. NaN where {@code waterKg} is not above 0 or {@code kw}
+     * not above 0.
+     */
+    public static double acidSidePh(double acidMol, double baseMol, double causticMol, double waterKg, double kw) {
+        if (!(waterKg > 0) || Double.isInfinite(waterKg) || !(kw > 0) || Double.isInfinite(kw)) return Double.NaN;
+        double a = acidMol > 0 && acidMol < Double.POSITIVE_INFINITY ? acidMol : 0;
+        double base = baseMol > 0 && baseMol < Double.POSITIVE_INFINITY ? baseMol : 0;
+        double caustic = causticMol > 0 && causticMol < Double.POSITIVE_INFINITY ? causticMol : 0;
+        double b = Math.min(base, Math.max(0, a - caustic));
+        double c = (a - caustic - b) / waterKg, root = Math.sqrt(c * c + 4 * kw);
+        // Above pH 7 (c below 0) the same root without the cancellation: h = 2 Kw / (root - c).
+        double h = c >= 0 ? (c + root) / 2 : 2 * kw / (root - c);
+        return -DeterministicMath.log10(h);
+    }
+
     /** The charge balance's left side at {@code h}: {@code h - Kw/h + (cations - anions)/W}; fills {@code ions}. */
     static double balance(double h, double kw, double w, double caustic, double[] k, double[] f, double[] total, double[] g, boolean[] acid, double[] ions) {
         ions(h, w, k, f, total, g, acid, ions);

@@ -144,4 +144,42 @@ class CorrosionStandardTest {
         }
         assertThrows(IllegalArgumentException.class, () -> s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, new double[4], null));
     }
+
+    // ---------------- the pH and the steam (batch 2026-11-16-solute-reaction-system, WP5) ----------------
+
+    // Hydrogen chloride (chlorine the sixth atom), ammonia, nitrogen, water last.
+    private static final double[] WET_MOLAR = {36.461e-3, 17.031e-3, 28.014e-3, 18.015e-3};
+    private static final double[][] WET_FORMULAS = {{0, 1, 0, 0, 0, 1}, {0, 3, 1, 0, 0, 0}, {0, 0, 2, 0, 0, 0}, {0, 2, 0, 1, 0, 0}};
+
+    @Test
+    void theDigestsPhFromCompoundsFromAccountsAndFromBoth() {
+        var zero = new double[4];
+        var s = new CorrosionStandard(WET_MOLAR, WET_FORMULAS, zero, zero, zero);
+        assertEquals(0, s.hydrogenChloride());
+        assertEquals(1, s.ammonia());
+        double water = 1 / 18.015e-3, kw = 1e-14;
+        // 1 kg of water, 0.0128 mol of acid in it, nitrogen and a little water in the vapour.
+        double[] compounds = {.0128, 0, 1, water + .1}, aqueous = {.0128, 0, 0, water};
+        var d = s.digest(compounds, 298.15, 2e5, null, aqueous, null, null, kw, 0, 0, 0);
+        assertEquals(1.893, d.ph(), .005, "from the compound alone");
+        assertTrue(d.steam(), "0.1 mol of water in the vapour");
+        double[] none = {0, 0, 1, water + .1}, aqNone = {0, 0, 0, water};
+        assertEquals(d.ph(), s.digest(none, 298.15, 2e5, null, aqNone, null, null, kw, .0128, 0, 0).ph(), 1e-12, "from the account alone");
+        double[] half = {.0064, 0, 1, water + .1}, aqHalf = {.0064, 0, 0, water};
+        assertEquals(d.ph(), s.digest(half, 298.15, 2e5, null, aqHalf, null, null, kw, .0064, 0, 0).ph(), 1e-12, "half and half");
+        assertEquals(2.194, s.digest(half, 298.15, 2e5, null, aqHalf, null, null, kw, .0064, .0064, 0).ph(), .005, "the base takes half");
+        assertEquals(7, s.digest(none, 298.15, 2e5, null, aqNone, null, null, kw, 0, 0, 0).ph(), 1e-9, "neither: neutral");
+        assertTrue(Double.isNaN(s.digest(compounds, 298.15, 2e5, null, aqueous).ph()), "without the overload: no pH");
+        assertTrue(Double.isNaN(s.digest(compounds, 298.15, 2e5, null, aqueous, null, null, Double.NaN, 0, 0, 0).ph()), "no water product: no pH");
+        // Dry: no aqueous liquid, no pH; all the water in the liquid: no steam.
+        double[] dry = {.0128, 0, 1, .1};
+        assertTrue(Double.isNaN(s.digest(dry, 400, 2e5, null, null, null, null, kw, 0, 0, 0).ph()));
+        assertTrue(s.digest(dry, 400, 2e5, null, null, null, null, kw, 0, 0, 0).steam());
+        assertFalse(s.digest(new double[]{0, 0, 1, water}, 298.15, 2e5, null, new double[]{0, 0, 0, water}, null, null, kw, 0, 0, 0).steam(), "no water in the vapour");
+        assertFalse(s.digest(new double[]{0, 0, 1, 0}, 298.15, 2e5, null, null, null, null, kw, 0, 0, 0).steam(), "no water at all");
+        assertFalse(CorrosionDigest.EMPTY.steam());
+        assertTrue(Double.isNaN(CorrosionDigest.EMPTY.ph()));
+        // The other lists find no hydrogen chloride.
+        assertEquals(-1, standard().hydrogenChloride());
+    }
 }

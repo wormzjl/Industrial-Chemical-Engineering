@@ -17,6 +17,10 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * <li><b>M6 acid condensate</b>, wet with SO2: {@code min(5, (p_SO2/0.001)^0.5)}.</li>
  * <li><b>M7 aerated water</b>, wet with O2: {@code 0.25 min(2, p_O2/0.21) 2^((min(T, 353) − 298)/30)}; air-saturated at
  * 35 °C: 0.32.</li>
+ * <li><b>M12 acid chloride</b> (batch 2026-11-16-solute-reaction-system, WP5), wet at {@code pH ≤ 5.5}:
+ * {@code min(25, 2.5 · 10^(−0.35 (pH − 2.25))) · 2^((min(T, 366) − 311)/55)}; pH 2.25: 2.5 at 38 °C, 5 at 93 °C.</li>
+ * <li><b>M13 under the salt</b> ({@link #underSalt}): 2.5 on a heat side whose wall holds salt and whose colder end's
+ * vapour holds water.</li>
  * </ul>
  * The material's own laws, no factor: <b>M8 overheating</b> {@code 0.25 · 2^((T − T_limit)/25)} above
  * {@link Metallurgy#limit}; <b>M10 hydrogen attack</b> {@code 0.5 · 2^((T − T_H)/25)} above
@@ -42,6 +46,15 @@ public final class CorrosionLaw {
     static final double WATER_TEMPERATURE_CAP = 353;
     /** M7: the partial pressure of oxygen in air, bar. */
     static final double AIR_OXYGEN = .21;
+    /**
+     * M12: the pH from which it acts; the reference pH and rate, mm/y; the decade per pH; the cap before the temperature
+     * term, mm/y; the reference and top temperatures and the doubling, K. Anchors: 100 mils a year (2.54 mm/y) at pH 2.25 and
+     * 20 at pH 4.25 at 100 °F, recalled from the hydrochloric acid table of API RP 581 Part 2 Annex B (owner, O5).
+     */
+    static final double CHLORIDE_ONSET_PH = 5.5, CHLORIDE_PH = 2.25, CHLORIDE_RATE = 2.5, CHLORIDE_DECADE = .35, CHLORIDE_CAP = 25,
+            CHLORIDE_REFERENCE = 311, CHLORIDE_TOP = 366, CHLORIDE_DOUBLING = 55;
+    /** M13: the carbon steel rate under the salt, mm/y (the plan's recalled order; no temperature or amount term). */
+    public static final double UNDER_SALT_RATE = 2.5;
     /** M9: the corrosive index from which the outside corrodes, and its cap. */
     public static final double AIR_ONSET = .01, AIR_CAP = 5;
 
@@ -50,7 +63,7 @@ public final class CorrosionLaw {
         public static final Inside NONE = new Inside(null, 0);
     }
 
-    /** The carbon steel rate of {@code mechanism} M1 to M7 on {@code d}, mm/y; 0 for any other mechanism. */
+    /** The carbon steel rate of {@code mechanism} M1 to M7 or M12 on {@code d}, mm/y; 0 for any other mechanism. */
     public static double rate(Mechanism mechanism, CorrosionDigest d) {
         double t = d.temperature();
         if (!(t > 0) || !Double.isFinite(t)) return 0;
@@ -93,6 +106,12 @@ public final class CorrosionLaw {
                 if (!d.wet() || !(p > 0)) yield 0;
                 yield .25 * Math.min(2, p / AIR_OXYGEN) * DeterministicMath.pow(2, (Math.min(t, WATER_TEMPERATURE_CAP) - 298) / 30);
             }
+            case ACID_CHLORIDE -> {
+                double ph = d.ph();
+                if (!d.wet() || !(ph <= CHLORIDE_ONSET_PH)) yield 0;
+                double r0 = Math.min(CHLORIDE_CAP, CHLORIDE_RATE * DeterministicMath.pow(10, -CHLORIDE_DECADE * (ph - CHLORIDE_PH)));
+                yield r0 * DeterministicMath.pow(2, (Math.min(t, CHLORIDE_TOP) - CHLORIDE_REFERENCE) / CHLORIDE_DOUBLING);
+            }
             default -> 0;
         };
         return bounded(r);
@@ -121,18 +140,30 @@ public final class CorrosionLaw {
      * (sulfidation's at the hydrogen flag {@code p_H2} ≥ 7 bar), M8, M10 and M11. Ties go to the earlier mechanism.
      */
     public static Inside inside(Metallurgy material, CorrosionDigest d) {
-        double t = d.temperature();
-        if (!(t > 0) || !Double.isFinite(t)) return Inside.NONE;
-        boolean hydrogen = d.h2() >= Metallurgy.HYDROGEN_ONSET_BAR;
+        return inside(material, d, d);
+    }
+
+    /**
+     * The inside rate of a heat side's {@code material} wall with two ends (batch 2026-11-16-solute-reaction-system, WP5):
+     * each wet mechanism ({@link Mechanism#wet}) on {@code cold}, its colder end, where water condenses and the acid
+     * attacks; every other one (the dry mechanisms, M8, M10, M11) on {@code hot}, its hotter end, with the hydrogen flag from
+     * {@code hot}. The largest governs; ties go to the earlier mechanism. {@code inside(material, d, d)} is
+     * {@link #inside(Metallurgy, CorrosionDigest)}.
+     */
+    public static Inside inside(Metallurgy material, CorrosionDigest hot, CorrosionDigest cold) {
+        double t = hot.temperature();
+        boolean hotValid = t > 0 && Double.isFinite(t), coldValid = cold.temperature() > 0 && Double.isFinite(cold.temperature());
+        if (!hotValid && !coldValid) return Inside.NONE;
+        boolean hydrogen = hot.h2() >= Metallurgy.HYDROGEN_ONSET_BAR;
         Mechanism governing = null;
         double best = 0;
         for (var m : Mechanism.values()) {
             double r = switch (m) {
-                case OVERHEATING -> overheating(material, t);
-                case HYDROGEN_ATTACK -> hydrogenAttack(material, t, d.h2());
-                case OXYGEN_FIRE -> oxygenFire(material, t, d.o2());
-                case CORROSIVE_AIR, EROSION -> 0;
-                default -> rate(m, d) * material.factor(m, hydrogen);
+                case OVERHEATING -> hotValid ? overheating(material, t) : 0;
+                case HYDROGEN_ATTACK -> hotValid ? hydrogenAttack(material, t, hot.h2()) : 0;
+                case OXYGEN_FIRE -> hotValid ? oxygenFire(material, t, hot.o2()) : 0;
+                case CORROSIVE_AIR, EROSION, SALT_DEPOSIT -> 0;
+                default -> rate(m, m.wet() ? cold : hot) * material.factor(m, hydrogen);
             };
             if (r > best) {
                 best = r;
@@ -140,6 +171,16 @@ public final class CorrosionLaw {
             }
         }
         return governing == null ? Inside.NONE : new Inside(governing, best);
+    }
+
+    /**
+     * M13 (WP5): a {@code material} heat side's rate under the salt its wall holds, {@code saltLoad} kg/m², with
+     * {@code cold} its colder end's digest: {@link #UNDER_SALT_RATE} times the material's factor where the load is above 0 and
+     * the colder end's vapour holds water ({@link CorrosionDigest#steam}); else 0.
+     */
+    public static double underSalt(Metallurgy material, CorrosionDigest cold, double saltLoad) {
+        if (!(saltLoad > 0) || !cold.steam()) return 0;
+        return UNDER_SALT_RATE * material.factor(Mechanism.SALT_DEPOSIT, false);
     }
 
     /** M9: a {@code material} wall's outside rate in a cube of corrosive index {@code index}: {@code 0.5 min(I, 5)} times its factor from 0.01. */

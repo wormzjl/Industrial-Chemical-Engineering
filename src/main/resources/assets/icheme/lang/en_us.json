@@ -2316,6 +2316,8 @@
   "gui.icheme.mechanism.hydrogen_attack": "Hydrogen attack",
   "gui.icheme.mechanism.oxygen_fire": "Oxygen fire",
   "gui.icheme.mechanism.erosion": "Erosion",
+  "gui.icheme.mechanism.acid_chloride": "Acid chloride",
+  "gui.icheme.mechanism.salt_deposit": "Under-salt corrosion",
   "gui.icheme.fluid.pump_curve.title": "Pump curve at %s %% speed",
   "gui.icheme.fluid.pump_curve.head": "Head",
   "gui.icheme.fluid.pump_curve.npsh3": "NPSH3",

@@ -89,6 +89,8 @@ class IntegrityTest {
         final List<Double> ledgerAtRestate = new ArrayList<>();
         WorldTopologyLedger ledger;
         double air;
+        /** The model whose compound list the standard is built on (WP5: a list with hydrogen chloride). */
+        FluidThermodynamics model = MODEL;
 
         @Override
         public boolean restate(long id) {
@@ -121,7 +123,7 @@ class IntegrityTest {
         }
 
         public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds) {
-            return FluidWorldAuthority.corrosionStandards(EventPathWorld.CATALOG, MODEL).apply(compounds);
+            return FluidWorldAuthority.corrosionStandards(EventPathWorld.CATALOG, model).apply(compounds);
         }
     }
 
@@ -136,6 +138,11 @@ class IntegrityTest {
         Integrity.Settings settings = Integrity.Settings.DEFAULT;
 
         Rig(int factor, Collection<WorldTopologyLedger.Registration> registrations, PassiveNetwork graph, double[] flows) {
+            this(factor, registrations, graph, flows, MODEL);
+        }
+
+        Rig(int factor, Collection<WorldTopologyLedger.Registration> registrations, PassiveNetwork graph, double[] flows, FluidThermodynamics model) {
+            host.model = model;
             var time = SimulationTime.of(factor);
             coordinator = new IslandCoordinator(new IslandCoordinator.Dispatcher() {
                 public int availableWorkers() {
@@ -161,7 +168,7 @@ class IntegrityTest {
             ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
             owner = id -> active.containsKey(id) ? 1L : null;
             health = new MachineHealth(ledger, owner::apply, coordinator, id -> id == PUMP && active.containsKey(PUMP), id -> null, () -> new Wear.Settings(true, 1, 1));
-            coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.of(result(graph, flows)), "READY"), MODEL.withTime(time));
+            coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.of(result(graph, flows)), "READY"), model.withTime(time));
             host.ledger = ledger;
             integrity = new Integrity(ledger, owner::apply, coordinator, health, () -> settings, host);
         }
@@ -760,5 +767,157 @@ class IntegrityTest {
             assertEquals(0, rig.integrity.saltLoad(SIDE));
             assertEquals(1, FluidRuntimeDiagnostics.saltOverdrawn.sum());
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+    }
+
+    // ---------------- the colder end, acid chloride and corrosion under the salt (WP5) ----------------
+
+    private static final FluidThermodynamics ACID = FluidTestSupport.model(EventPathWorld.CATALOG, "icheme:refinery").on(List.of("Nitrogen", "HydrogenChloride", "Ammonia"));
+
+    /** {@code ACID}'s state at {@code kelvin} and 2 bar of nitrogen, water, hydrogen chloride and ammonia, mol. */
+    private static FluidThermodynamics.State acid(double kelvin, double n2, double water, double hcl, double nh3) {
+        var names = ACID.components();
+        var n = new double[ACID.componentCount()];
+        n[names.indexOf("Nitrogen")] = n2; n[n.length - 1] = water; n[names.indexOf("HydrogenChloride")] = hcl; n[names.indexOf("Ammonia")] = nh3;
+        return ACID.flashTP(kelvin, 2e5, n, () -> {
+        });
+    }
+
+    /** A condenser's tube side between {@code hot} (its inlet) and {@code cold} (its outlet), of {@code metal}, flowing; evaluated once. */
+    private static Rig condenser(FluidThermodynamics.State hot, FluidThermodynamics.State cold, Metallurgy metal, double saltLoad) {
+        var side = side();
+        side = new WorldTopologyLedger.Registration(side.device(), side.spec().withMetallurgy(metal), side.revision());
+        var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), new PassiveNetwork.Reservoir(SUPPLY, 0, hot), new PassiveNetwork.Reservoir(DRAIN, 0, cold));
+        var pipes = List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, HeatSides.tubePassage(1, 6)));
+        var rig = new Rig(1, List.of(side), new PassiveNetwork(nodes, pipes), new double[]{1}, ACID);
+        rig.integrity.salts(RECORDS);
+        if (saltLoad > 0) rig.integrity.set(SIDE, 0, 0, false, saltLoad);
+        rig.epoch[0] = 1;
+        rig.booked();
+        rig.cadence(MachineHealth.CADENCE);
+        return rig;
+    }
+
+    /** M12 at {@code state}: the brief's law on its total acid and base and its aqueous water, read here by hand. */
+    private static double acidChloride(FluidThermodynamics.State s) {
+        var names = ACID.components();
+        int hcl = names.indexOf("HydrogenChloride"), nh3 = names.indexOf("Ammonia"), w = ACID.componentCount() - 1;
+        double a = s.vaporAmountsView()[hcl] + s.liquidAmountsView()[hcl] + s.aqueousAmountsView()[hcl];
+        double b = s.vaporAmountsView()[nh3] + s.liquidAmountsView()[nh3] + s.aqueousAmountsView()[nh3];
+        double kg = s.aqueousAmountsView()[w] * ACID.molecularWeights()[w];
+        double base = Math.min(b, Math.max(0, a)), c = (a - base) / kg, ph = -Math.log10((c + Math.sqrt(c * c + 4e-14 * Math.exp(6710 * (1 / 298.15 - 1 / s.temperature())))) / 2);
+        System.out.printf(Locale.ROOT, "WP5_COLD %.2f K: %.4e mol acid, %.4e mol base, %.4f kg water, pH %.3f%n", s.temperature(), a, b, kg, ph);
+        if (!(ph <= 5.5)) return 0;
+        return Math.min(25, 2.5 * Math.pow(10, -.35 * (ph - 2.25))) * Math.pow(2, (Math.min(s.temperature(), 366) - 311) / 55);
+    }
+
+    @Test
+    void aCondensersWetColdEndGivesTheAcidChlorideItsDryHotEndDoesNot() {
+        // Hot inlet: nitrogen with a little water and acid, dry at 120 C; cold outlet: 2 mol of nitrogen over 55.5 mol of water
+        // (1 kg) holding 0.0128 mol of hydrogen chloride, about pH 1.9, at 38 C.
+        var hot = acid(393.15, 10, .5, .01, 0);
+        var cold = acid(311.15, 2, 55.51, .0128, 0);
+        assertFalse(FluidThermodynamics.holdsPhase(hot, FluidThermodynamics.AQUEOUS), "the inlet is dry");
+        assertTrue(FluidThermodynamics.holdsPhase(cold, FluidThermodynamics.AQUEOUS), "the outlet is wet");
+        double expected = acidChloride(cold);
+        assertTrue(expected > 3 && expected < 4, "about 3.3 mm/y at pH 1.9 and 38 C: " + expected);
+        var rig = condenser(hot, cold, Metallurgy.CARBON_STEEL, 0);
+        var wall = rig.integrity.wall(SIDE);
+        System.out.printf(Locale.ROOT, "WP5_CONDENSER carbon steel %s %.6f mm/y (by hand %.6f)%n", wall.mechanism(), wall.rate(), expected);
+        assertEquals(Mechanism.ACID_CHLORIDE, wall.mechanism());
+        assertEquals(expected, wall.rate(), 1e-6 * expected, "M12 on the colder end");
+        // Before WP5 the side read its hotter end only: dry, nothing wet acts there.
+        assertEquals(0, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, digestOf(rig, hot)).rate(), "the hot end alone gives nothing");
+        // A nickel alloy wall: 0.02 of it.
+        var nickel = condenser(hot, cold, Metallurgy.NICKEL_ALLOY, 0).integrity.wall(SIDE);
+        assertEquals(Mechanism.ACID_CHLORIDE, nickel.mechanism());
+        assertEquals(.02 * expected, nickel.rate(), 1e-6 * expected);
+        // Ammonia above the acid: the water is not acid, no M12.
+        var neutral = acid(311.15, 2, 55.51, .0128, .02);
+        assertEquals(0, acidChloride(neutral));
+        var none = condenser(hot, neutral, Metallurgy.CARBON_STEEL, 0).integrity.wall(SIDE);
+        assertNotEquals(Mechanism.ACID_CHLORIDE, none.mechanism(), "ammonia above the acid: no M12");
+    }
+
+    @Test
+    void aSaltedWallCorrodesUnderItsSaltInSteamOnly() {
+        // Steam at the cold end: water over nitrogen, no acid; the salt load 1e-3 kg/m2.
+        var hot = acid(393.15, 10, .5, 0, 0);
+        var cold = acid(311.15, 2, 55.51, 0, 0);
+        assertTrue(cold.vaporAmountsView()[ACID.componentCount() - 1] > 0, "water in the colder end's vapour");
+        var salted = condenser(hot, cold, Metallurgy.CARBON_STEEL, 1e-3).integrity.wall(SIDE);
+        System.out.printf(Locale.ROOT, "WP5_UNDER_SALT %s %.6f mm/y%n", salted.mechanism(), salted.rate());
+        assertEquals(Mechanism.SALT_DEPOSIT, salted.mechanism());
+        assertEquals(2.5, salted.rate(), 1e-12);
+        assertEquals(.05, condenser(hot, cold, Metallurgy.NICKEL_ALLOY, 1e-3).integrity.wall(SIDE).rate(), 1e-12, "0.02 on nickel alloy");
+        assertEquals(0, condenser(hot, cold, Metallurgy.CARBON_STEEL, 0).integrity.wall(SIDE).rate(), "no salt: nothing");
+        // The same salt with no water anywhere: no steam, none.
+        var dryHot = acid(393.15, 10, 0, 0, 0);
+        var dryCold = acid(311.15, 2, 0, 0, 0);
+        var dry = condenser(dryHot, dryCold, Metallurgy.CARBON_STEEL, 1e-3).integrity.wall(SIDE);
+        assertEquals(0, dry.rate(), "dry of steam: no M13");
+        assertNull(dry.mechanism());
+    }
+
+    /** {@code state}'s digest as the walls build it on {@code rig}'s list (no accounts, water's product from the catalog). */
+    private static com.wormzjl.icheme.science.integrity.CorrosionDigest digestOf(Rig rig, FluidThermodynamics.State s) {
+        var standard = rig.host.standard(ACID.components());
+        var total = new double[s.componentCount()];
+        for (int c = 0; c < total.length; c++) total[c] = s.vaporAmountsView()[c] + s.liquidAmountsView()[c] + s.aqueousAmountsView()[c];
+        return standard.digest(total, s.temperature(), s.pressure(), s.liquidAmountsView(), s.aqueousAmountsView(), null, null,
+                1e-14 * Math.exp(6710 * (1 / 298.15 - 1 / s.temperature())), 0, 0, 0);
+    }
+
+    // ---------------- coke fines in a side's solid share (WP5) ----------------
+
+    private static final FluidThermodynamics RESIDUE = FluidTestSupport.model(EventPathWorld.CATALOG, "icheme:refinery").on(List.of("Nitrogen", "crude_pc11"));
+
+    @Test
+    void cokeFinesInTheOilCountInASidesSolidShare() {
+        // A residue at 480 K (below sulfidation's and naphthenic acid's onsets) with 1 g of fines per kg of oil, at 2 m/s.
+        int pc11 = RESIDUE.components().indexOf("crude_pc11"), n = RESIDUE.componentCount();
+        var moles = new double[n]; moles[pc11] = 10;
+        var state = RESIDUE.flashTP(480, 10e5, moles, () -> {
+        });
+        var plain = new PassiveNetwork.Reservoir(SUPPLY, 0, state);
+        var axis = RESIDUE.tagModel(); int fines = -1;
+        for (int t = 0; t < axis.tagCount(); t++) if (axis.tags().get(t).id().equals("coke_fines")) fines = t;
+        assertTrue(fines >= 0, "the refinery axis holds coke_fines");
+        var held = plain.inventory().moles();
+        var kg = axis.defaults(held).kg();
+        kg[fines][pc11] = 1e-3 * held[pc11] * RESIDUE.molecularWeights()[pc11];
+        var hot = new PassiveNetwork.Reservoir(SUPPLY, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg, n)));
+        var cold = new PassiveNetwork.Reservoir(DRAIN, 0, RESIDUE.flashTP(470, 10e5, moles, () -> {
+        }));
+        var passage = HeatSides.tubePassage(1, 6);
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, cold.state()), hot, cold),
+                List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, passage)));
+        double density = RESIDUE.liquidDensity(state), flow = density * passage.area() * 2;
+        double carried = 5 * flow, oilMoles = carried / RESIDUE.molecularWeights()[pc11];
+        var phases = new double[3][n]; phases[0][pc11] = oilMoles;
+        var moved = new PipeTransfer(PhysicalFluidTopology.sideIdentity(SIDE), new PipeTransfer.Stream(carried, phases, new double[3]), new PipeTransfer.Stream(0, new double[3][n], new double[3]));
+        var row = new PassiveStepSolver.PipeObservation(PhysicalFluidTopology.sideIdentity(SIDE), 10e5, 10e5, 0, 0, density, 480, true, List.of(1.0), List.of(0.0), flow, density, List.of(),
+                Double.NaN, false, Double.NaN, Double.NaN, Double.NaN, 0, PassiveStepSolver.PipeObservation.Cavitation.NONE, Double.NaN);
+        var result = new PassiveIntervalSolver.Result(graph, 5, new double[]{flow}, 1, 0, 0, List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[1], new double[]{flow},
+                List.of(moved), List.of(row), Map.of());
+        var rig = new Rig(1, List.of(side()), graph, new double[]{flow}, RESIDUE);
+        rig.epoch[0] = 1;
+        rig.integrity.booked(1, 0, 1, result);
+        rig.cadence(MachineHealth.CADENCE);
+        double share = 1e-3, erosion = com.wormzjl.icheme.science.integrity.ErosionLaw.wall(Metallurgy.CARBON_STEEL, share, 2);
+        var wall = rig.integrity.wall(SIDE);
+        System.out.printf(Locale.ROOT, "WP5_FINES share %.4e, erosion %.6e mm/y at 2 m/s (wall %s %.6e), particulate asymptote %.4e m2K/W%n",
+                share, erosion, wall.mechanism(), wall.rate(), FoulingLaw.asymptote(new com.wormzjl.icheme.science.integrity.CorrosionDigest(480, false, true, 0, 0, 0, 0, 0, 0, 0, 0), share));
+        assertEquals(Mechanism.EROSION, wall.mechanism(), "the fines erode the wall");
+        assertEquals(erosion, wall.rate(), 1e-9 * erosion, "1 g/kg at 2 m/s");
+        // Without the fines the share is today's: none.
+        kg[fines][pc11] = 0;
+        var clean = new PassiveNetwork.Reservoir(SUPPLY, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg, n)));
+        var cleanGraph = new PassiveNetwork(List.of(graph.reservoirs().get(0), clean, cold), graph.pipes());
+        var none = new Rig(1, List.of(side()), cleanGraph, new double[]{flow}, RESIDUE);
+        none.epoch[0] = 1;
+        none.integrity.booked(1, 0, 1, new PassiveIntervalSolver.Result(cleanGraph, 5, new double[]{flow}, 1, 0, 0, List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[1], new double[]{flow},
+                List.of(moved), List.of(row), Map.of()));
+        none.cadence(MachineHealth.CADENCE);
+        assertEquals(0, none.integrity.wall(SIDE).rate(), "no fines: no erosion");
     }
 }
