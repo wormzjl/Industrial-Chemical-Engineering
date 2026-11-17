@@ -24,9 +24,9 @@ class StirredTest {
             double[] gas = {100 * n[i("Hydrogen")] / dry, 100 * n[i("CarbonMonoxide")] / dry, 100 * n[i("CarbonDioxide")] / dry, 100 * n[i("Methane")] / dry};
             String at = row[0] + " kg/s O2, " + row[1] + " C, " + row[2] + " bar, " + row[3] + " s";
             print("CK1_BED %s: carbon %.5f kg/s; dry H2 %.3f %%, CO %.3f, CO2 %.3f, CH4 %.4f; standard heat %.1f kW; %d evaluations, %d rejected, %d forced, at rest %s",
-                    at, r.carbon() * CARBON, gas[0], gas[1], gas[2], gas[3], r.standardHeat() / 1e3, r.evaluations(), r.rejected(), r.forced(), r.atRest());
+                    at, r.carbon() * CARBON, gas[0], gas[1], gas[2], gas[3], r.standardHeat() / 1e3, r.evaluations(), r.rejected(), r.forced(), r.complete());
             balanced(feed, r, at);
-            assertTrue(r.atRest(), at);
+            assertTrue(r.complete(), at);
             near(row[4], r.carbon() * CARBON, .005, at + ": carbon");
             for (int k = 0; k < 4; k++) if (row[5 + k] == 0) assertEquals(0, gas[k], 5e-4, at + ": gas " + k); else near(row[5 + k], gas[k], .005, at + ": gas " + k);
             assertEquals(row[9], r.standardHeat() / 1e3, 2, at + ": standard heat");

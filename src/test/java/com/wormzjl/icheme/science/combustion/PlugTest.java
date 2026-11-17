@@ -59,13 +59,14 @@ class PlugTest {
             near(row[7], r.standardHeat() / 1e3, .005, at + ": standard heat");
             assertEquals(row[8], r.kelvin() - 273.15, .05, at + ": outlet");
             cost((long) row[9], r, at);
-            assertTrue(r.atRest()); assertEquals(row[0] + 273.15 < 1000, r.belowFit(), at + ": the gas steps below their fit (1 000 K) only from an inlet below it");
+            assertTrue(r.complete()); assertEquals(row[0] + 273.15 < 1000, r.belowFit(), at + ": the gas steps below their fit (1 000 K) only from an inlet below it");
         }
     }
 
     @Test void aTighterToleranceMovesTheCokeLittle() {
         for (var row : DECOKE) {
-            double coarse = run(decoke(row[0], 1), 1, 1e-4).carbon(), fine = run(decoke(row[0], 1), 1, 1e-6).carbon();
+            var tight = run(decoke(row[0], 1), 1, 1e-6); steps(tight, row[0] + " C at 1e-6");
+            double coarse = run(decoke(row[0], 1), 1, 1e-4).carbon(), fine = tight.carbon();
             print("CK1_DECOKE_FINE %.0f C: coke differs by %.4f %%", row[0], 100 * (coarse / fine - 1));
             near(fine, coarse, .0015, row[0] + " C");
         }

@@ -25,6 +25,7 @@ final class Reactor {
 
     Reactor(Mechanism mechanism, Feed feed, double pascal, Energy energy) {
         if (feed.amounts().length != mechanism.species().size()) throw new IllegalArgumentException("feed: one amount per species of the mechanism");
+        if (!(feed.totalMoles() > 0)) throw new IllegalArgumentException("feed: no gas");
         if (!(pascal > 0) || Double.isInfinite(pascal)) throw new IllegalArgumentException("pressure: above 0 and finite, got " + pascal);
         this.mechanism = mechanism; this.feed = feed; this.energy = energy; this.pascal = pascal;
         species = mechanism.species().size(); steps = mechanism.steps().size();
@@ -86,12 +87,12 @@ final class Reactor {
     }
 
     /** The result of the outlet {@code state}. */
-    Result result(double[] state, StiffMarch.Outcome outcome, boolean atRest) {
+    Result result(double[] state, StiffMarch.Outcome outcome, boolean complete) {
         var amounts = java.util.Arrays.copyOf(state, species);
         var byStep = new double[steps];
         for (int k = 0; k < surface.length; k++) byStep[surface[k]] = state[species + k];
         double heat = 0, in[] = feed.amounts();
         for (int i = 0; i < species; i++) heat -= (amounts[i] - in[i]) * mechanism.thermo(i).formationEnthalpy();
-        return new Result(amounts, carbon(state), byStep, temperature(state), heat, tally.evaluations(), outcome.rejected(), outcome.forced(), atRest, tally.belowFit());
+        return new Result(amounts, carbon(state), byStep, temperature(state), heat, tally.evaluations(), outcome.rejected(), outcome.forced(), outcome.steps(), complete, tally.belowFit());
     }
 }

@@ -47,9 +47,11 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
 - `Result` gives:
   - the outlet amounts, and the carbon used, in all and by step
   - the outlet temperature, and the standard heat on the records' formation enthalpies
-  - the evaluations, rejected steps and forced steps
-  - whether the zone came to rest, and whether a gas step ran below its fit
+  - the evaluations, and the steps rejected, forced and tried
+  - whether the run is complete (a plug: the march reached the zone's end; a stirred zone: it came to rest), and whether a
+    gas step ran below its fit
 - `N`, the gas moles, counts the species and the inerts, never the carbon states.
+- A feed of no gas is refused ("feed: no gas").
 
 ## The integrator
 
@@ -63,4 +65,6 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
   round held nothing. That keeps the element balances exact to rounding.
 - **Step control:** a step is accepted at error ≤ 1 (of `tolerance × scale`). The step grows by at most 4 times and
   shrinks by at least 0.3 times. A failed solve divides the step by 4. A step below `1e-12` of the length is taken as it
-  is and counted as forced.
+  is and counted as forced, and the next step is 4 times larger.
+- **Budget:** a march tries at most `STEPS` (20 000) steps, and a forced step whose state is not finite and at or above 0
+  ends it with the state before that step. Either end is not `complete`; the state still balances its elements.

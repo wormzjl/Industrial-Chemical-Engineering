@@ -33,10 +33,11 @@ class BurnerTest {
             long evaluations = zone.evaluations() + plug.evaluations();
             String at = (100 * e) + " % excess air";
             print("CK1_BURNER %s: zone %.2f K, methane burnt %.4f %%, CO %.3f %% (%d evaluations, at rest %s); out %.2f K, CO %.1f ppm dry, H2 %.1f, CH4 %.3f; heat %.4f %% of %.3f kJ/mol; %d evaluations in all, %d and %d rejected",
-                    at, zone.kelvin(), 100 * burnt, zoneCo, zone.evaluations(), zone.atRest(), plug.kelvin(), co, h2, 1e6 * n[i("Methane")] / dry, 100 * heat / lhv, lhv / 1e3, evaluations,
+                    at, zone.kelvin(), 100 * burnt, zoneCo, zone.evaluations(), zone.complete(), plug.kelvin(), co, h2, 1e6 * n[i("Methane")] / dry, 100 * heat / lhv, lhv / 1e3, evaluations,
                     zone.rejected(), plug.rejected());
-            balanced(feed, new Result(n, 0, new double[0], plug.kelvin(), 0, 0, 0, 0, true, false), at);
-            assertTrue(zone.atRest(), at);
+            balanced(feed, new Result(n, 0, new double[0], plug.kelvin(), 0, 0, 0, 0, 0, true, false), at);
+            assertTrue(zone.complete(), at);
+            steps(zone, at + " zone"); steps(plug, at + " plug"); assertTrue(plug.complete(), at);
             assertEquals(row[1], zone.kelvin(), 1, at + ": zone");
             assertEquals(row[2], burnt, row[2] == 1 ? 5e-6 : .005 * row[2], at + ": methane burnt");
             if (!Double.isNaN(row[3])) near(row[3], zoneCo, .005, at + ": zone CO");
