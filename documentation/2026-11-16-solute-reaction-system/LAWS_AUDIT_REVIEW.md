@@ -208,7 +208,7 @@ What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 7
 
 - On the representable crudes form C is worse than today. A free fit of the factor's size there gives 0.25 of the papers' (0.99 on the others, where the cuts' chemistry is wrong and the asphaltenes stand in for it): the cuts' viscosities already hold most of a typical crude's asphaltenes.
 - The excess over the default content is the best regressor of today's error in both sets (r 0.61 and 0.80; the absolute exponent 0.22 and 0.70). Form A improves both sets; with G as today a stock with default contents does not move at all.
-- The main thread's recommendation of form C rested on the mixed comparison and was wrong on this point. The WP5v thread holds, nothing committed. Open for the owner: form A with G as today, form A with G fitted again, or form C as decided.
+- The main thread's recommendation of form C rested on the mixed comparison and was wrong on this point. The WP5v thread holds, nothing committed. **Decided** (owner, 2026-11-17: "A, G as today"): form A, `μ = μ_cuts × exp(L(φ, T) − L(φ_default, T))`, `φ_default` from the same liquid with its cuts' default contents; G stays 1.0956; a stock with default contents does not move, and surface coking keeps its constants. This replaces "C, maltene cuts".
 
 ## Open items
 
