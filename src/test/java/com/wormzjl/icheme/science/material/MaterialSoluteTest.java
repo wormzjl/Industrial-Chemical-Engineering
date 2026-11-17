@@ -37,6 +37,7 @@ class MaterialSoluteTest {
             new Row("acid",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
             new Row("acid_chloride",PW,TagClass.ACID_GAS,null,Ion.ANION,Distribution.PROFILE,.5),
             new Row("ammonium",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
+            new Row("asphaltene_cores",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("asphaltenes",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("caustic",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
             new Row("coke_fines",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.5),
@@ -48,8 +49,11 @@ class MaterialSoluteTest {
             new Row("sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
             new Row("vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005));
 
-    /** Case 1: the thirteen tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm. */
-    @Test void theThirteenTagsLoadInIdOrderWithTheirFields() {
+    /**
+     * Case 1: the fourteen tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm (WP4a
+     * added asphaltene_cores, the thirteen of WP1 and the cores of the owner's cores form D-r9).
+     */
+    @Test void theFourteenTagsLoadInIdOrderWithTheirFields() {
         var catalog=MaterialCatalog.bundled();var tags=catalog.tags();
         assertEquals(ROWS.stream().map(Row::id).toList(),tags.stream().map(TagKind::id).toList());
         for(int t=0;t<ROWS.size();t++) {

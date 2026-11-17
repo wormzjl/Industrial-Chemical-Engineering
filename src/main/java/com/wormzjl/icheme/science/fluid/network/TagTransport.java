@@ -5,6 +5,8 @@ import com.wormzjl.icheme.science.fluid.linalg.SparseLuSolver;
 import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.reaction.Reaction;
+import com.wormzjl.icheme.science.reaction.TagPlan;
 import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
@@ -26,6 +28,12 @@ import java.util.*;
  * above 0, the sum is exact by construction, and the result is stable at any interval length. A node whose scope holds and
  * moved nothing ({@code S_i = 0}) keeps what it has (a vessel's dry residue), and a junction then passes it with its total
  * flow over every compound and phase.</p>
+ *
+ * <p><b>Transformations</b> (WP4a, decisions D-r1 to D-r8): a {@link TagPlan} adds to a tag's node row the loss
+ * {@code R_i = k dt N_i} (the node transforms {@code R_i / S_i} of what it had and received, {@code S_i} including
+ * {@code R_i}: at steady through-flow the stirred vessel's {@code k tau / (1 + k tau)}) and converts the share {@code X}
+ * of what a link carries; the products are sources of the made tags in the same pass, solved after the tags they are made
+ * from. The at-once records settle on the end amounts after the solve. With the empty plan the pass is the one of WP2.</p>
  *
  * <p>Two layers: a core on plain arrays ({@link #solve}, {@link #strand}) and the adapter {@link #apply}, which reads the
  * graphs and the result.</p>
@@ -61,10 +69,17 @@ public final class TagTransport {
      * phase ({@code heldTotal}, {@code removedTotal}, {@code movedTotal}), read only for a junction whose scope holds and
      * moved nothing. Links from a fixed donor are not read: what it supplies is in the caller's right-hand side.
      * {@code outgoing[i]}: the links whose donor is {@code i}, in ascending index ({@link #outgoing}), so the pass is linear
-     * in the links.
+     * in the links. {@code loss[i]} (WP4a, D-r1): the node's transformation term {@code R_i = k dt N_i} in the carrier's
+     * moles, added to {@code S_i}; {@code conversion[l]} (D-r2): the share {@code X} in [0, 1] of what link {@code l}
+     * carries that arrives as product; null for none, and then every operation and its order are those of WP2.
      */
     record Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
-                double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing) {
+                double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing, double[] loss, double[] conversion) {
+        /** The rows without transformations. */
+        Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
+             double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing) {
+            this(nodes, fixed, junction, held, removed, donor, receiver, moved, heldTotal, removedTotal, movedTotal, outgoing, null, null);
+        }
         /** The rows with {@code outgoing} derived from {@code donor}. */
         Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
              double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal) {
@@ -88,8 +103,10 @@ public final class TagTransport {
      * node), {@code toFixed[t][l]} what link {@code l} delivered to a fixed receiver (left there), {@code left[t][k][i]} what
      * the boundaries of removal kind {@code k} took at node {@code i}, {@code roundoff[t][i]} what a vanishing negative amount
      * set to 0 added (booked as entered at the node); {@code factored} whether the system needed a factorization.
+     * {@code reacted[t][i] = A_i R_i / S_i}, what node {@code i} transformed, and {@code converted[t][l] = A_i share_l X_l},
+     * what link {@code l} delivered to its receiver as product (WP4a); null where the rows have no loss or no conversion.
      */
-    record Solved(double[][] end, double[][] toFixed, double[][][] left, double[][] roundoff, boolean factored) {}
+    record Solved(double[][] end, double[][] toFixed, double[][][] left, double[][] roundoff, boolean factored, double[][] reacted, double[][] converted) {}
 
     /**
      * Solves {@code (I - G^T) A = b[t]} for every tag {@code t} of the system with one factorization (none where no link joins
@@ -101,12 +118,15 @@ public final class TagTransport {
     static Solved solve(Rows rows, double[][] b, String what) {
         int n = rows.nodes(), links = rows.donor().length, kinds = rows.removed().length;
         var keep = new double[n]; var share = new double[links]; var lost = new double[kinds][n]; var outgoing = rows.outgoing();
+        double[] loss = rows.loss(), conversion = rows.conversion(), reactShare = loss == null ? null : new double[n];
         for (int i = 0; i < n; i++) {
             if (rows.fixed()[i]) continue;
             double s = rows.held()[i];
             for (int l : outgoing[i]) s += rows.moved()[l];
             for (int k = 0; k < kinds; k++) s += rows.removed()[k][i];
             if (s > 0) {
+                // D-r1: the loss joins S_i only where the scope holds or moved something.
+                if (loss != null && loss[i] > 0) { s += loss[i]; reactShare[i] = loss[i] / s; }
                 keep[i] = rows.held()[i] / s;
                 for (int l : outgoing[i]) share[l] = rows.moved()[l] / s;
                 for (int k = 0; k < kinds; k++) lost[k][i] = rows.removed()[k][i] / s;
@@ -123,6 +143,13 @@ public final class TagTransport {
             keep[i] = rows.heldTotal()[i] / total;
             for (int l : outgoing[i]) share[l] = rows.movedTotal()[l] / total;
             for (int k = 0; k < kinds; k++) lost[k][i] = rows.removedTotal()[k][i] / total;
+        }
+        // D-r2: a link passes g (1 - X) as the tag; the converted part g X reaches the receiver as product.
+        double[] convertShare = null;
+        if (conversion != null) {
+            convertShare = new double[links]; var passed = new double[links];
+            for (int l = 0; l < links; l++) { convertShare[l] = share[l] * conversion[l]; passed[l] = share[l] - convertShare[l]; }
+            share = passed;
         }
         // The matrix by columns: column i holds 1 on its diagonal and -g_ij in row j for each link of outgoing[i] to a
         // non-fixed j, rows ascending, the shares of links to one row added in link order.
@@ -166,6 +193,7 @@ public final class TagTransport {
             }
         }
         var end = new double[tags][n]; var toFixed = new double[tags][links]; var left = new double[tags][kinds][n]; var roundoff = new double[tags][n];
+        var reacted = loss == null ? null : new double[tags][n]; var converted = conversion == null ? null : new double[tags][links];
         for (int t = 0; t < tags; t++) {
             double largest = 0;
             for (double value : b[t]) largest = Math.max(largest, Math.abs(value));
@@ -186,13 +214,15 @@ public final class TagTransport {
                 if (rows.fixed()[i]) continue;
                 end[t][i] = a[i] * keep[i];
                 for (int k = 0; k < kinds; k++) left[t][k][i] = a[i] * lost[k][i];
+                if (reacted != null) reacted[t][i] = a[i] * reactShare[i];
             }
             for (int l = 0; l < links; l++) {
                 int i = rows.donor()[l], j = rows.receiver()[l];
                 if (!rows.fixed()[i] && rows.fixed()[j]) toFixed[t][l] = a[i] * share[l];
+                if (converted != null && !rows.fixed()[i]) converted[t][l] = a[i] * convertShare[l];
             }
         }
-        return new Solved(end, toFixed, left, roundoff, coupled && tags > 0);
+        return new Solved(end, toFixed, left, roundoff, coupled && tags > 0, reacted, converted);
     }
 
     /**
@@ -225,16 +255,41 @@ public final class TagTransport {
     // ---------------------------------------------------------------------------------------------------------------
     // The adapter.
 
+    /** {@link #apply(TagModel, PassiveNetwork, PassiveIntervalSolver.Result, TagPlan)} with the empty plan. */
+    public static PassiveIntervalSolver.Result apply(TagModel model, PassiveNetwork initial, PassiveIntervalSolver.Result result) {
+        return apply(model, initial, result, TagPlan.EMPTY);
+    }
+
     /**
-     * The interval's result with its tags moved: each non-fixed node's inventory {@code withTags} its end amounts, and
+     * The interval's result with its tags moved and transformed by {@code plan} over the interval's length
+     * {@code result.advancedSeconds()}: each non-fixed node's inventory {@code withTags} its end amounts, and
      * {@code tagBoundaries} what entered and left. The start amounts are read from {@code initial} by node id (D-c), a
      * {@code null} stock at its defaults. Returns {@code result} itself, after one loop over the nodes, when no node of
-     * {@code initial} holds tags.
+     * {@code initial} holds tags. With {@link TagPlan#EMPTY} the pass is the one of WP2, bit for bit.
      */
-    public static PassiveIntervalSolver.Result apply(TagModel model, PassiveNetwork initial, PassiveIntervalSolver.Result result) {
+    public static PassiveIntervalSolver.Result apply(TagModel model, PassiveNetwork initial, PassiveIntervalSolver.Result result, TagPlan plan) {
+        return run(model, initial, result, plan).result();
+    }
+
+    /**
+     * A pass's result and what its transformations used and made, per tag in kg (both null for a skipped pass): the balance
+     * of every tag is {@code start + entered + made = end + left + used}.
+     */
+    record Applied(PassiveIntervalSolver.Result result, double[] used, double[] made) {}
+
+    /**
+     * The pass ({@link #apply(TagModel, PassiveNetwork, PassiveIntervalSolver.Result, TagPlan)}) with its ledger. With a plan
+     * (decisions D-r1 to D-r7): first every tag with a term, in the records' order ({@link Reaction#order}), each in its own
+     * system per carrier (its loss {@code k dt N_i} on its node rows, its conversion on its links), the products it makes
+     * left as sources of the made tags at the node or the receiver; then every other tag shared per carrier and class as
+     * without a plan, the sources in its right-hand side; then the at-once records on their nodes' end amounts; then the
+     * stranding.
+     */
+    static Applied run(TagModel model, PassiveNetwork initial, PassiveIntervalSolver.Result result, TagPlan plan) {
+        Objects.requireNonNull(plan);
         boolean any = false;
         for (var node : initial.reservoirs()) if (node.inventory().tags() != null) { any = true; break; }
-        if (!any) return result;
+        if (!any) return new Applied(result, null, null);
         SolverDiagnostics.count(SolverDiagnostics.tagPasses);
         var graph = result.graph(); var nodes = graph.reservoirs(); int n = nodes.size(), carriers = model.carrierCount(), tagCount = model.tagCount();
         if (initial.reservoirs().size() != n) throw new IllegalStateException("Tag transport: the result has " + n + " nodes, the interval started with " + initial.reservoirs().size());
@@ -345,70 +400,39 @@ public final class TagTransport {
         }
         for (int l = 0; l < links; l++) for (int c = 0; c < carriers; c++) movedTotal[l] += moved[ALL][l][c];
 
-        var end = new double[n][tagCount][carriers];
-        var booked = new TreeMap<Key, double[][]>();
+        var pass = new Pass(model, nodes, n, carriers, tagCount, fixed, junction, start, held, donor, receiver, outgoing, moved, removed, added,
+                heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>());
+        var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
+        // The tags with a term, each alone in the records' order (D-r3, D-r4); their products become the made tags' sources.
+        if (plan_ != null) for (int t : plan_.order) if (plan_.term(t)) for (int c = 0; c < carriers; c++) plan_.solveAlone(t, c);
         // The kinds of system: BOUND every phase, DISSOLVED the liquids, ACID_GAS row by row the liquids where held, else the gas.
         var classes = TagKind.TagClass.values();
         for (int c = 0; c < carriers; c++) {
             for (var tagClass : classes) {
                 var members = new ArrayList<Integer>();
-                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass) members.add(t);
+                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass && (plan_ == null || !plan_.term(t))) members.add(t);
                 if (members.isEmpty()) continue;
-                // Each node's scope in this system: a donor row reads its own.
-                int[] scope = new int[n];
-                for (int i = 0; i < n; i++) scope[i] = switch (tagClass) {
-                    case BOUND -> ALL;
-                    case DISSOLVED -> LIQUID;
-                    case ACID_GAS -> {
-                        double s = held[LIQUID][i][c];
-                        if (!fixed[i]) { for (int l : outgoing[i]) s += moved[LIQUID][l][c]; for (int k = 0; k < REMOVALS.size(); k++) s += removed[k][LIQUID][i][c]; }
-                        yield s > 0 ? LIQUID : GAS;
-                    }
-                };
-                double[] heldRow = new double[n]; double[][] removedRow = new double[REMOVALS.size()][n]; double[] movedRow = new double[links];
-                for (int i = 0; i < n; i++) {
-                    heldRow[i] = held[scope[i]][i][c];
-                    for (int k = 0; k < REMOVALS.size(); k++) removedRow[k][i] = removed[k][scope[i]][i][c];
-                }
-                for (int l = 0; l < links; l++) movedRow[l] = moved[scope[donor[l]]][l][c];
+                var system = pass.system(c, tagClass);
                 // Right-hand sides: the start amount, what a boundary added at the default contents, what a fixed node supplied.
                 var rhs = new ArrayList<double[]>(); var tags = new ArrayList<Integer>();
                 for (int t : members) {
-                    var b = new double[n]; boolean holds = false;
-                    for (int i = 0; i < n; i++) if (!fixed[i]) { b[i] = start[i][t][c]; holds |= b[i] > 0; }
-                    double content = model.profileAt(t, c) * model.molarMassAt(c);
-                    if (content > 0) for (var entry : added.entrySet()) for (int i = 0; i < n; i++) {
-                        double value = content * entry.getValue()[i][c];
-                        if (!(value > 0)) continue;
-                        b[i] += value; holds = true;
-                        book(booked, nodes.get(i).id(), entry.getKey(), 1, tagCount, carriers)[t][c] += value;
-                    }
-                    for (int l = 0; l < links; l++) {
-                        int g = donor[l], j = receiver[l];
-                        if (!fixed[g] || !(movedRow[l] > 0) || !(heldRow[g] > 0) || !(start[g][t][c] > 0)) continue;
-                        double supplied = start[g][t][c] * (movedRow[l] / heldRow[g]);
-                        book(booked, nodes.get(g).id(), BoundaryTransfer.Kind.EXCHANGE, 1, tagCount, carriers)[t][c] += supplied;
-                        if (fixed[j]) book(booked, nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1, tagCount, carriers)[t][c] += supplied;
-                        else { b[j] += supplied; holds = true; }
+                    var b = pass.rhs(t, c, system, null);
+                    boolean holds = b != null;
+                    if (plan_ != null && plan_.sources[t] != null) {
+                        if (b == null) b = new double[n];
+                        for (int i = 0; i < n; i++) if (plan_.sources[t][i][c] > 0) { b[i] += plan_.sources[t][i][c]; holds = true; }
                     }
                     if (holds) { rhs.add(b); tags.add(t); }
                 }
                 if (tags.isEmpty()) continue;
-                var rows = new Rows(n, fixed, junction, heldRow, removedRow, donor, receiver, movedRow, heldTotal, removedTotal, movedTotal, outgoing);
+                var rows = new Rows(n, fixed, junction, system.held, system.removed, donor, receiver, system.moved, heldTotal, removedTotal, movedTotal, outgoing);
                 var solved = solve(rows, rhs.toArray(double[][]::new), "carrier " + c + " (" + model.tags().get(tags.getFirst()).id() + ", " + TagKind.jsonName(tagClass) + ")");
                 if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves, tags.size()); }
-                for (int m = 0; m < tags.size(); m++) {
-                    int t = tags.get(m);
-                    for (int i = 0; i < n; i++) {
-                        if (fixed[i]) continue;
-                        end[i][t][c] = solved.end()[m][i];
-                        if (solved.roundoff()[m][i] > 0) book(booked, nodes.get(i).id(), BoundaryTransfer.Kind.FLUSH, 1, tagCount, carriers)[t][c] += solved.roundoff()[m][i];
-                        for (int k = 0; k < REMOVALS.size(); k++) if (solved.left()[m][k][i] > 0) book(booked, nodes.get(i).id(), REMOVALS.get(k), -1, tagCount, carriers)[t][c] += solved.left()[m][k][i];
-                    }
-                    for (int l = 0; l < links; l++) if (solved.toFixed()[m][l] > 0) book(booked, nodes.get(receiver[l]).id(), BoundaryTransfer.Kind.EXCHANGE, -1, tagCount, carriers)[t][c] += solved.toFixed()[m][l];
-                }
+                for (int m = 0; m < tags.size(); m++) pass.book(tags.get(m), c, solved, m);
             }
         }
+        var end = pass.end;
+        if (plan_ != null) plan_.settleAtOnce();
         var rebuilt = new ArrayList<PassiveNetwork.Reservoir>(n);
         for (int i = 0; i < n; i++) {
             var node = nodes.get(i);
@@ -416,14 +440,309 @@ public final class TagTransport {
             if (node.kind() == PassiveNetwork.NodeKind.RESERVOIR) strand(model, end[i], held[LIQUID][i]);
             rebuilt.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(TagSet.of(end[i], carriers))));
         }
-        var boundaries = new ArrayList<Boundary>(booked.size());
-        for (var entry : booked.entrySet()) {
+        var boundaries = new ArrayList<Boundary>(pass.booked.size());
+        for (var entry : pass.booked.entrySet()) {
             var kg = TagSet.of(entry.getValue(), carriers);
             if (!kg.zero()) boundaries.add(new Boundary(entry.getKey().nodeId(), entry.getKey().kind(), kg, entry.getKey().direction()));
         }
-        return new PassiveIntervalSolver.Result(new PassiveNetwork(rebuilt, graph.pipes(), graph.scheduledTransfers()), result.advancedSeconds(), result.averageMassFlows(),
+        var out = new PassiveIntervalSolver.Result(new PassiveNetwork(rebuilt, graph.pipes(), graph.scheduledTransfers()), result.advancedSeconds(), result.averageMassFlows(),
                 result.acceptedSubsteps(), result.rejectedSubsteps(), result.pumpWorkJoule(), result.boundaries(), result.rejectionReasons(), result.endpointModes(),
                 result.endpointHeads(), result.endpointFlows(), result.pipeTransfers(), result.observations(), result.towers(), boundaries);
+        return new Applied(out, plan_ == null ? new double[tagCount] : plan_.used, plan_ == null ? new double[tagCount] : plan_.made);
+    }
+
+    /** One system's rows: each node's scope, its held and removed moles in it, and each link's moved moles in its donor's. */
+    private record Scoped(int[] scope, double[] held, double[][] removed, double[] moved) {}
+
+    /** The interval's arrays the systems are built from, and what the pass books. */
+    private record Pass(TagModel model, List<PassiveNetwork.Reservoir> nodes, int n, int carriers, int tagCount, boolean[] fixed, boolean[] junction,
+                        double[][][] start, double[][][] held, int[] donor, int[] receiver, int[][] outgoing, double[][][] moved, double[][][][] removed,
+                        EnumMap<BoundaryTransfer.Kind, double[][]> added, double[] heldTotal, double[][] removedTotal, double[] movedTotal,
+                        double[][][] end, TreeMap<Key, double[][]> booked) {
+        /** The rows of carrier {@code c} in the scope of {@code tagClass}. */
+        Scoped system(int c, TagKind.TagClass tagClass) {
+            int links = donor.length;
+            // Each node's scope in this system: a donor row reads its own.
+            int[] scope = new int[n];
+            for (int i = 0; i < n; i++) scope[i] = switch (tagClass) {
+                case BOUND -> ALL;
+                case DISSOLVED -> LIQUID;
+                case ACID_GAS -> {
+                    double s = held[LIQUID][i][c];
+                    if (!fixed[i]) { for (int l : outgoing[i]) s += moved[LIQUID][l][c]; for (int k = 0; k < REMOVALS.size(); k++) s += removed[k][LIQUID][i][c]; }
+                    yield s > 0 ? LIQUID : GAS;
+                }
+            };
+            double[] heldRow = new double[n]; double[][] removedRow = new double[REMOVALS.size()][n]; double[] movedRow = new double[links];
+            for (int i = 0; i < n; i++) {
+                heldRow[i] = held[scope[i]][i][c];
+                for (int k = 0; k < REMOVALS.size(); k++) removedRow[k][i] = removed[k][scope[i]][i][c];
+            }
+            for (int l = 0; l < links; l++) movedRow[l] = moved[scope[donor[l]]][l][c];
+            return new Scoped(scope, heldRow, removedRow, movedRow);
+        }
+
+        /**
+         * Tag {@code t}'s right-hand side on carrier {@code c}: its start amounts, what a boundary added at the default
+         * contents and what a fixed node supplied (booked as entered), or null when it holds nothing. {@code survive} (null:
+         * all) is per pipe the share of what a fixed node supplies through it that reaches the receiver as {@code t}; the
+         * rest is handed to {@code converted} with the link.
+         */
+        double[] rhs(int t, int c, Scoped system, double[] survive) { return rhs(t, c, system, survive, null); }
+        double[] rhs(int t, int c, Scoped system, double[] survive, java.util.function.ObjIntConsumer<Double> converted) {
+            int links = donor.length;
+            var b = new double[n]; boolean holds = false;
+            for (int i = 0; i < n; i++) if (!fixed[i]) { b[i] = start[i][t][c]; holds |= b[i] > 0; }
+            double content = model.profileAt(t, c) * model.molarMassAt(c);
+            if (content > 0) for (var entry : added.entrySet()) for (int i = 0; i < n; i++) {
+                double value = content * entry.getValue()[i][c];
+                if (!(value > 0)) continue;
+                b[i] += value; holds = true;
+                book(nodes.get(i).id(), entry.getKey(), 1)[t][c] += value;
+            }
+            for (int l = 0; l < links; l++) {
+                int g = donor[l], j = receiver[l];
+                if (!fixed[g] || !(system.moved[l] > 0) || !(system.held[g] > 0) || !(start[g][t][c] > 0)) continue;
+                double supplied = start[g][t][c] * (system.moved[l] / system.held[g]);
+                book(nodes.get(g).id(), BoundaryTransfer.Kind.EXCHANGE, 1)[t][c] += supplied;
+                if (fixed[j]) book(nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += supplied;
+                else if (survive == null || survive[l / 2] == 1) { b[j] += supplied; holds = true; }
+                else {
+                    // A passage from a fixed node (D-r2): what it converts reaches the receiver as product, not as the tag.
+                    double kept = supplied * survive[l / 2];
+                    b[j] += kept; holds = true;
+                    converted.accept(supplied - kept, l);
+                }
+            }
+            return holds ? b : null;
+        }
+
+        /** Books the solved amounts of the system's tag {@code m} (tag {@code t}) on carrier {@code c}. */
+        void book(int t, int c, Solved solved, int m) {
+            int links = donor.length;
+            for (int i = 0; i < n; i++) {
+                if (fixed[i]) continue;
+                end[i][t][c] = solved.end()[m][i];
+                if (solved.roundoff()[m][i] > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.FLUSH, 1)[t][c] += solved.roundoff()[m][i];
+                for (int k = 0; k < REMOVALS.size(); k++) if (solved.left()[m][k][i] > 0) book(nodes.get(i).id(), REMOVALS.get(k), -1)[t][c] += solved.left()[m][k][i];
+            }
+            for (int l = 0; l < links; l++) if (solved.toFixed()[m][l] > 0) book(nodes.get(receiver[l]).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += solved.toFixed()[m][l];
+        }
+
+        double[][] book(long nodeId, BoundaryTransfer.Kind kind, int direction) { return TagTransport.book(booked, nodeId, kind, direction, tagCount, carriers); }
+    }
+
+    /**
+     * A pass's plan resolved on the island (decisions D-r1 to D-r7): per tag its summed rate constant per node and its
+     * surviving share per pipe, the records' tag order, the sources the products leave and the ledger of what was used
+     * and made. Terms at a fixed node, or at a node or pipe the island does not have, are not read.
+     */
+    private static final class Planned {
+        final Pass pass; final TagPlan plan; final double dt;
+        final int[][] used_, made_;
+        /** Per record its limit tag (an at-once transfer with a limit, D-r9), -1 for none. */
+        final int[] limit_;
+        final int[] order;
+        /** Per tag: the summed {@code k} per node, the surviving share {@code prod (1 - X)} per pipe; null without a term. */
+        final double[][] k, survive;
+        /** Per tag the products' sources, [node][carrier], null where nothing is made; the ledger per tag. */
+        final double[][][] sources; final double[] used, made;
+        final long[] pipeIds;
+        final Map<Long, Integer> index;
+
+        Planned(Pass pass, TagPlan plan, Map<Long, Integer> index, Map<Long, Integer> pipeIndex, double dt) {
+            this.pass = pass; this.plan = plan; this.dt = dt; this.index = index;
+            var model = pass.model; int tags = model.tagCount();
+            var ids = new ArrayList<String>(tags);
+            for (var tag : model.tags()) ids.add(tag.id());
+            var records = plan.reactions();
+            used_ = new int[records.size()][]; made_ = new int[records.size()][]; limit_ = new int[records.size()];
+            for (int r = 0; r < records.size(); r++) {
+                var record = records.get(r);
+                used_[r] = new int[record.uses().size()]; made_[r] = new int[record.makes().size()];
+                for (int u = 0; u < used_[r].length; u++) used_[r][u] = tag(ids, record.uses().get(u).tag(), record);
+                for (int m = 0; m < made_[r].length; m++) made_[r][m] = tag(ids, record.makes().get(m).tag(), record);
+                limit_[r] = record.law() instanceof Reaction.Transfer transfer && transfer.limit().isPresent() ? tag(ids, transfer.limit().get().tag(), record) : -1;
+            }
+            order = Reaction.order(records, ids);
+            k = new double[tags][]; survive = new double[tags][];
+            for (long id : plan.nodeIds()) {
+                Integer i = index.get(id);
+                if (i == null || pass.fixed[i]) continue;
+                for (var term : plan.node(id)) {
+                    int t = used_[term.reaction()][0];
+                    if (k[t] == null) k[t] = new double[pass.n];
+                    k[t][i] += term.coefficient();
+                }
+            }
+            pipeIds = new long[pass.donor.length / 2];
+            for (var entry : pipeIndex.entrySet()) pipeIds[entry.getValue()] = entry.getKey();
+            for (long id : plan.pipeIds()) {
+                Integer p = pipeIndex.get(id);
+                if (p == null) continue;
+                for (var term : plan.pipe(id)) {
+                    int t = used_[term.reaction()][0];
+                    if (survive[t] == null) { survive[t] = new double[pipeIds.length]; Arrays.fill(survive[t], 1); }
+                    survive[t][p] *= 1 - term.coefficient();
+                }
+            }
+            sources = new double[tags][][]; used = new double[tags]; made = new double[tags];
+        }
+
+        private static int tag(List<String> ids, String id, Reaction record) {
+            int t = ids.indexOf(id);
+            if (t < 0) throw new IllegalStateException("Tag transport: record " + record.id() + " names tag " + id + ", which the model's tag axis does not hold");
+            return t;
+        }
+
+        /** Whether tag {@code t} has a loss or a conversion on the island. */
+        boolean term(int t) { return k[t] != null || survive[t] != null; }
+
+        /** Tag {@code t} on carrier {@code c} in its own system: its loss on the nodes, its conversion on the links (D-r1, D-r2, D-r4). */
+        void solveAlone(int t, int c) {
+            var model = pass.model; int n = pass.n, links = pass.donor.length;
+            var tagClass = model.tags().get(t).tagClass();
+            var system = pass.system(c, tagClass);
+            var b = pass.rhs(t, c, system, survive[t], (amount, l) -> convert(t, c, l, amount));
+            boolean holds = b != null;
+            if (sources[t] != null) {
+                if (b == null) b = new double[n];
+                for (int i = 0; i < n; i++) if (sources[t][i][c] > 0) { b[i] += sources[t][i][c]; holds = true; }
+            }
+            if (!holds) return;
+            double[] loss = null, conversion = null;
+            if (k[t] != null) {
+                loss = new double[n];
+                for (int i = 0; i < n; i++) if (!pass.fixed[i]) loss[i] = k[t][i] * dt * system.held[i];
+            }
+            if (survive[t] != null) {
+                conversion = new double[links];
+                for (int l = 0; l < links; l++) conversion[l] = 1 - survive[t][l / 2];
+            }
+            var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
+                    pass.movedTotal, pass.outgoing, loss, conversion);
+            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", alone)");
+            if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
+            pass.book(t, c, solved, 0);
+            if (solved.reacted() != null) for (int i = 0; i < n; i++) if (solved.reacted()[0][i] > 0) react(t, c, i, solved.reacted()[0][i]);
+            if (solved.converted() != null) for (int l = 0; l < links; l++) if (solved.converted()[0][l] > 0) convert(t, c, l, solved.converted()[0][l]);
+        }
+
+        /** {@code amount} of tag {@code t} on carrier {@code c} transformed in node {@code i}: split among its records by their {@code k}. */
+        private void react(int t, int c, int i, double amount) {
+            long id = pass.nodes.get(i).id(); double sum = k[t][i];
+            used[t] += amount;
+            for (var term : plan.node(id)) if (used_[term.reaction()][0] == t && term.coefficient() > 0) make(term.reaction(), c, i, amount * (term.coefficient() / sum));
+        }
+
+        /** {@code amount} of tag {@code t} on carrier {@code c} converted on link {@code l}: split among the pipe's records by {@code -ln(1 - X)}. */
+        private void convert(int t, int c, int l, double amount) {
+            used[t] += amount;
+            var terms = plan.pipe(pipeIds[l / 2]);
+            double sum = 0; int whole = 0;
+            for (var term : terms) if (used_[term.reaction()][0] == t) { if (term.coefficient() == 1) whole++; else sum += -Math.log1p(-term.coefficient()); }
+            for (var term : terms) {
+                if (used_[term.reaction()][0] != t || term.coefficient() == 0) continue;
+                double share = whole > 0 ? (term.coefficient() == 1 ? 1.0 / whole : 0) : -Math.log1p(-term.coefficient()) / sum;
+                if (share > 0) make(term.reaction(), c, pass.receiver[l], amount * share);
+            }
+        }
+
+        /** What record {@code r} makes of {@code amount} kg of its first used tag on carrier {@code c}, at node {@code i}. */
+        private void make(int r, int c, int i, double amount) {
+            var record = plan.reactions().get(r);
+            for (int m = 0; m < made_[r].length; m++) {
+                int t = made_[r][m]; var make = record.makes().get(m);
+                double value = amount * make.ratio();
+                int at = place(t, make.placement(), i, c);
+                made[t] += value;
+                if (pass.fixed[i]) { pass.book(pass.nodes.get(i).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][at] += value; continue; }
+                if (sources[t] == null) sources[t] = new double[pass.n][pass.carriers];
+                sources[t][i][at] += value;
+            }
+        }
+
+        /**
+         * The carrier a made tag {@code t} lands on at node {@code i} (D-r7): {@code c} for {@code same}; for
+         * {@code water_else_lightest_cut} the water where the node holds water in the tag's scope (the gas counts for an
+         * acid gas), else the cut with the lowest lower bound that carries the tag and holds liquid (ties: the lower index),
+         * else {@code c}.
+         */
+        private int place(int t, Reaction.Placement placement, int i, int c) {
+            if (placement == Reaction.Placement.SAME) return c;
+            var model = pass.model; int water = model.water();
+            int scope = model.tags().get(t).tagClass() == TagKind.TagClass.DISSOLVED ? LIQUID : ALL;
+            if (model.carriesAt(t, water) && pass.held[scope][i][water] > 0) return water;
+            int target = -1;
+            for (int cc = 0; cc < pass.carriers; cc++) {
+                double lower = model.cutLowerKelvinAt(cc);
+                if (!model.carriesAt(t, cc) || !(pass.held[LIQUID][i][cc] > 0) || Double.isNaN(lower)) continue;
+                if (target < 0 || lower < model.cutLowerKelvinAt(target)) target = cc;
+            }
+            return target >= 0 ? target : c;
+        }
+
+        /**
+         * The at-once records on their nodes' end amounts, in each node's listed order (D-r6): of the two used tags the
+         * smaller by the record's ratio is used up, the other by the same amount, each carrier in proportion to what it holds;
+         * the products by the ratio on the first used tag's carriers (or their placement). A record with one used tag and a
+         * limit (D-r9) takes the excess {@code e = max(0, sum used - factor * sum limit tag)} over the node's carriers, from
+         * each carrier in proportion to the used tag it holds.
+         */
+        void settleAtOnce() {
+            var end = pass.end;
+            for (long id : plan.atOnceIds()) {
+                Integer at = index.get(id);
+                if (at == null || pass.fixed[at]) continue;
+                int i = at;
+                for (int r : plan.atOnce(id)) {
+                    var record = plan.reactions().get(r);
+                    if (limit_[r] >= 0) { settleExcess(r, i); continue; }
+                    int u1 = used_[r][0], u2 = used_[r][1]; double ratio = record.uses().get(1).ratio();
+                    double a = 0, b = 0;
+                    for (int c = 0; c < pass.carriers; c++) { a += end[i][u1][c]; b += end[i][u2][c]; }
+                    if (!(a > 0) || !(b > 0)) continue;
+                    // x kg of the first used tag react with x * ratio of the second.
+                    boolean first = a * ratio <= b;
+                    double x = first ? a : b / ratio;
+                    double fa = first ? 1 : x / a, fb = first ? x * ratio / b : 1;
+                    for (int c = 0; c < pass.carriers; c++) {
+                        double used1 = fa == 1 ? end[i][u1][c] : end[i][u1][c] * fa;
+                        double used2 = fb == 1 ? end[i][u2][c] : end[i][u2][c] * fb;
+                        end[i][u1][c] -= used1; end[i][u2][c] -= used2;
+                        if (fa == 1) end[i][u1][c] = 0;
+                        if (fb == 1) end[i][u2][c] = 0;
+                        used[u1] += used1; used[u2] += used2;
+                        for (int m = 0; m < made_[r].length; m++) {
+                            var make = record.makes().get(m); int t = made_[r][m];
+                            double value = used1 * make.ratio();
+                            end[i][t][place(t, make.placement(), i, c)] += value; made[t] += value;
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Record {@code r}'s excess at node {@code i} (D-r9): its one used tag above its limit becomes its products. */
+        private void settleExcess(int r, int i) {
+            var end = pass.end; var record = plan.reactions().get(r);
+            int u = used_[r][0], lim = limit_[r]; double factor = ((Reaction.Transfer) record.law()).limit().orElseThrow().factor();
+            double held = 0, limit = 0;
+            for (int c = 0; c < pass.carriers; c++) { held += end[i][u][c]; limit += end[i][lim][c]; }
+            double e = Reaction.excess(held, limit, factor);
+            if (!(e > 0) || !(held > 0)) return;
+            boolean all = e >= held; double share = all ? 1 : e / held;
+            for (int c = 0; c < pass.carriers; c++) {
+                double taken = all ? end[i][u][c] : end[i][u][c] * share;
+                end[i][u][c] = all ? 0 : end[i][u][c] - taken;
+                used[u] += taken;
+                for (int m = 0; m < made_[r].length; m++) {
+                    var make = record.makes().get(m); int t = made_[r][m];
+                    double value = taken * make.ratio();
+                    end[i][t][place(t, make.placement(), i, c)] += value; made[t] += value;
+                }
+            }
+        }
     }
 
     /** One booked total: a node, a kind, a direction; ordered by the three. */

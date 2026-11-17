@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "asphaltene_cores",
+  "revision": "asphaltene_cores-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system (WP4a, the owner's cores form D-r9); its amount counts kg of asphaltene cores in a crude cut, the reacted asphaltenes and resins that leave solution as coke above 1.3 kg per kg of resins, at the asphaltenes' nominal molar mass of 0.75 kg/mol. Only made by the records asphaltene_reaction and resin_reaction: no default profile and no assay target.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "stay",
+  "molar_mass_kg_per_mol": 0.75,
+  "maximum_per_kg_carrier": 0.6
+}

@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.material;
 import com.google.gson.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import com.wormzjl.icheme.science.reaction.Reaction;
 import com.wormzjl.icheme.science.solute.ContentProfile;
 import com.wormzjl.icheme.science.solute.TagKind;
 import java.util.*;
@@ -350,6 +351,15 @@ public final class MaterialCatalog {
     public int tagIndex(String id){Integer t=tagIndex.get(id);return t==null?-1:t;}
     /** The tag record {@code id}, empty when the catalog has none. */
     public Optional<TagKind> tag(String id){int t=tagIndex(id);return t<0?Optional.empty():Optional.of(tags.get(t));}
+    /**
+     * The transformation records (kind {@code reactions}, batch 2026-11-16-solute-reaction-system, WP4a): every
+     * {@link Reaction} sorted by id, each checked against the tag axis. In no identity.
+     */
+    private final List<Reaction> reactions;
+    /** Every transformation record, sorted by id ({@link #reactions}). */
+    public List<Reaction> reactions(){return reactions;}
+    /** The transformation record {@code id}, empty when the catalog has none. */
+    public Optional<Reaction> reaction(String id){for(var r:reactions)if(r.id().equals(id))return Optional.of(r);return Optional.empty();}
     /** Solid fuel records (kind {@code fuels}, batch 2026-11-09-batch-distiller): a firebox item's heat. */
     private final SolidFuelCatalog fuels;
     public SolidFuelCatalog fuels(){return fuels;}
@@ -403,7 +413,7 @@ public final class MaterialCatalog {
             Map<String, Validity> propertyValidity, Map<String, Validity> packageValidity,
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
-            List<TagKind> tags, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
+            List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
         this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
         this.groupData = Objects.requireNonNull(groupData);
         this.derivedPairs = Objects.requireNonNull(derivedPairs);
@@ -411,7 +421,7 @@ public final class MaterialCatalog {
         this.spines = Map.copyOf(spines); this.crystals = Map.copyOf(crystals); this.combustion = Map.copyOf(combustion); this.formulas = Map.copyOf(formulas);
         this.records=Objects.requireNonNull(records); this.definitions=Map.copyOf(definitions);
         this.solids=Objects.requireNonNull(solids);
-        this.tags=List.copyOf(tags);
+        this.tags=List.copyOf(tags);this.reactions=List.copyOf(reactions);
         var tagIndex=new HashMap<String,Integer>();for(int t=0;t<this.tags.size();t++)tagIndex.put(this.tags.get(t).id(),t);this.tagIndex=Map.copyOf(tagIndex);
         this.fuels=Objects.requireNonNull(fuels);
         // A solid population names its record by id (owner decision D23: crystals are solids), a crystal or a custom solid:
@@ -429,7 +439,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,fuels,records,definitions,groupData,derivedPairs);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -687,7 +697,7 @@ public final class MaterialCatalog {
                 String path = entry.getKey(); int start = path.indexOf("materials/");
                 if (start < 0) throw new IllegalArgumentException("Expected materials resource path");
                 String kind = path.substring(start + 10).split("/")[0];
-                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes").contains(kind))
+                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes","reactions").contains(kind))
                     throw new IllegalArgumentException("Unknown record kind: " + kind + (kind.equals("bases") ? " (a package names its compounds and may extend another package)" : ""));
                 String id = text(o, "id");
                 if (!kind.equals("components") && !id.matches("[a-z][a-z0-9_.:-]{0,127}"))
@@ -734,6 +744,11 @@ public final class MaterialCatalog {
                 throw new IllegalArgumentException("solutes: sum group "+tag.sumGroup()+" has the maximum "+first.sumMaximum()+" on "+first.id()+" and "+tag.sumMaximum()+" on "+tag.id());
         }
         var tags = List.copyOf(tagsById.values());
+        // The transformation records after the tags (WP4a): each names tags of the axis; a cycle among them is refused.
+        var reactionsById = new TreeMap<String, Reaction>();
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> { var r=readReaction(o,tagsById); reactionsById.put(r.id(),r); });
+        var reactions = List.copyOf(reactionsById.values());
+        Reaction.order(reactions,tags.stream().map(TagKind::id).toList());
         for (var o : group(groups,"components").values()) checked(origins,o,() -> {
             JsonObject cut = o.has("cut") ? object(o,"cut") : null;
             String id=text(o,"id"), kind=text(o,"kind");
@@ -904,7 +919,7 @@ public final class MaterialCatalog {
             throw new IllegalArgumentException(record.origin()+": no package holds every compound of assay "+record.id());
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
-                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,SolidFuelCatalog.parse(resources),records,definitions,
+                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,SolidFuelCatalog.parse(resources),records,definitions,
                 new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache());
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
@@ -1113,6 +1128,99 @@ public final class MaterialCatalog {
             }
         }
         return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid,sumGroup,sumMaximum);
+    }
+    /**
+     * A {@code reactions} record ({@link Reaction}, WP4a); a refusal names the field. Every tag it names is a record of
+     * {@code tags}; a {@code same} product's tag rides on every carrier of the first used tag, a {@code water_else_lightest_cut}
+     * product's on the water and the pseudocomponents; {@code enthalpy} is {@code none} (decision D-r8).
+     */
+    static Reaction readReaction(JsonObject o,Map<String,TagKind> tags) {
+        String id=text(o,"id");
+        if(!id.matches(Reaction.ID_PATTERN))throw new IllegalArgumentException("id: expected "+Reaction.ID_PATTERN+", got "+id);
+        String enthalpy=text(o,"enthalpy");
+        if(!enthalpy.equals("none"))throw new IllegalArgumentException("enthalpy: only none in this batch, got "+enthalpy);
+        var uses=new ArrayList<Reaction.Use>();
+        var usesArray=array(o,"uses");
+        for(int k=0;k<usesArray.size();k++) {
+            try {
+                var e=usesArray.get(k);if(!e.isJsonObject())throw new IllegalArgumentException("expected an object");
+                var u=e.getAsJsonObject();
+                uses.add(new Reaction.Use(reactionTag(tags,text(u,"tag")),number(u,"ratio")));
+            } catch (RuntimeException invalid) { throw new IllegalArgumentException("uses["+k+"]."+invalid.getMessage(),invalid); }
+        }
+        if(uses.isEmpty())throw new IllegalArgumentException("uses: at least one used tag");
+        var makes=new ArrayList<Reaction.Make>();
+        var makesArray=array(o,"makes");
+        var first=tags.get(uses.getFirst().tag());
+        for(int k=0;k<makesArray.size();k++) {
+            try {
+                var e=makesArray.get(k);if(!e.isJsonObject())throw new IllegalArgumentException("expected an object");
+                var m=e.getAsJsonObject();
+                String tag=reactionTag(tags,text(m,"tag"));
+                String name=text(m,"placement");
+                var placement=switch(name){
+                    case "same"->Reaction.Placement.SAME;
+                    case "water_else_lightest_cut"->Reaction.Placement.WATER_ELSE_LIGHTEST_CUT;
+                    default->throw new IllegalArgumentException("placement: expected same or water_else_lightest_cut, got "+name);
+                };
+                var carriers=tags.get(tag).carriers();
+                if(placement==Reaction.Placement.SAME&&!carriers.containsAll(first.carriers()))
+                    throw new IllegalArgumentException("placement: same puts "+tag+" on the carriers of "+first.id()+", "+first.carriers()+", and "+tag+" rides on "+carriers);
+                if(placement==Reaction.Placement.WATER_ELSE_LIGHTEST_CUT&&!carriers.containsAll(EnumSet.allOf(TagKind.Carrier.class)))
+                    throw new IllegalArgumentException("placement: water_else_lightest_cut puts "+tag+" on the water or a cut, and "+tag+" rides on "+carriers);
+                makes.add(new Reaction.Make(tag,number(m,"ratio"),placement));
+            } catch (RuntimeException invalid) { throw new IllegalArgumentException("makes["+k+"]."+invalid.getMessage(),invalid); }
+        }
+        Reaction.Law law;
+        var l=object(o,"law");
+        try {
+            String type=text(l,"type");
+            law=switch(type){
+                case "first_order"->{
+                    if(l.has("limit"))throw new IllegalArgumentException("limit: only an at-once transfer has a limit");
+                    yield new Reaction.FirstOrder(number(l,"rate_per_second"),number(l,"reference_kelvin"),number(l,"activation_kelvin"));
+                }
+                case "transfer"->{
+                    Optional<Reaction.Limit> limit=Optional.empty();
+                    if(l.has("limit")) {
+                        var lim=object(l,"limit");
+                        try { limit=Optional.of(new Reaction.Limit(reactionTag(tags,text(lim,"tag")),number(lim,"factor"))); }
+                        catch (RuntimeException invalid) { throw new IllegalArgumentException("limit."+invalid.getMessage(),invalid); }
+                    }
+                    yield new Reaction.Transfer(bool(l,"at_once"),limit);
+                }
+                case "threshold_deposit"->new Reaction.ThresholdDeposit(number(l,"deposition"),number(l,"reynolds_exponent"),number(l,"prandtl_exponent"),number(l,"activation_kelvin"),number(l,"removal_per_pascal"));
+                default->throw new IllegalArgumentException("type: expected first_order, transfer or threshold_deposit, got "+type);
+            };
+        } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
+        Reaction.Window window;
+        var w=object(o,"window");
+        try {
+            double minimum=w.has("minimum_kelvin")?number(w,"minimum_kelvin"):0;
+            window=new Reaction.Window(minimum,requiredPhase(w,"oil"),requiredPhase(w,"free_water"),requiredPhase(w,"gas"));
+        } catch (RuntimeException invalid) { throw new IllegalArgumentException("window."+invalid.getMessage(),invalid); }
+        var sites=EnumSet.noneOf(Reaction.Site.class);
+        for(String name:strings(o,"sites")) {
+            var site=switch(name){
+                case "vessel"->Reaction.Site.VESSEL;
+                case "heat_side"->Reaction.Site.HEAT_SIDE;
+                case "column_bottom"->Reaction.Site.COLUMN_BOTTOM;
+                default->throw new IllegalArgumentException("sites: expected vessel, heat_side or column_bottom, got "+name);
+            };
+            if(!sites.add(site))throw new IllegalArgumentException("sites: duplicate site "+name);
+        }
+        return new Reaction(id,revision(o,"revision"),text(o,"source"),uses,makes,law,window,sites);
+    }
+    private static String reactionTag(Map<String,TagKind> tags,String tag) {
+        if(!tags.containsKey(tag))throw new IllegalArgumentException("tag: unknown tag "+tag+", not a solutes record");
+        return tag;
+    }
+    /** A window's phase: absent, or {@code required}. */
+    private static boolean requiredPhase(JsonObject w,String key) {
+        if(!w.has(key))return false;
+        String value=text(w,key);
+        if(!value.equals("required"))throw new IllegalArgumentException(key+": expected required or absent, got "+value);
+        return true;
     }
     /** A dataset's {@code corrosion} sub-record ({@link Corrosion}); a refusal names the field. */
     static Corrosion readCorrosion(JsonObject o) {

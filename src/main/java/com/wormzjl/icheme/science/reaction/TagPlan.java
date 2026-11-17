@@ -1,0 +1,88 @@
+package com.wormzjl.icheme.science.reaction;
+
+import java.util.*;
+
+/**
+ * The coefficients the tag pass applies over one interval (batch 2026-11-16-solute-reaction-system, plan 7.3, WP4a):
+ * immutable. Per node id the first-order records acting there, each with its rate constant {@code k} in 1/s (a loss term
+ * {@code k * dt * N_i} of the node's implicit row, decision D-r1); per pipe id the first-order records acting on what it
+ * carries, each with the converted share {@code X} in [0, 1] (decision D-r2), in both directions; per node id the at-once
+ * records settled on its end amounts after the solve (decision D-r6), in the listed order. A record is named by its index
+ * in {@link #reactions}. The pass reads numbers only: windows and limits are folded into the coefficients by whoever builds
+ * the plan (decision D-r5).
+ */
+public final class TagPlan {
+    /** A record by its index in {@link #reactions} and its coefficient: {@code k} (1/s) at a node, {@code X} on a pipe. */
+    public record Term(int reaction, double coefficient) {}
+
+    /** The plan with no term: the tag pass is the one of WP2, bit for bit. */
+    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of());
+
+    private final List<Reaction> reactions;
+    private final Map<Long, List<Term>> nodes, pipes;
+    private final Map<Long, List<Integer>> atOnce;
+
+    private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce) {
+        this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce;
+    }
+
+    /**
+     * A plan; refused: a record index outside {@code reactions}, a node or pipe term of a record whose law is not
+     * {@code first_order}, a {@code k} that is negative or not finite, an {@code X} outside [0, 1], an at-once entry of a
+     * record that is not an at-once {@code transfer}, or one record twice in one list. Empty lists are dropped; a plan with
+     * no entry is {@link #EMPTY}.
+     */
+    public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce) {
+        var records = List.copyOf(reactions);
+        var n = terms(records, nodes, false); var p = terms(records, pipes, true);
+        var a = new TreeMap<Long, List<Integer>>();
+        for (var entry : atOnce.entrySet()) {
+            var list = List.copyOf(entry.getValue());
+            var seen = new HashSet<Integer>();
+            for (int r : list) {
+                if (r < 0 || r >= records.size()) throw new IllegalArgumentException("at once at " + entry.getKey() + ": no record " + r);
+                if (!(records.get(r).law() instanceof Reaction.Transfer)) throw new IllegalArgumentException("at once at " + entry.getKey() + ": " + records.get(r).id() + " is no at-once transfer");
+                if (!seen.add(r)) throw new IllegalArgumentException("at once at " + entry.getKey() + ": " + records.get(r).id() + " twice");
+            }
+            if (!list.isEmpty()) a.put(entry.getKey(), list);
+        }
+        if (n.isEmpty() && p.isEmpty() && a.isEmpty()) return EMPTY;
+        return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a));
+    }
+
+    private static TreeMap<Long, List<Term>> terms(List<Reaction> records, Map<Long, List<Term>> terms, boolean share) {
+        var out = new TreeMap<Long, List<Term>>();
+        for (var entry : terms.entrySet()) {
+            var list = List.copyOf(entry.getValue());
+            var seen = new HashSet<Integer>();
+            for (var term : list) {
+                String where = (share ? "pipe " : "node ") + entry.getKey();
+                if (term.reaction() < 0 || term.reaction() >= records.size()) throw new IllegalArgumentException(where + ": no record " + term.reaction());
+                var record = records.get(term.reaction());
+                if (!(record.law() instanceof Reaction.FirstOrder)) throw new IllegalArgumentException(where + ": " + record.id() + " is no first-order record");
+                double v = term.coefficient();
+                if (share ? !(v >= 0 && v <= 1) : !(v >= 0) || Double.isInfinite(v)) throw new IllegalArgumentException(where + ": " + record.id() + (share ? " converts " + v + ", outside [0, 1]" : " has k " + v + ", negative or not finite"));
+                if (!seen.add(term.reaction())) throw new IllegalArgumentException(where + ": " + record.id() + " twice");
+            }
+            if (!list.isEmpty()) out.put(entry.getKey(), list);
+        }
+        return out;
+    }
+
+    /** Whether the plan has no entry: the tag pass is then the one of WP2. */
+    public boolean empty() { return this == EMPTY; }
+    /** The records the terms name by index. */
+    public List<Reaction> reactions() { return reactions; }
+    /** The first-order terms at node {@code id} ({@code k} in 1/s), empty when none. */
+    public List<Term> node(long id) { return nodes.getOrDefault(id, List.of()); }
+    /** The first-order terms on pipe {@code id} ({@code X}), empty when none. */
+    public List<Term> pipe(long id) { return pipes.getOrDefault(id, List.of()); }
+    /** The at-once records of node {@code id} in their order, empty when none. */
+    public List<Integer> atOnce(long id) { return atOnce.getOrDefault(id, List.of()); }
+    /** Every node id with a term, ascending. */
+    public Set<Long> nodeIds() { return nodes.keySet(); }
+    /** Every pipe id with a term, ascending. */
+    public Set<Long> pipeIds() { return pipes.keySet(); }
+    /** Every node id with an at-once record, ascending. */
+    public Set<Long> atOnceIds() { return atOnce.keySet(); }
+}
