@@ -477,6 +477,19 @@ class ReactionsTest {
         assertFalse(without.contains("HydrogenChloride") || without.contains("Ammonia"), "no solid, no gases");
     }
 
+    // WPK-2: a stock holding a compound's account, a debt too, names the compound, so the island carries what it settles into.
+    @Test void aStockHoldingAnAccountNamesItsCompound() {
+        assertFalse(MODEL.compounds().contains("Oxygen")); assertFalse(MODEL.compounds().contains("CarbonDioxide"));
+        var state = crude(313.15, 3e5, .3, .3);
+        var axis = MODEL.tagModel(); var kg = axis.defaults(new PassiveNetwork.Reservoir(VESSEL, 0, state).inventory().moles()).kg();
+        int o2 = -1, co2 = -1;
+        for (int t = 0; t < axis.tagCount(); t++) { if (axis.tags().get(t).id().equals("oxygen_account")) o2 = t; if (axis.tags().get(t).id().equals("carbon_dioxide_account")) co2 = t; }
+        kg[o2][water] = -1e-3; kg[co2][water] = 2e-3;
+        var listed = IslandSets.held(new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR, axis.set(kg))), List.of()), MODEL, Map.of());
+        assertTrue(listed.contains("Oxygen") && listed.contains("CarbonDioxide"), "a debt and a gift both name their compounds: " + listed);
+        assertFalse(IslandSets.held(new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR, null)), List.of()), MODEL, Map.of()).contains("Oxygen"), "no account, no compound");
+    }
+
     // 11. WP4b-2 step 4: a vessel holding acid chloride on an island that does not list hydrogen chloride grows it, once.
     @Test void anIslandHoldingIonsOfACompoundItLacksGrowsItOnce() {
         assertFalse(MODEL.compounds().contains("HydrogenChloride"));

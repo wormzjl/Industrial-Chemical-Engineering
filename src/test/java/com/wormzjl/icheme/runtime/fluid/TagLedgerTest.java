@@ -831,4 +831,48 @@ class TagLedgerTest {
         System.out.printf(java.util.Locale.ROOT,"WP4D3_LEDGER %.6e mol of salt deposited, %.6e washed back, %.6e cleaned%n",deposited,washed,removed);
         assertTrue(deposited>0&&washed>0&&removed>0,"the wall took salt, gave some back and was cleaned of the rest");
     }
+
+    // ---------------- 12. a compound's account (WPK-2) ----------------
+
+    /** The refinery package on nitrogen, the light cut and oxygen. */
+    private static final FluidThermodynamics OXY=REFINERY.on(List.of("Nitrogen","crude_pc05","Oxygen"));
+    /** {@code volume} m3 of nitrogen with 1 mol % of crude_pc05 on OXY, a vapour at 400 K, at {@code p}. */
+    private static FluidThermodynamics.State oxyGas(double p,double volume) {
+        var names=OXY.components();var n=new double[OXY.componentCount()];n[names.indexOf("Nitrogen")]=.99;n[names.indexOf("crude_pc05")]=.01;
+        var unit=OXY.flashTP(400,p,n,NOOP);for(int c=0;c<n.length;c++)n[c]*=volume/unit.volume();
+        return OXY.flashTP(400,p,n,NOOP);
+    }
+
+    /**
+     * WPK-2: a generator whose light cut carries an oxygen account (0.1 kg per kg of the cut, a gift of oxygen) feeds a tank;
+     * what arrives as the tag is settled into oxygen at the next start. Per interval the account's SOLUTE kg over its molar
+     * mass and the fluid's SOLUTE oxygen sum to 0, oxygen over the vessels (the compound and its account) changes by what
+     * crossed, and every tag's ledger closes.
+     */
+    @Test void anAccountThatEntersAVesselAsATagLeavesAsItsCompound() {
+        var axis=OXY.tagModel();int o2=OXY.components().indexOf("Oxygen"),pc=OXY.components().indexOf("crude_pc05"),t=-1;
+        for(int k=0;k<axis.tagCount();k++)if(axis.tags().get(k).id().equals("oxygen_account"))t=k;
+        int account=t;double m=axis.tags().get(account).molarMass();
+        var g=new PassiveNetwork.Reservoir(GENERATOR,0,oxyGas(1.5e5,1),NodeKind.GENERATOR);
+        var kg=axis.defaults(g.inventory().moles()).kg();kg[account][pc]=.1*g.inventory().moles()[pc]*OXY.molecularWeight(pc);
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,oxyGas(1.3e5,1));
+        var start=new PassiveNetwork(List.of(tagged(g,axis.set(kg)),tagged(plain,axis.defaults(plain.inventory().moles())),new PassiveNetwork.Reservoir(VOID,0,oxyGas(101325,1),NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),new PassiveNetwork.Pipe(DRAW,1,2,LINE)));
+        java.util.function.ToDoubleFunction<PassiveNetwork> oxygen=graph->{double sum=0;for(var node:graph.reservoirs())if(!node.fixed())sum+=node.inventory().moles()[o2]+of(node,axis).total(account)/m;return sum;};
+        var solver=new PassiveIntervalSolver(OXY);var graph=start;double settled=0;
+        for(int k=0;k<3;k++) {
+            var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            double before=oxygen.applyAsDouble(graph),after=oxygen.applyAsDouble(result.graph()),in=0,fluid=0,tag=0,scale=Math.max(Math.abs(before),Math.abs(after));
+            for(var b:result.boundaries()){if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)fluid+=b.moles()[o2];else{in+=b.moles()[o2];scale=Math.max(scale,Math.abs(b.moles()[o2]));}}
+            for(var b:result.tagBoundaries()){double x=b.direction()*b.kg().total(account)/m;if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=x;else{in+=x;scale=Math.max(scale,Math.abs(x));}}
+            System.out.printf(java.util.Locale.ROOT,"WPK2_LEDGER interval %d: oxygen %.12e -> %.12e mol, crossed %.12e, settled fluid %.12e tag %.12e%n",k,before,after,in,fluid,tag);
+            assertEquals(0,fluid+tag,1e-12*Math.max(Math.abs(fluid),1e-300),"interval "+k+": the compound gains what the account gives");
+            assertEquals(after-before,in,1e-12*scale,"interval "+k+": oxygen closes across the island");
+            var s=stock(graph,axis);var e=stock(result.graph(),axis);var en=new double[s.length];var out=new double[s.length];
+            for(var b:result.tagBoundaries())for(int x=0;x<s.length;x++)(b.direction()>0?en:out)[x]+=b.kg().total(x);
+            for(int x=0;x<s.length;x++){double largest=Math.max(Math.max(Math.abs(s[x]),Math.abs(e[x])),Math.max(en[x],out[x]));assertEquals(e[x]-s[x],en[x]-out[x],1e-12*largest,"interval "+k+", "+axis.tags().get(x).id());}
+            settled+=fluid;graph=result.graph();
+        }
+        assertTrue(settled>0,"what arrived as the account became oxygen");
+    }
 }

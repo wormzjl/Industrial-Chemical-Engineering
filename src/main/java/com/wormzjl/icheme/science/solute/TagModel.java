@@ -17,10 +17,10 @@ import java.util.Objects;
  */
 public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
                        @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids, boolean[] accounts,
-                       @org.jetbrains.annotations.Nullable SaltPlan salts) {
-    /** An axis without a speciation plan, a solid plan, a salt plan or an account. */
+                       @org.jetbrains.annotations.Nullable SaltPlan salts, @org.jetbrains.annotations.Nullable AccountPlan accountPlan) {
+    /** An axis without a speciation plan, a solid plan, a salt plan, an account or an account plan. */
     public TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
-        this(tags, profile, molarMass, carries, cutLowerKelvin, null, null, new boolean[tags.size()], null);
+        this(tags, profile, molarMass, carries, cutLowerKelvin, null, null, new boolean[tags.size()], null, null);
     }
     public TagModel {
         tags = List.copyOf(tags);
@@ -63,8 +63,9 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
     @Override public double[] cutLowerKelvin() { return cutLowerKelvin.clone(); }
     @Override public boolean[] accounts() { return accounts.clone(); }
     /**
-     * Whether tag {@code t} is an account (WP4d-1, plan 7.5, D15): the ion of a speciation record of the catalog, whose
-     * amount may be below 0, a debt of its compound that a holdup settles. Read without a copy.
+     * Whether tag {@code t} is an account (WP4d-1, plan 7.5, D15): the ion of a speciation record of the catalog, or (WPK-2)
+     * the used tag of an {@code account} record, whose amount may be below 0, a debt of its compound that a holdup settles.
+     * Read without a copy.
      */
     public boolean accountAt(int t) { return accounts[t]; }
     /** {@code kg} on this axis, a negative value accepted on an account only ({@link TagSet#of(double[][], int, boolean[])}). */
@@ -75,35 +76,46 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
      * compound, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSpeciation(@org.jetbrains.annotations.Nullable SpeciationPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids, accounts, salts);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids, accounts, salts, accountPlan);
     }
     /**
      * The same axis with its solid plan ({@link SolidPlan}, WP4c): which tag becomes which solid in a vessel, its flag and
      * its heat, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSolids(@org.jetbrains.annotations.Nullable SolidPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan, accounts, salts);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan, accounts, salts, accountPlan);
     }
     /** The same axis with its accounts: per tag, whether it is one ({@link #accountAt}). */
     public TagModel withAccounts(boolean[] accounts) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, accountPlan);
     }
     /**
      * The same axis with its salt plan ({@link SaltPlan}, WP4d-4): which salt is a solid in a vessel, its law, its accounts and
      * its two compounds, read by the exchange at an interval's start, the tag pass and the island's list. Null: none.
      */
     public TagModel withSalts(@org.jetbrains.annotations.Nullable SaltPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, plan);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, plan, accountPlan);
     }
     /**
-     * The accounts of the axis {@code tags} under the catalog's speciation records {@code ionisations}: each tag that an acid's
-     * or a base's record names as its {@code ion}, whether or not a model lists the record's volatile.
+     * The same axis with its account plan ({@link AccountPlan}, WPK-2): per {@code account} record its tag, its molar mass
+     * and its compound on the model, read by the exchange at an interval's start and the tag pass that books it. Null: none.
      */
-    public static boolean[] accountsOf(List<com.wormzjl.icheme.science.reaction.Reaction> ionisations, List<TagKind> tags) {
+    public TagModel withAccountPlan(@org.jetbrains.annotations.Nullable AccountPlan plan) {
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, plan);
+    }
+    /**
+     * The accounts of the axis {@code tags} under the catalog's records {@code reactions}: each tag that an acid's or a base's
+     * speciation record names as its {@code ion}, and (WPK-2) each {@code account} record's used tag, whether or not a model
+     * lists the record's compound.
+     */
+    public static boolean[] accountsOf(List<com.wormzjl.icheme.science.reaction.Reaction> reactions, List<TagKind> tags) {
         var out = new boolean[tags.size()];
-        for (var record : ionisations) {
-            if (!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law) || law.kind() == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER) continue;
-            for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(law.ion())) out[t] = true;
+        for (var record : reactions) {
+            String id;
+            if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law && law.kind() != com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER) id = law.ion();
+            else if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Account) id = record.uses().getFirst().tag();
+            else continue;
+            for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(id)) out[t] = true;
         }
         return out;
     }

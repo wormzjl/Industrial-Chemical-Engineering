@@ -439,7 +439,12 @@ public final class TagTransport {
             // solid (the salt plan's material) is its two compounds exchanged with the solid, and moves no tag.
             if (!boundary.solids().empty() && salt(model, boundary)) continue;
             if (!boundary.solids().empty()) pass.solidify(at, boundary, initial.reservoirs().get(at).inventory().moles());
-            else pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
+            else {
+                // WPK-2: the account part's transfer moves only the accounts' compounds, the speciation part's only its acids
+                // and bases (the two lists share none): each reads the compounds of its own plan and finds the other's none.
+                boolean settled = pass.account(at, boundary.moles(), initial.reservoirs().get(at).inventory().moles());
+                if (!settled || model.speciation() != null) pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
+            }
         }
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
         // WP4d-3: what a wet side's wall gives back, as sources of the accounts, before any system is solved.
@@ -625,6 +630,36 @@ public final class TagTransport {
                 else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] -= d;
             }
             start[i][t] = next;
+        }
+
+        /**
+         * Node {@code i}'s account settlement (WPK-2): each record of the model's account plan whose compound the transfer
+         * {@code moles} moved is settled on its tag's start amounts and the compound's start moles {@code startMoles} by the
+         * exchange's own expression ({@code SoluteExchange.settles}), so the account ends as the exchange set it. Booked as
+         * {@code SOLUTE}, +1 where a carrier's amount rose and -1 where it fell. Whether a record settled.
+         */
+        boolean account(int i, double[] moles, double[] startMoles) {
+            var plan = model.accountPlan();
+            if (plan == null) return false;
+            boolean any = false;
+            for (var entry : plan.entries()) {
+                int k = entry.compound();
+                if (k < 0 || moles[k] == 0) continue;
+                int t = entry.tag(); var s = start[i][t];
+                double sum = 0;
+                for (int c = 0; c < carriers; c++) sum += s[c];
+                var row = SoluteExchange.settles(entry, startMoles[k], sum, c -> s[c], carriers);
+                if (row == null) throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " moves the compound of " + model.tags().get(t).id() + ", which settles nothing");
+                var next = new double[carriers];
+                for (int c = 0; c < carriers; c++) next[c] = row[c + 1];
+                for (int c = 0; c < carriers; c++) {
+                    double d = next[c] - s[c];
+                    if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] += d;
+                    else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] -= d;
+                }
+                start[i][t] = next; any = true;
+            }
+            return any;
         }
 
         void exchange(int i, double[] moles, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State state) {

@@ -27,8 +27,10 @@ class MaterialReactionTest {
     private static final double CAUSTIC=0.039997/0.035453;
 
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
-        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","hydrogen_chloride_ionisation",
-                        "resin_reaction","surface_coking","water_ionisation"),
+        // WPK-2: the six compounds' accounts (old list: the eleven records without them).
+        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","carbon_dioxide_account","carbon_monoxide_account","caustic_in_water","caustic_on_oil",
+                        "chloride_hydrolysis","core_coking","hydrogen_account","hydrogen_chloride_ionisation","methane_account","oxygen_account",
+                        "resin_reaction","surface_coking","water_account","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
         for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")||r.id().equals("ammonium_chloride")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c), ammonium_chloride since its solid (WP4d-4)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
         // The heat (D-r11, WP4c): only the cores' coking states one, 0.5 MJ per kg of coke fines.
@@ -182,6 +184,48 @@ class MaterialReactionTest {
         var without=MaterialCatalog.parse(changed(e,o->o.getAsJsonObject("law").remove("solid")));
         var law=(Reaction.Equilibrium)without.reaction("ammonium_chloride").orElseThrow().law();
         assertNull(law.solidMaterial());assertNull(law.solidSizeMicrometres());
+    }
+
+    /** WPK-2: the six compounds' accounts load, each tag an account of its compound at the compound's molar mass. */
+    @Test void theSixAccountRecordsLoad() {
+        var compounds=Map.of("oxygen","Oxygen","carbon_monoxide","CarbonMonoxide","carbon_dioxide","CarbonDioxide","hydrogen","Hydrogen","methane","Methane","water","Water");
+        var molar=Map.of("oxygen",.0319988,"carbon_monoxide",.0280101,"carbon_dioxide",.0440095,"hydrogen",.00201588,"methane",.0160428,"water",.01801528);
+        var accounts=com.wormzjl.icheme.science.solute.TagModel.accountsOf(CATALOG.reactions(),CATALOG.tags());
+        for(var e:compounds.entrySet()) {
+            String tag=e.getKey()+"_account";
+            var r=record(tag);
+            assertEquals(tag+"-r1",r.revision());
+            assertEquals(new Reaction.Account(e.getValue()),r.law());
+            assertEquals(List.of(new Reaction.Use(tag,1)),r.uses());
+            assertTrue(r.makes().isEmpty());
+            assertEquals(new Reaction.Window(0,false,false,false,false),r.window());
+            assertEquals(EnumSet.of(Site.VESSEL),r.sites());
+            assertEquals(0,r.enthalpyJoulePerKg());
+            var kind=CATALOG.tags().stream().filter(t->t.id().equals(tag)).findFirst().orElseThrow();
+            assertEquals(com.wormzjl.icheme.science.solute.TagKind.TagClass.ACID_GAS,kind.tagClass(),"the class of acid_chloride, the other account");
+            assertEquals(CATALOG.tags().stream().filter(t->t.id().equals("acid_chloride")).findFirst().orElseThrow().carriers(),kind.carriers());
+            assertEquals(com.wormzjl.icheme.science.solute.TagKind.Ion.NONE,kind.ion());
+            assertEquals(molar.get(e.getKey()),kind.molarMass(),0,"the compound's dataset");
+            assertTrue(accounts[CATALOG.tags().indexOf(kind)],tag+" is an account");
+        }
+        // The pass orders nothing new: an account makes no tag.
+        var tags=CATALOG.tags().stream().map(t->t.id()).toList();
+        assertArrayEquals(Reaction.order(CATALOG.reactions().stream().filter(x->!(x.law() instanceof Reaction.Account)).toList(),tags),Reaction.order(CATALOG.reactions(),tags));
+    }
+
+    @Test void anInvalidAccountRecordIsRefusedNamingItsField() {
+        String a="reactions/oxygen_account.json";
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("compound","NoSuchCompound")),a,"law.compound: unknown compound NoSuchCompound");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("compound","Methane")),a,"law.compound: Methane already has the account methane_account");
+        refused(changed(a,o->o.getAsJsonObject("law").remove("compound")),a,"law.compound");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("rate_per_second",1)),a,"law.rate_per_second: unknown field");
+        refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","no_such_tag")),a,"uses[0].");
+        refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","acid_chloride")),a,"uses[0].tag: acid_chloride is the ion of hydrogen_chloride_ionisation");
+        // The records are checked in id order: methane's, before oxygen's, meets the tag twice.
+        refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","methane_account")),"reactions/methane_account.json","uses[0].tag: methane_account is already the account of oxygen_account");
+        refused(changed(a,o->o.add("uses",JsonParser.parseString("[]"))),a,"uses: at least one used tag");
+        refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an account law makes no tags");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium or account, got ledger");
     }
 
     @Test void anInvalidIonisationRecordIsRefusedNamingItsField() {
