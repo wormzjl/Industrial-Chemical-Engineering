@@ -128,6 +128,8 @@ Request, from a side fork of the main thread: liquid viscosity and density corre
 
 **Decided** (owner, 2026-11-17). Viscosity: "Yes, on asphaltenes": a factor on the oil liquid's viscosity, `ln μ` + b(T) × (asphaltenes wt% − reference), read from the node's tags at the interval's start, transport only; b 0.135 per wt% at 15 °C and 0.179 at 0 °C from the fit above; its fall with temperature needs a source with hot data before the package is briefed. This revises the owner's rule of 2026-11-16 that tags "retain their physical properties", for viscosity only. Density: "forget about density": no density on contents, in no form; limit E11's density gap stays.
 
+**Open: the temperature law of the viscosity factor** (found by search on 2026-11-17, none read yet). Reconstituted heavy oils (asphaltenes added back to the deasphalted oil) at several temperatures: Luo and Gu 2007, Fuel 86, 1069 (Lloydminster, 0 to 16 wt%; paywalled); an Iranian heavy crude study in Oil & Gas Science and Technology (open access, https://ogst.ifpenergiesnouvelles.fr/10.2516/ogst/2012066: the effect is larger at 25 °C than at higher temperatures); a compositional viscosity study at NTNU on 174 oils (open, https://ntnuopen.ntnu.no/ntnu-xmlui/bitstream/11250/2478985/1/Compositional+Viscosity-20160919.pdf); Pal and Vargas 2014 and Pal 2015 (Can. J. Chem. Eng., doi 10.1002/cjce.21896 and 10.1002/cjce.22155: Krieger–Dougherty refits of 14 and 21 data sets over temperature; paywalled). The package is briefed after one of them gives the factor at two temperatures above 40 °C.
+
 ## Open items
 
 - **O1.** Closed by F6.
