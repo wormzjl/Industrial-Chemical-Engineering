@@ -22,7 +22,7 @@ class MaterialSoluteTest {
     /** The network package, which holds the twelve crude cuts and the medium crude. */
     private static final String WORLD="icheme:refinery";
     /** The five tags of tools/crude-grades/content-profile.mjs and the medium crude's whole-crude anchors, kg per kg. */
-    private static final Map<String,Double> ANCHORS=Map.of("nitrogen",.0015,"resins",.09,"asphaltenes",.03,"nickel",15e-6,"vanadium",40e-6);
+    private static final Map<String,Double> ANCHORS=Map.of("nitrogen",.0015,"resins",.06,"asphaltenes",.04,"nickel",15e-6,"vanadium",40e-6);
 
     private static Map<String,String> changed(String path,Consumer<JsonObject> edit) { return MaterialCatalogTest.changed(path,edit); }
     private static void refused(Map<String,String> resources,String path,String field) {

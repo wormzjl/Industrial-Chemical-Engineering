@@ -7,27 +7,31 @@
 // Usage, from the repository root: node tools/crude-grades/content-profile.mjs [--write]
 // Without --write it prints the blocks, the constants and the checks, and the medium crude's whole values from the bundled
 // files. With --write it inserts the blocks after each record's corrosion block, keeping the file's line ends and its
-// two-space indentation and changing nothing else (a record that already holds an equal block is left alone; a different
-// one is refused: bump its revision by hand).
+// two-space indentation and changing nothing else (a record that already holds an equal block is left alone; one of another
+// revision is replaced in place; a different one of the same revision is refused: bump REVISION).
 import fs from 'node:fs';
 import path from 'node:path';
 import {MATERIALS, CUTS, readJson} from './lib/materials.mjs';
 
 const write = process.argv.includes('--write');
-const REVISION = 'content-profile-r1';
-/** The medium crude's whole-crude anchors, kg per kg of crude. */
-const ANCHORS = {nitrogen: 0.0015, resins: 0.09, asphaltenes: 0.03, nickel: 15e-6, vanadium: 40e-6};
-/** The residue share r of the asphaltene, nickel and vanadium forms. */
-const R = {crude_pc10: 0.1, crude_pc11: 0.3, crude_pc12: 1};
+const REVISION = 'content-profile-r2';
+/**
+ * The medium crude's whole-crude anchors, kg per kg of crude: resins and asphaltenes those of Alaska North Slope [2015]
+ * (ECCC 2713.1; r2, batch 2026-11-16-solute-reaction-system WP3b; r1 had 0.09 and 0.03).
+ */
+const ANCHORS = {nitrogen: 0.0015, resins: 0.06, asphaltenes: 0.04, nickel: 15e-6, vanadium: 40e-6};
+/** The residue share r of the asphaltene, nickel and vanadium forms (r2: spread wider; r1 had 0.1, 0.3, 1). */
+const R = {crude_pc10: 0.2, crude_pc11: 0.5, crude_pc12: 1};
 const FORMS = {
   nitrogen: theta => Math.max(0, (theta - 450) / 500) ** 2,
   resins: theta => Math.min(1, Math.max(0, (theta - 650) / 350)) ** 1.5,
 };
 const form = (tag, cut, theta) => FORMS[tag] ? FORMS[tag](theta) : (R[cut] ?? 0);
 const SOURCE = 'Estimated default profile, written by tools/crude-grades/content-profile.mjs: nitrogen a*max(0,(theta-450)/500)^2, '
-  + 'resins a*clamp((theta-650)/350,0,1)^1.5, asphaltenes, nickel and vanadium a*r with r 0.1, 0.3 and 1 on crude_pc10 to crude_pc12 '
-  + 'and 0 below, theta the cut\'s mid boiling point in K; each a fitted so that the medium crude has 0.15 wt% nitrogen, 9 wt% resins, '
-  + '3 wt% asphaltenes, 15 mg/kg nickel and 40 mg/kg vanadium. Data for the solute tags (batch 2026-11-16-solute-reaction-system); in no identity.';
+  + 'resins a*clamp((theta-650)/350,0,1)^1.5, asphaltenes, nickel and vanadium a*r with r 0.2, 0.5 and 1 on crude_pc10 to crude_pc12 '
+  + 'and 0 below, theta the cut\'s mid boiling point in K; each a fitted so that the medium crude has 0.15 wt% nitrogen, 6 wt% resins, '
+  + '4 wt% asphaltenes (Alaska North Slope [2015], ECCC 2713.1), 15 mg/kg nickel and 40 mg/kg vanadium. Data for the solute tags '
+  + '(batch 2026-11-16-solute-reaction-system); in no identity.';
 
 // The cuts' mid boiling points: crude_pc01 has no lower bound (upper - 25), crude_pc12 no upper bound (lower + 50).
 const theta = {};
@@ -73,12 +77,15 @@ console.log('medium crude, from the 6-digit blocks: ' + Object.keys(ANCHORS).map
 let written = 0;
 for (const cut of CUTS) {
   const file = path.join(MATERIALS, 'properties', cut + '.json'), text = fs.readFileSync(file, 'utf8'), record = JSON.parse(text);
+  const same = record.content !== undefined && JSON.stringify(record.content) === JSON.stringify(blocks[cut]);
+  if (same) continue;
   if (record.content !== undefined) {
-    if (JSON.stringify(record.content) !== JSON.stringify(blocks[cut])) {
-      if (write) throw new Error(cut + ': holds a different content block; bump its revision by hand');
+    if (record.content.revision === REVISION) {
+      if (write) throw new Error(cut + ': holds a different content block of the same revision; bump REVISION');
       console.log(cut + ': the bundled content block differs from the computed one');
+      continue;
     }
-    continue;
+    if (!write) { console.log(cut + ': the bundled content block is ' + record.content.revision + ', the computed one ' + REVISION); continue; }
   }
   if (!write) continue;
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -86,7 +93,14 @@ for (const cut of CUTS) {
   const block = JSON.stringify(blocks[cut], null, 2).split('\n').map((l, i) => i === 0 ? l : '  ' + l).join(eol);
   const marker = eol + '  "combustion": {';
   if (!('corrosion' in record) || text.split(marker).length !== 2) throw new Error(cut + ': expected a corrosion block and one top-level combustion line');
-  const out = text.replace(marker, eol + '  "content": ' + block + ',' + marker);
+  let out;
+  if (record.content === undefined) out = text.replace(marker, eol + '  "content": ' + block + ',' + marker);
+  else {
+    // A block of an older revision is replaced in place: from its key to the line that closes it, before the combustion line.
+    const start = text.indexOf(eol + '  "content": {'), end = text.indexOf(eol + '  },' + marker, start);
+    if (start < 0 || end < 0 || text.indexOf(eol + '  "content": {', start + 1) >= 0) throw new Error(cut + ': expected one top-level content block before the combustion line');
+    out = text.slice(0, start) + eol + '  "content": ' + block + ',' + text.slice(end + (eol + '  },').length);
+  }
   const check = JSON.parse(out);
   if (JSON.stringify(check.content) !== JSON.stringify(blocks[cut])) throw new Error(cut + ': round trip');
   const others = o => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'content')));
@@ -94,7 +108,7 @@ for (const cut of CUTS) {
   fs.writeFileSync(file, out);
   written++;
 }
-if (write) console.log('inserted ' + written + ' content blocks');
+if (write) console.log('wrote ' + written + ' content blocks');
 // The medium crude from the bundled files, as the catalog reads them.
 const bundled = CUTS.map(cut => readJson(path.join(MATERIALS, 'properties', cut + '.json')).content);
 if (bundled.every(c => c !== undefined))
