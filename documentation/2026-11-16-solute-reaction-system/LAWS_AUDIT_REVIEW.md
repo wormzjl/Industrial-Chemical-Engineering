@@ -196,6 +196,20 @@ What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 7
 - So the extrapolation holds: within 6 % up to a volume fraction of 0.10, and for the whole residue 1.3 times high at 150 °C, 1.16 at 200 °C and within 12 % from 250 °C. The law stays as fitted.
 - The paper also reports what the law does not hold: below 65 °C a residue above a volume fraction of 0.115 gains a yield stress (it sets), and above 350 °C the changes are not reversible (cracking). The game has neither; the cap at a volume fraction of 0.30 bounds the cold end.
 
+**Form C fails on the crudes the cuts represent** (2026-11-17, found by the WP5v thread at its first step and reproduced here; `tmp/laws-audit/luo-subsets.mjs`). Today's G (1.0956) was fitted on the representable ECCC crudes only (rule R5: the API on the cuts within 3 of the measured one; 23 points, 13 crudes). The comparisons above used all the points with that G, so they mixed two sets. Split:
+
+| Form | G | Representable: rms, mean | Others (35 points): rms, mean | All: rms |
+|---|---|---|---|---|
+| Today | 1.096 | 0.638, +0.02 | 1.47, +0.48 | 1.21 |
+| C, G fitted on the representable set (the rule as it stands) | 0.459 | 0.775, +0.03 | 0.99, +0.09 | 0.91 |
+| C, G fitted on all points with measured asphaltenes | 0.609 | 0.784, −0.08 | 0.99, −0.03 | 0.91 |
+| A, the excess over the liquid's default content, G as today | 1.096 | 0.577, +0.24 | 1.16, +0.44 | 0.97 |
+| A, G fitted on the representable set | 1.379 | 0.534, +0.02 | 1.11, +0.24 | 0.93 |
+
+- On the representable crudes form C is worse than today. A free fit of the factor's size there gives 0.25 of the papers' (0.99 on the others, where the cuts' chemistry is wrong and the asphaltenes stand in for it): the cuts' viscosities already hold most of a typical crude's asphaltenes.
+- The excess over the default content is the best regressor of today's error in both sets (r 0.61 and 0.80; the absolute exponent 0.22 and 0.70). Form A improves both sets; with G as today a stock with default contents does not move at all.
+- The main thread's recommendation of form C rested on the mixed comparison and was wrong on this point. The WP5v thread holds, nothing committed. Open for the owner: form A with G as today, form A with G fitted again, or form C as decided.
+
 ## Open items
 
 - **O1.** Closed by F6.
