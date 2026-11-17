@@ -15,10 +15,10 @@ package com.wormzjl.icheme.science.integrity;
  * @param nh3         ammonia,
  * @param o2          oxygen,
  * @param h2          hydrogen
- * @param fouling     the oil liquid's fouling number, m²K/W, mass-weighted ({@link FoulingLaw#asymptote})
+ * (The oil liquid's fouling number left with FoulingLaw's oil rows, batch 2026-11-16-solute-reaction-system, WP4s.)
  */
 public record CorrosionDigest(double temperature, boolean wet, boolean oil, double sulfur, double acid, double h2s,
-                              double co2, double so2, double nh3, double o2, double h2, double fouling) {
+                              double co2, double so2, double nh3, double o2, double h2) {
     /** The digest of nothing: every rate 0. */
-    public static final CorrosionDigest EMPTY = new CorrosionDigest(0, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    public static final CorrosionDigest EMPTY = new CorrosionDigest(0, false, false, 0, 0, 0, 0, 0, 0, 0, 0);
 }

@@ -29,8 +29,8 @@ class MaterialsPageTest {
 
     /** H-101 on hot sour oil (carbon steel red), E-101 on a clean stream, V-101 a slurry valve. */
     private static SheetMetallurgy.Rows rows() {
-        var hot = new CorrosionDigest(643.15, false, true, 3, 0, 0, 0, 0, 0, 0, 0, 0);
-        var clean = new CorrosionDigest(330, false, true, .02, 0, 0, 0, 0, 0, 0, 0, 0);
+        var hot = new CorrosionDigest(643.15, false, true, 3, 0, 0, 0, 0, 0, 0, 0);
+        var clean = new CorrosionDigest(330, false, true, .02, 0, 0, 0, 0, 0, 0, 0);
         var out = new LinkedHashMap<String, SheetMetallurgy.Row>();
         out.put("H-101", new SheetMetallurgy.Row("H-101", "fired_heater", 643.15, SheetMetallurgy.ratings(List.of(new SheetMetallurgy.StreamService("S-6", hot, 0, 0)), true), null));
         out.put("E-101", new SheetMetallurgy.Row("E-101", "exchanger", 330, SheetMetallurgy.ratings(List.of(new SheetMetallurgy.StreamService("S-2", clean, 0, 0)), true), null));

@@ -3,17 +3,18 @@ package com.wormzjl.icheme.science.integrity;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
 /**
- * The fouling deposit of a heat side (batch 2026-11-16-fouling-corrosion, plan section 12; owner O1: a placeholder until
- * the reaction module exists). A deposit of resistance {@code Rf}, m²K/W, grows by Kern–Seaton while the side flows:
+ * The fouling deposit of a heat side (batch 2026-11-16-fouling-corrosion, plan section 12). An oil's deposit is the
+ * reaction module's since batch 2026-11-16-solute-reaction-system, WP4s: the threshold law of the record
+ * {@code surface_coking} ({@code Reaction.ThresholdDeposit}), which {@code runtime.fluid.Reactions} evaluates at each heat side
+ * and the walls add to the deposit; the oil rows of owner O1's placeholder left this class. A deposit of resistance
+ * {@code Rf}, m²K/W, grows by Kern–Seaton while the side flows:
  * {@code dRf/dt = (Rf∞ − Rf)/τ}, {@code τ} {@link #DEFAULT_TIME_PROCESS_HOURS} process hours by default, so {@link #step} is the exact exponential
  * approach. {@code Rf∞} from the digest ({@link #asymptote}) is {@link #PLACEHOLDER_SHARE}, a half, of the TEMA anchor
  * (anchor, then the end value):
  * <ul>
  * <li>gas, steam, a light clean liquid: 0;</li>
  * <li>water (a wet side without oil): anchor 0.00035, end 0.000175; above 50 °C anchor 0.0007, end 0.00035;</li>
- * <li>oil: anchor its mass-weighted fouling number ({@code corrosion.fouling} of the crude cuts: 0 light, 0.0005 crude
- * and heavy, 0.0018 residue; end 0, 0.00025, 0.0009); from 260 °C the crude and heavy anchor rises to 0.0009
- * ({@code max(f, min(1.8 f, 0.0009))}, end 0.00045);</li>
+ * <li>oil: 0 (its coke is the threshold law's, above);</li>
  * <li>plus the anchor {@code min(0.0005, 0.02 φ)} for a liquid carrying solids (1 wt% adds anchor 0.0002, end 0.0001).</li>
  * </ul>
  * Never above {@link #CAP}. The graph sees {@code Rf} only in whole steps of {@link #STEP} ({@link #level}); the deposit's
@@ -36,8 +37,7 @@ public final class FoulingLaw {
      * TEMA deposit weighed about twice as heavy as in a real plant. Since the liquid film follows the liquid's viscosity,
      * conductivity and heat capacity (D13, D15: a 1 mPa·s light oil about 1460 W/m²K, warm water 5000) the owner weighed it
      * again and kept the share on 2026-11-16 (D16), with the crude sample's E-101 then needing 1.46 times its clean surface
-     * on the design deposit. The anchors ({@link #WATER}, {@link #HOT_CRUDE}, {@link #SOLIDS_CAP}, the crude cuts' fouling
-     * numbers) stay at their TEMA values.
+     * on the design deposit. The anchors ({@link #WATER}, {@link #SOLIDS_CAP}) stay at their TEMA values.
      */
     public static final double PLACEHOLDER_SHARE = .5;
     /** The largest deposit, m²K/W. */
@@ -56,24 +56,22 @@ public final class FoulingLaw {
     public static final double FOULED = 5e-4;
     /** The deposit's thermal conductivity, W/mK: its thickness is {@code Rf k_d}. */
     public static final double DEPOSIT_CONDUCTIVITY = 1;
+    /** The deposit's density, kg/m³ (batch 2026-11-16-solute-reaction-system, WP4s): a coke deposit's mass is {@code Rf k_d ρ_d} per m² of wall. */
+    public static final double DEPOSIT_DENSITY = 1200;
     /** The water rows, m²K/W, and the temperature, K, above which the warm one holds. */
     public static final double WATER = .00035, WARM_WATER = .0007, WARM_WATER_FROM = 50 + Metallurgy.ZERO_CELSIUS;
-    /** The hot crude row, m²K/W, its ratio to the cold crude row (0.0005), and the temperature, K, from which it holds. */
-    public static final double HOT_CRUDE = .0009, HOT_CRUDE_RATIO = HOT_CRUDE / .0005, HOT_CRUDE_FROM = 260 + Metallurgy.ZERO_CELSIUS;
     /** Particulate fouling: m²K/W per unit solid share, and its cap. */
     public static final double SOLIDS_PER_SHARE = .02, SOLIDS_CAP = .0005;
 
     /**
      * The asymptotic deposit {@code Rf∞}, m²K/W, of a side carrying {@code d} with solid mass share {@code solidShare}:
-     * {@link #PLACEHOLDER_SHARE} times the anchor (D14).
+     * {@link #PLACEHOLDER_SHARE} times the anchor (D14). An oil's base is 0 (WP4s): its particulate part stays.
      */
     public static double asymptote(CorrosionDigest d, double solidShare) {
         if (!d.oil() && !d.wet()) return 0;
         double t = d.temperature(), base;
-        if (d.oil()) {
-            double f = d.fouling() > 0 ? Math.min(d.fouling(), CAP) : 0;
-            base = t >= HOT_CRUDE_FROM ? Math.max(f, Math.min(HOT_CRUDE_RATIO * f, HOT_CRUDE)) : f;
-        } else base = t > WARM_WATER_FROM ? WARM_WATER : WATER;
+        if (d.oil()) base = 0;
+        else base = t > WARM_WATER_FROM ? WARM_WATER : WATER;
         double solids = solidShare > 0 ? Math.min(SOLIDS_CAP, SOLIDS_PER_SHARE * solidShare) : 0;
         return Math.min(CAP, PLACEHOLDER_SHARE * (base + solids));
     }

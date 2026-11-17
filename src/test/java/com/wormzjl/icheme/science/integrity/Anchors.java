@@ -24,6 +24,6 @@ final class Anchors {
     /** A digest with only the named fields set. */
     static CorrosionDigest digest(double celsius, boolean wet, boolean oil, double sulfur, double acid, double h2s, double co2,
                                   double so2, double nh3, double o2, double h2) {
-        return new CorrosionDigest(celsius + K, wet, oil, sulfur, acid, h2s, co2, so2, nh3, o2, h2, 0);
+        return new CorrosionDigest(celsius + K, wet, oil, sulfur, acid, h2s, co2, so2, nh3, o2, h2);
     }
 }

@@ -149,7 +149,7 @@ class CorrosionLawTest {
         double[] values = {Double.NaN, -1, 0, 1e-300, .5, 7, 1e6, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY};
         double[] temperatures = {Double.NaN, -10, 0, 1, 300, 650, 1e4, 1e300, Double.POSITIVE_INFINITY};
         for (double t : temperatures) for (double x : values) for (boolean wet : new boolean[]{false, true}) {
-            var d = new CorrosionDigest(t, wet, !wet, x, x, x, x, x, x, x, x, x);
+            var d = new CorrosionDigest(t, wet, !wet, x, x, x, x, x, x, x, x);
             for (var m : Mechanism.values()) check(CorrosionLaw.rate(m, d), m + " " + t + " " + x);
             for (var mat : Metallurgy.values()) {
                 var inside = CorrosionLaw.inside(mat, d);

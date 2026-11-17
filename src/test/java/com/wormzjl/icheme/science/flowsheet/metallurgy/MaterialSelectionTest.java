@@ -113,7 +113,7 @@ class MaterialSelectionTest {
 
     @Test
     void hotHydrogenAboveTheCarbonSteelLimitMovesAutoOffCarbonSteel() {
-        var hydrogen = new CorrosionDigest(300 + 273.15, false, false, 0, 0, 0, 0, 0, 0, 0, 30, 0);
+        var hydrogen = new CorrosionDigest(300 + 273.15, false, false, 0, 0, 0, 0, 0, 0, 0, 30);
         var ratings = SheetMetallurgy.ratings(List.of(stream(hydrogen)), false);
         assertEquals(Mechanism.HYDROGEN_ATTACK, ratings.get(Metallurgy.CARBON_STEEL.ordinal()).mechanism());
         assertEquals(CorrosionLaw.hydrogenAttack(Metallurgy.CARBON_STEEL, hydrogen.temperature(), 30), ratings.get(0).rate(), 1e-12);

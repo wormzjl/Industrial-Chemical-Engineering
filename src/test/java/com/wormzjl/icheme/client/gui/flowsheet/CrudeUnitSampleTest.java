@@ -542,19 +542,19 @@ class CrudeUnitSampleTest {
         @Test
         void e101() {
             var unit = alone.units().get("E-101");
-            assertEquals(new ExchangerSizing.Size(false, 1, 1.5, 9), unit.size(), "1.25 × 11 m before the conductive film (D15); 2.00 × 6 m before the halved end deposits (D14); 1.50 × 10 m before the viscous film (D13); 1.25 × 6 m before the design deposit (WP5)");
+            assertEquals(new ExchangerSizing.Size(false, 1, 2.0, 6), unit.size(), "1.50 × 9 m before surface coking (WP4s); 1.25 × 11 m before the conductive film (D15); 2.00 × 6 m before the halved end deposits (D14); 1.50 × 10 m before the viscous film (D13); 1.25 × 6 m before the design deposit (WP5)");
             closest(unit.rating(), Limit.EXCHANGER_SURFACE);
             var surface = unit.rating().reading(Limit.EXCHANGER_SURFACE);
-            assertEquals(1519, surface.value(), ONE, "1289 before the conductive film (D15); 1800 before the halved end deposits (D14); 1688 before the viscous film (D13); 703 before the design deposit (WP5)");
-            assertEquals(1234.8, surface.low(), ONE, "the curves' surface on the design deposit; 1034.4 before the conductive film (D15); 1422 before the halved end deposits (D14); 1344 before the viscous film (D13); 569 clean, before WP5");
+            assertEquals(1800, surface.value(), ONE, "1519 before surface coking (WP4s); 1289 before the conductive film (D15); 1800 before the halved end deposits (D14); 1688 before the viscous film (D13); 703 before the design deposit (WP5)");
+            assertEquals(1416.1, surface.low(), ONE, "the curves' surface on the design deposit, FOULED on both sides; 1234.8 before surface coking (WP4s); 1034.4 before the conductive film (D15); 1422 before the halved end deposits (D14); 1344 before the viscous film (D13); 569 clean, before WP5");
             assertEquals(575.0, probesSurface(), ONE, "the probe's one LMTD at U 1000, from the same streams");
             assertEquals(67.91, read(unit.rating(), Limit.EXCHANGER_HOT_END), TENTH);
             assertEquals(32.64, read(unit.rating(), Limit.EXCHANGER_COLD_END), TENTH);
             assertEquals(32.63, read(unit.rating(), Limit.EXCHANGER_APPROACH), TENTH);
-            assertEquals(23.0, read(unit.rating(), Limit.EXCHANGER_OVER_NEED), ONE, "24.6 before the conductive film (D15); 26.6 before the halved end deposits (D14); 25.5 before the viscous film (D13); 23.6 before the design deposit (WP5)");
+            assertEquals(27.1, read(unit.rating(), Limit.EXCHANGER_OVER_NEED), ONE, "23.0 before surface coking (WP4s); 24.6 before the conductive film (D15); 26.6 before the halved end deposits (D14); 25.5 before the viscous film (D13); 23.6 before the design deposit (WP5)");
             var drops = unit.rating().readings().stream().filter(reading -> reading.limit() == Limit.EXCHANGER_DROP_LIQUID).toList();
-            assertEquals(.163, drops.get(0).value(), HUNDREDTH, "the tube side on 1.50 × 9 m; 0.371 on 1.25 × 11 m before the conductive film (D15); 0.049 on 2.00 × 6 m before the halved end deposits (D14); 0.44 on 1.00 × 6 m; 0.17 before O4's crude viscosity; 0.20 on 1.25 × 6 m clean, before the design deposit (WP5); 0.21 on 1.50 × 10 m, before the viscous film (D13)");
-            assertEquals(.074, drops.get(1).value(), HUNDREDTH, "the shell side on 1.50 × 9 m; 0.169 on 1.25 × 11 m before the conductive film (D15); 0.024 on 2.00 × 6 m before the halved end deposits (D14); 0.15 on 1.00 × 6 m; 0.07 on 1.25 × 6 m clean, before the design deposit (WP5); 0.11 on 1.50 × 10 m, before the viscous film (D13)");
+            assertEquals(.050, drops.get(0).value(), HUNDREDTH, "the tube side on 2.00 × 6 m; 0.163 on 1.50 × 9 m before surface coking (WP4s); 0.371 on 1.25 × 11 m before the conductive film (D15); 0.049 on 2.00 × 6 m before the halved end deposits (D14); 0.44 on 1.00 × 6 m; 0.17 before O4's crude viscosity; 0.20 on 1.25 × 6 m clean, before the design deposit (WP5); 0.21 on 1.50 × 10 m, before the viscous film (D13)");
+            assertEquals(.019, drops.get(1).value(), HUNDREDTH, "the shell side on 2.00 × 6 m; 0.074 on 1.50 × 9 m before surface coking (WP4s); 0.169 on 1.25 × 11 m before the conductive film (D15); 0.024 on 2.00 × 6 m before the halved end deposits (D14); 0.15 on 1.00 × 6 m; 0.07 on 1.25 × 6 m clean, before the design deposit (WP5); 0.11 on 1.50 × 10 m, before the viscous film (D13)");
         }
 
         /**
@@ -575,13 +575,13 @@ class CrudeUnitSampleTest {
                 var cold = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.side(thermo, crudeIn, crudeIn.temperature(), residueIn.temperature()).at(flow);
                 double duty = Math.abs(crudeOut.enthalpy() - crudeIn.enthalpy()) * flow;
                 double clean = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.rate(hot, cold, duty).area();
-                double dirty = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.rate(hot.fouled(com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, residueIn, residueOut)),
-                        cold.fouled(com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, crudeIn, crudeOut)), duty).area();
+                double dirty = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.rate(hot.fouled(com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, residueIn, residueOut, thermo)),
+                        cold.fouled(com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, crudeIn, crudeOut, thermo)), duty).area();
                 assertEquals(alone.units().get("E-101").rating().reading(Limit.EXCHANGER_SURFACE).low(), dirty, 1e-9 * dirty, "the sizing's need is this one");
                 assertTrue(clean > 569 && clean < dirty, "E-101 clean " + clean);
                 var residue = s.get("RESIDUE");
                 var side = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.side(thermo, residueOut, Math.min(residue.temperature(), air), residueOut.temperature()).at(flow);
-                double removed = (residueOut.enthalpy() - residue.enthalpy()) * flow, fouling = com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, residueOut, residue);
+                double removed = (residueOut.enthalpy() - residue.enthalpy()) * flow, fouling = com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, residueOut, residue, thermo);
                 var sink = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.Side.sink(air);
                 double bare = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.rate(new com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.Side(side.curve().withFilms(HeatSides.airFilms(1)), side.massFlow(), side.inlet()), sink, removed).area();
                 double fouled = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.rate(new com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.Side(side.curve().withFilms(HeatSides.airFilms(1, fouling)), side.massFlow(), side.inlet()), sink, removed).area();
@@ -608,9 +608,9 @@ class CrudeUnitSampleTest {
             assertSame(Limit.EXCHANGER_SURFACE, kept.rating().closest().limit());
             assertEquals(253, read(kept.rating(), Limit.EXCHANGER_SURFACE), ONE);
             var drops = kept.rating().readings().stream().filter(reading -> reading.limit() == Limit.EXCHANGER_DROP_LIQUID).toList();
-            assertEquals(1.51, drops.get(0).value(), HUNDREDTH, "1.76 before the halved end deposits (D14) narrowed the tubes less; 1.29 before O4's crude viscosity; 1.31 before the design deposit (WP5 of batch 2026-11-16-fouling-corrosion) narrowed the tubes");
+            assertEquals(1.80, drops.get(0).value(), HUNDREDTH, "1.51 before surface coking (WP4s) narrowed the crude's tubes less (FOULED, not 0.00045 hot crude); 1.76 before the halved end deposits (D14) narrowed the tubes less; 1.29 before O4's crude viscosity; 1.31 before the design deposit (WP5 of batch 2026-11-16-fouling-corrosion) narrowed the tubes");
             assertEquals(Lamp.YELLOW, drops.get(0).lamp());
-            assertEquals(.552, drops.get(1).value(), HUNDREDTH, "0.715 before the halved end deposits (D14) narrowed the residue's side less; 0.41 before O4's crude viscosity, 0.44 before condenser carry-over (E31); 0.432 before the design deposit (WP5) narrowed the residue's side");
+            assertEquals(.568, drops.get(1).value(), HUNDREDTH, "0.552 before surface coking (WP4s); 0.715 before the halved end deposits (D14) narrowed the residue's side less; 0.41 before O4's crude viscosity, 0.44 before condenser carry-over (E31); 0.432 before the design deposit (WP5) narrowed the residue's side");
         }
 
         /**
@@ -664,15 +664,17 @@ class CrudeUnitSampleTest {
             // need is 1199.1 m², not 1016.1, the dirty 1313 m², not 1129, 1576 with the spare: six trains of four 2.0 × 9 m bays,
             // 1581 m², not three trains of four 5.5 × 6 m bays, 1362 m². The design factor is 1.10. Each train carries a sixth of
             // the residue on 36 m of narrow bays and loses 0.124 bar, not 0.057.
-            assertEquals(new AirCoolerSizing.Size(2.0, 9, new ProcessUnit.Bank(6, 4), 1), unit.size(), "S4c: the least face that holds 1.2 × the curve's need on the design deposit, 1576 m²; 5.5 × 6 m, bank 3 × 4, before the conductive film (D15); 4.0 × 5 m, bank 6 × 4, before the halved end deposits (D14); 5.5 × 9 m, bank 2 × 3, before the viscous film (D13); 6 × 12 m, bank 1 × 3, on the clean 869 m² before WP5; 6 × 4 bays of 2.0 × 5 m held the bare need");
+            // Since surface coking (WP4s) the residue from 473.15 K is designed on FOULED: the need is 1353.7 m², not 1313.4, 1624 with the
+            // spare: three trains of four 4.0 × 9 m bays, 1625 m², not six trains of four 2.0 × 9 m bays, 1581 m². Factor 1.13, not 1.10.
+            assertEquals(new AirCoolerSizing.Size(4.0, 9, new ProcessUnit.Bank(3, 4), 1), unit.size(), "S4c: the least face that holds 1.2 × the curve's need on the design deposit, 1624 m²; 2.0 × 9 m, bank 6 × 4, before surface coking (WP4s); 5.5 × 6 m, bank 3 × 4, before the conductive film (D15); 4.0 × 5 m, bank 6 × 4, before the halved end deposits (D14); 5.5 × 9 m, bank 2 × 3, before the viscous film (D13); 6 × 12 m, bank 1 × 3, on the clean 869 m² before WP5; 6 × 4 bays of 2.0 × 5 m held the bare need");
             closest(unit.rating(), Limit.AIR_COOLER_SURFACE);
             var surface = unit.rating().reading(Limit.AIR_COOLER_SURFACE);
-            assertEquals(1581, surface.value(), ONE, "1362 before the conductive film (D15); 1493 before the halved end deposits (D14); 1146 before the viscous film (D13); 883 before the design deposit (WP5)");
-            assertEquals(1313.4, surface.low(), ONE, "the curve's surface on the design deposit; 1129.3 before the conductive film (D15); 1243.4 before the halved end deposits (D14); 953.9 before the viscous film (D13); 732.5 clean, before WP5");
+            assertEquals(1625, surface.value(), ONE, "1581 before surface coking (WP4s); 1362 before the conductive film (D15); 1493 before the halved end deposits (D14); 1146 before the viscous film (D13); 883 before the design deposit (WP5)");
+            assertEquals(1353.7, surface.low(), ONE, "the curve's surface on the design deposit; 1313.4 before surface coking (WP4s); 1129.3 before the conductive film (D15); 1243.4 before the halved end deposits (D14); 953.9 before the viscous film (D13); 732.5 clean, before WP5");
             assertEquals(662.1, probesBareSurface(), ONE, "the probe's one capacity, from the same streams, on the air cooler's reference liquid film; 750.2 on the 2000 W/m²K film before the conductive film (D15)");
             itsCapacityRises("S-10", run.streams().get("S-10").temperature(), run.streams().get("RESIDUE").temperature());
             assertEquals(45, read(unit.rating(), Limit.AIR_COOLER_OUTLET), TENTH);
-            assertEquals(.124, read(unit.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH, "0.057 on three trains of four 5.5 × 6 m bays before the conductive film (D15); 0.039 on six trains of four 4.0 × 5 m bays before the halved end deposits (D14); 0.112 on two trains of three 5.5 × 9 m bays before the viscous film (D13); 0.218 on one train before the design deposit (WP5)");
+            assertEquals(.128, read(unit.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH, "0.124 on six trains of four 2.0 × 9 m bays before surface coking (WP4s); 0.057 on three trains of four 5.5 × 6 m bays before the conductive film (D15); 0.039 on six trains of four 4.0 × 5 m bays before the halved end deposits (D14); 0.112 on two trains of three 5.5 × 9 m bays before the viscous film (D13); 0.218 on one train before the design deposit (WP5)");
         }
 
         private static double probesBareSurface() {
@@ -698,8 +700,8 @@ class CrudeUnitSampleTest {
             assertEquals(Lamp.RED, kept.rating().lamp());
             assertSame(Limit.AIR_COOLER_SURFACE, kept.rating().closest().limit());
             assertEquals(752, read(kept.rating(), Limit.AIR_COOLER_SURFACE), ONE);
-            assertEquals(1313.4, kept.rating().reading(Limit.AIR_COOLER_SURFACE).low(), ONE, "the need on the design deposit; 1129.3 before the conductive film (D15); 1243.4 before the halved end deposits (D14); 953.9 before the viscous film (D13)");
-            assertEquals(.060, read(kept.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH, "0.069 before the halved end deposits (D14) narrowed the tubes less; 0.05 before O4's crude viscosity: the residue cooled to 45 C; 0.05 before the design deposit (WP5)");
+            assertEquals(1353.7, kept.rating().reading(Limit.AIR_COOLER_SURFACE).low(), ONE, "the need on the design deposit; 1313.4 before surface coking (WP4s); 1129.3 before the conductive film (D15); 1243.4 before the halved end deposits (D14); 953.9 before the viscous film (D13)");
+            assertEquals(.063, read(kept.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH, "0.060 before surface coking (WP4s); 0.069 before the halved end deposits (D14) narrowed the tubes less; 0.05 before O4's crude viscosity: the residue cooled to 45 C; 0.05 before the design deposit (WP5)");
         }
 
         /** The plan's what-if: the sample has no storage tile, so each product stands for the liquid one would hold. */
@@ -914,8 +916,10 @@ class CrudeUnitSampleTest {
             // Before the conductive film (D15): needs 354.5, 330.1, 211.5; 1.00 × 6, 1.00 × 6 and 1.00 × 4 m, 450, 450 and 300 m².
             // Before the halved end deposits (D14): needs 400.4, 385.2, 271.2; 1.25 × 5, 1.25 × 4 and 1.00 × 5 m, 585.9, 468.8 and 375 m².
             // Before the viscous film (D13): needs 290, 348, 270; PA 1 1.00 × 5 m, 375 m².
-            double[] needs = {449.9, 398.9, 242.2}, rated = {109, 107, 92}, pumps = {.25, .3, .25}, surfaces = {585.9, 585.9, 300}, shells = {1.25, 1.25, 1};
-            int[] tubes = {5, 5, 4};
+            // Before surface coking (WP4s): needs 449.9, 398.9, 242.2; 1.25 × 5, 1.25 × 5 and 1.00 × 4 m, 585.9, 585.9 and 300 m². PA 1 and
+            // PA 2 now cool below the record's 473 K and carry no oil deposit; PA 3 from above it is designed on FOULED.
+            double[] needs = {404.0, 343.8, 257.6}, rated = {109, 107, 92}, pumps = {.25, .3, .25}, surfaces = {525, 450, 375}, shells = {1, 1, 1};
+            int[] tubes = {7, 6, 5};
             for (int i = 0; i < 3; i++) {
                 var cooler = unit("pa " + (i + 1) + " cooler");
                 assertEquals(new ExchangerSizing.Size(false, 1, shells[i], tubes[i]), cooler.size(), "PA " + (i + 1));
@@ -1202,10 +1206,11 @@ class CrudeUnitSampleTest {
             // Before the conductive film (D15): PA 1's cooler 0.519, PA 2's 0.558, E-101 0.320.
             // Before the halved end deposits (D14): PA 1's cooler 0.262, PA 2's 0.186, PA 3's 0.413, E-101 0.037.
             // Before the viscous film (D13): PA 1's cooler 0.452, E-101 0.154.
-            double[] lost = {.12, .262, .10, .220, .04, .357, .04, .141, .04, 1.388, .025};
+            // Before surface coking (WP4s): PA 1's cooler 0.262, PA 2's 0.220, PA 3's 0.357, E-101 0.141.
+            double[] lost = {.12, .585, .10, .558, .04, .413, .04, .037, .04, 1.388, .025};
             assertEquals(List.of(items), path.steps().stream().map(PressurePath.Step::item).toList());
             for (int i = 0; i < lost.length; i++) assertEquals(lost[i], path.steps().get(i).lost(), HUNDREDTH, items[i]);
-            assertEquals(2.74, path.lost(), HUNDREDTH, "3.52 before the conductive film (D15); 2.66 before the halved end deposits (D14); 2.97 before the viscous film (D13); 3.06 before the design deposit (WP5)");
+            assertEquals(3.36, path.lost(), HUNDREDTH, "2.74 before surface coking (WP4s); 3.52 before the conductive film (D15); 2.66 before the halved end deposits (D14); 2.97 before the viscous film (D13); 3.06 before the design deposit (WP5)");
             assertEquals(14.00, path.from(), HUNDREDTH);
             assertTrue(path.set());
             assertEquals("V-101", path.taker());
@@ -1240,12 +1245,13 @@ class CrudeUnitSampleTest {
             // 0.029 on six trains of four 4.0 × 5 m bays since the viscous film (D13); 0.050 on three trains of four 5.5 × 6 m bays
             // since the halved end deposits (D14); 0.108 on six trains of four 2.0 × 9 m bays since the conductive film (D15).
             // E-101 0.064 before D13, 0.014 before D14, 0.132 before D15.
-            double[] lost = {.005, .058, .093, .108, .16};
+            // Before surface coking (WP4s): E-101 0.058 on 1.50 × 9 m, E-102 0.108 on six trains of four 2.0 × 9 m bays.
+            double[] lost = {.005, .014, .093, .105, .16};
             for (int i = 0; i < lost.length; i++) assertEquals(lost[i], residue.steps().get(i).lost(), HUNDREDTH, residue.steps().get(i).item());
             assertEquals(.48, residue.head(), HUNDREDTH);
             assertEquals(2.21, residue.to(), HUNDREDTH);
             assertEquals(.98, residue.available(), HUNDREDTH);
-            assertEquals(.425, residue.lost(), HUNDREDTH, "0.44 before the conductive film (D15); 0.30 before the halved end deposits (D14); 0.41 before the viscous film (D13); 0.550 before the design deposit (WP5)");
+            assertEquals(.38, residue.lost(), HUNDREDTH, "0.425 before surface coking (WP4s); 0.44 before the conductive film (D15); 0.30 before the halved end deposits (D14); 0.41 before the viscous film (D13); 0.550 before the design deposit (WP5)");
             assertFalse(residue.set());
             assertSame(com.wormzjl.icheme.science.flowsheet.sizing.Rating.NONE, residue.rating());
         }
@@ -1300,14 +1306,14 @@ class CrudeUnitSampleTest {
             var after = all.run().streams();
             assertEquals(FlowsheetRun.Status.STEADY, all.run().status());
             assertEquals(5.00, before.get("S-6").pressure() / 1e5, HUNDREDTH);
-            assertEquals(12.21, after.get("S-6").pressure() / 1e5, .15, "11.44 before the conductive film (D15); 12.28 before the halved end deposits (D14); 11.9 before the viscous film (D13)");
+            assertEquals(11.59, after.get("S-6").pressure() / 1e5, .15, "12.21 before surface coking (WP4s); 11.44 before the conductive film (D15); 12.28 before the halved end deposits (D14); 11.9 before the viscous film (D13)");
             assertEquals(73.05, run.reports().get("H-101").readings().get("duty") / 1e6, HUNDREDTH,
                     "73.06 before W3b's derived pairs: methane and ethane in the crude's liquid carry 3.9 kW more residual enthalpy into the coil");
-            assertEquals(67.41, all.run().reports().get("H-101").readings().get("duty") / 1e6, .1, "67.82 before the conductive film (D15); 67.37 before the halved end deposits (D14); 67.58 before the viscous film (D13)");
+            assertEquals(67.74, all.run().reports().get("H-101").readings().get("duty") / 1e6, .1, "67.41 before surface coking (WP4s); 67.82 before the conductive film (D15); 67.37 before the halved end deposits (D14); 67.58 before the viscous film (D13)");
             assertEquals(358.5, before.get("S-7").temperature() - 273.15, .1);
-            assertEquals(346.79, after.get("S-7").temperature() - 273.15, .15, "347.67 before the conductive film (D15); 346.70 before the halved end deposits (D14); 347.1 before the viscous film (D13)");
+            assertEquals(347.49, after.get("S-7").temperature() - 273.15, .15, "346.79 before surface coking (WP4s); 347.67 before the conductive film (D15); 346.70 before the halved end deposits (D14); 347.1 before the viscous film (D13)");
             assertEquals(.67, run.reports().get("H-101").readings().get("vapour"), HUNDREDTH);
-            assertEquals(.405, all.run().reports().get("H-101").readings().get("vapour"), HUNDREDTH, "0.430 before the conductive film (D15); 0.403 before the halved end deposits (D14); 0.415 before the viscous film (D13)");
+            assertEquals(.425, all.run().reports().get("H-101").readings().get("vapour"), HUNDREDTH, "0.405 before surface coking (WP4s); 0.430 before the conductive film (D15); 0.403 before the halved end deposits (D14); 0.415 before the viscous film (D13)");
         }
 
         /** Nothing is sized twice: every Auto item holds the size Size all proposed, and that is the size its rating reads. */
