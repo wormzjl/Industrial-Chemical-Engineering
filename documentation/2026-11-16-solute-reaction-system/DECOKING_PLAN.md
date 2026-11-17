@@ -2,7 +2,7 @@
 
 Batch `2026-11-16-solute-reaction-system`, 2026-11-17, revision 2 (carbon monoxide). A plan, not yet built. It adds to `SOLUTE_REACTION_PLAN.md` (sections 7 and 8.4).
 
-**Status, 2026-11-17: the closed form of section 3 (items 2 to 4), its table and S7 are withdrawn.** Owner: "a combustion kinetic model might be necessary". Integrated along the passage, the same rate laws give 49 % of the carbon as monoxide at 600 °C in steam with 3 % of air where the closed form states 0 % (the batch README, 2026-11-17). Do not build WPK-4 from this revision. Sections 2 and 4 (but for the term’s law), S2 to S6 and WPK-1 to WPK-3 stand. Revision 3 follows the owner’s choice of the kinetic model’s scope.
+**Status, 2026-11-17: the closed form of section 3 (items 2 to 4), its table and S7 are withdrawn.** Owner: "a combustion kinetic model might be necessary". Integrated along the passage, the same rate laws give 49 % of the carbon as monoxide at 600 °C in steam with 3 % of air where the closed form states 0 % (the batch README, 2026-11-17). Do not build WPK-4 from this revision. Sections 2 and 4 (but for the term’s law), S2 to S6 and WPK-1 to WPK-3 stand. The owner chose a shared combustion module: the term’s law and WPK-4 are now in [COMBUSTION_PLAN.md](COMBUSTION_PLAN.md) (CK-1, CK-2).
 
 ## 1. The request
 
