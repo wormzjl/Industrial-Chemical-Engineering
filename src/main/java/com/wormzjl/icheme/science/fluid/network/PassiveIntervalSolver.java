@@ -123,6 +123,10 @@ public final class PassiveIntervalSolver {
         // one again (a gas carries no solid). The solid events decide the closures again at t0 on the committed ones: a closure
         // nothing moves keeps (SolidEventIntegrator.carried). A rest interval changes nothing: it keeps the committed graph.
         initial=NetworkReduction.reopened(committed);
+        // Plan 7.4 (WP4b-2): each vessel's acids and bases split between the compound and its ion tag, once, at the start; the
+        // exchanged graph is what the inlet decision, the conversions, the rest test and the steps see, its boundaries first.
+        var exchange=SoluteExchange.exchange(initial,model,checkpoint);
+        if(exchange.converted()){initial=exchange.graph();implicit.particles(NetworkReduction.particles(model,initial));}
         // Owner decisions D19, D42 and D58: an island nothing can drive by more than the gauge reads is at rest and is not
         // solved (NetworkReduction step 6); a mover refused for the slice moves nothing.
         boolean[] refused=decideInlets(initial,duration);
@@ -132,12 +136,13 @@ public final class PassiveIntervalSolver {
         // are refreshed here: an island where none may (no solids, no crystal able to form) reaches its rest test with no
         // closure and no checkpoint, as on a package without crystals before the ice.
         var conversions=InventoryEquilibrium.conversions(initial,model,checkpoint);
-        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&NetworkReduction.atRest(initial,model,null,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
+        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&NetworkReduction.atRest(initial,model,null,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
         // Owner decision D37 (S3): the interval's one refresh completes the rest test's (InventoryEquilibrium.completed), and
         // the steps or the solid events start from it, its boundaries first. Whether the solid events run is read where the
         // rest test's refresh left the island when a stock converted, and on the island as it came otherwise.
         var monitored=conversions.converted()?conversions.graph():initial;
         var start=InventoryEquilibrium.completed(initial,conversions,model,checkpoint);
+        if(exchange.converted()){var led=new ArrayList<>(exchange.boundaries());led.addAll(start.boundaries());start=new InventoryEquilibrium.Refreshed(start.graph(),led,true);}
         Result result;
         if(com.wormzjl.icheme.science.fluid.transport.SolidMobility.monitored(monitored)||model.solidSettings.immobileViscosity()<.002&&monitored.reservoirs().stream().anyMatch(n->FluidThermodynamics.holdsPhase(n.state(),FluidThermodynamics.AQUEOUS)))result=new SolidEventIntegrator(model,this).solve(start,committed,duration,settings,checkpoint,startingStep);
         else result=integrate(start,duration,settings,checkpoint,StageGuard.NONE,startingStep);

@@ -1572,6 +1572,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         columns.grow(edits->submit(edits,topology.nextIdentity()));
         // So does a converter's fill whose forward rule names a compound its island lacks (W3).
         converters.grow(edits->submit(edits,topology.nextIdentity()));
+        // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
+        reactions.grow(edits->submit(edits,topology.nextIdentity()));
         // A converter's queued settings (W4), each a fact its island reads at its next slice.
         converters.applyQueued();
         runtime.tick();

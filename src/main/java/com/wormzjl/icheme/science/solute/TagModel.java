@@ -15,7 +15,12 @@ import java.util.Objects;
  * {@link ContentProfile#heaviest} reads). A model without tag records has no tags and empty rows: every user takes that
  * without a special case.</p>
  */
-public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
+public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
+                       @org.jetbrains.annotations.Nullable SpeciationPlan speciation) {
+    /** An axis without a speciation plan. */
+    public TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
+        this(tags, profile, molarMass, carries, cutLowerKelvin, null);
+    }
     public TagModel {
         tags = List.copyOf(tags);
         molarMass = molarMass.clone(); cutLowerKelvin = cutLowerKelvin.clone();
@@ -53,6 +58,14 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
     @Override public double[] molarMass() { return molarMass.clone(); }
     @Override public boolean[][] carries() { var out = new boolean[carries.length][]; for (int t = 0; t < out.length; t++) out[t] = carries[t].clone(); return out; }
     @Override public double[] cutLowerKelvin() { return cutLowerKelvin.clone(); }
+
+    /**
+     * The same axis with the model's speciation plan ({@link SpeciationPlan}, WP4b-2): which ion tag counts the ions of which
+     * compound, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
+     */
+    public TagModel withSpeciation(@org.jetbrains.annotations.Nullable SpeciationPlan plan) {
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan);
+    }
 
     /** The default contents of a stock holding {@code moles} on this axis ({@link TagSet#defaults}). */
     public TagSet defaults(double[] moles) { return TagSet.defaults(profile, moles, molarMass); }

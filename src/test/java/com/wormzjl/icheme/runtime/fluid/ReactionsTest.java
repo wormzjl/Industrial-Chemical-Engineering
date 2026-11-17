@@ -410,4 +410,26 @@ class ReactionsTest {
         assertEquals(before, rig.plan(), "the first pass gives the plan again");
         assertNotSame(before, rig.plan());
     }
+
+    // 11. WP4b-2 step 4: a vessel holding acid chloride on an island that does not list hydrogen chloride grows it, once.
+    @Test void anIslandHoldingIonsOfACompoundItLacksGrowsItOnce() {
+        assertFalse(MODEL.compounds().contains("HydrogenChloride"));
+        var state = crude(313.15, 3e5, .3, .3);
+        var graph = new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR, stock(state, "acid_chloride", water, 1e-3))), List.of());
+        var listed = IslandSets.held(graph, MODEL, Map.of());
+        assertTrue(listed.contains("HydrogenChloride"), "the recompiled list holds the compound: " + listed);
+        assertFalse(IslandSets.held(new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR, null)), List.of()), MODEL, Map.of()).contains("HydrogenChloride"), "no ions, no compound");
+        var rig = new Rig(List.of(vessel()), graph);
+        var edits = new ArrayList<WorldTopologyLedger.Edit>();
+        rig.book(result(graph, List.of()));
+        rig.reactions.grow(edits::addAll);
+        assertEquals(1, edits.size(), "one edit: " + edits);
+        assertEquals(VESSEL, edits.getFirst().id());
+        assertEquals(vessel().revision() + 1, edits.getFirst().replacement().revision(), "the vessel at its next revision");
+        // The next cadences ask nothing more of the same island.
+        rig.book(result(graph, List.of()));
+        rig.book(result(graph, List.of()));
+        rig.reactions.grow(edits::addAll);
+        assertEquals(1, edits.size(), "once per island and record");
+    }
 }

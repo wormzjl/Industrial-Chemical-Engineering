@@ -200,8 +200,9 @@ public final class IslandSets {
     /**
      * The list a compiled island starts from (owner decisions 2026-11-04): nitrogen (the ambient and the junction
      * placeholder), every compound a node's stock holds (an origin's on the model it was held on, any other node's on the
-     * world model it was compiled on) and every crystal of a filter cake. Water is on every list's conserved basis; the set
-     * names {@code Water} where the island holds some (W3b option A: {@link FluidThermodynamics#island}).
+     * world model it was compiled on), every acid or base whose ions a node's tags hold (WP4b-2: {@link #ions}) and every
+     * crystal of a filter cake. Water is on every list's conserved basis; the set names {@code Water} where the island holds
+     * some (W3b option A: {@link FluidThermodynamics#island}).
      */
     static Set<String> held(PassiveNetwork graph,FluidThermodynamics world,Map<Long,Origin> origins) {
         var set=new HashSet<String>();
@@ -235,6 +236,22 @@ public final class IslandSets {
         for(int i=0;i<names.size();i++)if(moles[i]!=0||totals[i]!=0)into.add(names.get(i));
         if(moles[names.size()]!=0||totals[names.size()]!=0)into.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
         crystals(n.inventory().solids(),into);crystals(n.state().solids(),into);
+        ions(n,model,into);
+    }
+    /**
+     * The acids and bases whose ions node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-2
+     * step 4): the volatile of each ionisation record of the catalog whose ion tag the stock holds above 0, where the package
+     * lists it, so an island whose vessel holds the ions carries the compound they come back to. A stock without tags (its
+     * defaults) holds no ions of a record: no default profile names an ion tag.
+     */
+    static void ions(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+        var held=n.inventory().tags();if(held==null||held.zero())return;
+        var whole=model.whole();var tags=model.tagModel();
+        for(var record:whole.catalog().ionisations()) {
+            if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law)||law.volatileId()==null)continue;
+            if(into.contains(law.volatileId())||!whole.compounds().contains(law.volatileId()))continue;
+            for(int t=0;t<tags.tagCount();t++)if(tags.tags().get(t).id().equals(law.ion())){if(held.total(t)>0)into.add(law.volatileId());break;}
+        }
     }
     static void crystals(com.wormzjl.icheme.science.fluid.state.SolidInventory solids,Set<String> into) {
         for(var p:solids.populations()){var crystal=p.material().crystal();if(crystal!=null)into.add(crystal.component());}

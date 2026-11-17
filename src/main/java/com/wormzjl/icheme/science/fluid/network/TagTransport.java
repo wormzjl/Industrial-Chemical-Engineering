@@ -35,6 +35,14 @@ import java.util.*;
  * of what a link carries; the products are sources of the made tags in the same pass, solved after the tags they are made
  * from. The at-once records settle on the end amounts after the solve. With the empty plan the pass is the one of WP2.</p>
  *
+ * <p><b>The speciation exchange</b> (WP4b-2, plan 7.4): a vessel's {@link BoundaryTransfer.Kind#SOLUTE} transfer, the
+ * fluid's change at the interval's start ({@link SoluteExchange}), is booked mole for mole on the ion tags of the model's
+ * speciation plan before the transport: a compound's {@code dn} moves {@code -dn M} kg of its ion tag, all of it to the
+ * water carrier where the vessel holds free water (the ions on a cut moved there with it), from every carrier in proportion
+ * where it holds none (every ion back to the compound). The moves are booked as {@code SOLUTE} at the vessel, +1 into the
+ * tags and -1 out of them, so per record the fluid's {@code SOLUTE} moles and the tag's {@code SOLUTE} kg over its molar
+ * mass sum to 0. It is no removal: what the fluid gains is no boundary at the default contents.</p>
+ *
  * <p>Two layers: a core on plain arrays ({@link #solve}, {@link #strand}) and the adapter {@link #apply}, which reads the
  * graphs and the result.</p>
  */
@@ -289,6 +297,8 @@ public final class TagTransport {
         Objects.requireNonNull(plan);
         boolean any = false;
         for (var node : initial.reservoirs()) if (node.inventory().tags() != null) { any = true; break; }
+        // An exchange (WP4b-2) moves tags of a stock at its defaults too.
+        if (!any) for (var boundary : result.boundaries()) if (boundary.kind() == BoundaryTransfer.Kind.SOLUTE) { any = true; break; }
         if (!any) return new Applied(result, null, null);
         SolverDiagnostics.count(SolverDiagnostics.tagPasses);
         var graph = result.graph(); var nodes = graph.reservoirs(); int n = nodes.size(), carriers = model.carrierCount(), tagCount = model.tagCount();
@@ -353,7 +363,7 @@ public final class TagTransport {
         var added = new EnumMap<BoundaryTransfer.Kind, double[][]>(BoundaryTransfer.Kind.class);
         for (var boundary : result.boundaries()) {
             var kind = boundary.kind();
-            if (kind == BoundaryTransfer.Kind.HEAT || kind == BoundaryTransfer.Kind.SHAFT) continue;
+            if (kind == BoundaryTransfer.Kind.HEAT || kind == BoundaryTransfer.Kind.SHAFT || kind == BoundaryTransfer.Kind.SOLUTE) continue;
             var amounts = boundary.moles(); boolean none = true;
             for (double value : amounts) if (value != 0) { none = false; break; }
             if (none) continue;
@@ -402,6 +412,12 @@ public final class TagTransport {
 
         var pass = new Pass(model, nodes, n, carriers, tagCount, fixed, junction, start, held, donor, receiver, outgoing, moved, removed, added,
                 heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>());
+        // WP4b-2: the interval's speciation exchanges on the start amounts of their vessels, before every system.
+        for (var boundary : result.boundaries()) if (boundary.kind() == BoundaryTransfer.Kind.SOLUTE) {
+            var at = index.get(boundary.nodeId());
+            if (at == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + boundary.nodeId() + ", which is no node");
+            if (!fixed[at]) pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
+        }
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
         // The tags with a term, each alone in the records' order (D-r3, D-r4); their products become the made tags' sources.
         if (plan_ != null) for (int t : plan_.order) if (plan_.term(t)) for (int c = 0; c < carriers; c++) plan_.solveAlone(t, c);
@@ -535,6 +551,39 @@ public final class TagTransport {
         }
 
         double[][] book(long nodeId, BoundaryTransfer.Kind kind, int direction) { return TagTransport.book(booked, nodeId, kind, direction, tagCount, carriers); }
+
+        /**
+         * Node {@code i}'s speciation exchange (WP4b-2) on its start amounts: each compound of the plan's that {@code moles} moved
+         * by {@code dn} moves {@code -dn M} kg of its ion tag; with free water in {@code state} (the vessel's at the interval's
+         * start) the tag ends on the water carrier alone, without it it is taken from every carrier in proportion (a share
+         * left within 1e-9 of the tag's amount, the law's every ion back, is set to none). Booked as {@code SOLUTE}.
+         */
+        void exchange(int i, double[] moles, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State state) {
+            var plan = model.speciation();
+            if (plan == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + nodes.get(i).id() + " on a model without a speciation plan");
+            int water = model.water(), slot = state.slot(FluidThermodynamics.AQUEOUS);
+            boolean wet = slot >= 0 && state.amountsView(slot)[water] > 0;
+            for (var entry : plan.entries()) {
+                double dn = moles[entry.compound()];
+                if (dn == 0) continue;
+                int t = entry.tag(); var s = start[i][t];
+                double sum = 0;
+                for (double v : s) sum += v;
+                double delta = -dn * entry.molarMass(), after = sum + delta;
+                var next = new double[carriers];
+                if (wet) next[water] = after;
+                else if (!(Math.abs(after) <= 1e-9 * Math.max(sum, Math.abs(delta)))) {
+                    if (sum > 0) for (int c = 0; c < carriers; c++) next[c] = s[c] * (after / sum);
+                    else next[water] = after;
+                }
+                for (int c = 0; c < carriers; c++) {
+                    double d = next[c] - s[c];
+                    if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] += d;
+                    else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] -= d;
+                }
+                start[i][t] = next;
+            }
+        }
     }
 
     /**
