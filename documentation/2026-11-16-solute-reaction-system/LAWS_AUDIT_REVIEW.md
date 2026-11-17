@@ -161,6 +161,21 @@ What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 7
 
 **Decided** (owner, 2026-11-17: "4 wt%"): the reference is 4 wt% of asphaltenes. The two candidates were: 4 wt% is the default profile's anchor: a crude with default contents, and the medium crude, move nothing. 2 wt% is where the ECCC set is unbiased: every result with default contents then moves (the medium crude 1.3 times more viscous at 15 °C, 1.1 times at 120 °C).
 
+**The fixed reference fails on residue streams** (found before the brief, 2026-11-17; `tmp/laws-audit/luo-reference.mjs`, `luo-eccc-reference.mjs`, `luo-maltene.mjs`). The default profile puts the asphaltenes on the three heaviest cuts (0.079, 0.198, 0.397 kg/kg), so a liquid that is mostly those cuts holds far more than 4 wt% with default contents: the medium crude's own residue 19.8 wt%. Against a fixed 4 wt% it would read 32 times more viscous at 15 °C, 4 times at 120 °C and 1.5 times at 350 °C than today, with nothing changed in the crude. The statement "default contents move nothing" held for the whole crude only. Three forms were then run on the ECCC crudes (52 points; today rms 1.21, mean +0.44):
+
+| Form | rms | mean | Bundled crudes | Moves |
+|---|---|---|---|---|
+| A. Relative to the liquid's own default contents | 0.95 | +0.48 | heavy 0.70 at 15 °C (its 12 wt% is under its cut mix's 13.8), dilbit 1.48, light 0.93 | only stocks whose contents differ from the default |
+| C. The cuts as maltenes: the factor absolute on every oil liquid, the mixture coefficient G refitted with it (1.096 to 0.675) | 0.84 | +0.02 | at 15 °C light 0.76, medium 1.3, heavy 5.3, dilbit 6.5 (19 to 125 mPa s, measured 226 to 360); at 350 °C 0.75 to 0.97 | every crude viscosity |
+| Fixed 4 wt% | 0.91 | +0.32 | as the table above; residues wrong | (not usable) |
+
+- The excess of the measured asphaltenes over the default content is the best single regressor of today's error (r 0.75; measured alone 0.66); the default profile itself predicts the measured asphaltenes with r 0.81.
+- In form C the data confirm the paper's size on their own: fitting a multiplier on Mooney's exponent beside G gives 0.85 (1 is Luo and Gu). The dilbits at 15 °C, measured over model: 5.7, 11.9, 9.5, 5.9, 2.6 today; 0.63, 1.6, 1.2, 0.98, 0.57 in form C (Sockeye Sour 2.8 to 0.14).
+- Form C on residues (the three heaviest cuts): the medium crude's at 100 °C 1 380 to 7 500 mPa s, at 150 °C 77 to 225, at 350 °C 1.9 to 2.4. Its volume fraction (0.17 and above) is past the paper's range (0 to 0.135); the exponent is capped at a volume fraction of 0.30 in these runs. No residue viscosity was checked against a measurement: needed before a brief.
+- Form C also moves surface coking's calibration (the medium crude at 350 °C is 0.78 times as viscous): its two constants are fitted again in the same package.
+
+Open for the owner: form A, form C, or no viscosity factor.
+
 ## Open items
 
 - **O1.** Closed by F6.
