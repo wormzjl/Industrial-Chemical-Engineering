@@ -30,7 +30,9 @@ class MaterialReactionTest {
         assertEquals(List.of("ammonia_ionisation","asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","hydrogen_chloride_ionisation",
                         "resin_reaction","surface_coking","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
-        for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
+        for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
+        // The heat (D-r11, WP4c): only the cores' coking states one, 0.5 MJ per kg of coke fines.
+        for(var r:CATALOG.reactions())assertEquals(r.id().equals("core_coking")?500_000:0,r.enthalpyJoulePerKg(),r.id());
 
         var hydrolysis=record("chloride_hydrolysis");
         assertEquals(List.of(new Reaction.Use("hydrolysable_chloride",1)),hydrolysis.uses());
@@ -91,6 +93,13 @@ class MaterialReactionTest {
         refused(changed(h,o->o.getAsJsonObject("law").add("limit",JsonParser.parseString("{\"tag\":\"resins\",\"factor\":1.3}"))),h,"law.limit: only an at-once transfer");
         refused(changed("reactions/core_coking.json",o->o.getAsJsonObject("law").getAsJsonObject("limit").addProperty("tag","no_such_tag")),"reactions/core_coking.json","law.limit.tag: unknown tag");
         refused(changed(h,o->o.addProperty("enthalpy","hess")),h,"enthalpy: ");
+        // A heat (D-r11) only where the first made tag becomes a solid, finite and not 0, and one record per such tag.
+        refused(changed(h,o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":1000}"))),h,"enthalpy: a heat per kg made needs a first made tag with a solid block");
+        String k="reactions/core_coking.json";
+        refused(changed(k,o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":0}"))),k,"enthalpy.joule_per_kg_made: ");
+        refused(changed(k,o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":5e5,\"per_mole\":1}"))),k,"enthalpy.per_mole: unknown field");
+        refused(changed(k,o->o.add("enthalpy",JsonParser.parseString("[1]"))),k,"enthalpy: expected none or an object");
+        refused(changed("reactions/surface_coking.json",o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":1000}"))),"reactions/surface_coking.json","enthalpy: core_coking already states the heat of coke_fines");
         refused(changed(h,o->o.getAsJsonObject("window").addProperty("oil","maybe")),h,"window.oil: ");
         refused(changed(h,o->o.add("sites",JsonParser.parseString("[\"pipe\"]"))),h,"sites: ");
         // A placement the made tag cannot take: coke fines ride only on the cuts, not on the water.

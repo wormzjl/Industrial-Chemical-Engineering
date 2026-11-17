@@ -753,7 +753,16 @@ public final class MaterialCatalog {
         var tags = List.copyOf(tagsById.values());
         // The transformation records after the tags (WP4a): each names tags of the axis; a cycle among them is refused.
         var reactionsById = new TreeMap<String, Reaction>();
-        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> { var r=readReaction(o,tagsById); reactionsById.put(r.id(),r); });
+        // At most one record states the heat of a tag becoming its solid (D-r11).
+        var heats = new TreeMap<String, String>();
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> {
+            var r=readReaction(o,tagsById);
+            if (r.enthalpyJoulePerKg()!=0) {
+                String made=r.makes().getFirst().tag(), other=heats.putIfAbsent(made,r.id());
+                if (other!=null) throw new IllegalArgumentException("enthalpy: "+other+" already states the heat of "+made+" becoming its solid");
+            }
+            reactionsById.put(r.id(),r);
+        });
         var reactions = List.copyOf(reactionsById.values());
         Reaction.order(reactions,tags.stream().map(TagKind::id).toList());
         for (var o : group(groups,"components").values()) checked(origins,o,() -> {
@@ -1144,13 +1153,13 @@ public final class MaterialCatalog {
     /**
      * A {@code reactions} record ({@link Reaction}, WP4a); a refusal names the field. Every tag it names is a record of
      * {@code tags}; a {@code same} product's tag rides on every carrier of the first used tag, a {@code water_else_lightest_cut}
-     * product's on the water and the pseudocomponents; {@code enthalpy} is {@code none} (decision D-r8).
+     * product's on the water and the pseudocomponents; {@code enthalpy} is {@code none} (decision D-r8), or an object
+     * {@code {"joule_per_kg_made": q}}, a finite heat other than 0, only for a record whose first made tag has a {@code solid}
+     * block (decision D-r11, WP4c: the heat where that tag becomes its solid).
      */
     static Reaction readReaction(JsonObject o,Map<String,TagKind> tags) {
         String id=text(o,"id");
         if(!id.matches(Reaction.ID_PATTERN))throw new IllegalArgumentException("id: expected "+Reaction.ID_PATTERN+", got "+id);
-        String enthalpy=text(o,"enthalpy");
-        if(!enthalpy.equals("none"))throw new IllegalArgumentException("enthalpy: only none in this batch, got "+enthalpy);
         // The speciation law (WP4b-1) uses and makes no tag: its compound and ion are named in its law block.
         boolean ionisation=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("ionisation");
         var uses=new ArrayList<Reaction.Use>();
@@ -1227,7 +1236,25 @@ public final class MaterialCatalog {
             };
             if(!sites.add(site))throw new IllegalArgumentException("sites: duplicate site "+name);
         }
-        return new Reaction(id,revision(o,"revision"),text(o,"source"),uses,makes,law,window,sites);
+        return new Reaction(id,revision(o,"revision"),text(o,"source"),uses,makes,law,window,sites,enthalpy(o,makes,tags));
+    }
+    /** A record's {@code enthalpy} (decision D-r11): 0 for {@code none}, else its heat per kg of the first made tag, which must name a solid. */
+    private static double enthalpy(JsonObject o,List<Reaction.Make> makes,Map<String,TagKind> tags) {
+        if(!o.has("enthalpy"))throw new IllegalArgumentException("enthalpy: required");
+        var e=o.get("enthalpy");
+        if(e.isJsonPrimitive()&&e.getAsJsonPrimitive().isString()) {
+            String name=e.getAsString();
+            if(!name.equals("none"))throw new IllegalArgumentException("enthalpy: expected none or an object with joule_per_kg_made, got "+name);
+            return 0;
+        }
+        if(!e.isJsonObject())throw new IllegalArgumentException("enthalpy: expected none or an object with joule_per_kg_made");
+        var h=e.getAsJsonObject();
+        for(var key:h.keySet())if(!key.equals("joule_per_kg_made"))throw new IllegalArgumentException("enthalpy."+key+": unknown field");
+        double heat=number(h,"joule_per_kg_made");
+        if(!Double.isFinite(heat)||heat==0)throw new IllegalArgumentException("enthalpy.joule_per_kg_made: a finite heat other than 0, got "+heat);
+        if(makes.isEmpty()||tags.get(makes.getFirst().tag()).solid().isEmpty())
+            throw new IllegalArgumentException("enthalpy: a heat per kg made needs a first made tag with a solid block"+(makes.isEmpty()?"":", "+makes.getFirst().tag()+" has none"));
+        return heat;
     }
     /**
      * An {@code ionisation} law block (WP4b-1): its kind, its volatile (checked against the components once they are read,

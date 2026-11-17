@@ -7,12 +7,22 @@ import java.util.*;
  * and makes, by tag id with mass ratios in kg per kg of the first used tag, its rate law, the window it acts in and the
  * sites it acts at. Pure: no Minecraft type, no catalog; the catalog checks the tag ids against its tag axis.
  *
- * <p>No enthalpy is booked (plan 8.6, decision D-r8): the record's {@code enthalpy} is {@code none}.</p>
+ * <p>Heat (plan 8.6, decisions D-r8 and D-r11): a record's {@code enthalpy} is {@code none}, or
+ * {@code enthalpyJoulePerKg}, J taken out of the stock per kg of its first made tag where that tag becomes its solid
+ * ({@code SoluteExchange}, WP4c; positive is endothermic). The tag pass books no heat.</p>
  */
-public record Reaction(String id, String revision, String source, List<Use> uses, List<Make> makes, Law law, Window window, Set<Site> sites) {
+public record Reaction(String id, String revision, String source, List<Use> uses, List<Make> makes, Law law, Window window, Set<Site> sites,
+                       double enthalpyJoulePerKg) {
     public static final String ID_PATTERN = "[a-z][a-z0-9_]{0,63}";
 
+    /** A record whose {@code enthalpy} is {@code none}. */
+    public Reaction(String id, String revision, String source, List<Use> uses, List<Make> makes, Law law, Window window, Set<Site> sites) {
+        this(id, revision, source, uses, makes, law, window, sites, 0);
+    }
+
     public Reaction {
+        if (!Double.isFinite(enthalpyJoulePerKg)) throw new IllegalArgumentException("enthalpy.joule_per_kg_made: must be finite, got " + enthalpyJoulePerKg);
+        if (enthalpyJoulePerKg != 0 && (makes == null || makes.isEmpty())) throw new IllegalArgumentException("enthalpy: a heat per kg made needs a made tag");
         Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source); Objects.requireNonNull(law); Objects.requireNonNull(window);
         if (!id.matches(ID_PATTERN)) throw new IllegalArgumentException("id: expected " + ID_PATTERN + ", got " + id);
         uses = List.copyOf(uses); makes = List.copyOf(makes); sites = Set.copyOf(sites);
