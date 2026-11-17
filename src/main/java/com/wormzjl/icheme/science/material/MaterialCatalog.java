@@ -3,6 +3,8 @@ package com.wormzjl.icheme.science.material;
 import com.google.gson.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import com.wormzjl.icheme.science.solute.ContentProfile;
+import com.wormzjl.icheme.science.solute.TagKind;
 import java.util.*;
 import static com.wormzjl.icheme.science.material.JsonFields.*;
 
@@ -218,6 +220,15 @@ public final class MaterialCatalog {
         }
     }
     /**
+     * A dataset's default solute contents, its optional {@code content} sub-record (batch 2026-11-16-solute-reaction-system,
+     * plan 5.1): kg of each tag per kg of the compound, by tag id (each a tag the pseudocomponents carry, with the
+     * distribution {@code profile}, at most its {@code maximum_per_kg_carrier}); whether estimated, its source and the
+     * sub-record's own revision. In no identity, like {@link Corrosion}. Read through {@link MaterialCatalog#contentProfile}.
+     */
+    public record Content(Map<String, Double> values, boolean estimated, String source, String revision) {
+        public Content { values = Map.copyOf(values); Objects.requireNonNull(source); Objects.requireNonNull(revision); }
+    }
+    /**
      * A dataset's or water model's lower heating value, its optional {@code combustion} sub-record (batch
      * 2026-11-09-furnace-fuel-power, owner decision F2): J/mol of the ideal gas at 298.15 K burnt to CO2, H2O (gas), SO2
      * and N2, prebuilt from the record's {@link Thermochemistry} by {@code tools/heating-values}; 0 for a record that gives
@@ -326,6 +337,19 @@ public final class MaterialCatalog {
     public boolean lens(String packageId){requirePackage(packageId);return !definitions.containsKey(packageId);}
     private final SolidMaterialCatalog solids;
     public SolidMaterialCatalog solids(){return solids;}
+    /**
+     * The tag axis (kind {@code solutes}, batch 2026-11-16-solute-reaction-system): every {@link TagKind} sorted by id. A
+     * tag's index is its position here. The order is state, never saved: saved data key a tag by its id, so a tag added
+     * by a datapack moves the indices and nothing else. No identity names a tag.
+     */
+    private final List<TagKind> tags;
+    private final Map<String, Integer> tagIndex;
+    /** The tag axis: every tag record sorted by id ({@link #tags}). */
+    public List<TagKind> tags(){return tags;}
+    /** A tag's index on the tag axis, -1 when the catalog has no tag {@code id}. */
+    public int tagIndex(String id){Integer t=tagIndex.get(id);return t==null?-1:t;}
+    /** The tag record {@code id}, empty when the catalog has none. */
+    public Optional<TagKind> tag(String id){int t=tagIndex(id);return t<0?Optional.empty():Optional.of(tags.get(t));}
     /** Solid fuel records (kind {@code fuels}, batch 2026-11-09-batch-distiller): a firebox item's heat. */
     private final SolidFuelCatalog fuels;
     public SolidFuelCatalog fuels(){return fuels;}
@@ -353,6 +377,10 @@ public final class MaterialCatalog {
     private final Map<String, Hazard> hazards;
     /** Each dataset's {@link Corrosion} by record key ({@code properties/<id>}). */
     private final Map<String, Corrosion> corrosion;
+    /** Each dataset's {@link Content} by record key ({@code properties/<id>}). */
+    private final Map<String, Content> contents;
+    /** Each package's {@link AssayContent} by assay id, for the assays that carry a {@code content} block; built with the catalog. */
+    private final Map<String, Map<String, AssayContent>> assayContents;
     /**
      * The group data of batch 2026-11-11-aqueous-solvents (data for the derived pairs, in no identity): each record's
      * {@code group_counts} by scheme and each gas's {@code henry_in_water}, by record key ({@code properties/<id>},
@@ -374,15 +402,17 @@ public final class MaterialCatalog {
             Map<String, FluidAppearance> assayAppearances, Map<String, FluidAppearance> componentAppearances, Map<String, LiquidMixtureCorrection> liquidMixtures, MaterialPresets presets, FluidData fluidData,
             Map<String, Validity> propertyValidity, Map<String, Validity> packageValidity,
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
-            Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, SolidMaterialCatalog solids,
-            SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
-        this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion);
+            Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
+            List<TagKind> tags, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
+        this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
         this.groupData = Objects.requireNonNull(groupData);
         this.derivedPairs = Objects.requireNonNull(derivedPairs);
         this.propertyValidity = Map.copyOf(propertyValidity); this.packageValidity = Map.copyOf(packageValidity);
         this.spines = Map.copyOf(spines); this.crystals = Map.copyOf(crystals); this.combustion = Map.copyOf(combustion); this.formulas = Map.copyOf(formulas);
         this.records=Objects.requireNonNull(records); this.definitions=Map.copyOf(definitions);
         this.solids=Objects.requireNonNull(solids);
+        this.tags=List.copyOf(tags);
+        var tagIndex=new HashMap<String,Integer>();for(int t=0;t<this.tags.size();t++)tagIndex.put(this.tags.get(t).id(),t);this.tagIndex=Map.copyOf(tagIndex);
         this.fuels=Objects.requireNonNull(fuels);
         // A solid population names its record by id (owner decision D23: crystals are solids), a crystal or a custom solid:
         // the two kinds never share an id.
@@ -394,11 +424,12 @@ public final class MaterialCatalog {
         this.viscosities = Map.copyOf(viscosities); this.waterModels = Map.copyOf(waterModels);
         this.assayAppearances = Map.copyOf(assayAppearances);
         this.componentAppearances = Map.copyOf(componentAppearances);
+        this.assayContents = assayContents();
     }
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,solids,fuels,records,definitions,groupData,derivedPairs);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,fuels,records,definitions,groupData,derivedPairs);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -656,7 +687,7 @@ public final class MaterialCatalog {
                 String path = entry.getKey(); int start = path.indexOf("materials/");
                 if (start < 0) throw new IllegalArgumentException("Expected materials resource path");
                 String kind = path.substring(start + 10).split("/")[0];
-                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions").contains(kind))
+                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes").contains(kind))
                     throw new IllegalArgumentException("Unknown record kind: " + kind + (kind.equals("bases") ? " (a package names its compounds and may extend another package)" : ""));
                 String id = text(o, "id");
                 if (!kind.equals("components") && !id.matches("[a-z][a-z0-9_.:-]{0,127}"))
@@ -689,7 +720,13 @@ public final class MaterialCatalog {
         var flammability = new HashMap<String, Flammability>();
         var hazards = new HashMap<String, Hazard>();
         var corrosion = new HashMap<String, Corrosion>();
+        var contents = new HashMap<String, Content>();
         var propertyRevisions = new HashMap<String, String>();
+        // The solids first, then the tags: a particulate tag names the solid it becomes (plan 5.5). The tag axis is sorted by id.
+        var solids = SolidMaterialCatalog.parse(resources);
+        var tagsById = new TreeMap<String, TagKind>();
+        for (var o : group(groups,"solutes").values()) checked(origins,o,() -> { var tag=readTag(o,solids); tagsById.put(tag.id(),tag); });
+        var tags = List.copyOf(tagsById.values());
         for (var o : group(groups,"components").values()) checked(origins,o,() -> {
             JsonObject cut = o.has("cut") ? object(o,"cut") : null;
             String id=text(o,"id"), kind=text(o,"kind");
@@ -783,6 +820,7 @@ public final class MaterialCatalog {
             if (o.has("flammability")) flammability.put("properties/"+id,readFlammability(object(o,"flammability")));
             if (o.has("hazard")) hazards.put("properties/"+id,readHazard(object(o,"hazard")));
             if (o.has("corrosion")) corrosion.put("properties/"+id,readCorrosion(object(o,"corrosion")));
+            if (o.has("content")) contents.put("properties/"+id,readContent(object(o,"content"),tagsById));
             // Data for the derived pairs (batch 2026-11-11-aqueous-solvents), kept apart from the Property: in no identity.
             if (o.has("group_counts")) groupCounts.put("properties/"+id,readGroupCounts(object(o,"group_counts"),activityTables));
             if (o.has("henry_in_water")) henry.put("properties/"+id,HenryConstant.read(object(o,"henry_in_water")));
@@ -829,7 +867,7 @@ public final class MaterialCatalog {
         });
         // The fluid reference records come before the packages: each package's fluid identity is bounded at load.
         var fluidData=FluidData.read(group(groups,"transport"),origins,names.keySet());
-        var assayRecords=AssayRecord.read(group(groups,"assays"),origins,names,assayAppearances);
+        var assayRecords=AssayRecord.read(group(groups,"assays"),origins,names,assayAppearances,tagsById);
         var entries=Entries.resolve(group(groups,"packages"),origins,defaults);
         var spinesByComponent=new HashMap<String,List<String>>();
         for(var spine:spines.values())spinesByComponent.computeIfAbsent(spine.component(),unused->new ArrayList<>()).add(spine.id());
@@ -859,7 +897,7 @@ public final class MaterialCatalog {
             throw new IllegalArgumentException(record.origin()+": no package holds every compound of assay "+record.id());
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
-                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,SolidMaterialCatalog.parse(resources),SolidFuelCatalog.parse(resources),records,definitions,
+                propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,SolidFuelCatalog.parse(resources),records,definitions,
                 new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache());
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
@@ -1019,11 +1057,91 @@ public final class MaterialCatalog {
             return new Hazard(channel,number(o,"reference_ppm"),bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("hazard."+invalid.getMessage(),invalid); }
     }
+    /**
+     * A {@code solutes} record ({@link TagKind}); a refusal names the field. A {@code solid.material} must be a record of
+     * {@code solids}, the same resource set's.
+     */
+    static TagKind readTag(JsonObject o,SolidMaterialCatalog solids) {
+        String id=text(o,"id");
+        if(!id.matches(TagKind.ID_PATTERN))throw new IllegalArgumentException("id: expected "+TagKind.ID_PATTERN+", got "+id);
+        var carriers=EnumSet.noneOf(TagKind.Carrier.class);
+        for(String name:strings(o,"carriers"))if(!carriers.add(TagKind.parse(TagKind.Carrier.class,"carriers",name)))
+            throw new IllegalArgumentException("carriers: duplicate carrier "+name);
+        if(carriers.isEmpty())throw new IllegalArgumentException("carriers: at least one carrier required");
+        var tagClass=TagKind.parse(TagKind.TagClass.class,"class",text(o,"class"));
+        boolean dissolved=tagClass==TagKind.TagClass.DISSOLVED;
+        if(o.has("stranded")!=dissolved)throw new IllegalArgumentException("stranded: "+(dissolved?"required for the class dissolved":"allowed only for the class dissolved"));
+        var stranded=dissolved?TagKind.parse(TagKind.Stranded.class,"stranded",text(o,"stranded")):null;
+        double molarMass=positive(o,"molar_mass_kg_per_mol");
+        boolean particulate=o.has("particulate")&&bool(o,"particulate");
+        var ion=o.has("ion")?TagKind.parse(TagKind.Ion.class,"ion",text(o,"ion")):TagKind.Ion.NONE;
+        if(ion==TagKind.Ion.NONE&&o.has("ion"))throw new IllegalArgumentException("ion: expected cation or anion, got none");
+        if(ion!=TagKind.Ion.NONE&&!carriers.contains(TagKind.Carrier.WATER))throw new IllegalArgumentException("ion: only a tag the water carries has an ion");
+        var distribution=o.has("distribution")?TagKind.parse(TagKind.Distribution.class,"distribution",text(o,"distribution")):TagKind.Distribution.PROFILE;
+        double maximum=positive(o,"maximum_per_kg_carrier");
+        if(maximum>1)throw new IllegalArgumentException("maximum_per_kg_carrier: must be at most 1");
+        var hazard=o.has("hazard")?Optional.of(readHazard(object(o,"hazard"))):Optional.<Hazard>empty();
+        Optional<TagKind.Solid> solid=Optional.empty();
+        if(o.has("solid")) {
+            if(!particulate)throw new IllegalArgumentException("solid: only a particulate tag becomes a solid");
+            var s=object(o,"solid");
+            try {
+                String material=text(s,"material");
+                if(!solids.materials().containsKey(material))throw new IllegalArgumentException("material: unresolved "+material+", not a solids record");
+                double flag=number(s,"flag_mass_fraction");
+                if(!(flag>0&&flag<1))throw new IllegalArgumentException("flag_mass_fraction: must lie in (0, 1)");
+                solid=Optional.of(new TagKind.Solid(material,text(s,"size_micrometres"),flag));
+            } catch (RuntimeException invalid) {
+                String m=invalid.getMessage();
+                throw new IllegalArgumentException(m!=null&&m.startsWith("solid.")?m:"solid."+m,invalid);
+            }
+        }
+        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid);
+    }
     /** A dataset's {@code corrosion} sub-record ({@link Corrosion}); a refusal names the field. */
     static Corrosion readCorrosion(JsonObject o) {
         try {
             return new Corrosion(number(o,"sulfur_mass_percent"),number(o,"acid_number"),number(o,"fouling"),bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("corrosion."+invalid.getMessage(),invalid); }
+    }
+    /**
+     * A dataset's {@code content} sub-record ({@link Content}); a refusal names the field, {@code content.<tag>} for a
+     * tag's value. Every key but {@code estimated}, {@code source} and {@code revision} is a tag the pseudocomponents carry,
+     * with the distribution {@code profile}; its value lies in [0, the tag's {@code maximum_per_kg_carrier}].
+     */
+    static Content readContent(JsonObject o,Map<String,TagKind> tags) {
+        try {
+            var values=new TreeMap<String,Double>();
+            for(String key:o.keySet()) {
+                if(key.equals("estimated")||key.equals("source")||key.equals("revision"))continue;
+                var tag=tags.get(key);
+                if(tag==null)throw new IllegalArgumentException(key+": unknown tag");
+                if(!tag.carriers().contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException(key+": the tag has no carrier pseudocomponents");
+                if(tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException(key+": the tag's distribution is "+TagKind.jsonName(tag.distribution())+", it has no profile");
+                double value=number(o,key);
+                if(!(value>=0&&value<=tag.maximumPerKgCarrier()))throw new IllegalArgumentException(key+": must lie in [0, "+tag.maximumPerKgCarrier()+"] kg per kg");
+                values.put(key,value);
+            }
+            return new Content(values,bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
+        } catch (RuntimeException invalid) { throw new IllegalArgumentException("content."+invalid.getMessage(),invalid); }
+    }
+    /**
+     * Package {@code packageId}'s default solute contents, kg of tag per kg of compound, {@code [tag index][conserved index]}
+     * on the tag axis ({@link #tags}) and the fluid network's conserved order (its components, then the water): each
+     * dataset's {@link Content}, 0 where it states none; the water's column is 0. Aliases: where a dataset has a
+     * {@link Corrosion} and its {@code content} does not state the tag, {@code sulfur} is {@code sulfur_mass_percent / 100}
+     * and {@code acid} is {@code acid_number * 1e-3} (mg KOH per g to kg per kg). A new array on every call.
+     */
+    public double[][] contentProfile(String packageId) {
+        var keys=datasetKeys(packageId);var out=new double[tags.size()][conservedComponents(packageId).size()];
+        int sulfur=tagIndex("sulfur"),acid=tagIndex("acid");
+        for(int k=0;k<keys.size();k++) {
+            var content=contents.get(keys.get(k));var c=corrosion.get(keys.get(k));
+            if(content!=null)for(var entry:content.values().entrySet())out[tagIndex(entry.getKey())][k]=entry.getValue();
+            if(c!=null&&sulfur>=0&&(content==null||!content.values().containsKey("sulfur")))out[sulfur][k]=c.sulfurMassPercent()/100;
+            if(c!=null&&acid>=0&&(content==null||!content.values().containsKey("acid")))out[acid][k]=c.acidNumber()*1e-3;
+        }
+        return out;
     }
     /** A compound's {@link Corrosion} in a package: the {@code corrosion} of the dataset the package takes for it; none for the water. */
     public Optional<Corrosion> corrosion(String packageId,String componentId) {
@@ -1519,10 +1637,10 @@ public final class MaterialCatalog {
      * that holds its compounds with a non-zero amount; a compound it gives as zero may be absent.
      */
     private record AssayRecord(String id,String basis,Map<String,Double> amounts,double volumeScale,double amountTotal,
-            double standardTemperature,double standardPressure,String origin) {
+            double standardTemperature,double standardPressure,String origin,ContentSpec content) {
         AssayRecord { amounts=Map.copyOf(amounts); }
         static Map<String,AssayRecord> read(Map<String,JsonObject> records,Map<JsonObject,String> origins,Map<String,MaterialName> names,
-                Map<String,FluidAppearance> appearances) {
+                Map<String,FluidAppearance> appearances,Map<String,TagKind> tags) {
             var result=new HashMap<String,AssayRecord>();
             for(var a:records.values()) checked(origins,a,() -> {
                 String id=text(a,"id");
@@ -1538,8 +1656,9 @@ public final class MaterialCatalog {
                 String basis=text(a,"basis"); if(!Set.of("mole","mass","standard_liquid_volume").contains(basis)) throw new IllegalArgumentException("Unknown assay basis");
                 boolean volume=basis.equals("standard_liquid_volume");
                 appearances.put(id,readAppearance(a));
+                var content=a.has("content")?ContentSpec.read(object(a,"content"),tags):null;
                 result.put(id,new AssayRecord(id,basis,amounts,a.has("volume_scale")?positive(a,"volume_scale"):1,a.has("amount_total")?positive(a,"amount_total"):1,
-                        volume?number(a,"standard_temperature_kelvin"):Double.NaN,volume?number(a,"standard_pressure_pascal"):Double.NaN,origins.get(a)));
+                        volume?number(a,"standard_temperature_kelvin"):Double.NaN,volume?number(a,"standard_pressure_pascal"):Double.NaN,origins.get(a),content));
             });
             return result;
         }
@@ -1555,6 +1674,144 @@ public final class MaterialCatalog {
             }
             return new Assay(id,basis,axis,ordered,volumeScale,amountTotal);
         }
+    }
+    /**
+     * An assay's {@code content} block (plan 5.1): exactly one of {@code factors} (tag id to a factor on the default profile,
+     * at least 0, only tags with the distribution {@code profile}; an absent tag has factor 1) or {@code targets} (whole-crude
+     * values, here converted to kg per kg of crude by tag id; an absent key leaves its tag at factor 1, or at 0 for a
+     * {@code heaviest_cut} tag). Exactly one map is non-null.
+     */
+    private record ContentSpec(Map<String,Double> factors,Map<String,Double> targets) {
+        /** A target key: its tag and its scale to kg per kg of crude. */
+        private record Target(String tag,double scale) {}
+        private static final Map<String,Target> TARGETS=Map.of(
+                "sulfur_mass_percent",new Target("sulfur",.01),"nitrogen_mg_per_kg",new Target("nitrogen",1e-6),
+                "nickel_mg_per_kg",new Target("nickel",1e-6),"vanadium_mg_per_kg",new Target("vanadium",1e-6),
+                "asphaltenes_mass_percent",new Target("asphaltenes",.01),"resins_mass_percent",new Target("resins",.01),
+                "acid_number",new Target("acid",1e-3));
+        static ContentSpec read(JsonObject o,Map<String,TagKind> tags) {
+            try {
+                for(String key:o.keySet())if(!key.equals("factors")&&!key.equals("targets"))throw new IllegalArgumentException(key+": expected factors or targets");
+                if(o.has("factors")==o.has("targets"))throw new IllegalArgumentException("factors/targets: exactly one of the two is required");
+                if(o.has("factors")) {
+                    var block=object(o,"factors");var factors=new TreeMap<String,Double>();
+                    try {
+                        for(String id:block.keySet()) {
+                            var tag=tags.get(id);
+                            if(tag==null)throw new IllegalArgumentException(id+": unknown tag");
+                            if(tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException(id+": the tag's distribution is "+TagKind.jsonName(tag.distribution())+", it takes no factor");
+                            double factor=number(block,id);
+                            if(factor<0)throw new IllegalArgumentException(id+": must not be negative");
+                            factors.put(id,factor);
+                        }
+                    } catch (RuntimeException invalid) { throw new IllegalArgumentException("factors."+invalid.getMessage(),invalid); }
+                    return new ContentSpec(Map.copyOf(factors),null);
+                }
+                var block=object(o,"targets");var targets=new TreeMap<String,Double>();
+                try {
+                    for(String key:block.keySet()) {
+                        if(key.equals("chloride_mg_per_kg")||key.equals("hydrolysable_share"))continue;
+                        var target=TARGETS.get(key);
+                        if(target==null)throw new IllegalArgumentException(key+": unknown target");
+                        targets.put(requireTag(tags,target.tag(),key),value(block,key)*target.scale());
+                    }
+                    if(block.has("hydrolysable_share")&&!block.has("chloride_mg_per_kg"))throw new IllegalArgumentException("hydrolysable_share: given without chloride_mg_per_kg");
+                    if(block.has("chloride_mg_per_kg")) {
+                        double chloride=value(block,"chloride_mg_per_kg")*1e-6,share=block.has("hydrolysable_share")?value(block,"hydrolysable_share"):0;
+                        if(share>1)throw new IllegalArgumentException("hydrolysable_share: must lie in [0, 1]");
+                        targets.put(requireTag(tags,"salt","chloride_mg_per_kg"),chloride*(1-share));
+                        targets.put(requireTag(tags,"hydrolysable_chloride","chloride_mg_per_kg"),chloride*share);
+                    }
+                } catch (RuntimeException invalid) { throw new IllegalArgumentException("targets."+invalid.getMessage(),invalid); }
+                return new ContentSpec(null,Map.copyOf(targets));
+            } catch (RuntimeException invalid) { throw new IllegalArgumentException("content."+invalid.getMessage(),invalid); }
+        }
+        private static String requireTag(Map<String,TagKind> tags,String tag,String key) {
+            if(!tags.containsKey(tag))throw new IllegalArgumentException(key+": the catalog has no tag "+tag);
+            return tag;
+        }
+        private static double value(JsonObject o,String key) {
+            double v=number(o,key);
+            if(v<0)throw new IllegalArgumentException(key+": must not be negative");
+            return v;
+        }
+    }
+    /**
+     * An assay's contents on one package (plan 5.1, D13): {@code contents[tag][conserved]}, kg of tag per kg of the carrier,
+     * on the tag axis and the package's conserved order; {@code reached}, per tag, the whole crude's value, kg per kg of
+     * crude; {@code capped}, per tag, whether a carrier's cap cut the factor or the target off. The accessor gives a copy.
+     */
+    public record AssayContent(double[][] contents, double[] reached, boolean[] capped) {
+        private AssayContent copy() {
+            var rows=new double[contents.length][];for(int t=0;t<rows.length;t++)rows[t]=contents[t].clone();
+            return new AssayContent(rows,reached.clone(),capped.clone());
+        }
+    }
+    /**
+     * The contents assay {@code assayId} gives on package {@code packageId} ({@link AssayContent}), from its {@code content}
+     * block on the package's default profile ({@link #contentProfile}) and its own mass shares there; empty when the assay
+     * states no content (its stocks then have the default contents, D8). Refuses an assay the package does not hold.
+     */
+    public Optional<AssayContent> assayContent(String packageId,String assayId) {
+        var p=requirePackage(packageId);
+        if(!p.assays().containsKey(assayId))throw new IllegalArgumentException("Unknown assay "+assayId+" for "+packageId);
+        var content=assayContents.get(packageId).get(assayId);
+        return content==null?Optional.empty():Optional.of(content.copy());
+    }
+    /** Every package's {@link AssayContent} of each assay it holds that carries a {@code content} block. */
+    private Map<String,Map<String,AssayContent>> assayContents() {
+        var out=new HashMap<String,Map<String,AssayContent>>();
+        for(var p:packages.values()) {
+            var byAssay=new HashMap<String,AssayContent>();
+            for(String assayId:p.assays().keySet()) {
+                var record=records.assays().get(assayId);
+                if(record!=null&&record.content()!=null)byAssay.put(assayId,assayContent(p,assayId,record.content()));
+            }
+            out.put(p.id(),Map.copyOf(byAssay));
+        }
+        return Map.copyOf(out);
+    }
+    private AssayContent assayContent(Package p,String assayId,ContentSpec spec) {
+        var axis=conservedComponents(p.id());int size=axis.size();
+        // Mass shares on the conserved axis, by the presets' own route from the assay to mole fractions.
+        var x=MaterialPresets.moleFractions(p,assayId);var w=new double[size];double total=0;
+        for(int i=0;i<x.length;i++)total+=x[i]*p.properties().get(i).molecularWeight();
+        for(int i=0;i<x.length;i++)w[axis.indexOf(p.components().get(i))]=x[i]*p.properties().get(i).molecularWeight()/total;
+        // Each cut's lower bound (0 K for the open lightest cut), NaN for a compound that is no cut and for the water.
+        var lower=new double[size];
+        for(int k=0;k<size;k++) {
+            var name=names.get(axis.get(k));
+            lower[k]=k<size-1&&name!=null&&name.kind().equals("petroleum_fraction")?(name.lowerKelvin()==null?0:name.lowerKelvin()):Double.NaN;
+        }
+        var profile=contentProfile(p.id());int n=tags.size();
+        var factors=new double[n];var caps=new double[n];var reached=new double[n];var capped=new boolean[n];
+        for(int t=0;t<n;t++) {
+            var tag=tags.get(t);caps[t]=tag.maximumPerKgCarrier();
+            if(tag.distribution()!=TagKind.Distribution.PROFILE)continue;
+            if(spec.targets()!=null&&spec.targets().containsKey(tag.id())) {
+                var fit=ContentProfile.fit(profile[t],w,spec.targets().get(tag.id()),caps[t]);
+                factors[t]=fit.factor();reached[t]=fit.reached();capped[t]=fit.capped();
+            } else {
+                factors[t]=spec.factors()!=null?spec.factors().getOrDefault(tag.id(),1.):1;
+                for(double value:profile[t])if(factors[t]*value>caps[t])capped[t]=true;
+            }
+        }
+        var contents=ContentProfile.contents(profile,factors,caps);
+        int heaviest=ContentProfile.heaviest(w,lower);
+        for(int t=0;t<n;t++) {
+            var tag=tags.get(t);
+            if(tag.distribution()==TagKind.Distribution.HEAVIEST_CUT) {
+                Arrays.fill(contents[t],0);
+                double target=spec.targets()==null?0:spec.targets().getOrDefault(tag.id(),0.);
+                if(target>0&&heaviest<0)capped[t]=true;
+                else if(target>0) {
+                    double asked=target/w[heaviest];
+                    contents[t][heaviest]=Math.min(caps[t],asked);capped[t]=asked>caps[t];
+                }
+                reached[t]=ContentProfile.whole(contents[t],w);
+            } else if(spec.targets()==null||!spec.targets().containsKey(tag.id())) reached[t]=ContentProfile.whole(contents[t],w);
+        }
+        return new AssayContent(contents,reached,capped);
     }
     /**
      * A package's envelope on the fluid network: the hull of its members' data ranges, its lowest temperature no higher than

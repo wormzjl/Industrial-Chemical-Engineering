@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "coke_fines",
+  "revision": "coke_fines-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of carbon in coke particles carried by a crude cut, which become the solid icheme:coke in a vessel.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "stay",
+  "molar_mass_kg_per_mol": 0.012011,
+  "particulate": true,
+  "maximum_per_kg_carrier": 0.5,
+  "solid": {
+    "material": "icheme:coke",
+    "size_micrometres": "50",
+    "flag_mass_fraction": 0.000001
+  }
+}

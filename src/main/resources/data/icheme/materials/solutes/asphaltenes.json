@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "asphaltenes",
+  "revision": "asphaltenes-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of asphaltenes in a crude cut, at a nominal molar mass of 0.75 kg/mol.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "stay",
+  "molar_mass_kg_per_mol": 0.75,
+  "maximum_per_kg_carrier": 0.6
+}

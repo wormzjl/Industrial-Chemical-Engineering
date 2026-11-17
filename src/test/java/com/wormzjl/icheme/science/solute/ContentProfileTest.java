@@ -1,0 +1,120 @@
+package com.wormzjl.icheme.science.solute;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link ContentProfile} (batch 2026-11-16-solute-reaction-system, WP1, plan 5.1 and 5.6): the fit to a whole-crude target,
+ * its caps, the heaviest-cut rule and the blending property the design rests on (D2). Pure: no catalog.
+ */
+class ContentProfileTest {
+    /** A crude on six compounds: a light end (no cut), four cuts and the water. Shares sum to 1. */
+    private static final double[] W = {.1, .2, .3, .25, .15, 0};
+    /** A profile rising with the cut; the light end and the water carry nothing. */
+    private static final double[] P = {0, .001, .004, .01, .03, 0};
+    private static final double CAP = .05;
+
+    private static double[] row(double[] p, double f, double cap) {
+        var out = new double[p.length];
+        for (int c = 0; c < p.length; c++) out[c] = Math.min(cap, f * p[c]);
+        return out;
+    }
+    private static void relative(double expected, double actual, double bound, String message) {
+        assertEquals(expected, actual, bound * Math.abs(expected), message);
+    }
+
+    /** Case 1: a target inside the reach is met, and nothing caps. */
+    @Test void aTargetInsideTheReachIsMet() {
+        double target = .006;
+        var fit = ContentProfile.fit(P, W, target, CAP);
+        assertFalse(fit.capped());
+        relative(target, ContentProfile.whole(row(P, fit.factor(), CAP), W), 1e-12, "whole");
+        relative(target, fit.reached(), 1e-12, "reached");
+        // Below every break point: the contents are f times the profile.
+        for (int c = 0; c < P.length; c++) assertTrue(fit.factor() * P[c] <= CAP);
+        var contents = ContentProfile.contents(new double[][]{P}, new double[]{fit.factor()}, new double[]{CAP});
+        assertArrayEquals(row(P, fit.factor(), CAP), contents[0]);
+    }
+
+    /** Case 2: a target above the reach caps every cut that carries the tag. */
+    @Test void aTargetAboveTheReachCapsEveryCut() {
+        double gmax = CAP * (.2 + .3 + .25 + .15);
+        var fit = ContentProfile.fit(P, W, .2, CAP);
+        assertTrue(fit.capped());
+        assertEquals(gmax, fit.reached(), 1e-15);
+        assertEquals(CAP / .001, fit.factor(), "the largest break point");
+        var contents = row(P, fit.factor(), CAP);
+        for (int c = 0; c < P.length; c++) assertEquals(P[c] > 0 ? CAP : 0, contents[c], 1e-15, "compound " + c);
+        assertTrue(ContentProfile.fit(P, W, gmax, CAP).capped(), "the reach itself is capped");
+    }
+
+    /** Case 3: a target that caps exactly one cut; the open cuts carry f times their profile and the whole meets the target. */
+    @Test void aTargetThatCapsOneCutMeetsTheTargetOnTheOthers() {
+        // Break points cap / p: 50, 12.5, 5, 1.667. Between 1.667 and 5 only the last cut caps.
+        double f = 3, target = .15 * CAP + f * (.2 * .001 + .3 * .004 + .25 * .01);
+        var fit = ContentProfile.fit(P, W, target, CAP);
+        assertFalse(fit.capped());
+        relative(f, fit.factor(), 1e-12, "factor");
+        var contents = row(P, fit.factor(), CAP);
+        assertEquals(CAP, contents[4], "the heaviest cut caps");
+        for (int c = 1; c < 4; c++) assertEquals(fit.factor() * P[c], contents[c], "open cut " + c);
+        relative(target, ContentProfile.whole(contents, W), 1e-12, "whole");
+        relative(target, fit.reached(), 1e-12, "reached");
+    }
+
+    /** Case 4: the heaviest cut that holds 1 %; else the largest share; -1 without a cut. */
+    @Test void theHeaviestCutHoldsOnePercent() {
+        double nan = Double.NaN;
+        double[] lower = {nan, 0, 400, 600, 800, nan};
+        // The heaviest cut holds 0.4 %: the next cut below it that holds 1 % carries the salt.
+        assertEquals(3, ContentProfile.heaviest(new double[]{.5, .2, .196, .1, .004, 0}, lower));
+        assertEquals(2, ContentProfile.heaviest(new double[]{.5, .2, .29, .006, .004, 0}, lower));
+        // No cut holds 1 %: the largest share; a tie goes to the heavier cut.
+        assertEquals(2, ContentProfile.heaviest(new double[]{.97, .005, .009, .008, .008, 0}, lower));
+        assertEquals(4, ContentProfile.heaviest(new double[]{.97, .006, .004, .008, .008, .004}, lower));
+        // No cut at all (only the light end and the water), or every cut empty.
+        assertEquals(-1, ContentProfile.heaviest(new double[]{.9, 0, 0, 0, 0, .1}, lower));
+        assertEquals(-1, ContentProfile.heaviest(new double[]{1, 0}, new double[]{nan, nan}));
+        // A cut without a lower bound is the lightest (0 K).
+        assertEquals(1, ContentProfile.heaviest(new double[]{.5, .5, 0, 0, 0, 0}, lower));
+    }
+
+    /** Case 5: two crudes blend by mass; per compound the amounts add, and the blend's whole value is the mass-weighted mean. */
+    @Test void blendsAddAmountsAndAverageTheWholeByMass() {
+        double[] wa = {.1, .2, .3, .25, .15, 0}, wb = {.05, .05, .1, .3, .3, .2};
+        double[] ca = row(P, 1.7, CAP), cb = row(P, 4.2, CAP);
+        for (double m : new double[]{0, .25, .5, .9, 1}) {
+            var w = new double[wa.length];var c = new double[wa.length];
+            for (int i = 0; i < w.length; i++) {
+                w[i] = m * wa[i] + (1 - m) * wb[i];
+                c[i] = w[i] > 0 ? (m * wa[i] * ca[i] + (1 - m) * wb[i] * cb[i]) / w[i] : 0;
+            }
+            double expected = m * ContentProfile.whole(ca, wa) + (1 - m) * ContentProfile.whole(cb, wb);
+            relative(expected, ContentProfile.whole(c, w), 1e-12, "mass ratio " + m);
+        }
+    }
+
+    /** Case 6: zeros give zeros; NaN, a negative share and a negative profile value are refused. */
+    @Test void zerosGiveZerosAndInvalidInputsAreRefused() {
+        var zero = ContentProfile.contents(new double[][]{P}, new double[]{0}, new double[]{CAP});
+        assertArrayEquals(new double[P.length], zero[0]);
+        var none = ContentProfile.fit(P, W, 0, CAP);
+        assertEquals(0, none.factor());assertEquals(0, none.reached());assertFalse(none.capped());
+        var flat = ContentProfile.fit(new double[P.length], W, .01, CAP);
+        assertEquals(0, flat.factor());assertEquals(0, flat.reached());assertTrue(flat.capped());
+        assertFalse(ContentProfile.fit(new double[P.length], W, 0, CAP).capped());
+        assertEquals(0, ContentProfile.whole(new double[P.length], W));
+        double[] badShare = W.clone(); badShare[1] = -.01;
+        double[] badProfile = P.clone(); badProfile[2] = -1e-9;
+        double[] nanProfile = P.clone(); nanProfile[3] = Double.NaN;
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.fit(P, W, Double.NaN, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.fit(nanProfile, W, .01, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.fit(P, badShare, .01, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.fit(badProfile, W, .01, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.fit(P, W, .01, 0));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.contents(new double[][]{badProfile}, new double[]{1}, new double[]{CAP}));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.contents(new double[][]{P}, new double[]{Double.NaN}, new double[]{CAP}));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.heaviest(badShare, new double[W.length]));
+    }
+}

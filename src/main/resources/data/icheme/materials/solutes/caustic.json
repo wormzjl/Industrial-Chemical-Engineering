@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "caustic",
+  "revision": "caustic-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of sodium hydroxide.",
+  "carriers": [
+    "water",
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "heaviest_cut",
+  "molar_mass_kg_per_mol": 0.039997,
+  "ion": "cation",
+  "maximum_per_kg_carrier": 0.5
+}

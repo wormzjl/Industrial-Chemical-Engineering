@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "salt",
+  "revision": "salt-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of chlorine in stable chloride salts (sodium chloride), dispersed brine in a crude or dissolved in water.",
+  "carriers": [
+    "pseudocomponents",
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "heaviest_cut",
+  "molar_mass_kg_per_mol": 0.035453,
+  "distribution": "heaviest_cut",
+  "maximum_per_kg_carrier": 0.05
+}

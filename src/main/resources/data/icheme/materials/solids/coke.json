@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "icheme:coke",
+  "revision": "coke-r1",
+  "density_kg_per_m3": 1200,
+  "heat_capacity_j_per_kg_kelvin": 1300,
+  "source": "Petroleum coke as a game solid: the density of the fouling deposit (1 200 kg/m3) and a heat capacity inside the range of green coke; game values (batch 2026-11-16-solute-reaction-system)"
+}

@@ -1,0 +1,120 @@
+package com.wormzjl.icheme.science.solute;
+
+/**
+ * A crude's solute contents as a pure function of its numbers (batch 2026-11-16-solute-reaction-system, plan 5.1, 5.6,
+ * decisions D2 and D13): {@code content[tag][compound] = min(cap[tag], factor[tag] * profile[tag][compound])}, kg of tag per
+ * kg of the carrier. A crude is its mass shares on the conserved axis and one factor per tag; no grade is named. The
+ * functions take plain arrays (no catalog type), use plain arithmetic, and run every sum in a stated order, so every JDK gives
+ * the same bits.
+ *
+ * <p>Mass shares {@code w} cover the whole conserved axis (every compound, summing to 1); a compound that is no cut has
+ * profile 0 and carries nothing. Two crudes mixed at a mass ratio carry, per compound, the sum of their amounts: the blend's
+ * whole value is the mass-weighted mean of theirs (D2), which is why contents ride as amounts per (tag, carrier).</p>
+ */
+public final class ContentProfile {
+    private ContentProfile() {}
+
+    /**
+     * {@code content[t][c] = min(caps[t], factors[t] * profile[t][c])}. Refuses NaN, a negative profile value or factor, a cap
+     * not above 0, and arrays of unequal length.
+     */
+    public static double[][] contents(double[][] profile, double[] factors, double[] caps) {
+        if (profile.length != factors.length || profile.length != caps.length) throw new IllegalArgumentException("profile, factors and caps differ in length");
+        var out = new double[profile.length][];
+        for (int t = 0; t < profile.length; t++) {
+            double factor = factors[t], cap = caps[t];
+            if (!(factor >= 0) || Double.isInfinite(factor)) throw new IllegalArgumentException("factor: must be finite and not negative");
+            requireCap(cap);
+            var row = profile[t]; out[t] = new double[row.length];
+            for (int c = 0; c < row.length; c++) { requireProfile(row[c]); out[t][c] = Math.min(cap, factor * row[c]); }
+        }
+        return out;
+    }
+
+    /** The whole crude's value of one tag, kg per kg of crude: the sum over c of {@code massShares[c] * row[c]}, in index order. */
+    public static double whole(double[] row, double[] massShares) {
+        if (row.length != massShares.length) throw new IllegalArgumentException("row and mass shares differ in length");
+        double sum = 0;
+        for (int c = 0; c < row.length; c++) sum += massShares[c] * row[c];
+        return sum;
+    }
+
+    /**
+     * A fitted factor: {@code factor}, the whole-crude value it reaches ({@code reached}, kg per kg of crude), and whether the
+     * cap cut the target off ({@code capped}: then {@code reached} is below the target).
+     */
+    public record Fit(double factor, double reached, boolean capped) {}
+
+    /**
+     * The factor f with {@code whole(min(cap, f * profileRow), massShares) == target}. {@code g(f)} is piecewise linear and
+     * never falls; its largest value is {@code gmax = cap * (sum of w[c] over p[c] > 0)}. A target at or below 0 gives factor 0;
+     * a target at or above {@code gmax} gives the largest break point {@code cap / p[c]}, reached {@code gmax}, capped (an
+     * all-zero profile: factor 0, reached 0, capped when the target is above 0). Otherwise the cuts with {@code p[c] > 0} are
+     * sorted by their break point {@code cap / p[c]} (ties by index) and the segments walked: with the first k capped,
+     * {@code f = (target - cap * W_capped) / S_open}, the first f at or below the next break point is the answer. Both sums run
+     * in that sorted order. Refuses NaN, a negative share or profile value and a cap not above 0.
+     */
+    public static Fit fit(double[] profileRow, double[] massShares, double target, double cap) {
+        if (profileRow.length != massShares.length) throw new IllegalArgumentException("profile row and mass shares differ in length");
+        if (Double.isNaN(target)) throw new IllegalArgumentException("target: NaN");
+        requireCap(cap);
+        int n = 0;
+        for (int c = 0; c < profileRow.length; c++) { requireProfile(profileRow[c]); requireShare(massShares[c]); if (profileRow[c] > 0) n++; }
+        if (target <= 0) return new Fit(0, 0, false);
+        // The cuts that carry the tag, sorted by break point, ties by index.
+        var order = new Integer[n];
+        for (int c = 0, i = 0; c < profileRow.length; c++) if (profileRow[c] > 0) order[i++] = c;
+        java.util.Arrays.sort(order, (a, b) -> { int r = Double.compare(cap / profileRow[a], cap / profileRow[b]); return r != 0 ? r : Integer.compare(a, b); });
+        double held = 0;
+        for (int i = 0; i < n; i++) held += massShares[order[i]];
+        double gmax = cap * held;
+        if (n == 0) return new Fit(0, 0, true);
+        double last = cap / profileRow[order[n - 1]];
+        if (target >= gmax) return new Fit(last, gmax, true);
+        double capped = 0;
+        for (int k = 0; k < n; k++) {
+            double open = 0;
+            for (int i = k; i < n; i++) open += massShares[order[i]] * profileRow[order[i]];
+            double next = cap / profileRow[order[k]];
+            if (open > 0) {
+                double f = (target - cap * capped) / open;
+                if (f <= next) return new Fit(f, reached(profileRow, massShares, f, cap), false);
+            }
+            capped += massShares[order[k]];
+        }
+        return new Fit(last, gmax, true);
+    }
+
+    /** {@code whole(min(cap, f * p), w)}, in index order. */
+    private static double reached(double[] p, double[] w, double f, double cap) {
+        double sum = 0;
+        for (int c = 0; c < p.length; c++) sum += w[c] * Math.min(cap, f * p[c]);
+        return sum;
+    }
+
+    /**
+     * The carrier of a {@link TagKind.Distribution#HEAVIEST_CUT} tag: among the cuts the crude holds (a finite
+     * {@code cutLowerKelvin}, NaN for a compound that is no cut; a share above 0), the one with the largest lower bound whose
+     * share is at least 0.01; if none reaches 0.01, the cut with the largest share (ties: the larger lower bound, then the
+     * lower index); -1 if the crude holds no cut. A cut without a lower bound counts as the lightest: pass 0 K. The tag's
+     * content is then {@code min(cap, target / w[h])} on {@code h} and 0 elsewhere.
+     */
+    public static int heaviest(double[] massShares, double[] cutLowerKelvin) {
+        if (massShares.length != cutLowerKelvin.length) throw new IllegalArgumentException("mass shares and cut bounds differ in length");
+        int best = -1, largest = -1;
+        for (int c = 0; c < massShares.length; c++) {
+            requireShare(massShares[c]);
+            double lower = cutLowerKelvin[c], w = massShares[c];
+            if (Double.isNaN(lower)) continue;
+            if (Double.isInfinite(lower)) throw new IllegalArgumentException("cut lower bound: must be finite or NaN");
+            if (!(w > 0)) continue;
+            if (w >= 0.01 && (best < 0 || lower > cutLowerKelvin[best])) best = c;
+            if (largest < 0 || w > massShares[largest] || w == massShares[largest] && lower > cutLowerKelvin[largest]) largest = c;
+        }
+        return best >= 0 ? best : largest;
+    }
+
+    private static void requireCap(double cap) { if (!(cap > 0) || Double.isInfinite(cap)) throw new IllegalArgumentException("cap: must be finite and above 0"); }
+    private static void requireProfile(double value) { if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("profile: must be finite and not negative"); }
+    private static void requireShare(double value) { if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("mass share: must be finite and not negative"); }
+}
