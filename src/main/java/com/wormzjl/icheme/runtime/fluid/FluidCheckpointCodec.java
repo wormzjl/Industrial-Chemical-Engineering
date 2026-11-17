@@ -125,9 +125,11 @@ import java.util.function.Function;
  * awake graph, a certificate's base and its interval's starting graph) ends with its optional tags: a flag, then the tag
  * count and per tag its sparse amounts on the island's basis; a count other than the island model's tag axis fails the
  * state. The last solved interval ends with its tag bookings: per booking its node, its boundary kind's ordinal, its
- * direction (+1 or -1, as {@code u8} plus one) and its amounts as a node's tags. WPK-3, under the same number: each
- * connection's state ends with its reaction heat (J/kg, f64, a slice input), and a boundary may be of kind {@code REACTION}
- * (its ordinal, appended); a state written by this branch before it fails its read and the island is rebuilt from its facts.</p>
+ * direction (+1 or -1, as {@code u8} plus one) and its amounts as a node's tags. WPK-3, under the same number: a
+ * connection's filter flag byte carries two bits, bit 0 a filter follows (as before), bit 1 its reaction heat follows (J/kg,
+ * f64, a slice input, after the filter's fields; written only for a heat other than 0); a flag above 3 is refused, and a
+ * byte written before (0 or 1) reads as it did, with no reaction heat. A boundary may be of kind {@code REACTION} (its
+ * ordinal, appended).</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
@@ -582,9 +584,12 @@ public final class FluidCheckpointCodec {
         for(var p:graph.pipes()) {
             w.varint(p.blockedDirections());var filter=p.filter();
             // The clean resistance is the configured one at load (as in format 3), so it is not stored.
-            if(filter==null)w.u8(0);else{w.u8(1);w.f64(filter.capacity());solids(w,filter.captured());w.f64(filter.energyJoule());w.bool(filter.stoppedAtCapacity());}
-            // Format 53, WPK-3: the connection's reaction heat, J/kg, a slice input (0 for none).
-            w.f64(p.reactionHeat());
+            // Format 53, WPK-3: the flag byte's bit 0 says a filter follows (as before), bit 1 that the connection's reaction heat
+            // (J/kg, a slice input) follows after the filter's fields; written only for a heat other than 0, so every byte written
+            // before it (0 or 1) reads as it did, with none.
+            int flags=(filter==null?0:1)|(p.reactionHeat()!=0?2:0);w.u8(flags);
+            if(filter!=null){w.f64(filter.capacity());solids(w,filter.captured());w.f64(filter.energyJoule());w.bool(filter.stoppedAtCapacity());}
+            if(p.reactionHeat()!=0)w.f64(p.reactionHeat());
         }
     }
     /** A tag set: its tag count, then per tag its sparse amounts (format 53). */
@@ -801,8 +806,10 @@ public final class FluidCheckpointCodec {
         var pipes=new ArrayList<PassiveNetwork.Pipe>(t.pipeIds.length);
         for(int p=0;p<t.pipeIds.length;p++) {
             int blocked=r.varint(3);InlineFilter filter=null;
-            if(r.bool()){double capacity=r.f64();var captured=solids(r,model);double energy=r.f64();boolean stopped=r.bool();filter=currentFilter(capacity,captured,energy,stopped,model);}
-            double reaction=r.f64();if(!Double.isFinite(reaction))throw r.invalid("invalid reaction heat "+reaction);
+            int flags=r.u8();if(flags>3)throw r.invalid("invalid connection flags "+flags);
+            if((flags&1)!=0){double capacity=r.f64();var captured=solids(r,model);double energy=r.f64();boolean stopped=r.bool();filter=currentFilter(capacity,captured,energy,stopped,model);}
+            double reaction=0;
+            if((flags&2)!=0){reaction=r.f64();if(!Double.isFinite(reaction)||reaction==0)throw r.invalid("invalid reaction heat "+reaction);}
             pipes.add(new PassiveNetwork.Pipe(t.pipeIds[p],t.first[p],t.second[p],t.sections.get(p),t.controls.get(p),blocked,filter,t.firstPorts[p],t.secondPorts[p],t.forbiddenDirections[p]).withActuatorArea(t.actuatorAreas[p]).withHeat(t.heats[p]).withReactionHeat(reaction));
         }
         return new PassiveNetwork(nodes,pipes);

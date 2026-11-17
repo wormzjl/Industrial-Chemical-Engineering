@@ -177,6 +177,69 @@ class ReactionHeatTest {
         var read = loaded.lastResult().orElseThrow();
         assertEquals(booked(result, BoundaryTransfer.Kind.REACTION), booked(read, BoundaryTransfer.Kind.REACTION), 0, "the boundary bit for bit");
         assertEquals(count(result, BoundaryTransfer.Kind.REACTION), count(read, BoundaryTransfer.Kind.REACTION));
+        // The flag byte's two bits: a reaction heat with and without a filter, and a plain run, round trip.
+        var base = vessels(3e5, 2e5, 0);
+        var filtered = new PassiveNetwork.Pipe(7, 0, 1, RUN).withFilter(InlineFilter.empty());
+        var mixed = new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withReactionHeat(GASIFY), filtered.withReactionHeat(BURN), new PassiveNetwork.Pipe(8, 0, 1, RUN).withFilter(InlineFilter.empty())));
+        var back = roundTrip(mixed).graph().pipes();
+        assertEquals(GASIFY, back.get(0).reactionHeat()); assertNull(back.get(0).filter());
+        assertEquals(BURN, back.get(1).reactionHeat()); assertEquals(mixed.pipes().get(1).filter(), back.get(1).filter(), "the filter before the heat");
+        assertEquals(0, back.get(2).reactionHeat()); assertEquals(mixed.pipes().get(2).filter(), back.get(2).filter());
+        // A flag above 3 is refused: the island unit of one plain run, its flag byte set to 4. The byte is the one place where
+        // the unit with q = 0 holds 0, the unit with q != 0 holds 2 and all that follows is the same, the heat's 8 bytes between
+        // (the state's length before it differs by those 8).
+        var plain = image(vessels(3e5, 2e5, 0)); var reacting = image(vessels(3e5, 2e5, BURN));
+        var a = CheckpointImages.unitBytes(plain, 7); var b = CheckpointImages.unitBytes(reacting, 7);
+        assertEquals(a.length + 8, b.length, "one f64 more");
+        int at = -1, found = 0;
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != 0 || b[i] != 2 || !Arrays.equals(a, i + 1, a.length, b, i + 9, b.length)) continue;
+            at = i; found++;
+        }
+        assertEquals(1, found, "one flag byte: 0 for q = 0, 2 for q != 0, the heat after it");
+        var bad = a.clone(); bad[at] = 4;
+        var damaged = CheckpointImages.withUnit(plain, 7, bad);
+        var refused = assertThrows(RuntimeException.class, () -> FluidCheckpointCodec.decode(damaged, key -> MODEL));
+        System.out.println("WPK3_FLAG4 refused: " + refused.getMessage());
+        assertTrue(String.valueOf(refused.getMessage()).contains("invalid connection flags 4") || refused.getCause() != null && String.valueOf(refused.getCause().getMessage()).contains("invalid connection flags 4"), refused.toString());
+    }
+    private static FluidCheckpointCodec.Image image(PassiveNetwork graph) {
+        var snapshot = new IslandCoordinator.Snapshot(7, 1, graph, new IslandClock.Snapshot(100, 100, 0, 100), Optional.empty(), "READY");
+        return FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(new FluidCheckpointCodec.IslandEntry(EventPathWorld.DIM, "icheme:refinery", COMPOUNDS, snapshot))), 100, key -> MODEL);
+    }
+    private static IslandCoordinator.Snapshot roundTrip(PassiveNetwork graph) {
+        return FluidCheckpointCodec.decode(image(graph), key -> MODEL).islands().getFirst().snapshot();
+    }
+
+    // 6b. The schema-30 corpus image, written by WP2c on state format 53 before WPK-3: its connections read without a reaction heat.
+    @Test void anEarlierImagesConnectionsReadWithoutAReactionHeat() throws java.io.IOException {
+        var folder = java.nio.file.Path.of("src/test/resources/compat/fluid/schema-30");
+        var core = net.minecraft.nbt.NbtIo.readCompressed(folder.resolve("core.dat"), net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+        var packs = new HashMap<Long, byte[]>();
+        try (var files = java.nio.file.Files.list(folder)) { for (var file : files.toList()) { var name = file.getFileName().toString();
+            if (name.startsWith("pack-") && name.endsWith(".bin")) packs.put(Long.parseLong(name.substring(5, name.length() - 4)), java.nio.file.Files.readAllBytes(file)); } }
+        var image = new FluidCheckpointCodec.Image(core, packs);
+        var network = FluidTestSupport.networkModel();
+        // The store sends this image to its facts (the package's property data moved since WP2c). Read unit by unit as a load
+        // decodes it, on this build's reader, every island state but one reads, each connection without a reaction heat; the one
+        // left holds tags on the axis of 13 the image was written with (14 since the WP4 packages), refused at its nodes, before
+        // any connection.
+        var route = FluidCheckpointStore.memory(image).load(image.core(), key -> key.on(network), CATALOG);
+        assertEquals(FluidCheckpointStore.Route.FACTS, route.route());
+        var index = FluidCheckpointCodec.readCore(image.core());
+        var models = new HashMap<FluidCheckpointCodec.PackageKey, FluidThermodynamics>(); for (var key : index.packages()) models.put(key.key(), key.key().on(network));
+        int refused = 0, read = 0, pipes = 0, filters = 0; String reason = null;
+        for (var row : index.islands()) {
+            FluidCheckpointCodec.IslandEntry entry;
+            try { entry = FluidCheckpointCodec.island(image.packs().get(row.unit().pack()), row, index.epoch(), index.strings(), models); }
+            catch (IllegalArgumentException e) { refused++; if (reason == null) reason = e.getMessage(); continue; }
+            read++;
+            for (var pipe : entry.snapshot().graph().pipes()) { pipes++; if (pipe.filter() != null) filters++; assertEquals(0, pipe.reactionHeat(), "pipe " + pipe.id()); }
+        }
+        System.out.printf(Locale.ROOT, "WPK3_CORPUS schema-30 (state format %d): the store's route %s (%s); %d island states read on this build, %d connections (%d with a filter), none with a reaction heat; %d refused before any connection: %s%n",
+                core.getInt("StateFormat"), route.route(), route.reason(), read, pipes, filters, refused, reason);
+        assertEquals(53, core.getInt("StateFormat"));
+        assertTrue(pipes > 0, "the earlier states hold connections");
     }
 
     // 7. An island with the input does not certify; with q back at 0 it does.
