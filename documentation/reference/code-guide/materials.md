@@ -216,7 +216,14 @@ library added for other compounds moves no identity of a view without them. Assa
   direction, so every `Boundary` stays not negative); stranding moves it as an amount; an at-once record whose used
   account holds a debt on a carrier reacts the net from the carriers above 0. A ledger total (`MaterialTotal`,
   `Restated.removedTags`) takes the signed value; `IslandSets.ions` and `Reactions.ions` grow a volatile for an account
-  other than 0; `Reactions`' site evaluation and the corrosion and particle reads see no account.
+  other than 0; `Reactions`' site evaluation and the corrosion and particle reads see no account. WPK-2: an `account`
+  record (`Reaction.Account`, `{"type":"account","compound":"<component id>"}`, its one used tag the account, no made tag,
+  `MaterialCatalog.checkAccount`: a known compound, one account per compound, a tag that is no ion and no other record's)
+  makes its tag an account too, the account of a compound that does not ionise: `oxygen_account`, `carbon_monoxide_account`,
+  `carbon_dioxide_account`, `hydrogen_account`, `methane_account`, `water_account`, kg at the compound's dataset molar mass,
+  class `acid_gas` with `acid_chloride`'s carriers and maximum. `AccountPlan` holds per record its tag, molar mass and
+  compound index on the model (-1 where the island does not list it: the account stays); a vessel settles it at an
+  interval's start (`SoluteExchange.account`) and `IslandSets.accounts` grows the compound for a stock holding one.
 - Salts (plan 7.5, WP4d-1): a `reactions` record whose law is `Reaction.Equilibrium` (`constant(T) = exp(intercept −
   slope / T)`, bar², the product of the two gases' partial pressures over the solid; the salt's molar mass, density and
   solubility) uses its two gases' accounts, one base's ion and one acid's (`MaterialCatalog.checkEquilibrium`), one mole of

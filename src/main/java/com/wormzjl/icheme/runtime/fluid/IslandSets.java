@@ -200,7 +200,8 @@ public final class IslandSets {
     /**
      * The list a compiled island starts from (owner decisions 2026-11-04): nitrogen (the ambient and the junction
      * placeholder), every compound a node's stock holds (an origin's on the model it was held on, any other node's on the
-     * world model it was compiled on), every acid or base whose ions a node's tags hold (WP4b-2: {@link #ions}) and every
+     * world model it was compiled on), every acid or base whose ions a node's tags hold (WP4b-2: {@link #ions}), every
+     * compound whose account a node's tags hold (WPK-2: {@link #accounts}) and every
      * crystal of a filter cake. Water is on every list's conserved basis; the set names {@code Water} where the island holds
      * some (W3b option A: {@link FluidThermodynamics#island}).
      */
@@ -238,6 +239,24 @@ public final class IslandSets {
         crystals(n.inventory().solids(),into);crystals(n.state().solids(),into);
         ions(n,model,into);
         salts(n,model,into);
+        accounts(n,model,into);
+    }
+    /**
+     * The compounds whose accounts node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, WPK-2): the compound
+     * of each {@code account} record of the catalog whose tag the stock holds other than 0 (a debt too), where the package
+     * lists it, so an island whose vessel holds the account carries the compound it settles into.
+     */
+    static void accounts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+        var held=n.inventory().tags();if(held==null||held.zero())return;
+        var whole=model.whole();var tags=model.tagModel();
+        for(var record:whole.catalog().reactions()) {
+            if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Account law))continue;
+            String compound=law.compound();
+            boolean water=compound.equals(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
+            if(into.contains(compound)||!water&&!whole.compounds().contains(compound))continue;
+            String tag=record.uses().getFirst().tag();
+            for(int t=0;t<tags.tagCount();t++)if(tags.tags().get(t).id().equals(tag)){if(held.total(t)!=0)into.add(compound);break;}
+        }
     }
     /**
      * The gases of each salt whose solid node {@code n}'s stock holds (batch 2026-11-16-solute-reaction-system, WP4d-4): per

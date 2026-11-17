@@ -670,4 +670,44 @@ class CertifiedReactionsTest {
                     certifiedAt, kg, pending.solid(), engine.certified());
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
+
+    // ---------------- 8. a compound's account (WPK-2) ----------------
+
+    private static final FluidThermodynamics OXY = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "Oxygen"));
+
+    /**
+     * A certified resting vessel of nitrogen with 1 mol of oxygen: an oxygen account set on its booked graph (by the test:
+     * no record posts one yet) makes its account part pending, the coordinator wakes it, and its next start settles it.
+     */
+    @Test void aCertifiedVesselThatReceivesAnAccountWakesAndSettlesIt() {
+        var names = OXY.components(); var n = new double[OXY.componentCount()];
+        n[names.indexOf("Oxygen")] = 1; n[names.indexOf("Nitrogen")] = 1.5e5 * 10 / (FluidThermodynamics.R * 373.15) - 1;
+        var engine = new Engine(OXY, new PassiveNetwork(List.of(node(VESSEL, OXY.flashTP(373.15, 1.5e5, n, NOOP), NodeKind.RESERVOIR, null)), List.of()), VESSEL);
+        long certifiedAt = -1;
+        for (long i = 0; i < 40_000 && certifiedAt < 0; i += ElectricStores.CADENCE) { engine.run(ElectricStores.CADENCE); if (engine.certified()) certifiedAt = engine.rig.epoch[0]; }
+        assertTrue(certifiedAt > 0, "the vessel certifies: " + engine.rig.coordinator.certificationRefusal(1));
+        assertTrue(SoluteExchange.pending(engine.rig.stored(1).graph(), OXY).none(), "nothing pending at rest");
+        var axis = OXY.tagModel(); int account = -1;
+        for (int t = 0; t < axis.tagCount(); t++) if (axis.tags().get(t).id().equals("oxygen_account")) account = t;
+        double m = axis.tags().get(account).molarMass();
+        var held = vessel(engine.rig.stored(1).graph());
+        var kg = axis.defaults(held.inventory().moles()).kg(); kg[account][OXY.componentCount() - 1] = -.25 * m;
+        var owed = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, held.state(), NodeKind.RESERVOIR, held.inventory().withTags(axis.set(kg)))), List.of());
+        var pending = SoluteExchange.pending(owed, OXY);
+        assertEquals(List.of(VESSEL), pending.speciation(), "its account part is pending");
+        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
+        try {
+            engine.rig.coordinator.exchangePending(1, pending);
+            assertEquals(1, FluidRuntimeDiagnostics.exchangeWakes.sum(), "the wake counted");
+        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+        engine.run(ElectricStores.CADENCE);
+        assertFalse(engine.certified() && engine.rig.stored(1).certificate().orElseThrow().baseTick() <= certifiedAt, "the certificate ended");
+        // Its next start settles the account: 1 mol - 0.25 mol.
+        var result = new PassiveIntervalSolver(OXY).solve(owed, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        var end = vessel(result.graph());
+        assertEquals(.75, end.inventory().moles()[names.indexOf("Oxygen")], 1e-12);
+        assertEquals(0, end.inventory().tags().total(account));
+        System.out.printf(Locale.ROOT, "WPK2_ENGINE certified at tick %d; an account of -0.25 mol pending %s woke it; settled to %.12f mol of oxygen%n",
+                certifiedAt, pending.speciation(), end.inventory().moles()[names.indexOf("Oxygen")]);
+    }
 }

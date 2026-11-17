@@ -56,18 +56,20 @@ public final class SoluteExchange {
      * model has no plan or no vessel was set.
      */
     public static InventoryEquilibrium.Refreshed exchange(PassiveNetwork graph, FluidThermodynamics model, Runnable checkpoint) {
-        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts();
-        if (plan == null && solids == null && salts == null) return InventoryEquilibrium.Refreshed.as(graph);
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan();
+        if (plan == null && solids == null && salts == null && accounts == null) return InventoryEquilibrium.Refreshed.as(graph);
         List<PassiveNetwork.Reservoir> nodes = null; List<ConservativeTransport.BoundaryTransfer> booked = null;
         for (int i = 0; i < graph.reservoirs().size(); i++) {
             var node = graph.reservoirs().get(i);
             if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
-            Exchanged wetSalt = null, done = null, drySalt = null, solid = null;
+            Exchanged settled = null, wetSalt = null, done = null, drySalt = null, solid = null;
             try {
+                var at = node;
+                // WPK-2: the compounds' accounts settle first; every part after reads the vessel they left.
+                if (accounts != null) { settled = account(at, model, tags, accounts, checkpoint); if (settled != null) at = settled.node(); }
                 // WP4d-4: a wet vessel dissolves its salt before the speciation part ionises it; a dry one sets its salt after
                 // the speciation part gave every ion back. Each part on what the one before left.
-                boolean wet = salts != null && freeWater(model, node.state()) > 0;
-                var at = node;
+                boolean wet = salts != null && freeWater(model, at.state()) > 0;
                 if (wet) { wetSalt = salt(at, model, tags, salts, checkpoint); if (wetSalt != null) at = wetSalt.node(); }
                 if (plan != null) { done = vessel(at, model, tags, plan, checkpoint); if (done != null) at = done.node(); }
                 if (salts != null && !wet) { drySalt = salt(at, model, tags, salts, checkpoint); if (drySalt != null) at = drySalt.node(); }
@@ -76,12 +78,13 @@ public final class SoluteExchange {
             }
             catch (ThermoHold hold) { throw hold.at(node.id()); }
             catch (SparseNewton.Nonconvergence failure) { throw failure.at(node.id()); }
-            if (wetSalt == null && done == null && drySalt == null && solid == null) continue;
+            if (settled == null && wetSalt == null && done == null && drySalt == null && solid == null) continue;
             if (nodes == null) { nodes = new ArrayList<>(graph.reservoirs()); booked = new ArrayList<>(); }
-            for (var part : new Exchanged[]{wetSalt, done, drySalt, solid}) {
+            for (var part : new Exchanged[]{settled, wetSalt, done, drySalt, solid}) {
                 if (part == null) continue;
                 nodes.set(i, part.node()); booked.add(part.boundary());
-                SolverDiagnostics.count(part == done ? SolverDiagnostics.speciationExchanges : part == solid ? SolverDiagnostics.solidExchanges : SolverDiagnostics.saltExchanges);
+                SolverDiagnostics.count(part == settled ? SolverDiagnostics.accountExchanges : part == done ? SolverDiagnostics.speciationExchanges
+                        : part == solid ? SolverDiagnostics.solidExchanges : SolverDiagnostics.saltExchanges);
             }
         }
         return nodes == null ? InventoryEquilibrium.Refreshed.as(graph)
@@ -107,11 +110,12 @@ public final class SoluteExchange {
      * tag sums and the aqueous slot only. {@link Pending#NONE} after two null tests on a model without either plan. A
      * certificate's replay runs no exchange beyond the {@code SOLUTE} transfers its interval holds, so the coordinator wakes
      * an island where a vessel's part is pending that its certified interval does not book ({@code Reactions},
-     * {@code IslandCoordinator.exchangePending}).
+     * {@code IslandCoordinator.exchangePending}). WPK-2: a vessel whose account part would make a transfer ({@link #settles})
+     * is pending in its speciation part.
      */
     public static Pending pending(PassiveNetwork graph, FluidThermodynamics model) {
-        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts();
-        if (plan == null && solids == null && salts == null) return Pending.NONE;
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan();
+        if (plan == null && solids == null && salts == null && accounts == null) return Pending.NONE;
         int water = tags.water();
         List<Long> solid = null, speciation = null;
         for (var node : graph.reservoirs()) {
@@ -135,12 +139,14 @@ public final class SoluteExchange {
                     if (!(liquid > 0) || fines > entry.flagMassFraction() * liquid) { if (solid == null) solid = new ArrayList<>(); solid.add(node.id()); break; }
                 }
             }
-            if (plan != null) {
-                boolean wet = freeWater(model, state) > 0, found = false;
+            boolean found = false;
+            if (accounts != null) for (var entry : accounts.entries()) if (!found) found = settles(entry, node.inventory().moles(), held) != null;
+            if (plan != null && !found) {
+                boolean wet = freeWater(model, state) > 0;
                 for (var entry : plan.entries()) for (int c = 0; c < held.carriers() && !found; c++)
                     found = held.get(entry.tag(), c) != 0 && (!wet || c != water);
-                if (found) { if (speciation == null) speciation = new ArrayList<>(); speciation.add(node.id()); }
             }
+            if (found) { if (speciation == null) speciation = new ArrayList<>(); speciation.add(node.id()); }
         }
         return solid == null && speciation == null ? Pending.NONE : new Pending(solid == null ? List.of() : solid, speciation == null ? List.of() : speciation);
     }
@@ -237,6 +243,66 @@ public final class SoluteExchange {
                 inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(kg)));
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy,
                 com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), solved);
+    }
+
+    /**
+     * The account part of a vessel's exchange (batch 2026-11-16-solute-reaction-system, WPK-2): per record of {@code plan}
+     * whose compound the model lists, the account {@code a} (its tag's kg over every carrier over its molar mass, mol) and
+     * the total {@code n + a} ({@link #settles}). At or above 0, the compound becomes the total and the account 0; below 0,
+     * the compound becomes 0 and the account keeps the total, its row scaled. The settlement changes no energy: the
+     * inventory keeps its internal energy and its state is closed again at its volume and energy
+     * ({@link InventoryEquilibrium#solve}, the refresh's own closure), so the parts after read the vessel it left. One
+     * {@code SOLUTE} transfer: the compounds' change, 0 J, no solids; the tag pass books the same settlement on the accounts
+     * ({@code TagTransport}). Null where no record settles.
+     */
+    static Exchanged account(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.AccountPlan plan, Runnable checkpoint) {
+        var inventory = node.inventory(); var held = inventory.tags();
+        if (held == null) return null;
+        var moles = inventory.moles();
+        double[] amounts = null; double[][] kg = null;
+        for (var entry : plan.entries()) {
+            var row = settles(entry, moles, held);
+            if (row == null) continue;
+            if (amounts == null) { amounts = moles.clone(); kg = held.kg(); }
+            amounts[entry.compound()] = row[0];
+            var next = kg[entry.tag()];
+            for (int c = 0; c < next.length; c++) next[c] = row[c + 1];
+        }
+        if (amounts == null) return null;
+        var settled = inventory.with(amounts, inventory.internalEnergy(), inventory.solids()).withTags(tags.set(kg));
+        var state = InventoryEquilibrium.solve(model, node.state(), settled, Double.NaN, checkpoint);
+        var change = new double[moles.length];
+        for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
+        return new Exchanged(new PassiveNetwork.Reservoir(node.id(), node.elevation(), state, node.kind(), settled),
+                new ConservativeTransport.BoundaryTransfer(node.id(), change, 0, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0,
+                        ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
+    }
+
+    /**
+     * Record {@code entry}'s settlement of a stock holding {@code moles} and the tags {@code held} (WPK-2), or null where it
+     * makes none: the model lists no compound, the account is 0, or a debt meets no compound. Otherwise {@code [compound's
+     * new moles, the account's new kg per carrier...]}. The one expression the exchange, its pending test and the tag pass
+     * ({@code TagTransport}) read, so the three agree to the bit.
+     */
+    public static double[] settles(com.wormzjl.icheme.science.solute.AccountPlan.Entry entry, double[] moles, TagSet held) {
+        int k = entry.compound();
+        if (k < 0 || held == null) return null;
+        int carriers = held.carriers();
+        double sum = 0;
+        for (int c = 0; c < carriers; c++) sum += held.get(entry.tag(), c);
+        return settles(entry, moles[k], sum, c -> held.get(entry.tag(), c), carriers);
+    }
+
+    /** {@link #settles(com.wormzjl.icheme.science.solute.AccountPlan.Entry, double[], TagSet)} on the compound's moles {@code n}, the row's sum and the row. */
+    public static double[] settles(com.wormzjl.icheme.science.solute.AccountPlan.Entry entry, double n, double sum, java.util.function.IntToDoubleFunction row, int carriers) {
+        if (sum == 0) return null;
+        double total = n + sum / entry.molarMass();
+        if (total < 0 && !(n > 0)) return null;
+        var out = new double[carriers + 1];
+        if (total >= 0) { out[0] = total; return out; }
+        double scale = total * entry.molarMass() / sum;
+        for (int c = 0; c < carriers; c++) out[c + 1] = row.applyAsDouble(c) * scale;
+        return out;
     }
 
     /** Step 7: whether a compound of the plan moves from {@code moles} to {@code amounts} by more than {@link #THRESHOLD} of its total. */

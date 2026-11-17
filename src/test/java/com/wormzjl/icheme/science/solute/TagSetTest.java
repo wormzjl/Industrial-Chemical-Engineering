@@ -123,11 +123,12 @@ class TagSetTest {
         assertEquals(-6, set.rescaled(new double[]{1, 1}, new double[]{2, 1}).get(1, 0), "rescaled keeps the sign");
         assertEquals(-3, set.mapped(new int[]{1, 0}, 2).get(1, 1), "mapped keeps the sign");
         assertTrue(TagSet.of(new double[][]{{0, 0}, {0, 0}}, 2, accounts).zero());
-        // The catalog's accounts: the ions of its acids and bases, whether or not a model lists the volatile.
+        // The catalog's accounts: the ions of its acids and bases, whether or not a model lists the volatile; WPK-2: and the
+        // six compounds' accounts (before: the two ions only).
         var axis = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("Nitrogen", "crude_pc05")).tagModel();
         for (int t = 0; t < axis.tagCount(); t++) {
             var id = axis.tags().get(t).id();
-            assertEquals(id.equals("acid_chloride") || id.equals("ammonium"), axis.accountAt(t), id);
+            assertEquals(id.equals("acid_chloride") || id.equals("ammonium") || id.endsWith("_account"), axis.accountAt(t), id);
         }
         var kg = axis.defaults(new double[axis.carrierCount()]).kg(); kg[tagIndex(axis, "ammonium")][axis.water()] = -1e-3;
         assertEquals(-1e-3, axis.set(kg).total(tagIndex(axis, "ammonium")));
