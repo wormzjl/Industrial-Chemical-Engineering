@@ -84,7 +84,7 @@ public final class Decoke {
     }
 
     /**
-     * A passage over an interval: the plug's feed (mol/s), the hotter end's pressure (Pa), the mass passed (kg) and its
+     * A passage over an interval: the plug's feed (mol/s), the inlet end's pressure (Pa, K14), the mass passed (kg) and its
      * flow (kg/s), and the residence time (s, K11).
      */
     public record Passage(Feed feed, double pascal, double massKg, double massFlow, double residence) {
@@ -96,9 +96,10 @@ public final class Decoke {
      * ({@link #GAS_ROW}) per second plus its account (the donor node's account kg over its mass, times the mass passed per
      * second, over the tag's molar mass; a debt lowers it), floored at 0. Inerts (K12): every other gas component with
      * thermochemistry; the remaining gas moles are the diluent. {@code heatCapacity}: the stream's frozen heat capacity per kg
-     * at the hotter end ({@link #frozenHeatCapacity}) times the mass flow, less the species' and the inerts' {@code n cp(T)},
-     * at or above 0; false gives 0 (the screen reads no temperature change). The temperature and pressure: the hotter end's
-     * (S6). Null where the pipe is not in {@code last}, no gas passed, the volume passed is 0, or both ends are empty.
+     * at the inlet end ({@link #frozenHeatCapacity}) times the mass flow, less the species' and the inerts' {@code n cp(T)},
+     * at or above 0; false gives 0 (the screen reads no temperature change). The temperature and pressure: the inlet end's,
+     * the donor the gas came from (K14); where the donor is empty at the interval's end (it gave all it held), the other
+     * end's. Null where the pipe is not in {@code last}, no gas passed, the volume passed is 0, or both ends are empty.
      */
     public static Passage passage(FluidThermodynamics model, PassiveIntervalSolver.Result last, long pipeId, Setup setup, boolean heatCapacity) {
         double seconds = last.advancedSeconds();
@@ -114,7 +115,8 @@ public final class Decoke {
         if (!(stream.massKg() > 0)) return null;
         var a = graph.reservoirs().get(pipe.first()); var b = graph.reservoirs().get(pipe.second());
         if (a.empty() && b.empty()) return null;
-        var hot = a.empty() ? b : b.empty() ? a : b.state().temperature() > a.state().temperature() ? b : a;
+        var from = forward ? a : b;
+        var inlet = from.empty() ? (forward ? b : a) : from;
         double volume = 0;
         for (double v : stream.phaseVolumes()) volume += v;
         var gas = stream.phaseMoles()[GAS_ROW];
@@ -122,7 +124,7 @@ public final class Decoke {
         for (double n : gas) gasMoles += n;
         if (!(gasMoles > 0) || !(volume > 0)) return null;
         var mechanism = setup.mechanism(); int m = mechanism.species().size();
-        var donor = graph.reservoirs().get(forward ? pipe.first() : pipe.second());
+        var donor = from;
         var mw = model.molecularWeights();
         double donorMass = 0;
         for (int c = 0; c < mw.length; c++) donorMass += donor.inventory().moles()[c] * mw[c];
@@ -145,16 +147,16 @@ public final class Decoke {
             inerts.add(new Feed.Inert(setup.inerts[c], gas[c] / seconds)); inertGas += gas[c];
         }
         double diluent = Math.max(0, gasMoles - speciesGas - inertGas) / seconds;
-        double t = hot.state().temperature(), capacity = 0;
+        double t = inlet.state().temperature(), capacity = 0;
         if (heatCapacity) {
-            capacity = frozenHeatCapacity(model, hot.state()) * massFlow;
+            capacity = frozenHeatCapacity(model, inlet.state()) * massFlow;
             for (int i = 0; i < m; i++) capacity -= amounts[i] * mechanism.thermo(i).cp(t);
             for (var inert : inerts) capacity -= inert.moles() * inert.thermo().cp(t);
             capacity = Math.max(0, capacity);
         }
         var feed = new Feed(amounts, inerts, capacity, t, diluent);
         double residence = pipe.volume() * seconds / volume;
-        return new Passage(feed, hot.state().pressure(), stream.massKg(), massFlow, residence);
+        return new Passage(feed, inlet.state().pressure(), stream.massKg(), massFlow, residence);
     }
 
     /**

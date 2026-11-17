@@ -90,6 +90,43 @@ class DecokeTest {
         assertEquals(2.5e-4, capped.cokePerKg() * 5, 1e-15, "half of a 0.5 g wall");
     }
 
+    /** K14: the passage's state is its inlet end's, the donor the gas came from, in either direction. */
+    @Test void thePassageReadsItsInletEnd() {
+        var model = com.wormzjl.icheme.fluid.support.FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "Oxygen", "CarbonDioxide", "CarbonMonoxide", "Hydrogen", "Methane"));
+        var setup = Decoke.Setup.of(model, MECHANISM, CATALOG.reactions(), id -> CATALOG.idealGasThermo(id).orElse(null));
+        // Steam with 3 % air by mass: 1 kg passes in 1 s.
+        var n = new double[model.componentCount()]; var names = model.components(); double air = .03 / .02897;
+        n[names.indexOf("Oxygen")] = .2095 * air; n[names.indexOf("Nitrogen")] = .7905 * air; n[n.length - 1] = .97 / .018015;
+        var cold = model.flashTP(873.15, 3e5, n, () -> {}); var hot = model.flashTP(973.15, 2.9e5, n, () -> {});
+        double mass = 0; for (int c = 0; c < n.length; c++) mass += n[c] * model.molecularWeights()[c];
+        for (boolean forward : new boolean[]{true, false}) {
+            // Node 0 cold, node 1 hot; the gas passes from the cold end to the hot one (forward) or back (reverse).
+            var from = forward ? cold : hot;
+            var p = Decoke.passage(model, result(model, cold, hot, n, mass, forward), 9, setup, true);
+            // The same passage with the far end at the inlet's state: what the inlet alone gives.
+            var alone = Decoke.passage(model, result(model, from, from, n, mass, forward), 9, setup, true);
+            print("CK2C_INLET %s: feed %.2f K, %.0f Pa, heat capacity flow %.9f W/K (with the far end at the inlet's state %.9f)", forward ? "cold to hot" : "hot to cold", p.feed().kelvin(), p.pascal(), p.feed().heatCapacityFlow(), alone.feed().heatCapacityFlow());
+            assertEquals(from.temperature(), p.feed().kelvin(), 0, "the inlet's temperature");
+            assertEquals(from.pressure(), p.pascal(), 0, "the inlet's pressure");
+            assertEquals(alone.feed().heatCapacityFlow(), p.feed().heatCapacityFlow(), 0, "the inlet's heat capacity, whatever the far end");
+            assertEquals(from.temperature(), Decoke.passage(model, result(model, cold, hot, n, mass, forward), 9, setup, false).feed().kelvin(), 0, "the screen reads the same end");
+        }
+    }
+
+    /** An interval of 1 s in which {@code n} (mol, {@code mass} kg) passed as gas between node 0 ({@code a}) and node 1 ({@code b}). */
+    private static com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,
+            com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State a, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State b, double[] n, double mass, boolean forward) {
+        var graph = new com.wormzjl.icheme.science.fluid.network.PassiveNetwork(List.of(
+                new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(1, 0, a, com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR),
+                new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(2, 0, b, com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR)),
+                List.of(new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Pipe(9, 0, 1, new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(5, .05, 4.5e-5, 0))));
+        int k = model.componentCount();
+        var stream = new com.wormzjl.icheme.science.fluid.network.PipeTransfer.Stream(mass, new double[][]{new double[k], new double[k], n.clone()}, new double[]{0, 0, 1});
+        var none = new com.wormzjl.icheme.science.fluid.network.PipeTransfer.Stream(0, new double[3][k], new double[3]);
+        var transfer = new com.wormzjl.icheme.science.fluid.network.PipeTransfer(9, forward ? stream : none, forward ? none : stream);
+        return new com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result(graph, 1, new double[1], 1, 0, 0, List.of(), Map.of(), List.of(), new double[0], new double[0], List.of(transfer));
+    }
+
     @Test void theFluxAtTheInletState() {
         // kg/(m² s): steam 370, 450, 550 C; steam with 3 % air 400, 500, 700 C.
         double[][] cases = {{370, 0, 1, 4.4e-11}, {450, 0, 1, 1.6e-9}, {550, 0, 1, 5.7e-8}, {400, .03, .97, 2.8e-9}, {500, .03, .97, 9.3e-8}, {700, .03, .97, 1.26e-5}};

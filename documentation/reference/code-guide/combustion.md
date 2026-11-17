@@ -80,8 +80,9 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
 - `passage(model, last, pipeId, setup, heatCapacity)`: from the pipe's transfer in an interval, the direction with the
   larger mass. Per species the gas row's moles (`GAS_ROW`) per second plus the donor's account (kg per kg of the donor,
   times the mass flow, over the molar mass), at or above 0; the other gases with thermochemistry are inerts, the rest the
-  diluent. The temperature and pressure are the hotter end's. The heat capacity flow is the hotter end's frozen heat
-  capacity (its enthalpy on its own phase amounts at `T ± 0.05 K`, `FluidThermodynamics.state`) times the mass flow, less
+  diluent. The temperature and pressure are the inlet end's, the donor the gas came from (K14); where the donor is
+  empty at the interval's end, the other end's. A fixed node is never empty. The heat capacity flow is the inlet end's
+  frozen heat capacity (its enthalpy on its own phase amounts at `T ± 0.05 K`, `FluidThermodynamics.state`) times the mass flow, less
   the species' and the inerts' `n cp`, at or above 0. The residence time is the pipe's volume over the volume flow of every
   phase (K11). Null where no gas or no volume passed or both ends are empty.
 - `flux(mechanism, feed, pascal, area)`: the surface steps' rates at the feed's state, kg of carbon per m² and second; a
