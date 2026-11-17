@@ -121,10 +121,15 @@ import java.util.function.Function;
  * the same batch: a heat side's films (tag 1) and an air cooler's process films (tag 3) are followed by the deposit they
  * hold, and each law ends with the unit's UA as last planned (a flag, then the UA and the clean UA, W/K), so a certified
  * island's heat page still reads it after a load.</p>
+ * <p>53 (batch 2026-11-16-solute-reaction-system, WP2c): every graph node's state (vessels, junctions, fixed nodes; the
+ * awake graph, a certificate's base and its interval's starting graph) ends with its optional tags: a flag, then the tag
+ * count and per tag its sparse amounts on the island's basis; a count other than the island model's tag axis fails the
+ * state. The last solved interval ends with its tag bookings: per booking its node, its boundary kind's ordinal, its
+ * direction (+1 or -1, as {@code u8} plus one) and its amounts as a node's tags.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
-    public static final int VERSION=52;
+    public static final int VERSION=53;
     /** The most wall cells a saved heat side holds (crossflow 64, Standard 8, an air cooler's flat wall 1). */
     private static final int MAXIMUM_WALL_CELLS=64;
     /** The envelope: the core record's frame, the unit header and the section layout. Frozen. */
@@ -372,6 +377,9 @@ public final class FluidCheckpointCodec {
                 w.varint(count);stream(w,p.forward());stream(w,p.reverse());
             }
             w.varint(r.towers().size());for(var towerEntry:new TreeMap<>(r.towers()).entrySet()){w.i64(towerEntry.getKey());towerRates(w,towerEntry.getValue());}
+            // Format 53: the interval's tag bookings.
+            w.varint(r.tagBoundaries().size());
+            for(var b:r.tagBoundaries()){w.i64(b.nodeId());w.u8(b.kind().ordinal());w.u8(b.direction()+1);tags(w,b.kg());}
         }
         if(persisted.isEmpty())w.u8(0);
         else {
@@ -520,12 +528,26 @@ public final class FluidCheckpointCodec {
             var inventory=n.inventory();var s=n.state();
             w.sparse(inventory.moles());w.f64(inventory.internalEnergy());solids(w,inventory.solids());w.bool(inventory.rigid());
             w.f64(s.temperature());w.f64(s.pressure());w.sparse(s.vaporAmountsView());w.sparse(s.liquidAmountsView());w.sparse(s.aqueousAmountsView());
+            // Format 53: the node's tags, a flag for none (its default contents).
+            w.bool(inventory.tags()!=null);if(inventory.tags()!=null)tags(w,inventory.tags());
         }
         for(var p:graph.pipes()) {
             w.varint(p.blockedDirections());var filter=p.filter();
             // The clean resistance is the configured one at load (as in format 3), so it is not stored.
             if(filter==null)w.u8(0);else{w.u8(1);w.f64(filter.capacity());solids(w,filter.captured());w.f64(filter.energyJoule());w.bool(filter.stoppedAtCapacity());}
         }
+    }
+    /** A tag set: its tag count, then per tag its sparse amounts (format 53). */
+    private static void tags(Writer w,com.wormzjl.icheme.science.solute.TagSet tags) {
+        var kg=tags.kg();w.varint(kg.length);for(var row:kg)w.sparse(row);
+    }
+    /** A tag set on {@code model}'s tag axis and {@code carriers} carriers; another tag count fails the state. */
+    private static com.wormzjl.icheme.science.solute.TagSet tags(Reader r,FluidThermodynamics model,int carriers) {
+        int count=r.varint(MAXIMUM_ARRAY);int expected=model.tagModel().tagCount();
+        if(count!=expected)throw new IllegalArgumentException("Saved tags on an axis of "+count+" tags, the island model's of "+expected);
+        var kg=new double[count][];
+        for(int t=0;t<count;t++){kg[t]=r.sparse(MAXIMUM_ARRAY);if(kg[t].length!=carriers)throw r.invalid("tag amounts off the island's basis");}
+        try{return com.wormzjl.icheme.science.solute.TagSet.of(kg,carriers);}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}
     }
     private static void solids(Writer w,SolidInventory solids) {
         w.varint(solids.populations().size());
@@ -646,7 +668,10 @@ public final class FluidCheckpointCodec {
                 throw new IllegalArgumentException("Invalid saved interval history: a closed connection with an end flow");
             var towers=new TreeMap<Long,com.wormzjl.icheme.science.fluid.network.TowerExchange.Rates>();
             int towerCount=r.varint(MAXIMUM_NODES);for(int k=0;k<towerCount;k++){long towerId=r.i64();if(towers.put(towerId,towerRates(r))!=null)throw r.invalid("Duplicate tower reading");}
-            result=Optional.of(new PassiveIntervalSolver.Result(graph,seconds,flows,accepted,rejected,pumpWork,boundaries,reasons,endpointModes,heads,endFlows,transfers,List.of(),towers));
+            int tagCount=r.varint(MAXIMUM_BOUNDARIES);var tagBoundaries=new ArrayList<TagTransport.Boundary>(tagCount);int carriers=model.componentCount();
+            for(int i=0;i<tagCount;i++){long node=r.i64();int kind=r.u8();if(kind>=BOUNDARY_KINDS.length)throw r.invalid("unknown boundary kind "+kind);int direction=r.u8()-1;
+                var kg=tags(r,model,carriers);try{tagBoundaries.add(new TagTransport.Boundary(node,BOUNDARY_KINDS[kind],kg,direction));}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}}
+            result=Optional.of(new PassiveIntervalSolver.Result(graph,seconds,flows,accepted,rejected,pumpWork,boundaries,reasons,endpointModes,heads,endFlows,transfers,List.of(),towers,tagBoundaries));
         }
         IslandCertificate.Signature signature=null;PassiveNetwork certifiedFrom=null;
         if(r.bool()) {
@@ -670,7 +695,8 @@ public final class FluidCheckpointCodec {
         if(row.start<0||row.start>=row.base)throw new IllegalArgumentException("Certified island "+id+": interval ["+row.start+", "+row.base+"] is empty or negative");
         var persisted=new IslandCertificate.Saved(row.since,row.horizon,new IslandCertificate.Interval(row.start,row.base,certifiedFrom,result.orElseThrow()),signature);
         // The island at its saved committed tick: its base inventory plus the replayed fraction, never a solve.
-        var rebuilt=IslandCertificate.rebuild(persisted,model.molecularWeights(),model.time());
+        // On the island's model, so a restored certificate replays its base's tags (WP2c).
+        var rebuilt=IslandCertificate.rebuild(persisted,model);
         var certified=new IslandCoordinator.Certified(rebuilt.drift(),row.since,row.base,row.horizon,rebuilt.largestFlow(),Optional.of(persisted));
         return new IslandEntry(dimension,packageId,compounds,wet,new IslandCoordinator.Snapshot(id,row.revision,rebuilt.graphAt(row.committed),clock,result,status,fences,Optional.of(certified),generation));
     }
@@ -709,7 +735,8 @@ public final class FluidCheckpointCodec {
         for(int n=0;n<t.ids.length;n++) {
             var moles=r.sparse(MAXIMUM_ARRAY);double energy=r.f64();var solids=solids(r,model);boolean rigid=r.bool();
             double temperature=r.f64(),pressure=r.f64();var vapor=r.sparse(MAXIMUM_ARRAY);var liquid=r.sparse(MAXIMUM_ARRAY);var aqueous=r.sparse(MAXIMUM_ARRAY);
-            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]);
+            var tags=r.bool()?tags(r,model,moles.length):null;
+            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]).withTags(tags);
             var state=Arrays.stream(moles).sum()==0&&!solids.empty()?model.solidState(temperature,pressure,solids):model.state(temperature,pressure,vapor,liquid,aqueous).withSolids(solids);
             nodes.add(new PassiveNetwork.Reservoir(t.ids[n],t.elevations[n],state,t.kinds[n],inventory));
         }

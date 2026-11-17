@@ -143,8 +143,9 @@ final class TopologyChange {
     /** Whether vessel inventory {@code b} on {@code to} holds exactly what {@code a} on {@code from} holds, compared by compound id. */
     private static boolean sameContents(PassiveNetwork.Inventory a,FluidThermodynamics from,PassiveNetwork.Inventory b,FluidThermodynamics to) {
         if(from==to||from.compounds().equals(to.compounds()))return a.sameContents(b);
-        double[] moles;
-        try{moles=IslandSets.amounts(a.moles(),from,to);}catch(IllegalStateException lost){return false;}
-        return Double.doubleToLongBits(a.internalEnergy())==Double.doubleToLongBits(b.internalEnergy())&&Arrays.equals(moles,b.moles())&&a.solids().equals(b.solids());
+        double[] moles;com.wormzjl.icheme.science.solute.TagSet tags;
+        // The tags move between the lists as the amounts do (WP2c): one side's mapped onto the other's list.
+        try{moles=IslandSets.amounts(a.moles(),from,to);tags=a.tags()==null?null:a.tags().mapped(IslandSets.map(from,to),to.componentCount());}catch(IllegalStateException lost){return false;}
+        return Double.doubleToLongBits(a.internalEnergy())==Double.doubleToLongBits(b.internalEnergy())&&Arrays.equals(moles,b.moles())&&a.solids().equals(b.solids())&&Objects.equals(tags,b.tags());
     }
 }

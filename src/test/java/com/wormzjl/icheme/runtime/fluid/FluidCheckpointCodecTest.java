@@ -397,4 +397,125 @@ class FluidCheckpointCodecTest {
         resources.put("data/icheme/materials/solids/dry_ice.json","{\"schema_version\":1,\"id\":\""+crystal.id()+"\",\"revision\":\"r1\",\"density_kg_per_m3\":1562,\"heat_capacity_j_per_kg_kelvin\":1200}");
         assertTrue(assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(resources)).getMessage().contains("a solid id names one record"));
     }
+
+    // ---------------- tags (batch 2026-11-16-solute-reaction-system, WP2c: state format 53) ----------------
+
+    private static final FluidThermodynamics REFINERY=FluidTestSupport.model(MaterialCatalog.bundled(),"icheme:refinery");
+    /** An island of the refinery package on nitrogen, two crude cuts and the water. */
+    private static final FluidThermodynamics LINE=REFINERY.on(List.of("Nitrogen","crude_pc05","crude_pc11"));
+    private static final PipeResistance.Geometry TEN_METRES=new PipeResistance.Geometry(10,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
+    private static final long LINE_GENERATOR=1,LINE_TANK=2;
+
+    /** {@code volume} m3 of nitrogen with 1 mol % of crude_pc05, a vapour at 400 K, at {@code p}. */
+    private static FluidThermodynamics.State lineGas(double p,double volume) {
+        var ids=LINE.components();var n=new double[ids.size()];n[ids.indexOf("Nitrogen")]=.99;n[ids.indexOf("crude_pc05")]=.01;
+        var unit=LINE.flashTP(400,p,n,()->{});for(int c=0;c<n.length;c++)n[c]*=volume/unit.volume();
+        return LINE.flashTP(400,p,n,()->{});
+    }
+    /** {@code node} holding its default contents times {@code factor}, explicitly. */
+    private static PassiveNetwork.Reservoir stating(PassiveNetwork.Reservoir node,double factor) {
+        var moles=node.inventory().moles();var kg=LINE.tagModel().defaults(moles).kg();
+        for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=factor;
+        return new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg,moles.length)));
+    }
+    /**
+     * A 1.5 bar generator stating three times its default contents, a 1 m3 tank stating twice its own, a junction, a second
+     * tank and a 1 atm void in a line, every pipe 10 m of 5 cm (TagLedgerTest's line).
+     */
+    private static PassiveNetwork taggedLine() {
+        var generator=stating(new PassiveNetwork.Reservoir(LINE_GENERATOR,0,lineGas(1.5e5,1),PassiveNetwork.NodeKind.GENERATOR),3);
+        var a=stating(new PassiveNetwork.Reservoir(LINE_TANK,0,lineGas(1.3e5,1)),2);
+        var junction=new PassiveNetwork.Reservoir(3,0,lineGas(1.2e5,1),PassiveNetwork.NodeKind.JUNCTION);
+        var b=new PassiveNetwork.Reservoir(4,0,lineGas(1.1e5,1));
+        var sink=new PassiveNetwork.Reservoir(5,0,lineGas(101325,1),PassiveNetwork.NodeKind.VOID);
+        return PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(generator,a,junction,b,sink),List.of(new PassiveNetwork.Pipe(11,0,1,TEN_METRES),
+                new PassiveNetwork.Pipe(12,1,2,TEN_METRES),new PassiveNetwork.Pipe(13,2,3,TEN_METRES),new PassiveNetwork.Pipe(14,3,4,TEN_METRES))),LINE);
+    }
+    private static FluidCheckpointCodec.IslandEntry lineEntry(IslandCoordinator.Snapshot snapshot) {
+        return new FluidCheckpointCodec.IslandEntry("minecraft:overworld","icheme:refinery",LINE.compounds(),true,snapshot);
+    }
+    private static Map<Long,com.wormzjl.icheme.science.solute.TagSet> tagsById(PassiveNetwork graph) {
+        var out=new TreeMap<Long,com.wormzjl.icheme.science.solute.TagSet>();
+        for(var n:graph.reservoirs())out.put(n.id(),n.inventory().tags());
+        return out;
+    }
+
+    /**
+     * State format 53: a node's tags, the generator's, a vessel's and a junction's, come back bit for bit, a node without
+     * them without them, and the last interval's tag bookings with them; the reloaded checkpoint re-encodes to the same bytes.
+     */
+    @Test void tagsOnAVesselAJunctionAndAGeneratorRoundTripBitForBitWithTheIntervalsBookings() {
+        var solved=new PassiveIntervalSolver(LINE).solve(taggedLine(),5,PassiveIntervalSolver.Settings.defaults(),()->{});
+        assertFalse(solved.tagBoundaries().isEmpty(),"the interval booked what crossed its boundary");
+        var graph=solved.graph();
+        for(var kind:List.of(PassiveNetwork.NodeKind.GENERATOR,PassiveNetwork.NodeKind.RESERVOIR,PassiveNetwork.NodeKind.JUNCTION))
+            assertTrue(graph.reservoirs().stream().anyMatch(n->n.kind()==kind&&n.inventory().tags()!=null),kind+" holds tags");
+        var state=new IslandCoordinator.Snapshot(1,4,graph,new IslandClock.Snapshot(350,200,400,100),Optional.of(solved),"FULL");
+        var image=FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(lineEntry(state))),key->key.on(REFINERY));
+        var loaded=FluidCheckpointCodec.decode(image,key->key.on(REFINERY));var after=loaded.islands().getFirst().snapshot();
+        assertEquals(tagsById(graph),tagsById(after.graph()),"every node's tags, bit for bit, none where none were");
+        assertEquals(solved.tagBoundaries(),after.lastResult().orElseThrow().tagBoundaries(),"the interval's tag bookings");
+        assertSameImage(image,FluidCheckpointCodec.encode(loaded,key->key.on(REFINERY)),"a reloaded checkpoint re-encodes to the same bytes");
+    }
+
+    /**
+     * A certified island whose base holds tags, saved three intervals past its base: it reloads exactly, its certificate
+     * restored on the island's model, and the graph the load materialises at the committed tick holds the tags the island
+     * held before the save, bit for bit (WP2 decision D-j: a load and a materialisation agree).
+     */
+    @Test void aCertifiedIslandWithATaggedBaseReloadsExactlyWithItsTagsAtTheCommittedTick() {
+        var rig=new CertifyingRig(new CertificatePolicy(true,1e-6,1e-3,5,2,0),LINE,0);
+        rig.register(1,taggedLine());
+        for(int i=0;i<40_000&&rig.stored(1).certificate().isEmpty();i++)rig.tick();
+        var saved=rig.stored(1).certificate().orElseThrow().saved().orElseThrow();
+        assertTrue(saved.interval().result().graph().reservoirs().stream().anyMatch(n->n.id()==LINE_TANK&&n.inventory().tags()!=null),"the base holds tags");
+        long duration=saved.interval().endTick()-saved.interval().startTick();
+        rig.run(saved.baseTick()+3*duration-rig.epoch[0]);
+        var before=rig.read(1);
+        assertEquals(saved.baseTick()+3*duration,before.clock().committedTick());assertTrue(before.certificate().isPresent(),"still certified");
+        var store=FluidCheckpointStore.memory();
+        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(List.of(lineEntry(before))),Optional.of(CertifyingRig.Islands.world(rig.epoch[0])),rig.epoch[0],key->key.on(REFINERY)));
+        var image=store.image();
+        var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(REFINERY),MaterialCatalog.bundled());
+        assertEquals(FluidCheckpointStore.Route.EXACT,loaded.route(),loaded.reason());
+        var after=loaded.checkpoint().islands().getFirst().snapshot();
+        assertTrue(after.certificate().isPresent(),"the certificate is restored");
+        assertEquals(before.clock().committedTick(),after.clock().committedTick());
+        assertNotNull(tagsById(after.graph()).get(LINE_TANK));
+        assertEquals(tagsById(before.graph()),tagsById(after.graph()),"graphAt(committed) of the restored certificate holds the tags held before the save");
+    }
+
+    /**
+     * A state whose tag count is not the island model's (here the data gained a tag) cannot be used: the load rebuilds the
+     * world from its facts, where the tags are kept by id.
+     */
+    @Test void aStateWithAnotherTagCountSendsTheLoadToTheFacts() {
+        var world=new EventPathWorld();var catalog=EventPathWorld.CATALOG;
+        long generator=world.place(0,64,0,com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.GENERATOR,PhysicalFluidTopology.Direction.EAST,
+                new FluidDeviceSpec(1,298.15,150000,FluidDeviceSpec.water(catalog).composition()).withContents(Map.of("salt",Map.of("Water",1e-3))),.05);
+        world.place(1,64,0,com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,PhysicalFluidTopology.Direction.EAST,.05);
+        long tank=world.place(2,64,0,com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.EAST,new FluidDeviceSpec(1,298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition()),.05);
+        world.runTo(200);
+        var network=FluidTestSupport.networkModel();
+        var store=FluidCheckpointStore.memory();store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(world.entries()),Optional.of(world.ledger.snapshot()),world.ledger.onlineTick(),key->key.on(network)));
+        var image=store.image();
+        assertEquals(FluidCheckpointStore.Route.EXACT,FluidCheckpointStore.memory(image).load(image.core(),key->key.on(network),catalog).route());
+        // The same data with one more tag, a copy of salt under another id.
+        var resources=new HashMap<>(catalog.resources());
+        var salt=com.google.gson.JsonParser.parseString(resources.get("data/icheme/materials/solutes/salt.json")).getAsJsonObject();
+        salt.addProperty("id","zz_trace");salt.addProperty("revision","zz_trace-r1");resources.put("data/icheme/materials/solutes/zz_trace.json",salt.toString());
+        var wider=MaterialCatalog.parse(resources);var widerModel=FluidThermodynamics.forNetwork(wider,com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(wider));
+        assertEquals(network.tagModel().tagCount()+1,widerModel.tagModel().tagCount());
+        var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(widerModel),wider);
+        assertEquals(FluidCheckpointStore.Route.FACTS,loaded.route());
+        assertTrue(loaded.reason().contains("tags on an axis of "+network.tagModel().tagCount()+" tags"),loaded.reason());
+        // The facts keep the vessel's salt by id, on the wider axis.
+        int salted=-1;var ids=widerModel.tagModel().tags();for(int t=0;t<ids.size();t++)if(ids.get(t).id().equals("salt"))salted=t;
+        boolean found=false;
+        for(var entry:loaded.checkpoint().islands())for(var n:entry.snapshot().graph().reservoirs())if(n.id()==tank) {
+            var held=n.inventory().tags();assertNotNull(held,"the tank keeps its tags");assertTrue(held.total(salted)>0,"its salt");found=true;
+        }
+        assertTrue(found,"the tank is rebuilt");
+        assertTrue(world.ledger.active().containsKey(generator));
+    }
 }

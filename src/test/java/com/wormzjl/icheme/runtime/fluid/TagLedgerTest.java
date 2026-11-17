@@ -371,4 +371,51 @@ class TagLedgerTest {
         }
     }
 
+
+    // ---------------- 8. a generator's stated contents across a save (WP2c) ----------------
+
+    /**
+     * A generator whose spec states contents (2 g of the nitrogen tag per kg of crude_pc05, 1 g of the sulfur tag per kg of
+     * each cut) fills tank A through the coordinator's rounds; the island is saved and loaded through the codec halfway
+     * (state format 53, the island's facts by tag id) and runs on. The balance of case 1 closes over both halves: the
+     * reload neither makes nor loses a tag.
+     */
+    @Test void aGeneratorsStatedContentsBalanceAcrossASaveAndALoad() {
+        var policy=new CertificatePolicy(false,1e-9,1e-6,17_280,2,0);
+        var composition=new double[MODEL.componentCount()];composition[nitrogen]=.99;composition[pc05]=.01;
+        var spec=new FluidDeviceSpec(1,400,1.5e5,composition).withContents(Map.of("nitrogen",Map.of("crude_pc05",2e-3),"sulfur",Map.of("crude_pc05",1e-3,"crude_pc11",1e-3)));
+        var device=PhysicalFluidTopology.Device.builder(GENERATOR,new PhysicalFluidTopology.Position("minecraft:overworld",0,0,0),Kind.GENERATOR,EAST,LINE,new FlowControl.Passive()).build();
+        var generator=spec.initialize(device,MODEL,NOOP);
+        var stated=generator.inventory().tags();
+        assertNotNull(stated,"the generator states its contents");
+        double[] moles=generator.inventory().moles();
+        assertEquals(2e-3*moles[pc05]*mw[pc05],stated.get(tag("nitrogen"),pc05),1e-18,"the nitrogen tag on the cut, as stated");
+        assertEquals(0,stated.get(tag("nitrogen"),nitrogen),"a compound the stated tag does not name holds none");
+        assertEquals(tags.defaults(moles).get(tag("salt"),pc05),stated.get(tag("salt"),pc05),"a tag the spec does not name keeps its default profile");
+        var line=line(false);var nodes=new ArrayList<>(line.reservoirs());
+        nodes.set(0,new PassiveNetwork.Reservoir(GENERATOR,0,generator.state(),NodeKind.GENERATOR,generator.inventory()));
+        var start=new PassiveNetwork(nodes,line.pipes(),line.scheduledTransfers());
+        var first=new CertifyingRig(policy,MODEL,0).recording();var before=new Ledger(first);
+        first.register(1,start);before.run(500);before.collect();
+        var saved=first.read(1);
+        assertNotNull(node(saved.graph(),TANK_A).inventory().tags(),"tank A was filled with tags");
+        var entry=new FluidCheckpointCodec.IslandEntry("minecraft:overworld","icheme:refinery",MODEL.compounds(),true,saved);
+        var image=FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(entry)),key->key.on(REFINERY));
+        var loaded=FluidCheckpointCodec.decode(image,key->key.on(REFINERY)).islands().getFirst().snapshot();
+        for(var n:saved.graph().reservoirs())assertEquals(n.inventory().tags(),node(loaded.graph(),n.id()).inventory().tags(),"node "+n.id()+" reloads its tags");
+        var second=new CertifyingRig(policy,MODEL,first.epoch[0]).recording();var after=new Ledger(second);
+        second.coordinator.register(loaded,MODEL);
+        // The loaded island's last result is the one the first half booked.
+        second.stored(1).lastResult().ifPresent(after.seen::add);
+        after.run(500);
+        var end=second.read(1);after.collect();
+        assertTrue(after.seen.size()>=3,"the second half solved: "+after.seen.size());
+        var s=stock(start,tags);var e=stock(end.graph(),tags);
+        for(int t=0;t<s.length;t++) {
+            double entered=before.entered[t]+after.entered[t],left=before.left[t]+after.left[t];
+            double largest=Math.max(Math.max(s[t],e[t]),Math.max(entered,left));
+            assertEquals(e[t]-s[t],entered-left,1e-12*largest,tags.tags().get(t).id()+": start "+s[t]+", end "+e[t]+", entered "+entered+", left "+left);
+        }
+        assertTrue(before.entered[tag("sulfur")]>0&&after.entered[tag("sulfur")]>0,"the generator supplied its stated sulfur in both halves");
+    }
 }
