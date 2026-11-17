@@ -56,8 +56,8 @@ class MechanismTest {
         var r = Stirred.run(MECHANISM, feed, 1e5, 1000, 6000, Energy.isothermal(1100), Stirred.Start.FEED);
         var n = r.amounts(); double total = 0; for (double v : n) total += v;
         double pco = n[i("CarbonMonoxide")] / total, pco2 = n[i("CarbonDioxide")] / total, k = DeterministicMath.exp(MECHANISM.lnK(0, 1100));
-        print("CK1_BOUDOUARD Q/K - 1 = %.3e, K %.4f, carbon %.6f mol/s, at rest %s, %d evaluations", pco * pco / pco2 / k - 1, k, r.carbon(), r.atRest(), r.evaluations());
-        assertEquals(11.313, k, .001); assertTrue(r.atRest());
+        print("CK1_BOUDOUARD Q/K - 1 = %.3e, K %.4f, carbon %.6f mol/s, at rest %s, %d evaluations", pco * pco / pco2 / k - 1, k, r.carbon(), r.complete(), r.evaluations());
+        assertEquals(11.313, k, .001); assertTrue(r.complete());
         assertTrue(pco * pco / pco2 <= k && pco * pco / pco2 >= .995 * k, "within 0.5 % below K: " + pco * pco / pco2);
         near(.00086, r.carbon(), .01, "carbon"); balanced(feed, r, "Boudouard"); cost(146, r, "Boudouard");
         var co = feed(Map.of("CarbonMonoxide", 1.0), List.of(), 1100);

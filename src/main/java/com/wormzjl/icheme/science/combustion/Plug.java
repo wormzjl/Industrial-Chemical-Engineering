@@ -17,6 +17,6 @@ public final class Plug {
         var reactor = new Reactor(mechanism, feed, pascal, energy);
         double scale = feed.totalMoles(), volume = residenceSeconds * scale * IdealGasThermo.R * feed.kelvin() / pascal;
         var outcome = StiffMarch.march((y, out) -> reactor.change(y, volume, surface, out), reactor.feedState(), 1, tolerance, scale, null);
-        return reactor.result(outcome.y(), outcome, true);
+        return reactor.result(outcome.y(), outcome, outcome.complete());
     }
 }

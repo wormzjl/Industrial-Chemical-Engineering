@@ -49,7 +49,11 @@ final class Cases {
     static void cost(long prototype, Result r, String what) {
         assertTrue(r.evaluations() <= 2 * prototype, what + ": " + r.evaluations() + " evaluations, the prototype " + prototype);
         assertEquals(0, r.forced(), what + ": forced steps");
+        steps(r, what);
     }
+
+    /** Prints the steps the march tried (CK-1b: the budget is {@link StiffMarch#STEPS}). */
+    static void steps(Result r, String what) { print("CK1B_STEPS %s: %d steps tried", what, r.steps()); }
 
     static void print(String format, Object... args) { System.out.printf(Locale.ROOT, format + "%n", args); }
 }
