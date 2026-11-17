@@ -174,7 +174,7 @@ What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 7
 - Form C on residues (the three heaviest cuts): the medium crude's at 100 °C 1 380 to 7 500 mPa s, at 150 °C 77 to 225, at 350 °C 1.9 to 2.4. Its volume fraction (0.17 and above) is past the paper's range (0 to 0.135); the exponent is capped at a volume fraction of 0.30 in these runs. No residue viscosity was checked against a measurement: needed before a brief.
 - Form C also moves surface coking's calibration (the medium crude at 350 °C is 0.78 times as viscous): its two constants are fitted again in the same package.
 
-Open for the owner: form A, form C, or no viscosity factor.
+**Decided** (owner, 2026-11-17: "C, maltene cuts"): form C. Before its brief: a check of residue viscosities against measurements.
 
 ## Open items
 
