@@ -49,20 +49,24 @@ public final class SoluteExchange {
      * model has no plan or no vessel was set.
      */
     public static InventoryEquilibrium.Refreshed exchange(PassiveNetwork graph, FluidThermodynamics model, Runnable checkpoint) {
-        var tags = model.tagModel(); var plan = tags.speciation();
-        if (plan == null) return InventoryEquilibrium.Refreshed.as(graph);
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids();
+        if (plan == null && solids == null) return InventoryEquilibrium.Refreshed.as(graph);
         List<PassiveNetwork.Reservoir> nodes = null; List<ConservativeTransport.BoundaryTransfer> booked = null;
         for (int i = 0; i < graph.reservoirs().size(); i++) {
             var node = graph.reservoirs().get(i);
             if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
-            Exchanged done;
-            try { done = vessel(node, model, tags, plan, checkpoint); }
+            Exchanged done = null, solid = null;
+            try {
+                if (plan != null) done = vessel(node, model, tags, plan, checkpoint);
+                // WP4c: the solid part on the same pass, after the speciation part, on what it left.
+                if (solids != null) solid = solid(done == null ? node : done.node(), model, tags, solids, checkpoint);
+            }
             catch (ThermoHold hold) { throw hold.at(node.id()); }
             catch (SparseNewton.Nonconvergence failure) { throw failure.at(node.id()); }
-            if (done == null) continue;
+            if (done == null && solid == null) continue;
             if (nodes == null) { nodes = new ArrayList<>(graph.reservoirs()); booked = new ArrayList<>(); }
-            nodes.set(i, done.node()); booked.add(done.boundary());
-            SolverDiagnostics.count(SolverDiagnostics.speciationExchanges);
+            if (done != null) { nodes.set(i, done.node()); booked.add(done.boundary()); SolverDiagnostics.count(SolverDiagnostics.speciationExchanges); }
+            if (solid != null) { nodes.set(i, solid.node()); booked.add(solid.boundary()); SolverDiagnostics.count(SolverDiagnostics.solidExchanges); }
         }
         return nodes == null ? InventoryEquilibrium.Refreshed.as(graph)
                 : new InventoryEquilibrium.Refreshed(new PassiveNetwork(nodes, graph.pipes(), graph.scheduledTransfers()), booked, true);
@@ -145,6 +149,64 @@ public final class SoluteExchange {
             if (Math.abs(amounts[k] - moles[k]) > THRESHOLD * total[e]) return true;
         }
         return false;
+    }
+
+    /**
+     * The solid part of a vessel's exchange (plan 5.5, WP4c): each tag of {@code plan} whose amount over the vessel's
+     * carriers passes its flag (above {@code flag} times the mass of the vessel's liquid slots; with no liquid, above 0)
+     * becomes one population of its solid at its size. Each carrier gives the mass its tag states (at most what it holds:
+     * the rest stays a tag), mole for mole of the carrier; the stock is taken at the vessel's temperature and pressure with
+     * the new amounts and solids, less the stated heat per kg (the record's {@code enthalpy}); the inventory's internal
+     * energy changes by the difference from the stock at the same temperature and pressure with the old ones. One
+     * {@code SOLUTE} transfer carries the cuts' moles, that energy and the gained solids ({@code solidDirection} +1). Null
+     * where no tag passes its flag.
+     */
+    static Exchanged solid(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.SolidPlan plan, Runnable checkpoint) {
+        var inventory = node.inventory(); var held = inventory.tags();
+        if (held == null) return null;
+        // One test per tag for a vessel without fines: the liquid's mass only where some are held.
+        boolean any = false;
+        for (var entry : plan.entries()) any |= held.total(entry.tag()) > 0;
+        if (!any) return null;
+        var moles = inventory.moles(); var state = node.state();
+        double liquid = 0;
+        for (int slot = 1; slot < 3; slot++) {
+            if (!(state.slotVolume(slot) > 0)) continue;
+            var x = state.amountsView(slot);
+            for (int c = 0; c < x.length; c++) liquid += x[c] * model.molecularWeight(c);
+        }
+        double[] amounts = null; double[][] kg = null; double heat = 0;
+        var gained = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        for (var entry : plan.entries()) {
+            double fines = held.total(entry.tag());
+            if (!(fines > 0) || liquid > 0 && !(fines > entry.flagMassFraction() * liquid)) continue;
+            if (amounts == null) { amounts = moles.clone(); kg = held.kg(); }
+            double mass = 0;
+            for (int c = 0; c < moles.length; c++) {
+                double on = kg[entry.tag()][c];
+                if (!(on > 0)) continue;
+                double taken = Math.min(on, moles[c] * tags.molarMassAt(c));
+                if (!(taken > 0)) continue;
+                amounts[c] = taken == moles[c] * tags.molarMassAt(c) ? 0 : moles[c] - taken / tags.molarMassAt(c);
+                kg[entry.tag()][c] = on - taken;
+                mass += taken;
+            }
+            if (!(mass > 0)) continue;
+            heat += mass * entry.heatJoulePerKg();
+            gained = gained.plus(new com.wormzjl.icheme.science.fluid.state.SolidInventory(List.of(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(
+                    model.solids.require(entry.material()), com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres(entry.sizeMicrometres()), mass))));
+        }
+        if (amounts == null || gained.empty()) return null;
+        var solids = inventory.solids().plus(gained);
+        double t = state.temperature(), p = state.pressure();
+        var before = model.flashTP(t, p, moles, checkpoint).withSolids(inventory.solids());
+        var after = model.flashTP(t, p, amounts, checkpoint).withSolids(solids);
+        double energy = after.internalEnergy() - before.internalEnergy() - heat;
+        var change = new double[moles.length];
+        for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
+                inventory.with(amounts, inventory.internalEnergy() + energy, solids).withTags(TagSet.of(kg, moles.length)));
+        return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, gained, 1, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
     }
 
     /** Steps 3 to 5 on {@code state}: the free water, each listed volatile's fugacity per mole, the law. */

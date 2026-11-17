@@ -190,6 +190,11 @@ library added for other compounds moves no identity of a view without them. Assa
   the law through `SoluteExchange` ([fluid-interval.md](fluid-interval.md)), and the tag pass books its `SOLUTE` transfer
   on the ion tag mole for mole (`TagTransport`: all on the water carrier where the vessel holds free water, from every
   carrier in proportion where not). `IslandCertificate.rate` replays `SOLUTE` as a rate.
+- Solids from tags (plan 5.5, WP4c): a tag's `solid` block (material, size in µm, `flag_mass_fraction`) and the heat
+  of the record whose first made tag it is (`enthalpy`: `"none"` or `{"joule_per_kg_made": q}`, q finite and not 0, at
+  most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`, `core_coking` 0.5 MJ/kg at
+  `core_coking-r2`) form `SolidPlan` (on `TagModel.solids`, null where no tag has a block), which `SoluteExchange` reads
+  at the interval's start ([fluid-interval.md](fluid-interval.md)).
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 

@@ -496,7 +496,9 @@ public final class FluidThermodynamics {
             if(c<n-1){var name=whole.name(components.get(c));fraction[c]=name.kind().equals("petroleum_fraction");lower[c]=name.lowerKelvin();}
         }
         // WP4b-2: the acids and bases of the whole catalog whose ion tags the axis holds, their volatiles on this model's list.
-        return TagModel.of(tags,profile,molarMass,fraction,lower).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags));
+        return TagModel.of(tags,profile,molarMass,fraction,lower).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags))
+                // WP4c: the tags that become a solid in a vessel, with the heat of the record that makes them.
+                .withSolids(com.wormzjl.icheme.science.solute.SolidPlan.of(tags,whole.reactions()));
     }
     /** Conserved component basis: the compounds, followed by water. */
     public int componentCount() { return hydrocarbon.componentCount()+1; }
