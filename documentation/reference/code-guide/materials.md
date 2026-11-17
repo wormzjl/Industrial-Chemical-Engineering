@@ -177,7 +177,15 @@ library added for other compounds moves no identity of a view without them. Assa
   `volume_scale / amount_total` × rho / M; then normalised. `V3CatalogPropertyPackage.crudeFeed` has its own copy.
 - Heating values: `Combustion` is the lower heating value (J/mol; products CO2, water vapour, SO2, N2) built offline by
   `tools/heating-values/`; `heatingValues(packageId)` in the network's conserved order (0: burns as an inert);
-  `formulas` the atoms of `FORMULA_ELEMENTS`.
+  `formulas` the atoms of `FORMULA_ELEMENTS` (C, H, N, O, S, then Cl). Chlorine leaves a flame as hydrogen chloride, each
+  atom with one hydrogen (`Flare.burntHydrogen`, the tool's Hess sum), so hydrogen chloride burns as an inert.
+- Speciation (plan 7.4 of batch 2026-11-16-solute-reaction-system): a `reactions` record whose law is
+  `Reaction.Ionisation` (kind acid, base or water; the volatile compound and its ion tag; `constant(T) = K_ref exp(slope
+  (1/T − 1/T_ref))`; `strong`; an acid's Bromley B) uses and makes no tag, so the tag pass and `Reactions` skip it;
+  `ionisations()` lists them. `science/solute/Speciation.solve` is the pure law on one holdup's free water: ions
+  `N a/(1 + a)` (acid, `a = K F W/(γ² h)`) or `N b/(1 + b)` (base, `b = K h W F`), the charge balance by bisection on pH
+  from −2 to 15 (80 halvings), three passes with γ (Bromley, A = 0.511 at every temperature) at the last pass's ionic
+  strength; no free water gives no ions and a NaN pH. The runtime does not call it yet.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 
@@ -197,11 +205,11 @@ library added for other compounds moves no identity of a view without them. Assa
 
 **Bundled data** (all `icheme:`). Packages, all on the method `crude_pr78` (`crude-pr78-r4`): `tjl20_methane` (methane,
 six light ends, the 12 cuts; the column presets' package), `tjl20_methane_nitrogen` (with Nitrogen) and the network
-package `refinery` (`refinery-tier1-r5`: the 24 Tier 1 compounds, CarbonDioxide, Ethanol, the rare gases Argon, Neon,
-Helium, Krypton and Xenon, the CO2-I crystal; 51 compounds, the world list with water 52; the rare gases' pairs in
+package `refinery` (`refinery-tier1-r6`: the 24 Tier 1 compounds, CarbonDioxide, Ethanol, the rare gases Argon, Neon,
+Helium, Krypton and Xenon, HydrogenChloride, the CO2-I crystal; 52 compounds, the world list with water 53; the rare gases' pairs in
 `dwsim_refinery_pr78_rare_gases`). `FluidMaterialCatalog.NETWORK_PACKAGE` is `icheme:refinery`; the runtime
 reads the network record (`networkPackage(catalog)`). The column refuses `refinery` itself (its crystal) and runs on
-views without CO2. Record counts: components 52, properties 52 (`cubic_water` among them: water's record for the
+views without CO2. Record counts: components 53, properties 53 (`cubic_water` among them: water's record for the
 cubic, critical constants, a Mathias-Copeman alpha, group counts), interactions 4, methods 1, group_interactions 2
 (`eppr78_2022`, `modified_unifac_dortmund`), crystals 2 (`crystal_carbon_dioxide_i`, `crystal_ice_ih`), water 1
 (`water-iapws95-shomate-r4`, with `datum_vaporization_enthalpy`), packages 3, assays 4 (the generated grades of
