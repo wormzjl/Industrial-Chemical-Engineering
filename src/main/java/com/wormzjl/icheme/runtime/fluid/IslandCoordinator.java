@@ -381,9 +381,9 @@ public final class IslandCoordinator {
     public void exchangePending(long island,com.wormzjl.icheme.science.fluid.network.SoluteExchange.Pending pending){
         owned();var i=islands.get(island);
         if(i==null||i.certificate==null||pending.none())return;
-        if(!pending.solid().isEmpty()){toWake.add(island);return;}
+        if(!pending.solid().isEmpty()){toWake.add(island);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.exchangeWakes);return;}
         var booked=i.certificate.speciationExchanged();
-        for(long node:pending.speciation())if(!booked.contains(node)){toWake.add(island);return;}
+        for(long node:pending.speciation())if(!booked.contains(node)){toWake.add(island);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.exchangeWakes);return;}
     }
     /** A running column's plan for {@code island} moved: a certified island ends its certificate at the next decision point. */
     public void portsMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}

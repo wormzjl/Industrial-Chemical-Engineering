@@ -128,7 +128,9 @@ class ReactionsTest {
         final Map<Long, WorldTopologyLedger.Registration> active = new LinkedHashMap<>();
         Reactions reactions;
 
-        Rig(Collection<WorldTopologyLedger.Registration> registrations, PassiveNetwork graph) {
+        Rig(Collection<WorldTopologyLedger.Registration> registrations, PassiveNetwork graph) { this(registrations, graph, MODEL); }
+
+        Rig(Collection<WorldTopologyLedger.Registration> registrations, PassiveNetwork graph, FluidThermodynamics model) {
             coordinator = new IslandCoordinator(new IslandCoordinator.Dispatcher() {
                 public int availableWorkers() { return 0; }
                 public long nextRequestId() { return 1; }
@@ -138,7 +140,7 @@ class ReactionsTest {
             var empty = WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG);
             for (var r : registrations) active.put(r.device().id(), r);
             ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
-            coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), MODEL);
+            coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
             reactions = reload();
         }
 
@@ -481,5 +483,70 @@ class ReactionsTest {
         rig.book(result(graph, List.of()));
         rig.reactions.grow(edits::addAll);
         assertEquals(1, edits.size(), "once per island and record");
+    }
+
+    // ---------------- the salt term at a dry heat side (WP4d-2) ----------------
+
+    private static final FluidThermodynamics SALT = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "HydrogenChloride", "Ammonia"));
+    private static final FluidThermodynamics ACID_ONLY = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "HydrogenChloride"));
+    /** 1 m3 at {@code t} and {@code p}: 50 ppm of the acid (where listed), 100 ppm of the base (where listed), {@code free} m3 of water, the rest nitrogen. */
+    private static FluidThermodynamics.State saltGas(FluidThermodynamics model, double t, double p, double free) {
+        var names = model.components(); var w = model.molecularWeights(); var n = new double[w.length]; double total = p / (FluidThermodynamics.R * t);
+        int h = names.indexOf("HydrogenChloride"), a = names.indexOf("Ammonia");
+        if (h >= 0) n[h] = 5e-5 * total;
+        if (a >= 0) n[a] = 1e-4 * total;
+        n[w.length - 1] = free * 990 / w[w.length - 1];
+        n[names.indexOf("Nitrogen")] = total * (1 - 1.5e-4);
+        var once = model.flashTP(t, p, n, NOOP);
+        for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        return model.flashTP(t, p, n, NOOP);
+    }
+    /** A gas side from a supply at 400 K to a drain at {@code cold} K, both at 1.5 bar, the drain {@code free} m3 of water. */
+    private static PassiveNetwork saltSide(FluidThermodynamics model, double cold, double free) {
+        return new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(SUPPLY, 0, saltGas(model, 400, 1.5e5, 0), NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(DRAIN, 0, saltGas(model, cold, 1.5e5, free), NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 0, 1, PASSAGE)));
+    }
+
+    @Test void aDryHeatSideGetsTheSaltTermOfItsColderEnd() {
+        long pipe = PhysicalFluidTopology.sideIdentity(SIDE); int r = record("ammonium_chloride");
+        var law = (Reaction.Equilibrium) RECORDS.get(r).law();
+        var graph = saltSide(SALT, 393.15, 0);
+        var rig = new Rig(List.of(side()), graph, SALT);
+        countFromHere();
+        rig.book(result(graph, List.of()));
+        var salts = rig.plan().salts(pipe);
+        assertEquals(1, salts.size(), "one salt term: " + rig.plan());
+        assertEquals(r, salts.getFirst().reaction());
+        assertEquals(3.0272e-9, salts.getFirst().constant(), 1e-4 * 3.0272e-9, "K at the colder end");
+        assertEquals(law.constant(393.15), salts.getFirst().constant(), 1e-12 * law.constant(393.15));
+        assertEquals(1.5, salts.getFirst().pressureBar(), 1e-12, "its pressure in bar");
+        assertEquals(List.of(), rig.plan().pipe(pipe), "no first-order term on a gas side");
+        long rates = SolverDiagnostics.reactionRates.sum();
+        assertEquals(1, rates, "one constant evaluated");
+
+        // The cold end moved by 0.05 K keeps the plan (0.66 %); by 0.2 K it gets a new one (2.7 %).
+        var plan = rig.plan();
+        rig.book(result(saltSide(SALT, 393.20, 0), List.of()));
+        assertSame(plan, rig.plan(), "0.05 K keeps the plan");
+        rig.book(result(saltSide(SALT, 393.35, 0), List.of()));
+        assertNotSame(plan, rig.plan(), "0.2 K replaces it");
+        assertEquals(law.constant(393.35), rig.plan().salts(pipe).getFirst().constant(), 1e-12 * law.constant(393.35));
+    }
+
+    @Test void aWetColdEndOrAnIslandWithoutTheBaseHasNoSaltTerm() {
+        long pipe = PhysicalFluidTopology.sideIdentity(SIDE);
+        var wet = saltSide(SALT, 330, .2);
+        assertTrue(FluidThermodynamics.holdsPhase(wet.reservoirs().get(1).state(), FluidThermodynamics.AQUEOUS), "the cold end holds free water");
+        var wetRig = new Rig(List.of(side()), wet, SALT);
+        wetRig.book(result(wet, List.of()));
+        assertEquals(List.of(), wetRig.plan().salts(pipe), "free water forbidden: no term");
+
+        var acid = saltSide(ACID_ONLY, 393.15, 0);
+        var acidRig = new Rig(List.of(side()), acid, ACID_ONLY);
+        countFromHere();
+        acidRig.book(result(acid, List.of()));
+        assertEquals(List.of(), acidRig.plan().salts(pipe), "no base on the island: no term");
+        assertEquals(0, SolverDiagnostics.reactionRates.sum(), "and no constant evaluated");
     }
 }
