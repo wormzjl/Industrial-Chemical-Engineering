@@ -296,13 +296,15 @@ class CertifiedReactionsTest {
      */
     private static final class Engine {
         final CertifyingRig rig; final Reactions reactions;
+        /** Each vessel's island where it is not island 1 (WPR-1: a merge or a split moves a vessel). */
+        final Map<Long, Long> owners = new HashMap<>();
         Engine(FluidThermodynamics model, PassiveNetwork graph, long... vessels) {
             rig = new CertifyingRig(new CertificatePolicy(true, 1e-6, 1e-3, 5, 2, 0), model, 0);
             var active = new LinkedHashMap<Long, WorldTopologyLedger.Registration>();
             for (int k = 0; k < vessels.length; k++) active.put(vessels[k], registered(vessels[k], 10 + 3 * k));
             var empty = WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG);
             var ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
-            java.util.function.LongFunction<Long> owner = id -> active.containsKey(id) ? 1L : null;
+            java.util.function.LongFunction<Long> owner = id -> active.containsKey(id) ? owners.getOrDefault(id, 1L) : null;
             reactions = new Reactions(ledger, owner, rig.coordinator, RECORDS);
             var trains = new ShaftTrains(ledger, owner, rig.coordinator); trains.host(ShaftTrains.Host.NONE); trains.reactions(reactions);
             rig.coordinator.shafts(trains); rig.coordinator.tagPlans(reactions::plan);
@@ -385,6 +387,101 @@ class CertifiedReactionsTest {
             System.out.printf(Locale.ROOT, "WPX1_HOT certified at tick %d (base %d, interval %d ticks); horizon %d ticks = %.1f process s after the base (%.1f s from the start); woken at %d; next slice at %d: %.6e kg of coke solid; mass %.3e, cores' balance %.3e relative%n",
                     base, base, d, horizon, MODEL.time().seconds(horizon - base), MODEL.time().seconds(horizon), wokeAt, committed, solid, (mass(node) - mass0) / mass0, (holds - made) / a0);
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+    }
+
+    // ---------------- WPR-1: a reaction site that arrives on an island rebuilds that island's plan ----------------
+
+    private static final long OTHER = 2;
+    /** The engine's quiet ticks until island {@code island}'s plan holds the vessel's first-order terms: its coefficients are stored. */
+    private static TagPlan stored(Engine engine, long island) {
+        while (engine.rig.epoch[0] < ticks(600) && engine.reactions.plan(island).node(VESSEL).isEmpty()) engine.quiet(1);
+        var plan = engine.reactions.plan(island);
+        assertFalse(plan.node(VESSEL).isEmpty(), "the hot residue's terms are stored");
+        return plan;
+    }
+    private static Set<Integer> reactions(List<TagPlan.Term> terms) { var out = new TreeSet<Integer>(); for (var t : terms) out.add(t.reaction()); return out; }
+
+    /**
+     * WPR-1, test 1: the hot residue's island merges with another (both vessels move to island 7, which no span has booked
+     * yet). At the next cadence the merged island's plan holds the tank's terms; its slices over 3 process minutes go on
+     * making cores at 753 K's 0.0232 per second, mass and the cores' balance closed.
+     */
+    @Test void aMergedIslandTakesItsHotTanksTermsAtTheNextCadence() {
+        double t = 753.15;
+        var start = closedResidue(t);
+        var engine = new Engine(MODEL, start, VESSEL, OTHER);
+        engine.owners.put(OTHER, 2L);
+        var before = stored(engine, 1);
+        var graph = engine.graph();
+        var base0 = vessel(start).inventory().tags();
+        int asphaltenes = tag("asphaltenes"), resins = tag("resins"), cores = tag("asphaltene_cores");
+        double a0 = base0.total(asphaltenes), r0 = base0.total(resins), mass0 = mass(vessel(start));
+        double coresAtMerge = vessel(graph).inventory().tags().total(cores);
+        assertEquals(.0232, k("asphaltene_reaction", t), 5e-4, "753 K");
+        // The merge: island 7, holding both vessels; the coordinator holds it, nothing has booked it.
+        long merged = 7;
+        var other = new PassiveNetwork.Reservoir(OTHER, 0, residue(298.15, 1e5, 0));
+        graph = new PassiveNetwork(List.of(vessel(graph), other), List.of());
+        engine.rig.register(merged, graph);
+        engine.owners.put(VESSEL, merged); engine.owners.put(OTHER, merged);
+        engine.reactions.cadence();
+        var plan = engine.reactions.plan(merged);
+        assertEquals(reactions(before.node(VESSEL)), reactions(plan.node(VESSEL)), "the merged island's plan holds the tank's terms");
+        assertEquals(before.node(VESSEL), plan.node(VESSEL), "with its stored coefficients");
+        assertSame(TagPlan.EMPTY, engine.reactions.plan(1), "the old island's plan leaves with it");
+        // 3 process minutes of 30 s slices on the merged island.
+        long tick = engine.rig.epoch[0];
+        for (int slice = 0; slice < 6; slice++) {
+            var solved = solve(graph, 30, engine.reactions.plan(merged));
+            graph = solved.graph();
+            engine.reactions.booked(merged, tick, tick + ticks(30), solved); tick += ticks(30);
+            engine.reactions.cadence();
+            assertFalse(engine.reactions.plan(merged).node(VESSEL).isEmpty(), "the terms stay on the merged island");
+        }
+        var node = vessel(graph); var held = node.inventory().tags();
+        double coresNow = held.total(cores);
+        assertEquals(mass0, mass(node), 1e-12 * mass0, "mass closes");
+        double made = .825 * (a0 - held.total(asphaltenes)) + .55 * (r0 - held.total(resins));
+        assertEquals(made, coresNow + coke(node) / .7, 1e-12 * a0, "the cores' balance closes");
+        System.out.printf(Locale.ROOT, "WPR1_MERGE cores %.6e kg at the merge, %.6e kg 3 min on; coke %.6e kg; mass %.3e, cores' balance %.3e relative%n",
+                coresAtMerge, coresNow, coke(node), (mass(node) - mass0) / mass0, (coresNow + coke(node) / .7 - made) / a0);
+        assertTrue(coresNow > coresAtMerge, "more cores than at the merge: " + coresAtMerge + " -> " + coresNow);
+    }
+
+    /** WPR-1, test 2: the hot residue's island splits; the tank's new island has its terms, the other part none. */
+    @Test void aSplitGivesTheHotTanksTermsToItsNewIsland() {
+        var engine = new Engine(MODEL, closedResidue(753.15), VESSEL, OTHER);
+        var before = stored(engine, 1);
+        var graph = engine.graph();
+        engine.rig.register(5, graph);
+        engine.rig.register(6, new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(OTHER, 0, residue(298.15, 1e5, 0))), List.of()));
+        engine.owners.put(VESSEL, 5L); engine.owners.put(OTHER, 6L);
+        engine.reactions.cadence();
+        assertEquals(before.node(VESSEL), engine.reactions.plan(5).node(VESSEL), "the tank's new island has its terms");
+        assertSame(TagPlan.EMPTY, engine.reactions.plan(6), "the other part has none");
+        assertSame(TagPlan.EMPTY, engine.reactions.plan(1), "the old island has gone");
+    }
+
+    /**
+     * WPR-1, test 3: a certified cool island that a hot tank joins (its coefficients stored on its own island) ends its
+     * certificate at the next decision point: its plan changed by value (plansMoved).
+     */
+    @Test void aCertifiedIslandThatAHotTankJoinsEndsItsCertificate() {
+        var engine = new Engine(MODEL, new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(OTHER, 0, residue(298.15, 1e5, 0))), List.of()), VESSEL, OTHER);
+        engine.owners.put(VESSEL, 3L);
+        while (engine.rig.epoch[0] < ticks(600) && held(engine) == null) engine.quiet(1);
+        var certificate = held(engine);
+        assertNotNull(certificate, "the cool island certifies: " + engine.rig.coordinator.certificationRefusal(1));
+        assertTrue(certificate.summary().plan.empty(), "with no plan");
+        // The hot tank on its own island until its coefficients are stored; the cool island keeps its certificate.
+        engine.rig.register(3, closedResidue(753.15));
+        var hot = stored(engine, 3);
+        assertSame(certificate, held(engine), "the cool island is still certified when the tank joins");
+        engine.owners.put(VESSEL, 1L);
+        engine.reactions.cadence();
+        assertEquals(hot.node(VESSEL), engine.reactions.plan(1).node(VESSEL), "the joined island's plan holds the tank's terms");
+        engine.rig.tick();
+        assertNotSame(certificate, held(engine), "the certificate ends at the next decision point");
     }
 
     /** WPX-1: a closed residue at 600 K, below the window, has no plan and keeps the horizon of exact rest: unbounded. */

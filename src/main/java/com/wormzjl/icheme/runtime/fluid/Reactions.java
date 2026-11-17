@@ -60,6 +60,11 @@ public final class Reactions {
         double area;
         /** A coked heat side whose coke's flux at its inlet state is at or above {@link com.wormzjl.icheme.science.combustion.Decoke#NEGLIGIBLE} (CK-2b, K10). */
         boolean burning;
+        /**
+         * The site moved here from another island and no booking that holds it has been read yet (WPR-1): a booking of an
+         * island that keeps its id across a join ended before the site arrived and says nothing of it.
+         */
+        boolean arrived;
         long island = Long.MIN_VALUE, evaluated = Long.MIN_VALUE;
 
         Site(int records) {
@@ -298,6 +303,11 @@ public final class Reactions {
         final boolean[] gases;
         Map<Long, PipeTransfer> transfers;
 
+        /** Whether the booked graph holds site {@code id}: its node, or its heat side's pipe (WPR-1). */
+        boolean has(long id, Integrity.Kind kind) {
+            return kind == Integrity.Kind.VESSEL ? nodes.containsKey(id) : pipes.containsKey(PhysicalFluidTopology.sideIdentity(id));
+        }
+
         View(PassiveIntervalSolver.Result result, FluidThermodynamics model, List<Reaction> records) {
             this.result = result;
             this.model = model;
@@ -389,12 +399,16 @@ public final class Reactions {
                 Arrays.fill(site.pressure, 0);
                 Arrays.fill(site.atOnce, false);
                 site.depositRate = 0;
+                site.arrived = false;
                 site.island = Long.MIN_VALUE;
                 continue;
             }
             if (site.island != island) {
-                // The site moved island (a split or merge): its old island loses its terms.
+                // The site moved island (a split or merge): its old island loses its terms and its new island gains them
+                // (WPR-1): its stored coefficients hold where it is, and the 1 % rule finds no change to rebuild by.
                 if (site.island != Long.MIN_VALUE && site.any()) changed.add(site.island);
+                if (site.any()) changed.add(island);
+                site.arrived = site.island != Long.MIN_VALUE;
                 if (site.burning && site.island != Long.MIN_VALUE) coordinator.decokesMoved(site.island);
                 site.burning = false;
                 site.island = island;
@@ -407,6 +421,9 @@ public final class Reactions {
                 view = new View(b.result, coordinator.model(island), records);
                 views.put(island, view);
             }
+            // WPR-1: a site that arrived keeps its coefficients until a booking holds it.
+            if (site.arrived && !view.has(id, site.kind)) continue;
+            site.arrived = false;
             if (evaluate(id, site, view)) changed.add(island);
             // CK-2b: a coked side's screen; a change of its flag wakes its island, whose next dispatch reads it.
             if (site.kind == Integrity.Kind.HEAT_SIDE && screen(id, site, view)) coordinator.decokesMoved(island);
