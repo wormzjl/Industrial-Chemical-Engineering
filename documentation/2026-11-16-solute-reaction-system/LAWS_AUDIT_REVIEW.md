@@ -132,6 +132,35 @@ Request, from a side fork of the main thread: liquid viscosity and density corre
 
 Tried on 2026-11-17 (owner: "Yes, read them"): the OGST site refuses automated reads (HTTP 403, also in the browser pane), and the NTNU file is gone from its redirect; no number was read. Search results give only the ranges: the OGST study covers 0 to 12.2 vol% asphaltenes at 25 to 85 °C; Luo and Gu 2007 (doi 10.1016/j.fuel.2006.10.017) eleven reconstituted Lloydminster samples at six temperatures. For the owner to fetch, in order of need: (1) the OGST paper, open access in a normal browser; (2) Luo and Gu 2007. Until one is read the law is not briefed; the only temperature information in hand is the ECCC trend from 0 to 15 °C (the slope falls by a quarter over 15 K).
 
+**The law, from a paper read** (2026-11-17; the owner fetched both papers; `tmp/laws-audit/luo-mooney.mjs`). Luo and Gu, Fuel 86 (2007) 1069: a Lloydminster heavy oil (14.5 wt% n-pentane asphaltenes, 988 kg/m³), its asphaltenes added back to its own deasphalted oil in eleven steps from 0 to 13.5 vol%, viscosity at 20 to 60 °C. Their Table 3 fits Mooney's equation at each temperature, `ln(μ / μ_maltenes) = [μ] φ / (1 − φ / φ_max)`:
+
+| °C | 20 | 23.9 | 30 | 40 | 50 | 60 |
+|---|---|---|---|---|---|---|
+| `[μ]` | 17.52 | 16.95 | 15.84 | 15.13 | 13.61 | 12.51 |
+| `φ_max` | 0.598 | 0.609 | 0.613 | 0.723 | 0.734 | 0.729 |
+
+- `φ` is the asphaltenes' dry volume fraction, `w ρ_oil / ρ_asphaltenes`, with 1 175 kg/m³ for the asphaltenes (their equation 1).
+- Temperature: `[μ](T) = 2.5 + 15.01 exp(−(T − 293.15 K) / 100.4 K)`, fitted here to the six values (within 2 %). It falls towards 2.5, Einstein's value for bare spheres, so the factor never goes below a suspension's: 9.98 at 90 °C, 8.05 at 120 °C, 6.61 at 150 °C, 3.06 at 350 °C. Above 60 °C it is an extrapolation of this form; the paper cites Storm and Sheu's solvation constant of 2.4 to 2.9 at 93 °C for a vacuum residue (`[μ]` 6 to 7.3 for spheres), the same size.
+- `φ_max` = 0.668, the mean of the six. Against the paper's stated points (5.08 and 13.50 vol% at 20 °C: 2.6 and 20.8; at 60 °C: 1.9 and 7.8) the law gives 2.62, 19.4, 2.00, 8.40.
+- The second paper (Davarpanah and others, Oil Gas Sci. Technol. 70 (2015) 1035, a 19 °API Iranian oil) has one figure only (2c: 25, 45, 60 °C, 0 to 21.5 wt%): the same size of effect, no constants.
+
+In the game the cuts' viscosities already hold a typical crude's asphaltenes, so the factor is relative: `μ = μ_cuts × exp(L(φ, T) − L(φ_ref, T))`, `L` the right side above, `φ` from the oil liquid's `asphaltenes + asphaltene_cores`.
+
+Check on the ECCC crudes (52 points at 0 and 15 °C): the rms of ln(measured / model) is 1.21 without the factor; with it 0.85 on a reference of 2 wt% (mean 0.00) and 0.91 on 4 wt% (mean +0.32; without the factor the mean is +0.44). The dilbits at 15 °C, measured over model, before and after on 4 wt%: Cold Lake winter 11.9 to 2.4, Husky 9.5 to 1.8, Western Canadian Select 5.9 to 1.4, Cold Lake summer 5.7 to 0.9, Synthetic Bitumen Blend 2.6 to 0.8, Sockeye Sour (18 wt%) 2.8 to 0.18.
+
+The bundled crudes, factor on a reference of 4 wt% (cut viscosity to corrected, mPa s):
+
+| Crude (asphaltenes) | 15 °C | 60 °C | 120 °C | 150 °C | 350 °C |
+|---|---|---|---|---|---|
+| Light (0.1 wt%) | 0.59 (4.1 to 2.4) | 0.71 | 0.82 | 0.85 | 0.96 |
+| Medium (4) | 1 | 1 | 1 | 1 | 1 |
+| Heavy (12) | 4.1 (238 to 969) | 2.5 (25 to 63) | 1.74 (3.7 to 6.5) | 1.55 (2.1 to 3.3) | 1.15 |
+| Dilbit (13) | 4.5 (19 to 87) | 2.7 (3.9 to 10) | 1.79 | 1.57 | 1.14 |
+
+What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 77, 80 % of the salt removed at 60, 90, 120, 150 °C to about 25, 52, 69, 75 %; surface coking by under 5 % (the rate goes with viscosity to the power 0.33; the medium crude, its calibration, does not move); a cold heavy crude's pressure drop about four times.
+
+**Open for the owner: the reference.** 4 wt% is the default profile's anchor: a crude with default contents, and the medium crude, move nothing. 2 wt% is where the ECCC set is unbiased: every result with default contents then moves (the medium crude 1.3 times more viscous at 15 °C, 1.1 times at 120 °C).
+
 ## Open items
 
 - **O1.** Closed by F6.
