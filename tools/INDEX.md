@@ -8,6 +8,7 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 
 | Folder | Purpose | Batch | Status |
 |---|---|---|---|
+| [holdout-paper-check/](holdout-paper-check/README.md) | Five solid CO2 holdout tables checked digit for digit against their papers' tables (papers' text not tracked) | `2026-11-16-solute-reaction-system` | In use since 2026-11-17 |
 | [fouling-corrosion/](fouling-corrosion/README.md) | Fit of the crude cuts' corrosion sub-record (sulfur, acid number) to the four assays | `2026-11-16-fouling-corrosion` | In progress since 2026-11-16 |
 | [code-guide/](code-guide/README.md) | Code map: files and lines per package, the layer import matrix, the guide README's module counts (`--readme`, `--check`) | `2026-11-13-codebase-review` | In use since 2026-11-13 |
 | [supercritical-probes/](supercritical-probes/README.md) | Dense and supercritical fluid probes per stage: laws, slot rule, machine shares and E, plunger geometry, CoolProp numbers; the column feed flash forms, its wet grid and the medium crude's cold one-liquid check (p3) | `2026-11-15-supercritical-fluids`, `2026-11-16-supercritical-followups`, `2026-11-16-cdu17-fixture-removal` | Kept for reference since 2026-11-16 |

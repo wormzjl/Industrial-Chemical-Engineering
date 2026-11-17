@@ -29,14 +29,14 @@ import org.junit.jupiter.api.Test;
  * vapour-solid physics), against {@link FluidTpEquilibrium#depositionTemperature} on the pilot package: Le and Trebble
  * 2007 (CH4 + CO2, and the C2H6 and N2 ternaries), Zhang et al. 2011 (CH4 + CO2), Xiong et al. 2015 (CH4 + CO2 and the
  * N2 and C2H6 ternaries, frost pressures at given T, scored as the frost temperature at the measured pressure). Rows from
- * {@code src/test/resources/science/thermo/solid-co2-holdouts/} (NIST TRC ThermoML transcriptions with their citation
- * headers). Every point is scored; a point whose onset on this family lies where the fluid holds a liquid (the gas
+ * {@code src/test/resources/science/thermo/solid-co2-holdouts/} (the papers' tables, with their citation headers). Every point is scored; a point whose onset on this family lies where the fluid holds a liquid (the gas
  * condenses before the crystal forms: P4's typed hold, answered beside the liquid since P5) is reported apart with its
  * deviation, not a failure: the measured state is a frost point in the gas, so the pilot's dew point, not its frost-point
  * function, is what disagrees there. The CO2 + N2 three-phase points of Fandino et al. 2015 are reported as the engine
  * answers them.
  *
- * <p>P0 target: frost point within 1.5 K (Le and Trebble's own uncertainty, TRC U95, is 1.2 to 1.6 K). The bounds
+ * <p>P0 target: frost point within 1.5 K, the owner's P0 target (Le and Trebble state 0.1 K on their temperatures, Zhang et
+ * al. 0.32 K expanded; an earlier transcription's compiler figure of 1.2 to 1.6 K no longer stands behind it). The bounds
  * below are what this pilot family measures with a margin; the stage document quotes the tables.</p>
  */
 class G4F1CarbonDioxideFrostPointHoldoutTest {
@@ -45,8 +45,8 @@ class G4F1CarbonDioxideFrostPointHoldoutTest {
     static final FluidTpEquilibrium SERVICE = PackageBinding.equilibrium(com.wormzjl.icheme.science.material.PilotCryogenicTestCatalog.withPilot(), PILOT);
     static final List<String> BASIS = SERVICE.contract().components();
 
-    /** One frost point: the measured temperature and pressure, the gas composition [N2, CH4, C2H6, CO2], U95 of T in K (NaN if the data give U95 in pressure). */
-    record Point(String dataset, int set, double temperature, double pressure, double[] z, double u95) {
+    /** One frost point: the measured temperature and pressure, the gas composition [N2, CH4, C2H6, CO2], the paper's stated uncertainty of T in K (NaN if the paper's is on the pressure). */
+    record Point(String dataset, int set, double temperature, double pressure, double[] z, double uncertainty) {
         double co2() { return z[3]; }
     }
 
@@ -75,7 +75,7 @@ class G4F1CarbonDioxideFrostPointHoldoutTest {
 
     /**
      * Le and Trebble 2007: set 1 CH4 + CO2 (x_CO2, P kPa, T); set 2 with C2H6, whose file column labelled C2H6 holds the
-     * CH4 fraction (the survey's TRC label defect: C2H6 = 1 - x_CO2 - that value); set 3 with N2, x_CO2 = 0.0194 as the
+     * CH4 fraction (the paper's x3 is the methane share: C2H6 = 1 - x_CO2 - that value); set 3 with N2, x_CO2 = 0.0194 as the
      * constraint and the column labelled N2 holding the CH4 fraction (N2 = 1 - 0.0194 - that value).
      */
     static List<Point> leTrebble() {
