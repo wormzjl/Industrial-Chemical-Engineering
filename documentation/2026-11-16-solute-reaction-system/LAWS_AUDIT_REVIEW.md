@@ -130,6 +130,8 @@ Request, from a side fork of the main thread: liquid viscosity and density corre
 
 **Open: the temperature law of the viscosity factor** (found by search on 2026-11-17, none read yet). Reconstituted heavy oils (asphaltenes added back to the deasphalted oil) at several temperatures: Luo and Gu 2007, Fuel 86, 1069 (Lloydminster, 0 to 16 wt%; paywalled); an Iranian heavy crude study in Oil & Gas Science and Technology (open access, https://ogst.ifpenergiesnouvelles.fr/10.2516/ogst/2012066: the effect is larger at 25 °C than at higher temperatures); a compositional viscosity study at NTNU on 174 oils (open, https://ntnuopen.ntnu.no/ntnu-xmlui/bitstream/11250/2478985/1/Compositional+Viscosity-20160919.pdf); Pal and Vargas 2014 and Pal 2015 (Can. J. Chem. Eng., doi 10.1002/cjce.21896 and 10.1002/cjce.22155: Krieger–Dougherty refits of 14 and 21 data sets over temperature; paywalled). The package is briefed after one of them gives the factor at two temperatures above 40 °C.
 
+Tried on 2026-11-17 (owner: "Yes, read them"): the OGST site refuses automated reads (HTTP 403, also in the browser pane), and the NTNU file is gone from its redirect; no number was read. Search results give only the ranges: the OGST study covers 0 to 12.2 vol% asphaltenes at 25 to 85 °C; Luo and Gu 2007 (doi 10.1016/j.fuel.2006.10.017) eleven reconstituted Lloydminster samples at six temperatures. For the owner to fetch, in order of need: (1) the OGST paper, open access in a normal browser; (2) Luo and Gu 2007. Until one is read the law is not briefed; the only temperature information in hand is the ECCC trend from 0 to 15 °C (the slope falls by a quarter over 15 K).
+
 ## Open items
 
 - **O1.** Closed by F6.
