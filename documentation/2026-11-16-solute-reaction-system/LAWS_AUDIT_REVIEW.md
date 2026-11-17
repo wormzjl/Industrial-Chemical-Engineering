@@ -159,7 +159,7 @@ The bundled crudes, factor on a reference of 4 wt% (cut viscosity to corrected, 
 
 What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 77, 80 % of the salt removed at 60, 90, 120, 150 °C to about 25, 52, 69, 75 %; surface coking by under 5 % (the rate goes with viscosity to the power 0.33; the medium crude, its calibration, does not move); a cold heavy crude's pressure drop about four times.
 
-**Open for the owner: the reference.** 4 wt% is the default profile's anchor: a crude with default contents, and the medium crude, move nothing. 2 wt% is where the ECCC set is unbiased: every result with default contents then moves (the medium crude 1.3 times more viscous at 15 °C, 1.1 times at 120 °C).
+**Decided** (owner, 2026-11-17: "4 wt%"): the reference is 4 wt% of asphaltenes. The two candidates were: 4 wt% is the default profile's anchor: a crude with default contents, and the medium crude, move nothing. 2 wt% is where the ECCC set is unbiased: every result with default contents then moves (the medium crude 1.3 times more viscous at 15 °C, 1.1 times at 120 °C).
 
 ## Open items
 
