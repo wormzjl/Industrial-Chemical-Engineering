@@ -60,9 +60,28 @@ public final class TagTransport {
      * directed links {@code donor[l] -> receiver[l]} that moved {@code moved[l]}; and the same three over every compound and
      * phase ({@code heldTotal}, {@code removedTotal}, {@code movedTotal}), read only for a junction whose scope holds and
      * moved nothing. Links from a fixed donor are not read: what it supplies is in the caller's right-hand side.
+     * {@code outgoing[i]}: the links whose donor is {@code i}, in ascending index ({@link #outgoing}), so the pass is linear
+     * in the links.
      */
     record Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
-                double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal) {}
+                double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing) {
+        /** The rows with {@code outgoing} derived from {@code donor}. */
+        Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
+             double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal) {
+            this(nodes, fixed, junction, held, removed, donor, receiver, moved, heldTotal, removedTotal, movedTotal, TagTransport.outgoing(nodes, donor));
+        }
+    }
+
+    /** Each node's outgoing links: the indices of {@code donor} that name it, in ascending order. */
+    static int[][] outgoing(int nodes, int[] donor) {
+        var count = new int[nodes];
+        for (int i : donor) count[i]++;
+        var out = new int[nodes][];
+        for (int i = 0; i < nodes; i++) out[i] = new int[count[i]];
+        var filled = new int[nodes];
+        for (int l = 0; l < donor.length; l++) out[donor[l]][filled[donor[l]]++] = l;
+        return out;
+    }
 
     /**
      * The solution of one system for several tags: {@code end[t][i]} each non-fixed node's amount at the end (0 at a fixed
@@ -81,15 +100,15 @@ public final class TagTransport {
      */
     static Solved solve(Rows rows, double[][] b, String what) {
         int n = rows.nodes(), links = rows.donor().length, kinds = rows.removed().length;
-        var keep = new double[n]; var share = new double[links]; var lost = new double[kinds][n];
+        var keep = new double[n]; var share = new double[links]; var lost = new double[kinds][n]; var outgoing = rows.outgoing();
         for (int i = 0; i < n; i++) {
             if (rows.fixed()[i]) continue;
             double s = rows.held()[i];
-            for (int l = 0; l < links; l++) if (rows.donor()[l] == i) s += rows.moved()[l];
+            for (int l : outgoing[i]) s += rows.moved()[l];
             for (int k = 0; k < kinds; k++) s += rows.removed()[k][i];
             if (s > 0) {
                 keep[i] = rows.held()[i] / s;
-                for (int l = 0; l < links; l++) if (rows.donor()[l] == i) share[l] = rows.moved()[l] / s;
+                for (int l : outgoing[i]) share[l] = rows.moved()[l] / s;
                 for (int k = 0; k < kinds; k++) lost[k][i] = rows.removed()[k][i] / s;
                 continue;
             }
@@ -97,22 +116,20 @@ public final class TagTransport {
             double total = 0;
             if (rows.junction()[i]) {
                 total = rows.heldTotal()[i];
-                for (int l = 0; l < links; l++) if (rows.donor()[l] == i) total += rows.movedTotal()[l];
+                for (int l : outgoing[i]) total += rows.movedTotal()[l];
                 for (int k = 0; k < kinds; k++) total += rows.removedTotal()[k][i];
             }
             if (!(total > 0)) { keep[i] = 1; continue; }
             keep[i] = rows.heldTotal()[i] / total;
-            for (int l = 0; l < links; l++) if (rows.donor()[l] == i) share[l] = rows.movedTotal()[l] / total;
+            for (int l : outgoing[i]) share[l] = rows.movedTotal()[l] / total;
             for (int k = 0; k < kinds; k++) lost[k][i] = rows.removedTotal()[k][i] / total;
         }
-        // The matrix by columns: column i holds 1 on its diagonal and -g_ij in row j for each link to a non-fixed j.
-        var columns = new ArrayList<TreeMap<Integer, Double>>(n);
-        for (int i = 0; i < n; i++) { var column = new TreeMap<Integer, Double>(); column.put(i, 1.); columns.add(column); }
+        // The matrix by columns: column i holds 1 on its diagonal and -g_ij in row j for each link of outgoing[i] to a
+        // non-fixed j, rows ascending, the shares of links to one row added in link order.
         boolean coupled = false;
-        for (int l = 0; l < links; l++) {
-            int i = rows.donor()[l], j = rows.receiver()[l];
-            if (rows.fixed()[i] || rows.fixed()[j] || share[l] == 0) continue;
-            columns.get(i).merge(j, -share[l], Double::sum); coupled = true;
+        for (int i = 0; i < n && !coupled; i++) {
+            if (rows.fixed()[i]) continue;
+            for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && share[l] != 0) { coupled = true; break; }
         }
         int tags = b.length;
         double[][] amounts;
@@ -120,10 +137,28 @@ public final class TagTransport {
             amounts = new double[tags][];
             for (int t = 0; t < tags; t++) amounts[t] = b[t].clone();
         } else {
-            int[] offsets = new int[n + 1];
-            for (int c = 0; c < n; c++) offsets[c + 1] = offsets[c] + columns.get(c).size();
-            int[] at = new int[offsets[n]]; double[] values = new double[at.length]; int next = 0;
-            for (var column : columns) for (var entry : column.entrySet()) { at[next] = entry.getKey(); values[next++] = entry.getValue(); }
+            int[] offsets = new int[n + 1], at = new int[n + links], picked = new int[links]; double[] values = new double[at.length]; int next = 0;
+            for (int i = 0; i < n; i++) {
+                int m = 0;
+                if (!rows.fixed()[i]) for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && share[l] != 0) picked[m++] = l;
+                // A stable insertion sort by receiver: the links to one row stay in ascending link order.
+                for (int a = 1; a < m; a++) {
+                    int l = picked[a], row = rows.receiver()[l], k = a - 1;
+                    while (k >= 0 && rows.receiver()[picked[k]] > row) { picked[k + 1] = picked[k]; k--; }
+                    picked[k + 1] = l;
+                }
+                boolean diagonal = false;
+                for (int a = 0; a < m; ) {
+                    int row = rows.receiver()[picked[a]];
+                    if (!diagonal && i < row) { at[next] = i; values[next++] = 1; diagonal = true; }
+                    double value = -share[picked[a++]];
+                    while (a < m && rows.receiver()[picked[a]] == row) value += -share[picked[a++]];
+                    at[next] = row; values[next++] = value;
+                }
+                if (!diagonal) { at[next] = i; values[next++] = 1; }
+                offsets[i + 1] = next;
+            }
+            at = Arrays.copyOf(at, next); values = Arrays.copyOf(values, next);
             try {
                 amounts = SparseLuSolver.factor(SparseMatrix.adopting(n, offsets, at, values)).solveMultiple(b, SparseLuSolver.Verification.UNTIL_VERIFIED);
             } catch (SparseLuSolver.SolveFailure failure) {
@@ -142,7 +177,7 @@ public final class TagTransport {
                     // The node's bookings at 0 instead of a[i]: what its non-fixed receivers got from it stays in their
                     // amounts, so the stocks gain -a[i] times the share not sent to them; booked as entered here.
                     double inside = 0;
-                    for (int l = 0; l < links; l++) if (rows.donor()[l] == i && !rows.fixed()[rows.receiver()[l]]) inside += share[l];
+                    for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]]) inside += share[l];
                     roundoff[t][i] = -a[i] * Math.max(0, 1 - inside);
                     a[i] = 0;
                 }
@@ -239,6 +274,7 @@ public final class TagTransport {
             var pipe = pipes.get(p);
             donor[2 * p] = pipe.first(); receiver[2 * p] = pipe.second(); donor[2 * p + 1] = pipe.second(); receiver[2 * p + 1] = pipe.first();
         }
+        var outgoing = outgoing(n, donor);
         var moved = new double[3][links][carriers];
         for (var transfer : result.pipeTransfers()) {
             var p = pipeIndex.get(transfer.pipeId());
@@ -325,7 +361,7 @@ public final class TagTransport {
                     case DISSOLVED -> LIQUID;
                     case ACID_GAS -> {
                         double s = held[LIQUID][i][c];
-                        if (!fixed[i]) { for (int l = 0; l < links; l++) if (donor[l] == i) s += moved[LIQUID][l][c]; for (int k = 0; k < REMOVALS.size(); k++) s += removed[k][LIQUID][i][c]; }
+                        if (!fixed[i]) { for (int l : outgoing[i]) s += moved[LIQUID][l][c]; for (int k = 0; k < REMOVALS.size(); k++) s += removed[k][LIQUID][i][c]; }
                         yield s > 0 ? LIQUID : GAS;
                     }
                 };
@@ -358,7 +394,7 @@ public final class TagTransport {
                     if (holds) { rhs.add(b); tags.add(t); }
                 }
                 if (tags.isEmpty()) continue;
-                var rows = new Rows(n, fixed, junction, heldRow, removedRow, donor, receiver, movedRow, heldTotal, removedTotal, movedTotal);
+                var rows = new Rows(n, fixed, junction, heldRow, removedRow, donor, receiver, movedRow, heldTotal, removedTotal, movedTotal, outgoing);
                 var solved = solve(rows, rhs.toArray(double[][]::new), "carrier " + c + " (" + model.tags().get(tags.getFirst()).id() + ", " + TagKind.jsonName(tagClass) + ")");
                 if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves, tags.size()); }
                 for (int m = 0; m < tags.size(); m++) {
