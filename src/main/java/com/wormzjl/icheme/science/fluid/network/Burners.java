@@ -32,12 +32,13 @@ public final class Burners {
     private static final double CO2=.04401,H2O=.018015,SO2=.06407,N2=.028014,O2=.031999;
     /**
      * The flue gas's water, kg per kg of dry flue gas, of {@code moles} (any amounts) of fuel components of {@code formulas}
-     * (atoms of C, H, N, O, S per molecule) burnt with {@link #EXCESS_AIR}: the water the hydrogen forms (and a fuel's own
-     * water) over the CO2, SO2, nitrogen and excess oxygen. Methane gives 0.122; {@link #METHANE_WATER} for no fuel.
+     * (atoms of C, H, N, O, S and, where given, Cl per molecule) burnt with {@link #EXCESS_AIR}: the water the hydrogen forms
+     * (and a fuel's own water) over the CO2, SO2, nitrogen and excess oxygen. Hydrogen bound to chlorine leaves as hydrogen
+     * chloride and burns to nothing ({@link Flare#burntHydrogen}). Methane gives 0.122; {@link #METHANE_WATER} for no fuel.
      */
     public static double waterShare(double[] moles,double[][] formulas) {
         double c=0,h=0,n=0,o=0,s=0;
-        for(int k=0;k<moles.length;k++){double m=Math.max(0,moles[k]);if(m==0)continue;var f=formulas[k];c+=m*f[0];h+=m*f[1];n+=m*f[2];o+=m*f[3];s+=m*f[4];}
+        for(int k=0;k<moles.length;k++){double m=Math.max(0,moles[k]);if(m==0)continue;var f=formulas[k];c+=m*f[0];h+=m*Flare.burntHydrogen(f);n+=m*f[2];o+=m*f[3];s+=m*f[4];}
         double demand=Math.max(0,c+h/4+s-o/2),air=(1+EXCESS_AIR)*demand;
         double dry=c*CO2+s*SO2+(n/2+air*Flare.AIR_NITROGEN)*N2+(air-demand+Math.max(0,o/2-c-h/4-s))*O2;
         if(!(dry>0))return METHANE_WATER;

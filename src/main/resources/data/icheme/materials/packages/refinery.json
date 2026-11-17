@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "icheme:refinery",
-  "revision": "refinery-tier1-r5",
+  "revision": "refinery-tier1-r6",
   "method": "icheme:crude_pr78",
   "extends": "icheme:tjl20_methane_nitrogen",
   "components": [
@@ -38,7 +38,8 @@
     "Neon",
     "Helium",
     "Krypton",
-    "Xenon"
+    "Xenon",
+    "HydrogenChloride"
   ],
   "crystals": [
     "icheme:crystal_carbon_dioxide_i"

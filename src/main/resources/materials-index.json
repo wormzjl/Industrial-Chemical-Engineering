@@ -162,5 +162,7 @@
   "data/icheme/materials/water/water.json",
   "data/icheme/materials/components/ethanol.json",
   "data/icheme/materials/components/xenon.json",
-  "data/icheme/materials/properties/chemsep_ethanol.json"
+  "data/icheme/materials/properties/chemsep_ethanol.json",
+  "data/icheme/materials/components/hydrogen_chloride.json",
+  "data/icheme/materials/properties/chemsep_hydrogen_chloride.json"
 ]

@@ -12,7 +12,7 @@ import java.util.*;
  */
 final class SubRecords {
     /** The elements a formula may name ({@link MaterialCatalog.Thermochemistry#ELEMENTS}), with their standard atomic weights, g/mol. */
-    static final Map<String,Double> ATOMIC_WEIGHTS=Map.of("C",12.011,"H",1.008,"N",14.007,"O",15.999,"S",32.06);
+    static final Map<String,Double> ATOMIC_WEIGHTS=Map.of("C",12.011,"H",1.008,"N",14.007,"O",15.999,"S",32.06,"Cl",35.45);
     /** Each catalog's records by kind and id ({@code properties/icheme:tjl20_methane}), parsed once. */
     private static final Map<MaterialCatalog,Map<String,JsonObject>> RECORDS=Collections.synchronizedMap(new WeakHashMap<>());
 

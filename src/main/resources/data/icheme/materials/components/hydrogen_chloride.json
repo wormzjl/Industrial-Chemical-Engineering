@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "HydrogenChloride",
+  "kind": "chemical",
+  "translation_key": "material.icheme.hydrogen_chloride",
+  "fallback": "HydrogenChloride",
+  "properties": "icheme:chemsep_hydrogen_chloride",
+  "appearance": {
+    "color": "#F2F5E4",
+    "transparency": 0.95,
+    "estimated": true
+  },
+  "identifiers": {
+    "cas": "7647-01-0",
+    "chemsep_id": "1904",
+    "smiles": "Cl",
+    "formula": "HCl"
+  }
+}

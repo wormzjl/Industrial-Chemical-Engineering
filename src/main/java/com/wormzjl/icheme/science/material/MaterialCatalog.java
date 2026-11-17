@@ -163,14 +163,14 @@ public final class MaterialCatalog {
      */
     public record Thermochemistry(double formationEnthalpy, Map<String, Double> elements, boolean estimated, String source, String revision) {
         /** The elements a formula may name. */
-        public static final Set<String> ELEMENTS = Set.of("C", "H", "N", "O", "S");
+        public static final Set<String> ELEMENTS = Set.of("C", "H", "N", "O", "S", "Cl");
         public Thermochemistry {
             Objects.requireNonNull(source); Objects.requireNonNull(revision);
             if (!Double.isFinite(formationEnthalpy)) throw new IllegalArgumentException("formation_enthalpy_j_per_mol: nonfinite");
             elements = Map.copyOf(elements);
             if (elements.isEmpty()) throw new IllegalArgumentException("elements: at least one element required");
             for (var e : elements.entrySet()) {
-                if (!ELEMENTS.contains(e.getKey())) throw new IllegalArgumentException("elements: " + e.getKey() + " is not C, H, N, O or S");
+                if (!ELEMENTS.contains(e.getKey())) throw new IllegalArgumentException("elements: " + e.getKey() + " is not C, H, N, O, S or Cl");
                 if (!(e.getValue() > 0) || !Double.isFinite(e.getValue())) throw new IllegalArgumentException("elements." + e.getKey() + ": must be positive and finite");
             }
         }
@@ -1050,7 +1050,7 @@ public final class MaterialCatalog {
     }
     /**
      * Package {@code packageId}'s formulas in the fluid network's conserved order (its components, then the water): atoms of
-     * C, H, N, O and S per molecule ({@link #FORMULA_ELEMENTS}), from each record's {@code thermochemistry}; all 0 for a
+     * C, H, N, O, S and Cl per molecule ({@link #FORMULA_ELEMENTS}), from each record's {@code thermochemistry}; all 0 for a
      * record without one. A flare's flame temperature reads them (batch 2026-11-09-flare-stack).
      */
     public double[][] formulas(String packageId) {
@@ -1059,8 +1059,9 @@ public final class MaterialCatalog {
         out[out.length-1]=atoms(formulas.get("water/"+waterModels.get(packageId)));
         return out;
     }
-    /** The elements {@link #formulas} counts, in its order. */
-    public static final List<String> FORMULA_ELEMENTS=List.of("C","H","N","O","S");
+    /** The elements {@link #formulas} counts, in its order; chlorine last (WP4b-1 of batch 2026-11-16-solute-reaction-system), so
+     * the first five keep their columns. */
+    public static final List<String> FORMULA_ELEMENTS=List.of("C","H","N","O","S","Cl");
     private static double[] atoms(Map<String,Double> formula) {
         var out=new double[FORMULA_ELEMENTS.size()];
         if(formula!=null)for(int e=0;e<out.length;e++)out[e]=formula.getOrDefault(FORMULA_ELEMENTS.get(e),0.);

@@ -30,3 +30,4 @@ The first writes one wrapper per record (`{id, path, component, combustion}`); t
 ## History
 
 - 2026-11-09: written; 45 records and the water gained `combustion` (methane 802 618 J/mol, 50.0 MJ/kg).
+- 2026-11-17 (WP4b-1, batch 2026-11-16-solute-reaction-system): chlorine leaves as hydrogen chloride (each Cl takes one H; the sum takes cl Hf(HCl)), so hydrogen chloride gives 0. Every other record's value is unchanged (the 48 wrappers compared).

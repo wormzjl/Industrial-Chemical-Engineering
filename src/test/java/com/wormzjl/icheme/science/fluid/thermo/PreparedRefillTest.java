@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 class PreparedRefillTest {
     private final FluidThermodynamics model=FluidTestSupport.networkModel();
 
-    /** The rare gases (argon to xenon) that sit between ethanol and water at the world list's end (refinery-tier1-r5). */
-    private static final int RARE_GASES=5;
+    /** The rare gases (argon to xenon) and hydrogen chloride that sit between ethanol and water at the world list's end (refinery-tier1-r6). */
+    private static final int RARE_GASES=6;
     /**
      * A gas of the first compounds and a liquid of the heavier ones before the rare gases (ethanol, carbon dioxide, ethyl
      * mercaptan; water left out), {@code scale} mol each.

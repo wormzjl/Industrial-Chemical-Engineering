@@ -37,10 +37,11 @@ final class RareGasPropertiesTest {
 
     @Test void theRareGasesFollowEthanolOnTheNetworkPackage() {
         var pack = CATALOG.requirePackage(NETWORK);
-        assertEquals("refinery-tier1-r5", pack.revision());
+        // r6 since hydrogen chloride follows them (WP4b-1 of batch 2026-11-16-solute-reaction-system).
+        assertEquals("refinery-tier1-r6", pack.revision());
         int ethanol = pack.components().indexOf("Ethanol");
         assertEquals(GASES, pack.components().subList(ethanol + 1, ethanol + 6), "appended after ethanol, in this order");
-        assertEquals(ethanol + 6, pack.components().size(), "the package's last compounds");
+        assertEquals(List.of("HydrogenChloride"), pack.components().subList(ethanol + 6, pack.components().size()), "then hydrogen chloride, the package's last compound");
     }
 
     /** Argon at 87.30 K, krypton at 119.7 K and xenon at 165.0 K boil at 1 atm: gas 3 % below it, liquid 3 % above. */
