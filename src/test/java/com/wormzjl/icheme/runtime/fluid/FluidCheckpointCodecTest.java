@@ -204,10 +204,12 @@ class FluidCheckpointCodecTest {
         // and a seventh mask byte on each of the eight sparse compositions; the list grows them, not the devices. Fluid facts
         // schema 27 (the same batch, W2): a spec's ambient flag (1 byte) on each of the five specs and one more field count.
         // Schema 29 (batch 2026-11-16-fouling-corrosion, WP2): a spec's material of construction by name, 29 bytes for the
-        // five carbon steel devices (2,085 at 52 entries). Schema 30 (batch 2026-11-16-solute-reaction-system, WP2c): a spec's
-        // stated contents, a total's tag masses and the restated totals' removed tags, each an empty list (1 byte): 9 bytes for
-        // the six specs, the two totals and the restated record (2,094 at 52 entries).
-        assertTrue(perDevice<2_100,"the facts and events of five devices: "+bytes.length+" bytes with the basis, "+perDevice+" without the basis and the two full compositions, "+count+" entries");
+        // five carbon steel devices (2,085 at 52 entries). Schema 30 (batch 2026-11-17-three-phase-separator): a vessel
+        // geometry's demister flag (1 byte) on each spec, 2,091 at 52 entries. Schema 31 (batch 2026-11-16-solute-reaction-system,
+        // WP2c): a spec's stated contents, a total's tag masses and the restated totals' removed tags, each an empty list (1 byte):
+        // 9 bytes for the six specs, the two totals and the restated record; its hydrogen chloride (WP4b) is the 53rd entry of
+        // the list (3 bytes): 2,103 at 53 entries.
+        assertTrue(perDevice<2_110,"the facts and events of five devices: "+bytes.length+" bytes with the basis, "+perDevice+" without the basis and the two full compositions, "+count+" entries");
         assertTrue(assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(Arrays.copyOf(bytes,bytes.length+1),0,key->key.on(model))).getMessage().contains("trailing bytes"));
         assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(Arrays.copyOf(bytes,bytes.length/2),0,key->key.on(model)));
     }
@@ -398,7 +400,7 @@ class FluidCheckpointCodecTest {
         assertTrue(assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(resources)).getMessage().contains("a solid id names one record"));
     }
 
-    // ---------------- tags (batch 2026-11-16-solute-reaction-system, WP2c: state format 53) ----------------
+    // ---------------- tags (batch 2026-11-16-solute-reaction-system, WP2c: state format 54) ----------------
 
     private static final FluidThermodynamics REFINERY=FluidTestSupport.model(MaterialCatalog.bundled(),"icheme:refinery");
     /** An island of the refinery package on nitrogen, two crude cuts and the water. */
@@ -441,7 +443,7 @@ class FluidCheckpointCodecTest {
     }
 
     /**
-     * State format 53: a node's tags, the generator's, a vessel's and a junction's, come back bit for bit, a node without
+     * State format 54: a node's tags, the generator's, a vessel's and a junction's, come back bit for bit, a node without
      * them without them, and the last interval's tag bookings with them; the reloaded checkpoint re-encodes to the same bytes.
      */
     @Test void tagsOnAVesselAJunctionAndAGeneratorRoundTripBitForBitWithTheIntervalsBookings() {

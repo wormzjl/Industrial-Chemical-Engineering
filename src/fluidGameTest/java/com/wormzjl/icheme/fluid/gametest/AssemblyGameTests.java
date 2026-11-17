@@ -48,6 +48,22 @@ public final class AssemblyGameTests {
     private AssemblyGameTests() {}
 
     /**
+     * Removes the GameTest framework's start controls from a review world: the command block ({@code test runclosest}) and
+     * its button that {@code GameTestInfo.prepareTestStructure} sets beside the structure block, at (1, 0, -1) and (1, 0, -2)
+     * in the test's frame. A hand-test world opens in a client that has no {@code /test} command, so they do nothing
+     * there, and where they could run they would rebuild the test over the plant. The button first, so it drops nothing.
+     */
+    static void clearStartControls(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var button = helper.absolutePos(new BlockPos(1, 0, -2));
+        if (level.getBlockState(button).is(net.minecraft.world.level.block.Blocks.STONE_BUTTON))
+            level.setBlock(button, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        var command = helper.absolutePos(new BlockPos(1, 0, -1));
+        if (level.getBlockState(command).is(net.minecraft.world.level.block.Blocks.COMMAND_BLOCK))
+            level.setBlock(command, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    /**
      * A small column plant: a 2 m column of 8 trays with sump steam and no kettle (an exchanger condenser, a standard
      * reflux pump), its condenser, its receiver and its reflux pump, the lines between them routed so that no pipe touches
      * another line, and a valve and a tank on every boundary line. The review world builds a larger plant with the same
@@ -62,6 +78,11 @@ public final class AssemblyGameTests {
         final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
         final Set<BlockPos> reserved = new HashSet<>();
         final Map<BlockPos, Direction> valves = new LinkedHashMap<>();
+        /**
+         * Each bend a route makes costs as many pipes as this: 0, the shortest line of any shape (the plants' own); above 0, the
+         * line with the fewest bends among the short ones, so a line runs straight where it can.
+         */
+        int bendCost;
         Vessel column, drum;
         BlockPos offgasEnd;
         /** An exchanger plant's bypass valve and the bypass pipe before it (W8). */
@@ -267,13 +288,77 @@ public final class AssemblyGameTests {
         }
 
         static BlockPos front(Vessel vessel, Role role) {
-            var p = port(vessel, role);
-            return vessel.origin().offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz());
+            return front(vessel, port(vessel, role));
+        }
+
+        /** The pipe block in front of {@code p} of {@code vessel} ({@link com.wormzjl.icheme.science.equipment.NozzlePorts#front}). */
+        static BlockPos front(Vessel vessel, ShapeRasterizer.Port p) {
+            var c = com.wormzjl.icheme.science.equipment.NozzlePorts.front(p);
+            return vessel.origin().offset(c.x(), c.y(), c.z());
         }
 
         static Direction out(Vessel vessel, Role role) {
             var p = port(vessel, role);
             return Direction.fromDelta(p.dx(), p.dy(), p.dz());
+        }
+
+        /** {@link #joined(Vessel, ShapeRasterizer.Port)} for {@code vessel}'s first {@code role} nozzle. */
+        @Nullable String joined(Vessel vessel, Role role) {
+            return joined(vessel, port(vessel, role));
+        }
+
+        /**
+         * Null when the pipe in front of {@code port} of {@code vessel} meets the nozzle as the player sees it (batch
+         * 2026-11-16-review-plant-sizing, NOZZLE_JOIN_REVIEW.md): its block state is joined towards the nozzle, its face
+         * there is flanged, and the nozzle is drawn at the pipe's size, not at its default. Otherwise what is wrong, naming
+         * the vessel, the nozzle's role and the block.
+         */
+        @Nullable String joined(Vessel vessel, ShapeRasterizer.Port port) {
+            return joined(level, vessel, port);
+        }
+
+        /** {@link #joined(Vessel, ShapeRasterizer.Port)} in {@code level}. */
+        static @Nullable String joined(ServerLevel level, Vessel vessel, ShapeRasterizer.Port port) {
+            var role = vessel.shape().nozzles().get(port.nozzle()).role();
+            var flange = vessel.origin().offset(port.cell().x(), port.cell().y(), port.cell().z());
+            var front = front(vessel, port);
+            var towards = Direction.fromDelta(-port.dx(), -port.dy(), -port.dz());
+            String name = "the " + vessel.shape().kind() + " at " + vessel.origin().toShortString() + ", nozzle " + role + " (" + port.nozzle() + "), pipe at " + front.toShortString();
+            var state = level.getBlockState(front);
+            if (!(state.getBlock() instanceof FluidDeviceBlock) || !(level.getBlockEntity(front) instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe))
+                return name + ": no pipe there (" + state + ")";
+            if (!state.getValue(FluidDeviceBlock.connection(towards))) return name + ": its block state is not joined " + towards;
+            var drawn = pipe.getModelData().get(com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity.DRAWN);
+            if (drawn == null || !drawn.flanged(towards)) return name + ": its face " + towards + " is not flanged";
+            if (!(level.getBlockEntity(flange) instanceof EquipmentShellBlockEntity piece) || !vessel.origin().equals(piece.origin()))
+                return name + ": no shell cell of it at " + flange.toShortString();
+            int code = ShapeRasterizer.nozzleCode(vessel.shape(), piece.cell(), port.nozzle(), piece.nozzles());
+            int pipeCode = com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(pipe.bore()));
+            if (code != pipeCode) return name + ": the nozzle is drawn at size code " + code + (code == 0 ? " (its default)" : "") + ", the pipe's is " + pipeCode;
+            return null;
+        }
+
+        /** The size code {@code port} of {@code vessel} is drawn at: 0 for its default, under a blind flange. */
+        static int nozzleCode(ServerLevel level, Vessel vessel, ShapeRasterizer.Port port) {
+            var flange = vessel.origin().offset(port.cell().x(), port.cell().y(), port.cell().z());
+            if (!(level.getBlockEntity(flange) instanceof EquipmentShellBlockEntity piece)) return -1;
+            return ShapeRasterizer.nozzleCode(vessel.shape(), piece.cell(), port.nozzle(), piece.nozzles());
+        }
+
+        /**
+         * Every nozzle of the plant's structures with a pipe of the plant in front of it that does not meet it ({@link
+         * #joined(Vessel, ShapeRasterizer.Port)}), joined by "; ", or null when every one does: the plant's lines start and
+         * end at nozzles only there, as {@link #free} keeps every other line off a nozzle's pipe block.
+         */
+        @Nullable String unjoined() {
+            var out = new StringBuilder();
+            for (var vessel : structures)
+                for (var p : ShapeRasterizer.ports(vessel.shape())) {
+                    if (!devices.contains(front(vessel, p))) continue;
+                    var wrong = joined(vessel, p);
+                    if (wrong != null) out.append(out.isEmpty() ? "" : "; ").append(wrong);
+                }
+            return out.isEmpty() ? null : out.toString();
         }
 
         boolean inside(BlockPos at) {
@@ -297,7 +382,12 @@ public final class AssemblyGameTests {
         }
 
         void pipe(BlockPos at) {
-            level.setBlock(at, ModBlocks.FLUID_PIPE.get().defaultBlockState(), Block.UPDATE_ALL);
+            // As a player's placement draws it (FluidDeviceBlock.getStateForPlacement): joined where the network will join it
+            // once registered, nozzles included. A bare default state would take its joints later, through its neighbours'
+            // shape updates, which neither redraw its faces nor tell the nozzle beside it (NOZZLE_JOIN_REVIEW.md, the trace).
+            var state = ModBlocks.FLUID_PIPE.get().defaultBlockState();
+            var facing = PhysicalFluidTopology.Direction.valueOf(state.getValue(FluidDeviceBlock.FACING).name());
+            level.setBlock(at, FluidDeviceBlock.withFaces(state, world.placedFaces(position(at), TopologyCompiler.Kind.PIPE, facing)), Block.UPDATE_ALL);
             devices.add(at.immutable());
         }
 
@@ -330,6 +420,7 @@ public final class AssemblyGameTests {
             var allowed = new HashSet<BlockPos>(joins);
             allowed.add(from);
             allowed.add(to);
+            if (bendCost > 0) return straightRoute(from, to, allowed);
             var previous = new HashMap<BlockPos, BlockPos>();
             var queue = new ArrayDeque<BlockPos>();
             previous.put(from, from);
@@ -348,6 +439,52 @@ public final class AssemblyGameTests {
             for (var at = to; ; at = previous.get(at)) {
                 path.add(at);
                 if (at.equals(from)) break;
+            }
+            Collections.reverse(path);
+            for (var at : path) pipe(at);
+            return path;
+        }
+
+        /**
+         * {@link #route(BlockPos, BlockPos, Set)} by least cost, a pipe 1 and a bend {@link #bendCost}: a search over (block,
+         * heading), the first pipe off {@code from} free to leave any way.
+         */
+        private List<BlockPos> straightRoute(BlockPos from, BlockPos to, Set<BlockPos> allowed) {
+            var dirs = Direction.values();
+            record State(BlockPos at, int heading) {}
+            record Node(State state, int cost) {}
+            var best = new HashMap<State, Integer>();
+            var previous = new HashMap<State, State>();
+            var queue = new PriorityQueue<Node>(Comparator.comparingInt(Node::cost));
+            var first = new State(from, -1);
+            best.put(first, 0);
+            queue.add(new Node(first, 0));
+            State end = null;
+            while (!queue.isEmpty()) {
+                var node = queue.poll();
+                var s = node.state();
+                if (best.getOrDefault(s, Integer.MAX_VALUE) < node.cost()) continue;
+                if (s.at().equals(to)) {
+                    end = s;
+                    break;
+                }
+                for (int d = 0; d < 6; d++) {
+                    var n = s.at().relative(dirs[d]);
+                    if (!free(n, allowed)) continue;
+                    int cost = node.cost() + 1 + (s.heading() < 0 || s.heading() == d ? 0 : bendCost);
+                    var next = new State(n, d);
+                    if (cost < best.getOrDefault(next, Integer.MAX_VALUE)) {
+                        best.put(next, cost);
+                        previous.put(next, s);
+                        queue.add(new Node(next, cost));
+                    }
+                }
+            }
+            if (end == null) throw new IllegalStateException("No route from " + from.toShortString() + " to " + to.toShortString());
+            var path = new ArrayList<BlockPos>();
+            for (var s = end; ; s = previous.get(s)) {
+                path.add(s.at());
+                if (s.equals(first)) break;
             }
             Collections.reverse(path);
             for (var at : path) pipe(at);
@@ -534,6 +671,8 @@ public final class AssemblyGameTests {
             complete(plant, failure);
             if (failure[0] == null && plant.entry().report().slots().size() != ColumnBlueprint.of(plant.column.shape().trays()).slots().size())
                 failure[0] = "slots: " + plant.entry().report().slots();
+            // Every nozzle a line starts or ends at is met as the player sees it, the column's too (NOZZLE_JOIN_REVIEW.md).
+            if (failure[0] == null) failure[0] = plant.unjoined();
         });
     }
 

@@ -87,7 +87,7 @@ public final class WorldTopologyLedger {
      */
     public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids,Map<String,Double> removedTags) {
         public static final Restated NONE=new Restated(0,Map.of(),Map.of());
-        /** No tag removed (before facts schema 30). */
+        /** No tag removed (before facts schema 31). */
         public Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids){this(energy,removedMoles,removedSolids,Map.of());}
         public Restated {
             if(!Double.isFinite(energy))throw new IllegalArgumentException("Invalid restated energy");

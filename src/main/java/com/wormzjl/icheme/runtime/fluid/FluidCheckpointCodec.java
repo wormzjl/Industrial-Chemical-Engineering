@@ -121,7 +121,9 @@ import java.util.function.Function;
  * the same batch: a heat side's films (tag 1) and an air cooler's process films (tag 3) are followed by the deposit they
  * hold, and each law ends with the unit's UA as last planned (a flag, then the UA and the clean UA, W/K), so a certified
  * island's heat page still reads it after a load.</p>
- * <p>53 (batch 2026-11-16-solute-reaction-system, WP2c): every graph node's state (vessels, junctions, fixed nodes; the
+ * <p>53 (batch 2026-11-17-three-phase-separator): a node's vessel geometry carries its {@code demister} after its boot
+ * length.</p>
+ * <p>54 (batch 2026-11-16-solute-reaction-system, WP2c): every graph node's state (vessels, junctions, fixed nodes; the
  * awake graph, a certificate's base and its interval's starting graph) ends with its optional tags: a flag, then the tag
  * count and per tag its sparse amounts on the island's basis; a count other than the island model's tag axis fails the
  * state. The last solved interval ends with its tag bookings: per booking its node, its boundary kind's ordinal, its
@@ -133,7 +135,7 @@ import java.util.function.Function;
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
-    public static final int VERSION=53;
+    public static final int VERSION=54;
     /** The most wall cells a saved heat side holds (crossflow 64, Standard 8, an air cooler's flat wall 1). */
     private static final int MAXIMUM_WALL_CELLS=64;
     /** The envelope: the core record's frame, the unit header and the section layout. Frozen. */
@@ -346,7 +348,7 @@ public final class FluidCheckpointCodec {
      * "the same graph" or as a state over the same topology whenever it is.
      */
     static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components){return islandUnit(entry,generation,strings,components,null);}
-    /** {@link #islandUnit(IslandEntry,long,Strings,List)} with the tag ids of the island model's tag axis, which a vessel's tags are saved by (facts schema 30). */
+    /** {@link #islandUnit(IslandEntry,long,Strings,List)} with the tag ids of the island model's tag axis, which a vessel's tags are saved by (facts schema 31). */
     static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components,List<String> tagIds) {
         var s=entry.snapshot;var w=new Writer();header(w,ISLAND,s.id(),s.revision(),generation);
         w.raw(sections(FluidFacts.island(entry,components,tagIds),islandState(entry,strings)));return w.toByteArray();
@@ -399,7 +401,7 @@ public final class FluidCheckpointCodec {
     /**
      * A saved plan's entry kinds: a node's first-order term, a pipe's, a node's at-once record, and (WP4s) a pipe's term
      * with a deposit part, written after its coefficient; a save of WP4r-2 has no entry of that kind, so its terms read 0.
-     * WP4d-2: a heat side's salt term, its constant (bar²) and its pressure (bar) after its record (state format 53, the
+     * WP4d-2: a heat side's salt term, its constant (bar²) and its pressure (bar) after its record (state format 54, the
      * batch's own: no older save holds one).
      */
     private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4;
@@ -475,7 +477,7 @@ public final class FluidCheckpointCodec {
         if(!sameTopology){w.truncate(flag);w.u8(3);topology(w,other);state(w,other);return;}
         var state=new Writer();state.append(w,stateStart,end);w.truncate(flag);w.u8(2);w.append(state,0,state.size());
     }
-    private static void geometry(Writer w,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){w.text(g.form().name());w.f64(g.capacity());w.f64(g.height());w.f64(g.diameter());w.f64(g.length());w.f64(g.bootDiameter());w.f64(g.bootLength());}
+    private static void geometry(Writer w,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){w.text(g.form().name());w.f64(g.capacity());w.f64(g.height());w.f64(g.diameter());w.f64(g.length());w.f64(g.bootDiameter());w.f64(g.bootLength());w.bool(g.demister());}
     /** A kettle's pool (format 28, W7): absent, or its facts and slice inputs. */
     private static void transfer(Writer w,com.wormzjl.icheme.science.fluid.network.TowerTransfer.Result t){
         w.f64(t.outletTemperature());w.sparse(t.losses());w.f64(t.dutyWatt());w.f64(t.energyWatt());w.f64(t.dryAirFlow());w.f64(t.fanPowerWatt());w.f64(t.speed());w.f64(t.airTemperature());w.f64(t.airHumidity());
@@ -512,7 +514,7 @@ public final class FluidCheckpointCodec {
         try{return new com.wormzjl.icheme.science.fluid.network.Pool(id,partner,area,bottom,bundle,wall,giveBack,active,head);}
         catch(IllegalArgumentException e){throw r.invalid("invalid pool: "+e.getMessage());}
     }
-    private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Reader r){return new com.wormzjl.icheme.science.fluid.network.VesselGeometry(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.valueOf(r.text()),r.f64(),r.f64(),r.f64(),r.f64(),r.f64(),r.f64());}
+    private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Reader r){return new com.wormzjl.icheme.science.fluid.network.VesselGeometry(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.valueOf(r.text()),r.f64(),r.f64(),r.f64(),r.f64(),r.f64(),r.f64(),r.bool());}
     private static void topology(Writer w,PassiveNetwork graph) {
         w.varint(graph.reservoirs().size());
         for(var n:graph.reservoirs()){w.i64(n.id());w.f64(n.elevation());w.u8(n.kind().ordinal());w.f64(n.inventory().volume());w.f64(n.inventory().levelHeight());w.bool(n.inventory().open());geometry(w,n.inventory().geometry());pool(w,n.inventory().pool());tower(w,n.inventory().tower());w.f64(n.inventory().blanket());}
@@ -592,7 +594,7 @@ public final class FluidCheckpointCodec {
             if(p.reactionHeat()!=0)w.f64(p.reactionHeat());
         }
     }
-    /** A tag set: its tag count, then per tag its sparse amounts (format 53). */
+    /** A tag set: its tag count, then per tag its sparse amounts (format 54). */
     private static void tags(Writer w,com.wormzjl.icheme.science.solute.TagSet tags) {
         var kg=tags.kg();w.varint(kg.length);for(var row:kg)w.sparse(row);
     }
