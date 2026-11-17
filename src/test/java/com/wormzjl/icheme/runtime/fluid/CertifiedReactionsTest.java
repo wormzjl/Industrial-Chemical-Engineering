@@ -545,6 +545,86 @@ class CertifiedReactionsTest {
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
 
+    // ---------------- 6b. the wall's coke in the engine (WPK-1) ----------------
+
+    private static final FluidThermodynamics CRUDE = FluidTestSupport.networkModel();
+
+    /** The engine around one heat side (device {@link #SIDE}) of crude: the walls booking the coke, the reactions, the shafts. */
+    private static final class CokeEngine {
+        final CertifyingRig rig; final Reactions reactions; final Integrity integrity;
+        CokeEngine(PassiveNetwork graph) {
+            rig = new CertifyingRig(new CertificatePolicy(true, 1e-6, 1e-3, 5, 2, 0), CRUDE, 0);
+            var at = new PhysicalFluidTopology.Position(EventPathWorld.DIM, -20, 64, 0);
+            var device = PhysicalFluidTopology.Device.builder(SIDE, at, com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.HEAT_SIDE, PhysicalFluidTopology.Direction.NORTH, PASSAGE, new FlowControl.Passive())
+                    .ports(List.of(new PhysicalFluidTopology.Port(at, PhysicalFluidTopology.Direction.UP, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.INLET),
+                            new PhysicalFluidTopology.Port(new PhysicalFluidTopology.Position(EventPathWorld.DIM, -18, 64, 0), PhysicalFluidTopology.Direction.UP, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.OUTLET)))
+                    .heat(new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER, com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE, 450, 99)).build();
+            var active = new LinkedHashMap<Long, WorldTopologyLedger.Registration>(Map.of(SIDE, new WorldTopologyLedger.Registration(device, FluidDeviceSpec.water(EventPathWorld.CATALOG), 0)));
+            var empty = WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG);
+            var ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
+            java.util.function.LongFunction<Long> owner = id -> active.containsKey(id) ? 1L : null;
+            reactions = new Reactions(ledger, owner, rig.coordinator, RECORDS);
+            var health = new MachineHealth(ledger, owner, rig.coordinator, id -> false, id -> null, () -> new com.wormzjl.icheme.science.machine.Wear.Settings(true, 1, 1));
+            integrity = new Integrity(ledger, owner, rig.coordinator, health, () -> Integrity.Settings.DEFAULT, new Integrity.Host() {
+                public boolean close(long id) { return true; }
+                public boolean open(long id) { return true; }
+                public void release(long id) {}
+                public double corrosiveAir(PhysicalFluidTopology.Position p) { return 0; }
+                public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds) { return FluidWorldAuthority.corrosionStandards(CATALOG, CRUDE).apply(compounds); }
+            });
+            integrity.salts(RECORDS); integrity.deposits(reactions::depositRate); integrity.booksCoke(reactions::booksCoke); reactions.saltLoads(integrity::saltLoad);
+            var trains = new ShaftTrains(ledger, owner, rig.coordinator); trains.host(ShaftTrains.Host.NONE); trains.reactions(reactions); trains.integrity(integrity);
+            rig.coordinator.shafts(trains); rig.coordinator.tagPlans(reactions::plan);
+            rig.register(1, graph);
+        }
+        /** The walls' and the reactions' cadence: the rate would grow the coke here if the tag pass did not book it. */
+        void cadence() { rig.read(1); integrity.cadence(); reactions.cadence(); }
+        void run(long ticks) { for (long i = 0; i < ticks; i++) { rig.tick(); if (rig.epoch[0] % ElectricStores.CADENCE == 0) cadence(); } }
+        boolean certified() { return rig.stored(1).certificate().isPresent(); }
+        IslandCertificate.Saved saved() { return rig.stored(1).certificate().orElseThrow().saved().orElseThrow(); }
+    }
+    /** The medium crude at {@code kelvin} and {@code pressure}, 1 m3 of it, with its preset's contents. */
+    private static PassiveNetwork.Reservoir crudeNode(long id, double kelvin, double pressure, NodeKind kind, boolean contents) {
+        var preset = FluidPresetCatalog.resolve(CATALOG).stream().filter(p -> p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
+        var n = preset.moleFractions().clone();
+        var once = CRUDE.flashTP(kelvin, pressure, n, NOOP); for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        var plain = new PassiveNetwork.Reservoir(id, 0, CRUDE.flashTP(kelvin, pressure, n, NOOP), kind);
+        return contents ? new PassiveNetwork.Reservoir(id, 0, plain.state(), kind, plain.inventory().withTags(CRUDE.tagModel().defaults(plain.inventory().moles()))) : plain;
+    }
+    private static double asphaltenes(List<TagTransport.Boundary> tags) {
+        var axis = CRUDE.tagModel(); int t = -1;
+        for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("asphaltenes")) t = k;
+        double kg = 0;
+        for (var b : tags) if (b.nodeId() == PhysicalFluidTopology.sideIdentity(SIDE) && b.kind() == ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT && b.direction() < 0) kg += b.kg().total(t);
+        return kg;
+    }
+
+    @Test void aCertifiedCokingSidesWallGrowsByWhatItsCertificateBooksOnce() {
+        var graph = new PassiveNetwork(List.of(crudeNode(100, 623.15, 20e5, NodeKind.GENERATOR, true), crudeNode(101, 623.15, 19.98e5, NodeKind.VOID, false)),
+                List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 0, 1, PASSAGE)));
+        var engine = new CokeEngine(graph);
+        long certifiedAt = -1;
+        for (long i = 0; i < 40_000 && certifiedAt < 0; i += ElectricStores.CADENCE) {
+            engine.run(ElectricStores.CADENCE);
+            if (engine.certified() && !engine.saved().plan().pipe(PhysicalFluidTopology.sideIdentity(SIDE)).isEmpty() && engine.saved().plan().equals(engine.reactions.plan(1))) certifiedAt = engine.rig.epoch[0];
+        }
+        assertTrue(certifiedAt > 0, "a steady crude stream certifies with its coking term: " + engine.rig.coordinator.certificationRefusal(1));
+        assertTrue(engine.reactions.booksCoke(SIDE), "the tag pass books the coke");
+        var saved = engine.saved();
+        double area = SurfaceCoking.wall(graph.pipes().getFirst()); // the clean passage: the registration's, at level 0
+        double perInterval = asphaltenes(saved.interval().result().tagBoundaries()) / area;
+        engine.rig.read(1); long t1 = engine.rig.read(1).clock().committedTick(); double l1 = engine.integrity.cokeLoad(SIDE);
+        engine.run(10 * ElectricStores.CADENCE);
+        assertTrue(engine.certified(), "still certified");
+        engine.rig.read(1); long t2 = engine.rig.read(1).clock().committedTick(); double l2 = engine.integrity.cokeLoad(SIDE);
+        double expected = perInterval * (t2 - t1) / (saved.interval().endTick() - saved.interval().startTick());
+        double rate = engine.reactions.depositRate(SIDE) * com.wormzjl.icheme.science.integrity.FoulingLaw.DEPOSIT_CONDUCTIVITY * com.wormzjl.icheme.science.integrity.FoulingLaw.DEPOSIT_DENSITY;
+        System.out.printf(Locale.ROOT, "WPK1_CERTIFIED certified at tick %d; coke %.9e -> %.9e kg/m2 over ticks %d -> %d; the interval's %.9e kg/m2, expected rise %.9e (the rate alone %.9e kg/m2 per s)%n",
+                certifiedAt, l1, l2, t1, t2, perInterval, expected, rate);
+        assertTrue(perInterval > 0, "the interval cokes the wall");
+        assertEquals(expected, l2 - l1, 1e-9 * expected, "the replayed span's deposit over the clean wall, once");
+    }
+
     // ---------------- 7. a vessel's salt is a solid (WP4d-4) ----------------
 
     /** The brief's closed 10 m3 vessel at 1.5 bar and {@code t}: 483.47 mol, 50 ppm of acid and 100 ppm of ammonia. */

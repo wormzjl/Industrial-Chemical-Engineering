@@ -90,9 +90,9 @@ public final class IntegrityCommands {
             var wall = integrity.wall(id);
             String text = wall == null
                     ? String.format(Locale.ROOT, "Device %d: no wall booked (%s)%s", id, integrity.kindOf(id) == null ? "not constructed equipment" : integrity.kindOf(id), integrity.wrecked(id) ? ", wrecked" : "")
-                    : String.format(Locale.ROOT, "Device %d (%s): wall %.3f of %.2f mm, %s, %.4g mm/y%s, life %.1f process h; fouling %.5f m2K/W%s, salt %.4g kg/m2; %s", id, integrity.kindOf(id),
+                    : String.format(Locale.ROOT, "Device %d (%s): wall %.3f of %.2f mm, %s, %.4g mm/y%s, life %.1f process h; fouling %.5f m2K/W%s, salt %.4g kg/m2, coke %.4g kg/m2; %s", id, integrity.kindOf(id),
                     wall.loss(), wall.allowance(), wall.stage(), wall.rate(), wall.mechanism() == null ? "" : " " + wall.mechanism(), wall.life() / 3600,
-                    integrity.fouling(id), " (level " + integrity.foulingLevel(id) + ")", integrity.saltLoad(id), integrity.wrecked(id) ? "wrecked" : "not wrecked");
+                    integrity.fouling(id), " (level " + integrity.foulingLevel(id) + ")", integrity.saltLoad(id), integrity.cokeLoad(id), integrity.wrecked(id) ? "wrecked" : "not wrecked");
             context.getSource().sendSuccess(() -> Component.literal(text), false);
         }
         return devices.size();

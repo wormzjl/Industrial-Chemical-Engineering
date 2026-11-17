@@ -101,6 +101,20 @@ public final class FoulingLaw {
         return SALT_FACTOR * loadKgPerM2 / (saltDensity * DEPOSIT_CONDUCTIVITY);
     }
 
+    /**
+     * The resistance of {@code loadKgPerM2} kg of coke per m² of the clean wall, m²K/W (WPK-1 of batch
+     * 2026-11-16-solute-reaction-system): {@code load / (k_d rho_d)}, with {@link #DEPOSIT_CONDUCTIVITY} and
+     * {@link #DEPOSIT_DENSITY}; 0 for no load. 0.06 kg/m² per {@link #STEP}, 2.4 kg/m² at {@link #CAP}.
+     */
+    public static double cokeResistance(double loadKgPerM2) {
+        return loadKgPerM2 > 0 ? loadKgPerM2 / (DEPOSIT_CONDUCTIVITY * DEPOSIT_DENSITY) : 0;
+    }
+
+    /** The coke load of resistance {@code rf}, kg per m² of the clean wall: {@link #cokeResistance}'s inverse; 0 for none. */
+    public static double cokeLoad(double rf) {
+        return rf > 0 ? rf * DEPOSIT_CONDUCTIVITY * DEPOSIT_DENSITY : 0;
+    }
+
     public static int level(double rf) {
         return (int) Math.floor(clamp(rf) / STEP + 1e-9);
     }

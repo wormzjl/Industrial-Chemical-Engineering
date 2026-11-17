@@ -769,6 +769,120 @@ class IntegrityTest {
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
 
+    // ---------------- the coke on a heat side's wall (WPK-1) ----------------
+
+    /** {@code graph} with one tag booking: {@code kg} of asphaltenes on the first compound, a DEPOSIT left the stream at the side's pipe. */
+    private static PassiveIntervalSolver.Result coke(Rig rig, PassiveNetwork graph, double kg) {
+        var base = rig.coordinator.observe(1).lastResult().orElseThrow();
+        var axis = MODEL.tagModel(); int t = -1;
+        for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("asphaltenes")) t = k;
+        assertTrue(t >= 0, "the network model's axis holds the asphaltenes");
+        var amounts = new double[axis.tagCount()][MODEL.componentCount()]; amounts[t][0] = kg;
+        var booking = new TagTransport.Boundary(PhysicalFluidTopology.sideIdentity(SIDE), ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT, com.wormzjl.icheme.science.solute.TagSet.of(amounts, MODEL.componentCount()), -1);
+        return new PassiveIntervalSolver.Result(graph, base.advancedSeconds(), base.averageMassFlows(), base.acceptedSubsteps(), base.rejectedSubsteps(), base.pumpWorkJoule(), base.boundaries(),
+                base.rejectionReasons(), base.endpointModes(), base.endpointHeads(), base.endpointFlows(), base.pipeTransfers(), base.observations(), base.towers(), List.of(booking));
+    }
+
+    @Test
+    void aWallsCokeIsAFactThatRoundTripsAndAnOlderEntryReadsNone() {
+        var rig = salted();
+        assertEquals(.06, FoulingLaw.cokeLoad(FoulingLaw.STEP), 1e-15, "0.06 kg/m2 per step");
+        assertEquals(2.4, WorldTopologyLedger.IntegrityFacts.MAX_COKE, 1e-12, "2.4 kg/m2 at the cap");
+        assertFalse(new WorldTopologyLedger.IntegrityFacts(0, 0, false, 0, .03).isNew(), "coke alone is not new");
+        assertThrows(IllegalArgumentException.class, () -> new WorldTopologyLedger.IntegrityFacts(0, 0, false, 0, 2.5));
+        assertThrows(IllegalArgumentException.class, () -> new WorldTopologyLedger.IntegrityFacts(0, 0, false, 0, -1e-9));
+        assertTrue(rig.integrity.set(SIDE, .1, 2.5e-5, false, 1e-3, .03));
+        var facts = rig.ledger.integrity().get(SIDE);
+        assertEquals(.03, facts.cokeLoad()); assertEquals(2.5e-5, facts.fouling()); assertEquals(1e-3, facts.saltLoad());
+        assertEquals(.03, rig.reload(new Host()).cokeLoad(SIDE), "a load reads it back");
+        // The section: written and read; an entry that ends before the coke (WP4d-3's form) reads 0.
+        var bytes = FluidFacts.section(f -> new IntegritySection().write(f, rig.ledger.snapshot()));
+        var builder = FluidFacts.World.builder();
+        FluidFacts.read(bytes, 0, bytes.length, "walls", r -> { new IntegritySection().read(r, builder); return null; });
+        assertEquals(facts, builder.build().integrity().get(SIDE), "the entry round trips");
+        var older = FluidFacts.section(f -> f.list(List.of(SIDE), (q, id) -> q.count(id).f64(.1).f64(2.5e-5).bool(false).f64(1e-3)));
+        var read = FluidFacts.World.builder();
+        FluidFacts.read(older, 0, older.length, "older walls", r -> { new IntegritySection().read(r, read); return null; });
+        assertEquals(new WorldTopologyLedger.IntegrityFacts(.1, 2.5e-5, false, 1e-3, 0), read.build().integrity().get(SIDE), "no coke before the field");
+        var only = FluidFacts.section(f -> f.list(List.of(SIDE), (q, id) -> q.count(id).f64(0).f64(0).bool(false).f64(0).f64(.03)));
+        var coke = FluidFacts.World.builder();
+        FluidFacts.read(only, 0, only.length, "coke walls", r -> { new IntegritySection().read(r, coke); return null; });
+        assertEquals(.03, coke.build().integrity().get(SIDE).cokeLoad(), "an entry of coke alone");
+    }
+
+    @Test
+    void theCokeJoinsTheLevelAndTheCleaningClearsAllThree() {
+        var rig = salted();
+        assertEquals(2.5e-5, FoulingLaw.cokeResistance(.03), 1e-18);
+        rig.integrity.set(SIDE, 0, 2.5e-5, false, 0, .03);
+        assertEquals(5e-5, rig.integrity.fouling(SIDE), 1e-18, "scale + coke / (k_d rho_d)");
+        assertEquals(1, rig.integrity.foulingLevel(SIDE), "half a step of scale and half of coke");
+        assertEquals(List.of(SIDE), rig.host.restated, "one restate at the step");
+        rig.integrity.set(SIDE, 0, 2.5e-5, false, 3.825e-3, .03);
+        assertEquals(7.5e-5, rig.integrity.fouling(SIDE), 1e-15, "with half a step of salt");
+        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE));
+        assertEquals(0, rig.integrity.fouling(SIDE)); assertEquals(0, rig.integrity.saltLoad(SIDE)); assertEquals(0, rig.integrity.cokeLoad(SIDE));
+        rig.integrity.set(SIDE, 0, 0, false, 0, .01);
+        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE), "coke alone needs the cleaning");
+        assertEquals(Integrity.Outcome.NOTHING_TO_REPAIR, rig.clean(SIDE));
+        rig.integrity.flush();
+        assertNull(rig.ledger.integrity().get(SIDE), "a clean wall carries no entry");
+    }
+
+    /** WPK-1: the tag path's coke is the kilograms the slices booked over the clean wall, through a level step, to 1e-12. */
+    @Test
+    void theBookedCokeIsPerSquareMetreOfTheCleanWallThroughALevelStep() {
+        var rig = salted();
+        rig.integrity.booksCoke(id -> true);
+        var clean = rig.coordinator.observe(1).graph();
+        double area = Integrity.cleanWall(rig.ledger.active().get(SIDE)), slice = .015 * area, sum = 0;
+        var pipes = new ArrayList<>(clean.pipes()); int e = -1;
+        for (int k = 0; k < pipes.size(); k++) if (pipes.get(k).id() == PhysicalFluidTopology.sideIdentity(SIDE)) e = k;
+        var p = pipes.get(e);
+        pipes.set(e, new PassiveNetwork.Pipe(p.id(), p.first(), p.second(), HeatSides.tubePassage(1, 6).narrowed(FoulingLaw.thickness(FoulingLaw.STEP))));
+        var narrowed = new PassiveNetwork(clean.reservoirs(), pipes);
+        double compiled = SurfaceCoking.wall(narrowed.pipes().get(e));
+        for (int k = 0; k < 6; k++) {
+            rig.epoch[0] += 100;
+            rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], coke(rig, rig.integrity.foulingLevel(SIDE) == 0 ? clean : narrowed, slice));
+            sum += slice;
+            rig.cadence(1);
+        }
+        double wall = rig.integrity.cokeLoad(SIDE) * area;
+        System.out.printf(Locale.ROOT, "WPK1_SLICES 6 slices of %.9e kg: wall %.9e kg on %.6f m2 clean (%.6f m2 compiled at level 1); load %.9e kg/m2, level %d%n",
+                slice, wall, area, compiled, rig.integrity.cokeLoad(SIDE), rig.integrity.foulingLevel(SIDE));
+        assertTrue(compiled < area * (1 - 1e-6), "the compiled wall changed with the step");
+        assertEquals(1, rig.integrity.foulingLevel(SIDE), "0.09 kg/m2 is one step");
+        assertEquals(sum, wall, 1e-12 * sum, "the wall holds the booked kilograms");
+        assertEquals(List.of(SIDE), rig.host.restated, "the cadence restated the side at the step");
+    }
+
+    @Test
+    void aWallAtItsCapTakesNoMoreCokeAndTheRestIsCounted() {
+        var rig = salted();
+        rig.integrity.booksCoke(id -> true);
+        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
+        try {
+            double area = Integrity.cleanWall(rig.ledger.active().get(SIDE));
+            assertTrue(rig.integrity.set(SIDE, 0, 1e-3, false, 0, 0));
+            rig.epoch[0] += 100;
+            rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], coke(rig, rig.coordinator.observe(1).graph(), 2 * area));
+            double cap = FoulingLaw.cokeLoad(FoulingLaw.CAP - 1e-3);
+            assertEquals(1.2, cap, 1e-12);
+            assertEquals(cap, rig.integrity.cokeLoad(SIDE), 1e-12, "2.4 kg/m2 less the scale's share");
+            assertEquals(FoulingLaw.CAP, rig.integrity.fouling(SIDE), 1e-15);
+            assertEquals(.8 * area, rig.integrity.cokeOverCapKg(), 1e-9 * area, "the excess counted");
+            rig.epoch[0] += 100;
+            rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], coke(rig, rig.coordinator.observe(1).graph(), .1 * area));
+            assertEquals(cap, rig.integrity.cokeLoad(SIDE), 1e-12, "no more at the cap");
+            System.out.printf(Locale.ROOT, "WPK1_CAP wall %.6f m2: coke %.9e kg/m2 (cap %.9e), over the cap %.9e kg in %d events%n", area, rig.integrity.cokeLoad(SIDE), cap, rig.integrity.cokeOverCapKg(), FluidRuntimeDiagnostics.cokeOverCap.sum());
+            assertEquals(.9 * area, rig.integrity.cokeOverCapKg(), 1e-9 * area);
+            assertEquals(2, FluidRuntimeDiagnostics.cokeOverCap.sum());
+            rig.integrity.flush();
+            assertEquals(cap, rig.ledger.integrity().get(SIDE).cokeLoad(), 1e-12, "the fact holds the capped load");
+        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+    }
+
     // ---------------- the colder end, acid chloride and corrosion under the salt (WP5) ----------------
 
     private static final FluidThermodynamics ACID = FluidTestSupport.model(EventPathWorld.CATALOG, "icheme:refinery").on(List.of("Nitrogen", "HydrogenChloride", "Ammonia"));

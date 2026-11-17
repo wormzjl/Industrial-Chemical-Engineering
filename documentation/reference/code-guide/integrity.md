@@ -76,8 +76,9 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 1. Every commit or replay reaches `ShaftTrains`, which hands the island's result to `MachineHealth.booked` (wear of
    movers and trims) and `Integrity.booked` (keeps the result and its end tick; no arithmetic).
 2. At the cadence (`MachineHealth.CADENCE`), after the health's: discovery sweeps at most 4096 registrations; every record
-   books `rate × Δt / year` and a flowing heat side its deposit (`FoulingLaw.step`, then the surface coking rate × Δt
-   up to the cap; on an oil side the step never lowers the deposit), Δt in process seconds at the time
+   books `rate × Δt / year` and a flowing heat side its deposit (`FoulingLaw.step` on scale and coke together, its
+   growth to the scale; then, where the tag pass does not book the coke, the surface coking rate × Δt to the coke, scale
+   and coke up to the cap; on an oil side the step never lowers the deposit), Δt in process seconds at the time
    factor; at most 256 records whose island booked a new span are evaluated round-robin from a cursor: the digest of the
    vessel's node or of the hotter end of a heat side's passage or a machine's connection, the inside rate, the corrosive
    air (`PollutionService.index`, `CORROSIVE`), a heat side's erosion on an island that moved solids or carried
@@ -113,6 +114,13 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    A wet side washes it back: `Reactions.plan` adds a `TagPlan.Wash` of `load x area` at the dispatch, the tag pass books what
    the water dissolves as a `DEPOSIT` entered ([materials.md](materials.md)), and the booking lowers the load before the
    island's next dispatch (one slice at a time).
+   The wall's coke (WPK-1): `Record.coke`, kg of coke per m² of the clean wall, a fact (`IntegrityFacts.cokeLoad`, 0 to
+   2.4); its resistance `load / (k_d rho_d)` (`FoulingLaw.cokeResistance`, 0.06 kg/m² per step) adds to the scale and
+   the salt in every read of a level. On the static path (a stock without own contents) the rate grows it in `book`. Where
+   `Reactions.booksCoke` says the tag pass carries the coking term, `booked` adds each `DEPOSIT` of the surface coking
+   record's used tag (`asphaltenes`, direction -1) at the side's passage over the clean wall, up to what the scale leaves
+   below the cap; the kilograms above are counted (`cokeOverCap`, `Integrity.cokeOverCapKg`). `Reactions.coking`'s `X`
+   reads the same clean wall. The cleaning clears scale, salt and coke. A burn (CK-2) is not built.
 7. The acid side and the salt's attack (batch 2026-11-16-solute-reaction-system, WP5): the digest carries the aqueous
    liquid's `ph` (`Speciation.acidSidePh` on the stock's hydrogen chloride and acid account, ammonia and base account,
    caustic and aqueous water; `Integrity.digest` scales the accounts by the state's total over the inventory's moles, the
