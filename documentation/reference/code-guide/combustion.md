@@ -89,4 +89,32 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
 - `term(mechanism, passage, area, accountMolarMass, cokeKg)`: `Plug.run` (adiabatic, 1e-4). `kgPerKg[i]` is the change of
   species `i` times its account's molar mass over the mass flow; the coke used is their sum, so the mass of wall and stream
   closes exactly; the heat is the standard heat over the mass flow (the engine's datum is 0 for every gas). The cap (S4)
-  `f = min(1, 0.5 cokeKg / (cokePerKg massKg))` scales all three. Null where the coke used is not above 0.
+  `f = min(1, 0.5 cokeKg / (cokePerKg massKg))` scales all three. A clean wall holds at most `CLEAN` (1.2e-6 kg/m²,
+  1 nm of coke, K13). Where the coke left would be at or below `CLEAN × area`, the slice takes all of it:
+  `f = min(1, cokeKg / (cokePerKg massKg))`. The wall still falls only by what the tag pass books. Null where the coke used
+  is not above 0.
+
+In the engine (CK-2b):
+
+- The screen, `Reactions.screen`, runs at the walls' cadence on the server thread for each heat side whose wall holds
+  more than `CLEAN` (`Reactions.cokeLoads`, from `Integrity::cokeLoad`). It makes one passage (without the heat capacity) and one
+  `flux` call on its island's last booked result, and counts `decokeScreens`. The side is burning when the flux is at or
+  above `NEGLIGIBLE`. A change of the flag wakes the island (`IslandCoordinator.decokesMoved`). The server's plan holds
+  no burns, so `plansMoved` would not see the change.
+- The dispatch reads `Reactions.decokes(island)`. For each burning side it builds a `Decoke.Request`: the pipe, the
+  coke (load × clean wall, read at that moment) and the area. With them goes the island model's `Setup`, cached per
+  model. All of it rides in `FluidIslandCommand.decokes`.
+- The job, in `RetainedSolver.solve` before `replayStart`, calls `Decoke.apply` on the island's committed interval.
+  Per request it makes the passage with the heat capacity, then the term. The job's snapshot takes
+  `withReactionHeat(joulePerKg)` on that pipe, and the plan takes `withBurns` (the six accounts' tags and `kgPerKg`).
+  The heat and the accounts of a slice so come from one term. The job counts `decokeEvaluations`. With no committed
+  interval, there is no term.
+- The terms of the accepted slice stay on the island as state (`IslandCoordinator.decokeTerms`; never saved). The
+  side's status line reads them: `DECOKING: <kg> kg of coke left`, then `burn: gas steps below their fit` and
+  `burn: integration cut short` (`Reactions.decokeStatus`, English words like every heat side's status, no lang key).
+- A slice with a reaction heat is not certified (`IslandCertificate`). The next dispatch's `ShaftPlan.apply` sets the
+  heat to 0 on every pipe without a `REACTION` plan, so a side that stops burning stops being heated. A checkpoint
+  saves the accepted graph's `reactionHeat` with it. After a load the sites' flags are rebuilt by the first screen, so
+  the first slice after a load has no term.
+- The tag pass runs for a plan with a burn even where no node holds a tag (a decoking gas of steam and air holds none
+  before its first slice). `Integrity` books the burn ([integrity.md](integrity.md)).

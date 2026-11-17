@@ -135,6 +135,8 @@ public final class SolverDiagnostics {
     public static final LongAdder saltWashes=new LongAdder();
     /** The decoking of a heat side's wall (CK-2): the pipes of a tag pass whose burn posted the six accounts. */
     public static final LongAdder decokeBurns=new LongAdder();
+    /** The decoking screen (CK-2b): the coked heat sides read at the walls' cadence (one rates call each), and the plug's rate evaluations in the jobs. */
+    public static final LongAdder decokeScreens=new LongAdder(),decokeEvaluations=new LongAdder();
     /** The particle factor on oil liquid viscosities (WP5v): factors applied outside the default band, each one exp. */
     public static final LongAdder particleFactors=new LongAdder();
     /** The speciation exchange at an interval's start (WP4b-2, {@code SoluteExchange}): the law's solves, and the vessels it set. */
@@ -290,7 +292,7 @@ public final class SolverDiagnostics {
         map.put("workspaceReuses",workspaceReuses);map.put("workspaceBuilds",workspaceBuilds);
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
-        map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("particleFactors",particleFactors);
+        map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
         map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("saltPendingPhases",saltPendingPhases);
         return Collections.unmodifiableMap(map);
     }

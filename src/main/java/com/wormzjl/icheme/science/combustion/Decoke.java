@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.IdealGasThermo;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -25,6 +26,11 @@ public final class Decoke {
     public static final double NEGLIGIBLE = 1e-9;
     /** S4: a term never takes more than this share of the wall's coke over the last interval's mass passed. */
     public static final double CAP = .5;
+    /**
+     * A clean wall (K13), kg of coke per m² of clean wall: 1 nm of coke at 1 200 kg/m³, 1e-9 m²K/W. A wall at or below it is
+     * not screened; a slice that would leave no more than {@code CLEAN area} takes all that is left.
+     */
+    public static final double CLEAN = 1.2e-6;
     /** The plug's tolerance. */
     public static final double TOLERANCE = 1e-4;
     /** The gas row of a {@link PipeTransfer.Stream}'s {@code phaseMoles} (rows: the oil liquid 0, the aqueous liquid 1, the gas 2). */
@@ -175,6 +181,57 @@ public final class Decoke {
         return carbon * CARBON / area;
     }
 
+    /** A burning side at a dispatch: its pipe, the coke its wall holds (kg, load times area) and the clean wall's area, m². */
+    public record Request(long pipeId, double cokeKg, double area) {}
+
+    /** A slice's requests, with the island model's setup; {@link #NONE} for none. Immutable: built on the server, read by the job. */
+    public record Requests(Setup setup, List<Request> list) {
+        public static final Requests NONE = new Requests(null, List.of());
+        public Requests {
+            list = List.copyOf(list);
+            if (!list.isEmpty()) Objects.requireNonNull(setup, "decoke requests need their setup");
+        }
+        public boolean empty() { return list.isEmpty(); }
+    }
+
+    /** What a job solves with: its snapshot (each burning pipe at its term's heat), its plan (with the burns), the terms by pipe id, the plug's evaluations. */
+    public record Applied(PassiveNetwork snapshot, com.wormzjl.icheme.science.reaction.TagPlan plan, Map<Long, Term> terms, long evaluations) {
+        public Applied { terms = Map.copyOf(terms); }
+    }
+
+    /**
+     * The slice's decoking, in the job before the solve (CK-2b): per request, its passage over {@code committed} (the island's
+     * committed interval, with the heat capacity), its term, then the pipe takes {@code withReactionHeat(joulePerKg)} on the
+     * snapshot and the plan a {@link com.wormzjl.icheme.science.reaction.TagPlan.Burn} of the six accounts. No committed
+     * interval, a request without a passage or a term: no term, the snapshot and plan as given. The heat and the accounts of a
+     * slice so come from one term. Counts {@code decokeEvaluations}.
+     */
+    public static Applied apply(FluidThermodynamics model, PassiveIntervalSolver.Result committed, PassiveNetwork snapshot, com.wormzjl.icheme.science.reaction.TagPlan plan, Requests requests) {
+        if (requests.empty() || committed == null) return new Applied(snapshot, plan, Map.of(), 0);
+        var setup = requests.setup();
+        var terms = new java.util.TreeMap<Long, Term>();
+        var burns = new java.util.TreeMap<Long, com.wormzjl.icheme.science.reaction.TagPlan.Burn>();
+        long evaluations = 0;
+        for (var request : requests.list()) {
+            var passage = passage(model, committed, request.pipeId(), setup, true);
+            if (passage == null) continue;
+            var term = term(setup.mechanism(), passage, request.area(), setup.accountMolarMass, request.cokeKg());
+            if (term == null) continue;
+            evaluations += term.evaluations();
+            terms.put(request.pipeId(), term);
+            burns.put(request.pipeId(), new com.wormzjl.icheme.science.reaction.TagPlan.Burn(setup.accountTags, term.kgPerKg()));
+        }
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.count(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.decokeEvaluations, evaluations);
+        if (terms.isEmpty()) return new Applied(snapshot, plan, Map.of(), evaluations);
+        var pipes = new java.util.ArrayList<PassiveNetwork.Pipe>(snapshot.pipes().size());
+        for (var pipe : snapshot.pipes()) {
+            var term = terms.get(pipe.id());
+            pipes.add(term == null ? pipe : pipe.withReactionHeat(term.joulePerKg()));
+        }
+        var solved = new PassiveNetwork(snapshot.reservoirs(), pipes, snapshot.scheduledTransfers());
+        return new Applied(solved, plan.withBurns(burns), terms, evaluations);
+    }
+
     /**
      * A slice's term per kg of what passes: the six accounts' kg ({@code kgPerKg}, the mechanism's species order, either
      * sign), the coke used ({@code cokePerKg}, their sum: the mass closes exactly) and the heat to give the stream, J/kg;
@@ -189,8 +246,10 @@ public final class Decoke {
     /**
      * The term of {@code passage} over {@code area} m² of clean wall holding {@code cokeKg} kg: the plug's change of each
      * species times its account's molar mass ({@code accountMolarMass}) over the mass flow, the coke their sum, the standard
-     * heat over the mass flow; then the cap (S4) {@code f = min(1, CAP cokeKg / (cokePerKg massKg))} scales all three. Null
-     * where the coke used is not above 0 (the surface steps never lay carbon down).
+     * heat over the mass flow; then the cap (S4) {@code f = min(1, CAP cokeKg / (cokePerKg massKg))} scales all three. Where
+     * the coke left, {@code cokeKg - f cokePerKg massKg}, would be at or below {@code CLEAN area} (K13), the slice takes all
+     * of it: {@code f = min(1, cokeKg / (cokePerKg massKg))}. The wall is lowered by what the tag pass books, so nothing
+     * leaves it unbooked. Null where the coke used is not above 0 (the surface steps never lay carbon down).
      */
     public static Term term(Mechanism mechanism, Passage passage, double area, double[] accountMolarMass, double cokeKg) {
         var feed = passage.feed();
@@ -202,6 +261,7 @@ public final class Decoke {
         if (!(coke > 0)) return null;
         double heat = r.standardHeat() / passage.massFlow();
         double f = Math.min(1, CAP * cokeKg / (coke * passage.massKg()));
+        if (cokeKg - f * coke * passage.massKg() <= CLEAN * area) f = Math.min(1, cokeKg / (coke * passage.massKg()));
         boolean capped = f < 1;
         if (capped) { coke = 0; for (int i = 0; i < kg.length; i++) { kg[i] *= f; coke += kg[i]; } heat *= f; }
         return new Term(kg, coke, heat, capped, r.belowFit(), r.complete(), r.evaluations());
