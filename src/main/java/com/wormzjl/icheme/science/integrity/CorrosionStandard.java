@@ -20,6 +20,8 @@ public final class CorrosionStandard {
     private static final int C = 0, H = 1, N = 2, O = 3, S = 4;
 
     private final double[] molarMass, sulfur, acid, fouling;
+    /** Whether compound {@code i}'s sulfur is its formula's, which a stock's contents never replace. */
+    private final boolean[] formulaSulfur;
     private final int h2s, co2, so2, nh3, o2, h2, water;
 
     /**
@@ -38,6 +40,7 @@ public final class CorrosionStandard {
             throw new IllegalArgumentException("corrosion standard: every array needs " + n + " entries");
         molarMass = molarMasses.clone();
         sulfur = new double[n];
+        formulaSulfur = new boolean[n];
         acid = values(acidNumbers, "acid number");
         fouling = values(foulingNumbers, "fouling number");
         var given = values(sulfurMassPercent, "sulfur");
@@ -47,6 +50,7 @@ public final class CorrosionStandard {
                 throw new IllegalArgumentException("corrosion standard: compound " + i + " needs a positive molar mass");
             var f = formulas[i];
             if (f == null || f.length != 5) throw new IllegalArgumentException("corrosion standard: compound " + i + " needs five formula atoms");
+            formulaSulfur[i] = f[S] > 0;
             sulfur[i] = f[S] > 0 ? Math.min(100, 100 * SULFUR_MOLAR_MASS * f[S] / molarMass[i]) : given[i];
             if (ih2s < 0 && is(f, 0, 2, 0, 0, 1)) ih2s = i;
             if (ico2 < 0 && is(f, 1, 0, 0, 2, 0)) ico2 = i;
@@ -88,8 +92,22 @@ public final class CorrosionStandard {
      * Allocates the record only.
      */
     public CorrosionDigest digest(double[] moles, double temperature, double pressurePa, double[] oilMoles, double[] aqueousMoles) {
+        return digest(moles, temperature, pressurePa, oilMoles, aqueousMoles, null, null);
+    }
+
+    /**
+     * {@link #digest(double[], double, double, double[], double[])} of a stock with its own contents (batch
+     * 2026-11-16-solute-reaction-system, WP3a): {@code sulfurContent} and {@code acidContent} are kg of sulfur and kg of KOH
+     * equivalent per kg of each compound, in the list's order, or null for the standard's static values. A compound's sulfur
+     * is its formula's where that holds sulfur, else {@code 100 × sulfurContent[i]} wt%; its acid number is
+     * {@code 1000 × acidContent[i]} mg KOH/g. Both are bound contents, the same in every phase, so the oil liquid's compound
+     * has the stock's. A negative, NaN or infinite content counts as 0. Both null: the static digest, bit for bit.
+     */
+    public CorrosionDigest digest(double[] moles, double temperature, double pressurePa, double[] oilMoles, double[] aqueousMoles,
+                                  double[] sulfurContent, double[] acidContent) {
         int n = size();
-        if (moles.length != n || oilMoles != null && oilMoles.length != n || aqueousMoles != null && aqueousMoles.length != n)
+        if (moles.length != n || oilMoles != null && oilMoles.length != n || aqueousMoles != null && aqueousMoles.length != n
+                || sulfurContent != null && sulfurContent.length != n || acidContent != null && acidContent.length != n)
             throw new IllegalArgumentException("corrosion standard: amounts on another list than its " + n + " compounds");
         double total = 0, oil = 0, wet = 0, mass = 0, sulfurMass = 0, acidMass = 0, foulingMass = 0;
         for (int i = 0; i < n; i++) {
@@ -100,8 +118,8 @@ public final class CorrosionStandard {
                 oil += x;
                 double m = x * molarMass[i];
                 mass += m;
-                sulfurMass += m * sulfur[i];
-                acidMass += m * acid[i];
+                sulfurMass += m * (sulfurContent == null || formulaSulfur[i] ? sulfur[i] : 100 * amount(sulfurContent[i]));
+                acidMass += m * (acidContent == null ? acid[i] : 1000 * amount(acidContent[i]));
                 foulingMass += m * fouling[i];
             }
         }

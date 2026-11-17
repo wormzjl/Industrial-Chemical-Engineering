@@ -552,4 +552,80 @@ class IntegrityTest {
         assertEquals(5 * 3600 / (20 * 3600.0), rig.integrity.wall(SIDE).loss(), 1e-12);
         assertEquals(Mechanism.EROSION, rig.integrity.wall(SIDE).mechanism());
     }
+
+    // ---------------- the digest on a stock's contents (batch 2026-11-16-solute-reaction-system, WP3a) ----------------
+
+    /** The digest the walls' pass reads of {@code node}, built here the way the pass builds it. */
+    private static com.wormzjl.icheme.science.integrity.CorrosionDigest digest(PassiveNetwork.Reservoir node, double[] sulfur, double[] acid) {
+        var state = node.state();
+        var standard = new Host().standard(MODEL.components());
+        var v = state.vaporAmountsView();
+        var l = state.liquidAmountsView();
+        var a = state.aqueousAmountsView();
+        var total = new double[v.length];
+        for (int c = 0; c < total.length; c++) total[c] = v[c] + l[c] + a[c];
+        return standard.digest(total, state.temperature(), state.pressure(), l, a, sulfur, acid);
+    }
+
+    /** The kg per kg of tag {@code id} on each carrier of {@code node}'s stock: what Integrity derives from its tags. */
+    private static double[] perKg(PassiveNetwork.Reservoir node, String id) {
+        var axis = MODEL.tagModel();
+        int t = -1;
+        for (int i = 0; i < axis.tagCount(); i++) if (axis.tags().get(i).id().equals(id)) t = i;
+        var held = node.inventory().tags();
+        var moles = node.inventory().moles();
+        var out = new double[moles.length];
+        for (int c = 0; c < out.length; c++) out[c] = moles[c] > 0 ? held.get(t, c) / (moles[c] * axis.molarMassAt(c)) : 0;
+        return out;
+    }
+
+    /**
+     * A vessel of wet crude at 600 K whose stock holds twice its default sulfur tag reads a digest of twice the cuts'
+     * sulfur, and the wall's sulfidation rate of that digest; the same vessel without tags reads today's digest.
+     */
+    @Test
+    void aTaggedStocksSulfurSetsTheWallsSulfidation() {
+        var crude = FluidTestSupport.oneCubicMetreState(MODEL, FluidTestSupport.Mixture.WET_CRUDE, 600, 20e5);
+        var plain = new PassiveNetwork.Reservoir(VESSEL, 0, crude);
+        var axis = MODEL.tagModel();
+        var kg = axis.defaults(plain.inventory().moles()).kg();
+        int sulfur = -1;
+        for (int i = 0; i < axis.tagCount(); i++) if (axis.tags().get(i).id().equals("sulfur")) sulfur = i;
+        for (int c = 0; c < kg[sulfur].length; c++) kg[sulfur][c] *= 2;
+        var tagged = new PassiveNetwork.Reservoir(VESSEL, 0, crude, PassiveNetwork.NodeKind.RESERVOIR,
+                plain.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg, plain.inventory().moles().length)));
+
+        // The digests: today's, and the tagged stock's from its contents.
+        var today = digest(plain, null, null);
+        assertTrue(today.oil() && today.sulfur() > 0, "an oil liquid with sulfur: " + today);
+        var defaults = new PassiveNetwork.Reservoir(VESSEL, 0, crude, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(axis.defaults(plain.inventory().moles())));
+        assertEquals(today.sulfur(), digest(defaults, perKg(defaults, "sulfur"), perKg(defaults, "acid")).sulfur(), 1e-12 * today.sulfur(),
+                "the default contents are the cuts' sulfur");
+        var twice = digest(tagged, perKg(tagged, "sulfur"), perKg(tagged, "acid"));
+        // The formula sulfur (hydrogen sulfide, a mercaptan) is what a content of 0 leaves.
+        double formula = digest(plain, new double[MODEL.componentCount()], null).sulfur();
+        assertEquals(formula + 2 * (today.sulfur() - formula), twice.sulfur(), 1e-12 * twice.sulfur(), "twice the cuts' sulfur");
+        assertEquals(today.acid(), twice.acid(), 1e-12 * Math.max(today.acid(), 1e-300), "the acid tag at its default");
+
+        double before = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, today).rate(), after = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, twice).rate();
+        String rates = "sulfidation " + before + " mm/y at the cuts' sulfur " + today.sulfur() + " wt%, " + after + " mm/y at " + twice.sulfur() + " wt%";
+        System.out.println("WP3A_RATES " + rates);
+        assertEquals(Mechanism.SULFIDATION, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, twice).mechanism(), rates);
+        assertTrue(after > before, rates);
+
+        for (var node : List.of(plain, tagged)) {
+            var nodes = List.of(node, new PassiveNetwork.Reservoir(SUPPLY, 0, water(2e5), PassiveNetwork.NodeKind.GENERATOR),
+                    new PassiveNetwork.Reservoir(DRAIN, 0, water(101325), PassiveNetwork.NodeKind.VOID), new PassiveNetwork.Reservoir(PUMP, 0, water(101325)),
+                    new PassiveNetwork.Reservoir(DELIVERY, 0, water(101325), PassiveNetwork.NodeKind.VOID));
+            var pipes = List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, HeatSides.tubePassage(1, 6)),
+                    new PassiveNetwork.Pipe(20, 0, 2, LINE), new PassiveNetwork.Pipe(30, 3, 4, LINE, new FlowControl.Pump(.01, 5e5, false)));
+            var rig = new Rig(1, List.of(vessel(VESSEL, false), side(), pump()), new PassiveNetwork(nodes, pipes), new double[]{0, 0, 0});
+            rig.booked();
+            rig.cadence(MachineHealth.CADENCE);
+            var wall = rig.integrity.wall(VESSEL);
+            double expected = node == plain ? before : after;
+            assertEquals(expected, wall.rate(), 1e-12 * expected, (node == plain ? "without tags: today's digest; " : "with tags: ") + rates);
+            assertEquals(Mechanism.SULFIDATION, wall.mechanism(), rates);
+        }
+    }
 }
