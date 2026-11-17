@@ -112,6 +112,10 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
   island can certify.
 - **A still or stopped partner** gives an active share of 0: the side's cells move nothing and it keeps its wall. A side
   whose own flow is unknown or still gets a wall at the partner's inlet.
+- **The partner's contents**: `Partner.particles` is its donor node's particle vector on the partner's model
+  (`ExchangerCoupling.stream`), so both islands rate one exchanger on the same liquid films; a short-built `Partner` and a
+  pool read the default (`particlesOn`). A vector moved by more than 1 % wakes the certified reader as a moved temperature
+  does (`ExchangerCoupling.moved`).
 - **The give-back**: the side's share of the transit due, W_own Δt_own/(W_own Δt_own + W_other Δt_other), W the capacity
   rate through the cells (`capacityRate`: ṁ Δh/ΔT, or the curve's slope at the inlet; unbounded on a plateau, which then
   takes it all), an enthalpy shift on the whole flow, scaled so the outlet at the slice start stays between the two inlet
