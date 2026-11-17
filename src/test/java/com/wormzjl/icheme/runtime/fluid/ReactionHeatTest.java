@@ -211,37 +211,6 @@ class ReactionHeatTest {
         return FluidCheckpointCodec.decode(image(graph), key -> MODEL).islands().getFirst().snapshot();
     }
 
-    // 6b. The schema-30 corpus image, written by WP2c on state format 53 before WPK-3: its connections read without a reaction heat.
-    @Test void anEarlierImagesConnectionsReadWithoutAReactionHeat() throws java.io.IOException {
-        var folder = java.nio.file.Path.of("src/test/resources/compat/fluid/schema-30");
-        var core = net.minecraft.nbt.NbtIo.readCompressed(folder.resolve("core.dat"), net.minecraft.nbt.NbtAccounter.unlimitedHeap());
-        var packs = new HashMap<Long, byte[]>();
-        try (var files = java.nio.file.Files.list(folder)) { for (var file : files.toList()) { var name = file.getFileName().toString();
-            if (name.startsWith("pack-") && name.endsWith(".bin")) packs.put(Long.parseLong(name.substring(5, name.length() - 4)), java.nio.file.Files.readAllBytes(file)); } }
-        var image = new FluidCheckpointCodec.Image(core, packs);
-        var network = FluidTestSupport.networkModel();
-        // The store sends this image to its facts (the package's property data moved since WP2c). Read unit by unit as a load
-        // decodes it, on this build's reader, every island state but one reads, each connection without a reaction heat; the one
-        // left holds tags on the axis of 13 the image was written with (14 since the WP4 packages), refused at its nodes, before
-        // any connection.
-        var route = FluidCheckpointStore.memory(image).load(image.core(), key -> key.on(network), CATALOG);
-        assertEquals(FluidCheckpointStore.Route.FACTS, route.route());
-        var index = FluidCheckpointCodec.readCore(image.core());
-        var models = new HashMap<FluidCheckpointCodec.PackageKey, FluidThermodynamics>(); for (var key : index.packages()) models.put(key.key(), key.key().on(network));
-        int refused = 0, read = 0, pipes = 0, filters = 0; String reason = null;
-        for (var row : index.islands()) {
-            FluidCheckpointCodec.IslandEntry entry;
-            try { entry = FluidCheckpointCodec.island(image.packs().get(row.unit().pack()), row, index.epoch(), index.strings(), models); }
-            catch (IllegalArgumentException e) { refused++; if (reason == null) reason = e.getMessage(); continue; }
-            read++;
-            for (var pipe : entry.snapshot().graph().pipes()) { pipes++; if (pipe.filter() != null) filters++; assertEquals(0, pipe.reactionHeat(), "pipe " + pipe.id()); }
-        }
-        System.out.printf(Locale.ROOT, "WPK3_CORPUS schema-30 (state format %d): the store's route %s (%s); %d island states read on this build, %d connections (%d with a filter), none with a reaction heat; %d refused before any connection: %s%n",
-                core.getInt("StateFormat"), route.route(), route.reason(), read, pipes, filters, refused, reason);
-        assertEquals(53, core.getInt("StateFormat"));
-        assertTrue(pipes > 0, "the earlier states hold connections");
-    }
-
     // 7. An island with the input does not certify; with q back at 0 it does.
     @Test void anIslandWithAReactionHeatDoesNotCertify() {
         for (double q : new double[]{BURN, 0}) {

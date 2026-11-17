@@ -379,7 +379,7 @@ class TagLedgerTest {
     /**
      * A generator whose spec states contents (2 g of the nitrogen tag per kg of crude_pc05, 1 g of the sulfur tag per kg of
      * each cut) fills tank A through the coordinator's rounds; the island is saved and loaded through the codec halfway
-     * (state format 53, the island's facts by tag id) and runs on. The balance of case 1 closes over both halves: the
+     * (state format 54, the island's facts by tag id) and runs on. The balance of case 1 closes over both halves: the
      * reload neither makes nor loses a tag.
      */
     @Test void aGeneratorsStatedContentsBalanceAcrossASaveAndALoad() {
@@ -909,5 +909,88 @@ class TagLedgerTest {
             settled+=fluid;graph=result.graph();
         }
         assertTrue(settled<0,"the debt that arrived took oxygen from the tank");
+    }
+    // ---------------- a vessel that carries over (the separator branch's Separation, merged in WPM-1) ----------------
+
+    private static final FluidThermodynamics SEP=REFINERY.on(List.of("Nitrogen","crude_pc05"));
+    /** Pipe ids of the drum's oil, boot and gas lines, and the voids they end in. */
+    private static final long OIL_LINE=21,BOOT_LINE=22,GAS_LINE=23,OIL_VOID=2,BOOT_VOID=3,GAS_VOID=4;
+
+    /**
+     * A lying drum with a boot (2 m by 6 m, the separator batch's sized drum) at 2.5 bar and 298.15 K: 40 % of it crude_pc05,
+     * 2 % water, the rest nitrogen, its oil, boot and gas lines (10 m of 2 cm) to 1 atm voids. It carries 5 % water in its
+     * oil and 20 % oil in its water ({@link Separation.Carried}). Salt, 1 g per kg, on its water; sulfur, 1 % of its oil's
+     * mass, on its oil; none of either on the other carrier.
+     */
+    private PassiveNetwork carryingDrum() {
+        var w=SEP.molecularWeights();int n2=SEP.components().indexOf("Nitrogen"),oil=SEP.components().indexOf("crude_pc05"),water=SEP.componentCount()-1;
+        var g=VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM,2,6,2.0/3,.7);double t=298.15,p=250000;
+        var n=new double[w.length];n[oil]=.4*g.capacity()*700/w[oil];n[water]=.02*g.capacity()*997/w[water];n[n2]=p*.58*g.capacity()/(FluidThermodynamics.R*t);
+        var state=SEP.flashTP(t,p,n,NOOP);
+        for(int i=0;i<10;i++) {
+            n[oil]*=.4*g.capacity()/FluidThermodynamics.phaseVolume(state,FluidThermodynamics.OIL);
+            n[water]*=.02*g.capacity()/FluidThermodynamics.phaseVolume(state,FluidThermodynamics.AQUEOUS);
+            n[n2]*=.58*g.capacity()/FluidThermodynamics.phaseVolume(state,FluidThermodynamics.GAS);
+            state=SEP.flashTP(t,p,n,NOOP);
+        }
+        var axis=SEP.tagModel();var moles=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(state);
+        var kg=new double[axis.tagCount()][axis.carrierCount()];
+        kg[sepTag("salt")][water]=1e-3*moles[water]*w[water];kg[sepTag("sulfur")][oil]=1e-2*moles[oil]*w[oil];
+        var inventory=new PassiveNetwork.Inventory(g.capacity(),moles,state.internalEnergy(),state.solids(),g.height(),false,g)
+                .withCarried(new Separation.Carried(.05,.2,0)).withTags(TagSet.of(kg,axis.carrierCount()));
+        var air=new double[w.length];air[n2]=1;
+        var nodes=new ArrayList<PassiveNetwork.Reservoir>();nodes.add(new PassiveNetwork.Reservoir(1,0,state,NodeKind.RESERVOIR,inventory));
+        for(long id:new long[]{OIL_VOID,BOOT_VOID,GAS_VOID})nodes.add(new PassiveNetwork.Reservoir(id,0,SEP.flashTP(t,101325,air,NOOP),NodeKind.VOID));
+        var line=new PipeResistance.Geometry(10,.02,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
+        return new PassiveNetwork(nodes,List.of(
+                new PassiveNetwork.Pipe(OIL_LINE,0,1,line).withPorts(PassiveNetwork.PhasePort.BOOT_HC,PassiveNetwork.PhasePort.BULK),
+                new PassiveNetwork.Pipe(BOOT_LINE,0,2,line).withPorts(PassiveNetwork.PhasePort.BOOT_WATER,PassiveNetwork.PhasePort.BULK),
+                new PassiveNetwork.Pipe(GAS_LINE,0,3,line).withPorts(PassiveNetwork.PhasePort.VAPOR,PassiveNetwork.PhasePort.BULK)));
+    }
+    private int sepTag(String id){var axis=SEP.tagModel();for(int t=0;t<axis.tagCount();t++)if(axis.tags().get(t).id().equals(id))return t;throw new AssertionError(id);}
+
+    /**
+     * Tags through a vessel that carries over: the oil line takes 5 % water with the oil, the boot 20 % oil with the water,
+     * and each tag goes with its carrier's mass. Over 20 slices of 1 s every tag closes over the world (the drum and what
+     * the voids received) to 1e-12 relative, and the water the oil line carried took salt in proportion to its mass: per
+     * slice, the salt into the oil line's void over the liquid water it received is the drum's salt per kg of liquid water
+     * at the slice's start (salt is dissolved: it rides with its carrier's liquids, never its vapour). The salt's wash or deposit is never coupled to the carry-over (owner, separator batch): nothing reads it.
+     */
+    @Test void aVesselThatCarriesOverMovesEachTagWithItsCarrier() {
+        var axis=SEP.tagModel();int salt=sepTag("salt"),sulfur=sepTag("sulfur"),water=SEP.componentCount()-1;double mw=SEP.molecularWeights()[water];
+        var start=carryingDrum();var solver=new PassiveIntervalSolver(SEP);var graph=start;
+        double[] left=new double[axis.tagCount()];double carriedWater=0,carriedSalt=0,worst=0;
+        for(int k=0;k<20;k++) {
+            var drum=graph.reservoirs().getFirst().inventory();
+            var held=graph.reservoirs().getFirst().state();
+            double ratio=drum.tags().get(salt,water)/((held.liquidAmountsView()[water]+held.aqueousAmountsView()[water])*mw);
+            var result=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            assertEquals(new Separation.Carried(.05,.2,0),result.graph().reservoirs().getFirst().inventory().carried(),"the slice input stands");
+            double saltIn=0;
+            for(var b:result.tagBoundaries()){for(int t=0;t<left.length;t++)left[t]-=b.direction()*b.kg().total(t);if(b.nodeId()==OIL_VOID)saltIn-=b.direction()*b.kg().total(salt);}
+            // Salt is a dissolved tag: it rides with its carrier's liquids, so the water the oil line carried is its oil
+            // phase's and its aqueous phase's (stream phases 0 and 1).
+            double waterIn=0;for(var transfer:result.pipeTransfers())if(transfer.pipeId()==OIL_LINE)for(int p=0;p<2;p++)waterIn+=(transfer.forward().phaseMoles()[p][water]-transfer.reverse().phaseMoles()[p][water])*mw;
+            assertTrue(waterIn>0,"slice "+k+": the oil line carried water");
+            double share=saltIn/waterIn;worst=Math.max(worst,Math.abs(share/ratio-1));
+            carriedWater+=waterIn;carriedSalt+=saltIn;
+            balanced(SEP,graph,result,"slice "+k);
+            graph=result.graph();
+        }
+        var s=stock(start,axis);var e=stock(graph,axis);
+        System.out.printf(java.util.Locale.ROOT,"WPM1_CARRY salt %.12e -> %.12e kg + %.12e left; sulfur %.12e -> %.12e kg + %.12e left; oil line liquid water %.6e kg, salt %.6e kg, worst share error %.3e%n",
+                s[salt],e[salt],left[salt],s[sulfur],e[sulfur],left[sulfur],carriedWater,carriedSalt,worst);
+        for(int t:new int[]{salt,sulfur})assertEquals(s[t],e[t]+left[t],1e-12*s[t],axis.tags().get(t).id()+" closes over the world");
+        assertTrue(left[salt]>0&&left[sulfur]>0,"both tags left the drum");
+        assertTrue(carriedSalt>0,"the carried water took salt");
+        // Against the drum at the slice's start: inside the slice its gas line takes vapour without salt, so its liquid water's
+        // salt per kg rises a little over the substeps (1.7e-6 at most here).
+        assertEquals(0,worst,1e-5,"the carried water's salt per kg is the drum's");
+    }
+    /** Per tag {@code end - start = entered - left} over one result, on {@code model}'s axis. */
+    private static void balanced(FluidThermodynamics model,PassiveNetwork start,PassiveIntervalSolver.Result result,String what) {
+        var axis=model.tagModel();var s=stock(start,axis);var e=stock(result.graph(),axis);var in=new double[s.length];var out=new double[s.length];
+        for(var b:result.tagBoundaries())for(int t=0;t<s.length;t++)(b.direction()>0?in:out)[t]+=b.kg().total(t);
+        for(int t=0;t<s.length;t++){double largest=Math.max(Math.max(s[t],e[t]),Math.max(in[t],out[t]));assertEquals(e[t]-s[t],in[t]-out[t],1e-12*largest,what+", "+axis.tags().get(t).id());}
     }
 }
