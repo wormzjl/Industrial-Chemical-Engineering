@@ -292,7 +292,8 @@ com.wormzjl.icheme.runtime.fluid.FluidCheckpointFormatTest.preEnvelopeFormatsAre
 com.wormzjl.icheme.client.gui.flowsheet.FlowsheetExamplesTest.aBrokenExampleIsListedWithItsReason  # 1.4 s, no failure in 19 lanes
 com.wormzjl.icheme.science.fluid.network.PumpRateWarmStartTest.increasingTheSetpointAdvancesOnItsLimitWithConservedMaterialAndEnergy  # 1.4 s, no failure in 19 lanes
 com.wormzjl.icheme.runtime.fluid.StillRuntimeTest.aBoilingStillsFireWaitsForItsColumnsFirstAnswerAfterALoad  # 1.4 s, no failure in 11 lanes
-com.wormzjl.icheme.science.thermo.qualification.G5F3ThreePhaseLineTest.theThreePhaseLineAgainstDavisAndSouza  # 1.4 s, no failure in 19 lanes
+com.wormzjl.icheme.science.thermo.qualification.G5F3ThreePhaseLineTest.theThreePhaseLineAgainstDavis  # split from theThreePhaseLineAgainstDavisAndSouza (WPL-1): 1.4 s together, no failure in 19 lanes
+com.wormzjl.icheme.science.thermo.qualification.G5F3ThreePhaseLineTest.theThreePhaseLineAgainstSouza  # split from theThreePhaseLineAgainstDavisAndSouza (WPL-1)
 com.wormzjl.icheme.science.fluid.thermo.NitrogenInitializationTest.placementCreatesRealNitrogenInventoryWithoutChangingTheColumnPackage  # 1.4 s, no failure in 19 lanes
 com.wormzjl.icheme.client.gui.flowsheet.DrawCallTest.theGridIsOneDrawAtAnyBoxSizeAndZoom  # 1.4 s, no failure in 20 lanes
 com.wormzjl.icheme.science.fluid.network.HeatCurveTest.aPureComponentsPlateauCarriesTheTwoPhaseFilm  # 1.4 s, no failure in 19 lanes
