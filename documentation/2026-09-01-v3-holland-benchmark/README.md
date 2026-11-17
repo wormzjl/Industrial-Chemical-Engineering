@@ -2,7 +2,7 @@
 
 Purpose: Holland Example 3-2 accuracy benchmark and in-game preset
 
-Status: Implemented 2026-09-01. Index: [../INDEX.md](../INDEX.md).
+Status: Implemented 2026-09-01; removed 2026-11-17 (owner: the book's transcribed data is not kept; the fixture, the five test classes and the `v3HollandBenchmark` task are gone). Index: [../INDEX.md](../INDEX.md).
 
 ## Documents
 
@@ -16,6 +16,7 @@ Status: Implemented 2026-09-01. Index: [../INDEX.md](../INDEX.md).
 ## History
 
 - Implemented 2026-09-01 (via PR #1 `bdfeff1`)
+- 2026-11-17: removed with the book's transcribed tables (batch 2026-11-16-solute-reaction-system, WPH-1); the case document keeps the project's text.
 
 ## Notes
 

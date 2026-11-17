@@ -163,7 +163,7 @@ Status words:
 | [2026-09-05-v3-solver-core-review](2026-09-05-v3-solver-core-review/README.md) | V3 numerical core review, cold-core benchmark, first core fixes | Implemented 2026-09-05 |
 | [2026-09-01-reaction-thermochemistry-tool](2026-09-01-reaction-thermochemistry-tool/README.md) | Standalone reaction enthalpy and kinetics estimator (`rxnthermo`) | Planned |
 | [2026-09-01-v3-full-cdu-draw-wall](2026-09-01-v3-full-cdu-draw-wall/README.md) | Full CDU plan and draw-rate wall experiments | Superseded 2026-09-06 by 2026-09-06-v3-literature-cdu-pumparounds |
-| [2026-09-01-v3-holland-benchmark](2026-09-01-v3-holland-benchmark/README.md) | Holland Example 3-2 benchmark and in-game preset | Implemented 2026-09-01 |
+| [2026-09-01-v3-holland-benchmark](2026-09-01-v3-holland-benchmark/README.md) | Holland Example 3-2 benchmark and in-game preset | Implemented 2026-09-01; benchmark and the book’s tables removed 2026-11-17 |
 | [2026-09-01-v3-steam-stripping](2026-09-01-v3-steam-stripping/README.md) | Steam stripping with a known-profile free-water contract | Implemented 2026-09-01 |
 | [2026-08-31-v3-side-draws](2026-08-31-v3-side-draws/README.md) | Rate-specified liquid side draws on the V3 column | Implemented 2026-09-01 |
 | [2026-08-31-v3-stage-trace-truncation](2026-08-31-v3-stage-trace-truncation/README.md) | Stage-trace truncation for the V3 column; the 50-55 kPa wall | Implemented 2026-09-01 |
