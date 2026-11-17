@@ -644,8 +644,38 @@ class TagLedgerTest {
     /** Over the vessels and junctions, mol: {@code compound}'s moles and {@code tag}'s signed kg over its molar mass. */
     private double element(PassiveNetwork graph,String compound,String tag) {
         var axis=BOTH.tagModel();int k=BOTH.components().indexOf(compound),t=bothTag(tag);double m=axis.tags().get(t).molarMass(),sum=0;
-        for(var node:graph.reservoirs())if(!node.fixed())sum+=node.inventory().moles()[k]+of(node,axis).total(t)/m;
+        for(var node:graph.reservoirs())if(!node.fixed()){
+            sum+=node.inventory().moles()[k]+of(node,axis).total(t)/m;
+            // WP4d-4: a vessel's solid salt holds one of each gas per mole.
+            for(var p:node.inventory().solids().populations())if(p.material().id().equals("icheme:ammonium_chloride"))sum+=p.massKg()/.05349;
+        }
         return sum;
+    }
+
+    @Test void chlorineAndNitrogenCloseOverADryDrumsSolidSalt() {
+        // WP4d-4: a generator of nitrogen with 50 ppm of acid and 100 ppm of ammonia at 2.2 bar into a dry drum of nitrogen at
+        // 2.1 bar, a 2 bar void; all at 373.15 K. The drum's gases join their solid at each start.
+        var w=BOTH.molecularWeights();var names=BOTH.components();int n2=names.indexOf("Nitrogen"),hcl=names.indexOf("HydrogenChloride"),nh3=names.indexOf("Ammonia");
+        var feed=new double[w.length];feed[n2]=1-150e-6;feed[hcl]=50e-6;feed[nh3]=100e-6;
+        var unit=BOTH.flashTP(373.15,2.2e5,feed,NOOP);for(int c=0;c<feed.length;c++)feed[c]/=unit.volume();
+        var generator=new PassiveNetwork.Reservoir(GENERATOR,0,BOTH.flashTP(373.15,2.2e5,feed,NOOP),NodeKind.GENERATOR);
+        var held=new double[w.length];held[n2]=2.1e5/(FluidThermodynamics.R*373.15);
+        var drum=new PassiveNetwork.Reservoir(TANK_A,0,BOTH.flashTP(373.15,2.1e5,held,NOOP));
+        var gas=new double[w.length];gas[n2]=1;
+        var sink=new PassiveNetwork.Reservoir(VOID,0,BOTH.flashTP(373.15,2e5,gas,NOOP),NodeKind.VOID);
+        PassiveNetwork graph=new PassiveNetwork(List.of(generator,drum,sink),List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),new PassiveNetwork.Pipe(DRAW,1,2,LINE)));
+        var solver=new PassiveIntervalSolver(BOTH);double solid=0;
+        for(int k=0;k<5;k++) {
+            var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            for(var pair:List.of(List.of("HydrogenChloride","acid_chloride"),List.of("Ammonia","ammonium"))) {
+                double before=element(graph,pair.get(0),pair.get(1)),after=element(result.graph(),pair.get(0),pair.get(1)),in=crossed(result,pair.get(0),pair.get(1));
+                assertEquals(after-before,in,1e-12*Math.max(1e-3,Math.abs(before)),"interval "+k+": "+pair.get(1)+" closes over the drum's solid salt");
+            }
+            graph=result.graph();
+            solid=0;for(var p:graph.reservoirs().get(1).inventory().solids().populations())if(p.material().id().equals("icheme:ammonium_chloride"))solid+=p.massKg();
+            System.out.printf(java.util.Locale.ROOT,"WP4D4_LEDGER interval %d: the drum holds %.6e kg of solid salt%n",k,solid);
+        }
+        assertTrue(solid>0,"the dry drum's gases joined their solid");
     }
     /** What crossed the island's boundary of {@code compound} and {@code tag}, mol, entered less left, the SOLUTE kind excepted (it is inside). */
     private double crossed(PassiveIntervalSolver.Result result,String compound,String tag) {

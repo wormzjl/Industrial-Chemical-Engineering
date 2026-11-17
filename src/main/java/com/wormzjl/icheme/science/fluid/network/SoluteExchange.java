@@ -39,6 +39,13 @@ import java.util.List;
 public final class SoluteExchange {
     /** The relative change of a compound below which a vessel keeps every bit. */
     static final double THRESHOLD = 1e-9;
+    /**
+     * The salt part's steady threshold (WP4d-4, orchestrator's decision): a move at or below this share of the larger total
+     * keeps every bit, here and in {@link #pending}. The fugacity per mole is read from the vessel's state; the interval
+     * start's refresh closes the vessel to its volume and energy, so the next start reads F at its volume again, less the
+     * real gas's fugacity coefficient moving with the gas the salt took.
+     */
+    static final double SALT_STEADY = 1e-6;
     /** The molecular share's move, of its total, above which the vessel is solved once more on its restated state. */
     static final double SECOND_SOLVE = .01;
 
@@ -49,24 +56,33 @@ public final class SoluteExchange {
      * model has no plan or no vessel was set.
      */
     public static InventoryEquilibrium.Refreshed exchange(PassiveNetwork graph, FluidThermodynamics model, Runnable checkpoint) {
-        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids();
-        if (plan == null && solids == null) return InventoryEquilibrium.Refreshed.as(graph);
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts();
+        if (plan == null && solids == null && salts == null) return InventoryEquilibrium.Refreshed.as(graph);
         List<PassiveNetwork.Reservoir> nodes = null; List<ConservativeTransport.BoundaryTransfer> booked = null;
         for (int i = 0; i < graph.reservoirs().size(); i++) {
             var node = graph.reservoirs().get(i);
             if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
-            Exchanged done = null, solid = null;
+            Exchanged wetSalt = null, done = null, drySalt = null, solid = null;
             try {
-                if (plan != null) done = vessel(node, model, tags, plan, checkpoint);
+                // WP4d-4: a wet vessel dissolves its salt before the speciation part ionises it; a dry one sets its salt after
+                // the speciation part gave every ion back. Each part on what the one before left.
+                boolean wet = salts != null && freeWater(model, node.state()) > 0;
+                var at = node;
+                if (wet) { wetSalt = salt(at, model, tags, salts, checkpoint); if (wetSalt != null) at = wetSalt.node(); }
+                if (plan != null) { done = vessel(at, model, tags, plan, checkpoint); if (done != null) at = done.node(); }
+                if (salts != null && !wet) { drySalt = salt(at, model, tags, salts, checkpoint); if (drySalt != null) at = drySalt.node(); }
                 // WP4c: the solid part on the same pass, after the speciation part, on what it left.
-                if (solids != null) solid = solid(done == null ? node : done.node(), model, tags, solids, checkpoint);
+                if (solids != null) solid = solid(at, model, tags, solids, checkpoint);
             }
             catch (ThermoHold hold) { throw hold.at(node.id()); }
             catch (SparseNewton.Nonconvergence failure) { throw failure.at(node.id()); }
-            if (done == null && solid == null) continue;
+            if (wetSalt == null && done == null && drySalt == null && solid == null) continue;
             if (nodes == null) { nodes = new ArrayList<>(graph.reservoirs()); booked = new ArrayList<>(); }
-            if (done != null) { nodes.set(i, done.node()); booked.add(done.boundary()); SolverDiagnostics.count(SolverDiagnostics.speciationExchanges); }
-            if (solid != null) { nodes.set(i, solid.node()); booked.add(solid.boundary()); SolverDiagnostics.count(SolverDiagnostics.solidExchanges); }
+            for (var part : new Exchanged[]{wetSalt, done, drySalt, solid}) {
+                if (part == null) continue;
+                nodes.set(i, part.node()); booked.add(part.boundary());
+                SolverDiagnostics.count(part == done ? SolverDiagnostics.speciationExchanges : part == solid ? SolverDiagnostics.solidExchanges : SolverDiagnostics.saltExchanges);
+            }
         }
         return nodes == null ? InventoryEquilibrium.Refreshed.as(graph)
                 : new InventoryEquilibrium.Refreshed(new PassiveNetwork(nodes, graph.pipes(), graph.scheduledTransfers()), booked, true);
@@ -74,7 +90,8 @@ public final class SoluteExchange {
 
     /**
      * The vessels of a graph whose next interval's start would make an exchange (WP4c fix-up), by part: {@code solid}, the
-     * solid part; {@code speciation}, the speciation part. Ids in the graph's node order.
+     * solid part (WP4d-4: also a vessel whose salt part would make a transfer); {@code speciation}, the speciation part. Ids
+     * in the graph's node order.
      */
     public record Pending(List<Long> solid, List<Long> speciation) {
         public static final Pending NONE = new Pending(List.of(), List.of());
@@ -93,16 +110,23 @@ public final class SoluteExchange {
      * {@code IslandCoordinator.exchangePending}).
      */
     public static Pending pending(PassiveNetwork graph, FluidThermodynamics model) {
-        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids();
-        if (plan == null && solids == null) return Pending.NONE;
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts();
+        if (plan == null && solids == null && salts == null) return Pending.NONE;
         int water = tags.water();
         List<Long> solid = null, speciation = null;
         for (var node : graph.reservoirs()) {
             if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
+            // WP4d-4: a vessel that holds the salt's solid or both its compounds, whose salt part would move (no flash).
+            if (salts != null) for (var entry : salts.entries()) {
+                if (Double.isNaN(saltMove(node, model, tags, entry, node.state(), true))) continue;
+                if (solid == null) solid = new ArrayList<>();
+                solid.add(node.id());
+                break;
+            }
             var held = node.inventory().tags();
             if (held == null) continue;
             var state = node.state();
-            if (solids != null) {
+            if (solids != null && (solid == null || solid.getLast() != node.id())) {
                 double liquid = -1;
                 for (var entry : solids.entries()) {
                     double fines = held.total(entry.tag());
@@ -277,6 +301,101 @@ public final class SoluteExchange {
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, gained, 1, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
     }
 
+    /**
+     * The salt part of a vessel's exchange (WP4d-4, owner 2026-11-17 "Solid in vessel"): per record of {@code plan}, the
+     * salt's solid {@code s0} (the vessel's solids of its material over the salt's molar mass). Without free water, each
+     * gas's total {@code T = n + s0}; the solid is set to {@code s = SaltEquilibrium.reacted(T_a, T_b, K/(F_a F_b))}, {@code F}
+     * each compound's fugacity per mole in bar ({@link #fugacityPerMole}), so the gas left holds {@code p_a p_b = K}; each
+     * compound falls by {@code s - s0} and the solid gains a population at the record's size or loses its material in
+     * proportion. With free water {@code W}, the solid dissolves: {@code x = min(s0, max(0, solubility W / M - d))}, {@code d}
+     * the pairs the water's accounts hold; each compound rises by {@code x}. A move at or below {@link #THRESHOLD} of the
+     * larger total keeps every bit. The stock is taken at the vessel's temperature and pressure with the new amounts and solids
+     * against the old (the record states no heat); one {@code SOLUTE} transfer carries the compounds' change, that energy and
+     * the solids gained ({@code solidDirection} +1) or lost (-1). Null where nothing moves.
+     */
+    static Exchanged salt(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.SaltPlan plan, Runnable checkpoint) {
+        var inventory = node.inventory(); var state = node.state();
+        double[] amounts = null; var solids = inventory.solids();
+        var gained = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY; var lost = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        for (var entry : plan.entries()) {
+            double move = saltMove(node, model, tags, entry, state, false);
+            if (Double.isNaN(move)) continue;
+            if (amounts == null) amounts = inventory.moles().clone();
+            double m = entry.law().saltMolarMass();
+            boolean wet = freeWater(model, state) > 0;
+            // Dry: move = s - s0, the solid formed (above 0) or given back; wet: move = x, the solid dissolved.
+            double delta = wet ? -move : move;
+            int a = entry.baseCompound(), b = entry.acidCompound();
+            amounts[a] = delta == amounts[a] ? 0 : amounts[a] - delta;
+            amounts[b] = delta == amounts[b] ? 0 : amounts[b] - delta;
+            var populations = solids.populations().stream().filter(p -> p.material().id().equals(entry.material())).toList();
+            if (delta > 0) {
+                var population = new com.wormzjl.icheme.science.fluid.state.SolidInventory(List.of(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(
+                        model.solids.require(entry.material()), com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres(entry.sizeMicrometres()), delta * m)));
+                gained = gained.plus(population); solids = solids.plus(population);
+            } else {
+                double held = 0;
+                for (var p : populations) held += p.massKg();
+                double kg = -delta * m; boolean whole = -delta >= held / m;
+                var taken = new ArrayList<com.wormzjl.icheme.science.fluid.state.SolidInventory.Population>();
+                for (var p : populations) taken.add(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(p.material(), p.size(), whole ? p.massKg() : p.massKg() * (kg / held)));
+                var out = new com.wormzjl.icheme.science.fluid.state.SolidInventory(taken);
+                lost = lost.plus(out); solids = solids.less(out);
+            }
+        }
+        if (amounts == null) return null;
+        if (!gained.empty() && !lost.empty()) throw new IllegalStateException("salt exchange: one vessel gains one salt and loses another");
+        double t = state.temperature(), p = state.pressure();
+        var moles = inventory.moles();
+        var before = model.flashTP(t, p, moles, checkpoint).withSolids(inventory.solids());
+        var after = model.flashTP(t, p, amounts, checkpoint);
+        if (!solids.empty()) after = after.withSolids(solids);
+        double energy = after.internalEnergy() - before.internalEnergy();
+        var change = new double[moles.length];
+        for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
+                inventory.with(amounts, inventory.internalEnergy() + energy, solids));
+        boolean gain = !gained.empty();
+        return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, gain ? gained : lost, gain ? 1 : -1,
+                ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
+    }
+
+    /**
+     * Record {@code entry}'s move at {@code node} on {@code state} (WP4d-4): dry, {@code s - s0} mol of salt formed (below 0:
+     * given back); wet, {@code x} mol dissolved. NaN where it does not move (no solid and not both compounds, or a move at or
+     * below {@link #THRESHOLD} of the larger total). {@code pending} counts the phases evaluated again for a fugacity. No flash.
+     */
+    static double saltMove(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.SaltPlan.Entry entry,
+                           FluidThermodynamics.State state, boolean pending) {
+        var inventory = node.inventory(); var moles = inventory.moles();
+        double m = entry.law().saltMolarMass(), s0 = 0;
+        for (var p : inventory.solids().populations()) if (p.material().id().equals(entry.material())) s0 += p.massKg();
+        s0 /= m;
+        double na = moles[entry.baseCompound()], nb = moles[entry.acidCompound()];
+        double w = freeWater(model, state);
+        if (w > 0) {
+            if (!(s0 > 0)) return Double.NaN;
+            var held = inventory.tags();
+            double d = 0;
+            // The pairs the water holds: each gas's whole amount in the vessel, its compound and its account, so the salt's totals
+            // rise by x exactly and a saturated or exhausted water stops (the smaller account alone dissolved again at every
+            // pass, the speciation part leaving part of the base molecular). A common-ion effect: free acid and ammonia already
+            // in the vessel count against the solubility; with 1 kg of water (5.6085 mol of salt) 0.0561 mol of both gases
+            // lowers x by 1 %; one gas alone changes nothing (the smaller of the two).
+            double ia = held == null ? 0 : held.total(entry.baseTag()) / entry.baseMolarMass(), ib = held == null ? 0 : held.total(entry.acidTag()) / entry.acidMolarMass();
+            d = Math.max(0, Math.min(na + ia, nb + ib));
+            double x = Math.min(s0, Math.max(0, entry.law().solubilityKgPerKgWater() * w / m - d));
+            return x > SALT_STEADY * Math.max(na + s0, nb + s0) ? x : Double.NaN;
+        }
+        if (!(s0 > 0) && !(na > 0 && nb > 0)) return Double.NaN;
+        double ta = na + s0, tb = nb + s0;
+        double fa = fugacityPerMole(model, state, entry.baseCompound(), pending) / 1e5, fb = fugacityPerMole(model, state, entry.acidCompound(), pending) / 1e5;
+        if (!(fa > 0) || !(fb > 0)) return Double.NaN;
+        double s = com.wormzjl.icheme.science.reaction.SaltEquilibrium.reacted(ta, tb, entry.law().constant(state.temperature()) / (fa * fb));
+        double delta = Math.min(s - s0, Math.min(na, nb));
+        return Math.abs(delta) > SALT_STEADY * Math.max(ta, tb) ? delta : Double.NaN;
+    }
+
     /** Steps 3 to 5 on {@code state}: the free water, each listed volatile's fugacity per mole, the law. */
     static Speciation.Result solve(FluidThermodynamics model, SpeciationPlan plan, FluidThermodynamics.State state, double[] total, double caustic) {
         double w = freeWater(model, state);
@@ -295,6 +414,11 @@ public final class SoluteExchange {
      * {@code P / sum_p (n_p / phi_k,p)} over the slots that hold fluid; 0 where none does.
      */
     static double fugacityPerMole(FluidThermodynamics model, FluidThermodynamics.State state, int k) {
+        return fugacityPerMole(model, state, k, false);
+    }
+
+    /** {@link #fugacityPerMole(FluidThermodynamics, FluidThermodynamics.State, int)}; {@code pending} counts each phase evaluated again. */
+    static double fugacityPerMole(FluidThermodynamics model, FluidThermodynamics.State state, int k, boolean pending) {
         double sum = 0, t = state.temperature(), p = state.pressure();
         for (int slot = 0; slot < 3; slot++) {
             var phase = state.phase(slot);
@@ -302,6 +426,7 @@ public final class SoluteExchange {
             var x = state.amountsView(slot); double n = 0;
             for (double v : x) n += v;
             if (!(n > 0)) continue;
+            if (pending && !phase.carries(k)) SolverDiagnostics.count(SolverDiagnostics.saltPendingPhases);
             double lnPhi = phase.carries(k) ? phase.logFugacityView()[k]
                     : model.hydrocarbon.phase(t, p, x, slot == FluidThermodynamics.State.VAPOR ? PengRobinsonKernel.Root.VAPOR : PengRobinsonKernel.Root.LIQUID).logFugacityView()[k];
             sum += n / DeterministicMath.exp(lnPhi);

@@ -544,4 +544,50 @@ class CertifiedReactionsTest {
             assertTrue(engine.saved().plan().washIds().isEmpty(), "the certificate keeps no wash");
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
+
+    // ---------------- 7. a vessel's salt is a solid (WP4d-4) ----------------
+
+    /** The brief's closed 10 m3 vessel at 1.5 bar and {@code t}: 483.47 mol, 50 ppm of acid and 100 ppm of ammonia. */
+    private static FluidThermodynamics.State saltGas(double t) {
+        var names = SALT.components(); double total = 1.5e5 * 10 / (FluidThermodynamics.R * 373.15);
+        var n = new double[SALT.componentCount()];
+        n[names.indexOf("HydrogenChloride")] = 50e-6 * total; n[names.indexOf("Ammonia")] = 100e-6 * total; n[names.indexOf("Nitrogen")] = total * (1 - 150e-6);
+        return SALT.flashTP(t, 1.5e5, n, NOOP);
+    }
+    private static double saltSolid(PassiveNetwork.Reservoir node) {
+        double kg = 0;
+        for (var p : node.inventory().solids().populations()) if (p.material().id().equals("icheme:ammonium_chloride")) kg += p.massKg();
+        return kg;
+    }
+
+    @Test void aDryVesselMakesItsSaltCertifiesAtItsEquilibriumAndACooledReplayWakesIt() {
+        var engine = new Engine(SALT, new PassiveNetwork(List.of(node(VESSEL, saltGas(373.15), NodeKind.RESERVOIR, null)), List.of()), VESSEL);
+        long certifiedAt = -1;
+        for (long i = 0; i < 40_000 && certifiedAt < 0; i += ElectricStores.CADENCE) { engine.run(ElectricStores.CADENCE); if (engine.certified()) certifiedAt = engine.rig.epoch[0]; }
+        assertTrue(certifiedAt > 0, "the vessel certifies: " + engine.rig.coordinator.certificationRefusal(1));
+        double kg = saltSolid(vessel(engine.graph()));
+        assertTrue(kg > 0, "its first start made the salt");
+        long base = engine.rig.stored(1).certificate().orElseThrow().baseTick();
+        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
+        try {
+            for (int k = 0; k < 3; k++) {
+                engine.run(ElectricStores.CADENCE);
+                assertTrue(engine.certified(), "cadence " + k + ": at its equilibrium the certificate stands");
+                assertTrue(SoluteExchange.pending(engine.rig.stored(1).graph(), SALT).none(), "nothing pending");
+            }
+            assertEquals(base, engine.rig.stored(1).certificate().orElseThrow().baseTick(), "the same certificate");
+            assertEquals(0, FluidRuntimeDiagnostics.exchangeWakes.sum());
+            // The replay's vessel cooled below where its gases stand at K: its salt part is pending, and the coordinator wakes it.
+            var replay = engine.rig.stored(1).graph(); var held = vessel(replay);
+            var cooled = SALT.flashTP(353.15, 1.5e5 * 353.15 / 373.15, held.inventory().moles(), NOOP).withSolids(held.inventory().solids());
+            var cold = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, cooled, NodeKind.RESERVOIR, held.inventory())), List.of());
+            var pending = SoluteExchange.pending(cold, SALT);
+            assertEquals(List.of(VESSEL), pending.solid(), "cooled, the vessel must take more salt");
+            engine.rig.coordinator.exchangePending(1, pending);
+            assertEquals(1, FluidRuntimeDiagnostics.exchangeWakes.sum(), "the wake counted");
+            engine.run(ElectricStores.CADENCE);
+            System.out.printf(Locale.ROOT, "WP4D4_ENGINE certified at tick %d with %.6e kg of salt; kept 3 cadences; a cooled replay pending %s woke it: certified now %s%n",
+                    certifiedAt, kg, pending.solid(), engine.certified());
+        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+    }
 }

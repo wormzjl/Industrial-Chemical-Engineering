@@ -237,6 +237,23 @@ public final class IslandSets {
         if(moles[names.size()]!=0||totals[names.size()]!=0)into.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
         crystals(n.inventory().solids(),into);crystals(n.state().solids(),into);
         ions(n,model,into);
+        salts(n,model,into);
+    }
+    /**
+     * The gases of each salt whose solid node {@code n}'s stock holds (batch 2026-11-16-solute-reaction-system, WP4d-4): per
+     * equilibrium record of the catalog whose law names a solid the stock's solids hold, the volatiles of the ionisation
+     * records whose ions it uses, where the package lists them, so a vessel that holds the solid can give its gases back.
+     */
+    static void salts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+        var solids=n.inventory().solids();if(solids.empty())return;
+        var whole=model.whole();var catalog=whole.catalog();
+        for(var record:catalog.equilibria()) {
+            if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Equilibrium law)||law.solidMaterial()==null)continue;
+            boolean held=false;for(var p:solids.populations())if(p.material().id().equals(law.solidMaterial())){held=true;break;}
+            if(!held)continue;
+            for(var use:record.uses())for(var ionisation:catalog.ionisations())
+                if(ionisation.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation ion&&use.tag().equals(ion.ion())&&ion.volatileId()!=null&&whole.compounds().contains(ion.volatileId()))into.add(ion.volatileId());
+        }
     }
     /**
      * The acids and bases whose ions node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-2

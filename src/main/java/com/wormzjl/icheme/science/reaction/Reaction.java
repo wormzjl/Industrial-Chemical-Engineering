@@ -262,8 +262,16 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * each per mole of salt) and makes no tag. No site applies it yet: the tag pass, its plan, {@code Reactions} and
      * {@link #order} skip it ({@link SaltEquilibrium} is its pure law).
      */
-    public record Equilibrium(double intercept, double slopeKelvin, double saltMolarMass, double saltDensity, double solubilityKgPerKgWater) implements Law {
+    public record Equilibrium(double intercept, double slopeKelvin, double saltMolarMass, double saltDensity, double solubilityKgPerKgWater,
+                              String solidMaterial, String solidSizeMicrometres) implements Law {
+        /** A salt with no solid in a vessel (the law before WP4d-4). */
+        public Equilibrium(double intercept, double slopeKelvin, double saltMolarMass, double saltDensity, double solubilityKgPerKgWater) {
+            this(intercept, slopeKelvin, saltMolarMass, saltDensity, solubilityKgPerKgWater, null, null);
+        }
         public Equilibrium {
+            // WP4d-4: the solid a vessel's salt is, its material id and particle size text; both or neither.
+            if ((solidMaterial == null) != (solidSizeMicrometres == null) || solidMaterial != null && (solidMaterial.isEmpty() || solidSizeMicrometres.isEmpty()))
+                throw new IllegalArgumentException("solid: a material and a size, both or neither");
             if (!Double.isFinite(intercept)) throw new IllegalArgumentException("intercept: must be finite, got " + intercept);
             if (!(slopeKelvin > 0) || Double.isInfinite(slopeKelvin)) throw new IllegalArgumentException("slope_kelvin: must be finite and above 0, got " + slopeKelvin);
             if (!(saltMolarMass > 0) || Double.isInfinite(saltMolarMass)) throw new IllegalArgumentException("salt_molar_mass_kg_per_mol: must be finite and above 0, got " + saltMolarMass);

@@ -758,7 +758,7 @@ public final class MaterialCatalog {
         // At most one record states the heat of a tag becoming its solid (D-r11).
         var heats = new TreeMap<String, String>();
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> {
-            var r=readReaction(o,tagsById);
+            var r=readReaction(o,tagsById,solids);
             if (r.enthalpyJoulePerKg()!=0) {
                 String made=r.makes().getFirst().tag(), other=heats.putIfAbsent(made,r.id());
                 if (other!=null) throw new IllegalArgumentException("enthalpy: "+other+" already states the heat of "+made+" becoming its solid");
@@ -1161,7 +1161,7 @@ public final class MaterialCatalog {
      * {@code {"joule_per_kg_made": q}}, a finite heat other than 0, only for a record whose first made tag has a {@code solid}
      * block (decision D-r11, WP4c: the heat where that tag becomes its solid).
      */
-    static Reaction readReaction(JsonObject o,Map<String,TagKind> tags) {
+    static Reaction readReaction(JsonObject o,Map<String,TagKind> tags,SolidMaterialCatalog solids) {
         String id=text(o,"id");
         if(!id.matches(Reaction.ID_PATTERN))throw new IllegalArgumentException("id: expected "+Reaction.ID_PATTERN+", got "+id);
         // The speciation law (WP4b-1) uses and makes no tag: its compound and ion are named in its law block.
@@ -1222,9 +1222,24 @@ public final class MaterialCatalog {
                         number(l,"reference_bore_metres"),number(l,"factor_reference"),number(l,"factor_minimum"),number(l,"factor_maximum"),number(l,"fitted_process_hours"));
                 case "ionisation"->readIonisation(l,tags);
                 case "equilibrium"->{
-                    for(var key:l.keySet())if(!List.of("type","intercept","slope_kelvin","salt_molar_mass_kg_per_mol","salt_density_kg_per_m3","solubility_kg_per_kg_water").contains(key))
+                    for(var key:l.keySet())if(!List.of("type","intercept","slope_kelvin","salt_molar_mass_kg_per_mol","salt_density_kg_per_m3","solubility_kg_per_kg_water","solid").contains(key))
                         throw new IllegalArgumentException(key+": unknown field");
-                    yield new Reaction.Equilibrium(number(l,"intercept"),number(l,"slope_kelvin"),number(l,"salt_molar_mass_kg_per_mol"),number(l,"salt_density_kg_per_m3"),number(l,"solubility_kg_per_kg_water"));
+                    // WP4d-4: the solid a vessel's salt is (optional: absent, no solid in a vessel).
+                    String material=null,size=null;
+                    if(l.has("solid")) {
+                        var s=object(l,"solid");
+                        try {
+                            for(var key:s.keySet())if(!List.of("material","size_micrometres").contains(key))throw new IllegalArgumentException(key+": unknown field");
+                            material=text(s,"material");
+                            if(!solids.materials().containsKey(material))throw new IllegalArgumentException("material: unresolved "+material+", not a solids record");
+                            size=text(s,"size_micrometres");
+                            if(size.isEmpty())throw new IllegalArgumentException("size_micrometres: a size");
+                        } catch (RuntimeException invalid) {
+                            String m=invalid.getMessage();
+                            throw new IllegalArgumentException(m!=null&&m.startsWith("solid.")?m:"solid."+m,invalid);
+                        }
+                    }
+                    yield new Reaction.Equilibrium(number(l,"intercept"),number(l,"slope_kelvin"),number(l,"salt_molar_mass_kg_per_mol"),number(l,"salt_density_kg_per_m3"),number(l,"solubility_kg_per_kg_water"),material,size);
                 }
                 default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation or equilibrium, got "+type);
             };
