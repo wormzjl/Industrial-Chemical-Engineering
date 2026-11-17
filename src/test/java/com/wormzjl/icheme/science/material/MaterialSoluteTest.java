@@ -58,7 +58,8 @@ class MaterialSoluteTest {
             assertEquals(row.carriers(),tag.carriers(),row.id());assertEquals(row.tagClass(),tag.tagClass(),row.id());
             assertEquals(row.stranded(),tag.stranded(),row.id());assertEquals(row.ion(),tag.ion(),row.id());
             assertEquals(row.distribution(),tag.distribution(),row.id());assertEquals(row.cap(),tag.maximumPerKgCarrier(),row.id());
-            assertEquals(row.id()+"-r1",tag.revision());
+            // WP3b bumped the two tags of the sum group.
+            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")?"-r2":"-r1"),tag.revision());
             assertTrue(tag.source().contains("batch 2026-11-16-solute-reaction-system"),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());
@@ -207,5 +208,37 @@ class MaterialSoluteTest {
         var stated=MaterialCatalog.parse(changed(cut,o->o.getAsJsonObject("content").addProperty("sulfur",.05)));
         var names=stated.conservedComponents(WORLD);var row=stated.contentProfile(WORLD)[stated.tagIndex("sulfur")];
         assertEquals(.05,row[names.indexOf("crude_pc12")]);assertEquals(.047,row[names.indexOf("crude_pc11")],1e-15);
+    }
+
+    // ---------------- the sum bound on resins and asphaltenes (WP3b) ----------------
+
+    /** The bundled bound: one group, its maximum on both records, read from the catalog. */
+    @Test void theResinsAndAsphaltenesShareOneSumGroup() {
+        var catalog=MaterialCatalog.bundled();
+        var resins=catalog.tag("resins").orElseThrow();var asphaltenes=catalog.tag("asphaltenes").orElseThrow();
+        assertEquals("resins_asphaltenes",resins.sumGroup());assertEquals(resins.sumGroup(),asphaltenes.sumGroup());
+        assertEquals(resins.sumMaximum(),asphaltenes.sumMaximum());assertTrue(resins.sumMaximum()>0&&resins.sumMaximum()<=1);
+        for(var tag:catalog.tags())if(tag!=resins&&tag!=asphaltenes){assertNull(tag.sumGroup(),tag.id());assertEquals(0,tag.sumMaximum(),tag.id());}
+        // Every cut's default content is under the bound.
+        var names=catalog.conservedComponents(WORLD);var profile=catalog.contentProfile(WORLD);
+        int r=catalog.tagIndex("resins"),a=catalog.tagIndex("asphaltenes");
+        for(int k=0;k<names.size();k++)assertTrue(profile[r][k]+profile[a][k]<=resins.sumMaximum(),names.get(k));
+    }
+
+    /** A sum group with one field missing, a maximum outside (0, 1], two maxima in one group, or a cut over its bound is refused. */
+    @Test void anInvalidSumGroupIsRefused() {
+        refused(changed("solutes/resins.json",o->o.remove("maximum_sum_per_kg_carrier")),"solutes/resins.json","maximum_sum_per_kg_carrier: ");
+        refused(changed("solutes/resins.json",o->o.remove("sum_group")),"solutes/resins.json","sum_group: ");
+        refused(changed("solutes/resins.json",o->o.addProperty("maximum_sum_per_kg_carrier",1.5)),"solutes/resins.json","maximum_sum_per_kg_carrier: ");
+        refused(changed("solutes/resins.json",o->o.addProperty("maximum_sum_per_kg_carrier",0)),"solutes/resins.json","maximum_sum_per_kg_carrier: ");
+        double bound=MaterialCatalog.bundled().tag("resins").orElseThrow().sumMaximum();
+        var split=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(changed("solutes/asphaltenes.json",o->o.addProperty("maximum_sum_per_kg_carrier",bound/2))));
+        assertTrue(split.getMessage().contains("sum group resins_asphaltenes"),split.getMessage());
+        // crude_pc12 with both tags at their own caps: the pair sums above the bound.
+        String cut="properties/crude_pc12.json";var bundled=MaterialCatalog.bundled();
+        double resins=bundled.tag("resins").orElseThrow().maximumPerKgCarrier(),asphaltenes=bundled.tag("asphaltenes").orElseThrow().maximumPerKgCarrier();
+        assertTrue(resins+asphaltenes>bound,"the caps allow a sum above the bound");
+        var over=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(changed(cut,o->{o.getAsJsonObject("content").addProperty("resins",resins);o.getAsJsonObject("content").addProperty("asphaltenes",asphaltenes);})));
+        assertTrue(over.getMessage().startsWith(ROOT+cut+": content.sum group resins_asphaltenes"),over.getMessage());
     }
 }

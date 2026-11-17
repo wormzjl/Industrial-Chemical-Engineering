@@ -114,6 +114,45 @@ public final class ContentProfile {
         return best >= 0 ? best : largest;
     }
 
+    /** Contents bounded by their sum groups ({@link #bounded}), and per tag whether the bound cut it. */
+    public record Bounded(double[][] contents, boolean[] cut) {}
+
+    /**
+     * {@code contents} with each sum group's bound (WP3b): on each carrier where the members of a group (the tags whose
+     * {@code groups[t]} is that group's id; null for none) sum to {@code s} above the group's maximum {@code m}
+     * ({@code maxima[t]}, the same on every member), every member is scaled by {@code m / s}, so their ratio is kept. The sums
+     * run in tag order. A new array; {@code contents} is not changed, and a carrier under its bounds keeps every bit. Refuses
+     * arrays of unequal length, members of one group with different maxima and a maximum outside (0, 1].
+     */
+    public static Bounded bounded(double[][] contents, String[] groups, double[] maxima) {
+        int n = contents.length;
+        if (groups.length != n || maxima.length != n) throw new IllegalArgumentException("contents, groups and maxima differ in length");
+        var out = new double[n][];
+        for (int t = 0; t < n; t++) out[t] = contents[t].clone();
+        var cut = new boolean[n];
+        var done = new java.util.HashSet<String>();
+        for (int t = 0; t < n; t++) {
+            String group = groups[t];
+            if (group == null || !done.add(group)) continue;
+            double maximum = maxima[t];
+            if (!(maximum > 0 && maximum <= 1)) throw new IllegalArgumentException("sum maximum: must lie in (0, 1]");
+            var members = new java.util.ArrayList<Integer>();
+            for (int u = t; u < n; u++) if (group.equals(groups[u])) {
+                if (maxima[u] != maximum) throw new IllegalArgumentException("sum group " + group + ": its members have different maxima");
+                if (out[u].length != out[t].length) throw new IllegalArgumentException("sum group " + group + ": rows differ in length");
+                members.add(u);
+            }
+            for (int c = 0; c < out[t].length; c++) {
+                double sum = 0;
+                for (int u : members) sum += out[u][c];
+                if (!(sum > maximum)) continue;
+                double scale = maximum / sum;
+                for (int u : members) if (out[u][c] > 0) { out[u][c] *= scale; cut[u] = true; }
+            }
+        }
+        return new Bounded(out, cut);
+    }
+
     private static void requireCap(double cap) { if (!(cap > 0) || Double.isInfinite(cap)) throw new IllegalArgumentException("cap: must be finite and above 0"); }
     private static void requireProfile(double value) { if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("profile: must be finite and not negative"); }
     private static void requireShare(double value) { if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("mass share: must be finite and not negative"); }

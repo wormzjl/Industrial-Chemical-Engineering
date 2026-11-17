@@ -117,4 +117,57 @@ class ContentProfileTest {
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.contents(new double[][]{P}, new double[]{Double.NaN}, new double[]{CAP}));
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.heaviest(badShare, new double[W.length]));
     }
+
+    // ---------------- the sum groups' bound (WP3b) ----------------
+
+    /** Four tags on three carriers: two in group "a", one in group "b", one in none. */
+    private static final String[] GROUPS = {"a", null, "a", "b"};
+    private static final double M = .9;
+    private static final double[] MAXIMA = {M, 0, M, .5};
+
+    @Test void underTheBoundEveryBitIsKept() {
+        double[][] contents = {{.3, .1, 0}, {.7, .9, .2}, {.5, .2, .1}, {.2, .3, .4}};
+        var bounded = ContentProfile.bounded(contents, GROUPS, MAXIMA);
+        for (int t = 0; t < contents.length; t++) {
+            assertArrayEquals(contents[t], bounded.contents()[t], "tag " + t);
+            assertFalse(bounded.cut()[t], "tag " + t);
+        }
+        assertNotSame(contents[0], bounded.contents()[0], "a new array");
+    }
+
+    @Test void overTheBoundTheGroupSumsToItsMaximumAndKeepsItsRatio() {
+        double[][] contents = {{.6, .1, .55}, {.7, .9, .2}, {.5, .2, .45}, {.2, .3, .4}};
+        var bounded = ContentProfile.bounded(contents, GROUPS, MAXIMA);
+        var out = bounded.contents();
+        for (int c : new int[]{0, 2}) {
+            relative(M, out[0][c] + out[2][c], 1e-15, "carrier " + c + ": the sum is the maximum");
+            relative(contents[0][c] / contents[2][c], out[0][c] / out[2][c], 1e-15, "carrier " + c + ": the ratio is kept");
+        }
+        assertEquals(contents[0][1], out[0][1], "a carrier under the bound keeps its bits");
+        assertEquals(contents[2][1], out[2][1]);
+        assertTrue(bounded.cut()[0] && bounded.cut()[2]);
+        assertArrayEquals(contents[1], out[1], "a tag in no group is untouched, though it is above any maximum");
+        assertFalse(bounded.cut()[1]);
+        assertArrayEquals(contents[3], out[3], "group b alone is under its own maximum");
+        assertFalse(bounded.cut()[3]);
+        assertArrayEquals(new double[]{.6, .1, .55}, contents[0], "the input is not changed");
+    }
+
+    @Test void twoGroupsAreIndependent() {
+        double[][] contents = {{.1, .1}, {0, 0}, {.1, .1}, {.6, .2}};
+        var bounded = ContentProfile.bounded(contents, GROUPS, MAXIMA);
+        assertArrayEquals(contents[0], bounded.contents()[0], "group a is under its maximum");
+        assertArrayEquals(contents[2], bounded.contents()[2]);
+        assertEquals(.5, bounded.contents()[3][0], 1e-15, "group b, a single member, is cut to its own maximum");
+        assertEquals(.2, bounded.contents()[3][1]);
+        assertTrue(bounded.cut()[3]);
+        assertFalse(bounded.cut()[0] || bounded.cut()[2]);
+    }
+
+    @Test void anInvalidGroupIsRefused() {
+        double[][] contents = {{.1}, {.1}, {.1}, {.1}};
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.bounded(contents, GROUPS, new double[]{M, 0, .8, .5}), "different maxima in one group");
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.bounded(contents, GROUPS, new double[]{0, 0, 0, .5}), "a maximum of 0");
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.bounded(contents, new String[3], MAXIMA), "unequal lengths");
+    }
 }
