@@ -22,19 +22,20 @@ public final class SolidMobility {
         public boolean allowed(){return reason==Reason.MOBILE;}
     }
     private SolidMobility() {}
-    public static boolean immobileLiquid(FluidThermodynamics model,FluidThermodynamics.State state) {
-        return immobile(model,state,FluidThermodynamics.OIL)||immobile(model,state,FluidThermodynamics.AQUEOUS);
+    /** Whether a liquid {@code state} holds is immobile, its viscosity on the node's particle vector {@code particles} (WP5v). */
+    public static boolean immobileLiquid(FluidThermodynamics model,FluidThermodynamics.State state,double[] particles) {
+        return immobile(model,state,FluidThermodynamics.OIL,particles)||immobile(model,state,FluidThermodynamics.AQUEOUS,particles);
     }
     /** Whether the liquid labelled {@code label} is held and immobile (W3b: either liquid, by its own viscosity). */
-    private static boolean immobile(FluidThermodynamics model,FluidThermodynamics.State state,int label) {
-        return state.labelVolume(label)>0&&SlurryTransport.immobile(model.slotViscosity(state,state.slot(label),null,null),model.solidSettings.immobileViscosity());
+    private static boolean immobile(FluidThermodynamics model,FluidThermodynamics.State state,int label,double[] particles) {
+        return state.labelVolume(label)>0&&SlurryTransport.immobile(model.slotViscosity(state,state.slot(label),null,null,particles),model.solidSettings.immobileViscosity());
     }
     /** Whether a connection of {@code graph} can close for its solids at the interval's t0: a filter, a vessel holding solids
      * or an immobile liquid, or a feed of solids. {@code SolidEventIntegrator} reads the island's closures at t0 only then; it
      * was also the approximate fallback's refusal until owner decision D37 (S2) removed that mode. */
     public static boolean closable(FluidThermodynamics model,PassiveNetwork graph) {
         return graph.pipes().stream().anyMatch(p->p.filter()!=null)
-                ||graph.reservoirs().stream().anyMatch(n->n.state().solidMoments().mass()>0||immobileLiquid(model,n.state()))
+                ||graph.reservoirs().stream().anyMatch(n->n.state().solidMoments().mass()>0||immobileLiquid(model,n.state(),com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(model,n)))
                 ||graph.scheduledTransfers().stream().anyMatch(t->t instanceof com.wormzjl.icheme.science.fluid.network.ScheduledTransfer.Injection in&&!in.solidsPerSecond().empty());
     }
     public static boolean monitored(PassiveNetwork graph) {
@@ -64,8 +65,8 @@ public final class SolidMobility {
                         double liquidVolume, double solidVolume, double largestDiameter, double requiredVelocity) {}
     /** {@link Donor} for one state. A donor with no solid above the trace volume fraction
      * costs the two carrier tests and nothing else: no deposition velocity, no mixture viscosity. */
-    public static Donor donor(FluidThermodynamics model, FluidThermodynamics.State state) {
-        boolean immobileOrganic=immobile(model,state,FluidThermodynamics.OIL),immobileWater=immobile(model,state,FluidThermodynamics.AQUEOUS);
+    public static Donor donor(FluidThermodynamics model, FluidThermodynamics.State state, double[] particles) {
+        boolean immobileOrganic=immobile(model,state,FluidThermodynamics.OIL,particles),immobileWater=immobile(model,state,FluidThermodynamics.AQUEOUS,particles);
         double liquidVolume=state.condensedVolume();
         boolean active=false;double largest=0,required=0,carrierDensity=0,carrierViscosity=0;
         var solids=state.solids();var populations=solids.populations();
@@ -79,7 +80,7 @@ public final class SolidMobility {
                 double liquidMass=model.slotMass(state,FluidThermodynamics.State.LIQUID)+model.slotMass(state,FluidThermodynamics.State.AQUEOUS);
                 double mu=0;
                 for(int slot:new int[]{FluidThermodynamics.State.LIQUID,FluidThermodynamics.State.AQUEOUS})
-                    if(state.slotVolume(slot)>0)mu+=state.slotVolume(slot)*model.slotViscosity(state,slot,null,null);
+                    if(state.slotVolume(slot)>0)mu+=state.slotVolume(slot)*model.slotViscosity(state,slot,null,null,particles);
                 carrierDensity=liquidMass/liquidVolume;carrierViscosity=mu/liquidVolume;
             }
             active=true;

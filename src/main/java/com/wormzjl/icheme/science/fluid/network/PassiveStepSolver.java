@@ -129,7 +129,7 @@ public final class PassiveStepSolver {
      * port and the donor's state are the ones it was built for: the start balance, the seeds and every pass and retry of a
      * step read one curve, and a slice input (a fired coil's firing share, a wall side's bypass) does not resample it
      * (batch 2026-10-27-heat-exchanger-design). */
-    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,HeatCurve curve) {}
+    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,HeatCurve curve,double[] particles) {}
     private final Map<Long,SideCurve[]> sideCurves=new HashMap<>();
     /**
      * The heat curves this solver has sampled ({@link #sideCurve}), and of them those sampled while a pass's residual or
@@ -1110,7 +1110,7 @@ public final class PassiveStepSolver {
             return Math.min(PortStreams.suctionMassFlow(model,pump.targetVolumeFlow(),a.state(),pipe.firstPort(),pipe.volume()),massFlowLimit(pipe,a.state(),pipe.firstPort()));
         double driving=staticDrive(graph,pipe,firstPressure-secondPressure);
         var donor=(driving>=0?a:b).state();var donorPort=driving>=0?pipe.firstPort():pipe.secondPort();
-        double rho=PortStreams.endDensity(model,donor,donorPort,pipe.volume()),mu=endViscosity(donor,donorPort,pipe.volume());
+        double rho=PortStreams.endDensity(model,donor,donorPort,pipe.volume()),mu=endViscosity(driving>=0?pipe.first():pipe.second(),donor,donorPort,pipe.volume());
         double lo=0,hi=1;while(pipe.pressureDrop(hi,rho,mu)<Math.abs(driving)&&hi<1e6)hi*=2;
         for(int j=0;j<50;j++){double mid=(lo+hi)/2;if(pipe.pressureDrop(mid,rho,mu)>Math.abs(driving))hi=mid;else lo=mid;}
         return Math.copySign((lo+hi)/2,driving);
@@ -1290,11 +1290,28 @@ public final class PassiveStepSolver {
     public static final double LEVEL_HEAD_HEIGHT=1;
     /** The viscosity of what leaves a node through {@code port} at a vanishing flow; the bulk's at a BULK end and when the
      * state holds none of the phases. */
-    double endViscosity(FluidThermodynamics.State s,PassiveNetwork.PhasePort port,double volume) {
-        if(PhaseDraw.mixedLiquids(s,port))return PortStreams.mixedViscosity(model,s,volume,viscosities);
+    double endViscosity(int node,FluidThermodynamics.State s,PassiveNetwork.PhasePort port,double volume) {
+        var particles=particles(node);
+        if(PhaseDraw.mixedLiquids(s,port))return PortStreams.mixedViscosity(model,s,volume,viscosities,particles);
         int phase=PhaseDraw.leading(model,s,port);
-        return phase<0?viscosity(s):model.phaseViscosity(s,phase,viscosities,null);
+        return phase<0?viscosity(s,null,particles):model.phaseViscosity(s,phase,viscosities,null,particles);
     }
+    /**
+     * Each node's particle vector for the interval (batch 2026-11-16-solute-reaction-system, WP5v): kg of the particle
+     * factor's tags per kg of each component, from the node's own contents on the interval's initial graph
+     * ({@link NetworkReduction#particles(FluidThermodynamics, PassiveNetwork)}); every stream leaving a node reads its
+     * node's. Null, or a node past its end: the model's default. State the solver computes again each interval.
+     */
+    private double[][] particles;
+    /** Sets the nodes' particle vectors for the interval to come ({@link PassiveIntervalSolver}); null reads the default. */
+    void particles(double[][] value){particles=value;}
+    /** Node {@code node}'s particle vector ({@link #particles}). */
+    double[] particles(int node) {
+        var p=particles;
+        return p==null||node<0||node>=p.length||p[node]==null?model.defaultParticles():p[node];
+    }
+    /** The nodes' particle vectors the interval was solved with, null where none was set. */
+    double[][] particleVectors(){return particles;}
     /** What a stream drawn at {@code specificEnthalpy} (J/kg) and {@code temperature} arrives as through {@code pipe} at
      * {@code flow}: its specific enthalpy and temperature after the side ({@link StepEquations#sideHeat}, the temperature off the same
      * curve); unchanged through a plain connection. A seed's reading: a junction a heater boils is seeded with its vapour. */
@@ -1314,10 +1331,10 @@ public final class PassiveStepSolver {
      */
     HeatCurve sideCurve(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node,Runnable checkpoint) {
         var start=graph.reservoirs().get(node).state();int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
-        var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();
-        if(keeps(old,start,port,volume,law)) {
+        var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();var particles=particles(node);
+        if(keeps(old,start,port,volume,law)&&Arrays.equals(old.particles(),particles)) {
             if(old.films().equals(law.films())||old.curve()==null)return old.curve();
-            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,curve);return curve;
+            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,curve,particles);return curve;
         }
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
         HeatCurve curve=null;
@@ -1325,9 +1342,9 @@ public final class PassiveStepSolver {
             double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(start.temperature(),law.coldest())-10);
             double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(start.temperature(),law.hottest())+10);
             heatCurveSamples++;if(inResidual)heatCurvesInResidual++;
-            curve=HeatCurve.sample(model,amounts,start.pressure(),low,high,law.films(),checkpoint);
+            curve=HeatCurve.sample(model,amounts,start.pressure(),low,high,law.films(),particles,checkpoint);
         }
-        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,curve);
+        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,curve,particles);
         return curve;
     }
     private static boolean keeps(SideCurve old,FluidThermodynamics.State start,PassiveNetwork.PhasePort port,double volume,HeatLaw law) {
@@ -1484,8 +1501,9 @@ public final class PassiveStepSolver {
                 // A column's heating side (W4) gives its heat down to its floor, through its condensation: the curve spans it.
                 if(read.gives())low=Math.min(low,read.ceiling());
                 low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,low-10);high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,high+10);
-                var curve=PortStreams.spanned(model,start,port,pipe.volume(),low,high,side.films(),checkpoint);
-                var other=!drawn||pool?null:PortStreams.spanned(partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),checkpoint);
+                // The partner's stream is another island's: it reads its model's default particle vector (WP5v).
+                var curve=PortStreams.spanned(model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);
+                var other=!drawn||pool?null:PortStreams.spanned(partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partnerModel(partner).defaultParticles(),checkpoint);
                 var stream=curve==null?null:new ExchangerRelay.Stream(curve,own,flow,side,true);
                 if(stream!=null&&pool)planned=ExchangerRelay.plan(side,stream,partner.bath(),read);
                 else if(stream!=null)planned=ExchangerRelay.plan(side,stream,
@@ -1605,7 +1623,7 @@ public final class PassiveStepSolver {
                 if(tube!=null&&!tube.pool()&&PortStreams.endMass(partnerModel(tube),tube.donor(),tube.port(),tube.volume())>0) {
                     double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(contents.temperature(),tube.donor().temperature())-10);
                     double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(contents.temperature(),tube.donor().temperature())+10);
-                    var curve=PortStreams.spanned(partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),checkpoint);
+                    var curve=PortStreams.spanned(partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),partnerModel(tube).defaultParticles(),checkpoint);
                     if(curve!=null)stream=new ExchangerRelay.Stream(curve,PortStreams.endSpecificEnthalpy(partnerModel(tube),tube.donor(),tube.port(),tube.volume()),tube.massFlow(),tube.law(),true);
                 }
                 planned=ExchangerRelay.planPool(pool,bath,stream,read,seconds);
@@ -1919,19 +1937,16 @@ public final class PassiveStepSolver {
         for(int slot:LIQUID_SLOTS){var phase=s.phase(slot);if(phase!=null)h+=PhaseLayout.sum(s.amountsView(slot))*phase.molarEnthalpy();}
         return h;
     }
-    double carrierViscosity(FluidThermodynamics.State s) {
-        if(!FluidThermodynamics.holdsFluid(s))return carrierViscosity(ambient());
+    double carrierViscosity(FluidThermodynamics.State s,double[] particles) {
+        if(!FluidThermodynamics.holdsFluid(s))return carrierViscosity(ambient(),model.defaultParticles());
         double value=0,volume=s.condensedVolume()+s.vaporVolume();
-        for(int slot:LIQUID_SLOTS)if(s.slotVolume(slot)>0)value+=s.slotVolume(slot)*model.slotViscosity(s,slot,null,null);
-        if(s.vaporVolume()>0)value+=s.vaporVolume()*model.slotViscosity(s,FluidThermodynamics.State.VAPOR,null,null);
+        for(int slot:LIQUID_SLOTS)if(s.slotVolume(slot)>0)value+=s.slotVolume(slot)*model.slotViscosity(s,slot,null,null,particles);
+        if(s.vaporVolume()>0)value+=s.vaporVolume()*model.slotViscosity(s,FluidThermodynamics.State.VAPOR,null,null,particles);
         return value/volume;
     }
     static boolean hasSolids(PassiveNetwork graph) {
         return graph.reservoirs().stream().anyMatch(n->n.state().solidMoments().mass()>0||!n.inventory().solids().empty())
                 ||graph.scheduledTransfers().stream().anyMatch(t->t instanceof ScheduledTransfer.Injection in&&!in.solidsPerSecond().empty());
-    }
-    private double viscosity(FluidThermodynamics.State s) {
-        return viscosity(s,null);
     }
     /** The ambient's state ({@link NetworkReduction#ambient}), read for an end that holds no fluid ({@link #viscosity}). */
     private FluidThermodynamics.State ambient;
@@ -1941,14 +1956,14 @@ public final class PassiveStepSolver {
      * solver still reads a stream at every end where no flow passes (a decode, a closed row, a start estimate, a row's
      * scale), and there it reads an empty vessel's, the ambient's (decision D54), not the 0/0 of no fluid
      * ({@link #carrierViscosity} too). */
-    double viscosity(FluidThermodynamics.State s,FluidThermodynamics.Prepared prepared) {
-        if(!FluidThermodynamics.holdsFluid(s))return viscosity(ambient(),null);
+    double viscosity(FluidThermodynamics.State s,FluidThermodynamics.Prepared prepared,double[] particles) {
+        if(!FluidThermodynamics.holdsFluid(s))return viscosity(ambient(),null,model.defaultParticles());
         var terms=prepared==null?null:prepared.viscosities();
         double value=0;
-        for(int slot:LIQUID_SLOTS)if(s.slotVolume(slot)>0)value+=s.slotVolume(slot)*model.slotViscosity(s,slot,viscosities,terms);
+        for(int slot:LIQUID_SLOTS)if(s.slotVolume(slot)>0)value+=s.slotVolume(slot)*model.slotViscosity(s,slot,viscosities,terms,particles);
         double liquidVolume=s.condensedVolume(),solidVolume=s.solidMoments().volume();
         if(liquidVolume>0&&solidVolume>0){double phi=solidVolume/(liquidVolume+solidVolume);value=SlurryTransport.effectiveViscosity(value/liquidVolume,Math.min(phi,0.62-1e-9))*(liquidVolume+solidVolume);}
-        if(s.vaporVolume()>0)value+=s.vaporVolume()*model.slotViscosity(s,FluidThermodynamics.State.VAPOR,viscosities,terms);
+        if(s.vaporVolume()>0)value+=s.vaporVolume()*model.slotViscosity(s,FluidThermodynamics.State.VAPOR,viscosities,terms,particles);
         return value/(liquidVolume==0?s.vaporVolume():s.volume());
     }
     /** The equations of the last accepted solve, for the check that the block Jacobian sweep and an

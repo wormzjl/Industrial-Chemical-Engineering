@@ -99,8 +99,8 @@ class ProcessOutletTest extends PortFixture {
         double rho=PortStreams.endDensity(model,clean,PassiveNetwork.PhasePort.LIQUID,line);
         assertEquals(rho,PortStreams.endDensity(model,filmed,PassiveNetwork.PhasePort.LIQUID,line),1e-12*rho);
         var scratch=new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace();
-        double mu=model.phaseViscosity(clean,FluidThermodynamics.AQUEOUS,scratch,null);
-        assertEquals(mu,PortStreams.mixedViscosity(model,filmed,line,scratch),1e-12*mu);
+        double mu=model.phaseViscosity(clean,FluidThermodynamics.AQUEOUS,scratch,null,model.defaultParticles());
+        assertEquals(mu,PortStreams.mixedViscosity(model,filmed,line,scratch,model.defaultParticles()),1e-12*mu);
         double previous=0;
         boolean half=false;
         for(double moles:new double[]{1e-6,1e-3,.1,1,5,8,10,20,100}){

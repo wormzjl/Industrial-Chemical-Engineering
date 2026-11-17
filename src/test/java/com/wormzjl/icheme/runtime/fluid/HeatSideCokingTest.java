@@ -85,7 +85,7 @@ class HeatSideCokingTest {
     /** 5 s of {@code graph}'s supply's oil liquid through the side at {@code speed} m/s, with {@code solids} beside it. */
     private static PassiveIntervalSolver.Result flow(PassiveNetwork graph, double speed, SolidInventory solids) {
         var state = graph.reservoirs().getFirst().state();
-        var oil = SurfaceCoking.oilLiquid(MODEL, state);
+        var oil = SurfaceCoking.oilLiquid(MODEL, state,MODEL.defaultParticles());
         double rate = oil.density() * speed * PASSAGE.area(), seconds = 5;
         var phases = new double[3][MODEL.componentCount()];
         var liquid = FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL);
@@ -187,7 +187,7 @@ class HeatSideCokingTest {
     // 2. A fast cold side, above the threshold speed: all fines, no growth.
     @Test void aFastSideAboveTheThresholdMakesFinesAndNoDeposit() {
         var state = crude(503.15);
-        var oil = SurfaceCoking.oilLiquid(MODEL, state);
+        var oil = SurfaceCoking.oilLiquid(MODEL, state,MODEL.defaultParticles());
         double speed = 6;
         var terms = LAW.terms(oil.density(), speed, oil.viscosity(), oil.heatCapacity(), oil.conductivity(), oil.temperature());
         assertTrue(terms.removal() > terms.formation(), "above the threshold at " + speed + " m/s: " + terms);

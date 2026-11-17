@@ -25,7 +25,7 @@ class ConductanceTest {
         assertTrue(heavy>=0,"a crude cut pc10 in "+MODEL.components());
         n[heavy]=1;return n;
     }
-    private static HeatCurve curve(double[] amounts,double low,double high,HeatCurve.Films films){return HeatCurve.sample(MODEL,amounts,PRESSURE,low,high,films,()->{});}
+    private static HeatCurve curve(double[] amounts,double low,double high,HeatCurve.Films films){return HeatCurve.sample(MODEL,amounts,PRESSURE,low,high,films,MODEL.defaultParticles(),()->{});}
     private static HeatSide side(HeatCurve.Films films){var wall=new double[8];Arrays.fill(wall,300);return new HeatSide(AREA,films,wall,0,0,1,1);}
     private static ExchangerRelay.Stream stream(double[] amounts,double inlet,double massFlow,HeatCurve.Films films,boolean forward,double low,double high) {
         var curve=curve(amounts,low,high,films);

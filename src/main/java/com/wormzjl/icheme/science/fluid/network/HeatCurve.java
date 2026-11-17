@@ -339,12 +339,13 @@ public final class HeatCurve {
      * ({@link #resisted}), for its liquid film resistance ({@link #liquidResistance(double,double,double)}, decisions D13 and
      * D15 of batch 2026-11-16-fouling-corrosion): no flash beyond the curve's own.
      */
-    public static HeatCurve sample(FluidThermodynamics model,double[] amounts,double pressure,double low,double high,Films films,Runnable checkpoint) {
+    public static HeatCurve sample(FluidThermodynamics model,double[] amounts,double pressure,double low,double high,Films films,double[] particles,Runnable checkpoint) {
+        java.util.Objects.requireNonNull(particles,"particles");
         if(!(low>0)||!(high>low)||!Double.isFinite(high))throw new IllegalArgumentException("Invalid curve span");
         var points=new TreeMap<Double,Point>();
-        for(int i=0;i<=DIVISIONS;i++){double temperature=low+(high-low)*i/DIVISIONS;points.put(temperature,point(model,amounts,pressure,temperature,checkpoint));}
+        for(int i=0;i<=DIVISIONS;i++){double temperature=low+(high-low)*i/DIVISIONS;points.put(temperature,point(model,amounts,pressure,temperature,particles,checkpoint));}
         var initial=new ArrayList<>(points.values());
-        for(int i=0;i<initial.size()-1;i++)refine(model,amounts,pressure,initial.get(i),initial.get(i+1),points,0,checkpoint);
+        for(int i=0;i<initial.size()-1;i++)refine(model,amounts,pressure,initial.get(i),initial.get(i+1),points,0,particles,checkpoint);
         var knots=new ArrayList<Point>();
         Point previous=null;
         for(var point:resisted(new ArrayList<>(points.values()))) {
@@ -433,13 +434,13 @@ public final class HeatCurve {
     private static boolean continuous(Point a,Point b) {
         return !Double.isNaN(a.w)&&!Double.isNaN(b.w)&&(a.slot>=0&&a.slot==b.slot||a.dense&&b.dense);
     }
-    private static Point point(FluidThermodynamics model,double[] amounts,double pressure,double temperature,Runnable checkpoint) {
+    private static Point point(FluidThermodynamics model,double[] amounts,double pressure,double temperature,double[] particles,Runnable checkpoint) {
         checkpoint.run();
         var state=model.flashTP(temperature,pressure,amounts,checkpoint);
         double w=liquidLikeWeight(state),vapour=Double.isNaN(w)?model.vaporMass(state)/state.mass():1-w;
         // A plateau or a gas point, where the liquid film has no weight, reads no liquid property.
         boolean weighted=liquidWeighted(vapour,w);
-        double mu=weighted?liquidViscosity(model,state,w):Double.NaN,k=weighted?liquidConductivity(state,w):Double.NaN;
+        double mu=weighted?liquidViscosity(model,state,w,particles):Double.NaN,k=weighted?liquidConductivity(state,w):Double.NaN;
         return new Point(temperature,state.enthalpy()/state.mass(),vapour,w,state.oneFluidSlot(),state.dense(),mu,k,0);
     }
     /**
@@ -474,13 +475,13 @@ public final class HeatCurve {
      * ({@code NetworkReduction.viscosity}). Solids are not on the curve: no slurry term. NaN, the reference film, where no
      * liquid is held or the viscosity model refuses the liquid.
      */
-    private static double liquidViscosity(FluidThermodynamics model,FluidThermodynamics.State state,double w) {
+    private static double liquidViscosity(FluidThermodynamics model,FluidThermodynamics.State state,double w,double[] particles) {
         try {
-            if(!Double.isNaN(w)){int slot=state.oneFluidSlot();return slot<0?Double.NaN:model.slotViscosity(state,slot,null,null);}
+            if(!Double.isNaN(w)){int slot=state.oneFluidSlot();return slot<0?Double.NaN:model.slotViscosity(state,slot,null,null,particles);}
             double value=0,volume=0;
             for(int slot:new int[]{FluidThermodynamics.State.LIQUID,FluidThermodynamics.State.AQUEOUS}) {
                 double v=state.slotVolume(slot);
-                if(v>0){value+=v*model.slotViscosity(state,slot,null,null);volume+=v;}
+                if(v>0){value+=v*model.slotViscosity(state,slot,null,null,particles);volume+=v;}
             }
             return volume>0?value/volume:Double.NaN;
         } catch(IllegalArgumentException refused) {
@@ -489,17 +490,17 @@ public final class HeatCurve {
             return Double.NaN;
         }
     }
-    private static void refine(FluidThermodynamics model,double[] amounts,double pressure,Point a,Point b,TreeMap<Double,Point> points,int depth,Runnable checkpoint) {
+    private static void refine(FluidThermodynamics model,double[] amounts,double pressure,Point a,Point b,TreeMap<Double,Point> points,int depth,double[] particles,Runnable checkpoint) {
         if(depth>=24||b.t-a.t<BOUNDARY_KELVIN||points.size()>=MAXIMUM_KNOTS)return;
         boolean phase=Math.abs(a.vapour-b.vapour)>.1;
-        var mid=point(model,amounts,pressure,(a.t+b.t)/2,checkpoint);
+        var mid=point(model,amounts,pressure,(a.t+b.t)/2,particles,checkpoint);
         if(!phase) {
             double chord=a.t+(b.t-a.t)*(mid.h-a.h)/(b.h-a.h);
             if(Math.abs(chord-mid.t)<=.2)return;
         }
         points.put(mid.t,mid);
-        refine(model,amounts,pressure,a,mid,points,depth+1,checkpoint);
-        refine(model,amounts,pressure,mid,b,points,depth+1,checkpoint);
+        refine(model,amounts,pressure,a,mid,points,depth+1,particles,checkpoint);
+        refine(model,amounts,pressure,mid,b,points,depth+1,particles,checkpoint);
     }
     /** Knots for a test or a caller with its own data. */
     public static HeatCurve of(List<double[]> knots) {

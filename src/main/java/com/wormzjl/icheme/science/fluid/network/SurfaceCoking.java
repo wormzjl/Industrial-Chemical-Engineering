@@ -39,9 +39,10 @@ public final class SurfaceCoking {
      * {@code state}'s oil liquid's properties, from the calls the liquid film of D15 uses: its slot's viscosity, the petroleum
      * conductivity rule at its temperature ({@link HeatCurve#oilConductivity}), and its heat capacity as the enthalpy chord of
      * the oil liquid alone from two to one {@link #CHORD_KELVIN} below its temperature (an oil at its bubble point is all
-     * liquid there). Null without oil liquid, or where a property is refused or not positive and finite.
+     * liquid there). Its viscosity reads {@code particles}, the particle vector of the node it is read at (WP5v). Null without
+     * oil liquid, or where a property is refused or not positive and finite.
      */
-    public static OilLiquid oilLiquid(FluidThermodynamics model, FluidThermodynamics.State state) {
+    public static OilLiquid oilLiquid(FluidThermodynamics model, FluidThermodynamics.State state, double[] particles) {
         if (!FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL)) return null;
         int slot = state.slot(FluidThermodynamics.OIL);
         var moles = FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL);
@@ -50,7 +51,7 @@ public final class SurfaceCoking {
         for (int c = 0; c < moles.length; c++) mass += moles[c] * mw[c];
         if (slot < 0 || !(volume > 0) || !(mass > 0)) return null;
         try {
-            double mu = model.slotViscosity(state, slot, null, null);
+            double mu = model.slotViscosity(state, slot, null, null, particles);
             var low = model.flashTP(t - 2 * CHORD_KELVIN, state.pressure(), moles, () -> {});
             var high = model.flashTP(t - CHORD_KELVIN, state.pressure(), moles, () -> {});
             double cp = (high.enthalpy() - low.enthalpy()) / mass / CHORD_KELVIN;

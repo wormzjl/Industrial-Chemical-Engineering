@@ -490,7 +490,7 @@ public final class ColumnSolve {
         double[] weights = model.molecularWeights();
         double mass = 0;
         for (int i = 0; i < overhead.length; i++) mass += overhead[i] * weights[i];
-        var curve = HeatCurve.sample(model, overhead, inspection.nodes().getFirst().pressurePascal(), outlet, top, HeatSides.airFilms(1), checkpoint);
+        var curve = HeatCurve.sample(model, overhead, inspection.nodes().getFirst().pressurePascal(), outlet, top, HeatSides.airFilms(1), model.defaultParticles(), checkpoint);
         double in = curve.enthalpy(curve.knots() - 1), out = curve.enthalpy(0);
         for (int k = 0; k <= SplitTable.FAN_STEPS; k++)
             area[k] = exposure(curve.withFilms(HeatSides.airFilms(k / (double) SplitTable.FAN_STEPS)), in, out) * mass / rate;

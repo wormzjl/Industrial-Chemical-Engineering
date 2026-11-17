@@ -284,7 +284,8 @@ public final class FlowThermo implements StreamThermo {
 
     /** The curve of a stream's amounts at {@code pressure}, across {@code low} to {@code high} K, with the world's films. */
     public HeatCurve curve(FlowStream stream, double pressure, double low, double high) {
-        return HeatCurve.sample(model, stream.amountsView(), pressure, low, high, HeatCurve.Films.DEFAULT, checkpoint);
+        // The sheet's streams carry no contents: the default particle vector (WP5v).
+        return HeatCurve.sample(model, stream.amountsView(), pressure, low, high, HeatCurve.Films.DEFAULT, model.defaultParticles(), checkpoint);
     }
 
     /**

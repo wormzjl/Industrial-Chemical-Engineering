@@ -184,7 +184,7 @@ final class NetworkStreams {
     /** The vapour stream's viscosity: {@link #slotViscosity} of the vapour slot. */
     public double vaporViscosity(State state,MixtureViscosity.Workspace scratch,Prepared prepared) {
         var terms=prepared==null?null:model.match(prepared,state.temperature()).viscosities();
-        return slotViscosity(state,State.VAPOR,scratch,terms);
+        return slotViscosity(state,State.VAPOR,scratch,terms,model.defaultParticles());
     }
     /**
      * The fluid viscosity of one held slot, the one rule every stream and node reads (S2b of batch
@@ -192,14 +192,41 @@ final class NetworkStreams {
      * own composition, read {@link MixtureViscosity#dense} at the slot's molar density (its amounts over its volume); any
      * other liquid slot reads {@link MixtureViscosity#liquid} as before. A gas below a quarter of its critical density keeps
      * its Wilke value bit for bit; a dense fluid's viscosity follows its density across the slot line. {@code terms}: the
-     * state's own temperature's viscosity terms, or null.
+     * state's own temperature's viscosity terms, or null. A liquid slot, dense or not, is then times its particle factor
+     * on {@code particles}, the vector of the node the stream leaves (WP5v, {@link #particleLnFactor}); the vapour never.
      */
-    public double slotViscosity(State state,int slot,MixtureViscosity.Workspace scratch,MixtureViscosity.Prepared terms) {
+    public double slotViscosity(State state,int slot,MixtureViscosity.Workspace scratch,MixtureViscosity.Prepared terms,double[] particles) {
+        java.util.Objects.requireNonNull(particles,"particles");
         double t=state.temperature();double[] amounts=state.amountsView(slot);
         var phase=state.phase(slot);
-        if(slot==State.VAPOR||phase!=null&&phase.traits()!=null&&phase.traits().supercriticalIsotherm())
-            return model.viscosity.dense(t,amounts,total(amounts)/state.slotVolume(slot),scratch,terms);
-        return model.viscosity.liquid(t,amounts,terms).pascalSeconds();
+        if(slot==State.VAPOR)return model.viscosity.dense(t,amounts,total(amounts)/state.slotVolume(slot),scratch,terms);
+        double mu=phase!=null&&phase.traits()!=null&&phase.traits().supercriticalIsotherm()
+                ?model.viscosity.dense(t,amounts,total(amounts)/state.slotVolume(slot),scratch,terms)
+                :model.viscosity.liquid(t,amounts,terms).pascalSeconds();
+        double ln=particleLnFactor(state,slot,particles);
+        if(ln==0)return mu;
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.count(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.particleFactors);
+        return mu*com.wormzjl.icheme.science.math.DeterministicMath.exp(ln);
+    }
+    /**
+     * The ln of the particle factor of a liquid slot (batch 2026-11-16-solute-reaction-system, WP5v, form A): {@code w}, the
+     * slot's mass share of the factor's tags on {@code particles}, and {@code w_default}, the same on the default vector,
+     * over the components that carry them; its own density, its mass over its volume; the law's
+     * {@code L(phi) - L(phi_default)}, exactly 0 within its band. 0 for the vapour, a model without the factor, the default
+     * vector itself and a slot that holds none of the carriers (the aqueous liquid).
+     */
+    double particleLnFactor(State state,int slot,double[] particles) {
+        var law=model.particleFactor;
+        if(slot==State.VAPOR||law==null||particles==model.defaultParticles())return 0;
+        var amounts=state.amountsView(slot);var defaults=model.defaultParticles();var mw=model.particleMolarMass;
+        double share=0,defaultShare=0;
+        for(int c:model.particleCarriers){double m=amounts[c]*mw[c];share+=particles[c]*m;defaultShare+=defaults[c]*m;}
+        if(share==0&&defaultShare==0)return 0;
+        double mass=slotMass(state,slot);
+        if(!(mass>0))return 0;
+        share/=mass;defaultShare/=mass;
+        if(law.inBand(share,defaultShare))return 0;
+        return law.lnFactor(share,defaultShare,mass/state.slotVolume(slot),state.temperature());
     }
     /** The vapour stream of {@code state}, or null when it holds no gas. */
     public PhaseStream vaporStream(State state,Prepared prepared,MixtureViscosity.Workspace scratch) {
@@ -283,27 +310,27 @@ final class NetworkStreams {
     }
     /** A phase stream's viscosity: {@link #vaporViscosity} for the gas; a liquid's own viscosity (one log-mixing rule over
      * its components, water among them) with the slurry correction for its share of the solids, over the stream's volume. */
-    public double phaseViscosity(State state,int phase,MixtureViscosity.Workspace scratch,Prepared prepared) {
+    public double phaseViscosity(State state,int phase,MixtureViscosity.Workspace scratch,Prepared prepared,double[] particles) {
         if(phase==GAS)return vaporViscosity(state,scratch,prepared);
         var terms=prepared==null?null:model.match(prepared,state.temperature()).viscosities();
         int slot=state.slot(phase);
-        double liquid=state.slotVolume(slot),value=liquid*slotViscosity(state,slot,scratch,terms);
+        double liquid=state.slotVolume(slot),value=liquid*slotViscosity(state,slot,scratch,terms,particles);
         double solid=phaseSolidShare(state,phase)*state.solidMoments().volume();
         if(solid>0){double phi=solid/(liquid+solid);value=com.wormzjl.icheme.science.fluid.transport.SlurryTransport.effectiveViscosity(value/liquid,Math.min(phi,0.62-1e-9))*(liquid+solid);}
         return value/(liquid+solid);
     }
     /** The carrier viscosity of a phase stream (no slurry correction), which an inline filter's cake resistance scales
      * with: the gas's own, or the liquid's own. */
-    public double phaseCarrierViscosity(State state,int phase,MixtureViscosity.Workspace scratch) {
+    public double phaseCarrierViscosity(State state,int phase,MixtureViscosity.Workspace scratch,double[] particles) {
         if(phase==GAS)return vaporViscosity(state,scratch,null);
-        return slotViscosity(state,state.slot(phase),scratch,null);
+        return slotViscosity(state,state.slot(phase),scratch,null,particles);
     }
     /** The stream of one phase of {@code state}, or null when it does not hold that phase; {@link #vaporStream} for the
      * gas. */
-    public PhaseStream phaseStream(State state,int phase,Prepared prepared,MixtureViscosity.Workspace scratch) {
+    public PhaseStream phaseStream(State state,int phase,Prepared prepared,MixtureViscosity.Workspace scratch,double[] particles) {
         if(!holdsPhase(state,phase))return null;
         if(phase==GAS)return vaporStream(state,prepared,scratch);
-        return new PhaseStream(phaseMoles(state,phase),phaseMass(state,phase),phaseVolume(state,phase),phaseViscosity(state,phase,scratch,prepared),
+        return new PhaseStream(phaseMoles(state,phase),phaseMass(state,phase),phaseVolume(state,phase),phaseViscosity(state,phase,scratch,prepared,particles),
                 phaseSpecificEnthalpy(state,phase,prepared),phaseVelocityLimit(state,phase),phaseSolidMoments(state,phase));
     }
 }

@@ -128,9 +128,9 @@ public final class PortStreams {
     }
     /** The viscosity of a {@link PhaseDraw#mixedLiquids} end's stream: its liquids' own, weighted by their
      * {@link PhaseDraw#mixedShares} of a connection of {@code volume}. */
-    static double mixedViscosity(FluidThermodynamics model,FluidThermodynamics.State s,double volume,com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace scratch) {
+    static double mixedViscosity(FluidThermodynamics model,FluidThermodynamics.State s,double volume,com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace scratch,double[] particles) {
         var shares=PhaseDraw.mixedShares(s,volume);
-        return shares[FluidThermodynamics.OIL]*model.phaseViscosity(s,FluidThermodynamics.OIL,scratch,null)+shares[FluidThermodynamics.AQUEOUS]*model.phaseViscosity(s,FluidThermodynamics.AQUEOUS,scratch,null);
+        return shares[FluidThermodynamics.OIL]*model.phaseViscosity(s,FluidThermodynamics.OIL,scratch,null,particles)+shares[FluidThermodynamics.AQUEOUS]*model.phaseViscosity(s,FluidThermodynamics.AQUEOUS,scratch,null,particles);
     }
     /** The solid mass share of what leaves a node through {@code port} at a vanishing flow: none in the gas, a liquid's share
      * of the solids over its stream's mass, the bulk share at a BULK end and when the state holds none of the phases. A
@@ -175,9 +175,9 @@ public final class PortStreams {
     }
     /** The heat curve of the stream drawn through {@code port} from state {@code s} over {@code [low, high]} K, or null where it
      * draws nothing: a coupled exchanger side's and a kettle's tubes, on the model of the island the stream is in (S-06). */
-    static HeatCurve spanned(FluidThermodynamics model,FluidThermodynamics.State s,PassiveNetwork.PhasePort port,double volume,double low,double high,HeatCurve.Films films,Runnable checkpoint) {
+    static HeatCurve spanned(FluidThermodynamics model,FluidThermodynamics.State s,PassiveNetwork.PhasePort port,double volume,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
         double[] amounts=endMoles(model,s,port,volume);double total=0;for(double n:amounts)total+=n;
-        return total>0&&endMass(model,s,port,volume)>0?HeatCurve.sample(model,amounts,s.pressure(),low,high,films,checkpoint):null;
+        return total>0&&endMass(model,s,port,volume)>0?HeatCurve.sample(model,amounts,s.pressure(),low,high,films,particles,checkpoint):null;
     }
     /**
      * What a phase-port outflow the pass drew carries per kilogram of fluid ({@code rates}, the six entries of

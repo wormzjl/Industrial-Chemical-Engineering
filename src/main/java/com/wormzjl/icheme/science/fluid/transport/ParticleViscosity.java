@@ -22,7 +22,7 @@ public final class ParticleViscosity {
     /** Mooney's {@code L(phi, T) = [mu](T) phi / (1 - phi / phi_max)} at volume fraction {@code phi}, capped at the law's cap, and {@code kelvin}. */
     public double mooney(double phi, double kelvin) {
         double f = Math.min(law.volumeFractionCap(), Math.max(0, phi));
-        double intrinsic = law.einstein() + law.amplitude() * Math.exp(-(kelvin - law.referenceKelvin()) / law.decayKelvin());
+        double intrinsic = law.einstein() + law.amplitude() * com.wormzjl.icheme.science.math.DeterministicMath.exp(-(kelvin - law.referenceKelvin()) / law.decayKelvin());
         return intrinsic * f / (1 - f / law.maximumPacking());
     }
 

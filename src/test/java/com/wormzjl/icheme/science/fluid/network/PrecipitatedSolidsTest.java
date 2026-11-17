@@ -171,9 +171,9 @@ class PrecipitatedSolidsTest {
         var fine=lng.withSolids(new SolidInventory(List.of(grade(crystal,"0.00025",kg))));
         var coarse=lng.withSolids(new SolidInventory(List.of(grade(crystal,"0.001",kg))));
         double q=1.5*pipe.maximumArea()*mixed.mass()/(TestPhases.liquidVolume(mixed)+TestPhases.waterVolume(mixed));
-        var check=SolidMobility.check(SolidMobility.donor(pilot,mixed),mixed,pipe,q,SolidMobility.Outlet.MIXED,mixed.mass());
-        double fineSpeed=SolidMobility.check(SolidMobility.donor(pilot,fine),fine,pipe,0,SolidMobility.Outlet.MIXED,fine.mass()).minimumVelocity();
-        double coarseSpeed=SolidMobility.check(SolidMobility.donor(pilot,coarse),coarse,pipe,0,SolidMobility.Outlet.MIXED,coarse.mass()).minimumVelocity();
+        var check=SolidMobility.check(SolidMobility.donor(pilot,mixed,pilot.defaultParticles()),mixed,pipe,q,SolidMobility.Outlet.MIXED,mixed.mass());
+        double fineSpeed=SolidMobility.check(SolidMobility.donor(pilot,fine,pilot.defaultParticles()),fine,pipe,0,SolidMobility.Outlet.MIXED,fine.mass()).minimumVelocity();
+        double coarseSpeed=SolidMobility.check(SolidMobility.donor(pilot,coarse,pilot.defaultParticles()),coarse,pipe,0,SolidMobility.Outlet.MIXED,coarse.mass()).minimumVelocity();
         System.out.printf(Locale.ROOT,"outlet: line %.3f m/s; suspension 0.25 mm %.3f m/s, 1 mm %.3f m/s, the 99/1 stock %.3f m/s (%s)%n",check.velocity(),fineSpeed,coarseSpeed,
                 check.minimumVelocity(),mixed.solids().size(crystal.id()).metres());
         assertEquals(1.5,check.velocity(),1e-12);
@@ -193,7 +193,7 @@ class PrecipitatedSolidsTest {
             double kg=share/(1-share)*TestPhases.waterVolume(liquid)*demo.density();
             var slurry=liquid.withSolids(new SolidInventory(List.of(grade(demo,"0.00001",kg))));
             double q=3*pipe.maximumArea()*slurry.mass()/TestPhases.waterVolume(slurry);
-            var check=SolidMobility.check(SolidMobility.donor(water,slurry),slurry,pipe,q,SolidMobility.Outlet.MIXED,slurry.mass());
+            var check=SolidMobility.check(SolidMobility.donor(water,slurry,water.defaultParticles()),slurry,pipe,q,SolidMobility.Outlet.MIXED,slurry.mass());
             assertEquals(share>.5?SolidMobility.Reason.PACKED_SLURRY:SolidMobility.Reason.MOBILE,check.reason(),"solids "+share+" of the condensed volume");
         }
         assertEquals(.5,SlurryTransport.SLUSH_FRACTION);assertEquals(.62,SlurryTransport.MAXIMUM_PACKING_FRACTION);

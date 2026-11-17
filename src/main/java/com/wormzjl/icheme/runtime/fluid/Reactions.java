@@ -233,7 +233,18 @@ public final class Reactions {
         islands.keySet().removeIf(island -> !live.contains(island));
         plans.keySet().removeIf(island -> !live.contains(island));
         for (long island : changed) rebuild(island);
+        // WP5v: each island booked since the last pass tells the coordinator its nodes' contents, which a certificate's
+        // flows were solved on; a particle vector moved by more than 1 % wakes it.
+        particlesChecked.keySet().removeIf(island -> !islands.containsKey(island));
+        for (var e : islands.entrySet()) {
+            long end = e.getValue().end();
+            if (particlesChecked.getOrDefault(e.getKey(), Long.MIN_VALUE) == end) continue;
+            particlesChecked.put(e.getKey(), end);
+            coordinator.particlesMoved(e.getKey(), e.getValue().result().graph());
+        }
     }
+    /** Each island's last booking end its contents were told to the coordinator at (WP5v). */
+    private final Map<Long, Long> particlesChecked = new HashMap<>();
 
     /** Builds island {@code island}'s plan from its sites' stored coefficients; tells the coordinator if it changed by value. */
     private void rebuild(long island) {
@@ -391,7 +402,7 @@ public final class Reactions {
         }
         double flow = moved / seconds;
         if (!(flow > 0)) return;
-        var oil = SurfaceCoking.oilLiquid(view.model, hot.state());
+        var oil = SurfaceCoking.oilLiquid(view.model, hot.state(), com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(view.model, hot));
         if (oil == null) return;
         SolverDiagnostics.count(SolverDiagnostics.reactionRates);
         var held = hot.inventory().tags();
