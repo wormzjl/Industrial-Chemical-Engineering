@@ -29,7 +29,7 @@ class MaterialReactionTest {
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
         assertEquals(List.of("asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","resin_reaction","surface_coking"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
-        for(var r:CATALOG.reactions()){assertEquals(r.id()+"-r1",r.revision());assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
+        for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
 
         var hydrolysis=record("chloride_hydrolysis");
         assertEquals(List.of(new Reaction.Use("hydrolysable_chloride",1)),hydrolysis.uses());
@@ -71,7 +71,9 @@ class MaterialReactionTest {
         for(var row:CATALOG.contentProfile("icheme:refinery")[CATALOG.tagIndex("asphaltene_cores")])assertEquals(0,row,"no default profile: cores are only made");
 
         var surface=record("surface_coking");
-        assertEquals(new Reaction.ThresholdDeposit(.0575,-.66,-.33,4811,1.59e-10),surface.law());
+        var law=(Reaction.ThresholdDeposit)surface.law();
+        assertEquals(List.of(-.66,-.33,4811.0,.02,.04,.2,4.0,500.0),List.of(law.reynoldsExponent(),law.prandtlExponent(),law.activationKelvin(),law.referenceBoreMetres(),law.factorReference(),law.factorMinimum(),law.factorMaximum(),law.fittedProcessHours()));
+        assertEquals(2.7652e-9,law.removalPerPascal()/law.deposition(),1e-4*2.7652e-9,"the plan's ratio (WP4s)");
         assertEquals(new Reaction.Window(473,true,false,false),surface.window());assertEquals(EnumSet.of(Site.HEAT_SIDE),surface.sites());
         assertEquals(List.of(new Reaction.Make("coke_fines",1,Placement.SAME)),surface.makes());
     }

@@ -122,27 +122,76 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /**
-     * {@code threshold_deposit} (plan 8.4): {@code dRf/dt = p * [deposition * Re^reynolds * Pr^prandtl * exp(-activation / T_f)
-     * - removal * tau_w]} in m2K/W per second, not below 0.
+     * {@code threshold_deposit} (plan 8.4 with its revision notes; WP4s, owner's S1 to S7 of 2026-11-17): a heat side's deposit
+     * grows at {@code dRf/dt = s p max(0, F - R)} m2K/W per process second, {@code F = deposition Re^reynolds Pr^prandtl
+     * exp(-activation / T)} the formation and {@code R = removal tau_w} the removal by the flow's wall shear. {@code Re} and
+     * {@code tau_w} are taken on a reference bore of {@code referenceBoreMetres} whatever the tube (S1), on the bulk state of
+     * the side's hotter end (S4); {@code p} is the crude's factor ({@link #factor}, S3); {@code s = fittedProcessHours /
+     * fouling.asymptoteProcessHours} ({@link #scale}, S2): the constants are fitted so that the medium crude at 623.15 K and
+     * 1 m/s reaches {@code FOULED} in {@code fittedProcessHours}.
      */
-    public record ThresholdDeposit(double deposition, double reynoldsExponent, double prandtlExponent, double activationKelvin, double removalPerPascal) implements Law {
+    public record ThresholdDeposit(double deposition, double reynoldsExponent, double prandtlExponent, double activationKelvin, double removalPerPascal,
+                                   double referenceBoreMetres, double factorReference, double factorMinimum, double factorMaximum, double fittedProcessHours) implements Law {
+        /** The Reynolds number below which the Fanning factor is laminar, {@code 16 / Re}. */
+        public static final double LAMINAR_BELOW = 2300;
         public ThresholdDeposit {
             if (!(deposition > 0) || Double.isInfinite(deposition)) throw new IllegalArgumentException("deposition: must be finite and above 0, got " + deposition);
             if (!Double.isFinite(reynoldsExponent)) throw new IllegalArgumentException("reynolds_exponent: must be finite");
             if (!Double.isFinite(prandtlExponent)) throw new IllegalArgumentException("prandtl_exponent: must be finite");
             if (!(activationKelvin >= 0) || Double.isInfinite(activationKelvin)) throw new IllegalArgumentException("activation_kelvin: must be finite and not negative, got " + activationKelvin);
             if (!(removalPerPascal >= 0) || Double.isInfinite(removalPerPascal)) throw new IllegalArgumentException("removal_per_pascal: must be finite and not negative, got " + removalPerPascal);
+            if (!(referenceBoreMetres > 0) || Double.isInfinite(referenceBoreMetres)) throw new IllegalArgumentException("reference_bore_metres: must be finite and above 0, got " + referenceBoreMetres);
+            if (!(factorReference > 0) || Double.isInfinite(factorReference)) throw new IllegalArgumentException("factor_reference: must be finite and above 0, got " + factorReference);
+            if (!(factorMinimum >= 0) || !(factorMaximum >= factorMinimum) || Double.isInfinite(factorMaximum)) throw new IllegalArgumentException("factor_minimum, factor_maximum: 0 <= minimum <= maximum, finite, got " + factorMinimum + ", " + factorMaximum);
+            if (!(fittedProcessHours > 0) || Double.isInfinite(fittedProcessHours)) throw new IllegalArgumentException("fitted_process_hours: must be finite and above 0, got " + fittedProcessHours);
         }
         @Override public String name() { return "threshold_deposit"; }
-        /** The formation term alone, {@code p * deposition * Re^a * Pr^b * exp(-activation / T_f)}, m2K/W per second. */
-        public double formation(double p, double reynolds, double prandtl, double filmKelvin) {
-            if (!(p >= 0) || !(reynolds > 0) || !(prandtl > 0) || !(filmKelvin > 0)) throw new IllegalArgumentException("threshold deposit: p not negative, Re, Pr and T_f above 0");
-            return p * deposition * Math.pow(reynolds, reynoldsExponent) * Math.pow(prandtl, prandtlExponent) * Math.exp(-activationKelvin / filmKelvin);
+        /** The formation {@code F = deposition Re^a Pr^b exp(-activation / T)}, m2K/W per second at {@code p} 1 and {@code s} 1. */
+        public double formation(double reynolds, double prandtl, double kelvin) {
+            if (!(reynolds > 0) || !(prandtl > 0) || !(kelvin > 0)) throw new IllegalArgumentException("threshold deposit: Re, Pr and T above 0");
+            return deposition * Math.pow(reynolds, reynoldsExponent) * Math.pow(prandtl, prandtlExponent) * Math.exp(-activationKelvin / kelvin);
         }
-        /** The net rate, formation minus {@code p * removal * tau_w}, not below 0; m2K/W per second. */
-        public double rate(double p, double reynolds, double prandtl, double filmKelvin, double wallShearPascal) {
+        /** The removal {@code R = removal tau_w}, m2K/W per second at {@code p} 1 and {@code s} 1. */
+        public double removal(double wallShearPascal) {
             if (!(wallShearPascal >= 0)) throw new IllegalArgumentException("wall shear: must not be negative, got " + wallShearPascal);
-            return Math.max(0, formation(p, reynolds, prandtl, filmKelvin) - p * removalPerPascal * wallShearPascal);
+            return removalPerPascal * wallShearPascal;
+        }
+        /** The law's numbers at a state: {@code Re}, {@code Pr} and {@code tau_w} on the reference bore, the formation and the removal. */
+        public record Terms(double reynolds, double prandtl, double wallShear, double formation, double removal) {
+            /** The deposit part of what forms, {@code max(0, F - R) / F}. */
+            public double depositShare() { return formation > 0 ? Math.max(0, formation - removal) / formation : 0; }
+        }
+        /**
+         * The terms of an oil liquid of {@code density} kg/m3, {@code viscosity} Pa s, {@code heatCapacity} J/kgK and
+         * {@code conductivity} W/mK flowing at {@code speed} m/s at {@code kelvin}: {@code Re = rho v D / mu}, {@code Pr = cp mu /
+         * k}, {@code tau_w = f rho v^2 / 2} with the smooth tube's Fanning factor on the same {@code Re} ({@code 0.079 Re^-0.25}
+         * from {@link #LAMINAR_BELOW}, {@code 16 / Re} below), {@code D} the reference bore.
+         */
+        public Terms terms(double density, double speed, double viscosity, double heatCapacity, double conductivity, double kelvin) {
+            if (!(density > 0) || !(speed > 0) || !(viscosity > 0) || !(heatCapacity > 0) || !(conductivity > 0) || !(kelvin > 0))
+                throw new IllegalArgumentException("threshold deposit: density, speed, viscosity, heat capacity, conductivity and T above 0");
+            double re = density * speed * referenceBoreMetres / viscosity, pr = heatCapacity * viscosity / conductivity;
+            double fanning = re >= LAMINAR_BELOW ? .079 * Math.pow(re, -.25) : 16 / re, shear = fanning * density * speed * speed / 2;
+            return new Terms(re, pr, shear, formation(re, pr, kelvin), removal(shear));
+        }
+        /**
+         * The crude's factor {@code p} (S3, S7): {@code (asphaltenes + cores) / factorReference} between {@code factorMinimum}
+         * and {@code factorMaximum}, kg per kg of the oil liquid; 0 for an oil that holds none of the resins, the asphaltenes
+         * and the cores (a clean distillate does not coke).
+         */
+        public double factor(double resins, double asphaltenes, double cores) {
+            if (!(resins > 0) && !(asphaltenes > 0) && !(cores > 0)) return 0;
+            double share = Math.max(0, asphaltenes) + Math.max(0, cores);
+            return Math.min(factorMaximum, Math.max(factorMinimum, share / factorReference));
+        }
+        /** The rate's scale {@code s = fittedProcessHours / asymptoteProcessHours} (S2): a shorter fouling time fouls faster. */
+        public double scale(double asymptoteProcessHours) {
+            if (!(asymptoteProcessHours > 0) || Double.isInfinite(asymptoteProcessHours)) throw new IllegalArgumentException("fouling time: must be finite and above 0, got " + asymptoteProcessHours);
+            return fittedProcessHours / asymptoteProcessHours;
+        }
+        /** The deposit's growth, m2K/W per process second: {@code s p max(0, F - R)}. */
+        public double rate(double scale, double factor, Terms terms) {
+            return scale * factor * Math.max(0, terms.formation() - terms.removal());
         }
     }
 

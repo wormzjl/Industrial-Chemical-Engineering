@@ -109,7 +109,7 @@ public final class CorrosionStandard {
         if (moles.length != n || oilMoles != null && oilMoles.length != n || aqueousMoles != null && aqueousMoles.length != n
                 || sulfurContent != null && sulfurContent.length != n || acidContent != null && acidContent.length != n)
             throw new IllegalArgumentException("corrosion standard: amounts on another list than its " + n + " compounds");
-        double total = 0, oil = 0, wet = 0, mass = 0, sulfurMass = 0, acidMass = 0, foulingMass = 0;
+        double total = 0, oil = 0, wet = 0, mass = 0, sulfurMass = 0, acidMass = 0;
         for (int i = 0; i < n; i++) {
             total += amount(moles[i]);
             if (aqueousMoles != null) wet += amount(aqueousMoles[i]);
@@ -120,7 +120,6 @@ public final class CorrosionStandard {
                 mass += m;
                 sulfurMass += m * (sulfurContent == null || formulaSulfur[i] ? sulfur[i] : 100 * amount(sulfurContent[i]));
                 acidMass += m * (acidContent == null ? acid[i] : 1000 * amount(acidContent[i]));
-                foulingMass += m * fouling[i];
             }
         }
         if (!(total > 0) || !Double.isFinite(total)) return CorrosionDigest.EMPTY;
@@ -130,8 +129,7 @@ public final class CorrosionStandard {
         return new CorrosionDigest(t, wet > TRACE * total, hasOil,
                 hasOil ? sulfurMass / mass : 0, hasOil ? acidMass / mass : 0,
                 partial(moles, h2s, total, p), partial(moles, co2, total, p), partial(moles, so2, total, p),
-                partial(moles, nh3, total, p), partial(moles, o2, total, p), partial(moles, h2, total, p),
-                hasOil ? foulingMass / mass : 0);
+                partial(moles, nh3, total, p), partial(moles, o2, total, p), partial(moles, h2, total, p));
     }
 
     private static double amount(double x) {

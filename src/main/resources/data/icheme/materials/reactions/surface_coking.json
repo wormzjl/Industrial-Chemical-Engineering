@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "surface_coking",
-  "revision": "surface_coking-r1",
-  "source": "Coke on a heat side's wall from an oil (plan 8.4, Panchal's 1999 reading of Ebert and Panchal's threshold model, batch 2026-11-16-solute-reaction-system, WP4a): dRf/dt = p * [0.0575 * Re^-0.66 * Pr^-0.33 * exp(-4811 K / T_f) - 1.59e-10 1/Pa * tau_w] in m2K/W per second, not below 0; 40 kJ/mol; the two constants fitted to a threshold of 3 m/s at 230 C on the benchmark oil (Re 17 100, Pr 10, 7.2 Pa at 2 m/s) and to 0.0009 m2K/W in 10 process hours at 350 C and 1 m/s. The window is on the film temperature. What the flow removes becomes coke fines on the same carriers, 1 kg per kg of asphaltenes.",
+  "revision": "surface_coking-r2",
+  "source": "Coke on a heat side's wall from an oil (plan 8.4 with its two revision notes, Panchal's 1999 reading of Ebert and Panchal's threshold model; batch 2026-11-16-solute-reaction-system, WP4s, owner's S1 to S7 of 2026-11-17): dRf/dt = s * p * max(0, F - R) in m2K/W per process second, F = 0.001763 * Re^-0.66 * Pr^-0.33 * exp(-4811 K / T), R = 4.875e-12 1/Pa * tau_w. Re and the wall shear (Fanning, smooth tube) are taken on a reference bore of 20 mm whatever the tube, on the bulk state of the side's hotter end, T its temperature. p = (asphaltenes + asphaltene_cores) / 0.04 kg per kg of the oil liquid, between 0.2 and 4, and 0 for an oil that holds no resins, asphaltenes or cores (a clean distillate does not coke). s = 500 h / fouling.asymptoteProcessHours. Calibration: the ratio R / F of the plan's constants (1.59e-10 / 0.0575, so the threshold speeds stay: 3 m/s at 230 C on the benchmark oil), and the formation fitted on the game's own properties so that the bundled medium crude's oil liquid at 623.15 K, 20 bar and 1 m/s reaches 0.0005 m2K/W in 500 process hours. The net part leaves the oil's asphaltenes for the deposit; what the flow removes becomes coke fines on the same carriers, 1 kg per kg of asphaltenes.",
   "uses": [
     {
       "tag": "asphaltenes",
@@ -18,11 +18,16 @@
   ],
   "law": {
     "type": "threshold_deposit",
-    "deposition": 0.0575,
+    "deposition": 0.001763,
     "reynolds_exponent": -0.66,
     "prandtl_exponent": -0.33,
     "activation_kelvin": 4811,
-    "removal_per_pascal": 1.59e-10
+    "removal_per_pascal": 4.875e-12,
+    "reference_bore_metres": 0.02,
+    "factor_reference": 0.04,
+    "factor_minimum": 0.2,
+    "factor_maximum": 4,
+    "fitted_process_hours": 500
   },
   "window": {
     "minimum_kelvin": 473,

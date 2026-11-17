@@ -4,12 +4,15 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
+import com.wormzjl.icheme.science.fluid.network.SurfaceCoking;
+import com.wormzjl.icheme.science.integrity.FoulingLaw;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import com.wormzjl.icheme.science.reaction.TagPlan;
 import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.*;
 import java.util.function.LongFunction;
+import java.util.function.Supplier;
 
 /**
  * The transformations at their sites (batch 2026-11-16-solute-reaction-system, WP4r; plan 7.2 and 7.3, decisions D-r1 to
@@ -41,15 +44,21 @@ public final class Reactions {
     /** The relative change below which a stored coefficient stays. */
     public static final double MOVE = .01;
 
-    /** A site: its kind, its coefficient per record (0: no term), its at-once records, its island at its last evaluation. */
+    /**
+     * A site: its kind, its coefficient per record (0: no term) and a threshold record's deposit part, its at-once records,
+     * its island at its last evaluation, and a heat side's deposit growth, m²K/W per process second (WP4s), which the walls
+     * book ({@link #depositRate}).
+     */
     private static final class Site {
         Integrity.Kind kind;
-        final double[] coefficient;
+        final double[] coefficient, deposit;
         final boolean[] atOnce;
+        double depositRate;
         long island = Long.MIN_VALUE, evaluated = Long.MIN_VALUE;
 
         Site(int records) {
             coefficient = new double[records];
+            deposit = new double[records];
             atOnce = new boolean[records];
         }
 
@@ -66,6 +75,7 @@ public final class Reactions {
     private final LongFunction<Long> owner;
     private final IslandCoordinator coordinator;
     private final List<Reaction> records;
+    private final Supplier<Integrity.Settings> settings;
     private final TreeMap<Long, Site> sites = new TreeMap<>();
     private final Map<Long, Booked> islands = new HashMap<>();
     private final Map<Long, TagPlan> plans = new HashMap<>();
@@ -75,11 +85,26 @@ public final class Reactions {
 
     /** {@code records}: the catalog's transformation records ({@code MaterialCatalog.reactions}), in its order. */
     public Reactions(WorldTopologyLedger topology, LongFunction<Long> owner, IslandCoordinator coordinator, List<Reaction> records) {
+        this(topology, owner, coordinator, records, () -> Integrity.Settings.DEFAULT);
+    }
+
+    /** {@code settings}: the walls' switches and time scales, whose fouling switch and time the surface coking law reads (WP4s, S2). */
+    public Reactions(WorldTopologyLedger topology, LongFunction<Long> owner, IslandCoordinator coordinator, List<Reaction> records, Supplier<Integrity.Settings> settings) {
         this.topology = Objects.requireNonNull(topology);
         this.owner = Objects.requireNonNull(owner);
         this.coordinator = Objects.requireNonNull(coordinator);
         this.records = List.copyOf(records);
+        this.settings = Objects.requireNonNull(settings);
         discover(Integer.MAX_VALUE);
+    }
+
+    /**
+     * Heat side {@code device}'s deposit growth by surface coking, m²K/W per process second, from its last evaluation (WP4s):
+     * what the walls add to its deposit while it flows ({@code Integrity.book}); 0 for none.
+     */
+    public double depositRate(long device) {
+        var site = sites.get(device);
+        return site == null || site.kind != Integrity.Kind.HEAT_SIDE ? 0 : site.depositRate;
     }
 
     /** The plan island {@code island}'s next slice applies: {@link TagPlan#EMPTY} for none (the same instance). */
@@ -176,7 +201,9 @@ public final class Reactions {
             if (island == null) {
                 if (site.island != Long.MIN_VALUE && site.any()) changed.add(site.island);
                 Arrays.fill(site.coefficient, 0);
+                Arrays.fill(site.deposit, 0);
                 Arrays.fill(site.atOnce, false);
+                site.depositRate = 0;
                 site.island = Long.MIN_VALUE;
                 continue;
             }
@@ -219,7 +246,7 @@ public final class Reactions {
             var terms = new ArrayList<TagPlan.Term>();
             var listed = new ArrayList<Integer>();
             for (int r = 0; r < records.size(); r++) {
-                if (site.coefficient[r] > 0) terms.add(new TagPlan.Term(r, site.coefficient[r]));
+                if (site.coefficient[r] > 0) terms.add(new TagPlan.Term(r, site.coefficient[r], site.deposit[r]));
                 if (site.atOnce[r]) listed.add(r);
             }
             if (site.kind == Integrity.Kind.VESSEL) {
@@ -239,7 +266,9 @@ public final class Reactions {
     /** Stores site {@code id}'s coefficients from {@code view}; whether one of them changed. */
     private boolean evaluate(long id, Site site, View view) {
         var next = new double[records.size()];
+        var parts = new double[records.size()];
         var listed = new boolean[records.size()];
+        double[] rate = {0};
         if (view.any) {
             var g = view.result.graph();
             if (site.kind == Integrity.Kind.VESSEL) {
@@ -248,28 +277,38 @@ public final class Reactions {
                 if (node != null && !node.fixed() && !node.empty()) vessel(node.state(), view, next, listed);
             } else {
                 Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
-                if (e != null) side(g, g.pipes().get(e), view, next);
+                if (e != null) side(g, g.pipes().get(e), view, next, parts, rate);
             }
         }
-        boolean moved = false;
+        boolean moved = false, deposits = false;
         for (int r = 0; r < next.length; r++) {
             double old = site.coefficient[r], now = next[r];
-            if ((old > 0) != (now > 0) || Math.abs(now - old) > MOVE * Math.max(Math.abs(now), Math.abs(old))) {
+            if (moves(old, now) || moves(site.deposit[r], parts[r])) {
                 site.coefficient[r] = now;
+                site.deposit[r] = parts[r];
                 moved = true;
+                if (records.get(r).law() instanceof Reaction.ThresholdDeposit) deposits = true;
             }
             if (site.atOnce[r] != listed[r]) {
                 site.atOnce[r] = listed[r];
                 moved = true;
             }
         }
+        // The deposit growth moves with its record's X and d (one evaluation, one set of numbers); on the static path, where
+        // no term carries it, by the same 1 % rule on itself.
+        if (deposits || moves(site.depositRate, rate[0])) site.depositRate = rate[0];
         return moved;
+    }
+
+    /** Whether a stored value {@code old} is replaced by {@code now}: a move above {@link #MOVE} of the larger, or across 0. */
+    private static boolean moves(double old, double now) {
+        return (old > 0) != (now > 0) || Math.abs(now - old) > MOVE * Math.max(Math.abs(now), Math.abs(old));
     }
 
     /** Record {@code r}'s first used tag on {@code view}'s axis is held, and {@code site} serves the record. */
     private boolean applies(int r, View view, Reaction.Site at) {
         var record = records.get(r);
-        if (!record.sites().contains(at) || record.law() instanceof Reaction.ThresholdDeposit) return false;
+        if (!record.sites().contains(at)) return false;
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();
         for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(used)) return view.holds[t];
@@ -298,16 +337,21 @@ public final class Reactions {
     }
 
     /**
-     * A heat side on {@code pipe}: each first-order record's {@code X} over the passage. Its window reads the hotter end;
-     * its residence time the oil liquid's volume flow ({@link #oilVolumeFlow}); no oil liquid moved, no term.
+     * A heat side on {@code pipe}: each first-order record's {@code X} over the passage, and the threshold record's
+     * ({@link #coking}). Its window reads the hotter end; its residence time the oil liquid's volume flow
+     * ({@link #oilVolumeFlow}); no oil liquid moved, no term.
      */
-    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, View view, double[] next) {
+    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, View view, double[] next, double[] parts, double[] rate) {
         var a = g.reservoirs().get(pipe.first());
         var b = g.reservoirs().get(pipe.second());
         if (a.empty() && b.empty()) return;
         var hot = a.empty() ? b : b.empty() ? a : b.state().temperature() > a.state().temperature() ? b : a;
         double tau = Double.NaN;
         for (int r = 0; r < records.size(); r++) {
+            if (records.get(r).law() instanceof Reaction.ThresholdDeposit law) {
+                if (applies(r, view, Reaction.Site.HEAT_SIDE) && inside(r, hot.state())) coking(r, law, pipe, hot, view, next, parts, rate);
+                continue;
+            }
             if (!applies(r, view, Reaction.Site.HEAT_SIDE) || !(records.get(r).law() instanceof Reaction.FirstOrder first) || !inside(r, hot.state())) continue;
             if (Double.isNaN(tau)) {
                 double flow = oilVolumeFlow(view, pipe, a, b);
@@ -319,6 +363,54 @@ public final class Reactions {
             SolverDiagnostics.count(SolverDiagnostics.reactionRates, 3);
             next[r] = Reaction.passage(first.k(in, (in + out) / 2, out), tau);
         }
+    }
+
+    /**
+     * Surface coking at a heat side (WP4s, S1 to S7): on the bulk state of its hotter end {@code hot}, its oil liquid's
+     * properties ({@link SurfaceCoking#oilLiquid}) at the speed its oil liquid's mass flow gives through the first section,
+     * the law's formation {@code F} and removal {@code R} on the reference bore, the crude's factor {@code p} from the
+     * precursors its oil liquid holds and the scale {@code s} of the fouling time. A stock with its own contents gets the tag
+     * term: of the asphaltenes passing at {@code m_a} kg/s the share {@code X = min(1, s p F k_d rho_d A / m_a)} cokes, its
+     * deposit part {@code d = max(0, F - R) / F} leaves for the wall and the rest becomes {@code coke_fines}; the wall grows
+     * at {@code d X m_a / (k_d rho_d A)}, which is {@code s p max(0, F - R)} until all of the asphaltenes coke, so the mass
+     * the tag ledger books on the wall is what the deposit holds. A stock without own contents (the static path) grows the
+     * wall at {@code s p max(0, F - R)} with no term. The fouling switch off: nothing.
+     */
+    private void coking(int r, Reaction.ThresholdDeposit law, PassiveNetwork.Pipe pipe, PassiveNetwork.Reservoir hot, View view, double[] next, double[] parts, double[] rate) {
+        var s = settings.get();
+        if (!s.fouling()) return;
+        var transfer = view.transfer(pipe.id());
+        double seconds = view.result.advancedSeconds();
+        var sections = pipe.sections();
+        if (transfer == null || !(seconds > 0) || sections.isEmpty()) return;
+        var mw = view.model.molecularWeights();
+        double moved = 0;
+        for (var stream : new PipeTransfer.Stream[]{transfer.forward(), transfer.reverse()}) {
+            var oil = stream.phaseMoles()[0];
+            for (int c = 0; c < oil.length; c++) moved += oil[c] * mw[c];
+        }
+        double flow = moved / seconds;
+        if (!(flow > 0)) return;
+        var oil = SurfaceCoking.oilLiquid(view.model, hot.state());
+        if (oil == null) return;
+        SolverDiagnostics.count(SolverDiagnostics.reactionRates);
+        var held = hot.inventory().tags();
+        var precursors = SurfaceCoking.precursors(view.model.tagModel(), held, hot.inventory().moles(), hot.state(), oil.mass());
+        double p = law.factor(precursors[0], precursors[1], precursors[2]);
+        if (!(p > 0)) return;
+        double speed = flow / oil.density() / sections.getFirst().area();
+        var terms = law.terms(oil.density(), speed, oil.viscosity(), oil.heatCapacity(), oil.conductivity(), oil.temperature());
+        double scale = law.scale(s.asymptoteProcessHours());
+        if (held == null) {
+            rate[0] = law.rate(scale, p, terms);
+            return;
+        }
+        double asphaltenes = precursors[1] * flow, wall = SurfaceCoking.wall(pipe), perResistance = FoulingLaw.DEPOSIT_CONDUCTIVITY * FoulingLaw.DEPOSIT_DENSITY * wall;
+        if (!(asphaltenes > 0) || !(wall > 0) || !(terms.formation() > 0)) return;
+        double x = Math.min(1, scale * p * terms.formation() * perResistance / asphaltenes), d = terms.depositShare();
+        next[r] = x;
+        parts[r] = d;
+        rate[0] = d * x * asphaltenes / perResistance;
     }
 
     /** A passage's volume, m³: each section's length times its bore area times its parallel channels. */

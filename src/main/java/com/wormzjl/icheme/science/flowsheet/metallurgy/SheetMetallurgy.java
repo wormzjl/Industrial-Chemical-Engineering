@@ -224,12 +224,38 @@ public final class SheetMetallurgy {
      * The design fouling deposit of a heat side whose stream enters as {@code in} and leaves as {@code out}, m²K/W (batch
      * 2026-11-16-fouling-corrosion, WP5, plan section 12): the deposit the walls grow towards on it,
      * {@link FoulingLaw#asymptote} of the hotter end's digest and solid share, as the walls read a side by the hotter end of
-     * its passage. 0 for a clean service (gas, steam, a light clean liquid), and where no standard can be built.
+     * its passage. 0 for a clean service (gas, steam, a light clean liquid), and where no standard can be built. An oil side
+     * the surface coking law fouls (WP4s, S5) is sized on {@link FoulingLaw#FOULED} plus its particulate part, capped: its
+     * hotter end at or above the record's window with an oil liquid whose factor {@code p} (from the cuts' default contents,
+     * the static path) is above 0; {@code model} is the stream's model (its tag axis), {@code records} the catalog's.
      */
-    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out) {
+    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FluidThermodynamics model,
+                                       java.util.List<com.wormzjl.icheme.science.reaction.Reaction> records) {
         var end = out == null || out.empty() || out.state() == null || in.state() != null && !in.empty() && in.temperature() >= out.temperature() ? in : out;
         if (standard == null || end.empty() || end.state() == null || standard.size() != end.state().componentCount()) return 0;
-        return FoulingLaw.asymptote(digest(standard, end.state()), solidShare(end.state()));
+        double asymptote = FoulingLaw.asymptote(digest(standard, end.state()), solidShare(end.state()));
+        return cokes(end.state(), model, records) ? Math.min(FoulingLaw.CAP, FoulingLaw.FOULED + asymptote) : asymptote;
+    }
+
+    /** {@link #designFouling(CorrosionStandard,FlowStream,FlowStream,FluidThermodynamics,java.util.List)} on {@code thermo}'s model and catalog. */
+    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FlowThermo thermo) {
+        return designFouling(standard, in, out, thermo.model(), thermo.catalog().reactions());
+    }
+
+    /** Whether the surface coking record fouls an oil side whose hotter end is {@code state} (S5): in its window, with a factor above 0. */
+    static boolean cokes(FluidThermodynamics.State state, FluidThermodynamics model, java.util.List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+        var record = com.wormzjl.icheme.science.fluid.network.SurfaceCoking.record(records);
+        if (record == null || !(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.ThresholdDeposit law)) return false;
+        if (state.temperature() < record.window().minimumKelvin() || !FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL)) return false;
+        var oil = FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL);
+        var mw = model.molecularWeights();
+        double mass = 0;
+        for (int c = 0; c < oil.length; c++) mass += oil[c] * mw[c];
+        var v = state.vaporAmountsView(); var l = state.liquidAmountsView(); var a = state.aqueousAmountsView();
+        var total = new double[v.length];
+        for (int c = 0; c < total.length; c++) total[c] = v[c] + l[c] + a[c];
+        var p = com.wormzjl.icheme.science.fluid.network.SurfaceCoking.precursors(model.tagModel(), null, total, state, mass);
+        return law.factor(p[0], p[1], p[2]) > 0;
     }
 
     /** {@code state}'s digest: its oil liquid and aqueous liquid as the walls read them (WP2). */

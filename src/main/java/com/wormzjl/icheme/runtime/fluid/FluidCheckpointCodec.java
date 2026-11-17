@@ -391,8 +391,11 @@ public final class FluidCheckpointCodec {
         }
         return w.toByteArray();
     }
-    /** A saved plan's entry kinds: a node's first-order term, a pipe's, a node's at-once record. */
-    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2;
+    /**
+     * A saved plan's entry kinds: a node's first-order term, a pipe's, a node's at-once record, and (WP4s) a pipe's term
+     * with a deposit part, written after its coefficient; a save of WP4r-2 has no entry of that kind, so its terms read 0.
+     */
+    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3;
     /**
      * A certificate's plan (WP4r-2): its entry count, then per entry its kind, its site (a node id or a heat side's
      * identity), its record's id and revision (never its index in the catalog) and, for a term, its coefficient.
@@ -404,7 +407,7 @@ public final class FluidCheckpointCodec {
         for(long id:plan.atOnceIds())count+=plan.atOnce(id).size();
         w.varint(count);
         for(int kind:new int[]{PLAN_NODE,PLAN_PIPE})for(long id:kind==PLAN_NODE?plan.nodeIds():plan.pipeIds())
-            for(var term:kind==PLAN_NODE?plan.node(id):plan.pipe(id)){var record=records.get(term.reaction());w.u8(kind);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(term.coefficient());}
+            for(var term:kind==PLAN_NODE?plan.node(id):plan.pipe(id)){var record=records.get(term.reaction());boolean deposit=term.deposit()>0;w.u8(deposit?PLAN_PIPE_DEPOSIT:kind);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(term.coefficient());if(deposit)w.f64(term.deposit());}
         for(long id:plan.atOnceIds())for(int r:plan.atOnce(id)){var record=records.get(r);w.u8(PLAN_AT_ONCE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));}
     }
     /** A saved plan read against {@code records}: the plan, or null with {@code dropped[0]} naming the record that no longer holds. */
@@ -412,14 +415,15 @@ public final class FluidCheckpointCodec {
         int count=r.varint(MAXIMUM_BOUNDARIES);if(count==0)throw r.invalid("an empty saved plan");
         var nodes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var pipes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var atOnce=new TreeMap<Long,List<Integer>>();
         for(int k=0;k<count;k++) {
-            int kind=r.u8();if(kind>PLAN_AT_ONCE)throw r.invalid("unknown plan entry kind "+kind);
+            int kind=r.u8();if(kind>PLAN_PIPE_DEPOSIT)throw r.invalid("unknown plan entry kind "+kind);
             long site=r.i64();String id=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island),revision=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island);
-            double coefficient=kind==PLAN_AT_ONCE?0:r.f64();
+            double coefficient=kind==PLAN_AT_ONCE?0:r.f64(),deposit=kind==PLAN_PIPE_DEPOSIT?r.f64():0;
+            if(kind==PLAN_PIPE_DEPOSIT)kind=PLAN_PIPE;
             int index=-1;for(int i=0;i<records.size();i++)if(records.get(i).id().equals(id)){index=i;break;}
             if(index<0){if(dropped[0]==null)dropped[0]="names "+id+", which the catalog no longer holds";continue;}
             if(!records.get(index).revision().equals(revision)){if(dropped[0]==null)dropped[0]="names "+id+" at revision "+revision+", now "+records.get(index).revision();continue;}
             if(kind==PLAN_AT_ONCE)atOnce.computeIfAbsent(site,x->new ArrayList<>()).add(index);
-            else (kind==PLAN_NODE?nodes:pipes).computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Term(index,coefficient));
+            else (kind==PLAN_NODE?nodes:pipes).computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Term(index,coefficient,deposit));
         }
         if(dropped[0]!=null)return null;
         try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}

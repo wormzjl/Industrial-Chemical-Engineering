@@ -132,11 +132,15 @@ public final class Integrity {
         Mechanism corroding;
         /** Its wall through has failed since it was last below through: a failure is applied once, whatever its edit's timing. */
         boolean flowing, failed;
+        /** A heat side's hotter end holds oil liquid at its last evaluation (WP4s: its Kern–Seaton step then only grows). */
+        boolean oil;
+        final long id;
         /** The deposit level the side's compiled passage carries, as last handed to the ledger (WP5; state). */
         int compiled;
         long bookedTick, evaluated = Long.MIN_VALUE;
 
-        Record(long now) {
+        Record(long id, long now) {
+            this.id = id;
             bookedTick = now;
         }
 
@@ -164,6 +168,8 @@ public final class Integrity {
     private final MachineHealth health;
     private final Supplier<Settings> settings;
     private final Host host;
+    /** Each heat side's surface coking growth, m²K/W per process second (WP4s, {@link Reactions#depositRate}); none until installed. */
+    private java.util.function.LongToDoubleFunction deposits = id -> 0;
     private final TreeMap<Long, Record> walls = new TreeMap<>();
     private final Map<Long, Booked> islands = new HashMap<>();
     private final Map<List<String>, CorrosionStandard> standards = new HashMap<>();
@@ -208,7 +214,7 @@ public final class Integrity {
         this.host = Objects.requireNonNull(host);
         long now = coordinator.now();
         topology.integrity().forEach((id, facts) -> {
-            var w = new Record(now);
+            var w = new Record(id, now);
             w.loss = facts.wallLoss();
             w.fouling = facts.fouling();
             w.wrecked = facts.wrecked();
@@ -299,7 +305,7 @@ public final class Integrity {
                 }
                 continue;
             }
-            if (w == null) walls.put(id, w = new Record(now));
+            if (w == null) walls.put(id, w = new Record(id, now));
             w.kind = kind;
         }
     }
@@ -443,14 +449,29 @@ public final class Integrity {
         return weeping.contains(id);
     }
 
-    /** Books {@code w}'s rate and, on a flowing heat side, its deposit, from its last booking to {@code now}. */
+    /** Installs the heat sides' surface coking growth (WP4s): {@code Reactions#depositRate}, read at each booking. */
+    public void deposits(java.util.function.LongToDoubleFunction value) {
+        deposits = Objects.requireNonNull(value);
+    }
+
+    /**
+     * Books {@code w}'s rate and, on a flowing heat side, its deposit, from its last booking to {@code now}: the Kern–Seaton
+     * step towards its asymptote (water, and the particulate part), then the surface coking growth ({@link #deposits}, WP4s)
+     * times the process seconds, up to {@link FoulingLaw#CAP}. On a side that cokes or carries oil the Kern–Seaton step only
+     * grows the deposit (S8: an oil side's deposit never shrinks).
+     */
     private void book(Record w, long now, Settings s) {
         long ticks = now - w.bookedTick;
         if (ticks <= 0) return;
         double dt = coordinator.time().seconds(ticks);
         double rate = w.rate(s);
         if (rate > 0 && dt > 0) w.loss = Math.min(WorldTopologyLedger.IntegrityFacts.MAX_LOSS, w.loss + rate * dt / (s.yearProcessHours() * 3600));
-        if (s.fouling() && w.kind == Kind.HEAT_SIDE && w.flowing) w.fouling = FoulingLaw.step(w.fouling, w.asymptote, dt, s.asymptoteProcessHours());
+        if (s.fouling() && w.kind == Kind.HEAT_SIDE && w.flowing) {
+            double coking = deposits.applyAsDouble(w.id), step = FoulingLaw.step(w.fouling, w.asymptote, dt, s.asymptoteProcessHours());
+            double rf = coking > 0 || w.oil ? Math.max(w.fouling, step) : step;
+            if (coking > 0 && dt > 0) rf = Math.min(FoulingLaw.CAP, rf + coking * dt);
+            w.fouling = rf;
+        }
         w.bookedTick = now;
     }
 
@@ -523,6 +544,7 @@ public final class Integrity {
         if (w.kind == Kind.HEAT_SIDE) {
             w.flowing = edge >= 0 && Math.abs(view.flows[edge]) > IDLE_FLOW;
             w.asymptote = FoulingLaw.asymptote(digest, share);
+            w.oil = digest.oil();
         }
     }
 
@@ -592,7 +614,7 @@ public final class Integrity {
         if (!constructed(r)) return;
         var w = walls.get(id);
         if (w == null) {
-            w = new Record(coordinator.now());
+            w = new Record(id, coordinator.now());
             w.kind = kind(r);
             walls.put(id, w);
         }
@@ -843,7 +865,7 @@ public final class Integrity {
         var facts = new WorldTopologyLedger.IntegrityFacts(loss, fouling, wrecked);
         var w = walls.get(id);
         if (w == null) {
-            w = new Record(coordinator.now());
+            w = new Record(id, coordinator.now());
             w.kind = kind(r);
             walls.put(id, w);
         }

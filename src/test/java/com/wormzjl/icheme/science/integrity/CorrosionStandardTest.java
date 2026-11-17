@@ -42,7 +42,6 @@ class CorrosionStandardTest {
         double m2 = 3 * .2, m3 = .4;
         assertEquals((m2 * .5 + m3 * 3) / (m2 + m3), d.sulfur(), 1e-12, "mass-weighted over the oil");
         assertEquals(m3 * 2 / (m2 + m3), d.acid(), 1e-12);
-        assertEquals((m2 * .0005 + m3 * .0018) / (m2 + m3), d.fouling(), 1e-15);
         // A trace of a liquid is none.
         var dry = s.digest(moles, 600, 20e5, new double[]{0, 0, 1e-10, 0, 0}, new double[5]);
         assertFalse(dry.oil());
@@ -79,7 +78,7 @@ class CorrosionStandardTest {
         for (double x : values) for (double t : values) {
             double[] moles = {x, 1, x, 1, x};
             var d = s.digest(moles, t, x, moles, moles);
-            for (double v : new double[]{d.temperature(), d.sulfur(), d.acid(), d.h2s(), d.co2(), d.so2(), d.nh3(), d.o2(), d.h2(), d.fouling()})
+            for (double v : new double[]{d.temperature(), d.sulfur(), d.acid(), d.h2s(), d.co2(), d.so2(), d.nh3(), d.o2(), d.h2()})
                 assertTrue(Double.isFinite(v) && v >= 0, x + " " + t + ": " + d);
         }
         assertThrows(IllegalArgumentException.class, () -> s.digest(new double[4], 300, 1e5, null, null));
@@ -117,7 +116,6 @@ class CorrosionStandardTest {
         var stated = s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, sulfur, acid);
         assertEquals(plain.sulfur(), stated.sulfur(), 1e-12);
         assertEquals(plain.acid(), stated.acid(), 1e-12);
-        assertEquals(plain.fouling(), stated.fouling(), "the fouling number stays the static one");
     }
 
     @Test

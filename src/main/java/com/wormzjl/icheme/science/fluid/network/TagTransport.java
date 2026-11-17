@@ -505,7 +505,12 @@ public final class TagTransport {
                 if (!fixed[g] || !(system.moved[l] > 0) || !(system.held[g] > 0) || !(start[g][t][c] > 0)) continue;
                 double supplied = start[g][t][c] * (system.moved[l] / system.held[g]);
                 book(nodes.get(g).id(), BoundaryTransfer.Kind.EXCHANGE, 1)[t][c] += supplied;
-                if (fixed[j]) book(nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += supplied;
+                if (fixed[j]) {
+                    // A passage between two fixed nodes converts what it carries too (WP4s: a heat side from a supply to a drain).
+                    double kept = survive == null ? supplied : supplied * survive[l / 2];
+                    book(nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += kept;
+                    if (supplied - kept > 0) converted.accept(supplied - kept, l);
+                }
                 else if (survive == null || survive[l / 2] == 1) { b[j] += supplied; holds = true; }
                 else {
                     // A passage from a fixed node (D-r2): what it converts reaches the receiver as product, not as the tag.
@@ -635,16 +640,25 @@ public final class TagTransport {
             for (var term : plan.node(id)) if (used_[term.reaction()][0] == t && term.coefficient() > 0) make(term.reaction(), c, i, amount * (term.coefficient() / sum));
         }
 
-        /** {@code amount} of tag {@code t} on carrier {@code c} converted on link {@code l}: split among the pipe's records by {@code -ln(1 - X)}. */
+        /**
+         * {@code amount} of tag {@code t} on carrier {@code c} converted on link {@code l}: split among the pipe's records by
+         * {@code -ln(1 - X)}. A threshold term's deposit part {@code d} (WP4s) leaves for the wall: {@code d} of its share is
+         * booked as a {@code DEPOSIT} boundary at the pipe, the rest makes the record's products. As every transformation here,
+         * a tag is a share of its carrier's mass (S10): the cut's moles do not change, so the deposit takes no moles with it.
+         */
         private void convert(int t, int c, int l, double amount) {
             used[t] += amount;
-            var terms = plan.pipe(pipeIds[l / 2]);
+            long pipe = pipeIds[l / 2];
+            var terms = plan.pipe(pipe);
             double sum = 0; int whole = 0;
             for (var term : terms) if (used_[term.reaction()][0] == t) { if (term.coefficient() == 1) whole++; else sum += -Math.log1p(-term.coefficient()); }
             for (var term : terms) {
                 if (used_[term.reaction()][0] != t || term.coefficient() == 0) continue;
                 double share = whole > 0 ? (term.coefficient() == 1 ? 1.0 / whole : 0) : -Math.log1p(-term.coefficient()) / sum;
-                if (share > 0) make(term.reaction(), c, pass.receiver[l], amount * share);
+                if (!(share > 0)) continue;
+                double part = amount * share, deposit = part * term.deposit();
+                if (deposit > 0) pass.book(pipe, BoundaryTransfer.Kind.DEPOSIT, -1)[t][c] += deposit;
+                if (part - deposit > 0) make(term.reaction(), c, pass.receiver[l], part - deposit);
             }
         }
 
