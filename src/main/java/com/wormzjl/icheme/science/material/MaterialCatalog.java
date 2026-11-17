@@ -393,6 +393,15 @@ public final class MaterialCatalog {
     private final Map<String, Corrosion> corrosion;
     /** Each dataset's {@link Content} by record key ({@code properties/<id>}). */
     private final Map<String, Content> contents;
+    /**
+     * Each species' ideal-gas thermochemistry to flame temperatures (CK-0 of batch 2026-11-16-solute-reaction-system) by
+     * component id: a dataset's {@code ideal_gas_thermochemistry} under its component, the water model's under {@code Water},
+     * graphite's ({@code carbon_thermochemistry} on {@code solids/coke.json}) under the solid's id; each with its record's
+     * formation enthalpy (0 for graphite, the reference state of carbon).
+     */
+    private final Map<String, IdealGasThermo> idealGas;
+    /** Species {@code id}'s ideal-gas thermochemistry (a component id, {@code Water}, or a solid's id), empty when no record carries one. */
+    public Optional<IdealGasThermo> idealGasThermo(String id){return Optional.ofNullable(idealGas.get(id));}
     /** Each package's {@link AssayContent} by assay id, for the assays that carry a {@code content} block; built with the catalog. */
     private final Map<String, Map<String, AssayContent>> assayContents;
     /**
@@ -417,7 +426,9 @@ public final class MaterialCatalog {
             Map<String, Validity> propertyValidity, Map<String, Validity> packageValidity,
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
-            List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs) {
+            List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs,
+            Map<String, IdealGasThermo> idealGas) {
+        this.idealGas = Map.copyOf(idealGas);
         this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
         this.groupData = Objects.requireNonNull(groupData);
         this.derivedPairs = Objects.requireNonNull(derivedPairs);
@@ -443,7 +454,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -741,8 +752,13 @@ public final class MaterialCatalog {
         var corrosion = new HashMap<String, Corrosion>();
         var contents = new HashMap<String, Content>();
         var propertyRevisions = new HashMap<String, String>();
+        var idealGas = new HashMap<String, IdealGasThermo>();
         // The solids first, then the tags: a particulate tag names the solid it becomes (plan 5.5). The tag axis is sorted by id.
         var solids = SolidMaterialCatalog.parse(resources);
+        // Graphite's thermochemistry (CK-0): carbon's reference state, formation enthalpy 0.
+        for (var o : group(groups,"solids").values()) checked(origins,o,() -> {
+            if (o.has("carbon_thermochemistry")) putIdealGas(idealGas,text(o,"id"),IdealGasThermo.of(0,readIdealGasThermochemistry(object(o,"carbon_thermochemistry"),"carbon_thermochemistry")));
+        });
         var tagsById = new TreeMap<String, TagKind>();
         for (var o : group(groups,"solutes").values()) checked(origins,o,() -> { var tag=readTag(o,solids); tagsById.put(tag.id(),tag); });
         // The members of one sum group share its maximum (WP3b).
@@ -864,6 +880,8 @@ public final class MaterialCatalog {
             // temperature, batch 2026-11-09-flare-stack), the heating value (the burners) and the flammability and hazard (the
             // pollution field, batch 2026-11-15-pollution-system), nothing else.
             if (o.has("thermochemistry")) formulas.put("properties/"+id,Map.copyOf(readThermochemistry(object(o,"thermochemistry")).elements()));
+            if (o.has("ideal_gas_thermochemistry")) putIdealGas(idealGas,component,IdealGasThermo.of(readThermochemistry(object(o,"thermochemistry")).formationEnthalpy(),
+                    readIdealGasThermochemistry(object(o,"ideal_gas_thermochemistry"),"ideal_gas_thermochemistry")));
             if (o.has("combustion")) combustion.put("properties/"+id,readCombustion(object(o,"combustion")));
             if (o.has("flammability")) flammability.put("properties/"+id,readFlammability(object(o,"flammability")));
             if (o.has("hazard")) hazards.put("properties/"+id,readHazard(object(o,"hazard")));
@@ -899,6 +917,8 @@ public final class MaterialCatalog {
             range(w.triplePoint(),w.boilingTemperature(),"water boiling"); range(w.boilingTemperature(),w.criticalTemperature(),"water critical");
             range(w.triplePoint(),w.maximumTemperature(),"water enthalpy"); require(names,"Water","component"); waters.put(text(o,"id"),w);
             if (o.has("thermochemistry")) formulas.put("water/"+text(o,"id"),Map.copyOf(readThermochemistry(object(o,"thermochemistry")).elements()));
+            if (o.has("ideal_gas_thermochemistry")) putIdealGas(idealGas,"Water",IdealGasThermo.of(readThermochemistry(object(o,"thermochemistry")).formationEnthalpy(),
+                    readIdealGasThermochemistry(object(o,"ideal_gas_thermochemistry"),"ideal_gas_thermochemistry")));
             if (o.has("combustion")) combustion.put("water/"+text(o,"id"),readCombustion(object(o,"combustion")));
             if (o.has("group_counts")) groupCounts.put("water/"+text(o,"id"),readGroupCounts(object(o,"group_counts"),activityTables));
         });
@@ -947,7 +967,7 @@ public final class MaterialCatalog {
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
                 propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,SolidFuelCatalog.parse(resources),records,definitions,
-                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache());
+                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas);
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
         for(var row:group(groups,"networks").values())checked(origins,row,()->{
@@ -1043,6 +1063,35 @@ public final class MaterialCatalog {
             for(String element:formula.keySet())elements.put(element,number(formula,element));
             return new Thermochemistry(number(o,"formation_enthalpy_j_per_mol"),elements,bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("thermochemistry."+invalid.getMessage(),invalid); }
+    }
+    /** The stored standard entropy agrees with the coefficients' to this fraction (the tool writes ten significant digits). */
+    static final double STANDARD_ENTROPY_TOLERANCE=1e-8;
+    /**
+     * An {@code ideal_gas_thermochemistry} (or {@code carbon_thermochemistry}) sub-record ({@link IdealGasThermochemistry}):
+     * its ranges, and the standard entropy, which must agree with the coefficients' value at 298.15 K. A refusal names the
+     * field, prefixed by {@code field}.
+     */
+    static IdealGasThermochemistry readIdealGasThermochemistry(JsonObject o,String field) {
+        try {
+            var ranges=new ArrayList<IdealGasThermochemistry.Range>();var list=array(o,"ranges");
+            for(int k=0;k<list.size();k++) {
+                String label="ranges["+k+"]";
+                if(!list.get(k).isJsonObject())throw new IllegalArgumentException(label+": expected object");
+                JsonObject r=list.get(k).getAsJsonObject();
+                try {
+                    var c=numbers(r,"coefficients");var a=new double[c.size()];for(int i=0;i<a.length;i++)a[i]=c.get(i);
+                    ranges.add(new IdealGasThermochemistry.Range(number(r,"from_kelvin"),number(r,"to_kelvin"),a));
+                } catch (RuntimeException invalid) { throw new IllegalArgumentException(label+"."+invalid.getMessage(),invalid); }
+            }
+            var block=new IdealGasThermochemistry(number(o,"standard_entropy_j_per_mol_kelvin"),ranges,text(o,"source"),revision(o,"revision"));
+            double s=IdealGasThermo.of(0,block).entropy(IdealGasThermo.REFERENCE_KELVIN);
+            if(Math.abs(s-block.standardEntropy())>STANDARD_ENTROPY_TOLERANCE*Math.abs(s))
+                throw new IllegalArgumentException("standard_entropy_j_per_mol_kelvin: "+block.standardEntropy()+" J/mol K, the coefficients give "+s);
+            return block;
+        } catch (RuntimeException invalid) { throw new IllegalArgumentException(field+"."+invalid.getMessage(),invalid); }
+    }
+    private static void putIdealGas(Map<String,IdealGasThermo> map,String id,IdealGasThermo thermo) {
+        if(map.putIfAbsent(id,thermo)!=null)throw new IllegalArgumentException("ideal_gas_thermochemistry: a second block for "+id);
     }
     /** A dataset's or water model's {@code combustion} sub-record ({@link Combustion}); a refusal names the field. */
     static Combustion readCombustion(JsonObject o) {

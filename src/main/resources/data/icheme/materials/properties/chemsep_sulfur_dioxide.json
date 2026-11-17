@@ -77,6 +77,43 @@
     "source": "Critical volume 0.122 m3/kmol of ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Sulfur dioxide\" (ChemSep index 910, CAS 7446-09-5). Read by the dense-fluid residual viscosity. Written by tools/compound-import/critical-volume.mjs.",
     "revision": "chemsep-8.3-vc-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 248.2201689,
+    "ranges": [
+      {
+        "from_kelvin": 300,
+        "to_kelvin": 1000,
+        "coefficients": [
+          -53108.4214,
+          909.031167,
+          -2.356891244,
+          0.02204449885,
+          -0.00002510781471,
+          1.446300484e-8,
+          -3.36907094e-12,
+          -41137.5208,
+          40.45512519
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          -112764.0116,
+          -825.226138,
+          7.61617863,
+          -0.000199932761,
+          5.65563143e-8,
+          -5.45431661e-12,
+          2.918294102e-16,
+          -33513.0869,
+          -16.55776085
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "log_table",

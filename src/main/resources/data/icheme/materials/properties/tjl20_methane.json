@@ -96,6 +96,43 @@
     "source": "One over the critical molar density 10139.128 mol/m3 of CoolProp 8.0.0 (github.com/CoolProp/CoolProp ae81610e, MIT) Methane.json STATES.critical. Read by the dense-fluid residual viscosity. Written by tools/compound-import/critical-volume.mjs.",
     "revision": "coolprop-8.0.0-critical-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 186.3700101,
+    "ranges": [
+      {
+        "from_kelvin": 200,
+        "to_kelvin": 1000,
+        "coefficients": [
+          -176685.0998,
+          2786.18102,
+          -12.0257785,
+          0.0391761929,
+          -0.0000361905443,
+          2.026853043e-8,
+          -4.97670549e-12,
+          -23313.1436,
+          89.0432275
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          3730042.76,
+          -13835.01485,
+          20.49107091,
+          -0.001961974759,
+          4.72731304e-7,
+          -3.72881469e-11,
+          1.623737207e-15,
+          75320.6691,
+          -121.9124889
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "log_table",

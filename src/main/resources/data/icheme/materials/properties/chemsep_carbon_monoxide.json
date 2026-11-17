@@ -94,6 +94,43 @@
     "source": "Critical volume 0.0931 m3/kmol of ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Carbon monoxide\" (ChemSep index 908, CAS 630-08-0). Read by the dense-fluid residual viscosity. Written by tools/compound-import/critical-volume.mjs.",
     "revision": "chemsep-8.3-vc-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 197.6586934,
+    "ranges": [
+      {
+        "from_kelvin": 200,
+        "to_kelvin": 1000,
+        "coefficients": [
+          14890.45326,
+          -292.2285939,
+          5.72452717,
+          -0.00817623503,
+          0.00001456903469,
+          -1.087746302e-8,
+          3.027941827e-12,
+          -13031.31878,
+          -7.85924135
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          461919.725,
+          -1944.704863,
+          5.91671418,
+          -0.000566428283,
+          1.39881454e-7,
+          -1.787680361e-11,
+          9.62093557e-16,
+          -2466.261084,
+          -13.87413108
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "log_table",

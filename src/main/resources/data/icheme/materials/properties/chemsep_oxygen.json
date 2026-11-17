@@ -79,6 +79,43 @@
     "source": "Critical volume 0.07337 m3/kmol of ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Oxygen\" (ChemSep index 901, CAS 7782-44-7). Read by the dense-fluid residual viscosity. Written by tools/compound-import/critical-volume.mjs.",
     "revision": "chemsep-8.3-vc-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 205.1482983,
+    "ranges": [
+      {
+        "from_kelvin": 200,
+        "to_kelvin": 1000,
+        "coefficients": [
+          -34255.6342,
+          484.700097,
+          1.119010961,
+          0.00429388924,
+          -6.83630052e-7,
+          -2.0233727e-9,
+          1.039040018e-12,
+          -3391.45487,
+          18.4969947
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          -1037939.022,
+          2344.830282,
+          1.819732036,
+          0.001267847582,
+          -2.188067988e-7,
+          2.053719572e-11,
+          -8.19346705e-16,
+          -16890.10929,
+          17.38716506
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "log_table",

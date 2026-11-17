@@ -20,6 +20,43 @@
     "source": "Hess's law on this record's thermochemistry (chemsep-8.3-hf-r1): the formula burnt to CO2, H2O (gas), SO2 and N2 on the ideal-gas heats of formation at 298.15 K of icheme:chemsep_carbon_dioxide (chemsep-8.3-hf-r1), icheme:water (chemsep-8.3-hf-r1) and icheme:chemsep_sulfur_dioxide (chemsep-8.3-hf-r1). Gives no heat. Computed by tools/heating-values/heating-values.mjs. Read by a fired heater's burners.",
     "revision": "hess-lhv-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 188.8280394,
+    "ranges": [
+      {
+        "from_kelvin": 200,
+        "to_kelvin": 1000,
+        "coefficients": [
+          -39479.6083,
+          575.573102,
+          0.931782653,
+          0.00722271286,
+          -0.00000734255737,
+          4.95504349e-9,
+          -1.336933246e-12,
+          -33039.7431,
+          17.24205775
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          1034972.096,
+          -2412.698562,
+          4.64611078,
+          0.002291998307,
+          -6.83683048e-7,
+          9.42646893e-11,
+          -4.82238053e-15,
+          -13842.86509,
+          -7.97814851
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "power_sum",

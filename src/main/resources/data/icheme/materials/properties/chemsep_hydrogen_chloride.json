@@ -57,6 +57,43 @@
     "source": "NIOSH Pocket Guide to Chemical Hazards, Hydrogen chloride (npgd0332, https://www.cdc.gov/niosh/npg/npgd0332.html, read 2026-11-17): IDLH 50 ppm. CDC material, in the public domain.",
     "revision": "npg-idlh-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 186.9022839,
+    "ranges": [
+      {
+        "from_kelvin": 300,
+        "to_kelvin": 1000,
+        "coefficients": [
+          20625.88287,
+          -309.3368855,
+          5.27541885,
+          -0.00482887422,
+          0.0000061957946,
+          -3.040023782e-9,
+          4.91679003e-13,
+          -10677.82299,
+          -7.309305408
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          915774.951,
+          -2770.550211,
+          5.97353979,
+          -0.000362981006,
+          4.73552919e-8,
+          2.810262054e-12,
+          -6.65610422e-16,
+          5674.95805,
+          -16.42825822
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "log_table",
