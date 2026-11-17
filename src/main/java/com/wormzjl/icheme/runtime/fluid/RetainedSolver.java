@@ -59,10 +59,18 @@ public final class RetainedSolver {
                                               PassiveIntervalSolver.Settings settings,Runnable checkpoint,
                                               java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
                                               java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports) {
+        return solve(model,snapshot,duration,settings,checkpoint,reads,ports,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);
+    }
+    /** {@code plan}: the island's transformations over the slice, applied by the tag pass (batch 2026-11-16-solute-reaction-system, WP4r). */
+    public PassiveIntervalSolver.Result solve(FluidThermodynamics model,PassiveNetwork snapshot,double duration,
+                                              PassiveIntervalSolver.Settings settings,Runnable checkpoint,
+                                              java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
+                                              java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports,
+                                              com.wormzjl.icheme.science.reaction.TagPlan plan) {
         var solver=acquire(model);
         try {
             solver.replayStart(snapshot,committed);
-            return solver.solve(snapshot,duration,settings,checkpoint,Math.min(settings.initialStep(),duration),reads,ports);
+            return solver.solve(snapshot,duration,settings,checkpoint,Math.min(settings.initialStep(),duration),reads,ports,plan);
         }
         finally{ownership.release();}
     }

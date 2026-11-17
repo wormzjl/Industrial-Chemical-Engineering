@@ -377,6 +377,14 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         integrity = Objects.requireNonNull(value);
     }
 
+    /** The reactions at their sites (batch 2026-11-16-solute-reaction-system, WP4r): told of each booked span's result. */
+    private Reactions reactions;
+
+    /** Installs the reactions at their sites (WP4r). */
+    public void reactions(Reactions value) {
+        reactions = Objects.requireNonNull(value);
+    }
+
     /** Installs the Create stress rate (W6b): stress units one FE per tick trades for. */
     public void stressPerFE(java.util.function.DoubleSupplier value) {
         stressPerFE = Objects.requireNonNull(value);
@@ -746,6 +754,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if (health != null) health.booked(island, start, end, result);
         // The walls keep the island's last result for their next cadence (batch 2026-11-16-fouling-corrosion): no arithmetic here.
         if (integrity != null) integrity.booked(island, start, end, result);
+        // The reactions keep it too, for their coefficients at the same cadence (WP4r).
+        if (reactions != null) reactions.booked(island, start, end, result);
         if (unitOfDevice.isEmpty()) return;
         var solved = result.graph();
         var flows = result.endpointFlows();

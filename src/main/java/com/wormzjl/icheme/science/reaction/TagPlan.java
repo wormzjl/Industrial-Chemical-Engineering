@@ -85,4 +85,13 @@ public final class TagPlan {
     public Set<Long> pipeIds() { return pipes.keySet(); }
     /** Every node id with an at-once record, ascending. */
     public Set<Long> atOnceIds() { return atOnce.keySet(); }
+
+    /** Plans are equal by value: the same records and the same terms (WP4r: a changed plan ends a certificate's span). */
+    @Override public boolean equals(Object other) {
+        if (this == other) return true;
+        if (!(other instanceof TagPlan p)) return false;
+        return reactions.equals(p.reactions) && nodes.equals(p.nodes) && pipes.equals(p.pipes) && atOnce.equals(p.atOnce);
+    }
+    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce); }
+    @Override public String toString() { return "TagPlan" + (empty() ? "[empty]" : "[nodes " + nodes + ", pipes " + pipes + ", at once " + atOnce + "]"); }
 }

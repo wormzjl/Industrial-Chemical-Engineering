@@ -68,6 +68,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final MachineHealth health;
     /** The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2). */
     final Integrity integrity;
+    /** The reactions at their sites (batch 2026-11-16-solute-reaction-system, WP4r): each island's plan for its tag pass. */
+    final Reactions reactions;
     /** The pollution releases (batch 2026-11-15-pollution-system, WP4); null when their hazard standard could not be built. */
     private Releases releases;
     /**
@@ -203,6 +205,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id)),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
+        // The reactions at their sites (WP4r): their coefficients at the walls' cadence, each island's plan read at its dispatch.
+        reactions=new Reactions(topology,registry::owner,runtime.coordinator(),catalog.reactions());shafts.reactions(reactions);runtime.coordinator().tagPlans(reactions::plan);
         // A running column's trays foul and its wall is lost with the solids it carries (WP8 of batch 2026-11-16-fouling-corrosion).
         columns.wear(IChemE::integritySettings,corrosionStandards(catalog,model));
         // Block entities whose chunks loaded before this authority existed never reported themselves: every device
@@ -1602,7 +1606,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         long displayTick=topology.onlineTick();displays.publishDue(displayTick);
         // The far silhouettes and the noise levels (batch 2026-11-10-custom-shader-system), by watcher: reads only.
         if(topology.onlineTick()%100==0){publishSilhouettes();publishNoise();}
-        if(topology.onlineTick()%ElectricStores.CADENCE==0&&propertyHold==null){health.cadence();integrity.cadence();}
+        if(topology.onlineTick()%ElectricStores.CADENCE==0&&propertyHold==null){health.cadence();integrity.cadence();reactions.cadence();}
         // A generator's port pushes FE to its neighbours (the FE protocol, reading A65): stored FE only, nothing solves.
         pushGenerators();
         com.wormzjl.icheme.network.AssemblyNetwork.presentationTick(server, topology.onlineTick());
