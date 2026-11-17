@@ -124,6 +124,9 @@ public final class SolverDiagnostics {
     /** Intervals the rest step answered at their start ({@code NetworkReduction.atRest}), and intervals it ended at an
      * accepted step because the gauge read the island at rest there (decision D42). */
     public static final LongAdder restIntervals=new LongAdder(),restStops=new LongAdder();
+    /** The tag pass ({@code TagTransport}, batch 2026-11-16-solute-reaction-system): intervals it ran on (not skipped), its
+     * factorizations (one per carrier and scope that holds a tag and moved), and the tags it back-substituted on them. */
+    public static final LongAdder tagPasses=new LongAdder(),tagFactorizations=new LongAdder(),tagSolves=new LongAdder();
     /** States whose trace phases were folded ({@code FluidThermodynamics.folded}, decision D34), and the active-set passes
      * solved again because the reconstruction folded a phase the pass had solved. */
     public static final LongAdder traceFolds=new LongAdder();
@@ -264,6 +267,7 @@ public final class SolverDiagnostics {
         map.put("solidTransitionRejections",solidTransitionRejections);
         map.put("workspaceReuses",workspaceReuses);map.put("workspaceBuilds",workspaceBuilds);
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
+        map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         return Collections.unmodifiableMap(map);
     }
 
