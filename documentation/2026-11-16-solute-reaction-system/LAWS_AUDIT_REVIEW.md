@@ -10,10 +10,10 @@ Batch `2026-11-16-solute-reaction-system`, 2026-11-17. Owner: "This kind of issu
 | Surface coking (8.4) | Yes: the crudes' viscosity and density, the fired heater's coil bore | **Fails its own target** in the fired heater: 3 to 8 times slower than the plan states. Options F2 |
 | Surface coking's crude factor `p` | Yes | Heavy crude and dilbit both sit on the cap; the medium crude is not the reference. Option F3 |
 | Desalting (8.1) | Yes: the crudes' viscosity and density | The law holds. The plan's table used viscosities 2 to 3 times the game's: restated below (F4) |
-| Hydrolysis (8.2) | Inputs unchanged by the measured data; extent in the game's real heat sides not computed | Open item O1 |
+| Hydrolysis (8.2) | Yes: the fired heater's real coil | The residence time must be the oil liquid's: 10 % or 99 % hydrolysed depending on the reading. Option F6 |
 | Acid chloride corrosion, M12 (9) | The plan's own arithmetic repeated for an undesalted bundled crude | Consistent; numbers below (F5) |
 | Speciation (7.4), ammonium chloride (7.5) | No: their inputs are compounds, not the crude data | Constants recalled (plan O5); open item O2 |
-| Coke fines to a solid (5.5) | No | Open item O3 |
+| Coke fines to a solid (5.5) and bulk coking's heat | Yes, with the cores form's amounts | Settling stands; the unbooked heat is no longer negligible in a long hot holdup. Options F7 |
 
 Not a law of this batch, but it decides two results above: the dilbit's liquid viscosity is about 20 times too low on the shared cuts (its assay's evidence line `DILBIT_LIMIT`). It desalts and fouls like a medium crude.
 
@@ -81,9 +81,29 @@ Every bundled crude now states 91 mg of chloride per kg, one sixth of it hydroly
 
 A stock without stated contents holds no salt (the default profile has none), so worlds that exist today are not touched; only a generator set from a bundled preset carries it.
 
+### F6. Hydrolysis in the fired heater depends on which volume flow sets the residence time
+
+Plan 7.2 gives a passage `τ = V / Q̇`, "the volume flow of its last slice". The game's fired heater: 6 inch tubes (bore 146 mm), one pass per 8 MW, a 10 MW heater's radiant coil 380 m and its convection coil about as long (`HeatSides.heaterPassage`); about 25 kg/s of crude per pass. A crude heater's outlet is half vapour, and the vapour at 2.5 bar is about 7 kg/m³ against the liquid's 600.
+
+| Volume flow used | Residence in the radiant coil | Hydrolysed there (mean `k` 0.032 1/s, 290 to 360 °C) |
+|---|---|---|
+| The whole stream at the outlet (as the plan reads) | 3.5 s | 10 % |
+| The oil liquid, mean of the two ends | about 150 s | 99 % |
+| A real coil (liquid holdup with slip) | 60 to 120 s | 85 to 98 % |
+
+The salt is on the oil liquid and reacts there. Proposed: a passage's `τ` is its volume over the oil liquid's volume flow, the mean of its two ends. With it the heater hydrolyses nearly all the hydrolysable chloride, as refineries find and as the plan's own example assumes (90 % at 340 °C); the convection coil alone (250 to 290 °C) gives about 90 %. The preheat exchangers before it (120 to 250 °C, tens of seconds each) give 2 to 20 % each.
+
+### F7. The cores form makes far more coke in a hot holdup than the plan's "no heat" argument assumed
+
+Plan 8.6 books no heat for bulk coking because the first form coked 1.9 % of 5 % asphaltenes per hour (1e-3 of the mass per hour). The cores form, past its induction period at 400 °C, turns about 5 to 10 wt% of a residue into coke per hour (14 to 28 wt% after 4 h). At about 0.5 MJ per kg of coke that is 25 to 50 kJ per kg of residue and hour, 9 to 18 K per hour of cooling that the model does not show. The mass is exact: section 5.5 takes the coke out of the cuts and into a solid.
+
+It acts only where oil stands above 340 °C far longer than a column's bottom or a heater pass holds it: a blocked-in hot vessel, a batch still's pot run to the end (first coke after 3.6 to 8.5 h at 370 °C, 38 to 89 min at 400 °C). Options: **A**, keep it without heat in this batch and state the miss (recommended: the record's `enthalpy` field is there for the coker unit's batch); **B**, book a stated enthalpy now, which adds an energy term to the tag pass's exchange with the solver.
+
+Coke fines to a solid (5.5) otherwise stands: the flag of 1 mg per kg is passed within the first interval after the induction, and a 50 µm particle settles at 2.0 m/h in 1 mPa s oil, the hot residue's own viscosity (0.3 to 0.7 mPa s at 250 to 350 °C on the game's cuts, so faster still).
+
 ## Open items
 
-- **O1.** Hydrolysis in the game's real heat sides: the extent needs each side's volume over its volume flow (`τ = V / Q̇`). To be computed for the bundled crude unit's preheat exchangers and fired heater in the WP4b brief, before WP4b starts.
+- **O1.** Closed by F6.
 - **O2.** Speciation and ammonium chloride: their constants are recalled, kept by the owner (plan O5). Their inputs are compounds, so the measured crude data does not move them. The ammonia a crude unit sees is the player's neutraliser; no bundled crude makes any.
-- **O3.** Coke fines to a solid (5.5): to be run with the cores form's amounts before WP4c.
+- **O3.** Closed by F7.
 - **O4.** The literature constants of bulk coking are recalled (Wiehe 1993, doi 10.1021/ie00023a001), as the batch README states.
