@@ -651,10 +651,10 @@ public final class TagTransport {
             long pipe = pipeIds[l / 2];
             var terms = plan.pipe(pipe);
             double sum = 0; int whole = 0;
-            for (var term : terms) if (used_[term.reaction()][0] == t) { if (term.coefficient() == 1) whole++; else sum += -Math.log1p(-term.coefficient()); }
+            for (var term : terms) if (used_[term.reaction()][0] == t) { if (term.coefficient() == 1) whole++; else sum += -com.wormzjl.icheme.science.math.DeterministicMath.log1p(-term.coefficient()); }
             for (var term : terms) {
                 if (used_[term.reaction()][0] != t || term.coefficient() == 0) continue;
-                double share = whole > 0 ? (term.coefficient() == 1 ? 1.0 / whole : 0) : -Math.log1p(-term.coefficient()) / sum;
+                double share = whole > 0 ? (term.coefficient() == 1 ? 1.0 / whole : 0) : -com.wormzjl.icheme.science.math.DeterministicMath.log1p(-term.coefficient()) / sum;
                 if (!(share > 0)) continue;
                 double part = amount * share, deposit = part * term.deposit();
                 if (deposit > 0) pass.book(pipe, BoundaryTransfer.Kind.DEPOSIT, -1)[t][c] += deposit;

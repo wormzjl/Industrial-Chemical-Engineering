@@ -106,7 +106,7 @@ final class SolidEventIntegrator {
     /** Whether connection {@code i} keeps its solids moving when it draws {@code flow} (its sign names the donor end). */
     private SolidMobility.Check mobility(PassiveNetwork graph,List<FluidThermodynamics.State> states,SolidMobility.Donor[] prepared,int i,double flow) {
         var pipe=graph.pipes().get(i);int upstream=flow>=0?pipe.first():pipe.second();var donor=states.get(upstream);
-        if(prepared[upstream]==null)prepared[upstream]=SolidMobility.donor(model,donor);
+        if(prepared[upstream]==null)prepared[upstream]=SolidMobility.donor(model,donor,NetworkReduction.particles(model,graph.reservoirs().get(upstream)));
         // What the end draws decides the outlet (plan 3.8; decision D11): a phase port is checked on the phase it draws
         // first (PhaseDraw.leading, the priority stream at a vanishing flow; this check sees no step and so no capacity):
         // the gas carries no solid and is always mobile; the hydrocarbon liquid or the free water carries its volume share
@@ -319,6 +319,7 @@ final class SolidEventIntegrator {
     PassiveIntervalSolver.Result solve(InventoryEquilibrium.Refreshed start,PassiveNetwork committed,double duration,PassiveIntervalSolver.Settings settings,Runnable checkpoint,double startingStep) {
         if(!Double.isFinite(duration)||duration<=0)throw new IllegalArgumentException("Positive finite interval required");
         var graph=start.graph();
+        rates.particles(NetworkReduction.particles(model,graph));
         int[] blocked=new int[graph.pipes().size()];
         for(int i=0;i<blocked.length;i++){var p=graph.pipes().get(i);var a=graph.reservoirs().get(p.first());var b=graph.reservoirs().get(p.second());if(p.filter()!=null&&a.id()<0&&b.id()<0&&a.kind()==PassiveNetwork.NodeKind.GENERATOR&&b.kind()==PassiveNetwork.NodeKind.VOID)blocked[i]=BOTH_DIRECTIONS;}
         double elapsed=0,work=0,step=startingStep;int accepted=0,rejected=0;

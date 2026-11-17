@@ -165,6 +165,18 @@ public final class FluidThermodynamics {
         else pumpReferenceDensity=water.molarMass()/(reference.specificVolume()*water.molarMass());
         this.catalog=catalog;
         tagModel=tagModel(whole==null?catalog:whole.catalog,packageId,components(),molecularWeights());
+        // WP5v: the particle factor of the package's method, the default vector from the cuts' contents, its carriers.
+        var particleLaw=(whole==null?catalog:whole.catalog).liquidParticles(packageId);
+        particleFactor=particleLaw==null?null:new com.wormzjl.icheme.science.fluid.transport.ParticleViscosity(particleLaw);
+        particleMolarMass=molecularWeights();
+        {
+            int count=componentCount();var tagIndices=new java.util.ArrayList<Integer>();
+            if(particleLaw!=null)for(int t=0;t<tagModel.tagCount();t++)if(particleLaw.tags().contains(tagModel.tags().get(t).id()))tagIndices.add(t);
+            particleTags=tagIndices.stream().mapToInt(Integer::intValue).toArray();
+            defaultParticles=new double[count];var carriers=new java.util.ArrayList<Integer>();
+            for(int c=0;c<count;c++){boolean carries=false;for(int t:particleTags){defaultParticles[c]+=tagModel.profileAt(t,c);carries|=tagModel.carriesAt(t,c);}if(carries||defaultParticles[c]>0)carriers.add(c);}
+            particleCarriers=particleFactor==null?new int[0]:carriers.stream().mapToInt(Integer::intValue).toArray();
+        }
         thermodynamicRevision="fluid-trbdf2-r1:"+hydrocarbon.revision()+":"+viscosity.revision();
         // The fluid checkpoint writes it as an NBT string (FluidCheckpointCodec, the core record's PropertyRevision), at most
         // 65,535 UTF-8 bytes: refused here, at the model, rather than at the first save (MaterialCatalog.MAX_IDENTITY).
@@ -427,6 +439,46 @@ public final class FluidThermodynamics {
      */
     public TagModel tagModel(){return tagModel;}
     private final TagModel tagModel;
+    /** The particle factor on an oil liquid's viscosity (WP5v, the method's {@code liquid_particles}), or null for none. */
+    final com.wormzjl.icheme.science.fluid.transport.ParticleViscosity particleFactor;
+    /** The factor's tags on the tag axis, the conserved components that hold or may carry them, the molar masses, kg/mol. */
+    final int[] particleTags,particleCarriers;
+    final double[] particleMolarMass;
+    private final double[] defaultParticles;
+    /**
+     * The default particle vector (batch 2026-11-16-solute-reaction-system, WP5v): per conserved component, kg of the
+     * factor's tags per kg of it at the cuts' default contents ({@link TagModel#profileAt}), 0 elsewhere. One shared instance
+     * for the model's life: a caller never writes it. A stream with no node of its own (a sheet, a display, a test's own
+     * state) reads it.
+     */
+    public double[] defaultParticles(){return defaultParticles;}
+    /**
+     * A vessel's particle vector from its own contents {@code held} (kg per tag and carrier) on its whole amounts
+     * {@code moles}: per carrier, the factor's tags it holds over its mass; a carrier it holds none of, and every other
+     * component, the default. Null contents, a model without the factor or contents on another axis read
+     * {@link #defaultParticles} itself.
+     */
+    public double[] particles(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet held,double[] moles) {
+        if(held==null||particleFactor==null||particleTags.length==0||moles.length!=defaultParticles.length||held.tags()!=tagModel.tagCount()||held.carriers()!=moles.length)return defaultParticles;
+        double[] out=defaultParticles.clone();
+        for(int c:particleCarriers) {
+            double mass=moles[c]*particleMolarMass[c];
+            if(!(mass>0))continue;
+            double kg=0;for(int t:particleTags)kg+=held.get(t,c);
+            out[c]=kg/mass;
+        }
+        return out;
+    }
+    /**
+     * Whether particle vector {@code now} moved from {@code before} for the certificate (WP5v): a component by more than
+     * 1 % of the larger of the two. The same instance, or two vectors without a factor, never moved.
+     */
+    public boolean particlesMoved(double[] before,double[] now) {
+        if(before==now||particleFactor==null)return false;
+        if(before==null||now==null||before.length!=now.length)return true;
+        for(int c:particleCarriers){double a=before[c],b=now[c],larger=Math.max(Math.abs(a),Math.abs(b));if(Math.abs(a-b)>.01*larger)return true;}
+        return false;
+    }
     /**
      * The tag axis of a model on {@code components} (its compounds, then the water) of package {@code packageId}: the profile
      * columns of the whole package's {@link MaterialCatalog#contentProfile} taken by compound id ({@code whole} is the whole
@@ -548,10 +600,16 @@ public final class FluidThermodynamics {
     public static SolidInventory.Moments phaseSolidMoments(State state,int phase){return NetworkStreams.phaseSolidMoments(state,phase);}
     public double phaseSpecificEnthalpy(State state,int phase,Prepared prepared){return streams.phaseSpecificEnthalpy(state,phase,prepared);}
     public double phaseVelocityLimit(State state,int phase){return streams.phaseVelocityLimit(state,phase);}
-    public double phaseViscosity(State state,int phase,MixtureViscosity.Workspace scratch,Prepared prepared){return streams.phaseViscosity(state,phase,scratch,prepared);}
-    public double phaseCarrierViscosity(State state,int phase,MixtureViscosity.Workspace scratch){return streams.phaseCarrierViscosity(state,phase,scratch);}
-    public double slotViscosity(State state,int slot,MixtureViscosity.Workspace scratch,MixtureViscosity.Prepared terms){return streams.slotViscosity(state,slot,scratch,terms);}
-    public PhaseStream phaseStream(State state,int phase,Prepared prepared,MixtureViscosity.Workspace scratch){return streams.phaseStream(state,phase,prepared,scratch);}
+    /*
+     * The viscosity calls (WP5v): each takes the particle vector of the node the stream leaves ({@link #particles}), or
+     * {@link #defaultParticles} where it has none; an oil liquid's viscosity reads its own content through it.
+     */
+    public double phaseViscosity(State state,int phase,MixtureViscosity.Workspace scratch,Prepared prepared,double[] particles){return streams.phaseViscosity(state,phase,scratch,prepared,particles);}
+    public double phaseCarrierViscosity(State state,int phase,MixtureViscosity.Workspace scratch,double[] particles){return streams.phaseCarrierViscosity(state,phase,scratch,particles);}
+    public double slotViscosity(State state,int slot,MixtureViscosity.Workspace scratch,MixtureViscosity.Prepared terms,double[] particles){return streams.slotViscosity(state,slot,scratch,terms,particles);}
+    public PhaseStream phaseStream(State state,int phase,Prepared prepared,MixtureViscosity.Workspace scratch,double[] particles){return streams.phaseStream(state,phase,prepared,scratch,particles);}
+    /** The ln of the particle factor of {@code state}'s slot {@code slot} on {@code particles} (0 for the vapour, the aqueous liquid, a default content); {@link NetworkStreams#particleLnFactor}. */
+    public double particleLnFactor(State state,int slot,double[] particles){return streams.particleLnFactor(state,slot,particles);}
     /** The amount sum {@link #state} forms ({@code sum}), without its validation: a state's own amounts are valid. */
     static double total(double[] values){double total=0;for(double value:values)total+=value;return total;}
     /**

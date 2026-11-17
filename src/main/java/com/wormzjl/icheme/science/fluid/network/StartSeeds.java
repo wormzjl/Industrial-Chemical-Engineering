@@ -278,7 +278,7 @@ final class StartSeeds {
                     double column=PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume());
                     heads[i]=(PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),column)-PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),column)
                             -column*GRAVITY*(b.elevation()-a.elevation())
-                            -pipe.pressureDrop(flows[i],rho,solver.endViscosity(a.state(),pipe.firstPort(),pipe.volume())))/1e5;
+                            -pipe.pressureDrop(flows[i],rho,solver.endViscosity(pipe.first(),a.state(),pipe.firstPort(),pipe.volume())))/1e5;
                 }
                 continue;
             }

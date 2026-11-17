@@ -805,18 +805,19 @@ final class StepEquations implements SparseNewton.Equations {
      * volume-flow average for a priority mixture (the pinned ones' on the start state). */
     double drawnCarrierViscosity(int edge,int end,FluidThermodynamics.State state,Transport node,double q) {
         var segment=segments[edge][end];
-        if(segment==null||node.phases==null)return solver.carrierViscosity(state);
+        var pipe=graph.pipes().get(edge);int n=end==0?pipe.first():pipe.second();var particles=solver.particles(n);
+        if(segment==null||node.phases==null)return solver.carrierViscosity(state,particles);
         int marginal=segment.marginalAt(held(node));var pinned=segment.pinned();
-        if(segment.mixed())return (model.phaseCarrierViscosity(state,FluidThermodynamics.OIL,solver.viscosities)+model.phaseCarrierViscosity(state,FluidThermodynamics.AQUEOUS,solver.viscosities))/2;
-        if(pinned.length==0)return marginal<0?solver.carrierViscosity(state):model.phaseCarrierViscosity(state,marginal,solver.viscosities);
-        var pipe=graph.pipes().get(edge);int n=end==0?pipe.first():pipe.second();var startState=graph.reservoirs().get(n).state();var start=startPhases[n];
+        if(segment.mixed())return (model.phaseCarrierViscosity(state,FluidThermodynamics.OIL,solver.viscosities,particles)+model.phaseCarrierViscosity(state,FluidThermodynamics.AQUEOUS,solver.viscosities,particles))/2;
+        if(pinned.length==0)return marginal<0?solver.carrierViscosity(state,particles):model.phaseCarrierViscosity(state,marginal,solver.viscosities,particles);
+        var startState=graph.reservoirs().get(n).state();var start=startPhases[n];
         double total=segment.pinnedTotal();var rates=segment.rates(marginal,marginal<0?total:Math.max(Math.abs(q),total));double volume=0,value=0;
         for(int k=0;k<6;k++) {
             if(!(rates[k]>0))continue;
             var stream=k<3?node.phases[k]:start[k-3];double flowVolume=rates[k]/stream.density;volume+=flowVolume;
-            value+=flowVolume*model.phaseCarrierViscosity(k<3?state:startState,k%3,solver.viscosities);
+            value+=flowVolume*model.phaseCarrierViscosity(k<3?state:startState,k%3,solver.viscosities,particles);
         }
-        return volume>0?value/volume:model.phaseCarrierViscosity(startState,pinned[0],solver.viscosities);
+        return volume>0?value/volume:model.phaseCarrierViscosity(startState,pinned[0],solver.viscosities,particles);
     }
     /** The mass flow each phase supplies on every connection whose outflow end drew phases at the flows {@code flows} on
      * {@code states} (the converged candidate), as {@link PhaseDraw.Segment#rates}' six entries (end-state rates by phase
@@ -1066,12 +1067,13 @@ final class StepEquations implements SparseNewton.Equations {
      * whole-island decode and the block Jacobian sweep. The gas stream's amounts per kilogram are the fluid's totals over
      * its mass, so the structural zeros of a BULK end's columns ({@link #buildSparsity}) hold for it as well. */
     private Transport transport(int node,FluidThermodynamics.State state,FluidThermodynamics.Prepared prepared) {
-        var bulk=FluidThermodynamics.bulkDrawsGas(state)?phase(model.phaseStream(state,FluidThermodynamics.GAS,prepared,solver.viscosities))
-                :new Transport(PhaseLayout.totalAmounts(state),state.mass(),state.volume(),state.mass()/state.volume(),solver.viscosity(state,prepared),
+        var particles=solver.particles(node);
+        var bulk=FluidThermodynamics.bulkDrawsGas(state)?phase(model.phaseStream(state,FluidThermodynamics.GAS,prepared,solver.viscosities,particles))
+                :new Transport(PhaseLayout.totalAmounts(state),state.mass(),state.volume(),state.mass()/state.volume(),solver.viscosity(state,prepared,particles),
                 state.enthalpy()/state.mass(),model.velocityLimit(state),state.solidMoments(),null);
         if(!drawsPhase[node])return bulk;
         var phases=new Transport[3];
-        for(int phase=0;phase<3;phase++){var stream=model.phaseStream(state,phase,prepared,solver.viscosities);if(stream!=null)phases[phase]=phase(stream);}
+        for(int phase=0;phase<3;phase++){var stream=model.phaseStream(state,phase,prepared,solver.viscosities,particles);if(stream!=null)phases[phase]=phase(stream);}
         return new Transport(bulk.moles,bulk.mass,bulk.volume,bulk.density,bulk.viscosity,bulk.specificEnthalpy,bulk.velocityLimit,bulk.solids,phases);
     }
     private static Transport phase(FluidThermodynamics.PhaseStream stream) {

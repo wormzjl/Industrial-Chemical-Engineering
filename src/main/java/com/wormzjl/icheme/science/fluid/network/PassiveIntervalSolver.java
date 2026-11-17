@@ -112,6 +112,8 @@ public final class PassiveIntervalSolver {
         return TagTransport.apply(model.tagModel(),initial,result,plan);
     }
     private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
+        // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.
+        implicit.particles(NetworkReduction.particles(model,initial));
         var committed=PassiveNetwork.sizeJunctionHoldups(initial,model);
         committed=implicit.ports(committed,ports,checkpoint);
         committed=implicit.couple(committed,reads,carriedFlows(committed),duration,checkpoint);

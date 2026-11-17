@@ -69,7 +69,7 @@ class HeatCurveTest {
     @Test void aPureComponentsPlateauCarriesTheTwoPhaseFilm() {
         var model=FluidTestSupport.networkModel();
         double[] water=new double[model.componentCount()];water[water.length-1]=1;
-        var curve=HeatCurve.sample(model,water,101_325,355,390,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(model,water,101_325,355,390,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});
         double middle=Double.NaN,width=0;
         for(int k=0;k<curve.knots()-1;k++)if(curve.film(k)==5000&&curve.film(k+1)==5000){middle=(curve.enthalpy(k)+curve.enthalpy(k+1))/2;width=curve.enthalpy(k+1)-curve.enthalpy(k);}
         assertFalse(Double.isNaN(middle),"Two knots inside the plateau carry 5000 W/m2K");

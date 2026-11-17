@@ -165,8 +165,13 @@ final class SheetSizingTest {
             double clean = ExchangerRating.rate(hot, cold, duty).area();
             assertEquals(ExchangerRating.rate(hot.fouled(dirty.shellFouling()), cold.fouled(dirty.tubeFouling()), duty).area(), dirty.needed(), 1e-9 * dirty.needed());
             double sum = dirty.tubeFouling() + dirty.shellFouling(), ratio = dirty.needed() / clean;
-            // The crude from 500 K (WP4s) is thinner than from 450 K: U nearer 1170 than 1000, the ratio 1.79 against 1.675 (5 % before).
-            assertEquals(1 + 1000 * sum, ratio, .1 * (1 + 1000 * sum), "1 + U ΣRf: clean " + clean + " m², dirty " + dirty.needed() + " m²");
+            // The unit's own clean U (the WP4s review): the duty-weighted 1 / (1/h_hot + 1/h_cold) of the clean rating,
+            // (∫dQ/ΔT) / A_clean, ∫dQ/ΔT read as the area a small uniform deposit adds per m²K/W. A fixed 1000 W/m²K held to 5 %
+            // from 450 K; the crude from 500 K (WP4s) is thinner and its U about 1170.
+            double probe = 1e-5, integral = (ExchangerRating.rate(hot.fouled(probe), cold, duty).area() - clean) / probe, u = integral / clean;
+            assertTrue(u > 500 && u < 2000, "two liquid films of a few thousand W/m²K: U " + u);
+            // The rated area grows a little less than linearly in the deposit: 1.79 against 1.82 at U 1211, within 2 %.
+            assertEquals(1 + u * sum, ratio, .02 * (1 + u * sum), "1 + U ΣRf on the unit's own clean U " + u + " W/m²K: clean " + clean + " m², dirty " + dirty.needed() + " m²");
             var size = ExchangerSizing.auto(dirty).size();
             assertNotNull(size);
             assertTrue(ExchangerSizing.shellDrop(dirty, size) > SizedPassages.shell(size, dirty.shell()), "the shell's drop reads the narrowed passage");

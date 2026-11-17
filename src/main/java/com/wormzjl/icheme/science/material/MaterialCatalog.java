@@ -522,6 +522,11 @@ public final class MaterialCatalog {
     }
     public MaterialPresets presets(){return presets;}
     public LiquidMixtureCorrection liquidMixture(String packageId) { requirePackage(packageId); return liquidMixtures.get(packageId); }
+    /**
+     * The particle factor on package {@code packageId}'s oil liquids (its method's {@code liquid_particles}, batch
+     * 2026-11-16-solute-reaction-system, WP5v), or null where its method has none or the package is a lens.
+     */
+    public LiquidParticles liquidParticles(String packageId) { requirePackage(packageId); var d=definitions.get(packageId); return d==null?null:d.method().particles(); }
     /** Immutable source strings for tooling and isolated override tests. */
     public Map<String, String> resources() { return resources; }
 
@@ -886,6 +891,7 @@ public final class MaterialCatalog {
         for (var o : group(groups,"methods").values()) checked(origins,o,() -> {
             var method=Method.read(o,group(groups,"interactions"),waters); methods.put(method.id(),method);
             for(String component:method.mixture().components())require(names,component,"liquid_mixture.components");
+            if(method.particles()!=null)for(String tag:method.particles().tags())require(tagsById,tag,"liquid_particles.tags");
         });
         // The fluid reference records come before the packages: each package's fluid identity is bounded at load.
         var fluidData=FluidData.read(group(groups,"transport"),origins,names.keySet());
@@ -900,7 +906,7 @@ public final class MaterialCatalog {
             // A package is a property method and a list of compounds (batch 2026-11-04-refinery-compounds): every number comes
             // from the method, the compounds' datasets and the pair libraries.
             String id=text(o,"id");
-            for(String moved:List.of("model","basis","properties","interactions","missing_interactions","water_model","temperature_min_kelvin",
+            for(String moved:List.of("model","basis","properties","interactions","missing_interactions","water_model","liquid_particles","temperature_min_kelvin",
                     "temperature_max_kelvin","pressure_min_pascal","pressure_max_pascal","fluid_domain","liquid_mixture","aliases","spine"))
                 if(o.has(moved))throw new IllegalArgumentException(moved+": a package names its method and its compounds; this field belongs to the method, a compound or its dataset");
             var method=require(methods,text(o,"method"),"method");
@@ -1548,7 +1554,7 @@ public final class MaterialCatalog {
      * and advisory evidence. Any package may combine it with any compounds.
      */
     private record Method(String id,String revision,String model,boolean spine,List<String> interactions,String missing,
-            String water,double minimumPressure,double maximumPressure,List<String> evidence,LiquidMixtureCorrection.Rule mixture) {
+            String water,double minimumPressure,double maximumPressure,List<String> evidence,LiquidMixtureCorrection.Rule mixture,LiquidParticles particles) {
         Method { interactions=List.copyOf(interactions); evidence=List.copyOf(evidence); }
         /**
          * The method's token in an identity: its physics fields, never its id or its record's revision (owner decision D7,
@@ -1558,7 +1564,8 @@ public final class MaterialCatalog {
         String identity() {
             return "method=model:"+model+",ideal-gas:"+(spine?"spine":"fit")+",missing-interactions:"+missing
                     +",pressure-pascal:"+plain(minimumPressure)+".."+plain(maximumPressure)
-                    +(mixture.revision()==null?"":",liquid-mixture:"+mixture.revision());
+                    +(mixture.revision()==null?"":",liquid-mixture:"+mixture.revision())
+                    +(particles==null?"":",liquid-particles:"+particles.revision());
         }
         private static String plain(double value) { return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString(); }
         static Method read(JsonObject o,Map<String,JsonObject> libraries,Map<String,Water> waters) {
@@ -1585,7 +1592,7 @@ public final class MaterialCatalog {
             // The record's own revision() accessor hides the statically imported reader; name it by its class. The
             // liquid-mixture term declares its own revision, which the identity names.
             return new Method(id,JsonFields.revision(o,"revision"),model,idealGas.equals("spine"),ids,policy,water,pmin,pmax,evidence,
-                    LiquidMixtureCorrection.Rule.read(o));
+                    LiquidMixtureCorrection.Rule.read(o),LiquidParticles.read(o));
         }
     }
     /** One compound of a package after {@code extends}: its dataset and, for a method with spines, the spine it names. */

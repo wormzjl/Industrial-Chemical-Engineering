@@ -113,7 +113,8 @@ class MaterialCatalogTest {
             String head="method=model:"+method.get("model").getAsString()+",ideal-gas:"+method.get("ideal_gas").getAsString()
                     +",missing-interactions:"+method.get("missing_interactions").getAsString()
                     +",pressure-pascal:"+pressure[0].stripTrailingZeros().toPlainString()+".."+pressure[1].stripTrailingZeros().toPlainString()
-                    +(method.has("liquid_mixture")?",liquid-mixture:"+method.getAsJsonObject("liquid_mixture").get("revision").getAsString():"");
+                    +(method.has("liquid_mixture")?",liquid-mixture:"+method.getAsJsonObject("liquid_mixture").get("revision").getAsString():"")
+                    +(method.has("liquid_particles")?",liquid-particles:"+method.getAsJsonObject("liquid_particles").get("revision").getAsString():"");
             var parts=new ArrayList<>(List.of(head,
                     "properties="+String.join(",",properties.stream().map(ref->declared.apply("properties",ref)).toList()),"interactions="+String.join(",",libraries)));
             if(groups!=null)parts.add("group-interactions="+groups);

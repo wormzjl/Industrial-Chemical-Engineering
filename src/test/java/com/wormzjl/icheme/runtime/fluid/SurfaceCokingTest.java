@@ -25,7 +25,7 @@ class SurfaceCokingTest {
         var model = FluidTestSupport.networkModel();
         var preset = FluidPresetCatalog.resolve(CATALOG).stream().filter(p -> p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
         var state = model.flashTP(KELVIN, PRESSURE, preset.moleFractions().clone(), () -> {});
-        var oil = SurfaceCoking.oilLiquid(model, state);
+        var oil = SurfaceCoking.oilLiquid(model, state,model.defaultParticles());
         assertNotNull(oil, "the medium crude holds an oil liquid at 623.15 K and 20 bar");
         return oil;
     }

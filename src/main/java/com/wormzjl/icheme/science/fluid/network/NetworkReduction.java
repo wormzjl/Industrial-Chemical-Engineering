@@ -230,9 +230,9 @@ public final class NetworkReduction {
     static double resolutionFlow(PassiveNetwork graph,FluidThermodynamics model,int edge,MixtureViscosity.Workspace scratch) {
         var pipe=graph.pipes().get(edge);double flow=Double.POSITIVE_INFINITY;
         for(int node:new int[]{pipe.first(),pipe.second()}) {
-            var s=graph.reservoirs().get(node).state();var port=pipe.portAt(node);
+            var s=graph.reservoirs().get(node).state();var port=pipe.portAt(node);var particles=particles(model,graph.reservoirs().get(node));
             double density=PortStreams.endDensity(model,s,port,pipe.volume());int phase=PhaseDraw.leading(model,s,port);
-            double viscosity=PhaseDraw.mixedLiquids(s,port)?PortStreams.mixedViscosity(model,s,pipe.volume(),scratch):phase<0?viscosity(model,s,scratch):model.phaseViscosity(s,phase,scratch,null);
+            double viscosity=PhaseDraw.mixedLiquids(s,port)?PortStreams.mixedViscosity(model,s,pipe.volume(),scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles);
             double slope;
             if(pipe.filter()==null)slope=pipe.loss(0,density,viscosity).massFlowDerivative();
             else{double loading=pipe.filter().loading();slope=PassiveStepSolver.cakeResistance(pipe.filter(),viscosity,loading)/density;}
@@ -348,11 +348,25 @@ public final class NetworkReduction {
     /** A stream's viscosity: its phases' own, volume-weighted (the solver's bulk average, without solids). A state holding
      * no fluid has no stream (its ends are dry); its end reads an empty vessel's, the ambient's ({@code PassiveStepSolver}'s
      * bulk viscosity). */
-    public static double viscosity(FluidThermodynamics model,FluidThermodynamics.State s,MixtureViscosity.Workspace scratch) {
-        if(!FluidThermodynamics.holdsFluid(s))return viscosity(model,ambient(model),scratch);
+    public static double viscosity(FluidThermodynamics model,FluidThermodynamics.State s,MixtureViscosity.Workspace scratch,double[] particles) {
+        if(!FluidThermodynamics.holdsFluid(s))return viscosity(model,ambient(model),scratch,model.defaultParticles());
         double value=0,volume=0;
         for(int phase:new int[]{FluidThermodynamics.GAS,FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})
-            if(FluidThermodynamics.holdsPhase(s,phase)){double v=FluidThermodynamics.phaseVolume(s,phase);value+=v*model.phaseViscosity(s,phase,scratch,null);volume+=v;}
+            if(FluidThermodynamics.holdsPhase(s,phase)){double v=FluidThermodynamics.phaseVolume(s,phase);value+=v*model.phaseViscosity(s,phase,scratch,null,particles);volume+=v;}
         return value/volume;
+    }
+    /**
+     * The particle vector of {@code node} (batch 2026-11-16-solute-reaction-system, WP5v): from its own contents on its
+     * whole amounts ({@link FluidThermodynamics#particles}); a node without an inventory or contents reads the default.
+     */
+    public static double[] particles(FluidThermodynamics model,PassiveNetwork.Reservoir node) {
+        var inventory=node.inventory();
+        return inventory==null?model.defaultParticles():model.particles(inventory.tags(),inventory.moles());
+    }
+    /** Every node's particle vector of {@code graph}, by node index ({@link #particles(FluidThermodynamics, PassiveNetwork.Reservoir)}). */
+    public static double[][] particles(FluidThermodynamics model,PassiveNetwork graph) {
+        var out=new double[graph.reservoirs().size()][];
+        for(int i=0;i<out.length;i++)out[i]=particles(model,graph.reservoirs().get(i));
+        return out;
     }
 }

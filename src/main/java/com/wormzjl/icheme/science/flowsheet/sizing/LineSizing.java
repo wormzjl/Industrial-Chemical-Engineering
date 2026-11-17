@@ -69,8 +69,8 @@ public final class LineSizing {
             boolean dry = FluidThermodynamics.bulkDrawsGas(state);
             double mass = dry ? model.vaporMass(state) : state.mass(), volume = dry ? state.vaporVolume() : state.volume();
             double limit = dry ? model.phaseVelocityLimit(state, FluidThermodynamics.GAS) : model.velocityLimit(state);
-            var solids = dry || state.solids().empty() ? null : new Solids(SolidMobility.donor(model, state), state);
-            return new Carried(mass * flow, volume * flow, mass / volume, NetworkReduction.viscosity(model, state, scratch), limit, solids);
+            var solids = dry || state.solids().empty() ? null : new Solids(SolidMobility.donor(model, state, model.defaultParticles()), state);
+            return new Carried(mass * flow, volume * flow, mass / volume, NetworkReduction.viscosity(model, state, scratch, model.defaultParticles()), limit, solids);
         }
 
         /** What it loses through {@code passage}, bar, split evenly over {@code ways} of them. */

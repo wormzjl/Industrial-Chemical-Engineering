@@ -165,7 +165,7 @@ class HeatSideTopologyTest {
             var end=result.graph();var after=end.pipes().stream().filter(p->p.id()==own.id()).findFirst().orElseThrow();int index=end.pipes().indexOf(after);
             double flow=result.averageMassFlows()[index];assertTrue(flow>0);
             double outlet=end.reservoirs().get(after.second()).state().temperature();
-            var curve=HeatCurve.sample(model,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(water(inlet,130_000)),130_000,air-10,inlet+10,HeatCurve.Films.DEFAULT,()->{});
+            var curve=HeatCurve.sample(model,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(water(inlet,130_000)),130_000,air-10,inlet+10,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});
             double cp=(curve.enthalpy(curve.knots()-1)-curve.enthalpy(0))/(curve.temperature(curve.knots()-1)-curve.temperature(0));
             double film=HeatSides.airFilms(fans).wallLiquid();
             assertEquals(air+(inlet-air)*Math.exp(-film*definition.area()/(flow*cp)),outlet,.1,"fans "+fans+" at "+flow+" kg/s");
@@ -270,7 +270,7 @@ class HeatSideTopologyTest {
         return new Fired(last.graph(),last,heat,last.averageMassFlows()[index]);
     }
     /** Water's curve at 10 bar from 290 to 490 K, its liquid end and its steam. */
-    private HeatCurve waterCurve(double inlet){return HeatCurve.sample(model,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(water(inlet,1_000_000)),1_000_000,290,490,HeatCurve.Films.DEFAULT,()->{});}
+    private HeatCurve waterCurve(double inlet){return HeatCurve.sample(model,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(water(inlet,1_000_000)),1_000_000,290,490,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});}
 
     /**
      * W6's gates (plan section 10). A radiant coil of 7 MW (200 m² at 35 kW/m²) takes water at 50 °C to its 120 °C set point
@@ -326,7 +326,7 @@ class HeatSideTopologyTest {
         var law=(ConvectionCoil)run.coil(10).heat();
         assertEquals(ConvectionCoil.flueOf(radiant),law.flue(),.01*law.flue(),"the flue gas behind the radiant coil's heat");
         // Its curve spans its inlet to the bridgewall, as the solver samples it.
-        var wide=HeatCurve.sample(model,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(water(323.15,1_000_000)),1_000_000,313.15,ConvectionCoil.BRIDGEWALL+10,HeatCurve.Films.DEFAULT,()->{});
+        var wide=HeatCurve.sample(model,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(water(323.15,1_000_000)),1_000_000,313.15,ConvectionCoil.BRIDGEWALL+10,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});
         assertEquals(law.heat(wide,wide.enthalpyAt(323.15),run.flow()),convection,.01*convection,"the counterflow law");
         assertTrue(convection<law.flue()*(ConvectionCoil.BRIDGEWALL-323.15),"no more than the gas holds");
         assertTrue(convection>0&&run.outlet(10).temperature()<393.15,"the convection coil preheats: "+run.outlet(10).temperature());

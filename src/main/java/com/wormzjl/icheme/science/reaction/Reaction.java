@@ -87,7 +87,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         /** The rate constant at {@code kelvin}, 1/s. */
         public double k(double kelvin) {
             if (!(kelvin > 0)) throw new IllegalArgumentException("temperature: must be above 0 K, got " + kelvin);
-            return ratePerSecond * Math.exp(-activationKelvin * (1 / kelvin - 1 / referenceKelvin));
+            return ratePerSecond * com.wormzjl.icheme.science.math.DeterministicMath.exp(-activationKelvin * (1 / kelvin - 1 / referenceKelvin));
         }
         /** The rate constant of a passage over its inlet, middle and outlet temperature: the Simpson mean of the three (plan 7.2). */
         public double k(double inlet, double middle, double outlet) { return (k(inlet) + 4 * k(middle) + k(outlet)) / 6; }
@@ -104,7 +104,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     /** What a passage converts of what it carries (plan 7.2, decision D-r2): {@code 1 - exp(-k * tau)}. */
     public static double passage(double k, double tau) {
         if (!(k >= 0) || !(tau >= 0) || Double.isInfinite(k) || Double.isInfinite(tau)) throw new IllegalArgumentException("passage: k and tau must be finite and not negative, got " + k + ", " + tau);
-        return -Math.expm1(-k * tau);
+        return -com.wormzjl.icheme.science.math.DeterministicMath.expm1(-k * tau);
     }
 
     /**
@@ -149,7 +149,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         /** The formation {@code F = deposition Re^a Pr^b exp(-activation / T)}, m2K/W per second at {@code p} 1 and {@code s} 1. */
         public double formation(double reynolds, double prandtl, double kelvin) {
             if (!(reynolds > 0) || !(prandtl > 0) || !(kelvin > 0)) throw new IllegalArgumentException("threshold deposit: Re, Pr and T above 0");
-            return deposition * Math.pow(reynolds, reynoldsExponent) * Math.pow(prandtl, prandtlExponent) * Math.exp(-activationKelvin / kelvin);
+            return deposition * com.wormzjl.icheme.science.math.DeterministicMath.pow(reynolds, reynoldsExponent) * com.wormzjl.icheme.science.math.DeterministicMath.pow(prandtl, prandtlExponent) * com.wormzjl.icheme.science.math.DeterministicMath.exp(-activationKelvin / kelvin);
         }
         /** The removal {@code R = removal tau_w}, m2K/W per second at {@code p} 1 and {@code s} 1. */
         public double removal(double wallShearPascal) {
@@ -171,7 +171,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
             if (!(density > 0) || !(speed > 0) || !(viscosity > 0) || !(heatCapacity > 0) || !(conductivity > 0) || !(kelvin > 0))
                 throw new IllegalArgumentException("threshold deposit: density, speed, viscosity, heat capacity, conductivity and T above 0");
             double re = density * speed * referenceBoreMetres / viscosity, pr = heatCapacity * viscosity / conductivity;
-            double fanning = re >= LAMINAR_BELOW ? .079 * Math.pow(re, -.25) : 16 / re, shear = fanning * density * speed * speed / 2;
+            double fanning = re >= LAMINAR_BELOW ? .079 * com.wormzjl.icheme.science.math.DeterministicMath.pow(re, -.25) : 16 / re, shear = fanning * density * speed * speed / 2;
             return new Terms(re, pr, shear, formation(re, pr, kelvin), removal(shear));
         }
         /**

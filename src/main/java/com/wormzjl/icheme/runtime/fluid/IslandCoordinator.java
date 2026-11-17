@@ -176,6 +176,9 @@ public final class IslandCoordinator {
         // The transformations the slice in flight was dispatched with (WP4r; state, never saved): its accepted interval's
         // summary, and so a certificate issued from it, replays its tags with this plan.
         com.wormzjl.icheme.science.reaction.TagPlan plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;
+        // The nodes' particle vectors the accepted slice was solved with (WP5v; state, never saved): a certificate's flows
+        // hold while its nodes' contents keep them ({@link #particlesMoved}). Null before the first accepted slice.
+        double[][] particles;
         IslandCertificate.Summary lastInterval;
         int streak;
         // Why the last closed interval did not certify the island (null once it did), and what the last comparison
@@ -217,6 +220,8 @@ public final class IslandCoordinator {
         private PassiveNetwork dispatched;
         /** The transformations the slice was dispatched with (WP4r). */
         com.wormzjl.icheme.science.reaction.TagPlan plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;
+        // The nodes' particle vectors at dispatch (WP5v): the island keeps them when the slice is accepted.
+        double[][] particles;
         final Attempt attempt;
         private ProcessSolveJobs.FluidIslandSolveResult result;
         /** Why a terminal completion brought no result (the worker's failure, a cancellation), or null where it did not say. */
@@ -352,6 +357,19 @@ public final class IslandCoordinator {
      * A plan equal to the one the island runs with (a restored certificate's, WP4r-2) wakes nothing.
      */
     public void plansMoved(long island){owned();var i=islands.get(island);if(i!=null&&!i.plan.equals(tagPlans.plan(island)))toWake.add(island);}
+    /**
+     * Island {@code island}'s booked span left its nodes' contents at {@code booked} (WP5v): where a node's particle vector
+     * there moved from the one its last accepted slice was solved with (a component by more than 1 %,
+     * {@link FluidThermodynamics#particlesMoved}), its flows no longer hold and a certified island ends its certificate at
+     * the next decision point, as {@link #plansMoved}. An island without the factor's tags moves nothing.
+     */
+    public void particlesMoved(long island,com.wormzjl.icheme.science.fluid.network.PassiveNetwork booked) {
+        owned();var i=islands.get(island);
+        if(i==null||i.particles==null||booked==null)return;
+        var now=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(i.model,booked);
+        if(now.length!=i.particles.length){toWake.add(island);return;}
+        for(int n=0;n<now.length;n++)if(i.model.particlesMoved(i.particles[n],now[n])){toWake.add(island);return;}
+    }
     /** A running column's plan for {@code island} moved: a certified island ends its certificate at the next decision point. */
     public void portsMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
     private boolean reconsideringPartners;
@@ -400,6 +418,8 @@ public final class IslandCoordinator {
         owned();timed(model);if(stopped||islands.containsKey(saved.id))throw new IllegalStateException("Stopped/duplicate island");
         if(saved.graph.reservoirs().stream().anyMatch(n->n.kind()==PassiveNetwork.NodeKind.PORT))throw new IllegalArgumentException("Internal ports cannot own world state");
         var island=new Island(saved,model,epoch);
+        // WP5v: a registered island's flows stand on its committed graph's contents (a restored certificate's base).
+        island.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(model,saved.graph);
         // A loaded island past the compound cap holds as it held when it was formed (V2, a capability limit).
         if(model.compounds().size()>IslandSets.MAXIMUM_COMPOUNDS){island.capability="an island carries at most "+IslandSets.MAXIMUM_COMPOUNDS+" compounds and water; this one carries "+model.compounds().size()+": separate its parts to run it";island.held=true;island.status="HELD: "+island.capability;}
         var persisted=saved.certificate.flatMap(Certified::saved);
@@ -741,7 +761,7 @@ public final class IslandCoordinator {
                 var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.hardBudgetNanos,island.retained,reads,ports.plans(island.id,dispatched,slice),plan);
                 if(!dispatcher.submit(attempt,command)) {island.status="WAITING: shared worker capacity";island.touch();break;}
                 island.clock.admitted(slice);island.status="SOLVING";island.touch();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.solvesDispatched);
-                var entry=new Pending(attempt,island.clock.snapshot().onlineTick(),nanoClock.getAsLong());entry.dispatched=dispatched;entry.reads=reads;entry.plan=plan;pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
+                var entry=new Pending(attempt,island.clock.snapshot().onlineTick(),nanoClock.getAsLong());entry.dispatched=dispatched;entry.reads=reads;entry.plan=plan;entry.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(island.model,dispatched);pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
                 reconsider(island);
             }
             if(!admitted.isEmpty()){var round=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(admitted),roundStarted);rounds.add(round);scheduleRoundTimeout(round,settings.hardBudgetNanos);}
@@ -788,7 +808,7 @@ public final class IslandCoordinator {
                 accept=validCandidate(island,attempt,candidate,entry.dispatched);
                 if(!accept)refusal="candidate identity or interval mismatch";
                 else {
-                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;
+                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;island.particles=entry.particles;
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
                     island.status=outcome.detail()+island.notice;

@@ -32,7 +32,7 @@ class DenseFluidGatesTest {
             int slot=s.oneFluidSlot();
             assertTrue(slot>=0,"one fluid at "+s.temperature()+" K "+s.pressure()+" Pa");
             int label=slot==FluidThermodynamics.State.VAPOR?FluidThermodynamics.GAS:FluidThermodynamics.OIL;
-            return new Laws(MODEL.phaseViscosity(s,label,null,null),MODEL.phaseVelocityLimit(s,label),HeatCurve.liquidLikeWeight(s),slot,s.dense());
+            return new Laws(MODEL.phaseViscosity(s,label,null,null,MODEL.defaultParticles()),MODEL.phaseVelocityLimit(s,label),HeatCurve.liquidLikeWeight(s),slot,s.dense());
         }
     }
     private static Laws at(double t,double p,double[] n){return Laws.of(assertDoesNotThrow(()->MODEL.flashTP(t,p,n,()->{}),"no hold at "+t+" K "+p+" Pa"));}
@@ -96,7 +96,7 @@ class DenseFluidGatesTest {
         for(int k=1;k<=69;k++) {
             double p=k*1e5;var s=MODEL.flashTP(300,p,n2,()->{});String at="300 K "+p+" Pa";
             assertEquals(FluidThermodynamics.State.VAPOR,s.oneFluidSlot(),at);
-            assertEquals(Double.doubleToLongBits(MODEL.viscosity.vapor(300,s.vaporAmountsView())),Double.doubleToLongBits(MODEL.phaseViscosity(s,FluidThermodynamics.GAS,null,null)),"Wilke at "+at);
+            assertEquals(Double.doubleToLongBits(MODEL.viscosity.vapor(300,s.vaporAmountsView())),Double.doubleToLongBits(MODEL.phaseViscosity(s,FluidThermodynamics.GAS,null,null,MODEL.defaultParticles())),"Wilke at "+at);
             double w=HeatCurve.liquidLikeWeight(s);
             assertEquals(0,w,"the gas film's weight at "+at);
             assertEquals(films.gas(),films.at(1-w,w),0,at);

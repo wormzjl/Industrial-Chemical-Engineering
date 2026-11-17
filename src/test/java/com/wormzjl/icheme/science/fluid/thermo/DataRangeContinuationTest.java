@@ -37,7 +37,7 @@ class DataRangeContinuationTest {
         // Two fractions below their data as a liquid: smooth, with a viscosity from the continued tables.
         var oil=assertDoesNotThrow(()->model.flashTP(250,101325,overall("crude_pc03",.4,"crude_pc05",.6),()->{}));
         assertTrue(TestPhases.liquidVolume(oil)>0,"a crude liquid at 250 K");
-        double mu=model.phaseViscosity(oil,FluidThermodynamics.OIL,new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace(),null);
+        double mu=model.phaseViscosity(oil,FluidThermodynamics.OIL,new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace(),null,model.defaultParticles());
         assertTrue(mu>0&&Double.isFinite(mu),"continued liquid viscosity "+mu);
     }
 

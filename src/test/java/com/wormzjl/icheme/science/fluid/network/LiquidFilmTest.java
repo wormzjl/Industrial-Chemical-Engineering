@@ -68,7 +68,7 @@ class LiquidFilmTest {
 
     /** Warm water is at the reference: 5000 W/m²K at every liquid knot from 20 to 80 °C (20 °C within 1 %). */
     @Test void warmWaterKeepsTheReferenceFilm() {
-        var curve=HeatCurve.sample(MODEL,water(),101_325,293.15,353.15,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(MODEL,water(),101_325,293.15,353.15,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         for(int i=0;i<curve.knots();i++) {
             assertTrue(curve.film(i)<=REFERENCE&&curve.film(i)>=.99*REFERENCE,"knot "+i+" at "+curve.temperature(i)+" K: "+curve.film(i));
             if(curve.temperature(i)>=300)assertEquals(REFERENCE,curve.film(i),"knot "+i);
@@ -77,7 +77,7 @@ class LiquidFilmTest {
 
     /** Water near freezing is viscous: its film falls below the reference. */
     @Test void coldWaterFallsBelowTheReference() {
-        var curve=HeatCurve.sample(MODEL,water(),101_325,274.15,285.15,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(MODEL,water(),101_325,274.15,285.15,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         assertTrue(curve.film(0)<.9*REFERENCE,"cold water's film "+curve.film(0));
         assertTrue(curve.film(curve.knots()-1)>curve.film(0),"it rises as the water warms");
     }
@@ -85,7 +85,7 @@ class LiquidFilmTest {
     /** A thin liquid (water from 300 K), its boiling plateau and its steam keep the reference films exactly. */
     @Test void aThinLiquidKeepsItsFilmsBitForBit() {
         var amounts=water();
-        var curve=HeatCurve.sample(MODEL,amounts,101_325,300,390,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(MODEL,amounts,101_325,300,390,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         var fouled=HeatCurve.Films.DEFAULT.fouled(3.5e-4);var refilmed=curve.withFilms(fouled);
         for(int i=0;i<curve.knots();i++) {
             assertEquals(0,curve.liquidResistance(i),"warm water has no film resistance at knot "+i);
@@ -128,7 +128,7 @@ class LiquidFilmTest {
         long flashes=SolverDiagnostics.flashCalls.sum(),again;
         HeatCurve curve;
         try {
-            curve=HeatCurve.sample(MODEL,amounts,RESIDUE_PRESSURE,320,450,HeatCurve.Films.DEFAULT,()->{});
+            curve=HeatCurve.sample(MODEL,amounts,RESIDUE_PRESSURE,320,450,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
             flashes=SolverDiagnostics.flashCalls.sum()-flashes;
             again=SolverDiagnostics.flashCalls.sum();
             for(int i=0;i<curve.knots();i++)MODEL.flashTP(curve.temperature(i),RESIDUE_PRESSURE,amounts,()->{});
@@ -146,7 +146,7 @@ class LiquidFilmTest {
             int a=Math.max(0,i-1),b=Math.min(n-1,i+1);
             double cp=(curve.enthalpy(b)-curve.enthalpy(a))/(curve.temperature(b)-curve.temperature(a));
             assertTrue(cp>1500&&cp<3500,"knot "+i+" heat capacity "+cp);
-            double mu=MODEL.slotViscosity(s,s.oneFluidSlot(),null,null),k=HeatCurve.oilConductivity(curve.temperature(i));
+            double mu=MODEL.slotViscosity(s,s.oneFluidSlot(),null,null,MODEL.defaultParticles()),k=HeatCurve.oilConductivity(curve.temperature(i));
             double expected=Math.max(100,film(mu,k,cp));
             assertEquals(expected,curve.film(i),1e-9*expected,"knot "+i+" at "+curve.temperature(i)+" K, mu "+mu+" k "+k+" cp "+cp);
             if(i>0)assertTrue(curve.film(i)>=curve.film(i-1),"the film rises as the oil warms: knot "+i);
@@ -159,7 +159,7 @@ class LiquidFilmTest {
     /** The viscosity of a sampled point's liquid the way the curve reads it: the oil and aqueous slots by volume. */
     private static double liquidViscosity(FluidThermodynamics.State s) {
         double value=0,volume=0;
-        for(int slot:new int[]{FluidThermodynamics.State.LIQUID,FluidThermodynamics.State.AQUEOUS}){double v=s.slotVolume(slot);if(v>0){value+=v*MODEL.slotViscosity(s,slot,null,null);volume+=v;}}
+        for(int slot:new int[]{FluidThermodynamics.State.LIQUID,FluidThermodynamics.State.AQUEOUS}){double v=s.slotVolume(slot);if(v>0){value+=v*MODEL.slotViscosity(s,slot,null,null,MODEL.defaultParticles());volume+=v;}}
         return value/volume;
     }
 
@@ -169,7 +169,7 @@ class LiquidFilmTest {
      */
     @Test void aBoilingPointTakesItsNeighboursHeatCapacity() {
         var n=mixture();double p=300_000;
-        var curve=HeatCurve.sample(MODEL,n,p,300,700,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(MODEL,n,p,300,700,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         boolean other=false;int boiling=0;
         for(int i=0;i<curve.knots();i++) {
             var s=MODEL.flashTP(curve.temperature(i),p,n,()->{});
@@ -195,10 +195,10 @@ class LiquidFilmTest {
     /** A curve whose every liquid point is boiling has no liquid chord: the reference heat capacity. */
     @Test void aCurveThatStartsBoilingTakesTheReferenceHeatCapacity() {
         var n=mixture();double p=300_000;
-        var whole=HeatCurve.sample(MODEL,n,p,300,700,HeatCurve.Films.DEFAULT,()->{});
+        var whole=HeatCurve.sample(MODEL,n,p,300,700,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         double bubble=Double.NaN;
         for(int i=0;i<whole.knots()&&Double.isNaN(bubble);i++){var s=MODEL.flashTP(whole.temperature(i),p,n,()->{});if(MODEL.vaporMass(s)>0)bubble=whole.temperature(i);}
-        var curve=HeatCurve.sample(MODEL,n,p,bubble+.5,bubble+150,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(MODEL,n,p,bubble+.5,bubble+150,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         int checked=0;
         for(int i=0;i<curve.knots();i++) {
             var s=MODEL.flashTP(curve.temperature(i),p,n,()->{});
@@ -215,7 +215,7 @@ class LiquidFilmTest {
 
     /** A deposit and a liquid film are resistances in series: 1/film = 1/5000 + rf + R. */
     @Test void aFouledLiquidFilmAddsBothResistances() {
-        var curve=HeatCurve.sample(MODEL,residue(),RESIDUE_PRESSURE,320,450,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(MODEL,residue(),RESIDUE_PRESSURE,320,450,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         double rf=5.3e-4;var fouled=curve.withFilms(HeatCurve.Films.DEFAULT.fouled(rf));
         for(int i=0;i<curve.knots();i++) {
             assertTrue(curve.liquidResistance(i)>0);
@@ -231,8 +231,8 @@ class LiquidFilmTest {
     }
     /** An air cooler's tubes take the liquid film's resistance inside, before the air; warm water's films are the reference's. */
     @Test void anAirCoolerTakesTheResistanceInsideItsTubes() {
-        var thin=HeatCurve.sample(MODEL,water(),101_325,300,390,HeatCurve.Films.DEFAULT,()->{});
-        var oil=HeatCurve.sample(MODEL,residue(),RESIDUE_PRESSURE,320,450,HeatCurve.Films.DEFAULT,()->{});
+        var thin=HeatCurve.sample(MODEL,water(),101_325,300,390,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
+        var oil=HeatCurve.sample(MODEL,residue(),RESIDUE_PRESSURE,320,450,HeatCurve.Films.DEFAULT,MODEL.defaultParticles(),()->{});
         for(double rf:new double[]{0,3.5e-4})for(double fans:new double[]{0,.5,1}) {
             var air=HeatSides.AIR.fouled(rf);double draught=air.draught(fans);
             var films=air.films(draught);var outer=films.outer();assertNotNull(outer);

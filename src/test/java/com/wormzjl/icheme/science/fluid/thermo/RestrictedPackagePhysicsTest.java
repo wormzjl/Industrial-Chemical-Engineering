@@ -85,8 +85,8 @@ class RestrictedPackagePhysicsTest {
         for (int p : new int[]{FluidThermodynamics.GAS, FluidThermodynamics.OIL, FluidThermodynamics.AQUEOUS}) {
             assertEquals(FluidThermodynamics.holdsPhase(full, p), FluidThermodynamics.holdsPhase(view, p), what + " phase " + p);
             if (!FluidThermodynamics.holdsPhase(full, p)) continue;
-            bits(m.full().phaseViscosity(full, p, new MixtureViscosity.Workspace(), null),
-                    m.view().phaseViscosity(view, p, new MixtureViscosity.Workspace(), null), what + " viscosity of phase " + p);
+            bits(m.full().phaseViscosity(full, p, new MixtureViscosity.Workspace(), null,m.full().defaultParticles()),
+                    m.view().phaseViscosity(view, p, new MixtureViscosity.Workspace(), null,m.view().defaultParticles()), what + " viscosity of phase " + p);
         }
         var nf = new DataRangeNotices();
         var nv = new DataRangeNotices();

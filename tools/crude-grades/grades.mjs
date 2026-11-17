@@ -2,8 +2,9 @@
 // Writes <out>/assays/<id>.json and <out>/grades.json (compositions and metadata the other entry points read).
 // Run: node tools/crude-grades/grades.mjs
 import path from 'node:path';
-import {loadComponents, OUT} from './lib/materials.mjs';
-import {cutBins, compose, blend, standardDensity, tbpYields, cutYields, solveA, solveAB, meanMolarMass, SPLIT_CRUDE, SPLIT_CONDENSATE} from './lib/grades.mjs';
+import {loadComponents, OUT, MATERIALS, readJson} from './lib/materials.mjs';
+import {cutBins, compose, blend, standardDensity, tbpYields, cutYields, solveA, solveAB, meanMolarMass, moleFractions, SPLIT_CRUDE, SPLIT_CONDENSATE} from './lib/grades.mjs';
+import {mixtureViscosity, wholeLiquidLnFactor} from './lib/mixture.mjs';
 import {writeJson, isMain} from './lib/out.mjs';
 
 export const REVISION = 'generated-r2';
@@ -101,12 +102,17 @@ export function buildGrades(comps = loadComponents()) {
 }
 
 if (isMain(import.meta.url)) {
-  const comps = loadComponents(), grades = buildGrades(comps);
+  const comps = loadComponents(), grades = buildGrades(comps), G = readJson(path.join(MATERIALS, 'methods/crude_pr78.json')).liquid_mixture.coefficient;
   for (const g of grades) {
     writeJson(path.join(OUT, 'assays', g.id + '.json'), g.record);
     const sum = Object.values(g.record.amounts_by_component).reduce((a, b) => a + b, 0);
     console.log(g.id.padEnd(16), 'API', g.density.api.toFixed(2), 'rho15', rho15(g.density.rho60).toFixed(1), 'sum', sum.toFixed(12),
       Object.entries(g.yields).map(([k, v]) => k + ' ' + (v * 100).toFixed(1)).join(' | '));
+    // WP5v: the particle factor on the whole liquid at its contents' asphaltenes, at 15, 120 and 350 C.
+    const x = moleFractions(comps, g.w), share = CONTENT[g.id].asphaltenes / 100;
+    console.log(''.padEnd(16), 'viscosity mPa s (cuts -> with the factor):', [288.15, 393.15, 623.15].map(T => {
+      const mu = mixtureViscosity(comps, x, T, G) * 1e3, k = Math.exp(wholeLiquidLnFactor(comps, g.w, share, T));
+      return `${T - 273.15} C ${mu.toPrecision(4)} -> ${(mu * k).toPrecision(4)} (x${k.toFixed(3)})`; }).join(' | '));
   }
   writeJson(path.join(OUT, 'grades.json'), grades.map(({record, ...g}) => g));
 }
