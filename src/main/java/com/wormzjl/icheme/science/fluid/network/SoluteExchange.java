@@ -102,6 +102,8 @@ public final class SoluteExchange {
         var state = node.state(); double t = state.temperature(), p = state.pressure();
         var solved = solve(model, plan, state, total, caustic);
         var amounts = set(plan, moles, total, solved.ions());
+        // Step 7 on the first solve, before any flash: a steady vessel solved again keeps every bit and costs no restate.
+        if (!moved(plan, moles, amounts, total)) return null;
         var restated = restate(model, state, amounts, checkpoint);
         boolean again = false;
         for (int e = 0; e < count; e++) {
@@ -114,13 +116,8 @@ public final class SoluteExchange {
             amounts = set(plan, moles, total, solved.ions());
             restated = restate(model, state, amounts, checkpoint);
         }
-        // Step 7: the threshold.
-        boolean moved = false;
-        for (int e = 0; e < count; e++) {
-            var entry = plan.entries().get(e);
-            if (Math.abs(amounts[entry.compound()] - moles[entry.compound()]) > THRESHOLD * total[e]) moved = true;
-        }
-        if (!moved) return null;
+        // Step 7 again on the final amounts.
+        if (!moved(plan, moles, amounts, total)) return null;
         // Step 6: the ion tags, all on the water carrier (none without free water).
         double w = freeWater(model, state);
         var kg = held != null ? held.kg() : tags.defaults(moles).kg();
@@ -139,6 +136,15 @@ public final class SoluteExchange {
                 inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(TagSet.of(kg, moles.length)));
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy,
                 com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), solved);
+    }
+
+    /** Step 7: whether a compound of the plan moves from {@code moles} to {@code amounts} by more than {@link #THRESHOLD} of its total. */
+    private static boolean moved(SpeciationPlan plan, double[] moles, double[] amounts, double[] total) {
+        for (int e = 0; e < plan.entries().size(); e++) {
+            int k = plan.entries().get(e).compound();
+            if (Math.abs(amounts[k] - moles[k]) > THRESHOLD * total[e]) return true;
+        }
+        return false;
     }
 
     /** Steps 3 to 5 on {@code state}: the free water, each listed volatile's fugacity per mole, the law. */

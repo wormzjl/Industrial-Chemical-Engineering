@@ -88,7 +88,8 @@ class SoluteExchangeTest {
         countFromHere();
         var r = SoluteExchange.exchange(graph(node), MODEL, NOOP);
         assertTrue(r.converted());
-        long solves = SolverDiagnostics.speciations.sum(), exchanges = SolverDiagnostics.speciationExchanges.sum();
+        long solves = SolverDiagnostics.speciations.sum(), exchanges = SolverDiagnostics.speciationExchanges.sum(), flashes = SolverDiagnostics.flashCalls.sum();
+        System.out.printf(Locale.ROOT, "WP4B2_STEADY first start: speciations %d, exchanges %d, flashCalls %d%n", solves, exchanges, flashes);
         var after = only(r); double molecular = after.inventory().moles()[acid], ion = ions(after, "acid_chloride", water);
         var result = solved(node);
         double molality = before / kgWater, f = SoluteExchange.fugacityPerMole(MODEL, after.state(), acid);
@@ -105,12 +106,16 @@ class SoluteExchangeTest {
         assertEquals(1 / (1 + a), molecular / before, .02 / (1 + a), "the share the law gives at the restated state's F");
         assertEquals(2, solves, "the first solve and the one again on the restated state (the share moved by nearly all of N)");
         assertEquals(1, exchanges);
-        // A second interval's start: the same split, nothing booked.
+        // A second interval's start: the same split, nothing booked, and no TP flash (SolverDiagnostics.flashCalls).
         countFromHere();
         var again = SoluteExchange.exchange(r.graph(), MODEL, NOOP);
+        System.out.printf(Locale.ROOT, "WP4B2_STEADY second start: speciations %d, exchanges %d, flashCalls %d%n",
+                SolverDiagnostics.speciations.sum(), SolverDiagnostics.speciationExchanges.sum(), SolverDiagnostics.flashCalls.sum());
         assertFalse(again.converted(), "a steady vessel books nothing");
         assertSame(r.graph(), again.graph());
-        assertEquals(0, SolverDiagnostics.speciationExchanges.sum());
+        assertEquals(1, SolverDiagnostics.speciations.sum(), "one solve");
+        assertEquals(0, SolverDiagnostics.speciationExchanges.sum(), "no vessel set");
+        assertEquals(0, SolverDiagnostics.flashCalls.sum(), "a steady vessel costs no flash");
         var b = r.boundaries().getFirst();
         assertEquals(ConservativeTransport.BoundaryTransfer.Kind.SOLUTE, b.kind());
         assertEquals(molecular - before, b.moles()[acid], 0);
