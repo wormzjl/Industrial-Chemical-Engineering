@@ -4,5 +4,57 @@
   "revision": "coke-r1",
   "density_kg_per_m3": 1200,
   "heat_capacity_j_per_kg_kelvin": 1300,
-  "source": "Petroleum coke as a game solid: the density of the fouling deposit (1 200 kg/m3) and a heat capacity inside the range of green coke; game values (batch 2026-11-16-solute-reaction-system)"
+  "source": "Petroleum coke as a game solid: the density of the fouling deposit (1 200 kg/m3) and a heat capacity inside the range of green coke; game values (batch 2026-11-16-solute-reaction-system)",
+  "carbon_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work, redistributable), nine-coefficient form, as distributed with the CEA program: page https://github.com/nasa/cea/blob/main/data/thermo.inp, read 2026-11-17, nothing downloaded; the data its comment line names: Graphite. Ref-Elm. TRC(4/83) vc,uc,tc1000-1002. Copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 5.733967389,
+    "ranges": [
+      {
+        "from_kelvin": 300,
+        "to_kelvin": 600,
+        "coefficients": [
+          113285.676,
+          -1980.421677,
+          13.65384188,
+          -0.0463609644,
+          0.0001021333011,
+          -1.082893179e-7,
+          4.47225886e-11,
+          8943.85976,
+          -72.9582474
+        ]
+      },
+      {
+        "from_kelvin": 600,
+        "to_kelvin": 2000,
+        "coefficients": [
+          335600.441,
+          -2596.528368,
+          6.94884191,
+          -0.00348483609,
+          0.000001844192445,
+          -5.05520596e-10,
+          5.75063901e-14,
+          13984.12456,
+          -44.7718304
+        ]
+      },
+      {
+        "from_kelvin": 2000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          202310.5106,
+          -1138.235908,
+          3.7002795,
+          -0.0001833807727,
+          6.34368325e-8,
+          -7.06858948e-12,
+          3.33543598e-16,
+          5848.13485,
+          -23.50925275
+        ]
+      }
+    ]
+  }
 }

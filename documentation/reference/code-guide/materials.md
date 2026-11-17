@@ -132,6 +132,24 @@ method's physics fields, the datasets and the libraries, so a package edit alone
 library added for other compounds moves no identity of a view without them. Assays and the `freezing`,
 `thermochemistry`, `flammability`, `combustion`, `hazard` and `corrosion` sub-records are in no identity. `hazard` (`MaterialCatalog.Hazard`: channel TOXIC or CORROSIVE, a reference in ppm, its source and its own revision) and `flammability` feed the pollution standard ([pollution.md](pollution.md)). `corrosion` (`MaterialCatalog.Corrosion`: a crude cut's sulfur, acid number and fouling number, its own revision) feeds the integrity laws' standard ([integrity.md](integrity.md)).
 
+**Thermochemistry to flame temperatures** (CK-0 of the solute and reaction batch).
+- What carries it: nine gases have an `ideal_gas_thermochemistry` sub-record: methane, oxygen, nitrogen, carbon
+  monoxide, carbon dioxide, hydrogen, the water model, sulfur dioxide and hydrogen chloride. Graphite has
+  `carbon_thermochemistry` on `solids/coke.json`.
+- What the block holds: the NASA Glenn nine-coefficient ranges, to 6 000 K, from `tools/thermo-glenn/`, and the
+  standard entropy at 298.15 K and 1 bar. It is in no identity and carries its own revision.
+- What the reader refuses: a gap, an overlap, a non-finite number, a first range that starts above 300 K, and a stored
+  entropy that the coefficients do not give. Each refusal names the field.
+- Access: `MaterialCatalog.idealGasThermo(id)` (a component id, `Water`, or `icheme:coke`). It returns an
+  `IdealGasThermo`, which has cp, H, S at 1 bar and G.
+- What H is: the record's own formation enthalpy plus the source's H(T) − H(298.15). Graphite's formation enthalpy is 0.
+- The reference point at 298.15 K (the source's H(298.15) and the stored entropy) is the first range's polynomial,
+  also where that range starts at 300 K.
+- A property request outside the data range holds cp at the value at the end of the range. The caller gives the
+  notice, through `minimumKelvin`/`maximumKelvin`/`outside`.
+- `ReactionEquilibrium.lnK` gives −Σν G/(RT).
+- Nothing else reads these yet. The network's ideal gas is still `ideal_gas_cp` or the spine.
+
 | Identity | Composed of, in order | Used for |
 |---|---|---|
 | `Package.scientificRevision()` | `method=model:<m>,ideal-gas:<fit\|spine>,missing-interactions:<policy>,pressure-pascal:<min>..<max>[,liquid-mixture:<rev>];properties=<dataset>@<rev>,…;interactions=<library>@<rev>,… (libraries that give a pair among its compounds)[;group-interactions=<table>@<rev>];water=<id>@<rev>` | the column's `datasetRevision`, the simulator's tokens and warm starts, the sheet file's data identity |
