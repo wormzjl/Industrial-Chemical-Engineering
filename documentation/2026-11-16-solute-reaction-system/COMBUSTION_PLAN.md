@@ -42,11 +42,11 @@ Owner, 2026-11-17, in order:
 2. **Every equilibrium from one thermochemistry.** The constants of G2, G4, S2, S3 and S4 follow from three carbon equilibria (S2, S3, S4), and those from the species’ Gibbs energies. The records cannot give them (checked 2026-11-17, `tmp/laws-audit/equilibrium-from-records.mjs`): their `ideal_gas_cp` is fitted on 298.15 to 900 K, is good to about 1 200 K (the three constants at 1 000 K: 2.40, 1.68, 0.0874 against 2.5, 1.76, 0.098) and wild above 1 500 K (methane −794 J/mol K at 2 000 K); the water model has none; no record holds an entropy. So the mechanism’s species (methane, oxygen, nitrogen, the two carbon oxides, hydrogen, water, sulfur dioxide, hydrogen chloride, graphite) gain a sub-record with a heat capacity to 3 000 K and the standard entropy, read from the NASA Glenn coefficients (NASA/TP-2002-211556; owner, 2026-11-17: "Nist should not be used for future reference") (CK-0), and the module’s enthalpies, entropies and `K(T)` come from it; the record’s formation enthalpy stays the heat of formation. The network’s own property model is not touched. The prototype uses lines fitted to formation Gibbs energies at 1 000 and 1 200 K: `ln K = −16 333/T + 17.26` (S2), `−20 363/T + 20.93` (S3), `10 753/T − 13.10` (S4), atm.
 3. **Records.** Material kind `reactions`, a new law `kinetic`: compounds with stoichiometric coefficients, the rate `A T^b exp(−E/RT) Π c^order`, whether it reverses, the range it was fitted on (outside it the law extrapolates, with a notice); a surface variant with the solid, the rate per m², its driving force and its product split. A hydrocarbon step is written once for every compound with a `combustion` record, by its formula (sulfur to SO2, chlorine to HCl). The heat is by Hess's law: formation enthalpies for real compounds, for a cut the enthalpy its heating value implies, so a flame that burns out releases exactly today's heating value; carbon at 0.
 4. **Two reactors.** A plug (a passage, a burn-out zone) and a stirred zone (a flame's root, a bed), each with a residence time and optionally a solid's exposed surface; adiabatic on the stream's heat capacity or at a stated temperature. In: amounts per second, temperature, pressure. Out: amounts, heat released, the carbon used.
-5. **One stiff integrator.** Backward Euler with Newton, the step chosen by step doubling against a tolerance, on the species of the mechanism (the temperature follows from the heat released). Deterministic (`DeterministicMath`), counted in rate evaluations, never timed. A fractional order is made linear below 1e-12 kmol/m³.
+5. **One stiff integrator.** Backward Euler with Newton, the step chosen by step doubling against a tolerance, on the species of the mechanism (the temperature follows from the heat released). Deterministic (`DeterministicMath`), counted in rate evaluations, never timed. A fractional order is made linear below 1e-12 kmol/m³. A step whose Newton solve had to hold an amount at 0 in its last round is rejected, so every accepted state keeps the balances of carbon, hydrogen and oxygen to rounding. A stirred zone’s steady state is the march from its start state until it rests.
 
 ## 4. Run on real inputs
 
-`tmp/laws-audit/combustion-uniform.mjs`: the eight steps and the integrator above, the same constants in all three uses.
+`tmp/laws-audit/combustion-uniform.mjs`: the eight steps and the integrator above, the same constants in all three uses. Run again on the thermochemistry of CK-0’s records (`combustion-real.mjs`, 2026-11-17, the algorithm CK-1 builds): the tables below hold those numbers. Against the fitted lines the decoke moved by at most 4 % (800 °C: 30.2 to 29.3 kg/h; 900 °C: 84.2 to 81.1 kg/h; the heat at 900 °C −76 to −69 kW) and the beds by at most 0.1 point of a gas share and 14 kW.
 
 ### 4.1 Decoking
 
@@ -54,17 +54,17 @@ A coked passage: 200 m² of coke surface, 120 kg, 1 kg/s of steam with 3 % of ai
 
 | Gas temperature | Coke burnt | Time for 120 kg | By oxygen | Oxygen used | In the gas | Heat | Rate evaluations |
 |---|---|---|---|---|---|---|---|
-| 500 °C | 0.07 kg/h | 1 790 h | 89 % | 1 % | CO2 28 ppm | 0.6 kW | 414 |
-| 600 °C | 1.03 | 117 h | 82 % | 11 % | CO2 433 ppm | 9.3 kW | 432 |
-| 700 °C | 8.08 | 14.8 h | 62 % | 82 % | CO 1 ppm, CO2 3 404, H2 305 | 69.5 kW | 819 |
-| 800 °C | 30.2 | 4.0 h | 18 % | 100 % | CO 219 ppm, CO2 1.24 %, H2 1.71 % | 41.5 kW | 1 458 |
-| 900 °C | 84.2 | 1.4 h | 6 % | 100 % | CO 0.24 %, CO2 3.2 %, H2 5.9 % | the gas cools: −76 kW | 2 961 |
+| 500 °C | 0.07 kg/h | 1 790 h | 89 % | 1 % | CO2 28 ppm | 0.6 kW | 342 |
+| 600 °C | 1.03 | 117 h | 82 % | 11 % | CO2 433 ppm | 9.3 kW | 387 |
+| 700 °C | 8.04 | 14.9 h | 62 % | 82 % | CO 1 ppm, CO2 3 387, H2 294 | 69.3 kW | 810 |
+| 800 °C | 29.3 | 4.1 h | 18 % | 100 % | CO 204 ppm, CO2 1.21 %, H2 1.65 % | 43.3 kW | 1 125 |
+| 900 °C | 81.1 | 1.5 h | 6 % | 100 % | CO 0.22 %, CO2 3.1 %, H2 5.6 % | the gas cools: −69 kW | 2 637 |
 
 So a decoke needs gas at 700 to 800 °C, as plants run it, and takes hours; below 600 °C almost nothing burns. From 800 °C the steam gasifies most of the coke and the burn's heat is spent on it. The carbon leaves as carbon dioxide with hydrogen and a trace of monoxide. Revision 1's rate per kg of coke burnt the same wall in 8 h at 600 °C.
 
 ### 4.2 Burners, and how fuels differ
 
-Methane and air at 298 K, a stirred flame zone of 5 ms, then 0.5 s: at 15 % of excess air no monoxide and 100.0 % of the heating value; at 5 % short of air CO 1.85 %, H2 0.59 % and 93.2 %. Revision 1's run on seven fuels (`combustion-fuels.mjs`), at 15 % of excess air:
+Methane and air at 298 K, a stirred flame zone of 5 ms, then 0.5 s: at 15 % of excess air no monoxide and 100.0 % of the heating value; at 5 % short of air CO 1.73 %, H2 0.71 % and 93.2 %. A flame zone has more than one steady state: 5 % short of air the zone rests at 1 050 K, partly burnt, when it starts from burnt gas, and the 0.5 s behind it burns out to the same outlet; which state a rich flame holds is a question of CK-4. Revision 1's run on seven fuels (`combustion-fuels.mjs`), at 15 % of excess air:
 
 | Fuel | Heating value | Air per kg | Flame | Burnt in a 5 ms flame zone | At 5 % short of air | Shortest flame zone that stays lit | Most excess air that stays lit |
 |---|---|---|---|---|---|---|---|
@@ -84,11 +84,11 @@ A stirred bed of char at a set temperature: 6 000 m² of outer surface (1 t of 1
 
 | Feed, bed | Carbon gasified | Dry gas | Heat |
 |---|---|---|---|
-| Oxygen 0.3 kg/s, 1 000 °C, 1 bar, 2 s | 0.458 kg/s | H2 45.2 %, CO 37.5 %, CO2 17.3 %, CH4 0.00 % | +19 kW: the bed carries itself |
-| Oxygen 0.3 kg/s, 1 000 °C, 25 bar, 2 s | 0.757 | H2 40.2 %, CO 51.6 %, CO2 5.7 %, CH4 2.5 % | the bed needs 2 951 kW |
-| Oxygen 0.3 kg/s, 850 °C, 25 bar, 2 s | 0.498 | H2 40.5 %, CO 32.7 %, CO2 22.0 %, CH4 4.7 % | gives 396 kW |
-| Oxygen 0.3 kg/s, 750 °C, 25 bar, 20 s | 0.257 | H2 41.8 %, CO 13.1 %, CO2 42.5 %, CH4 2.6 % | gives 2 568 kW |
-| No oxygen, 850 °C, 25 bar, 20 s | 0.386 | H2 47.2 %, CO 28.9 %, CO2 16.5 %, CH4 7.4 % | the bed needs 2 882 kW |
+| Oxygen 0.3 kg/s, 1 000 °C, 1 bar, 2 s | 0.458 kg/s | H2 45.2 %, CO 37.4 %, CO2 17.3 %, CH4 0.00 % | +19 kW: the bed carries itself |
+| Oxygen 0.3 kg/s, 1 000 °C, 25 bar, 2 s | 0.756 | H2 40.2 %, CO 51.5 %, CO2 5.8 %, CH4 2.5 % | the bed needs 2 937 kW |
+| Oxygen 0.3 kg/s, 850 °C, 25 bar, 2 s | 0.497 | H2 40.5 %, CO 32.7 %, CO2 22.1 %, CH4 4.7 % | gives 404 kW |
+| Oxygen 0.3 kg/s, 750 °C, 25 bar, 20 s | 0.257 | H2 41.8 %, CO 13.0 %, CO2 42.6 %, CH4 2.6 % | gives 2 571 kW |
+| No oxygen, 850 °C, 25 bar, 20 s | 0.385 | H2 47.2 %, CO 28.9 %, CO2 16.5 %, CH4 7.4 % | the bed needs 2 874 kW |
 
 So the same model gives a synthesis gas without methane at 1 bar and a gas with 2.5 to 7.4 % of methane at 25 bar, more at the lower temperature and without oxygen, as the equilibrium asks. A pressure gasifier's 8 to 12 % holds the methane of the coal's pyrolysis too, which is not in the mechanism.
 
@@ -132,7 +132,7 @@ Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main th
 | CK-1 | `science/combustion`: `Mechanism`, the law `kinetic` and its eight records, `Plug`, `Stirred`, the integrator; tests on the numbers of section 4 at tolerance 1e-4 against 1e-6; counters | `MaterialCatalog` |
 | CK-2 | The decoking term from the plug, the tag pass's posting, the wall's booking, the engine test | `Reactions`, `TagPlan`, `TagTransport`, `Integrity` |
 
-Pitfalls seen in the prototypes: a fixed number of cells does not converge; a stirred zone needs a lit start, or it finds the unlit state; a stirred bed's steady state by integrating to rest cost 60 000 to 190 000 rate evaluations with the methane steps (a plug: 400 to 3 000): the stirred reactor needs Newton on its steady equations, from the integrated state; `√(p_CH4 / K)` has no finite slope at 0 and needs a floor.
+Pitfalls seen in the prototypes: a fixed number of cells does not converge; a stirred zone needs a lit start, or it finds the unlit state; a stirred bed’s steady state by integrating at a tight tolerance to a fixed time cost 60 000 to 190 000 rate evaluations; the march at a loose tolerance that stops at rest costs 165 to 283 (a plug: 340 to 2 640); a direct Newton solve finds other roots of a zone (an unlit or a partly burnt state); the step of the difference Jacobian must stay below the least amount that matters (1e-11 of the stream; at 1e-10 a decoke cost 190 000 evaluations); the total moles of the gas do not hold the carbon used; `√(p_CH4 / K)` has no finite slope at 0 and needs a floor.
 
 ## 8. Sources to read, in order of need
 
