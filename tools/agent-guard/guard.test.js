@@ -28,6 +28,8 @@ const blocked = [
   ['cargo test -j 16', 'D:/repo/src/main/rust'],
   ['cd ../.. && cargo build', 'D:/repo/src/main/rust'],
   './gradlew test',
+  './gradlew test -PlaneTests=tmp/picks.txt --max-workers 4',
+  './gradlew holdGates columnGates -PlaneTests=tmp/picks.txt',
   './gradlew test slowGates',
   './gradlew check',
   'gradlew.bat build --offline',
@@ -43,6 +45,7 @@ const blocked = [
   "./gradlew --init-script x/hold-fuzz.init.gradle test --tests '*HoldFuzzTest' -PholdFuzzSeeds=1-1000",
 ];
 const allowed = [
+  './gradlew --init-script tools/merge-lane/record.init.gradle test holdGates -PlaneTests=tmp/picks.txt --max-workers 4',
   'git stash list',
   'git stash push -u -m "wip-tag"',
   'git stash apply abc123',
