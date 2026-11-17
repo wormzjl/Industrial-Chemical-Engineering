@@ -1068,7 +1068,7 @@ public final class MaterialCatalog {
     static final double STANDARD_ENTROPY_TOLERANCE=1e-8;
     /**
      * An {@code ideal_gas_thermochemistry} (or {@code carbon_thermochemistry}) sub-record ({@link IdealGasThermochemistry}):
-     * its ranges, and the standard entropy, which must agree with the coefficients' value at 298.15 K. A refusal names the
+     * its ranges, and the standard entropy, which must agree with the first range's polynomial at 298.15 K. A refusal names the
      * field, prefixed by {@code field}.
      */
     static IdealGasThermochemistry readIdealGasThermochemistry(JsonObject o,String field) {
@@ -1084,7 +1084,7 @@ public final class MaterialCatalog {
                 } catch (RuntimeException invalid) { throw new IllegalArgumentException(label+"."+invalid.getMessage(),invalid); }
             }
             var block=new IdealGasThermochemistry(number(o,"standard_entropy_j_per_mol_kelvin"),ranges,text(o,"source"),revision(o,"revision"));
-            double s=IdealGasThermo.of(0,block).entropy(IdealGasThermo.REFERENCE_KELVIN);
+            double s=IdealGasThermo.of(0,block).referenceEntropy();
             if(Math.abs(s-block.standardEntropy())>STANDARD_ENTROPY_TOLERANCE*Math.abs(s))
                 throw new IllegalArgumentException("standard_entropy_j_per_mol_kelvin: "+block.standardEntropy()+" J/mol K, the coefficients give "+s);
             return block;

@@ -58,9 +58,9 @@
     "revision": "npg-idlh-r1"
   },
   "ideal_gas_thermochemistry": {
-    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work, redistributable), nine-coefficient form, as distributed with the CEA program: page https://github.com/nasa/cea/blob/main/data/thermo.inp, read 2026-11-17, nothing downloaded; the data its comment line names: Gurvich,1989 pt1 p186 pt2 p93. Copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
     "revision": "nasa-glenn-r1",
-    "standard_entropy_j_per_mol_kelvin": 186.9022839,
+    "standard_entropy_j_per_mol_kelvin": 186.9022854,
     "ranges": [
       {
         "from_kelvin": 300,

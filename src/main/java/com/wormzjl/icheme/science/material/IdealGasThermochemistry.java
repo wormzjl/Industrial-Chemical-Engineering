@@ -6,11 +6,11 @@ import java.util.Objects;
 /**
  * A record's ideal-gas thermochemistry block (batch 2026-11-16-solute-reaction-system, CK-0: {@code
  * ideal_gas_thermochemistry}, or {@code carbon_thermochemistry} on a solid), NASA Glenn nine-coefficient form: its ranges
- * ascending and touching, the first starting at or below {@link #LATEST_START_KELVIN} so it reaches 298.15 K, and the standard
- * entropy at 298.15 K and 1 bar it was written with. A refusal names the field.
+ * ascending and touching, the first starting at or below {@link #LATEST_START_KELVIN}, and the standard entropy at 298.15 K
+ * and 1 bar by the first range's polynomial, which it was written with. A refusal names the field.
  */
 public record IdealGasThermochemistry(double standardEntropy, List<Range> ranges, String source, String revision) {
-    /** The latest start of the first range, K: below it, down to 298.15 K, the heat capacity is held at its end value ({@link IdealGasThermo}). */
+    /** The latest start of the first range, K: its polynomial gives the reference point at 298.15 K ({@link IdealGasThermo}). */
     public static final double LATEST_START_KELVIN = 300;
     /** The reference temperature, K. */
     static final double REFERENCE_KELVIN = 298.15;
@@ -39,7 +39,7 @@ public record IdealGasThermochemistry(double standardEntropy, List<Range> ranges
             if (start > end) throw new IllegalArgumentException("ranges[" + k + "].from_kelvin: a gap after " + end + " K, got " + start);
             if (start < end) throw new IllegalArgumentException("ranges[" + k + "].from_kelvin: an overlap before " + end + " K, got " + start);
         }
-        if (ranges.getFirst().from() > LATEST_START_KELVIN) throw new IllegalArgumentException("ranges[0].from_kelvin: the ranges must reach 298.15 K, starting at or below " + LATEST_START_KELVIN + " K, got " + ranges.getFirst().from());
+        if (ranges.getFirst().from() > LATEST_START_KELVIN) throw new IllegalArgumentException("ranges[0].from_kelvin: the first range must start at or below " + LATEST_START_KELVIN + " K, got " + ranges.getFirst().from());
         if (!(ranges.getLast().to() > REFERENCE_KELVIN)) throw new IllegalArgumentException("ranges: the ranges must hold 298.15 K");
         if (!Double.isFinite(standardEntropy)) throw new IllegalArgumentException("standard_entropy_j_per_mol_kelvin: a finite number");
     }

@@ -4,8 +4,9 @@
 // Usage: node tools/thermo-glenn/thermochemistry.mjs <materials dir> <scratch dir> [--replace]
 //
 // Per species: its ranges up to 6 000 K, ascending and touching; the form checked (cp at 298.15 K and cp, H and S from both
-// sides of every joint, printed); the standard entropy at 298.15 K and 1 bar from the coefficients (below a first range that
-// starts above 298.15 K, at that range's constant end cp, the rule IdealGasThermo applies). The nine gases' blocks are
+// sides of every joint, printed); the standard entropy at 298.15 K and 1 bar from the first range's polynomial, also where
+// that range starts at 300 K (the reference point IdealGasThermo uses; the value by the held cp is printed beside it). The
+// source text names the report, the page and the data the block's comment line names. The nine gases' blocks are
 // written as ideal_gas_thermochemistry through tools/compound-import/insert-subrecord.mjs (wrappers in <scratch dir>);
 // graphite's as carbon_thermochemistry on solids/coke.json, which has no viscosity line for that tool: this script inserts
 // it before the record's closing brace with the same checks (the block reads back equal, nothing else moves, one kind of
@@ -22,7 +23,7 @@ const [materials, scratch] = args.filter((a) => a !== '--replace');
 if (!materials || !scratch) { console.error('usage: node thermochemistry.mjs <materials dir> <scratch dir> [--replace]'); process.exit(2); }
 
 const R = 8.31446261815324; // J/mol K, as the source's form uses it
-const SOURCE = 'NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, "NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species", NASA/TP-2002-211556 (a United States government work), nine-coefficient form, as distributed with the CEA program (github.com/nasa/cea, data/thermo.inp, read 2026-11-17); copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record\'s thermochemistry.';
+const SOURCE = (data) => 'NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, "NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species", NASA/TP-2002-211556 (a United States government work, redistributable), nine-coefficient form, as distributed with the CEA program: page https://github.com/nasa/cea/blob/main/data/thermo.inp, read 2026-11-17, nothing downloaded; the data its comment line names: ' + data + '. Copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record\'s thermochemistry.';
 // The source's species name, the record and its key.
 const TARGETS = {
   CH4: { path: 'properties/tjl20_methane.json', component: 'Methane' },
@@ -43,7 +44,7 @@ const lines = readFileSync(join(here, 'glenn-coefficients.txt'), 'utf8').replace
 const species = {};
 for (let i = 0; i < lines.length; i++) {
   if (!lines[i].startsWith('@ ')) continue;
-  const page = Number(lines[i].slice(2)), name = lines[i + 1].slice(0, 18).trim(), head = lines[i + 2];
+  const page = Number(lines[i].slice(2)), name = lines[i + 1].slice(0, 18).trim(), data = lines[i + 1].slice(18).trim().replace(/\.$/, ''), head = lines[i + 2];
   const count = Number(head.slice(0, 2)), hf = num(head.slice(65, 80));
   const ranges = [];
   for (let k = 0; k < count; k++) {
@@ -53,7 +54,7 @@ for (let i = 0; i < lines.length; i++) {
     const coefficients = [f(b, 0), f(b, 1), f(b, 2), f(b, 3), f(b, 4), f(c, 0), f(c, 1), f(c, 3), f(c, 4)];
     if (to <= TOP) ranges.push({ from_kelvin: from, to_kelvin: to, coefficients });
   }
-  species[name] = { page, hf, ranges };
+  species[name] = { page, hf, ranges, data };
 }
 
 const cp = (a, T) => R * (a[0] / T ** 2 + a[1] / T + a[2] + a[3] * T + a[4] * T ** 2 + a[5] * T ** 3 + a[6] * T ** 4);
@@ -69,17 +70,19 @@ for (const [name, target] of Object.entries(TARGETS)) {
   const r = sp.ranges;
   for (let k = 1; k < r.length; k++) if (r[k].from_kelvin !== r[k - 1].to_kelvin) throw new Error(name + ': ranges do not touch');
   const first = r[0].coefficients, T0 = 298.15;
-  // The standard entropy at 298.15 K: inside the first range, or below it at its constant end cp.
-  const inside = r[0].from_kelvin <= T0;
-  const s298 = inside ? s(first, T0) : s(first, r[0].from_kelvin) - cp(first, r[0].from_kelvin) * Math.log(r[0].from_kelvin / T0);
+  // The standard entropy at 298.15 K by the first range's polynomial; where that range starts above 298.15 K, the values by
+  // the held cp from its start are printed beside it (the size of the choice).
+  const inside = r[0].from_kelvin <= T0, t1 = r[0].from_kelvin;
+  const s298 = s(first, T0);
+  const held = inside ? '' : `; by the held cp from ${t1} K: H(298.15) ${(h(first, t1) - cp(first, t1) * (t1 - T0)).toFixed(3)} against ${h(first, T0).toFixed(3)} J/mol, S(298.15) ${(s(first, t1) - cp(first, t1) * Math.log(t1 / T0)).toFixed(6)} against ${s298.toFixed(6)} J/mol K`;
   const joints = [];
   for (let k = 1; k < r.length; k++) {
     const T = r[k].from_kelvin, lo = r[k - 1].coefficients, hi = r[k].coefficients;
     joints.push(`${T} K: cp ${cp(lo, T).toFixed(4)}/${cp(hi, T).toFixed(4)} (${(100 * rel(cp(lo, T), cp(hi, T))).toFixed(3)} %), H ${(100 * rel(h(lo, T), h(hi, T))).toFixed(3)} %, S ${(100 * rel(s(lo, T), s(hi, T))).toFixed(3)} %`);
   }
-  const block = { source: SOURCE, revision: 'nasa-glenn-r1', standard_entropy_j_per_mol_kelvin: Number(s298.toPrecision(10)), ranges: r };
+  const block = { source: SOURCE(sp.data), revision: 'nasa-glenn-r1', standard_entropy_j_per_mol_kelvin: Number(s298.toPrecision(10)), ranges: r };
   const key = target.key ?? 'ideal_gas_thermochemistry';
-  report.push(`${name} (page line ${sp.page}): ranges ${r.map((x) => x.from_kelvin + '-' + x.to_kelvin).join(', ')}; cp(298.15) ${cp(first, T0).toFixed(4)}${inside ? '' : ' (polynomial below its range)'}; S(298.15) ${s298.toFixed(4)}; source Hf ${sp.hf}; ${joints.join('; ')}`);
+  report.push(`${name} (page line ${sp.page}): ranges ${r.map((x) => x.from_kelvin + '-' + x.to_kelvin).join(', ')}; cp(298.15) ${cp(first, T0).toFixed(4)}${inside ? '' : ' (polynomial below its range)'}; S(298.15) ${s298.toFixed(4)}; source Hf ${sp.hf}; ${joints.join('; ')}${held}`);
   if (key === 'ideal_gas_thermochemistry') {
     const id = JSON.parse(readFileSync(join(materials, target.path), 'utf8')).id;
     writeFileSync(join(scratch, 'wrappers', name.toLowerCase() + '.json'), JSON.stringify({ id, path: target.path, component: target.component, [key]: block }, null, 2));

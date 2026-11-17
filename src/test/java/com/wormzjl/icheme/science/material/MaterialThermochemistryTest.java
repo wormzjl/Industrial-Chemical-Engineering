@@ -92,11 +92,11 @@ class MaterialThermochemistryTest {
         // The water model carries its own; the water has no flammability.
         assertEquals(-241814,SubRecords.thermochemistry(bundled,WORLD,"Water").orElseThrow().formationEnthalpy());
         assertTrue(SubRecords.flammability(bundled,WORLD,"Water").isEmpty());
-        // Without the sub-records, the records parse as they did before O9.
-        var without=MaterialCatalog.parse(changed(METHANE,o->{o.remove("thermochemistry");o.remove("flammability");}));
+        // Without the sub-records, the records parse as they did before O9 (CK-0's block rests on the thermochemistry and leaves with it).
+        var without=MaterialCatalog.parse(changed(METHANE,o->{o.remove("thermochemistry");o.remove("flammability");o.remove("ideal_gas_thermochemistry");}));
         assertTrue(SubRecords.thermochemistry(without,WORLD,"Methane").isEmpty());assertTrue(SubRecords.flammability(without,WORLD,"Methane").isEmpty());
         assertEquals(bundled.requirePackage(WORLD).properties(),without.requirePackage(WORLD).properties());
-        var dryWater=MaterialCatalog.parse(changed(WATER,o->o.remove("thermochemistry")));
+        var dryWater=MaterialCatalog.parse(changed(WATER,o->{o.remove("thermochemistry");o.remove("ideal_gas_thermochemistry");}));
         assertTrue(SubRecords.thermochemistry(dryWater,WORLD,"Water").isEmpty());
         var lowerOnly=MaterialCatalog.parse(changed(METHANE,o->o.getAsJsonObject("flammability").remove("ufl_volume_fraction")));
         assertNull(SubRecords.flammability(lowerOnly,WORLD,"Methane").orElseThrow().upperLimit());
@@ -205,7 +205,8 @@ class MaterialThermochemistryTest {
         var bundled=MaterialCatalog.bundled();var resources=new HashMap<>(bundled.resources());int thermo=0,limits=0;
         for(var entry:resources.entrySet())if(entry.getKey().startsWith(ROOT+"properties/")||entry.getKey().startsWith(ROOT+"water/")) {
             var o=JsonParser.parseString(entry.getValue()).getAsJsonObject();
-            boolean t=o.remove("thermochemistry")!=null,f=o.remove("flammability")!=null,c=o.remove("combustion")!=null;
+            // CK-0's block rests on the thermochemistry and leaves with it (its own identity test: MaterialIdealGasThermochemistryTest).
+            boolean t=o.remove("thermochemistry")!=null,f=o.remove("flammability")!=null,c=o.remove("combustion")!=null;o.remove("ideal_gas_thermochemistry");
             if(t)thermo++;if(f)limits++;if(t||f||c)entry.setValue(o.toString());
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) has thermochemistry and flammability: 46 and 40 before it.

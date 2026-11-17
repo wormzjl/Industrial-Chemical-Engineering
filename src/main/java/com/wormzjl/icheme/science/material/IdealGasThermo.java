@@ -15,10 +15,14 @@ import java.util.Objects;
  * (and the heating values that rest on them) stay the records'. {@link #entropy} is at 1 bar; {@link #gibbs} is
  * {@code H - T S}. A solid (graphite) takes the same form.</p>
  *
- * <p>Outside the ranges (below the first range's start, above the last range's end) the heat capacity is held at the end's
- * value, so {@code H} and {@code S} continue with their value and slope; a first range that starts above 298.15 K (three of
- * the species, at 300 K) reaches 298.15 K this way. The caller says so through the island's data-range notices
- * ({@code DataRangeNotices.check(what, T, minimumKelvin(), maximumKelvin(), "K", node)}); nothing here holds.</p>
+ * <p>The reference point is the first range's own polynomial at 298.15 K, also for a first range that starts at 300 K
+ * (sulfur dioxide, hydrogen chloride, graphite: 1.85 K outside the fit, where the source defines its formation enthalpy):
+ * {@code H(298.15)}, which {@link #enthalpy} subtracts, and the block's stored standard entropy are that polynomial's.</p>
+ *
+ * <p>A property request outside the ranges (below the first range's start, above the last range's end) holds the heat
+ * capacity at the end's value, so {@code H} and {@code S} continue with their value and slope from that end. The caller
+ * says so through the island's data-range notices ({@code DataRangeNotices.check(what, T, minimumKelvin(), maximumKelvin(),
+ * "K", node)}); nothing here holds.</p>
  */
 public final class IdealGasThermo {
     /** The gas constant of the source's form, J/mol K. */
@@ -30,13 +34,13 @@ public final class IdealGasThermo {
 
     private final double formationEnthalpy;
     private final IdealGasThermochemistry block;
-    /** The source's {@code H(298.15)}, J/mol, on its own datum: what {@link #enthalpy} subtracts. */
+    /** The source's {@code H(298.15)}, J/mol, on its own datum, by the first range's polynomial: what {@link #enthalpy} subtracts. */
     private final double sourceReference;
 
     private IdealGasThermo(double formationEnthalpy, IdealGasThermochemistry block) {
         if (!Double.isFinite(formationEnthalpy)) throw new IllegalArgumentException("formation enthalpy: a finite number");
         this.formationEnthalpy = formationEnthalpy; this.block = Objects.requireNonNull(block);
-        this.sourceReference = sourceEnthalpy(REFERENCE_KELVIN);
+        this.sourceReference = IdealGasThermo.R * block.ranges().getFirst().hOverR(REFERENCE_KELVIN);
     }
 
     /** A species of formation enthalpy {@code formationEnthalpy} (J/mol at 298.15 K, the record's) and block {@code block}. */
@@ -53,6 +57,10 @@ public final class IdealGasThermo {
 
     /** The heat capacity at {@code kelvin}, J/mol K. */
     public double cp(double kelvin) { check(kelvin); return R * range(clamp(kelvin)).cpOverR(clamp(kelvin)); }
+    /** The standard entropy at 298.15 K and 1 bar by the first range's polynomial, J/mol K: what the block stores. */
+    public double referenceEntropy() { return R * block.ranges().getFirst().sOverR(REFERENCE_KELVIN); }
+    /** The source's {@code H(298.15)} by the first range's polynomial, J/mol, on the source's datum. */
+    public double referenceEnthalpy() { return sourceReference; }
     /** The enthalpy at {@code kelvin}, J/mol: the record's formation enthalpy plus the source's {@code H(T) - H(298.15)}. */
     public double enthalpy(double kelvin) { check(kelvin); return formationEnthalpy + sourceEnthalpy(kelvin) - sourceReference; }
     /** The source's {@code H(T) - H(298.15)}, J/mol. */
