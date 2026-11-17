@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 /**
  * G5 family 2 (P5, batch 2026-09-24-coolprop-low-temperature): the CO2 liquidus in liquid methane, the freezing
  * temperature of a liquid at its printed composition and pressure ({@code freezingTemperature}: the liquid as one phase,
- * the standard solid-liquid solubility temperature) against Shen et al. 2012 (NIST TRC ThermoML: CH4 + CO2, 112 to 170 K,
+ * the standard solid-liquid solubility temperature) against Shen et al. 2012 (their tables 1 to 3: CH4 + CO2, 112 to 170 K,
  * and with CH4 + N2 and CH4 + C2H6 solvents of 90 to 98 % CH4; the survey's open liquidus) and Davis, Rodewald and Kurata
  * 1962 Table 4 (the crystal points of 11 liquids, 0.16 to 20.5 % CO2, at the locus pressure of their temperature, their
  * Table 1).

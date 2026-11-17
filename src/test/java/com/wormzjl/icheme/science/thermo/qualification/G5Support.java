@@ -57,7 +57,7 @@ final class G5Support {
     // Data.
 
     /**
-     * Shen et al. 2012 (NIST TRC ThermoML): the liquid's CO2 mole fraction and pressure on the solid-liquid-vapour locus,
+     * Shen et al. 2012 (their tables 1 to 3): the liquid's CO2 mole fraction and pressure on the solid-liquid-vapour locus,
      * paired by temperature and solvent. Sets 1/2 CH4 + CO2; 3/4 with a CH4 + N2 solvent; 5/6 with a CH4 + C2H6 solvent
      * (the solvent's CH4 fraction on a CO2-free basis).
      */
@@ -124,7 +124,7 @@ final class G5Support {
         return points;
     }
 
-    /** Souza et al. 2020 (ThermoML set 4): the CO2 + CH4 three-phase line near the CO2 triple point (T K, P Pa). */
+    /** Souza et al. 2020 (their table 5, set 4 of the file): the CO2 + CH4 three-phase line near the CO2 triple point (T K, P Pa). */
     static double[][] souzaLine() { return G4F1CarbonDioxideFrostPointHoldoutTest.souzaLine(); }
 
     /**
