@@ -129,6 +129,90 @@ class TagLedgerTest {
     }
     private static TagSet tagsOf(IslandCoordinator.Snapshot snapshot,long id){return node(snapshot.graph(),id).inventory().tags();}
 
+    // ---------------- 1. the coordinator's rounds ----------------
+
+    @Test void theBalanceClosesOverEveryAcceptedRound() {
+        var rig=new CertifyingRig(new CertificatePolicy(false,1e-9,1e-6,17_280,2,0),MODEL,0).recording();var ledger=new Ledger(rig);
+        var start=line(true);rig.register(1,start);
+        ledger.run(1_000);
+        var end=rig.read(1);ledger.collect();
+        assertTrue(ledger.seen.size()>=5,"several accepted rounds: "+ledger.seen.size());
+        assertEquals(end.clock().committedTick()/20.0,ledger.seconds,1e-9,"every committed round is booked once");
+        assertTrue(ledger.entered[tag("nitrogen")]>0&&ledger.left[tag("nitrogen")]>0,"the generator supplied and the void received nitrogen");
+        for(var node:end.graph().reservoirs())if(!node.fixed())assertNotNull(node.inventory().tags(),"node "+node.id()+" ends explicit");
+        ledger.assertBalanced(start,end.graph(),"over all rounds");
+    }
+
+    // ---------------- 2. and 3. a certified island's replay ----------------
+
+    /** A rig on the line, run until certified at a steady flow. */
+    private Ledger certified(boolean withTags) {
+        var rig=new CertifyingRig(new CertificatePolicy(true,1e-6,1e-3,5,2,0),MODEL,0).recording();var ledger=new Ledger(rig);
+        rig.register(1,line(withTags));
+        for(int i=0;i<40_000&&rig.stored(1).certificate().isEmpty();i++)ledger.tick();
+        assertTrue(rig.stored(1).certificate().isPresent(),"the line did not certify: "+rig.coordinator.certificationRefusal(1));
+        return ledger;
+    }
+
+    @Test void aCertifiedIslandsTagsDoNotDependOnWhenItIsMaterialised() {
+        var direct=certified(true);var steps=certified(true);
+        var certificate=direct.rig.stored(1).certificate().orElseThrow().saved().orElseThrow();
+        long base=certificate.baseTick(),duration=certificate.interval().endTick()-certificate.interval().startTick(),span=3*duration;
+        assertEquals(base,steps.rig.stored(1).certificate().orElseThrow().baseTick(),"the two rigs are one world");
+        assertTrue(direct.rig.epoch[0]<base+duration&&base+span<direct.rig.stored(1).certificate().orElseThrow().horizonTick(),"the span lies inside the window");
+        var start=line(true);
+        // (a) once, at base + 3 intervals.
+        int directFrom=direct.rig.replayed.size();
+        direct.run(base+span-direct.rig.epoch[0]);
+        long[] a=counted(()->direct.rig.read(1));direct.collect();
+        // (b) at a third, two thirds and the whole of it.
+        int stepsFrom=steps.rig.replayed.size();
+        long[] b=counted(()->{for(int k=1;k<=3;k++){steps.run(base+k*duration-steps.rig.epoch[0]);steps.rig.read(1);}});steps.collect();
+        System.out.println("TAG_COUNTERS case2a passes="+a[0]+" case2b passes="+b[0]);
+        var atA=direct.rig.read(1);var atB=steps.rig.read(1);
+        assertEquals(base+span,atA.clock().committedTick());assertEquals(base+span,atB.clock().committedTick());
+        for(long id:new long[]{TANK_A,JUNCTION,TANK_B})assertEquals(tagsOf(atA,id),tagsOf(atB,id),"node "+id+": the same bits whenever materialised");
+        // The replayed spans' bookings of (b) add up to (a)'s.
+        var spansA=direct.rig.replayed.subList(directFrom,direct.rig.replayed.size());var spansB=steps.rig.replayed.subList(stepsFrom,steps.rig.replayed.size());
+        assertEquals(1,spansA.size());assertEquals(3,spansB.size());
+        var bookedA=new TreeMap<String,Double>();var bookedB=new TreeMap<String,Double>();
+        for(var s:spansA)for(var x:s.lastResult().orElseThrow().tagBoundaries())for(int t=0;t<tags.tagCount();t++)bookedA.merge(x.nodeId()+"/"+x.kind()+"/"+x.direction()+"/"+t,x.kg().total(t),Double::sum);
+        for(var s:spansB)for(var x:s.lastResult().orElseThrow().tagBoundaries())for(int t=0;t<tags.tagCount();t++)bookedB.merge(x.nodeId()+"/"+x.kind()+"/"+x.direction()+"/"+t,x.kg().total(t),Double::sum);
+        bookedA.values().removeIf(v->v==0);bookedB.values().removeIf(v->v==0);
+        assertEquals(bookedA.keySet(),bookedB.keySet());
+        for(var key:bookedA.keySet())assertEquals(bookedA.get(key),bookedB.get(key),1e-12*bookedA.get(key),key);
+        direct.assertBalanced(start,atA.graph(),"(a)");steps.assertBalanced(start,atB.graph(),"(b)");
+        // Step 5's numbers on the fed tank: of A = T0 + k kappa M O_in it holds A N / (N + k O_out).
+        var recorded=certificate.interval().result();var baseGraph=recorded.graph();
+        var feed=recorded.pipeTransfers().stream().filter(p->p.pipeId()==FEED).findFirst().orElseThrow();
+        var draw=recorded.pipeTransfers().stream().filter(p->p.pipeId()==DRAW).findFirst().orElseThrow();
+        assertEquals(0,feed.reverse().massKg(),"nothing flows back to the generator");assertEquals(0,draw.reverse().massKg(),"nothing flows back from the junction");
+        var in=feed.forward().phaseMoles();var out=draw.forward().phaseMoles();
+        var supplier=node(baseGraph,GENERATOR).inventory();var supplied=supplier.tags();var supplierMoles=supplier.moles();
+        var before=node(baseGraph,TANK_A).inventory().tags();var held=node(atA.graph(),TANK_A).inventory();var n=held.moles();
+        int t=tag("nitrogen");double k=span/(double)duration;
+        for(int c=0;c<n.length;c++) {
+            double oIn=k*(in[0][c]+in[1][c]+in[2][c]),oOut=k*(out[0][c]+out[1][c]+out[2][c]);
+            double amount=before.get(t,c)+(supplierMoles[c]>0?supplied.get(t,c)*oIn/supplierMoles[c]:0);
+            double expected=n[c]+oOut>0?amount*n[c]/(n[c]+oOut):amount;
+            assertEquals(expected,held.tags().get(t,c),1e-12*Math.max(amount,1e-300),"tank A, carrier "+c);
+        }
+        assertTrue(held.tags().get(t,pc05)>0,"the cut carries nitrogen");
+    }
+
+    @Test void aCertifiedIslandWithoutTagsReplaysWithoutATagPass() {
+        var ledger=certified(false);var rig=ledger.rig;
+        var certificate=rig.stored(1).certificate().orElseThrow().saved().orElseThrow();
+        long base=certificate.baseTick(),duration=certificate.interval().endTick()-certificate.interval().startTick();
+        int from=rig.replayed.size();
+        long[] passes=counted(()->{ledger.run(base+2*duration-rig.epoch[0]);rig.read(1);rig.coordinator.presentation(1);ledger.run(duration/2);rig.coordinator.presentation(1);rig.read(1);});
+        assertEquals(0,passes[0],"no tag pass is counted");
+        for(var node:rig.read(1).graph().reservoirs())assertNull(node.inventory().tags(),"node "+node.id());
+        for(var node:rig.coordinator.presentation(1).graph().reservoirs())assertNull(node.inventory().tags(),"node "+node.id()+" in a preview");
+        assertTrue(rig.replayed.size()>from);
+        for(var s:rig.replayed.subList(from,rig.replayed.size())){assertTrue(s.lastResult().orElseThrow().tagBoundaries().isEmpty());for(var node:s.graph().reservoirs())assertNull(node.inventory().tags());}
+    }
+
     // ---------------- 4. compound lists ----------------
 
     @Test void aGraphMovedToALongerListAndBackKeepsEachTagByCompound() {

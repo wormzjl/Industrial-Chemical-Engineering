@@ -4,6 +4,8 @@ import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
 
 /**
@@ -20,6 +22,13 @@ import java.util.*;
  * because the recorded interval conserved and the scaling is linear. Solids never move under replay: the entry
  * evidence requires unchanged node solids, and an island on which anything moves carries no solids in transport and
  * has no filter.
+ *
+ * <p>Tags (batch 2026-11-16-solute-reaction-system, WP2 decisions D-h and D-j) do not replay linearly: over a span of k
+ * recorded intervals a vessel keeps {@code N / (N + k O)} of what it had and received, not {@code 1 - k O / (N + O)}. A
+ * certified island's tags at a tick are therefore the base's tags moved over the whole span base to tick in one implicit
+ * step ({@link TagTransport#apply} on the span's scaled interval), so they do not depend on when the island was
+ * materialised; a replayed span's tag bookings are the difference of two such spans. A base without tags costs nothing.
+ * Tags never enter the evidence: they have no physical effect.</p>
  */
 public final class IslandCertificate {
 
@@ -56,11 +65,17 @@ public final class IslandCertificate {
         /** The interval booked a transfer at a node the island owns (a vessel or a junction): a trace flush
          * ({@code PassiveIntervalSolver.flushTraces}), a one-time removal that linear replay must not repeat. */
         final boolean flushed;
+        /** The island model's tag axis ({@link FluidThermodynamics#tagModel}), on which a replay moves the base's tags; null
+         * for a summary built without a model, whose base must then hold no tags to be replayed. */
+        final TagModel tagModel;
         /** {@code molecularWeights} (kg/mol, conserved-component order) weigh the finite inventories for {@link #referenceMass}. */
         Summary(Interval interval,double[] molecularWeights){this(interval,molecularWeights,SimulationTime.ONLINE);}
         /** {@code time} is the island's time factor ({@link FluidThermodynamics#time}). */
-        Summary(Interval interval,double[] molecularWeights,SimulationTime time) {
-            this.interval=interval;startTick=interval.startTick;endTick=interval.endTick;durationTicks=Math.toIntExact(endTick-startTick);
+        Summary(Interval interval,double[] molecularWeights,SimulationTime time){this(interval,molecularWeights,time,null);}
+        /** The summary on the island's {@code model}: its molecular weights, its time factor and its tag axis. */
+        Summary(Interval interval,FluidThermodynamics model){this(interval,model.molecularWeights(),model.time(),model.tagModel());}
+        private Summary(Interval interval,double[] molecularWeights,SimulationTime time,TagModel tagModel) {
+            this.tagModel=tagModel;this.interval=interval;startTick=interval.startTick;endTick=interval.endTick;durationTicks=Math.toIntExact(endTick-startTick);
             this.time=java.util.Objects.requireNonNull(time);seconds=time.seconds(durationTicks);
             before=interval.before;result=interval.result;after=result.graph();
             if(before.reservoirs().size()!=after.reservoirs().size()||before.pipes().size()!=after.pipes().size())throw new IllegalArgumentException("Interval changed the island's structure");
@@ -265,7 +280,13 @@ public final class IslandCertificate {
 
     private final long baseTick,horizonTick;
     private final Summary summary;
-    private IslandCertificate(Summary summary,long horizonTick){this.summary=summary;baseTick=summary.endTick;this.horizonTick=horizonTick;}
+    /** Whether a replay moves tags: the base holds some and the map is not the identity; otherwise a replay moves none and books none, at no cost. */
+    private final boolean tagged;
+    private IslandCertificate(Summary summary,long horizonTick){this.summary=summary;baseTick=summary.endTick;this.horizonTick=horizonTick;tagged=!summary.exactZero&&tagged(summary.after);}
+    private static boolean tagged(PassiveNetwork base) {
+        for(var node:base.reservoirs())if(node.inventory().tags()!=null)return true;
+        return false;
+    }
 
     /**
      * The certificate the last interval supports, or empty with the reason. When every change, flow, gross pipe
@@ -379,11 +400,14 @@ public final class IslandCertificate {
      */
     static IslandCertificate rebuild(Saved saved,double[] molecularWeights){return rebuild(saved,molecularWeights,SimulationTime.ONLINE);}
     /** {@code time} is the factor the island runs under: a saved interval's seconds must be its ticks under it. */
-    static IslandCertificate rebuild(Saved saved,double[] molecularWeights,SimulationTime time) {
+    static IslandCertificate rebuild(Saved saved,double[] molecularWeights,SimulationTime time){return rebuild(saved,interval->new Summary(interval,molecularWeights,time),time);}
+    /** {@link #rebuild(Saved,double[],SimulationTime)} on the island's {@code model}, on whose tag axis a replay moves tags. */
+    static IslandCertificate rebuild(Saved saved,FluidThermodynamics model){return rebuild(saved,interval->new Summary(interval,model),model.time());}
+    private static IslandCertificate rebuild(Saved saved,java.util.function.Function<Interval,Summary> summarise,SimulationTime time) {
         var interval=saved.interval();
         if(interval.result().advancedSeconds()!=time.seconds(interval.endTick()-interval.startTick()))
             throw new IllegalArgumentException("Saved certificate interval ["+interval.startTick()+", "+interval.endTick()+"] disagrees with its result of "+interval.result().advancedSeconds()+" s");
-        var summary=new Summary(interval,molecularWeights,time);
+        var summary=summarise.apply(interval);
         for(int n=0;n<summary.moles.length;n++) {
             if(summary.moles[n]==null)continue;
             for(double delta:summary.moles[n])if(!Double.isFinite(delta))throw new IllegalArgumentException("Saved certificate has a nonfinite component delta at node "+summary.after.reservoirs().get(n).id());
@@ -402,7 +426,7 @@ public final class IslandCertificate {
         if(!policy.enabled())return new Restored(null,"certificates are off (restDetection=false)");
         String difference=saved.signature().difference(Signature.of(model,policy));
         if(difference!=null)return new Restored(null,"its "+difference+" changed");
-        var rebuilt=rebuild(saved,model.molecularWeights(),model.time());
+        var rebuilt=rebuild(saved,model);
         var issued=issue(rebuilt.summary,policy);
         if(issued.certificate()==null||issued.certificate().horizonTick!=saved.horizonTick())
             throw new IllegalArgumentException("Saved certificate with horizon "+saved.horizonTick()+" is not the certificate its interval gives under its own signature: "
@@ -425,9 +449,16 @@ public final class IslandCertificate {
     /** The island's largest pipe flow in kg/s, which the certificate keeps replaying (zero at rest). */
     public double largestFlow(){return summary.largestFlow();}
 
-    /** The island at tick t: base inventories plus the replayed fraction of the recorded change, base states. */
+    /**
+     * The island at tick t: base inventories plus the replayed fraction of the recorded change, base states, and the base's
+     * tags moved over the span base to t ({@link #span}; D-j: a preview, a load and a materialisation agree).
+     */
     PassiveNetwork graphAt(long tick) {
         if(tick<baseTick||tick>horizonTick)throw new IllegalArgumentException("Replay outside the certificate window");
+        return span(tick).graph();
+    }
+    /** {@link #graphAt}'s moles and energy, with the base's tags as they are: the graph the span's tag pass reads its end moles from. */
+    private PassiveNetwork moved(long tick) {
         var base=summary.after;if(summary.exactZero||tick==baseTick)return base;
         double f=(tick-baseTick)/(double)summary.durationTicks;var nodes=new ArrayList<PassiveNetwork.Reservoir>(base.reservoirs().size());
         for(int n=0;n<base.reservoirs().size();n++) {
@@ -440,9 +471,77 @@ public final class IslandCertificate {
         }
         return new PassiveNetwork(nodes,base.pipes(),base.scheduledTransfers());
     }
-    /** The accounting of the replayed span [from, to]: the recorded interval scaled by its fraction, on the graph at {@code to}. */
+    /**
+     * The tags of the span base to {@code tick}: the graph at {@code tick} with its tags, and what crossed the island's
+     * boundary over the whole span (cumulative, from the base).
+     */
+    private record Span(long tick,PassiveNetwork graph,List<TagTransport.Boundary> tagBoundaries) {}
+    /**
+     * The last span with tags computed, so that the usual sequence (materialise to t1, then to t2) runs one tag pass per
+     * materialisation. Read and written on the server thread only: the coordinator's materialisation and its presentation
+     * read ({@code IslandCoordinator.presentation} checks its owner); a load's certificate ({@code FluidCheckpointCodec}) is
+     * its own, not shared.
+     */
+    private Span cached;
+    /**
+     * The span base to {@code tick} (D-h): the span's interval scaled as {@link #replay} scales it, on the graph
+     * {@link #moved} builds, and the base's tags moved over it in one implicit step ({@link TagTransport#apply}). The base
+     * itself at the base tick and for the identity map.
+     */
+    private Span span(long tick) {
+        if(!tagged||tick==baseTick)return new Span(tick,moved(tick),List.of());
+        var last=cached;if(last!=null&&last.tick()==tick)return last;
+        if(summary.tagModel==null)throw new IllegalStateException("A certificate without a tag model replays a base that holds tags");
+        var result=TagTransport.apply(summary.tagModel,summary.after,scaled(baseTick,tick,moved(tick)));
+        var span=new Span(tick,result.graph(),result.tagBoundaries());cached=span;return span;
+    }
+    /**
+     * The accounting of the replayed span [from, to]: the recorded interval scaled by its fraction, on the graph at {@code to};
+     * its tag bookings the span base to {@code to} less the span base to {@code from} ({@link #span}).
+     */
     PassiveIntervalSolver.Result replay(long from,long to) {
         if(to<=from)throw new IllegalArgumentException("Empty replay");
+        if(to<baseTick||to>horizonTick||tagged&&from<baseTick)throw new IllegalArgumentException("Replay outside the certificate window");
+        // The earlier span first: in the usual sequence it is the one the last materialisation cached.
+        var start=!tagged||from==baseTick?List.<TagTransport.Boundary>of():span(from).tagBoundaries();var end=span(to);
+        var scaled=scaled(from,to,end.graph());
+        var tags=difference(end.tagBoundaries(),start);
+        return tags.isEmpty()?scaled:new PassiveIntervalSolver.Result(scaled.graph(),scaled.advancedSeconds(),scaled.averageMassFlows(),scaled.acceptedSubsteps(),scaled.rejectedSubsteps(),
+                scaled.pumpWorkJoule(),scaled.boundaries(),scaled.rejectionReasons(),scaled.endpointModes(),scaled.endpointHeads(),scaled.endpointFlows(),scaled.pipeTransfers(),
+                scaled.observations(),scaled.towers(),tags);
+    }
+    /**
+     * {@code to} less {@code from}, per (node, kind, direction) and per (tag, carrier); a difference below 0 is booked with
+     * the other direction (a booking's amounts are never negative). Ordered by node, kind, then entered before left, as
+     * {@link TagTransport} orders its own.
+     */
+    static List<TagTransport.Boundary> difference(List<TagTransport.Boundary> to,List<TagTransport.Boundary> from) {
+        if(from.isEmpty())return to;
+        record Site(long nodeId,ConservativeTransport.BoundaryTransfer.Kind kind) {}
+        var net=new HashMap<Site,double[][][]>();int tags=0,carriers=0;
+        for(int side=0;side<2;side++)for(var b:side==0?to:from) {
+            var kg=b.kg();tags=kg.tags();carriers=kg.carriers();
+            var at=net.computeIfAbsent(new Site(b.nodeId(),b.kind()),key->new double[2][][]);int d=b.direction()==1?0:1;
+            if(at[d]==null)at[d]=new double[kg.tags()][kg.carriers()];
+            for(int t=0;t<kg.tags();t++)for(int c=0;c<kg.carriers();c++)at[d][t][c]+=side==0?kg.get(t,c):-kg.get(t,c);
+        }
+        var sites=new ArrayList<>(net.keySet());sites.sort(Comparator.comparingLong(Site::nodeId).thenComparing(Site::kind));
+        var out=new ArrayList<TagTransport.Boundary>();
+        for(var site:sites) {
+            var at=net.get(site);var entered=new double[tags][carriers];var left=new double[tags][carriers];
+            for(int t=0;t<tags;t++)for(int c=0;c<carriers;c++) {
+                double in=at[0]==null?0:at[0][t][c],away=at[1]==null?0:at[1][t][c];
+                if(in>0)entered[t][c]+=in;else left[t][c]-=in;
+                if(away>0)left[t][c]+=away;else entered[t][c]-=away;
+            }
+            var e=TagSet.of(entered,carriers);var l=TagSet.of(left,carriers);
+            if(!e.zero())out.add(new TagTransport.Boundary(site.nodeId(),site.kind(),e,1));
+            if(!l.zero())out.add(new TagTransport.Boundary(site.nodeId(),site.kind(),l,-1));
+        }
+        return out;
+    }
+    /** The recorded interval scaled to the span [from, to], on {@code graph}. */
+    private PassiveIntervalSolver.Result scaled(long from,long to,PassiveNetwork graph) {
         var recorded=summary.result;double g=(to-from)/(double)summary.durationTicks;
         var boundaries=new ArrayList<ConservativeTransport.BoundaryTransfer>(recorded.boundaries().size());
         for(var b:recorded.boundaries()) {
@@ -451,7 +550,7 @@ public final class IslandCertificate {
         }
         var pipes=new ArrayList<PipeTransfer>(recorded.pipeTransfers().size());
         for(var p:recorded.pipeTransfers())pipes.add(new PipeTransfer(p.pipeId(),scale(p.forward(),g),scale(p.reverse(),g)));
-        return new PassiveIntervalSolver.Result(graphAt(to),summary.time.seconds(to-from),recorded.averageMassFlows(),0,0,g*recorded.pumpWorkJoule(),boundaries,Map.of(),
+        return new PassiveIntervalSolver.Result(graph,summary.time.seconds(to-from),recorded.averageMassFlows(),0,0,g*recorded.pumpWorkJoule(),boundaries,Map.of(),
                 recorded.endpointModes(),recorded.endpointHeads(),recorded.endpointFlows(),pipes,recorded.observations(),recorded.towers());
     }
     private static PipeTransfer.Stream scale(PipeTransfer.Stream stream,double g) {
