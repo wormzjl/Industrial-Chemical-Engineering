@@ -71,7 +71,8 @@ class TagTransportTest {
             for (var node : initial.reservoirs()) if (!node.fixed()) start += of(node, model).total(t);
             for (var node : result.graph().reservoirs()) if (!node.fixed()) { assertNotNull(node.inventory().tags(), "every stock ends explicit"); end += node.inventory().tags().total(t); }
             for (var b : result.tagBoundaries()) if (b.direction() < 0) left += b.kg().total(t); else entered += b.kg().total(t);
-            double largest = Math.max(Math.max(start, end), Math.max(left, entered));
+            // The largest term by size (WP4d-1: an account's debt is below 0).
+            double largest = Math.max(Math.max(Math.abs(start), Math.abs(end)), Math.max(left, entered));
             assertEquals(start, end + left - entered, 1e-12 * largest, model.tags().get(t).id() + ": start " + start + ", end " + end + ", left " + left + ", entered " + entered);
         }
     }
@@ -509,5 +510,81 @@ class TagTransportTest {
             assertEquals(start.total(resins), end.total(resins), "the resins stay");
             if (e == 0) assertEquals(0, applied.used()[cores], "below the limit nothing");
         }
+    }
+
+    // ---------------- accounts with a sign (WP4d-1) ----------------
+
+    /** {@code node}'s tags at its defaults with tag {@code id} on carrier {@code c} set to {@code kg}, on the axis's accounts. */
+    private TagSet debt(PassiveNetwork.Reservoir node, String id, int c, double kg) {
+        var held = tags.defaults(node.inventory().moles()).kg(); held[tag(id)][c] = kg;
+        return tags.set(held);
+    }
+    /** Whether the interval booked a {@code FLUSH} of tag {@code id} (a roundoff set to 0 or a carrier flushed). */
+    private boolean flushed(PassiveIntervalSolver.Result result, String id) {
+        for (var b : result.tagBoundaries()) if (b.kind() == ConservativeTransport.BoundaryTransfer.Kind.FLUSH && b.kg().total(tag(id)) != 0) return true;
+        return false;
+    }
+
+    @Test void aDebtOnAStreamPassesTwoVesselsAndAJunctionAndArrivesWhole() {
+        // A wet donor holding an acid_chloride debt on its water, a vessel, a junction and a last vessel, each lower in pressure.
+        var donor = vessel(330, 4e5, .3, .3);
+        var first = new PassiveNetwork.Reservoir(1, 0, donor);
+        double d = -2e-3;
+        var graph = PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(tank(1, donor, debt(first, "acid_chloride", water, d)), tank(2, vessel(330, 3e5, .3, .3), null),
+                new PassiveNetwork.Reservoir(3, 0, vessel(330, 2.5e5, .3, .3), NodeKind.JUNCTION), tank(4, vessel(330, 2e5, .3, .3), null)),
+                List.of(new PassiveNetwork.Pipe(5, 0, 1, LINE), new PassiveNetwork.Pipe(6, 1, 2, LINE), new PassiveNetwork.Pipe(7, 2, 3, LINE))), MODEL);
+        var result = solve(graph, 20);
+        assertBalanced(tags, graph, result);
+        assertFalse(flushed(result, "acid_chloride"), "nothing of the debt flushed");
+        int t = tag("acid_chloride"); double sum = 0;
+        for (var n : result.graph().reservoirs()) { double held = n.inventory().tags().total(t); assertTrue(held <= 0, "node " + n.id() + " holds " + held); sum += held; }
+        double moved = result.graph().reservoirs().get(1).inventory().tags().total(t);
+        System.out.printf(Locale.ROOT, "WP4D1_STREAM debt %.6e kg: end %.15e kg over the four nodes; the second vessel %.6e, the junction %.6e, the last %.6e%n",
+                d, sum, moved, result.graph().reservoirs().get(2).inventory().tags().total(t), result.graph().reservoirs().get(3).inventory().tags().total(t));
+        assertEquals(d, sum, 1e-12 * Math.abs(d), "the debt arrives whole");
+        assertTrue(moved < 0, "the debt moved with the stream");
+        assertTrue(result.graph().reservoirs().get(3).inventory().tags().total(t) < 0, "through the junction to the last vessel");
+    }
+
+    @Test void anAmmoniumDebtFollowsTheWatersLiquidOnATwoPhaseStream() {
+        // As the aqueous port's salt: what arrives is the donor's debt times O / (N + O) of the water liquid moved.
+        var donor = vessel(330, 3e5, .3, .3);
+        var first = new PassiveNetwork.Reservoir(1, 0, donor);
+        double d = -5;
+        var graph = new PassiveNetwork(List.of(tank(1, donor, debt(first, "ammonium", water, d)), tank(2, MODEL.initialNitrogenCharge(1, 330, 101325, NOOP), null)),
+                List.of(new PassiveNetwork.Pipe(3, 0, 1, List.of(LINE), new FlowControl.Passive(), 0, null, PhasePort.BOOT_WATER, PhasePort.BULK)));
+        var result = solve(graph, 2);
+        assertBalanced(tags, graph, result);
+        assertFalse(flushed(result, "ammonium"));
+        var transfer = result.pipeTransfers().getFirst().forward().phaseMoles();
+        var donorEnd = result.graph().reservoirs().get(0);
+        double o = transfer[0][water] + transfer[1][water];
+        double n = donorEnd.inventory().moles()[water] * (1 - donorEnd.state().vaporAmountsView()[water] / donorEnd.state().totals()[water]);
+        double arrived = result.graph().reservoirs().get(1).inventory().tags().get(tag("ammonium"), water);
+        assertTrue(o > 0);
+        assertEquals(d * o / (n + o), arrived, 1e-9 * Math.abs(d), "the water's debt leaves in the ratio of the water moved");
+        for (int c = 0; c < mw.length; c++) if (c != water) assertEquals(0, result.graph().reservoirs().get(1).inventory().tags().get(tag("ammonium"), c), "only the water carries ammonium");
+    }
+
+    @Test void anAcidChlorideDebtOnAVapourCarrierFollowsTheVapour() {
+        // A vapour of nitrogen with 0.5 mol % of the light cut at 520 K: the cut holds no liquid through the interval, so its
+        // acid_chloride rides the gas.
+        var n = new double[mw.length]; n[nitrogen] = .995; n[pc05] = .005;
+        var unit = MODEL.flashTP(520, 2e5, n, NOOP); for (int c = 0; c < n.length; c++) n[c] /= unit.volume();
+        var donor = MODEL.flashTP(520, 2e5, n, NOOP);
+        assertFalse(FluidThermodynamics.holdsLiquid(donor));
+        var first = new PassiveNetwork.Reservoir(1, 0, donor);
+        double d = -1e-3;
+        var graph = new PassiveNetwork(List.of(tank(1, donor, debt(first, "acid_chloride", pc05, d)), tank(2, MODEL.initialNitrogenCharge(1, 520, 101325, NOOP), null)),
+                List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)));
+        var result = solve(graph, 2);
+        assertBalanced(tags, graph, result);
+        assertFalse(flushed(result, "acid_chloride"));
+        double o = result.pipeTransfers().getFirst().forward().phaseMoles()[2][pc05], end = result.graph().reservoirs().get(0).inventory().moles()[pc05];
+        double arrived = result.graph().reservoirs().get(1).inventory().tags().get(tag("acid_chloride"), pc05);
+        assertTrue(o > 0);
+        assertFalse(FluidThermodynamics.holdsLiquid(result.graph().reservoirs().get(0).state()), "the donor stays a vapour");
+        assertEquals(0, result.pipeTransfers().getFirst().forward().phaseMoles()[0][pc05], "no liquid of the cut moved");
+        assertEquals(d * o / (end + o), arrived, 1e-12 * Math.abs(d), "the debt leaves with the cut's vapour");
     }
 }

@@ -271,7 +271,9 @@ class TagLedgerTest {
         // The old overload books none, and refuses a stock that holds tags rather than dropping them.
         assertThrows(IllegalArgumentException.class,()->WorldTopologyLedger.MaterialTotal.empty(width).plus(List.of(withContents),components,mw));
         assertTrue(WorldTopologyLedger.MaterialTotal.empty(width).plus(List.of(plain),components,mw).tagMasses().isEmpty());
-        assertThrows(IllegalArgumentException.class,()->new WorldTopologyLedger.MaterialTotal(new double[width],0,Map.of(),Map.of("icheme:sulfur",-1.0)));
+        // WP4d-1: a ledger total takes the signed value (an account's debt); a non-finite one is refused.
+        assertEquals(-1.0,new WorldTopologyLedger.MaterialTotal(new double[width],0,Map.of(),Map.of("icheme:sulfur",-1.0)).tagMasses().get("icheme:sulfur"));
+        assertThrows(IllegalArgumentException.class,()->new WorldTopologyLedger.MaterialTotal(new double[width],0,Map.of(),Map.of("icheme:sulfur",Double.NaN)));
     }
     /** A 1 m3 nitrogen tank's registration on a ledger axis of {@code width} entries (nitrogen first). */
     private static WorldTopologyLedger.Registration registration(long id,int x,int width) {
@@ -632,5 +634,57 @@ class TagLedgerTest {
                 at,at>0?"certificate kept: "+rig.stored(1).certificate().isPresent():"refusal "+refusal,ledger.seen.size(),made,solids,ledger.left[tag("coke_fines")]);
         assertTrue(made>0,"the vessel made coke");
         ledger.assertBalanced(start,end.graph(),"with a coking vessel");
+    }
+
+    // ---------------- 11. accounts with a sign (WP4d-1) ----------------
+
+    /** The refinery package on nitrogen, the light cut, hydrogen chloride and ammonia. */
+    private static final FluidThermodynamics BOTH=REFINERY.on(List.of("Nitrogen","crude_pc05","HydrogenChloride","Ammonia"));
+    private int bothTag(String id){var axis=BOTH.tagModel();for(int t=0;t<axis.tagCount();t++)if(axis.tags().get(t).id().equals(id))return t;throw new AssertionError(id);}
+    /** Over the vessels and junctions, mol: {@code compound}'s moles and {@code tag}'s signed kg over its molar mass. */
+    private double element(PassiveNetwork graph,String compound,String tag) {
+        var axis=BOTH.tagModel();int k=BOTH.components().indexOf(compound),t=bothTag(tag);double m=axis.tags().get(t).molarMass(),sum=0;
+        for(var node:graph.reservoirs())if(!node.fixed())sum+=node.inventory().moles()[k]+of(node,axis).total(t)/m;
+        return sum;
+    }
+    /** What crossed the island's boundary of {@code compound} and {@code tag}, mol, entered less left, the SOLUTE kind excepted (it is inside). */
+    private double crossed(PassiveIntervalSolver.Result result,String compound,String tag) {
+        var axis=BOTH.tagModel();int k=BOTH.components().indexOf(compound),t=bothTag(tag);double m=axis.tags().get(t).molarMass(),in=0;
+        for(var b:result.boundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)in+=b.moles()[k];
+        for(var b:result.tagBoundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)in+=b.direction()*b.kg().total(t)/m;
+        return in;
+    }
+
+    @Test void chlorineAndNitrogenCloseWithDebtsInTheIsland() {
+        // A generator of nitrogen with 0.1 mol % of each gas at 2.2 bar, a wet drum holding a debt of each account on its water
+        // and on its cut, a 2 bar void; all at 313.15 K.
+        var w=BOTH.molecularWeights();var names=BOTH.components();int h2o=w.length-1,n2=names.indexOf("Nitrogen"),hcl=names.indexOf("HydrogenChloride"),nh3=names.indexOf("Ammonia"),cut=names.indexOf("crude_pc05");
+        var feed=new double[w.length];feed[n2]=.998;feed[hcl]=.001;feed[nh3]=.001;
+        var unit=BOTH.flashTP(313.15,2.2e5,feed,NOOP);for(int c=0;c<feed.length;c++)feed[c]/=unit.volume();
+        var generator=new PassiveNetwork.Reservoir(GENERATOR,0,BOTH.flashTP(313.15,2.2e5,feed,NOOP),NodeKind.GENERATOR);
+        var held=new double[w.length];held[h2o]=.3*990/w[h2o];held[cut]=.1*700/w[cut];held[n2]=2.1e5*.6/(FluidThermodynamics.R*313.15);held[hcl]=1e-3;held[nh3]=1e-3;
+        var once=BOTH.flashTP(313.15,2.1e5,held,NOOP);for(int c=0;c<held.length;c++)held[c]/=once.volume();
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,BOTH.flashTP(313.15,2.1e5,held,NOOP));
+        var axis=BOTH.tagModel();var kg=axis.defaults(plain.inventory().moles()).kg();
+        kg[bothTag("acid_chloride")][h2o]=-3e-4*.035453;kg[bothTag("acid_chloride")][cut]=-2e-4*.035453;kg[bothTag("ammonium")][h2o]=-4e-4*.014007;
+        var drum=tagged(plain,axis.set(kg));
+        var gas=new double[w.length];gas[n2]=1;
+        var sink=new PassiveNetwork.Reservoir(VOID,0,BOTH.flashTP(313.15,2e5,gas,NOOP),NodeKind.VOID);
+        var top=new PassiveNetwork.Pipe(DRAW,1,2,List.of(LINE),new FlowControl.Passive(),0,null,PassiveNetwork.PhasePort.VAPOR,PassiveNetwork.PhasePort.BULK);
+        PassiveNetwork graph=new PassiveNetwork(List.of(generator,drum,sink),List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),top));
+        var solver=new PassiveIntervalSolver(BOTH);
+        for(int k=0;k<3;k++) {
+            var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            for(var pair:List.of(List.of("HydrogenChloride","acid_chloride"),List.of("Ammonia","ammonium"))) {
+                double before=element(graph,pair.get(0),pair.get(1)),after=element(result.graph(),pair.get(0),pair.get(1)),in=crossed(result,pair.get(0),pair.get(1));
+                System.out.printf(java.util.Locale.ROOT,"WP4D1_LEDGER interval %d %s: %.12e -> %.12e, crossed %.12e%n",k,pair.get(1),before,after,in);
+                assertEquals(after-before,in,1e-12*Math.max(1e-3,Math.abs(before)),"interval "+k+": "+pair.get(1)+" closes across the island");
+            }
+            var s=stock(graph,axis);var e=stock(result.graph(),axis);var into=new double[s.length];var out=new double[s.length];
+            for(var b:result.tagBoundaries())for(int t=0;t<s.length;t++)(b.direction()>0?into:out)[t]+=b.kg().total(t);
+            for(int t=0;t<s.length;t++){double largest=Math.max(Math.max(Math.abs(s[t]),Math.abs(e[t])),Math.max(into[t],out[t]));assertEquals(e[t]-s[t],into[t]-out[t],1e-12*Math.max(largest,1e-300),"interval "+k+", "+axis.tags().get(t).id());}
+            for(var b:result.tagBoundaries())for(int t=0;t<s.length;t++)for(int c=0;c<w.length;c++)assertTrue(b.kg().get(t,c)>=0,"every booking not negative");
+            graph=result.graph();
+        }
     }
 }

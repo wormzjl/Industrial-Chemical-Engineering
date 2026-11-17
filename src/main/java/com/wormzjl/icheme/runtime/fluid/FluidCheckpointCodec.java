@@ -586,7 +586,8 @@ public final class FluidCheckpointCodec {
         if(count!=expected)throw new IllegalArgumentException("Saved tags on an axis of "+count+" tags, the island model's of "+expected);
         var kg=new double[count][];
         for(int t=0;t<count;t++){kg[t]=r.sparse(MAXIMUM_ARRAY);if(kg[t].length!=carriers)throw r.invalid("tag amounts off the island's basis");}
-        try{return com.wormzjl.icheme.science.solute.TagSet.of(kg,carriers);}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}
+        // WP4d-1: a negative amount is accepted on an account of the island model's axis only.
+        try{return model.tagModel().set(kg);}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}
     }
     private static void solids(Writer w,SolidInventory solids) {
         w.varint(solids.populations().size());

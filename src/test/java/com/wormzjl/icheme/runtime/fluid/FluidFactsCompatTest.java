@@ -1650,7 +1650,8 @@ class FluidFactsCompatTest {
     /**
      * A row of schema 29 ends at its aqueous slot: it reads with no tags (null, the vessel's default contents). A row with
      * the field reads its tags by id; a present, empty field reads explicitly none. A tag off the island's axis or with a
-     * negative amount is damaged.
+     * non-finite amount is damaged; a negative amount reads (WP4d-1: an account's debt), and the rebuild's tag axis refuses
+     * it on any other tag ({@link #aDebtOnAnAccountRebuildsWithItsSignAndANegativeSaltIsRefused}).
      */
     @Test void aVesselRowWithoutTheTagFieldReadsNoTagsAndOneWithItReadsThemById() {
         int w=model.componentCount()-1;
@@ -1666,8 +1667,10 @@ class FluidFactsCompatTest {
         var none=taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of());
         assertEquals(Map.of(),FluidFacts.island(none,0,none.length,"an explicitly empty row").vessels().getFirst().tags(),"present and empty: explicitly none");
         var negative=salt.clone();negative[0]=-1e-9;
-        for(var damaged:List.of(taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",new double[w])),taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",negative))))
+        for(var damaged:List.of(taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",new double[w]))))
             assertThrows(IllegalArgumentException.class,()->FluidFacts.island(damaged,0,damaged.length,"a damaged row"));
+        var signed=taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",negative));
+        assertArrayEquals(negative,FluidFacts.island(signed,0,signed.length,"a signed row").vessels().getFirst().tags().get("salt"),"the row reads its sign; the axis judges it");
     }
 
     /**
@@ -1704,6 +1707,35 @@ class FluidFactsCompatTest {
         // Saved and read back, the restated totals keep the removed tag.
         var again=load(image(new EventPathWorld(1,rebuilt.world(),rebuilt.checkpoint().islands())),key->key.on(model),CATALOG);
         assertEquals(restated.removedTags(),again.world().orElseThrow().restated().removedTags());
+    }
+
+    /**
+     * WP4d-1: the facts' tag amounts take a debt on an account (acid_chloride) and keep its sign through a rebuild; a debt of a
+     * tag the data no longer has is removed with its sign; a negative amount on another tag (salt) is refused by the rebuild.
+     */
+    @Test void aDebtOnAnAccountRebuildsWithItsSignAndANegativeSaltIsRefused() {
+        var image=image(world());var core=FluidCheckpointCodec.readCore(image.core());
+        var t=core.topology();var topologyPack=image.packs().get(t.pack());
+        var world=FluidCheckpointCodec.worldFacts(topologyPack,FluidCheckpointCodec.topologySections(topologyPack,(int)t.offset(),t.length(),core.topologyGeneration()));
+        java.util.function.Function<Map<String,Double>,List<FluidFacts.Placed>> placed=amounts->{
+            var out=new ArrayList<FluidFacts.Placed>();
+            for(var row:core.islands()) {
+                var pack=image.packs().get(row.unit().pack());var facts=FluidCheckpointCodec.islandFacts(pack,FluidCheckpointCodec.islandSections(pack,row),row.id());
+                int n2=facts.components().indexOf("Nitrogen");
+                var tagged=facts.vessels().stream().map(v->{var map=new TreeMap<String,double[]>();amounts.forEach((id,kg)->{var a=new double[v.moles().length];a[n2]=kg;map.put(id,a);});
+                    return new FluidFacts.Vessel(v.id(),v.volume(),v.levelHeight(),v.open(),v.moles(),v.energy(),v.solids(),v.temperature(),v.pressure(),v.liquid(),v.vapor(),v.waterLiquid(),v.waterVapor(),v.hydrocarbonPressure(),v.rigid(),
+                            v.oil(),v.aqueous(),map);}).toList();
+                out.add(new FluidFacts.Placed(new FluidFacts.Island(facts.dimension(),facts.packageId(),facts.components(),tagged,facts.filters(),null),row.committed()));
+            }
+            return out;
+        };
+        var rebuilt=FluidFacts.rebuild(world,placed.apply(Map.of("acid_chloride",-.25,"unobtainium",-.5)),core.epoch(),key->key.on(model),CATALOG,true,"test");
+        int acid=-1;for(int k=0;k<model.tagModel().tagCount();k++)if(model.tagModel().tags().get(k).id().equals("acid_chloride"))acid=k;
+        int kept=0;
+        for(var entry:rebuilt.checkpoint().islands())for(var n:entry.snapshot().graph().reservoirs())if(n.kind()==PassiveNetwork.NodeKind.RESERVOIR){assertEquals(-.25,n.inventory().tags().total(acid),0,"vessel "+n.id()+" keeps its debt");kept++;}
+        assertTrue(kept>0);
+        assertEquals(-.5*kept,rebuilt.world().restated().removedTags().get("unobtainium"),1e-12,"a removed debt keeps its sign");
+        assertThrows(IllegalArgumentException.class,()->FluidFacts.rebuild(world,placed.apply(Map.of("salt",-.25)),core.epoch(),key->key.on(model),CATALOG,true,"test"),"salt is no account");
     }
 
     /**

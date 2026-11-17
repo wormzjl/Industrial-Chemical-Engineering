@@ -16,10 +16,10 @@ import java.util.Objects;
  * without a special case.</p>
  */
 public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
-                       @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids) {
-    /** An axis without a speciation plan or a solid plan. */
+                       @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids, boolean[] accounts) {
+    /** An axis without a speciation plan, a solid plan or an account. */
     public TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
-        this(tags, profile, molarMass, carries, cutLowerKelvin, null, null);
+        this(tags, profile, molarMass, carries, cutLowerKelvin, null, null, new boolean[tags.size()]);
     }
     public TagModel {
         tags = List.copyOf(tags);
@@ -36,6 +36,8 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
             for (double value : p[t]) if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("profile: must be finite and not negative");
         }
         profile = p; carries = k;
+        if (accounts.length != tags.size()) throw new IllegalArgumentException("accounts: one flag per tag");
+        accounts = accounts.clone();
         Objects.requireNonNull(tags);
     }
 
@@ -58,20 +60,44 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
     @Override public double[] molarMass() { return molarMass.clone(); }
     @Override public boolean[][] carries() { var out = new boolean[carries.length][]; for (int t = 0; t < out.length; t++) out[t] = carries[t].clone(); return out; }
     @Override public double[] cutLowerKelvin() { return cutLowerKelvin.clone(); }
+    @Override public boolean[] accounts() { return accounts.clone(); }
+    /**
+     * Whether tag {@code t} is an account (WP4d-1, plan 7.5, D15): the ion of a speciation record of the catalog, whose
+     * amount may be below 0, a debt of its compound that a holdup settles. Read without a copy.
+     */
+    public boolean accountAt(int t) { return accounts[t]; }
+    /** {@code kg} on this axis, a negative value accepted on an account only ({@link TagSet#of(double[][], int, boolean[])}). */
+    public TagSet set(double[][] kg) { return TagSet.of(kg, carrierCount(), accounts); }
 
     /**
      * The same axis with the model's speciation plan ({@link SpeciationPlan}, WP4b-2): which ion tag counts the ions of which
      * compound, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSpeciation(@org.jetbrains.annotations.Nullable SpeciationPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids, accounts);
     }
     /**
      * The same axis with its solid plan ({@link SolidPlan}, WP4c): which tag becomes which solid in a vessel, its flag and
      * its heat, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSolids(@org.jetbrains.annotations.Nullable SolidPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan, accounts);
+    }
+    /** The same axis with its accounts: per tag, whether it is one ({@link #accountAt}). */
+    public TagModel withAccounts(boolean[] accounts) {
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts);
+    }
+    /**
+     * The accounts of the axis {@code tags} under the catalog's speciation records {@code ionisations}: each tag that an acid's
+     * or a base's record names as its {@code ion}, whether or not a model lists the record's volatile.
+     */
+    public static boolean[] accountsOf(List<com.wormzjl.icheme.science.reaction.Reaction> ionisations, List<TagKind> tags) {
+        var out = new boolean[tags.size()];
+        for (var record : ionisations) {
+            if (!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law) || law.kind() == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER) continue;
+            for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(law.ion())) out[t] = true;
+        }
+        return out;
     }
 
     /** The default contents of a stock holding {@code moles} on this axis ({@link TagSet#defaults}). */

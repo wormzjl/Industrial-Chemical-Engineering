@@ -5,8 +5,11 @@ import java.util.Arrays;
 /**
  * A stock's solute amounts (batch 2026-11-16-solute-reaction-system, plan 5.3, decision D-a of WP2): kg of each tag on each
  * carrier, {@code [tag][carrier]}, on a model's tag axis ({@link TagModel#tags}) and its conserved axis (its compounds, then
- * the water), so the amounts move between compound lists exactly as moles do. Immutable; every value finite and not negative
- * (signed accounts come with WP4d). A stock without a {@code TagSet} has its default contents (D8).
+ * the water), so the amounts move between compound lists exactly as moles do. Immutable; every value finite, and not negative except on
+ * an account (WP4d-1, plan 7.5 and D15: an ion tag of a speciation record, {@link TagModel#accountAt}), whose negative
+ * amount is a debt of its compound in transit. Only {@link #of(double[][], int, boolean[])} with the axis's account mask
+ * builds a set with a debt; {@link #plus}, {@link #rescaled} and {@link #mapped} keep each value's sign. A stock without a
+ * {@code TagSet} has its default contents (D8).
  */
 public final class TagSet {
     private final double[][] kg;
@@ -17,14 +20,22 @@ public final class TagSet {
     /** A copy of {@code kg}; refuses a ragged array, NaN, infinity and a negative value. An empty array has no carriers: see {@link #of(double[][], int)}. */
     public static TagSet of(double[][] kg) { return of(kg, kg.length == 0 ? 0 : kg[0].length); }
     /** {@link #of(double[][])} on {@code carriers} carriers: every row must have that length. A model without tag records has a set of no rows on its carriers. */
-    public static TagSet of(double[][] kg, int carriers) {
+    public static TagSet of(double[][] kg, int carriers) { return of(kg, carriers, null); }
+    /**
+     * {@link #of(double[][], int)} where a row {@code t} with {@code accounts[t]} may hold negative values (a debt); every
+     * other row is refused below 0 as there. {@code accounts} null: none. Its length must equal the row count.
+     */
+    public static TagSet of(double[][] kg, int carriers, boolean[] accounts) {
         if (carriers < 0) throw new IllegalArgumentException("tag amounts: a negative carrier count");
+        if (accounts != null && accounts.length != kg.length) throw new IllegalArgumentException("tag amounts: an account mask of " + accounts.length + " on " + kg.length + " tags");
         var copy = new double[kg.length][];
         for (int t = 0; t < kg.length; t++) {
             if (kg[t].length != carriers) throw new IllegalArgumentException("tag amounts: a ragged array");
             copy[t] = kg[t].clone();
+            boolean signed = accounts != null && accounts[t];
             for (double value : copy[t])
-                if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("tag amounts: must be finite and not negative, got " + value);
+                if (signed ? !Double.isFinite(value) : !(value >= 0) || Double.isInfinite(value))
+                    throw new IllegalArgumentException(signed ? "tag amounts: an account must be finite, got " + value : "tag amounts: must be finite and not negative, got " + value);
         }
         return new TagSet(copy, carriers);
     }
@@ -55,6 +66,11 @@ public final class TagSet {
         for (double value : kg[tag]) sum += value;
         return sum;
     }
+    /** Whether any amount is below 0 (a debt on an account). */
+    public boolean signed() {
+        for (var row : kg) for (double value : row) if (value < 0) return true;
+        return false;
+    }
     /** Whether every amount is 0. */
     public boolean zero() {
         for (var row : kg) for (double value : row) if (value != 0) return false;
@@ -77,9 +93,13 @@ public final class TagSet {
         for (int c = 0; c < carriers; c++) {
             if (oldMoles[c] == 0) continue;
             double ratio = newMoles[c] / oldMoles[c];
-            for (int t = 0; t < kg.length; t++) out[t][c] = kg[t][c] * ratio;
+            for (int t = 0; t < kg.length; t++) {
+                out[t][c] = kg[t][c] * ratio;
+                if (!Double.isFinite(out[t][c])) throw new IllegalArgumentException("tag amounts: a rescale to " + out[t][c]);
+            }
         }
-        return of(out, carriers);
+        // The sign of each value is kept (a debt rescaled stays a debt).
+        return new TagSet(out, carriers);
     }
     /**
      * The amounts on another compound list (WP2b): column {@code i} goes to column {@code map[i]} of {@code carriers}; a

@@ -110,6 +110,31 @@ class TagSetTest {
         assertThrows(IllegalStateException.class, () -> TagSet.of(new double[][]{{-0.0}}).mapped(new int[]{-1}, 1));
     }
 
+    /** WP4d-1: an account may hold a debt; every other tag is refused below 0; plus, rescaled and mapped keep the sign. */
+    @Test void anAccountHoldsADebtAndEveryOtherTagIsRefusedBelowZero() {
+        var accounts = new boolean[]{false, true};
+        var set = TagSet.of(new double[][]{{1, 2}, {-3, .5}}, 2, accounts);
+        assertEquals(-2.5, set.total(1)); assertTrue(set.signed()); assertFalse(set.zero());
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{-1, 2}, {0, 0}}, 2, accounts), "a debt on a tag that is no account");
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{1, 2}, {-3, .5}}, 2), "without the mask a debt is refused");
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{1, 2}, {Double.NEGATIVE_INFINITY, 0}}, 2, accounts));
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{1, 2}}, 2, accounts), "a mask of another length");
+        assertEquals(TagSet.of(new double[][]{{2, 2}, {-2, .5}}, 2, accounts), set.plus(TagSet.of(new double[][]{{1, 0}, {1, 0}})));
+        assertEquals(-6, set.rescaled(new double[]{1, 1}, new double[]{2, 1}).get(1, 0), "rescaled keeps the sign");
+        assertEquals(-3, set.mapped(new int[]{1, 0}, 2).get(1, 1), "mapped keeps the sign");
+        assertTrue(TagSet.of(new double[][]{{0, 0}, {0, 0}}, 2, accounts).zero());
+        // The catalog's accounts: the ions of its acids and bases, whether or not a model lists the volatile.
+        var axis = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("Nitrogen", "crude_pc05")).tagModel();
+        for (int t = 0; t < axis.tagCount(); t++) {
+            var id = axis.tags().get(t).id();
+            assertEquals(id.equals("acid_chloride") || id.equals("ammonium"), axis.accountAt(t), id);
+        }
+        var kg = axis.defaults(new double[axis.carrierCount()]).kg(); kg[tagIndex(axis, "ammonium")][axis.water()] = -1e-3;
+        assertEquals(-1e-3, axis.set(kg).total(tagIndex(axis, "ammonium")));
+        kg[tagIndex(axis, "salt")][axis.water()] = -1e-3;
+        assertThrows(IllegalArgumentException.class, () -> axis.set(kg), "salt is no account");
+    }
+
     private static int tagIndex(TagModel model, String id) {
         for (int t = 0; t < model.tagCount(); t++) if (model.tags().get(t).id().equals(id)) return t;
         throw new AssertionError(id);

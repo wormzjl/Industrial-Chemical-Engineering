@@ -283,7 +283,7 @@ public final class Reactions {
             if (t < 0) continue;
             for (var node : graph.reservoirs()) {
                 var held = node.inventory().tags();
-                if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null || !(held.total(t) > 0)) continue;
+                if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null || held.total(t) == 0) continue;
                 asked.set(r); growth.add(node.id());
                 break;
             }
