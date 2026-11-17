@@ -182,6 +182,20 @@ What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 7
 
 **Decided** (owner, 2026-11-17: "you should consider mixing two different crude with different composition", then "the tag should average on mixing with different content"; "I'll fetch it first" on the hot residue paper). Each vessel is read on its own content, and a blend on the mass-weighted mean of what went into it, which is what the tag pass already gives (tags add; the share per kg is their mean). So the content is one vector per vessel: kg of asphaltenes and cores per kg of each carrier cut, taken from the vessel's own tags at the interval's start by the interval solver, and passed with the donor vessel at every viscosity call; the overloads without it go, so the compiler finds every call. A stock without tags reads the cuts' default shares. Worked on the bundled crudes (`tmp/laws-audit/luo-blend.mjs`, form C, mPa s): medium 22.9 and dilbit 125 at 15 °C give a half-and-half blend of 51.4 at 8.5 wt% (60 °C: 4.64, 12.2, 7.39; 120 °C: 1.33, 1.80, 1.54); light 3.09 and heavy 1 260 give 28.9 at 6.05 wt%. Read on an island mean instead, the unmixed tanks would be up to 9 % off at 15 °C and 4 % at 120 °C. The package is briefed after the hot residue paper is read.
 
+**The hot residue check** (2026-11-17; the owner fetched the paper; `tmp/laws-audit/luo-storm.mjs`). Storm, Barresi and Sheu, Energy & Fuels 9 (1995) 168: Ratawi vacuum residue (21 wt% n-heptane asphaltenes) and twelve dilutions of it in its own non-asphaltenic fraction, 25 to 375 °C. The law above was fitted on another oil at 20 to 60 °C and to a volume fraction of 0.135; nothing in it was changed for this comparison.
+
+- Their Table 1, relative viscosity at 93 °C for volume fractions 0.016 to 0.178 (1.1 to 9.9): the law gives 1.17 to 10.7, every point within 11 % (rms of ln 0.057).
+- Their Table 2 gives the solvation constant from 25 to 375 °C (3.7 at 25 °C, 2.5 at 93 °C, 1.7 at 150 °C, 1.4 at 200 °C, 1.2 at 250 °C, 1.0 from 300 °C: bare spheres). Relative viscosity anchored on the measured 93 °C value, the paper against the law:
+
+| Volume fraction | 150 °C | 200 °C | 250 °C | 300 °C | 350 °C |
+|---|---|---|---|---|---|
+| 0.05 | 1.42 / 1.43 | 1.33 / 1.31 | 1.28 / 1.24 | 1.22 / 1.20 | 1.22 / 1.18 |
+| 0.10 | 2.06 / 2.18 | 1.79 / 1.80 | 1.64 / 1.60 | 1.50 / 1.50 | 1.50 / 1.43 |
+| 0.178 (the residue itself) | 3.85 / 4.98 | 2.89 / 3.36 | 2.42 / 2.65 | 2.05 / 2.29 | 2.05 / 2.10 |
+
+- So the extrapolation holds: within 6 % up to a volume fraction of 0.10, and for the whole residue 1.3 times high at 150 °C, 1.16 at 200 °C and within 12 % from 250 °C. The law stays as fitted.
+- The paper also reports what the law does not hold: below 65 °C a residue above a volume fraction of 0.115 gains a yield stress (it sets), and above 350 °C the changes are not reversible (cracking). The game has neither; the cap at a volume fraction of 0.30 bounds the cold end.
+
 ## Open items
 
 - **O1.** Closed by F6.
