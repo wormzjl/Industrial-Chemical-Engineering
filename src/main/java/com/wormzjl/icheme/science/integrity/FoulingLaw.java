@@ -25,9 +25,10 @@ public final class FoulingLaw {
 
     /**
      * The default time constant {@code τ}, process hours ({@code fouling.asymptoteProcessHours}): the owner's decision of
-     * 2026-11-16 (D12, "10x"), ten times O1's 10 h. 25 hours of play at the default time factor 4; a column's trays foul with it too.
+     * 2026-11-17 (batch 2026-11-16-solute-reaction-system, WP-TIME: "default 500h for fouling & corrosion"; D12 of 2026-11-16
+     * had 100 h). 125 hours of play at the default time factor 4; a column's trays foul with it too.
      */
-    public static final double DEFAULT_TIME_PROCESS_HOURS = 100;
+    public static final double DEFAULT_TIME_PROCESS_HOURS = 500;
 
     /**
      * The game's end deposit as a share of the TEMA anchor: the owner's decision of 2026-11-16 (D14, "Yes, halve them").

@@ -32,7 +32,7 @@ import java.util.Set;
  * material of construction, from the streams on its ports, by the world's own laws ({@link CorrosionLaw}, {@link ErosionLaw}). A
  * structure has one material, so its worst stream governs. A control valve has no wall: its row is its trim's life. Mixers,
  * splitters and filters are pipe fittings with no wall and get no row. The corrosive air (M9) is not rated: a sheet has no place in
- * the world. Lives run on the server's default corrosion year ({@link WallState#DEFAULT_YEAR_PROCESS_HOURS}, 200 process hours): the
+ * the world. Lives run on the server's default corrosion year ({@link WallState#DEFAULT_YEAR_PROCESS_HOURS}, 500 process hours): the
  * simulator is a client tool and reads no server setting. State, rebuilt with every rating, never saved: the player's choice is a sizing fact ({@code SizingFacts.UnitFacts#material}).
  * Pure; no Minecraft types.
  */
