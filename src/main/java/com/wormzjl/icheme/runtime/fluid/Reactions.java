@@ -351,6 +351,42 @@ public final class Reactions {
         return (mass / ra + mass / rb) / 2 / seconds;
     }
 
+    /**
+     * An oil liquid's properties for the surface coking law (WP4s, S4): density kg/m3, viscosity Pa s, heat capacity J/kgK,
+     * conductivity W/mK, at the state's temperature K, and its mass in kg.
+     */
+    public record OilLiquid(double density, double viscosity, double heatCapacity, double conductivity, double temperature, double mass) {}
+    /** The chord over which an oil liquid's heat capacity is read, K: from this far below its temperature to it. */
+    static final double CHORD_KELVIN = 1;
+
+    /**
+     * {@code state}'s oil liquid's properties, from the calls the liquid film of D15 uses: its slot's viscosity
+     * ({@code slotViscosity}), the petroleum conductivity rule at its temperature ({@link com.wormzjl.icheme.science.fluid.network.HeatCurve#oilConductivity}),
+     * and its heat capacity as the enthalpy chord of the oil liquid alone from two to one {@link #CHORD_KELVIN} below its
+     * temperature (an oil at its bubble point is all liquid there). Null without oil liquid, or where a property is refused or not
+     * positive and finite.
+     */
+    public static OilLiquid oilLiquid(FluidThermodynamics model, FluidThermodynamics.State state) {
+        if (!FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL)) return null;
+        int slot = state.slot(FluidThermodynamics.OIL);
+        var moles = FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL);
+        double volume = FluidThermodynamics.phaseVolume(state, FluidThermodynamics.OIL), t = state.temperature(), mass = 0;
+        var mw = model.molecularWeights();
+        for (int c = 0; c < moles.length; c++) mass += moles[c] * mw[c];
+        if (slot < 0 || !(volume > 0) || !(mass > 0)) return null;
+        try {
+            double mu = model.slotViscosity(state, slot, null, null);
+            var low = model.flashTP(t - 2 * CHORD_KELVIN, state.pressure(), moles, () -> {});
+            var high = model.flashTP(t - CHORD_KELVIN, state.pressure(), moles, () -> {});
+            double cp = (high.enthalpy() - low.enthalpy()) / mass / CHORD_KELVIN;
+            double k = com.wormzjl.icheme.science.fluid.network.HeatCurve.oilConductivity(t);
+            if (!(mu > 0) || !(cp > 0) || !Double.isFinite(mu + cp)) return null;
+            return new OilLiquid(mass / volume, mu, cp, k, t, mass);
+        } catch (IllegalArgumentException refused) {
+            return null;
+        }
+    }
+
     /** {@code node}'s oil-liquid density, kg/m³; 0 for none. */
     private static double oilDensity(PassiveNetwork.Reservoir node, double[] mw) {
         if (node.empty() || !FluidThermodynamics.holdsPhase(node.state(), FluidThermodynamics.OIL)) return 0;

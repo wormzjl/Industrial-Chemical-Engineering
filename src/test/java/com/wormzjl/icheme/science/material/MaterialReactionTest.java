@@ -71,7 +71,9 @@ class MaterialReactionTest {
         for(var row:CATALOG.contentProfile("icheme:refinery")[CATALOG.tagIndex("asphaltene_cores")])assertEquals(0,row,"no default profile: cores are only made");
 
         var surface=record("surface_coking");
-        assertEquals(new Reaction.ThresholdDeposit(.0575,-.66,-.33,4811,1.59e-10),surface.law());
+        var law=(Reaction.ThresholdDeposit)surface.law();
+        assertEquals(List.of(-.66,-.33,4811.0,.02,.04,.2,4.0,500.0),List.of(law.reynoldsExponent(),law.prandtlExponent(),law.activationKelvin(),law.referenceBoreMetres(),law.factorReference(),law.factorMinimum(),law.factorMaximum(),law.fittedProcessHours()));
+        assertEquals(2.7652e-9,law.removalPerPascal()/law.deposition(),1e-4*2.7652e-9,"the plan's ratio (WP4s)");
         assertEquals(new Reaction.Window(473,true,false,false),surface.window());assertEquals(EnumSet.of(Site.HEAT_SIDE),surface.sites());
         assertEquals(List.of(new Reaction.Make("coke_fines",1,Placement.SAME)),surface.makes());
     }

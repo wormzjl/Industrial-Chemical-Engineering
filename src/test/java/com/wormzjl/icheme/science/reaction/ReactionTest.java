@@ -15,7 +15,9 @@ class ReactionTest {
     private static final Reaction.FirstOrder HYDROLYSIS = new Reaction.FirstOrder(180 * Math.exp(-5190 / 613.15), 613.15, 5190);
     /** The cores form (D-r9): asphaltenes and resins react to cores, k = rate exp(-25258 (1/T - 1/673.15)). */
     private static final Reaction.FirstOrder ASPHALTENES = new Reaction.FirstOrder(4.333e-4, 673.15, 25258), RESINS = new Reaction.FirstOrder(2.167e-4, 673.15, 25258);
-    private static final Reaction.ThresholdDeposit SURFACE = new Reaction.ThresholdDeposit(.0575, -.66, -.33, 4811, 1.59e-10);
+    private static final Reaction.ThresholdDeposit SURFACE = new Reaction.ThresholdDeposit(.0575, -.66, -.33, 4811, 1.59e-10, .02, .04, .2, 4, 500);
+    /** The plan's law at p 1 and s 1: max(0, F - R). */
+    private static double rate(double re, double pr, double kelvin, double shear) { return Math.max(0, SURFACE.formation(re, pr, kelvin) - SURFACE.removal(shear)); }
 
     /** Half a unit of the table's last digit. */
     private static void table(double expected, double actual, String what) {
@@ -82,18 +84,19 @@ class ReactionTest {
      */
     private static double reynolds(double v) { return 17100 * v / 2; }
     private static double shear(double v) { return 7.2 * Math.pow(v / 2, 1.75); }
-    private static double hours(double v, double celsius) { return .0009 / SURFACE.rate(1, reynolds(v), 10, celsius + C, shear(v)) / 3600; }
+    private static double hours(double v, double celsius) { return .0009 / rate(reynolds(v), 10, celsius + C, shear(v)) / 3600; }
 
     @Test void surfaceCokingMeetsThePlansBenchmark() {
-        assertEquals(0, SURFACE.rate(1, reynolds(3), 10, 229 + C, shear(3)), "no deposit at 3 m/s below 230 C");
-        assertTrue(SURFACE.rate(1, reynolds(3), 10, 231 + C, shear(3)) > 0, "a deposit at 3 m/s above 230 C");
+        assertEquals(0, rate(reynolds(3), 10, 229 + C, shear(3)), "no deposit at 3 m/s below 230 C");
+        assertTrue(rate(reynolds(3), 10, 231 + C, shear(3)) > 0, "a deposit at 3 m/s above 230 C");
         table(8.3, hours(1, 350), "0.0009 m2K/W at 350 C and 1 m/s");
         table(14, hours(2, 350), "at 350 C and 2 m/s");
         table(4.7, hours(1, 400), "at 400 C and 1 m/s");
         table(38, hours(1, 250), "at 250 C and 1 m/s");
-        double f = SURFACE.formation(1, reynolds(2), 10, 350 + C);
+        double f = SURFACE.formation(reynolds(2), 10, 350 + C);
         assertEquals(.0575 * Math.pow(8550 * 2, -.66) * Math.pow(10, -.33) * Math.exp(-4811 / (350 + C)), f, 1e-12 * f, "the formation term alone");
-        assertEquals(2 * SURFACE.rate(1, reynolds(1), 10, 350 + C, shear(1)), SURFACE.rate(2, reynolds(1), 10, 350 + C, shear(1)), 1e-20, "p scales the bracket");
+        var terms = new Reaction.ThresholdDeposit.Terms(reynolds(1), 10, shear(1), SURFACE.formation(reynolds(1), 10, 350 + C), SURFACE.removal(shear(1)));
+        assertEquals(2 * SURFACE.rate(1, 1, terms), SURFACE.rate(1, 2, terms), 1e-20, "p scales the bracket");
     }
 
     private static Reaction record(String id, String used, String made, Reaction.Law law) {

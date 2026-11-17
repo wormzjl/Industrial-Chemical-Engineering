@@ -1189,7 +1189,8 @@ public final class MaterialCatalog {
                     }
                     yield new Reaction.Transfer(bool(l,"at_once"),limit);
                 }
-                case "threshold_deposit"->new Reaction.ThresholdDeposit(number(l,"deposition"),number(l,"reynolds_exponent"),number(l,"prandtl_exponent"),number(l,"activation_kelvin"),number(l,"removal_per_pascal"));
+                case "threshold_deposit"->new Reaction.ThresholdDeposit(number(l,"deposition"),number(l,"reynolds_exponent"),number(l,"prandtl_exponent"),number(l,"activation_kelvin"),number(l,"removal_per_pascal"),
+                        number(l,"reference_bore_metres"),number(l,"factor_reference"),number(l,"factor_minimum"),number(l,"factor_maximum"),number(l,"fitted_process_hours"));
                 default->throw new IllegalArgumentException("type: expected first_order, transfer or threshold_deposit, got "+type);
             };
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
