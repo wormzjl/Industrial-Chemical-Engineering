@@ -202,8 +202,9 @@ class MaterialReactionTest {
             assertEquals(EnumSet.of(Site.VESSEL),r.sites());
             assertEquals(0,r.enthalpyJoulePerKg());
             var kind=CATALOG.tags().stream().filter(t->t.id().equals(tag)).findFirst().orElseThrow();
-            assertEquals(com.wormzjl.icheme.science.solute.TagKind.TagClass.ACID_GAS,kind.tagClass(),"the class of acid_chloride, the other account");
-            assertEquals(CATALOG.tags().stream().filter(t->t.id().equals("acid_chloride")).findFirst().orElseThrow().carriers(),kind.carriers());
+            // WPK-2b: class bound (a compound in transit moves with its carrier over every phase), on every carrier.
+            assertEquals(com.wormzjl.icheme.science.solute.TagKind.TagClass.BOUND,kind.tagClass());
+            assertEquals(EnumSet.allOf(com.wormzjl.icheme.science.solute.TagKind.Carrier.class),kind.carriers());
             assertEquals(com.wormzjl.icheme.science.solute.TagKind.Ion.NONE,kind.ion());
             assertEquals(molar.get(e.getKey()),kind.molarMass(),0,"the compound's dataset");
             assertTrue(accounts[CATALOG.tags().indexOf(kind)],tag+" is an account");
@@ -224,7 +225,7 @@ class MaterialReactionTest {
         // The records are checked in id order: methane's, before oxygen's, meets the tag twice.
         refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","methane_account")),"reactions/methane_account.json","uses[0].tag: methane_account is already the account of oxygen_account");
         refused(changed(a,o->o.add("uses",JsonParser.parseString("[]"))),a,"uses: at least one used tag");
-        refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an account law makes no tags");
+        refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"carbon_dioxide_account\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an account law makes no tags");
         refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium or account, got ledger");
     }
 

@@ -31,8 +31,11 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
     /** A tag id: lower case, digits and underscores, at most 64 characters. */
     public static final String ID_PATTERN = "[a-z][a-z0-9_]{0,63}";
 
-    /** Who may carry a tag. JSON {@code "pseudocomponents"}, {@code "water"}. */
-    public enum Carrier { PSEUDOCOMPONENTS, WATER }
+    /**
+     * Who may carry a tag. JSON {@code "pseudocomponents"} (the cuts), {@code "water"}, {@code "compounds"} (WPK-2b,
+     * appended: every component that is neither a cut nor the water, as an account riding on whatever flows).
+     */
+    public enum Carrier { PSEUDOCOMPONENTS, WATER, COMPOUNDS }
     /** Phase affinity (D3). JSON {@code "bound"}, {@code "dissolved"}, {@code "acid_gas"}. */
     public enum TagClass { BOUND, DISSOLVED, ACID_GAS }
     /** Where a dissolved amount goes when its carrier's liquid is gone. JSON {@code "heaviest_cut"}, {@code "water"}, {@code "stay"}. */

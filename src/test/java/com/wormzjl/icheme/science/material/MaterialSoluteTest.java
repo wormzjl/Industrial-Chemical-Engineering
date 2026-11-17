@@ -31,7 +31,8 @@ class MaterialSoluteTest {
     }
     /** One row of the brief's table: id, carriers, class, stranded, ion, distribution, cap. */
     private record Row(String id,Set<Carrier> carriers,TagClass tagClass,Stranded stranded,Ion ion,Distribution distribution,double cap) {}
-    private static final Set<Carrier> P=EnumSet.of(Carrier.PSEUDOCOMPONENTS),PW=EnumSet.of(Carrier.PSEUDOCOMPONENTS,Carrier.WATER),W=EnumSet.of(Carrier.WATER);
+    private static final Set<Carrier> P=EnumSet.of(Carrier.PSEUDOCOMPONENTS),PW=EnumSet.of(Carrier.PSEUDOCOMPONENTS,Carrier.WATER),W=EnumSet.of(Carrier.WATER),
+            PWC=EnumSet.allOf(Carrier.class);
     /** The table, in id order. */
     private static final List<Row> ROWS=List.of(
             new Row("acid",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
@@ -39,27 +40,40 @@ class MaterialSoluteTest {
             new Row("ammonium",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
             new Row("asphaltene_cores",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("asphaltenes",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
-            // WPK-2: the six compounds' accounts, as acid_chloride.
-            new Row("carbon_dioxide_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
-            new Row("carbon_monoxide_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
+            // WPK-2: the six compounds' accounts; WPK-2b: class bound, on every carrier.
+            new Row("carbon_dioxide_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("carbon_monoxide_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("caustic",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
             new Row("coke_fines",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.5),
-            new Row("hydrogen_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("hydrogen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
-            new Row("methane_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("methane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("nickel",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.002),
             new Row("nitrogen",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
-            new Row("oxygen_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("oxygen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("resins",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("salt",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
             new Row("sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
             new Row("vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005),
-            new Row("water_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5));
+            new Row("water_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5));
 
     /**
      * Case 1: the twenty tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm (WP4a
      * added asphaltene_cores, the thirteen of WP1 and the cores of the owner's cores form D-r9; WPK-2 the six accounts).
      */
+    /** WPK-2b: the word {@code compounds} reads, and on a model each account rides on every compound, each other tag on none of them. */
+    @Test void anAccountRidesOnTheCompoundsThatAreNeitherACutNorTheWater() {
+        assertEquals(Carrier.COMPOUNDS,TagKind.parse(Carrier.class,"carriers","compounds"));
+        var model=com.wormzjl.icheme.fluid.support.FluidTestSupport.model(MaterialCatalog.bundled(),"icheme:refinery").on(List.of("Nitrogen","Oxygen","crude_pc05"));
+        var axis=model.tagModel();int pc=model.components().indexOf("crude_pc05"),w=model.componentCount()-1;
+        for(int t=0;t<axis.tagCount();t++) {
+            var id=axis.tags().get(t).id();boolean account=id.endsWith("_account");
+            for(String gas:List.of("Nitrogen","Oxygen"))assertEquals(account,axis.carriesAt(t,model.components().indexOf(gas)),id+" on "+gas);
+            assertEquals(axis.tags().get(t).carriers().contains(Carrier.PSEUDOCOMPONENTS),axis.carriesAt(t,pc),id+" on the cut");
+            assertEquals(axis.tags().get(t).carriers().contains(Carrier.WATER),axis.carriesAt(t,w),id+" on the water");
+        }
+    }
+
     @Test void theTwentyTagsLoadInIdOrderWithTheirFields() {
         var catalog=MaterialCatalog.bundled();var tags=catalog.tags();
         assertEquals(ROWS.stream().map(Row::id).toList(),tags.stream().map(TagKind::id).toList());
@@ -69,8 +83,10 @@ class MaterialSoluteTest {
             assertEquals(row.carriers(),tag.carriers(),row.id());assertEquals(row.tagClass(),tag.tagClass(),row.id());
             assertEquals(row.stranded(),tag.stranded(),row.id());assertEquals(row.ion(),tag.ion(),row.id());
             assertEquals(row.distribution(),tag.distribution(),row.id());assertEquals(row.cap(),tag.maximumPerKgCarrier(),row.id());
-            // WP3b bumped the two tags of the sum group.
-            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")?"-r2":"-r1"),tag.revision());
+            // WP3b bumped the two tags of the sum group; WPK-2b the six accounts (a compound may carry them).
+            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")||row.id().endsWith("_account")?"-r2":"-r1"),tag.revision());
+            // WPK-2b: only an account rides on the compounds that are neither a cut nor the water.
+            assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
             assertTrue(tag.source().contains("batch 2026-11-16-solute-reaction-system"),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());

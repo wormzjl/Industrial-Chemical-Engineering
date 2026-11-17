@@ -10,7 +10,8 @@ import java.util.Objects;
  *
  * <p>{@code profile[t][c]}: the default content, kg of tag per kg of compound. {@code molarMass[c]}: kg/mol.
  * {@code carries[t][c]}: tag {@code t}'s carriers hold {@link TagKind.Carrier#PSEUDOCOMPONENTS} and compound {@code c} is a
- * petroleum fraction, or hold {@link TagKind.Carrier#WATER} and {@code c} is the water. {@code cutLowerKelvin[c]}: a cut's
+ * petroleum fraction, hold {@link TagKind.Carrier#WATER} and {@code c} is the water, or (WPK-2b) hold
+ * {@link TagKind.Carrier#COMPOUNDS} and {@code c} is neither. {@code cutLowerKelvin[c]}: a cut's
  * lower bound, 0 K for a cut without one, NaN for a compound that is no cut and for the water (the convention
  * {@link ContentProfile#heaviest} reads). A model without tag records has no tags and empty rows: every user takes that
  * without a special case.</p>
@@ -136,7 +137,7 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
         var carries = new boolean[tags.size()][n];
         for (int t = 0; t < tags.size(); t++) {
             var carriers = tags.get(t).carriers();
-            for (int c = 0; c < n - 1; c++) carries[t][c] = petroleumFraction[c] && carriers.contains(TagKind.Carrier.PSEUDOCOMPONENTS);
+            for (int c = 0; c < n - 1; c++) carries[t][c] = carriers.contains(petroleumFraction[c] ? TagKind.Carrier.PSEUDOCOMPONENTS : TagKind.Carrier.COMPOUNDS);
             carries[t][n - 1] = carriers.contains(TagKind.Carrier.WATER);
         }
         return new TagModel(tags, profile, molarMass, carries, cut);

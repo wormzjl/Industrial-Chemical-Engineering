@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "id": "carbon_monoxide_account",
-  "revision": "carbon_monoxide_account-r1",
-  "source": "An account of batch 2026-11-16-solute-reaction-system (WPK-2): its signed amount counts kg of carbon monoxide that a record booked elsewhere owes a vessel (below 0) or gives it (above 0), at the compound's molar mass (its dataset chemsep_carbon_monoxide); a vessel settles it into the compound at an interval's start. Class, carriers and maximum as acid_chloride's, the other account: it rides with the liquid where one is held, else with the gas, on the water or a cut.",
+  "revision": "carbon_monoxide_account-r2",
+  "source": "An account of batch 2026-11-16-solute-reaction-system (WPK-2): its signed amount counts kg of carbon monoxide that a record booked elsewhere owes a vessel (below 0) or gives it (above 0), at the compound's molar mass (its dataset chemsep_carbon_monoxide); a vessel settles it into the compound at an interval's start. An account rides on whatever flows (r2, WPK-2b): the water, a cut or any other compound, in proportion to the mass that carries it. Class bound (r2): a compound in transit moves with its carrier over every phase, in proportion to the carrier's whole flow; maximum as acid_chloride's.",
   "carriers": [
     "water",
-    "pseudocomponents"
+    "pseudocomponents",
+    "compounds"
   ],
-  "class": "acid_gas",
+  "class": "bound",
   "molar_mass_kg_per_mol": 0.0280101,
   "maximum_per_kg_carrier": 0.5
 }
