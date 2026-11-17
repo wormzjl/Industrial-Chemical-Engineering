@@ -38,3 +38,33 @@
 3. Risk: a port lists the faces it joins, so a pipe on a side without a port no longer connects. The ports must follow the drawn neighbours, or the worlds change shape; the connection must be proved at the nozzle, not by block presence.
 4. Risk: the worlds change. Form C against H stays comparable only if both forms place the same ported tanks.
 5. Expected cost: WP4c's measurement. Once a bed grows, its island leaves certification ("node solids changed" each interval), and the counters show the cost of solving every slice.
+
+# Part 2, WPC-2: constructed tanks; a certified hot tank is not woken to coke (stopped, outcome b)
+
+**Harness** (tools only, all behind `holdFuzz.hot`):
+- Every drawn tank registers with one BULK nozzle (role VESSEL) on each side where the seed's whole block list has a pipe-kind neighbour whose face meets it. The sides are taken before the first placement; there is no new draw.
+- One slice after the last placement, each port's join is proved by the compiler's own `Device.joins` on the registered devices. Each tank gets a line `PORTS tank= ports= joined= linked=`, where `linked` counts island-graph links (a port whose pipe run leads nowhere links nothing). A tank with joined < ports goes to the refused list.
+- The per-tag closure leaves out the tags a reaction record uses or makes; mass closure still covers cuts and solids.
+- `holdFuzz.materialise` (default off) makes the coking measures read materialised islands.
+- The counter list gains `tagPasses`, `tagSolves`, `reactionEvaluations`, `reactionPlans` and the exchange counters.
+
+**Probe** (seeds 4, 6 and 15; form C; 240 slices; reads not materialised; before the closure and join fixes):
+- Seed 4: tank 30 holds 890.6 kg of oil at 753.1 K. Cores sit at 0.1145 kg/kg from slice 20 to 240; fines 0; island STEADY.
+- Seed 15: tanks 2 and 6 at 753.1 K, cores 0.0185 and 0.0018 kg/kg, both flat; STEADY.
+- Seed 6 cokes: first coke at tick 2500, 170.6 kg by slice 13 (tank 31: 722.4 K, cores 0.096, fines 0.0068). Certified 0 of 8 island-slices after the first coke ("node solids changed" 5, "a solid transport transition or a phase-hold rejection" 2, "a closure or filter cake changed" 1). It then holds: `Newton line search stalled at residual 3.14e-4`, class e:new. No replay.
+- The flat cores in seeds 4 and 15 are the certificates' stored base, which `observe` reads unmaterialised. By the law, asphaltenes at 753 K (k = 0.023 per second) are spent within minutes.
+
+**Finding, from the code (no run):**
+1. `IslandCoordinator.exchangePending` reads the result `Reactions.booked` kept: the last committed solve, or the end of the last replayed span. A replay reaches it only through `Certificates.materialise` (`coupling.booked`, `ShaftTrains.booked`, `reactions.booked`); never `graphAt` the present tick.
+2. It is called only from `Reactions.cadence`, once per new booked end. No certificate decision point calls it.
+3. A certified island is materialised on demand only: a fence or event alignment, a snapshot read (a save), a wake, its horizon, a coupled read. Never by a view, and never by the cadence.
+4. `IslandCertificate.certify` gives an exact-zero rest the horizon `Long.MAX_VALUE` while `recheckSeconds` is 0 (the default).
+5. `CertifiedReactionsTest.aRestingResidueReactsOnItsCertificateAsByItsSlices` reads `graphAt` and `SoluteExchange.pending` directly. It does not run the wake path.
+
+So a resting hot tank in a quiet world never wakes and never cokes; in the game it would wake at the next autosave. This is an engine defect of the WP4c fix-up, left to its own package (WPX-1).
+
+The briefed probe was not run: its materialising reads would themselves book the replay and cause the wake it was meant to observe.
+
+**Direct test for the fix:** the engine of `DecokeEngineTest` or `CertifiedReactionsTest`, with a coordinator and `Reactions` wired. One closed tank of residue at 753 K at exact rest, certified, run 10 process minutes with no snapshot read. Today: `observe` stays at the base, `exchangeWakes` is 0, coke is 0. After the fix: it wakes by itself and makes coke.
+
+The 200-seed runs of forms C and H wait for the fix.
