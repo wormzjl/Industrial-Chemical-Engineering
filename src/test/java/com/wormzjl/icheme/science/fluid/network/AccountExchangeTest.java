@@ -232,4 +232,45 @@ class AccountExchangeTest {
         assertFalse(r.converted(), "nothing settles");
         assertEquals(held, r.graph().reservoirs().getFirst().inventory().tags().total(tag(narrow, "methane_account")), 0, "the account stays");
     }
+    // WPK-2b. 3: a vessel of dry air holding an oxygen debt of -0.010 kg on its oxygen and nitrogen settles it.
+    private static final FluidThermodynamics AIR = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "Oxygen"));
+    @Test void aDryAirVesselSettlesTheDebtItsGasesCarry() {
+        var names = AIR.components(); int ao2 = names.indexOf("Oxygen"), an2 = names.indexOf("Nitrogen"), t = tag(AIR, "oxygen_account");
+        var w = AIR.molecularWeights();
+        var n = new double[AIR.componentCount()]; double total = 1e5 * V / (FluidThermodynamics.R * 300);
+        n[ao2] = .21 * total; n[an2] = .79 * total;
+        double mo = n[ao2] * w[ao2], mn = n[an2] * w[an2];
+        var kg = none(AIR); kg[t][ao2] = -.010 * mo / (mo + mn); kg[t][an2] = -.010 * mn / (mo + mn);
+        var state = AIR.flashTP(300, 1e5, n, NOOP);
+        var plain = new PassiveNetwork.Reservoir(1, 0, state);
+        var start = new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withRigid(true).withTags(AIR.tagModel().set(kg)));
+        assertEquals(List.of(1L), SoluteExchange.pending(graph(start), AIR).speciation());
+        var r = SoluteExchange.exchange(graph(start), AIR, NOOP);
+        var after = r.graph().reservoirs().getFirst();
+        double fell = n[ao2] - after.inventory().moles()[ao2], m = AIR.tagModel().tags().get(t).molarMass();
+        System.out.printf(Locale.ROOT, "WPK2B_SETTLED oxygen %.9f -> %.9f mol: fell %.12e mol (0.010 kg / M = %.12e); %.6f K%n",
+                n[ao2], after.inventory().moles()[ao2], fell, .010 / m, after.state().temperature());
+        assertEquals(.010 / m, fell, 1e-12 * n[ao2], "oxygen falls by 0.010 kg over its molar mass");
+        assertEquals(0, after.inventory().tags().total(t), "the account is settled");
+        assertEquals(start.inventory().internalEnergy(), after.inventory().internalEnergy(), 0, "the energy is kept");
+        assertEquals(0, solute(r).totalEnergyJoule());
+    }
+
+    // WPK-2b. 5: a vessel of steam and air holding the account on the water, the oxygen and the nitrogen settles the sum.
+    @Test void anAccountOnTheWaterAndTwoGasesSettlesItsSum() {
+        var model = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "Oxygen"));
+        var names = model.components(); int ao2 = names.indexOf("Oxygen"), an2 = names.indexOf("Nitrogen"), w = model.componentCount() - 1, t = tag(model, "oxygen_account");
+        double m = model.tagModel().tags().get(t).molarMass();
+        var n = new double[model.componentCount()]; double total = P * V / (FluidThermodynamics.R * T);
+        n[ao2] = 5; n[an2] = 20; n[w] = total - 25;
+        var kg = none(model); kg[t][w] = -.5 * m; kg[t][ao2] = -.25 * m; kg[t][an2] = .125 * m;
+        var start = rigid(model, n, kg);
+        var r = SoluteExchange.exchange(graph(start), model, NOOP);
+        var after = r.graph().reservoirs().getFirst();
+        assertEquals(5 - .625, after.inventory().moles()[ao2], 1e-12 * 5, "oxygen settles the sum of the three rows, -0.625 mol");
+        assertEquals(0, after.inventory().tags().total(t));
+        for (int c = 0; c < model.componentCount(); c++) assertEquals(0, after.inventory().tags().get(t, c), "carrier " + c);
+        assertEquals(n[w], after.inventory().moles()[w], 0, "the water carrier gives no water");
+        assertEquals(start.inventory().internalEnergy(), after.inventory().internalEnergy(), 0);
+    }
 }

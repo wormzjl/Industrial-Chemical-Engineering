@@ -221,7 +221,11 @@ library added for other compounds moves no identity of a view without them. Assa
   `MaterialCatalog.checkAccount`: a known compound, one account per compound, a tag that is no ion and no other record's)
   makes its tag an account too, the account of a compound that does not ionise: `oxygen_account`, `carbon_monoxide_account`,
   `carbon_dioxide_account`, `hydrogen_account`, `methane_account`, `water_account`, kg at the compound's dataset molar mass,
-  class `acid_gas` with `acid_chloride`'s carriers and maximum. `AccountPlan` holds per record its tag, molar mass and
+  `acid_chloride`'s maximum; WPK-2b (`-r2`): class `bound` (a compound in transit moves with its carrier over every
+  phase, in proportion to the carrier's whole flow) and carried by the water, the cuts and the carrier `compounds`
+  (`TagKind.Carrier.COMPOUNDS`, every component that is neither a cut nor the water), so a dry gas carries one; no other
+  tag rides on a compound. The class is read only by the tag pass (its scope, the stranding of dissolved tags, the
+  systems it shares, a made tag's placement): no digest, profile, release or view reads it. `AccountPlan` holds per record its tag, molar mass and
   compound index on the model (-1 where the island does not list it: the account stays); a vessel settles it at an
   interval's start (`SoluteExchange.account`) and `IslandSets.accounts` grows the compound for a stock holding one.
 - Salts (plan 7.5, WP4d-1): a `reactions` record whose law is `Reaction.Equilibrium` (`constant(T) = exp(intercept −

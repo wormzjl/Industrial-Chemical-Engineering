@@ -875,4 +875,39 @@ class TagLedgerTest {
         }
         assertTrue(settled>0,"what arrived as the account became oxygen");
     }
+
+    /**
+     * WPK-2b: the dry path. A generator of dry air (21 % oxygen) whose oxygen and nitrogen carry an oxygen debt of -0.010 kg
+     * per kg of air feeds a tank of dry air and a void: the debt rides on the two gases, the tank settles it against its
+     * oxygen at each start; oxygen (the compound and its account) and every tag's ledger close per interval.
+     */
+    @Test void anAccountOnADryGasClosesItsLedger() {
+        var air=REFINERY.on(List.of("Nitrogen","Oxygen"));var axis=air.tagModel();var names=air.components();
+        int o2=names.indexOf("Oxygen"),n2=names.indexOf("Nitrogen"),account=-1;
+        for(int k=0;k<axis.tagCount();k++)if(axis.tags().get(k).id().equals("oxygen_account"))account=k;
+        int t=account;double m=axis.tags().get(t).molarMass();var w=air.molecularWeights();
+        java.util.function.DoubleFunction<FluidThermodynamics.State> gas=p->{var n=new double[air.componentCount()];double total=p/(FluidThermodynamics.R*300);n[o2]=.21*total;n[n2]=.79*total;return air.flashTP(300,p,n,NOOP);};
+        var g=new PassiveNetwork.Reservoir(GENERATOR,0,gas.apply(1.5e5),NodeKind.GENERATOR);
+        var kg=new double[axis.tagCount()][air.componentCount()];var moles=g.inventory().moles();
+        kg[t][o2]=-.010*moles[o2]*w[o2];kg[t][n2]=-.010*moles[n2]*w[n2];
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,gas.apply(1.3e5));
+        var start=new PassiveNetwork(List.of(tagged(g,axis.set(kg)),tagged(plain,axis.defaults(plain.inventory().moles())),new PassiveNetwork.Reservoir(VOID,0,gas.apply(101325),NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),new PassiveNetwork.Pipe(DRAW,1,2,LINE)));
+        java.util.function.ToDoubleFunction<PassiveNetwork> oxygen=graph->{double sum=0;for(var node:graph.reservoirs())if(!node.fixed())sum+=node.inventory().moles()[o2]+of(node,axis).total(t)/m;return sum;};
+        var solver=new PassiveIntervalSolver(air);var graph=start;double settled=0;
+        for(int k=0;k<3;k++) {
+            var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            double before=oxygen.applyAsDouble(graph),after=oxygen.applyAsDouble(result.graph()),in=0,fluid=0,tag=0,scale=Math.max(Math.abs(before),Math.abs(after));
+            for(var b:result.boundaries()){if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)fluid+=b.moles()[o2];else{in+=b.moles()[o2];scale=Math.max(scale,Math.abs(b.moles()[o2]));}}
+            for(var b:result.tagBoundaries()){double x=b.direction()*b.kg().total(t)/m;if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=x;else{in+=x;scale=Math.max(scale,Math.abs(x));}}
+            System.out.printf(java.util.Locale.ROOT,"WPK2B_LEDGER interval %d: oxygen %.12e -> %.12e mol, crossed %.12e, settled fluid %.12e tag %.12e%n",k,before,after,in,fluid,tag);
+            assertEquals(0,fluid+tag,1e-12*Math.max(Math.abs(fluid),1e-300),"interval "+k+": the compound gives what the account owed");
+            assertEquals(after-before,in,1e-12*scale,"interval "+k+": oxygen closes across the island");
+            var s=stock(graph,axis);var e=stock(result.graph(),axis);var en=new double[s.length];var out=new double[s.length];
+            for(var b:result.tagBoundaries())for(int x=0;x<s.length;x++)(b.direction()>0?en:out)[x]+=b.kg().total(x);
+            for(int x=0;x<s.length;x++){double largest=Math.max(Math.max(Math.abs(s[x]),Math.abs(e[x])),Math.max(en[x],out[x]));assertEquals(e[x]-s[x],en[x]-out[x],1e-12*largest,"interval "+k+", "+axis.tags().get(x).id());}
+            settled+=fluid;graph=result.graph();
+        }
+        assertTrue(settled<0,"the debt that arrived took oxygen from the tank");
+    }
 }

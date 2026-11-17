@@ -896,4 +896,90 @@ class TagTransportTest {
         assertTrue(read > 0, "the washed ions reach the dry side");
         assertBalanced(SALT.tagModel(), graph, with);
     }
+
+    // WPK-2b: a compound may carry an account.
+    private static final FluidThermodynamics AIR = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("Nitrogen", "Oxygen"));
+    /** Dry air (21 % oxygen, 79 % nitrogen by mole) at 300 K and {@code p}, 1 m3. */
+    static FluidThermodynamics.State air(double p) {
+        var names = AIR.components(); var n = new double[AIR.componentCount()];
+        double total = p / (FluidThermodynamics.R * 300);
+        n[names.indexOf("Oxygen")] = .21 * total; n[names.indexOf("Nitrogen")] = .79 * total;
+        return AIR.flashTP(300, p, n, NOOP);
+    }
+
+    @Test void anAccountOnADryGasArrivesWholeInTheProportionOfWhatPassed() {
+        var axis = AIR.tagModel(); int o2 = AIR.components().indexOf("Oxygen"), n2 = AIR.components().indexOf("Nitrogen"), t = -1;
+        for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("oxygen_account")) t = k;
+        var w = AIR.molecularWeights();
+        var g = new PassiveNetwork.Reservoir(1, 0, air(1.5e5), NodeKind.GENERATOR);
+        var moles = g.inventory().moles(); double mo = moles[o2] * w[o2], mn = moles[n2] * w[n2];
+        System.out.printf(Locale.ROOT, "WPK2B_AIR mass shares: oxygen %.6f, nitrogen %.6f%n", mo / (mo + mn), mn / (mo + mn));
+        assertEquals(.2329, mo / (mo + mn), 5e-5); assertEquals(.7671, mn / (mo + mn), 5e-5);
+        // An oxygen debt of -0.010 kg per kg of air, in proportion to the mass that carries it.
+        var kg = new double[axis.tagCount()][AIR.componentCount()];
+        kg[t][o2] = -.010 * mo; kg[t][n2] = -.010 * mn;
+        g = new PassiveNetwork.Reservoir(1, 0, g.state(), NodeKind.GENERATOR, g.inventory().withTags(axis.set(kg)));
+        // The vessel holds no oxygen, so nothing settles before the account arrives: dry nitrogen.
+        var nitrogenOnly = new double[AIR.componentCount()]; nitrogenOnly[n2] = 1e5 / (FluidThermodynamics.R * 300);
+        var vessel = new PassiveNetwork.Reservoir(2, 0, AIR.flashTP(300, 1e5, nitrogenOnly, NOOP));
+        vessel = new PassiveNetwork.Reservoir(2, 0, vessel.state(), NodeKind.RESERVOIR, vessel.inventory().withTags(axis.defaults(vessel.inventory().moles())));
+        var graph = new PassiveNetwork(List.of(g, vessel), List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)));
+        var result = new PassiveIntervalSolver(AIR).solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        assertBalanced(axis, graph, result);
+        var passed = result.pipeTransfers().stream().filter(p -> p.pipeId() == 3).findFirst().orElseThrow().forward().phaseMoles();
+        double po = 0, pn = 0;
+        for (var phase : passed) { po += phase[o2] * w[o2]; pn += phase[n2] * w[n2]; }
+        var end = result.graph().reservoirs().get(1).inventory().tags();
+        double expected = -.010 * (po + pn);
+        System.out.printf(Locale.ROOT, "WPK2B_ARRIVED %.6e kg of air passed; the account %.12e kg (expected %.12e): oxygen %.12e, nitrogen %.12e%n",
+                po + pn, end.total(t), expected, end.get(t, o2), end.get(t, n2));
+        assertTrue(po + pn > 0, "air passed");
+        assertEquals(expected, end.total(t), 1e-12 * Math.abs(expected), "the account arrives whole");
+        assertEquals(-.010 * po, end.get(t, o2), 1e-12 * Math.abs(expected), "on the oxygen, as its mass passed");
+        assertEquals(-.010 * pn, end.get(t, n2), 1e-12 * Math.abs(expected), "on the nitrogen, as its mass passed");
+        assertEquals(0, end.get(t, AIR.componentCount() - 1), "none on the water: the air is dry");
+    }
+
+    /**
+     * WPK-2b, decision B: a wet vessel (steam, liquid water, oxygen dissolved in it as a trace) whose oxygen and water carry
+     * an account leaves it by a vapour and a liquid outlet in proportion to each carrier's whole outflow (class bound). The
+     * account is carbon monoxide's, whose compound the island does not list, so nothing settles it at the start (an oxygen
+     * account beside oxygen would settle before it flowed).
+     */
+    @Test void aBoundAccountLeavesAWetVesselWithEachCarriersWholeOutflow() {
+        var axis = AIR.tagModel(); var names = AIR.components(); int o2 = names.indexOf("Oxygen"), n2 = names.indexOf("Nitrogen"), w = AIR.componentCount() - 1, t = -1;
+        for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("carbon_monoxide_account")) t = k;
+        assertEquals(-1, axis.accountPlan().entries().stream().filter(e -> axis.tags().get(e.tag()).id().equals("carbon_monoxide_account")).findFirst().orElseThrow().compound());
+        var mw = AIR.molecularWeights();
+        var n = new double[AIR.componentCount()]; double gas = 1.5e5 * .7 / (FluidThermodynamics.R * 350);
+        n[w] = .3 * 970 / mw[w]; n[o2] = .21 * gas; n[n2] = .79 * gas;
+        var once = AIR.flashTP(350, 1.5e5, n, NOOP); for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        var state = AIR.flashTP(350, 1.5e5, n, NOOP);
+        assertTrue(FluidThermodynamics.holdsVapor(state) && FluidThermodynamics.holdsPhase(state, FluidThermodynamics.AQUEOUS), "steam over liquid water");
+        var donor = new PassiveNetwork.Reservoir(1, 0, state);
+        var kg = new double[axis.tagCount()][AIR.componentCount()]; kg[t][o2] = 2e-3; kg[t][w] = 5e-3;
+        donor = new PassiveNetwork.Reservoir(1, 0, state, NodeKind.RESERVOIR, donor.inventory().withTags(axis.set(kg)));
+        var top = new PassiveNetwork.Reservoir(2, 0, AIR.initialNitrogenCharge(1, 350, 101325, NOOP), NodeKind.VOID);
+        var bottom = new PassiveNetwork.Reservoir(3, 0, AIR.initialNitrogenCharge(1, 350, 101325, NOOP), NodeKind.VOID);
+        var graph = new PassiveNetwork(List.of(donor, top, bottom), List.of(
+                new PassiveNetwork.Pipe(4, 0, 1, List.of(LINE), new FlowControl.Passive(), 0, null, PhasePort.VAPOR, PhasePort.BULK),
+                new PassiveNetwork.Pipe(5, 0, 2, List.of(LINE), new FlowControl.Passive(), 0, null, PhasePort.BOOT_WATER, PhasePort.BULK)));
+        var result = new PassiveIntervalSolver(AIR).solve(graph, 2, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        assertBalanced(axis, graph, result);
+        var vapour = result.pipeTransfers().stream().filter(p -> p.pipeId() == 4).findFirst().orElseThrow().forward().phaseMoles();
+        var liquid = result.pipeTransfers().stream().filter(p -> p.pipeId() == 5).findFirst().orElseThrow().forward().phaseMoles();
+        var end = result.graph().reservoirs().getFirst().inventory().moles();
+        for (int c : new int[]{o2, w}) {
+            double ov = 0, ol = 0;
+            for (var phase : vapour) ov += phase[c];
+            for (var phase : liquid) ol += phase[c];
+            assertTrue(ov > 0 && ol > 0, "carrier " + c + " leaves by both outlets: " + ov + ", " + ol);
+            double share = kg[t][c] / (end[c] + ov + ol);
+            double byTop = booked(result, 2, -1, t, c), byBottom = booked(result, 3, -1, t, c);
+            System.out.printf(Locale.ROOT, "WPK2B_WET carrier %s: outflow %.6e mol vapour, %.6e mol liquid (%.3e of it); account %.12e and %.12e kg (expected %.12e and %.12e)%n",
+                    names.size() > c ? names.get(c) : "Water", ov, ol, ol / (ov + ol), byTop, byBottom, share * ov, share * ol);
+            assertEquals(share * ov, byTop, 1e-12 * kg[t][c], "carrier " + c + ": by the vapour outlet, its whole vapour outflow");
+            assertEquals(share * ol, byBottom, 1e-12 * kg[t][c], "carrier " + c + ": by the liquid outlet, its whole liquid outflow");
+        }
+    }
 }

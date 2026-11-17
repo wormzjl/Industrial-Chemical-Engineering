@@ -1198,7 +1198,8 @@ public final class MaterialCatalog {
                 var carriers=tags.get(tag).carriers();
                 if(placement==Reaction.Placement.SAME&&!carriers.containsAll(first.carriers()))
                     throw new IllegalArgumentException("placement: same puts "+tag+" on the carriers of "+first.id()+", "+first.carriers()+", and "+tag+" rides on "+carriers);
-                if(placement==Reaction.Placement.WATER_ELSE_LIGHTEST_CUT&&!carriers.containsAll(EnumSet.allOf(TagKind.Carrier.class)))
+                // The water or a cut: both carriers (WPK-2b: a compound carrier is not asked for).
+                if(placement==Reaction.Placement.WATER_ELSE_LIGHTEST_CUT&&!carriers.containsAll(EnumSet.of(TagKind.Carrier.WATER,TagKind.Carrier.PSEUDOCOMPONENTS)))
                     throw new IllegalArgumentException("placement: water_else_lightest_cut puts "+tag+" on the water or a cut, and "+tag+" rides on "+carriers);
                 makes.add(new Reaction.Make(tag,number(m,"ratio"),placement));
             } catch (RuntimeException invalid) { throw new IllegalArgumentException("makes["+k+"]."+invalid.getMessage(),invalid); }
