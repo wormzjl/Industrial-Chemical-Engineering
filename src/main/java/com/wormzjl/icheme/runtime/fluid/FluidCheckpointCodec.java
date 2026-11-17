@@ -386,8 +386,43 @@ public final class FluidCheckpointCodec {
             var saved=persisted.orElseThrow();var signature=saved.signature();w.u8(1);
             w.varint(strings.ref(signature.propertyRevision()));w.varint(strings.ref(signature.policy()));w.raw(replayField(signature.replay()));
             related(w,saved.interval().before(),graph,main);
+            // Appended in WP4r-2: the plan its span applies, absent for none (an older save reads as the empty plan).
+            if(!saved.plan().empty())plan(w,saved.plan(),strings);
         }
         return w.toByteArray();
+    }
+    /** A saved plan's entry kinds: a node's first-order term, a pipe's, a node's at-once record. */
+    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2;
+    /**
+     * A certificate's plan (WP4r-2): its entry count, then per entry its kind, its site (a node id or a heat side's
+     * identity), its record's id and revision (never its index in the catalog) and, for a term, its coefficient.
+     */
+    private static void plan(Writer w,com.wormzjl.icheme.science.reaction.TagPlan plan,Strings strings) {
+        var records=plan.reactions();int count=0;
+        for(long id:plan.nodeIds())count+=plan.node(id).size();
+        for(long id:plan.pipeIds())count+=plan.pipe(id).size();
+        for(long id:plan.atOnceIds())count+=plan.atOnce(id).size();
+        w.varint(count);
+        for(int kind:new int[]{PLAN_NODE,PLAN_PIPE})for(long id:kind==PLAN_NODE?plan.nodeIds():plan.pipeIds())
+            for(var term:kind==PLAN_NODE?plan.node(id):plan.pipe(id)){var record=records.get(term.reaction());w.u8(kind);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(term.coefficient());}
+        for(long id:plan.atOnceIds())for(int r:plan.atOnce(id)){var record=records.get(r);w.u8(PLAN_AT_ONCE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));}
+    }
+    /** A saved plan read against {@code records}: the plan, or null with {@code dropped[0]} naming the record that no longer holds. */
+    private static com.wormzjl.icheme.science.reaction.TagPlan plan(Reader r,Strings strings,List<com.wormzjl.icheme.science.reaction.Reaction> records,String[] dropped,long island) {
+        int count=r.varint(MAXIMUM_BOUNDARIES);if(count==0)throw r.invalid("an empty saved plan");
+        var nodes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var pipes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var atOnce=new TreeMap<Long,List<Integer>>();
+        for(int k=0;k<count;k++) {
+            int kind=r.u8();if(kind>PLAN_AT_ONCE)throw r.invalid("unknown plan entry kind "+kind);
+            long site=r.i64();String id=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island),revision=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island);
+            double coefficient=kind==PLAN_AT_ONCE?0:r.f64();
+            int index=-1;for(int i=0;i<records.size();i++)if(records.get(i).id().equals(id)){index=i;break;}
+            if(index<0){if(dropped[0]==null)dropped[0]="names "+id+", which the catalog no longer holds";continue;}
+            if(!records.get(index).revision().equals(revision)){if(dropped[0]==null)dropped[0]="names "+id+" at revision "+revision+", now "+records.get(index).revision();continue;}
+            if(kind==PLAN_AT_ONCE)atOnce.computeIfAbsent(site,x->new ArrayList<>()).add(index);
+            else (kind==PLAN_NODE?nodes:pipes).computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Term(index,coefficient));
+        }
+        if(dropped[0]!=null)return null;
+        try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}
     }
     /** The length of a certificate's replay field, the 32 bytes an older save filled with its graph digest. */
     static final int REPLAY_FIELD=32;
@@ -628,7 +663,7 @@ public final class FluidCheckpointCodec {
         if(s.stateFormat()!=VERSION)throw new IllegalArgumentException("The state of island "+row.id+" is of format "+s.stateFormat()+"; this build reads "+VERSION);
         var entry=islandState(data,s,row,epoch,strings,models);
         String difference=!facts.dimension().equals(entry.dimension)||!facts.packageId().equals(entry.packageId)?"its dimension or package"
-                :!facts.components().equals(models.get(entry.key()).components())?"its component axis":FluidFacts.disagreement(facts,entry.snapshot.graph(),row.committed,FluidFacts.tagIds(models.get(entry.key())));
+                :!facts.components().equals(models.get(entry.key()).components())?"its component axis":FluidFacts.disagreement(facts,entry.snapshot.graph(),row.committed,FluidFacts.tagIds(models.get(entry.key())),reacted(entry,row));
         if(difference!=null) {
             if(VERIFY)throw new IllegalStateException("Island "+row.id+": its facts and its state disagree: "+difference);
             com.wormzjl.icheme.IChemE.LOGGER.error("fluid_checkpoint status=FACTS_DISAGREE island={} detail={}; the state is kept",row.id,difference);
@@ -674,11 +709,14 @@ public final class FluidCheckpointCodec {
             result=Optional.of(new PassiveIntervalSolver.Result(graph,seconds,flows,accepted,rejected,pumpWork,boundaries,reasons,endpointModes,heads,endFlows,transfers,List.of(),towers,tagBoundaries));
         }
         IslandCertificate.Signature signature=null;PassiveNetwork certifiedFrom=null;
+        var plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;String[] dropped={null};
         if(r.bool()) {
             String revision=strings.get(r.varint(Integer.MAX_VALUE),"certificate of island "+id),policy=strings.get(r.varint(Integer.MAX_VALUE),"certificate of island "+id);
             String replay=replayRevision(r.raw(REPLAY_FIELD));
             try{signature=new IslandCertificate.Signature(revision,policy,replay);}catch(IllegalArgumentException invalid){throw new IllegalArgumentException("Island "+id+": "+invalid.getMessage());}
             certifiedFrom=related(r,r.u8(),graph,topology,model);
+            // WP4r-2: the span's plan, read against the active catalog's records; a record gone or at another revision drops it whole.
+            if(!r.atEnd()){var read=plan(r,strings,com.wormzjl.icheme.science.material.MaterialRuntime.current().reactions(),dropped,id);if(read!=null)plan=read;}
         }
         r.end();
         if(row.online>epoch)throw new IllegalArgumentException("Island "+id+" at online tick "+row.online+" is ahead of the checkpoint's world epoch "+epoch);
@@ -693,12 +731,16 @@ public final class FluidCheckpointCodec {
         if(row.base>row.committed)throw new IllegalArgumentException("Certified island "+id+": base tick "+row.base+" is later than its committed tick "+row.committed);
         if(row.horizon<row.committed)throw new IllegalArgumentException("Certified island "+id+": horizon "+row.horizon+" is earlier than its committed tick "+row.committed);
         if(row.start<0||row.start>=row.base)throw new IllegalArgumentException("Certified island "+id+": interval ["+row.start+", "+row.base+"] is empty or negative");
-        var persisted=new IslandCertificate.Saved(row.since,row.horizon,new IslandCertificate.Interval(row.start,row.base,certifiedFrom,result.orElseThrow()),signature);
+        var persisted=new IslandCertificate.Saved(row.since,row.horizon,new IslandCertificate.Interval(row.start,row.base,certifiedFrom,result.orElseThrow()),signature,plan,dropped[0]);
         // The island at its saved committed tick: its base inventory plus the replayed fraction, never a solve.
         // On the island's model, so a restored certificate replays its base's tags (WP2c).
         var rebuilt=IslandCertificate.rebuild(persisted,model);
         var certified=new IslandCoordinator.Certified(rebuilt.drift(),row.since,row.base,row.horizon,rebuilt.largestFlow(),Optional.of(persisted));
         return new IslandEntry(dimension,packageId,compounds,wet,new IslandCoordinator.Snapshot(id,row.revision,rebuilt.graphAt(row.committed),clock,result,status,fences,Optional.of(certified),generation));
+    }
+    /** Whether a certified island's state was materialised with a plan past its base (WP4r-2): its tags then moved since the facts' base. */
+    private static boolean reacted(IslandEntry entry,IndexRow row) {
+        return row.committed!=row.base&&entry.snapshot.certificate().flatMap(IslandCoordinator.Certified::saved).map(saved->!saved.plan().empty()).orElse(false);
     }
     private static PassiveNetwork related(Reader r,int flag,PassiveNetwork main,Topology topology,FluidThermodynamics model) {
         return switch(flag) {
@@ -1113,5 +1155,7 @@ public final class FluidCheckpointCodec {
         }
         /** Refuses anything left after the last field. */
         void end(){if(position!=end)throw invalid((end-position)+" trailing bytes");}
+        /** Whether everything was read: an appended field a save written before it lacks. */
+        boolean atEnd(){return position==end;}
     }
 }

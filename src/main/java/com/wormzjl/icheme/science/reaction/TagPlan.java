@@ -21,9 +21,13 @@ public final class TagPlan {
     private final List<Reaction> reactions;
     private final Map<Long, List<Term>> nodes, pipes;
     private final Map<Long, List<Integer>> atOnce;
+    private final double largestNodeCoefficient;
 
     private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce) {
         this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce;
+        double k = 0;
+        for (var terms : nodes.values()) for (var term : terms) k = Math.max(k, term.coefficient());
+        largestNodeCoefficient = k;
     }
 
     /**
@@ -85,6 +89,8 @@ public final class TagPlan {
     public Set<Long> pipeIds() { return pipes.keySet(); }
     /** Every node id with an at-once record, ascending. */
     public Set<Long> atOnceIds() { return atOnce.keySet(); }
+    /** The largest {@code k} of the node terms, 1/s; 0 for none (WP4r-2: a resting span's parts). */
+    public double largestNodeCoefficient() { return largestNodeCoefficient; }
 
     /** Plans are equal by value: the same records and the same terms (WP4r: a changed plan ends a certificate's span). */
     @Override public boolean equals(Object other) {
