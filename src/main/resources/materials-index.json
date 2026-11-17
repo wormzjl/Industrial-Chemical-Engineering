@@ -181,5 +181,13 @@
   "data/icheme/materials/reactions/methane_account.json",
   "data/icheme/materials/solutes/methane_account.json",
   "data/icheme/materials/reactions/water_account.json",
-  "data/icheme/materials/solutes/water_account.json"
+  "data/icheme/materials/solutes/water_account.json",
+  "data/icheme/materials/reactions/methane_partial_oxidation.json",
+  "data/icheme/materials/reactions/methane_steam_reforming.json",
+  "data/icheme/materials/reactions/hydrogen_oxidation.json",
+  "data/icheme/materials/reactions/water_gas_shift.json",
+  "data/icheme/materials/reactions/carbon_oxidation.json",
+  "data/icheme/materials/reactions/carbon_steam_gasification.json",
+  "data/icheme/materials/reactions/carbon_dioxide_gasification.json",
+  "data/icheme/materials/reactions/carbon_hydrogasification.json"
 ]
