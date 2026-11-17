@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.material;
 
-import com.wormzjl.icheme.science.math.DeterministicMath;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import java.util.List;
 import java.util.Objects;
 
