@@ -7,7 +7,7 @@ Status: Implemented 2026-09-01. Index: [../INDEX.md](../INDEX.md).
 ## Documents
 
 - [V3_HOLLAND_BENCHMARK_CASE.md](V3_HOLLAND_BENCHMARK_CASE.md)
-- [sources/holland-example-3-2-ocr-excerpts.txt](sources/holland-example-3-2-ocr-excerpts.txt)
+- The file of text excerpts read from the book was removed on 2026-11-17 (owner: copied text of the book is not kept in the repository).
 
 ## Code areas
 

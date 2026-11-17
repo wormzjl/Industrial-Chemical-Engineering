@@ -2,7 +2,7 @@
 
 **Written:** 2026-09-01; **implemented:** 2026-09-01
 **Purpose:** a benchmark case that is *fully inside* V3's dry contract (condenser + partial reboiler + liquid side draw; no steam, no side strippers, no pumparounds) with a complete published solution, so both **convergence** and **accuracy** can be checked number-for-number. This complements `V3_SIDE_DRAW_LITERATURE_CASE.md` (Sotelo 2019), which is a geometry/flow-fraction analog with no accuracy comparison possible.
-**Local source excerpts:** `documentation/archives/holland-example-3-2-ocr-excerpts.txt` (OCR from the archive.org full text; verify digits against page scans before use)
+**Local source excerpts:** none. The file of text excerpts read from the book was removed on 2026-11-17 (owner: copied text of the book is not kept in the repository).
 
 **Measured verdict:** the V3 residual/solver/audit path agrees with an independently implemented dense-Newton MESH oracle to numerical precision, but the printed source tables are internally inconsistent and do **not** pass the proposed strict published-number gate. The benchmark records this as `strictPublishedAccuracyAccepted=false`; it does not turn contradictory source values into a solver failure or weaken the proposed tolerances.
 
@@ -41,7 +41,7 @@ Published solution highlights (Table 3-3): condenser T₁ = 114.13 °F, reflux L
 
 - **K-values** (P = 300 psia base): `(Kᵢ/T)^(1/3) = a₁ᵢ + a₂ᵢT + a₃ᵢT² + a₄ᵢT³`, T in °R. Off-base pressures use the book's own rule `Kᵢ(P) = (300/P)·Kᵢ(300 psia)` — irrelevant here (uniform 300 psia) but needed by the model interface.
 - **Enthalpies** (Btu/lb·mol, ideal solution): `hᵢ^(1/2) = c₁ᵢ + c₂ᵢT + c₃ᵢT²` (liquid), `Hᵢ^(1/2) = e₁ᵢ + e₂ᵢT + e₃ᵢT²` (vapor), T in °R. Mixture enthalpy = mole-fraction-weighted sum.
-- Coefficient tables cover every component in the example (through n-C₈H₁₈, "400", and "500"). OCR of all coefficients is in the archived excerpt file; **digits must be verified against the page scans** before implementation (see §6 risk R1).
+- Coefficient tables cover every component in the example (through n-C₈H₁₈, "400", and "500"). The excerpt file that held a text copy of all coefficients is removed (2026-11-17); **digits must be verified against the page scans** before implementation (see §6 risk R1).
 
 ## 4. Mapping onto the V3 contract
 
