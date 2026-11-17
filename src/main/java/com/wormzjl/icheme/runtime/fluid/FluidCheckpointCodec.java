@@ -125,7 +125,9 @@ import java.util.function.Function;
  * awake graph, a certificate's base and its interval's starting graph) ends with its optional tags: a flag, then the tag
  * count and per tag its sparse amounts on the island's basis; a count other than the island model's tag axis fails the
  * state. The last solved interval ends with its tag bookings: per booking its node, its boundary kind's ordinal, its
- * direction (+1 or -1, as {@code u8} plus one) and its amounts as a node's tags.</p>
+ * direction (+1 or -1, as {@code u8} plus one) and its amounts as a node's tags. WPK-3, under the same number: each
+ * connection's state ends with its reaction heat (J/kg, f64, a slice input), and a boundary may be of kind {@code REACTION}
+ * (its ordinal, appended); a state written by this branch before it fails its read and the island is rebuilt from its facts.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
@@ -581,6 +583,8 @@ public final class FluidCheckpointCodec {
             w.varint(p.blockedDirections());var filter=p.filter();
             // The clean resistance is the configured one at load (as in format 3), so it is not stored.
             if(filter==null)w.u8(0);else{w.u8(1);w.f64(filter.capacity());solids(w,filter.captured());w.f64(filter.energyJoule());w.bool(filter.stoppedAtCapacity());}
+            // Format 53, WPK-3: the connection's reaction heat, J/kg, a slice input (0 for none).
+            w.f64(p.reactionHeat());
         }
     }
     /** A tag set: its tag count, then per tag its sparse amounts (format 53). */
@@ -798,7 +802,8 @@ public final class FluidCheckpointCodec {
         for(int p=0;p<t.pipeIds.length;p++) {
             int blocked=r.varint(3);InlineFilter filter=null;
             if(r.bool()){double capacity=r.f64();var captured=solids(r,model);double energy=r.f64();boolean stopped=r.bool();filter=currentFilter(capacity,captured,energy,stopped,model);}
-            pipes.add(new PassiveNetwork.Pipe(t.pipeIds[p],t.first[p],t.second[p],t.sections.get(p),t.controls.get(p),blocked,filter,t.firstPorts[p],t.secondPorts[p],t.forbiddenDirections[p]).withActuatorArea(t.actuatorAreas[p]).withHeat(t.heats[p]));
+            double reaction=r.f64();if(!Double.isFinite(reaction))throw r.invalid("invalid reaction heat "+reaction);
+            pipes.add(new PassiveNetwork.Pipe(t.pipeIds[p],t.first[p],t.second[p],t.sections.get(p),t.controls.get(p),blocked,filter,t.firstPorts[p],t.secondPorts[p],t.forbiddenDirections[p]).withActuatorArea(t.actuatorAreas[p]).withHeat(t.heats[p]).withReactionHeat(reaction));
         }
         return new PassiveNetwork(nodes,pipes);
     }

@@ -77,7 +77,8 @@ public final class ConservativeTransport {
         /** {@code SOLUTE} (WP4b-2): the speciation exchange of a vessel at the interval's start ({@link SoluteExchange}), the
          * fluid's change (negative where a compound was ionised) and its internal energy's; the moles are the ion tags', not
          * the island's: the tag pass books them on the tags ({@code TagTransport}). */
-        public enum Kind { EXCHANGE, FLUSH, VENT, SPILL, HEAT, ATMOSPHERE, SHAFT, DEPOSIT, SOLUTE }
+        /** {@code REACTION} (WPK-3, appended): a connection's reaction heat given to what passes it ({@link PassiveNetwork.Pipe#reactionPower}). */
+        public enum Kind { EXCHANGE, FLUSH, VENT, SPILL, HEAT, ATMOSPHERE, SHAFT, DEPOSIT, SOLUTE, REACTION }
         public BoundaryTransfer(long nodeId,double[] moles,double totalEnergyJoule){this(nodeId,moles,totalEnergyJoule,SolidInventory.EMPTY,0);}
         public BoundaryTransfer(long nodeId,double[] moles,double totalEnergyJoule,SolidInventory solids,int solidDirection){this(nodeId,moles,totalEnergyJoule,solids,solidDirection,Kind.EXCHANGE);}
         public BoundaryTransfer{moles=moles.clone();Objects.requireNonNull(solids);Objects.requireNonNull(kind);if(solidDirection < -1||solidDirection > 1||!solids.empty()&&solidDirection==0)throw new IllegalArgumentException("Invalid solid boundary direction");}
