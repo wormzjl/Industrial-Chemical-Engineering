@@ -1,0 +1,102 @@
+package com.wormzjl.icheme.science.solute;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** {@link TagSet} and {@link TagModel} (batch 2026-11-16-solute-reaction-system, WP2a steps 1 and 2). */
+class TagSetTest {
+    @Test void defaultsAreTheProfileTimesTheCarrierMass() {
+        var set = TagSet.defaults(new double[][]{{.01, 0, .5}, {0, .002, 0}}, new double[]{2, 3, 0}, new double[]{.1, .2, .018});
+        assertEquals(2, set.tags()); assertEquals(3, set.carriers());
+        assertEquals(.01 * 2 * .1, set.get(0, 0)); assertEquals(0, set.get(0, 2), "no moles, no amount");
+        assertEquals(.002 * 3 * .2, set.get(1, 1));
+        assertEquals(.01 * 2 * .1, set.total(0));
+        var none = TagSet.defaults(new double[0][], new double[]{1, 2}, new double[]{.1, .2});
+        assertEquals(0, none.tags()); assertEquals(2, none.carriers(), "a model without tags keeps its carriers"); assertTrue(none.zero());
+    }
+
+    @Test void plusAddsPerTagAndCarrier() {
+        var a = TagSet.of(new double[][]{{1, 2}, {3, 4}}); var b = TagSet.of(new double[][]{{.5, 0}, {0, .25}});
+        assertEquals(TagSet.of(new double[][]{{1.5, 2}, {3, 4.25}}), a.plus(b));
+        assertThrows(IllegalArgumentException.class, () -> a.plus(TagSet.of(new double[][]{{1, 2, 3}, {1, 2, 3}})));
+        assertThrows(IllegalArgumentException.class, () -> a.plus(TagSet.of(new double[][]{{1, 2}})));
+    }
+
+    @Test void rescaledKeepsTheContentPerKgAndGivesZeroWhereNothingWasHeld() {
+        var set = TagSet.of(new double[][]{{1, 2, 3}});
+        var scaled = set.rescaled(new double[]{2, 0, 4}, new double[]{1, 5, 8});
+        assertEquals(.5, scaled.get(0, 0)); assertEquals(0, scaled.get(0, 1), "a column without moles before gives 0"); assertEquals(6, scaled.get(0, 2));
+        assertThrows(IllegalArgumentException.class, () -> set.rescaled(new double[]{1, 1}, new double[]{1, 1}));
+    }
+
+    @Test void refusesARaggedNonFiniteOrNegativeArrayAndCopiesIn() {
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{1, 2}, {3}}));
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{Double.NaN}}));
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{Double.POSITIVE_INFINITY}}));
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{-1e-300}}));
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{1}}, 2));
+        var source = new double[][]{{1, 2}};
+        var set = TagSet.of(source); source[0][0] = 9;
+        assertEquals(1, set.get(0, 0), "of copies");
+        set.kg()[0][1] = 9;
+        assertEquals(2, set.get(0, 1), "kg() is a copy");
+    }
+
+    @Test void equalityIsOnTheBits() {
+        assertEquals(TagSet.of(new double[][]{{1, 2}}), TagSet.of(new double[][]{{1, 2}}));
+        assertEquals(TagSet.of(new double[][]{{1, 2}}).hashCode(), TagSet.of(new double[][]{{1, 2}}).hashCode());
+        assertNotEquals(TagSet.of(new double[][]{{0., 2}}), TagSet.of(new double[][]{{-0., 2}}), "a zero of the other sign has other bits");
+        assertNotEquals(TagSet.of(new double[][]{{1, 2}}), TagSet.of(new double[][]{{1, Math.nextUp(2.)}}));
+        assertNotEquals(TagSet.of(new double[0][], 2), TagSet.of(new double[0][], 3), "no tags on different carriers");
+    }
+
+    /**
+     * A model's tag axis: the catalog's tags, the default profile mapped by compound id onto a view's own conserved order, the
+     * molar masses in kg/mol (asserted against {@code State.mass()}), the carriers and the cut bounds.
+     */
+    @Test void aModelsTagAxisIsTheCatalogsOnItsOwnCompoundsInKgPerMol() {
+        var whole = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery");
+        var view = whole.on(List.of("Propane", "crude_pc05", "crude_pc11"));
+        var axis = view.tagModel();var wholeAxis = whole.tagModel();
+        assertEquals(MaterialCatalog.bundled().tags().stream().map(TagKind::id).toList(), axis.tags().stream().map(TagKind::id).toList());
+        var components = view.components();assertEquals("Water", components.getLast());
+        int sulfur = tagIndex(axis, "sulfur"), salt = tagIndex(axis, "salt"), ammonium = tagIndex(axis, "ammonium");
+        for (int c = 0; c < components.size(); c++) {
+            int k = whole.components().indexOf(components.get(c));
+            for (int t = 0; t < axis.tagCount(); t++) assertEquals(wholeAxis.profileAt(t, k), axis.profileAt(t, c), components.get(c) + " " + axis.tags().get(t).id());
+            assertEquals(whole.molecularWeight(k), axis.molarMassAt(c));
+        }
+        int propane = components.indexOf("Propane"), pc05 = components.indexOf("crude_pc05"), pc11 = components.indexOf("crude_pc11"), water = axis.water();
+        assertTrue(axis.profileAt(sulfur, pc11) > 0, "the heavy cut carries sulfur by default");
+        assertEquals(0, axis.profileAt(sulfur, water));
+        assertTrue(axis.carriesAt(sulfur, pc05)); assertFalse(axis.carriesAt(sulfur, propane), "a compound that is no cut carries no tag");
+        assertFalse(axis.carriesAt(sulfur, water)); assertTrue(axis.carriesAt(salt, water)); assertTrue(axis.carriesAt(salt, pc11));
+        assertTrue(axis.carriesAt(ammonium, water)); assertFalse(axis.carriesAt(ammonium, pc11));
+        assertTrue(Double.isNaN(axis.cutLowerKelvinAt(propane))); assertTrue(Double.isNaN(axis.cutLowerKelvinAt(water)));
+        assertTrue(axis.cutLowerKelvinAt(pc11) > axis.cutLowerKelvinAt(pc05) && axis.cutLowerKelvinAt(pc05) >= 0);
+        // kg/mol: a state's mass is its moles times these molar masses.
+        var n = new double[components.size()]; n[propane] = 2; n[pc05] = 3; n[pc11] = .5; n[water] = 4;
+        var state = view.flashTP(330, 5e5, n, () -> {});
+        double mass = 0; for (int c = 0; c < n.length; c++) mass += n[c] * axis.molarMassAt(c);
+        assertEquals(state.mass(), mass, 1e-12 * mass);
+        var defaults = axis.defaults(n);
+        assertEquals(axis.profileAt(sulfur, pc11) * .5 * axis.molarMassAt(pc11), defaults.get(sulfur, pc11));
+        assertSame(axis, view.tagModel(), "built once per model");
+    }
+
+    @Test void aModelWithoutTagRecordsHasAnAxisOfNoTags() {
+        var model = TagModel.of(List.of(), new double[0][], new double[]{.1, .018}, new boolean[]{true, false}, new Double[]{300., null});
+        assertEquals(0, model.tagCount()); assertEquals(2, model.carrierCount());
+        var defaults = model.defaults(new double[]{1, 1});
+        assertEquals(0, defaults.tags()); assertEquals(2, defaults.carriers());
+    }
+
+    private static int tagIndex(TagModel model, String id) {
+        for (int t = 0; t < model.tagCount(); t++) if (model.tags().get(t).id().equals(id)) return t;
+        throw new AssertionError(id);
+    }
+}
