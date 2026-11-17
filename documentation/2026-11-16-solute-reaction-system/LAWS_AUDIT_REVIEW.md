@@ -58,7 +58,7 @@ The plan's table had the medium crude at 8 mPa s (60 °C) and the heavy at 12 mP
 
 ### F5. Acid at the column top, for an undesalted bundled crude
 
-Every bundled crude now states 91 mg of chloride per kg, one sixth of it hydrolysable (15 mg/kg). With 90 % hydrolysed in the furnace: 14 mg of hydrogen chloride per kg of crude. In 3 % of water that is pH 1.9 and 6.7 mm/y on carbon steel at 93 °C; in the first condensate (a tenth of the water) pH 0.9 and 15 mm/y. After one desalter stage at 85 % removal: pH 2.7 and 3.5 mm/y in the first condensate's ten-times-stronger acid, 1.7 mm/y in the bulk water, the plan's own example. The law behaves as designed: an undesalted crude needs the desalter, caustic or a neutraliser.
+Every bundled crude now states 91 mg of chloride per kg, one sixth of it hydrolysable (15 mg/kg). With 90 % hydrolysed in the furnace: 14 mg of hydrogen chloride per kg of crude. In 3 % of water that is pH 1.9 and 6.7 mm/y on carbon steel at 93 °C; in the first condensate (a tenth of the water) pH 0.9 and 15 mm/y. After one desalter stage at 85 % removal (2.1 mg/kg): pH 2.7 and 3.4 mm/y in the 3 % of water at 93 °C (1.7 mm/y at 38 °C, the plan's own example), pH 1.7 and 7.7 mm/y in the first condensate. The law behaves as designed: an undesalted crude needs the desalter, caustic or a neutraliser.
 
 A stock without stated contents holds no salt (the default profile has none), so worlds that exist today are not touched; only a generator set from a bundled preset carries it.
 
