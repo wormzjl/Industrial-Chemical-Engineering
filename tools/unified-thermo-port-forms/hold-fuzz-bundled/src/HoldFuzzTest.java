@@ -50,9 +50,10 @@ class HoldFuzzTest {
      * {@code holdFuzz.hot} (batch 2026-11-16-solute-reaction-system, WPC-1, second draw): a crude generator delivers the crude's
      * oil liquid at 753 K ({@link #HOT_LIQUID}) at the pressure the seed draws, at least 120 kPa; the draw {@code u} that
      * gives {@code 290 + u 110} K without it is still made, so a seed's layout and order stay. Nothing else changes: tanks
-     * are placed empty (decision D54) and fill from what their connections deliver.
+     * are placed empty (decision D54) and fill from what their connections deliver. {@code holdFuzz.hot=vapour}
+     * ({@link #VAPOUR}, WPV-1): WPC-1's first draw instead, the crude itself at {@code 703 + u 50} K and the drawn pressure.
      */
-    static final boolean HOT=Boolean.getBoolean("holdFuzz.hot");
+    static final boolean VAPOUR="vapour".equals(System.getProperty("holdFuzz.hot")),HOT=!VAPOUR&&Boolean.getBoolean("holdFuzz.hot");
     /**
      * {@code holdFuzz.coking} (WPC-1): the world wires the walls and the reactions as {@code FluidWorldAuthority} does, and a
      * crude generator states the crude's contents ({@link #CRUDE_CONTENTS}), so its stock carries its resins and asphaltenes.
@@ -146,7 +147,7 @@ class HoldFuzzTest {
                     case 1->{n[NITROGEN]=1;fluid="N2";t=250+r.nextDouble()*150;p=60000+r.nextDouble()*440000;}
                     case 2->{n[METHANE]=1;fluid="CH4";t=250+r.nextDouble()*150;p=60000+r.nextDouble()*440000;}
                     default->{double u=r.nextDouble();p=101325+r.nextDouble()*300000;fluid="crude";
-                        if(HOT){n=HOT_LIQUID.clone();t=HOT_TEMPERATURE;p=Math.max(p,HOT_LEAST_PRESSURE);}else{n=CRUDE.clone();t=290+u*110;}}
+                        if(HOT){n=HOT_LIQUID.clone();t=HOT_TEMPERATURE;p=Math.max(p,HOT_LEAST_PRESSURE);}else{n=CRUDE.clone();t=VAPOUR?703+u*50:290+u*110;}}
                 }
                 spec=new FluidDeviceSpec(1,t,p,n);
                 if(COKING&&fluid.equals("crude"))spec=spec.withContents(CRUDE_CONTENTS);
