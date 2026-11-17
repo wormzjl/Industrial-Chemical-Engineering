@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.material;
 
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import java.util.List;
 import java.util.Objects;
 
@@ -26,8 +27,8 @@ public record IdealGasThermochemistry(double standardEntropy, List<Range> ranges
         }
         @Override public double[] coefficients() { return coefficients.clone(); }
         double cpOverR(double t) { var a = coefficients; return a[0] / (t * t) + a[1] / t + a[2] + t * (a[3] + t * (a[4] + t * (a[5] + t * a[6]))); }
-        double hOverR(double t) { var a = coefficients; return -a[0] / t + a[1] * Math.log(t) + t * (a[2] + t * (a[3] / 2 + t * (a[4] / 3 + t * (a[5] / 4 + t * a[6] / 5)))) + a[7]; }
-        double sOverR(double t) { var a = coefficients; return -a[0] / (2 * t * t) - a[1] / t + a[2] * Math.log(t) + t * (a[3] + t * (a[4] / 2 + t * (a[5] / 3 + t * a[6] / 4))) + a[8]; }
+        double hOverR(double t) { var a = coefficients; return -a[0] / t + a[1] * DeterministicMath.log(t) + t * (a[2] + t * (a[3] / 2 + t * (a[4] / 3 + t * (a[5] / 4 + t * a[6] / 5)))) + a[7]; }
+        double sOverR(double t) { var a = coefficients; return -a[0] / (2 * t * t) - a[1] / t + a[2] * DeterministicMath.log(t) + t * (a[3] + t * (a[4] / 2 + t * (a[5] / 3 + t * a[6] / 4))) + a[8]; }
     }
 
     public IdealGasThermochemistry {

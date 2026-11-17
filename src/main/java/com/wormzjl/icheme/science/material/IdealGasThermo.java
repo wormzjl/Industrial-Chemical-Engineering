@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.material;
 
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -70,7 +71,7 @@ public final class IdealGasThermo {
         check(kelvin);
         double t = clamp(kelvin); var r = range(t);
         double s = R * r.sOverR(t);
-        return t == kelvin ? s : s + R * r.cpOverR(t) * Math.log(kelvin / t);
+        return t == kelvin ? s : s + R * r.cpOverR(t) * DeterministicMath.log(kelvin / t);
     }
     /** The Gibbs energy {@code H - T S} at {@code kelvin} and 1 bar, J/mol. */
     public double gibbs(double kelvin) { return enthalpy(kelvin) - kelvin * entropy(kelvin); }
