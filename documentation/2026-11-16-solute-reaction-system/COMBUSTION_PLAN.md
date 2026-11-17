@@ -107,7 +107,9 @@ A gasifier unit needs more than the module, in the reactor design task (CK-5): t
 
 `Ignition`, `Blasts` and the soot index stay as they are.
 
-## 6. Simplifications, for the owner's approval
+## 6. Simplifications
+
+Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main thread as the approval of K1 to K9.
 
 | | Simplification | Effect |
 |---|---|---|
