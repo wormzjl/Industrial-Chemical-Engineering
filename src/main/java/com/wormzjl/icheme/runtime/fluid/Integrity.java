@@ -174,6 +174,8 @@ public final class Integrity {
     private final Host host;
     /** Each heat side's surface coking growth, m²K/W per process second (WP4s, {@link Reactions#depositRate}); none until installed. */
     private java.util.function.LongToDoubleFunction deposits = id -> 0;
+    /** Whether a heat side's coke is booked by the tag pass (WPK-1, {@link Reactions#booksCoke}); none until installed. */
+    private java.util.function.LongPredicate booksCoke = id -> false;
     private final TreeMap<Long, Record> walls = new TreeMap<>();
     private final Map<Long, Booked> islands = new HashMap<>();
     private final Map<List<String>, CorrosionStandard> standards = new HashMap<>();
@@ -282,6 +284,9 @@ public final class Integrity {
     public void salts(List<com.wormzjl.icheme.science.reaction.Reaction> records) {
         salt = saltRecord(records);
         saltDensity = saltDensity(records);
+        // WPK-1: the surface coking record, whose used tag's DEPOSIT at a heat side's pipe is the wall's coke.
+        coking = null;
+        for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.ThresholdDeposit) { coking = r; break; }
         // WP5: the ionisation records the pH of a wet stock reads: the strong acid's ion, the base's, water's own product.
         acidIon = null; baseIon = null; waterIonisation = null;
         for (var r : records) {
@@ -352,6 +357,64 @@ public final class Integrity {
                 after = 0;
             }
             w.salt = after;
+        }
+    }
+
+    // ---------------- the coke on a heat side's wall (WPK-1) ----------------
+
+    /** The surface coking record whose deposit a wall keeps as its coke; null where the catalog has none. */
+    private com.wormzjl.icheme.science.reaction.Reaction coking;
+    private double cokeOverCapKg;
+    private boolean overCapLogged;
+
+    /** The coke kilograms the walls could not take since the start: what the tag pass booked above a wall's cap (WPK-1). */
+    public double cokeOverCapKg() {
+        return cokeOverCapKg;
+    }
+
+    /**
+     * The coke {@code result} booked at heat sides' pipes (WPK-1): each {@code DEPOSIT} boundary of direction {@code -1} at a
+     * heat side's passage ({@link PhysicalFluidTopology#sideIdentity}) adds the kilograms of the surface coking record's used
+     * tag ({@code asphaltenes}) over the clean wall's area ({@link #cleanWall}) to its wall's coke, up to what its scale leaves
+     * below {@link FoulingLaw#CAP}; the kilograms above are counted ({@link FluidRuntimeDiagnostics#cokeOverCap},
+     * {@link #cokeOverCapKg}) and logged once. The salt's {@code DEPOSIT} at the same pipe is read by its own tag
+     * ({@link #salt}). A burn (direction {@code +1}) does not exist yet.
+     */
+    private void coke(long island, PassiveIntervalSolver.Result result) {
+        int t = -2;
+        for (var b : result.tagBoundaries()) {
+            if (b.kind() != com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT || b.direction() >= 0) continue;
+            long device = b.nodeId() - Long.MIN_VALUE / 2;
+            if (PhysicalFluidTopology.sideIdentity(device) != b.nodeId()) continue;
+            var r = topology.active().get(device);
+            if (kind(r) != Kind.HEAT_SIDE) continue;
+            if (t == -2) {
+                var tags = coordinator.model(island).tagModel(); String used = coking.uses().getFirst().tag(); t = -1;
+                for (int k = 0; k < tags.tagCount(); k++) if (tags.tags().get(k).id().equals(used)) t = k;
+            }
+            if (t < 0) return;
+            double kg = b.kg().total(t);
+            if (!(kg > 0)) continue;
+            double area = cleanWall(r);
+            if (!(area > 0)) continue;
+            var w = walls.get(device);
+            if (w == null) {
+                w = new Record(device, coordinator.now());
+                w.kind = Kind.HEAT_SIDE;
+                walls.put(device, w);
+            }
+            double cap = capped(w), after = w.coke + kg / area;
+            if (after > cap) {
+                double over = (after - Math.max(cap, w.coke)) * area;
+                FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.cokeOverCap);
+                cokeOverCapKg += over;
+                if (!overCapLogged) {
+                    overCapLogged = true;
+                    com.wormzjl.icheme.IChemE.LOGGER.warn("integrity status=COKE_OVER_CAP device={} load={} cap={} over={} kg detail=the wall is at its cap; the coke above it is counted", device, w.coke, cap, over);
+                }
+                after = Math.max(cap, w.coke);
+            }
+            w.coke = after;
         }
     }
 
@@ -460,6 +523,8 @@ public final class Integrity {
         islands.put(island, new Booked(result, end));
         // WP4d-3: the salt the span booked at heat sides' pipes reaches their walls now, before the island's next dispatch.
         if (salt != null) salt(island, result);
+        // WPK-1: and the coke, by its own tag.
+        if (coking != null) coke(island, result);
     }
 
     /** One island's lookups for one cadence's evaluations, built at its first record's. */
@@ -616,6 +681,11 @@ public final class Integrity {
         deposits = Objects.requireNonNull(value);
     }
 
+    /** Installs whether a heat side's coke is booked by the tag pass (WPK-1): {@code Reactions#booksCoke}, read at each booking. */
+    public void booksCoke(java.util.function.LongPredicate value) {
+        booksCoke = Objects.requireNonNull(value);
+    }
+
     /**
      * Books {@code w}'s rate and, on a flowing heat side, its deposit, from its last booking to {@code now}: the Kern–Seaton
      * step towards its asymptote (water, and the particulate part), then the surface coking growth ({@link #deposits}, WP4s)
@@ -636,7 +706,8 @@ public final class Integrity {
             double step = FoulingLaw.step(total, w.asymptote, dt, s.asymptoteProcessHours());
             if (coking > 0 || w.oil) w.fouling += Math.max(0, step - total);
             else w.fouling = Math.max(0, step - coke);
-            if (coking > 0 && dt > 0) w.coke = Math.min(w.coke + FoulingLaw.cokeLoad(coking * dt), capped(w));
+            // WPK-1: where the tag pass books the coke ({@link #coke}), the wall takes its kilograms, not the rate.
+            if (coking > 0 && dt > 0 && !booksCoke.test(w.id)) w.coke = Math.min(w.coke + FoulingLaw.cokeLoad(coking * dt), capped(w));
         }
         w.bookedTick = now;
     }

@@ -115,6 +115,18 @@ public final class Reactions {
     }
 
     /**
+     * Whether heat side {@code device}'s last evaluation gave the surface coking a tag term (WPK-1): its stock has its own
+     * contents and the term is in the plan, so the tag pass books the coke at its pipe and the walls take those kilograms
+     * ({@code Integrity.booked}), not the rate; false for none (the static path).
+     */
+    public boolean booksCoke(long device) {
+        var site = sites.get(device);
+        if (site == null || site.kind != Integrity.Kind.HEAT_SIDE) return false;
+        for (int r = 0; r < records.size(); r++) if (site.coefficient[r] > 0 && records.get(r).law() instanceof Reaction.ThresholdDeposit) return true;
+        return false;
+    }
+
+    /**
      * The plan island {@code island}'s next slice applies: {@link TagPlan#EMPTY} for none (the same instance). Where a wet heat
      * side of the island holds salt (WP4d-3), the stored plan with its washes: {@code load x area} kg offered at the record's
      * solubility, read from the wall now (one slice at a time: the wall's booking lands before the next dispatch). An island
@@ -445,7 +457,9 @@ public final class Reactions {
                 if (node != null && !node.fixed() && !node.empty()) vessel(node.state(), view, next, listed);
             } else {
                 Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
-                if (e != null) side(g, g.pipes().get(e), view, next, parts, bar, rate);
+                // WPK-1: the clean wall's area, the one the coke's kilograms are per (never the compiled, narrowed passage's).
+                site.area = Integrity.cleanWall(topology.active().get(id));
+                if (e != null) side(g, g.pipes().get(e), site.area, view, next, parts, bar, rate);
             }
         }
         boolean moved = false, deposits = false;
@@ -544,7 +558,7 @@ public final class Reactions {
      * ({@link #oilVolumeFlow}); no oil liquid moved, no term. Each {@code equilibrium} record's salt term ({@link #salt}),
      * on the colder end, into {@code next} (its constant) and {@code bar} (its pressure).
      */
-    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, View view, double[] next, double[] parts, double[] bar, double[] rate) {
+    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, double area, View view, double[] next, double[] parts, double[] bar, double[] rate) {
         var a = g.reservoirs().get(pipe.first());
         var b = g.reservoirs().get(pipe.second());
         if (a.empty() && b.empty()) return;
@@ -555,7 +569,7 @@ public final class Reactions {
         double tau = Double.NaN;
         for (int r = 0; r < records.size(); r++) {
             if (records.get(r).law() instanceof Reaction.ThresholdDeposit law) {
-                if (applies(r, view, Reaction.Site.HEAT_SIDE) && inside(r, hot.state())) coking(r, law, pipe, hot, view, next, parts, rate);
+                if (applies(r, view, Reaction.Site.HEAT_SIDE) && inside(r, hot.state())) coking(r, law, pipe, area, hot, view, next, parts, rate);
                 continue;
             }
             if (!applies(r, view, Reaction.Site.HEAT_SIDE) || !(records.get(r).law() instanceof Reaction.FirstOrder first) || !inside(r, hot.state())) continue;
@@ -580,9 +594,10 @@ public final class Reactions {
      * deposit part {@code d = max(0, F - R) / F} leaves for the wall and the rest becomes {@code coke_fines}; the wall grows
      * at {@code d X m_a / (k_d rho_d A)}, which is {@code s p max(0, F - R)} until all of the asphaltenes coke, so the mass
      * the tag ledger books on the wall is what the deposit holds. A stock without own contents (the static path) grows the
-     * wall at {@code s p max(0, F - R)} with no term. The fouling switch off: nothing.
+     * wall at {@code s p max(0, F - R)} with no term. The fouling switch off: nothing. {@code A} is the side's clean wall
+     * ({@code wall}, {@link Integrity#cleanWall}; WPK-1), the area the wall's coke load is per.
      */
-    private void coking(int r, Reaction.ThresholdDeposit law, PassiveNetwork.Pipe pipe, PassiveNetwork.Reservoir hot, View view, double[] next, double[] parts, double[] rate) {
+    private void coking(int r, Reaction.ThresholdDeposit law, PassiveNetwork.Pipe pipe, double wall, PassiveNetwork.Reservoir hot, View view, double[] next, double[] parts, double[] rate) {
         var s = settings.get();
         if (!s.fouling()) return;
         var transfer = view.transfer(pipe.id());
@@ -611,7 +626,7 @@ public final class Reactions {
             rate[0] = law.rate(scale, p, terms);
             return;
         }
-        double asphaltenes = precursors[1] * flow, wall = SurfaceCoking.wall(pipe), perResistance = FoulingLaw.DEPOSIT_CONDUCTIVITY * FoulingLaw.DEPOSIT_DENSITY * wall;
+        double asphaltenes = precursors[1] * flow, perResistance = FoulingLaw.DEPOSIT_CONDUCTIVITY * FoulingLaw.DEPOSIT_DENSITY * wall;
         if (!(asphaltenes > 0) || !(wall > 0) || !(terms.formation() > 0)) return;
         double x = Math.min(1, scale * p * terms.formation() * perResistance / asphaltenes), d = terms.depositShare();
         next[r] = x;

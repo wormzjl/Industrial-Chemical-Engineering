@@ -84,9 +84,13 @@ class HeatSideCokingTest {
     }
     /** 5 s of {@code graph}'s supply's oil liquid through the side at {@code speed} m/s, with {@code solids} beside it. */
     private static PassiveIntervalSolver.Result flow(PassiveNetwork graph, double speed, SolidInventory solids) {
+        return flow(graph, speed, solids, 5);
+    }
+    /** {@code seconds} of {@code graph}'s supply's oil liquid through the side at {@code speed} m/s, with {@code solids} beside it. */
+    private static PassiveIntervalSolver.Result flow(PassiveNetwork graph, double speed, SolidInventory solids, double seconds) {
         var state = graph.reservoirs().getFirst().state();
         var oil = SurfaceCoking.oilLiquid(MODEL, state,MODEL.defaultParticles());
-        double rate = oil.density() * speed * PASSAGE.area(), seconds = 5;
+        double rate = oil.density() * speed * PASSAGE.area();
         var phases = new double[3][MODEL.componentCount()];
         var liquid = FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL);
         for (int c = 0; c < liquid.length; c++) phases[0][c] = liquid[c] * rate * seconds / oil.mass();
@@ -129,6 +133,8 @@ class HeatSideCokingTest {
             integrity = new Integrity(ledger, owner, coordinator, health, () -> settings, new Host());
             reactions = new Reactions(ledger, owner, coordinator, RECORDS, () -> settings);
             integrity.deposits(reactions::depositRate);
+            integrity.booksCoke(reactions::booksCoke);
+            integrity.salts(RECORDS);
         }
 
         /** Island 1 commits {@code result} over {@code ticks} online ticks ending now; the walls' and the reactions' cadence run. */
@@ -161,8 +167,11 @@ class HeatSideCokingTest {
         assertNotNull(term, "a coking term at the side");
         double rate = rig.reactions.depositRate(SIDE);
         assertTrue(term.coefficient() > 0 && term.coefficient() < 1 && term.deposit() > 0 && term.deposit() < 1, "X and d: " + term);
-        rig.book(result, ticks(100));
+        // WPK-1: the tag path's wall takes the kilograms the tag pass books over the span, not the rate.
+        assertTrue(rig.reactions.booksCoke(SIDE), "the tag pass books the coke");
+        rig.book(TagTransport.apply(tags, graph, flow(graph, 1, SolidInventory.EMPTY, 100 * 3600), rig.reactions.plan(1)), ticks(100));
         double rf = rig.integrity.fouling(SIDE);
+        assertEquals(rf, FoulingLaw.cokeResistance(rig.integrity.cokeLoad(SIDE)), 1e-12 * rf, "all of it is coke");
         System.out.println("WP4S_SIDE X " + term.coefficient() + ", d " + term.deposit() + ", net rate " + rate + " m2K/W per s, deposit after 100 h " + rf);
         assertEquals(1e-4, rf, 2e-6, "0.0001 m2K/W after 100 process hours (rate " + rate + ")");
 
@@ -251,6 +260,64 @@ class HeatSideCokingTest {
     }
     private static final double STATIC_PIN = 0.00053177068498669600; // the branch tip 6c884707e, before WPK-1
 
+    // 7. WPK-1, moved value 1: on a fouled side X reads the clean wall, not the compiled (narrowed) passage's.
+    @Test void aFouledSidesShareReadsTheCleanWall() {
+        var state = crude(623.15);
+        var clean = graph(state, contents(state, .04));
+        var rig = new Rig(clean);
+        rig.book(flow(clean, 1, SolidInventory.EMPTY), 100);
+        double x0 = rig.term().coefficient();
+        // FOULED: 0.6 kg/m2 of coke, level 10; the side compiles narrowed by the level's deposit, as PhysicalFluidTopology does.
+        assertTrue(rig.integrity.set(SIDE, 0, 0, false, 0, FoulingLaw.cokeLoad(FoulingLaw.FOULED)));
+        assertEquals(10, rig.integrity.foulingLevel(SIDE));
+        var narrowed = new PassiveNetwork(clean.reservoirs(), List.of(new PassiveNetwork.Pipe(PIPE, 0, 1, PASSAGE.narrowed(FoulingLaw.thickness(10 * FoulingLaw.STEP)))));
+        rig.book(flow(narrowed, 1, SolidInventory.EMPTY), 100);
+        double x = rig.term().coefficient(), aClean = SurfaceCoking.wall(PASSAGE_PIPE), aCompiled = SurfaceCoking.wall(narrowed.pipes().getFirst());
+        double old = x * aCompiled / aClean;
+        System.out.printf(java.util.Locale.ROOT, "WPK1_MOVE1 X at level 0 %.9e; at FOULED on the clean wall %.9e (new), on the compiled wall %.9e (old); A clean %.6f m2, compiled %.6f m2, ratio %.6f%n",
+                x0, x, old, aClean, aCompiled, aClean / aCompiled);
+        assertTrue(x < 1, "X below 1");
+        assertEquals(aClean, Integrity.cleanWall(side()), 1e-12 * aClean);
+        // The speed through the narrowed bore moves F too; s, p, m_a and the clean wall do not: X / X_0 is F / F_0.
+        var oil = SurfaceCoking.oilLiquid(MODEL, state, MODEL.defaultParticles());
+        double speed = PASSAGE.area() / narrowed.pipes().getFirst().sections().getFirst().area();
+        var at0 = LAW.terms(oil.density(), 1, oil.viscosity(), oil.heatCapacity(), oil.conductivity(), oil.temperature());
+        var atFouled = LAW.terms(oil.density(), speed, oil.viscosity(), oil.heatCapacity(), oil.conductivity(), oil.temperature());
+        double expected = x0 * atFouled.formation() / at0.formation();
+        assertEquals(expected, x, 1e-9 * expected, "X = s p F k_d rho_d A_clean / m_a: the same clean wall at both levels");
+        assertEquals(1.072, aClean / aCompiled, 2e-3, "+7.2 % at FOULED");
+    }
+
+    // 8. WPK-1: the asphaltenes close over the oil, the fines and the wall's coke, slice by slice, through a level step.
+    @Test void theAsphaltenesCloseOverTheOilTheFinesAndTheWallsCoke() {
+        var state = crude(623.15);
+        var graph = graph(state, contents(state, .04));
+        var rig = new Rig(graph);
+        rig.book(flow(graph, 1, SolidInventory.EMPTY), 100);
+        int asphaltenes = SurfaceCoking.index(tags, SurfaceCoking.ASPHALTENES), fines = SurfaceCoking.index(tags, "coke_fines");
+        double aClean = Integrity.cleanWall(side()), entered = 0, left = 0, made = 0, booked = 0;
+        int level = 0, steps = 0;
+        for (int k = 0; k < 12; k++) {
+            var at = level == 0 ? graph : new PassiveNetwork(graph.reservoirs(), List.of(new PassiveNetwork.Pipe(PIPE, 0, 1, PASSAGE.narrowed(FoulingLaw.thickness(level * FoulingLaw.STEP)))));
+            var applied = TagTransport.apply(tags, at, flow(at, 1, SolidInventory.EMPTY, 10 * 3600), rig.reactions.plan(1));
+            for (var b : applied.tagBoundaries()) {
+                if (b.kind() == ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT) { booked += b.kg().total(asphaltenes); continue; }
+                if (b.direction() > 0) { entered += b.kg().total(asphaltenes); made -= b.kg().total(fines); }
+                else { left += b.kg().total(asphaltenes); made += b.kg().total(fines); }
+            }
+            rig.book(applied, ticks(10));
+            int now = rig.integrity.foulingLevel(SIDE);
+            if (now != level) steps++;
+            level = now;
+        }
+        double wall = rig.integrity.cokeLoad(SIDE) * aClean;
+        System.out.printf(java.util.Locale.ROOT, "WPK1_LEDGER 12 slices of 10 h: asphaltenes entered %.9e, left %.9e kg; fines %.9e kg; booked %.9e kg; wall %.9e kg (%.6e kg/m2, level %d, %d level steps)%n",
+                entered, left, made, booked, wall, rig.integrity.cokeLoad(SIDE), level, steps);
+        assertTrue(steps >= 1 && level < 40, "through a level step, below the cap");
+        assertEquals(booked, wall, 1e-12 * booked, "the wall holds what the slices booked");
+        assertEquals(entered - left, made + wall, 1e-12 * entered, "asphaltenes lost = fines + the wall's coke");
+    }
+
     // 5. The deposit never shrinks when the crude changes to a distillate.
     @Test void theDepositNeverShrinksWhenTheOilTurnsClean() {
         var state = crude(623.15);
@@ -258,7 +325,7 @@ class HeatSideCokingTest {
         var rig = new Rig(graph);
         var result = flow(graph, 1, SolidInventory.EMPTY);
         rig.book(result, 100);
-        rig.book(result, ticks(100));
+        rig.book(TagTransport.apply(tags, graph, flow(graph, 1, SolidInventory.EMPTY, 100 * 3600), rig.reactions.plan(1)), ticks(100));
         assertTrue(rig.integrity.fouling(SIDE) > 0);
         var clean = graph(state, none());
         var cleanFlow = flow(clean, 1, SolidInventory.EMPTY);

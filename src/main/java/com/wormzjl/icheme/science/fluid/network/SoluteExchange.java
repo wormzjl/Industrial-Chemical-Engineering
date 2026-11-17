@@ -308,7 +308,7 @@ public final class SoluteExchange {
      * each compound's fugacity per mole in bar ({@link #fugacityPerMole}), so the gas left holds {@code p_a p_b = K}; each
      * compound falls by {@code s - s0} and the solid gains a population at the record's size or loses its material in
      * proportion. With free water {@code W}, the solid dissolves: {@code x = min(s0, max(0, solubility W / M - d))}, {@code d}
-     * the pairs the water's accounts hold; each compound rises by {@code x}. A move at or below {@link #THRESHOLD} of the
+     * the pairs the water's accounts hold; each compound rises by {@code x}. A move at or below {@link #SALT_STEADY} of the
      * larger total keeps every bit. The stock is taken at the vessel's temperature and pressure with the new amounts and solids
      * against the old (the record states no heat); one {@code SOLUTE} transfer carries the compounds' change, that energy and
      * the solids gained ({@code solidDirection} +1) or lost (-1). Null where nothing moves.
@@ -363,7 +363,7 @@ public final class SoluteExchange {
     /**
      * Record {@code entry}'s move at {@code node} on {@code state} (WP4d-4): dry, {@code s - s0} mol of salt formed (below 0:
      * given back); wet, {@code x} mol dissolved. NaN where it does not move (no solid and not both compounds, or a move at or
-     * below {@link #THRESHOLD} of the larger total). {@code pending} counts the phases evaluated again for a fugacity. No flash.
+     * below {@link #SALT_STEADY} of the larger total). {@code pending} counts the phases evaluated again for a fugacity. No flash.
      */
     static double saltMove(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.SaltPlan.Entry entry,
                            FluidThermodynamics.State state, boolean pending) {
