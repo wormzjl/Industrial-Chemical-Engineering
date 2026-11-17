@@ -176,6 +176,10 @@ What it moves in the other laws: the heavy crude's desalting (F4) from 45, 67, 7
 
 **Decided** (owner, 2026-11-17: "C, maltene cuts"): form C. Before its brief: a check of residue viscosities against measurements.
 
+**Residue check, as far as the data in hand goes** (`tmp/laws-audit/luo-residual-fuels.mjs`). The ECCC residual fuels are the nearest measured residue-like liquids; two of them have a boiling curve that represents them (API on the cuts within 11 of the measured one), both at 15 °C: Bunker C IFO-300 (12 wt% asphaltenes, 16 900 mPa s measured): today 4 860 (3.5 times too thin), form C 29 200 (1.7 times too thick); Fuel Oil no. 5 (8 wt%, 1 410 mPa s): today 427 (3.3 times too thin), form C 1 170 (1.2 times too thin). Form C is the better of the two on both. No hot residue viscosity is in hand: above 60 °C and past a volume fraction of 0.135 the law is an extrapolation, bounded by Einstein's value and the cap at 0.30. The paper that would check it: Storm, Barresi and Sheu, Energy & Fuels 9 (1995) 168 (a vacuum residue from 298 to 673 K; cited by Luo and Gu).
+
+**How the content reaches the viscosity** (the design question left). The viscosity is read at one place (`NetworkStreams.slotViscosity`), from a state that does not know its node. Two ways: one vector per island and interval (kg of asphaltenes and cores per kg of each carrier cut, the island's mass-weighted mean at the interval's start, carried in the command as the reactions' plan is; an island without the tags reads the cuts' default shares), or one vector per node, passed through every viscosity call of the step solver. The island vector is exact for one crude and for crudes whose carriers hold the same shares; for two different stocks in one island it reads both on their mean: a medium crude and the dilbit in equal masses 7 % high and 16 % low at 15 °C (3 % and 7 % at 120 °C); a coked stock that lost half its asphaltenes beside its fresh feed up to 1.3 times apart at 350 °C.
+
 ## Open items
 
 - **O1.** Closed by F6.
