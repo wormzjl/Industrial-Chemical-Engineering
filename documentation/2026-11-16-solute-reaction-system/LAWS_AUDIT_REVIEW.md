@@ -126,6 +126,8 @@ Request, from a side fork of the main thread: liquid viscosity and density corre
 - Viscosity is a transport property only (pipes, films, the settling and coking laws read it; the flash does not). A factor on the oil liquid's viscosity from the node's tags at the interval's start couples nothing back into the thermodynamic state.
 - Density is in the state: the liquid's volume sets a vessel's level and, in a liquid-full vessel, its pressure. Tags move after the solve, so a content change of 1 wt% would step the liquid's volume by 0.16 % between two intervals, where nothing can flow to absorb it. A density on tags inside the solve therefore needs the tags' volume transported with the mass, which is what a real component does. The alternatives: the corrected density only where laws and pages read it (the settling law, the Contents page, the API), or the cuts' chemistry itself (a second, dense cut family: limit E11's fix), which the data favours: the density gap is the strongest regressor of the viscosity residual (r 0.70 to 0.75) and asphaltenes alone leave the dilbit 2 to 3.5 times too thin.
 
+**Decided** (owner, 2026-11-17). Viscosity: "Yes, on asphaltenes": a factor on the oil liquid's viscosity, `ln μ` + b(T) × (asphaltenes wt% − reference), read from the node's tags at the interval's start, transport only; b 0.135 per wt% at 15 °C and 0.179 at 0 °C from the fit above; its fall with temperature needs a source with hot data before the package is briefed. This revises the owner's rule of 2026-11-16 that tags "retain their physical properties", for viscosity only. Density: "forget about density": no density on contents, in no form; limit E11's density gap stays.
+
 ## Open items
 
 - **O1.** Closed by F6.
