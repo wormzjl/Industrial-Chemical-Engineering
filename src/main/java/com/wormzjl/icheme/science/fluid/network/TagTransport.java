@@ -353,7 +353,7 @@ public final class TagTransport {
         var added = new EnumMap<BoundaryTransfer.Kind, double[][]>(BoundaryTransfer.Kind.class);
         for (var boundary : result.boundaries()) {
             var kind = boundary.kind();
-            if (kind == BoundaryTransfer.Kind.HEAT || kind == BoundaryTransfer.Kind.SHAFT) continue;
+            if (kind == BoundaryTransfer.Kind.HEAT || kind == BoundaryTransfer.Kind.SHAFT || kind == BoundaryTransfer.Kind.SOLUTE) continue;
             var amounts = boundary.moles(); boolean none = true;
             for (double value : amounts) if (value != 0) { none = false; break; }
             if (none) continue;

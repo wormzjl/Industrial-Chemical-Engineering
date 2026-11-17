@@ -495,7 +495,8 @@ public final class FluidThermodynamics {
             if(k>=0)for(int t=0;t<tags.size();t++)profile[t][c]=full[t][k];
             if(c<n-1){var name=whole.name(components.get(c));fraction[c]=name.kind().equals("petroleum_fraction");lower[c]=name.lowerKelvin();}
         }
-        return TagModel.of(tags,profile,molarMass,fraction,lower);
+        // WP4b-2: the acids and bases of the whole catalog whose ion tags the axis holds, their volatiles on this model's list.
+        return TagModel.of(tags,profile,molarMass,fraction,lower).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags));
     }
     /** Conserved component basis: the compounds, followed by water. */
     public int componentCount() { return hydrocarbon.componentCount()+1; }
