@@ -242,9 +242,69 @@ public final class Reactions {
             particlesChecked.put(e.getKey(), end);
             coordinator.particlesMoved(e.getKey(), e.getValue().result().graph());
         }
+        // WP4b-2: an island whose vessels hold the ions of a compound it does not list grows it.
+        ionsChecked.keySet().removeIf(island -> !islands.containsKey(island));
+        grown.keySet().removeIf(island -> !islands.containsKey(island));
+        for (var e : islands.entrySet()) {
+            long end = e.getValue().end();
+            if (ionsChecked.getOrDefault(e.getKey(), Long.MIN_VALUE) == end) continue;
+            ionsChecked.put(e.getKey(), end);
+            ions(e.getKey(), e.getValue().result().graph());
+        }
     }
     /** Each island's last booking end its contents were told to the coordinator at (WP5v). */
     private final Map<Long, Long> particlesChecked = new HashMap<>();
+
+    // ---------------- an island grows an ion's compound (WP4b-2 step 4) ----------------
+
+    /** Each island's last booking end its ions were read at, and the records it has asked to grow for. */
+    private final Map<Long, Long> ionsChecked = new HashMap<>();
+    private final Map<Long, BitSet> grown = new HashMap<>();
+    /** The vessels whose islands must grow before their ions can return to the compound: queued edits, applied on the engine's tick. */
+    private final Set<Long> growth = new LinkedHashSet<>();
+
+    /**
+     * Island {@code island}'s ions on its last booked {@code graph} (plan 7.4, WP4b-2 step 4): each ionisation record whose
+     * ion tag a vessel holds above 0 and whose volatile the package lists but the island's model does not asks once that the
+     * island grow, through that vessel ({@link #grow}); its recompiled list holds the compound ({@code IslandSets.ions}).
+     * Until then the ions stay a tag. One test per record and booking for an island whose model lists every volatile or
+     * whose vessels hold no ions.
+     */
+    private void ions(long island, PassiveNetwork graph) {
+        var model = coordinator.model(island);
+        var names = model.compounds(); var whole = model.whole().compounds(); var tags = model.tagModel();
+        for (int r = 0; r < records.size(); r++) {
+            if (!(records.get(r).law() instanceof Reaction.Ionisation law) || law.volatileId() == null) continue;
+            if (names.contains(law.volatileId()) || !whole.contains(law.volatileId())) continue;
+            var asked = grown.computeIfAbsent(island, x -> new BitSet());
+            if (asked.get(r)) continue;
+            int t = -1;
+            for (int k = 0; k < tags.tagCount(); k++) if (tags.tags().get(k).id().equals(law.ion())) { t = k; break; }
+            if (t < 0) continue;
+            for (var node : graph.reservoirs()) {
+                var held = node.inventory().tags();
+                if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null || !(held.total(t) > 0)) continue;
+                asked.set(r); growth.add(node.id());
+                break;
+            }
+        }
+    }
+
+    /**
+     * Queues, through {@code submit}, an edit of every vessel whose island must grow for its ions (its registration at its
+     * next revision, which recompiles its island on the engine's schedule), as {@code ColumnOperation.grow} does; a vessel
+     * with an event already queued waits for it. Nothing when none is waiting.
+     */
+    public void grow(java.util.function.Consumer<List<WorldTopologyLedger.Edit>> submit) {
+        if (growth.isEmpty()) return;
+        var waiting = List.copyOf(growth); growth.clear();
+        for (long device : waiting) {
+            var r = topology.latest().get(device);
+            if (r == null) continue;
+            if (topology.pending(device)) { growth.add(device); continue; }
+            submit.accept(List.of(new WorldTopologyLedger.Edit(device, new WorldTopologyLedger.Registration(r.device(), r.spec(), Math.addExact(r.revision(), 1)))));
+        }
+    }
 
     /** Builds island {@code island}'s plan from its sites' stored coefficients; tells the coordinator if it changed by value. */
     private void rebuild(long island) {

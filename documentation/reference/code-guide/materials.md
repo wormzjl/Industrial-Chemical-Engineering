@@ -185,7 +185,11 @@ library added for other compounds moves no identity of a view without them. Assa
   `ionisations()` lists them. `science/solute/Speciation.solve` is the pure law on one holdup's free water: ions
   `N a/(1 + a)` (acid, `a = K F W/(γ² h)`) or `N b/(1 + b)` (base, `b = K h W F`), the charge balance by bisection on pH
   from −2 to 15 (80 halvings), three passes with γ (Bromley, A = 0.511 at every temperature) at the last pass's ionic
-  strength; no free water gives no ions and a NaN pH. The runtime does not call it yet.
+  strength; no free water gives no ions and a NaN pH. `SpeciationPlan` (on `TagModel.speciation`) lists a model's acids and
+  bases whose volatile it lists, their ion tags and molar masses, water's product and `caustic`; the interval's start calls
+  the law through `SoluteExchange` ([fluid-interval.md](fluid-interval.md)), and the tag pass books its `SOLUTE` transfer
+  on the ion tag mole for mole (`TagTransport`: all on the water carrier where the vessel holds free water, from every
+  carrier in proportion where not). `IslandCertificate.rate` replays `SOLUTE` as a rate.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 
