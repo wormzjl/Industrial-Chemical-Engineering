@@ -101,6 +101,24 @@ It acts only where oil stands above 340 °C far longer than a column's bottom or
 
 Coke fines to a solid (5.5) otherwise stands: the flag of 1 mg per kg is passed within the first interval after the induction, and a 50 µm particle settles at 2.0 m/h in 1 mPa s oil, the hot residue's own viscosity (0.3 to 0.7 mPa s at 250 to 350 °C on the game's cuts, so faster still).
 
+### F8. Viscosity, density and wax against solute content (owner request, 2026-11-17)
+
+Request, from a side fork of the main thread: liquid viscosity and density correlated to solute content, and wax correlated to the paraffin share. The fork's numbers were recalled. This is the check on measured data: the ECCC fresh crudes that `tools/crude-grades/fit-g.mjs` uses (32 crudes, 58 viscosity points at 0 and 15 °C), each crude's boiling curve on the shared cuts with the game's mixture law (G 1.0956); `tmp/laws-audit/solute-viscosity.mjs`.
+
+| Finding | 0 °C | 15 °C |
+|---|---|---|
+| Scatter of ln(measured / model), rms | 1.28 (a factor 3.6) | 1.15 (a factor 3.2) |
+| Against asphaltenes, wt%: slope of ln viscosity, correlation, rms left | 0.179, r 0.71, 0.79 | 0.135, r 0.59, 0.93 |
+| Against asphaltenes + resins | 0.121, r 0.73, 0.76 | 0.090, r 0.59, 0.94 |
+| Against the density gap (API on the cuts − API measured) | 0.235 per API, r 0.75, 0.78 | 0.199 per API, r 0.71, 0.78 |
+| Against waxes | r 0.03 | r −0.01 |
+
+- **Viscosity.** Asphaltenes explain part of what the shared cuts miss: from 4 to 13 wt% the data gives a factor 3.4 at 15 °C and 5 at 0 °C, not the fork's 5 to 20. The dilbits read 6 to 12 times too thin at 15 °C (Western Canadian Select 5.9, Cold Lake 11.9); the rest is the cuts' chemistry, which the density gap measures. Both together at 15 °C: ln(measured / model) = −0.27 + 0.081 × asphaltenes wt% + 0.147 × API gap, rms 0.69 (a factor 2.0). The slope falls by a quarter over 15 K; if it keeps falling so (two temperatures only), the effect is near 0.06 per wt% at 60 °C and 0.01 at 150 °C: it matters for cold crude (storage, pipelines, pumps), little in a desalter or a heater.
+- **Density.** The gap between the cuts' API and the measured one grows with asphaltenes + resins: 0.262 API per wt% (r 0.54), zero near 7 wt%. That is 0.16 % of density per wt%, the ideal mixing of a fraction of about 1 045 kg/m³: plausible for resins and asphaltenes together. For the dilbit (26 wt%) it gives +4.2 % (881 to 918 kg/m³ against about 925 real): two thirds of limit E11's density gap. It moves the desalter's settling most (the water-oil density difference of a heavy crude falls by about a third).
+- **Wax.** ECCC waxes range 0.02 to 11.3 wt%; against saturates r 0.22, pour point against waxes r 0.49 (21 crudes). A wax content cannot be derived from a paraffin share on this data: it has to be a content of the crude (a tag), as the fork's second level. It waits on the type tags and is not a law of this batch.
+
+**The structural point.** Tags are moved after the solve; the thermodynamic state and the pipe resistance do not know them. A density or a viscosity that reads tags couples the tag layer back into the solve (lagged, as the reactions' coefficients are, or inside the state). That is a design of its own, with every result on a heavy crude moving. Not decided: the form of the two laws, the coupling, and where the package goes (proposed: designed now, built before the desalter of stage C, because the density moves its law; wax in the reactor units' batch).
+
 ## Open items
 
 - **O1.** Closed by F6.
