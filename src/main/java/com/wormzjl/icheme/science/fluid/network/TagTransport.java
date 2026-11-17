@@ -432,6 +432,8 @@ public final class TagTransport {
             else pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
         }
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
+        // WP4d-3: what a wet side's wall gives back, as sources of the accounts, before any system is solved.
+        if (plan_ != null && !plan.washIds().isEmpty()) plan_.settleWashes(pipeIndex);
         // The tags with a term, each alone in the records' order (D-r3, D-r4); their products become the made tags' sources.
         if (plan_ != null) for (int t : plan_.order) if (plan_.term(t)) for (int c = 0; c < carriers; c++) plan_.solveAlone(t, c);
         // The kinds of system: BOUND every phase, DISSOLVED the liquids, ACID_GAS row by row the liquids where held, else the gas.
@@ -781,6 +783,48 @@ public final class TagTransport {
                 remaining.remove(pick); out.add(pick);
             }
             return out;
+        }
+
+        /**
+         * The washes (WP4d-3, plan 7.5): per wash whose pipe the island has, of the liquid water that passed on the pipe's two
+         * links ({@code moved[LIQUID][l][w] M_w}, kg), {@code x = min(offer, solubility water)} kg of salt dissolve, split
+         * between the links by their liquid water, the last link with water taking the remainder. Per link and account
+         * {@code x_l / M_salt M_t} kg are booked as a {@code DEPOSIT} entered at the pipe and made, landing on the receiver's
+         * water as a source (a fixed receiver: delivered there). One {@code saltWashes} count per pipe that washed.
+         */
+        void settleWashes(Map<Long, Integer> pipeIndex) {
+            var model = pass.model; int w = model.water(); double mw = model.molarMassAt(w);
+            for (long id : plan.washIds()) {
+                Integer p = pipeIndex.get(id);
+                if (p == null) continue;
+                boolean washed = false;
+                for (var wash : plan.washes(id)) {
+                    int r = wash.reaction();
+                    double[] water = {pass.moved[LIQUID][2 * p][w] * mw, pass.moved[LIQUID][2 * p + 1][w] * mw};
+                    double total = water[0] + water[1];
+                    double x = Math.min(wash.kg(), wash.solubility() * total);
+                    if (!(x > 0)) continue;
+                    var law = (Reaction.Equilibrium) plan.reactions().get(r).law();
+                    int last = water[1] > 0 ? 1 : 0;
+                    double first = last == 1 && water[0] > 0 ? x * (water[0] / total) : 0;
+                    for (int d = 0; d < 2; d++) {
+                        double share = d == last ? x - first : d == 0 ? first : 0;
+                        if (!(share > 0)) continue;
+                        int l = 2 * p + d, j = pass.receiver[l];
+                        for (int u = 0; u < used_[r].length; u++) {
+                            int t = used_[r][u];
+                            double kg = share / law.saltMolarMass() * pass.model.tags().get(t).molarMass();
+                            pass.book(id, BoundaryTransfer.Kind.DEPOSIT, 1)[t][w] += kg;
+                            made[t] += kg;
+                            if (pass.fixed[j]) { pass.book(pass.nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][w] += kg; continue; }
+                            if (sources[t] == null) sources[t] = new double[pass.n][pass.carriers];
+                            sources[t][j][w] += kg;
+                        }
+                    }
+                    washed = true;
+                }
+                if (washed) SolverDiagnostics.count(SolverDiagnostics.saltWashes);
+            }
         }
 
         /** One account's system on one carrier for the salt (WP4d-2): its rows, its right-hand side and its last solution. */

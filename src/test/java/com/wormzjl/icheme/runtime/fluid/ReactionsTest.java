@@ -549,4 +549,38 @@ class ReactionsTest {
         assertEquals(List.of(), acidRig.plan().salts(pipe), "no base on the island: no term");
         assertEquals(0, SolverDiagnostics.reactionRates.sum(), "and no constant evaluated");
     }
+
+    // ---------------- the wash at a wet heat side (WP4d-3) ----------------
+
+    /** A gas side as {@link #saltSide} at 330 K, both ends with {@code free} m3 of water, and its 5 s result moving {@code water} mol of liquid water. */
+    private static PassiveIntervalSolver.Result wetSide(double free, double water) {
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(SUPPLY, 0, saltGas(SALT, 330, 1.5e5, free), NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(DRAIN, 0, saltGas(SALT, 330, 1.5e5, free), NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 0, 1, PASSAGE)));
+        int w = SALT.componentCount() - 1; var phases = new double[3][w + 1]; phases[1][w] = water;
+        var transfer = new PipeTransfer(PhysicalFluidTopology.sideIdentity(SIDE), new PipeTransfer.Stream(water * SALT.molecularWeights()[w], phases, new double[3]), new PipeTransfer.Stream(0, new double[3][w + 1], new double[3]));
+        return result(graph, List.of(transfer));
+    }
+
+    @Test void aWetSideWithSaltOnItsWallOffersItAtTheDispatch() {
+        long pipe = PhysicalFluidTopology.sideIdentity(SIDE); int r = record("ammonium_chloride");
+        var wet = wetSide(.2, 50);
+        assertTrue(FluidThermodynamics.holdsPhase(wet.graph().reservoirs().get(0).state(), FluidThermodynamics.AQUEOUS));
+        var rig = new Rig(List.of(side()), wet.graph(), SALT);
+        double[] load = {.0765};
+        rig.reactions.saltLoads(id -> id == SIDE ? load[0] : 0);
+        rig.book(wet);
+        double area = SurfaceCoking.wall(wet.graph().pipes().getFirst());
+        var plan = rig.plan();
+        assertEquals(List.of(new TagPlan.Wash(r, .0765 * area, .3)), plan.washes(pipe), "load x area at the record's solubility");
+        assertSame(plan.steady(), TagPlan.EMPTY, "the stored plan underneath is empty");
+        load[0] = 0;
+        assertSame(TagPlan.EMPTY, rig.plan(), "no load: the stored instance");
+        // A dry side with a load: no wash.
+        var dry = saltSide(SALT, 393.15, 0);
+        var dryRig = new Rig(List.of(side()), dry, SALT);
+        dryRig.reactions.saltLoads(id -> .0765);
+        dryRig.book(result(dry, List.of()));
+        assertEquals(List.of(), dryRig.plan().washes(pipe), "a dry side washes nothing");
+    }
 }

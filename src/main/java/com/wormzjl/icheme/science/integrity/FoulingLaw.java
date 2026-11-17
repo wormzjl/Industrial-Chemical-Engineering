@@ -89,6 +89,18 @@ public final class FoulingLaw {
     }
 
     /** The whole steps of {@link #STEP} in {@code rf}, 0 to 40. */
+    /** The salt's weight on a wall's resistance (WP4d-3, plan 7.5): a salt layer is a poor conductor laid unevenly. */
+    public static final double SALT_FACTOR = 10;
+
+    /**
+     * The resistance of {@code loadKgPerM2} kg of salt per m² of wall, m²K/W: {@code SALT_FACTOR load / (density k_d)}, with
+     * {@link #DEPOSIT_CONDUCTIVITY}; 0 for no load or no density.
+     */
+    public static double saltResistance(double loadKgPerM2, double saltDensity) {
+        if (!(loadKgPerM2 > 0) || !(saltDensity > 0)) return 0;
+        return SALT_FACTOR * loadKgPerM2 / (saltDensity * DEPOSIT_CONDUCTIVITY);
+    }
+
     public static int level(double rf) {
         return (int) Math.floor(clamp(rf) / STEP + 1e-9);
     }

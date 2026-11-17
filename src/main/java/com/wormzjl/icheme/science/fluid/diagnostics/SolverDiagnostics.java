@@ -131,6 +131,8 @@ public final class SolverDiagnostics {
     public static final LongAdder reactionEvaluations=new LongAdder(),reactionRates=new LongAdder(),reactionPlans=new LongAdder();
     /** The salt's posting at a dry heat side (WP4d-2): the links of a tag pass that turned their two gases into salt. */
     public static final LongAdder saltPostings=new LongAdder();
+    /** The wash of a wet heat side's wall (WP4d-3): the pipes of a tag pass whose wall gave salt back to the water. */
+    public static final LongAdder saltWashes=new LongAdder();
     /** The particle factor on oil liquid viscosities (WP5v): factors applied outside the default band, each one exp. */
     public static final LongAdder particleFactors=new LongAdder();
     /** The speciation exchange at an interval's start (WP4b-2, {@code SoluteExchange}): the law's solves, and the vessels it set. */
@@ -278,7 +280,7 @@ public final class SolverDiagnostics {
         map.put("workspaceReuses",workspaceReuses);map.put("workspaceBuilds",workspaceBuilds);
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
-        map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("particleFactors",particleFactors);
+        map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("particleFactors",particleFactors);
         map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);
         return Collections.unmodifiableMap(map);
     }

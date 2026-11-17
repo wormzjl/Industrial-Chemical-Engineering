@@ -55,6 +55,9 @@ public final class Reactions {
         final double[] coefficient, deposit, pressure;
         final boolean[] atOnce;
         double depositRate;
+        /** A heat side's colder end holds free water and liquid water passed its pipe (WP4d-3), and its wall's area, m². */
+        boolean wet;
+        double area;
         long island = Long.MIN_VALUE, evaluated = Long.MIN_VALUE;
 
         Site(int records) {
@@ -97,6 +100,8 @@ public final class Reactions {
         this.coordinator = Objects.requireNonNull(coordinator);
         this.records = List.copyOf(records);
         this.settings = Objects.requireNonNull(settings);
+        var salt = Integrity.saltRecord(this.records);
+        saltIndex = salt == null ? -1 : this.records.indexOf(salt);
         discover(Integer.MAX_VALUE);
     }
 
@@ -109,9 +114,39 @@ public final class Reactions {
         return site == null || site.kind != Integrity.Kind.HEAT_SIDE ? 0 : site.depositRate;
     }
 
-    /** The plan island {@code island}'s next slice applies: {@link TagPlan#EMPTY} for none (the same instance). */
+    /**
+     * The plan island {@code island}'s next slice applies: {@link TagPlan#EMPTY} for none (the same instance). Where a wet heat
+     * side of the island holds salt (WP4d-3), the stored plan with its washes: {@code load x area} kg offered at the record's
+     * solubility, read from the wall now (one slice at a time: the wall's booking lands before the next dispatch). An island
+     * without a wet side costs one lookup and gets the stored instance.
+     */
     public TagPlan plan(long island) {
-        return plans.getOrDefault(island, TagPlan.EMPTY);
+        var stored = plans.getOrDefault(island, TagPlan.EMPTY);
+        var wet = wetSides.get(island);
+        if (wet == null || saltIndex < 0) return stored;
+        Map<Long, List<TagPlan.Wash>> washes = null;
+        double solubility = ((Reaction.Equilibrium) records.get(saltIndex).law()).solubilityKgPerKgWater();
+        for (long device : wet) {
+            var site = sites.get(device);
+            double kg = site == null ? 0 : saltLoads.applyAsDouble(device) * site.area;
+            if (!(kg > 0) || Double.isInfinite(kg)) continue;
+            if (washes == null) washes = new TreeMap<>();
+            washes.put(PhysicalFluidTopology.sideIdentity(device), List.of(new TagPlan.Wash(saltIndex, kg, solubility)));
+        }
+        if (washes == null) return stored;
+        return stored.empty() ? TagPlan.of(records, Map.of(), Map.of(), Map.of(), Map.of(), washes) : stored.withWashes(washes);
+    }
+
+    /** Each island's heat sides that are wet (WP4d-3), rebuilt at the cadence; an island without one is absent. */
+    private final Map<Long, List<Long>> wetSides = new HashMap<>();
+    /** The salt record whose wall load a wet side washes ({@code Integrity#saltRecord}), -1 for none. */
+    private final int saltIndex;
+    /** Each heat side's salt load, kg per m² of its wall ({@code Integrity#saltLoad}); none until installed. */
+    private java.util.function.LongToDoubleFunction saltLoads = id -> 0;
+
+    /** Installs the walls' salt loads (WP4d-3): {@code Integrity#saltLoad}, read at each dispatch's {@link #plan}. */
+    public void saltLoads(java.util.function.LongToDoubleFunction value) {
+        saltLoads = Objects.requireNonNull(value);
     }
 
     /** A commit or replay of {@code island} over online ticks {@code start} to {@code end}: its result is kept, nothing else. */
@@ -180,7 +215,12 @@ public final class Reactions {
             if (salts) {
                 var plan = tags.speciation();
                 var account = new boolean[holds.length];
+                // Only the accounts an equilibrium record uses are read.
+                var read = new boolean[holds.length];
+                for (var record : records) if (record.law() instanceof Reaction.Equilibrium) for (var use : record.uses())
+                    for (int k = 0; k < holds.length; k++) if (tags.tags().get(k).id().equals(use.tag())) read[k] = true;
                 for (int t = 0; t < account.length; t++) {
+                    if (!read[t]) continue;
                     account[t] = plan != null && plan.ofTag(t) != null;
                     for (var node : g.reservoirs()) {
                         if (account[t]) break;
@@ -277,6 +317,18 @@ public final class Reactions {
             // WP4c fix-up: a replay runs no exchange; an island whose booked graph holds one an interval's start would make wakes.
             var pending = com.wormzjl.icheme.science.fluid.network.SoluteExchange.pending(e.getValue().result().graph(), coordinator.model(e.getKey()));
             if (!pending.none()) coordinator.exchangePending(e.getKey(), pending);
+        }
+        // WP4d-3: each island's wet sides; an island whose wet side's wall holds salt is told, so a certified one ends its
+        // certificate and its next slice carries the wall's offer (the coordinator compares by value, as for any plan).
+        wetSides.clear();
+        if (saltIndex >= 0) for (var e : sites.entrySet()) {
+            var site = e.getValue();
+            if (site.kind == Integrity.Kind.HEAT_SIDE && site.wet && site.island != Long.MIN_VALUE) wetSides.computeIfAbsent(site.island, x -> new ArrayList<>()).add(e.getKey());
+        }
+        for (var e : wetSides.entrySet()) {
+            boolean salted = false;
+            for (long device : e.getValue()) salted |= saltLoads.applyAsDouble(device) > 0;
+            if (salted) coordinator.plansMoved(e.getKey());
         }
         // WP4b-2: an island whose vessels hold the ions of a compound it does not list grows it.
         ionsChecked.keySet().removeIf(island -> !islands.containsKey(island));
@@ -411,10 +463,36 @@ public final class Reactions {
                 moved = true;
             }
         }
+        // WP4d-3: whether a heat side washes, and its wall's area; read at every evaluation, no 1 % rule.
+        if (site.kind == Integrity.Kind.HEAT_SIDE && saltIndex >= 0) wet(id, topology.active().get(id), site, view);
         // The deposit growth moves with its record's X and d (one evaluation, one set of numbers); on the static path, where
         // no term carries it, by the same 1 % rule on itself.
         if (deposits || moves(site.depositRate, rate[0])) site.depositRate = rate[0];
         return moved;
+    }
+
+    /**
+     * Heat side {@code id}'s wash state from {@code view} (WP4d-3): wet where its colder end that is not empty holds free water
+     * and liquid water passed its pipe in either direction; its clean wall's area ({@link Integrity#cleanWall} of
+     * registration {@code r}, the area the wall's load is per).
+     */
+    private static void wet(long id, WorldTopologyLedger.Registration r, Site site, View view) {
+        site.wet = false;
+        Integer e = view.nodes.isEmpty() ? null : view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
+        if (e == null) return;
+        var g = view.result.graph(); var pipe = g.pipes().get(e);
+        var a = g.reservoirs().get(pipe.first()); var b = g.reservoirs().get(pipe.second());
+        if (a.empty() && b.empty()) return;
+        var cold = a.empty() ? b : b.empty() ? a : b.state().temperature() < a.state().temperature() ? b : a;
+        site.area = r == null ? 0 : Integrity.cleanWall(r);
+        if (!FluidThermodynamics.holdsPhase(cold.state(), FluidThermodynamics.AQUEOUS)) return;
+        var transfer = view.transfer(pipe.id());
+        if (transfer == null) return;
+        int w = view.model.componentCount() - 1;
+        for (var stream : new PipeTransfer.Stream[]{transfer.forward(), transfer.reverse()}) {
+            var phases = stream.phaseMoles();
+            if (phases[0][w] + phases[1][w] > 0) { site.wet = true; return; }
+        }
     }
 
     /** Whether a stored value {@code old} is replaced by {@code now}: a move above {@link #MOVE} of the larger, or across 0. */

@@ -168,14 +168,22 @@ public final class WorldTopologyLedger {
      * loss, mm (0 or more, finite), its fouling deposit, m²K/W (0 to {@code FoulingLaw.CAP}), and whether a blast wrecked it
      * (owner: final, deconstruct and rebuild). {@link #NEW} for a device without an entry; only one away from it is saved.
      */
-    public record IntegrityFacts(double wallLoss,double fouling,boolean wrecked) {
+    /**
+     * A wall's facts: its loss (mm), its fouling deposit (m²K/W, at most the cap), whether a blast wrecked it, and (WP4d-2 of
+     * batch 2026-11-16-solute-reaction-system, appended) {@code saltLoad}: kg of the salt of record {@code ammonium_chloride}
+     * per m² of the side's wetted wall, finite and not negative, 0 before the field existed. A later salt gets its own field.
+     */
+    public record IntegrityFacts(double wallLoss,double fouling,boolean wrecked,double saltLoad) {
         public static final IntegrityFacts NEW=new IntegrityFacts(0,0,false);
         /** The largest wall loss read, mm: far above any allowance, keeps every number finite. */
         public static final double MAX_LOSS=1e3;
         public IntegrityFacts{
             if(!(wallLoss>=0&&wallLoss<=MAX_LOSS)||!(fouling>=0&&fouling<=com.wormzjl.icheme.science.integrity.FoulingLaw.CAP))throw new IllegalArgumentException("Invalid wall facts "+wallLoss+" mm, "+fouling+" m2K/W");
+            if(!(saltLoad>=0)||Double.isInfinite(saltLoad))throw new IllegalArgumentException("Invalid wall salt "+saltLoad+" kg/m2");
         }
-        public boolean isNew(){return wallLoss==0&&fouling==0&&!wrecked;}
+        /** Facts without salt on the wall. */
+        public IntegrityFacts(double wallLoss,double fouling,boolean wrecked){this(wallLoss,fouling,wrecked,0);}
+        public boolean isNew(){return wallLoss==0&&fouling==0&&!wrecked&&saltLoad==0;}
     }
     public record Structure(com.wormzjl.icheme.science.equipment.EquipmentShape shape,com.wormzjl.icheme.science.equipment.Paint paint,String text,String name) {
         public Structure{

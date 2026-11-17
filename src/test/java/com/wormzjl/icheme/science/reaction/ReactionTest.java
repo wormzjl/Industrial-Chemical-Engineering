@@ -143,4 +143,26 @@ class ReactionTest {
         assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(2, .01))), Map.of(), Map.of()), "no record 2");
         assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(0, .01), new TagPlan.Term(0, .02))), Map.of(), Map.of()), "a record twice");
     }
+
+    // WP4d-3: a wash is a dispatch's offer; steady() drops it, equals reads it.
+    @Test void aPlansWashesAreReadByEqualsAndDroppedBySteady() {
+        var records = com.wormzjl.icheme.science.material.MaterialCatalog.bundled().reactions();
+        int salt = -1, hydrolysis = -1;
+        for (int r = 0; r < records.size(); r++) { if (records.get(r).id().equals("ammonium_chloride")) salt = r; if (records.get(r).id().equals("chloride_hydrolysis")) hydrolysis = r; }
+        var stored = TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(hydrolysis, .01))), Map.of(), Map.of());
+        var washes = Map.of(7L, List.of(new TagPlan.Wash(salt, 2.5, .3)));
+        var washing = stored.withWashes(washes);
+        assertNotEquals(stored, washing, "a wash is part of the plan's value");
+        assertEquals(washing, stored.withWashes(Map.of(7L, List.of(new TagPlan.Wash(salt, 2.5, .3)))));
+        assertNotEquals(washing, stored.withWashes(Map.of(7L, List.of(new TagPlan.Wash(salt, 2.4, .3)))), "a smaller offer is another plan");
+        assertEquals(stored, washing.steady(), "steady: the same plan without washes");
+        assertSame(stored, stored.steady(), "the same instance where there is none");
+        assertEquals(List.of(new TagPlan.Wash(salt, 2.5, .3)), washing.washes(7)); assertEquals(Set.of(7L), washing.washIds());
+        var only = TagPlan.of(records, Map.of(), Map.of(), Map.of(), Map.of(), washes);
+        assertFalse(only.empty()); assertSame(TagPlan.EMPTY, only.steady());
+        final int s = salt, h = hydrolysis;
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(7L, List.of(new TagPlan.Wash(s, 0, .3)))), "an offer of nothing");
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(7L, List.of(new TagPlan.Wash(h, 1, .3)))), "a wash of a first-order record");
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.EMPTY.withWashes(washes), "the empty plan names no record");
+    }
 }

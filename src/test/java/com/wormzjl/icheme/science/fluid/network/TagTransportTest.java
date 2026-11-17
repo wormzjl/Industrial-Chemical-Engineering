@@ -810,4 +810,90 @@ class TagTransportTest {
         assertArrayEquals(none, with, "the same counters");
         assertEquals(0, posted);
     }
+
+    // ---------------- the wash of a wet side's wall (WP4d-3) ----------------
+
+    private static com.wormzjl.icheme.science.reaction.TagPlan washes(long pipe, double kg) {
+        return com.wormzjl.icheme.science.reaction.TagPlan.of(RECORDS, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(pipe, List.of(new com.wormzjl.icheme.science.reaction.TagPlan.Wash(record("ammonium_chloride"), kg, .3))));
+    }
+    /** 1 m3 at 330 K and {@code p}: {@code free} m3 of liquid water, the rest nitrogen. */
+    private static FluidThermodynamics.State wet(FluidThermodynamics model, double p, double free) {
+        var n = new double[model.componentCount()]; int w = n.length - 1;
+        n[w] = free * 990 / model.molecularWeights()[w]; n[model.components().indexOf("Nitrogen")] = p * (1 - free) / (FluidThermodynamics.R * 330);
+        var once = model.flashTP(330, p, n, NOOP); for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        return model.flashTP(330, p, n, NOOP);
+    }
+    private static double liquidWater(FluidThermodynamics model, PassiveIntervalSolver.Result result, long pipe) {
+        int w = model.componentCount() - 1; double kg = 0;
+        for (var tr : result.pipeTransfers()) if (tr.pipeId() == pipe) for (var s : new PipeTransfer.Stream[]{tr.forward(), tr.reverse()}) kg += (s.phaseMoles()[0][w] + s.phaseMoles()[1][w]) * model.molecularWeights()[w];
+        return kg;
+    }
+    private static double entered(FluidThermodynamics model, PassiveIntervalSolver.Result result, long pipe, String account) {
+        double kg = 0;
+        for (var b : result.tagBoundaries()) if (b.nodeId() == pipe && b.kind() == BoundaryTransfer.Kind.DEPOSIT) { assertEquals(1, b.direction()); kg += b.kg().total(tagOf(model, account)); }
+        return kg;
+    }
+
+    @Test void aWetSidesWallGivesItsSaltBackUpToWhatTheWaterDissolves() {
+        var graph = side(SALT, saltNode(SALT, SUPPLY, wet(SALT, 3e5, .3), NodeKind.GENERATOR, 0), saltNode(SALT, 1, wet(SALT, 2e5, .3), NodeKind.RESERVOIR, 0));
+        var solved = new PassiveIntervalSolver(SALT).solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        double water = liquidWater(SALT, solved, FIRST);
+        assertTrue(water > 0, "liquid water passed");
+        // Ample water: the whole offer, to the last bit.
+        double offer = 1e-3 * water;
+        TagTransport.Applied[] ample = new TagTransport.Applied[1];
+        boolean enabled = SolverDiagnostics.ENABLED; SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        try { ample[0] = TagTransport.run(SALT.tagModel(), graph, solved, washes(FIRST, offer)); assertEquals(1, SolverDiagnostics.saltWashes.sum()); }
+        finally { SolverDiagnostics.ENABLED = enabled; }
+        for (var account : new String[][]{{"acid_chloride", "" + M_CL}, {"ammonium", "" + M_N}}) {
+            double expected = offer / SALT_LAW.saltMolarMass() * Double.parseDouble(account[1]);
+            assertEquals(expected, entered(SALT, ample[0].result(), FIRST, account[0]), 1e-15 * expected, account[0] + ": the offer to the last bit");
+            assertEquals(expected, ample[0].made()[tagOf(SALT, account[0])], 1e-15 * expected);
+            assertEquals(expected, ample[0].result().graph().reservoirs().get(1).inventory().tags().total(tagOf(SALT, account[0])), 1e-12 * expected, account[0] + " on the receiver");
+        }
+        assertBalanced(SALT.tagModel(), graph, ample[0]);
+        // Little water: 0.3 kg of salt per kg of water.
+        var little = TagTransport.run(SALT.tagModel(), graph, solved, washes(FIRST, 1e3 * water));
+        double x = .3 * water;
+        System.out.printf(Locale.ROOT, "WP4D3_WASH %.6e kg of liquid water passed: the whole offer of %.6e kg; of a large offer %.6e kg (0.3 x water)%n", water, offer, entered(SALT, little.result(), FIRST, "ammonium") / M_N * SALT_LAW.saltMolarMass());
+        assertEquals(x, entered(SALT, little.result(), FIRST, "ammonium") / M_N * SALT_LAW.saltMolarMass(), 1e-12 * x, "x = 0.3 water");
+        assertBalanced(SALT.tagModel(), graph, little);
+        // A fixed receiver: the washed ions are delivered there.
+        var drained = side(SALT, saltNode(SALT, SUPPLY, wet(SALT, 3e5, .3), NodeKind.GENERATOR, 0), saltNode(SALT, DRAIN, wet(SALT, 2e5, .3), NodeKind.VOID, 0));
+        var drainSolved = new PassiveIntervalSolver(SALT).solve(drained, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        var toDrain = TagTransport.run(SALT.tagModel(), drained, drainSolved, washes(FIRST, 1e-6));
+        double kgN = 1e-6 / SALT_LAW.saltMolarMass() * M_N;
+        assertEquals(kgN, booked(toDrain.result(), DRAIN, -1, tagOf(SALT, "ammonium"), SALT.componentCount() - 1), 1e-12 * kgN, "left to the drain");
+        assertBalanced(SALT.tagModel(), drained, toDrain);
+    }
+
+    @Test void aGasLineWashesNothing() {
+        var graph = side(SALT, saltNode(SALT, SUPPLY, gas(SALT, 400, 1.6e5, 0, 0, 0), NodeKind.GENERATOR, 0), saltNode(SALT, 1, gas(SALT, 400, 1.4e5, 0, 0, 0), NodeKind.RESERVOIR, 0));
+        var solved = new PassiveIntervalSolver(SALT).solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        boolean enabled = SolverDiagnostics.ENABLED; SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        try {
+            var applied = TagTransport.run(SALT.tagModel(), graph, solved, washes(FIRST, 1));
+            assertEquals(0, SolverDiagnostics.saltWashes.sum());
+            assertEquals(0, entered(SALT, applied.result(), FIRST, "ammonium"));
+        } finally { SolverDiagnostics.ENABLED = enabled; }
+    }
+
+    @Test void aDrySideAfterAWetOneReadsTheWashedIons() {
+        // A wet supply through a washing side to a wet junction, then a side with a salt term to a void.
+        var supply = saltNode(SALT, SUPPLY, wet(SALT, 3e5, .3), NodeKind.GENERATOR, 0);
+        var junction = saltNode(SALT, 2, wet(SALT, 2.5e5, .3), NodeKind.JUNCTION, 0);
+        var drain = saltNode(SALT, DRAIN, wet(SALT, 2e5, .3), NodeKind.VOID, 0);
+        var graph = PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(supply, junction, drain), List.of(new PassiveNetwork.Pipe(FIRST, 0, 1, LINE), new PassiveNetwork.Pipe(SECOND, 1, 2, LINE))), SALT);
+        var solved = new PassiveIntervalSolver(SALT).solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        var salt = new com.wormzjl.icheme.science.reaction.TagPlan.Salt(record("ammonium_chloride"), SALT_LAW.constant(393.15), BAR);
+        double offer = .3 * liquidWater(SALT, solved, FIRST);
+        var with = TagTransport.run(SALT.tagModel(), graph, solved, com.wormzjl.icheme.science.reaction.TagPlan.of(RECORDS, Map.of(), Map.of(), Map.of(), Map.of(SECOND, List.of(salt)),
+                Map.of(FIRST, List.of(new com.wormzjl.icheme.science.reaction.TagPlan.Wash(record("ammonium_chloride"), offer, .3)))));
+        var without = TagTransport.run(SALT.tagModel(), graph, solved, salts(Map.of(SECOND, List.of(salt))));
+        double read = deposit(SALT, with.result(), SECOND, "ammonium");
+        System.out.printf(Locale.ROOT, "WP4D3_WET_THEN_DRY the second side deposits %.6e kg N after the wash, %.1e without%n", read, deposit(SALT, without.result(), SECOND, "ammonium"));
+        assertEquals(0, deposit(SALT, without.result(), SECOND, "ammonium"), "no gas of either: nothing");
+        assertTrue(read > 0, "the washed ions reach the dry side");
+        assertBalanced(SALT.tagModel(), graph, with);
+    }
 }

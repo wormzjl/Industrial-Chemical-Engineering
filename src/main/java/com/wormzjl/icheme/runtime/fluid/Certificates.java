@@ -98,9 +98,10 @@ final class Certificates {
             island.lastInterval=null;island.streak=0;island.evidence=null;if(revalidation!=null)island.certifiedSince=-1;
             island.refusal=!policy.enabled()?null:accepted==null?"no accepted interval":"stopped or suspended";return;
         }
-        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model,island.plan);
+        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model,island.plan.steady());
         // One span is computed with one plan (WP4r): an interval solved with a plan the island no longer has neither certifies
-        // nor renews; the streak starts again from the next interval, solved with the new plan.
+        // nor renews; the streak starts again from the next interval, solved with the new plan. A slice dispatched with a wash
+        // (WP4d-3) left the wall offering less: the plan read now differs, so an island that is washing is not certified.
         if(!island.plan.equals(coordinator.tagPlans.plan(island.id))) {
             if(revalidation!=null)island.certifiedSince=-1;
             island.lastInterval=null;island.streak=0;island.evidence=null;island.refusal="the reactions' plan changed";return;

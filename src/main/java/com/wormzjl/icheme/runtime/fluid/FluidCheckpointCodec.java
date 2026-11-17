@@ -387,7 +387,8 @@ public final class FluidCheckpointCodec {
             w.varint(strings.ref(signature.propertyRevision()));w.varint(strings.ref(signature.policy()));w.raw(replayField(signature.replay()));
             related(w,saved.interval().before(),graph,main);
             // Appended in WP4r-2: the plan its span applies, absent for none (an older save reads as the empty plan).
-            if(!saved.plan().empty())plan(w,saved.plan(),strings);
+            // WP4d-3: a wash is read from a wall at a dispatch and never saved.
+            if(!saved.plan().steady().empty())plan(w,saved.plan().steady(),strings);
         }
         return w.toByteArray();
     }
