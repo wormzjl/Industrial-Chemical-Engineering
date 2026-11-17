@@ -33,7 +33,7 @@ final class Reactor {
         for (var step : mechanism.steps()) if (step.surface()) count++;
         surface = new int[count];
         for (int j = 0, k = 0; j < steps; j++) if (mechanism.steps().get(j).surface()) surface[k++] = j;
-        inert = feed.inertMoles(); rates = new double[steps]; guess = feed.kelvin();
+        inert = feed.inertMoles() + feed.diluentMoles(); rates = new double[steps]; guess = feed.kelvin();
         enthalpyIn = gasEnthalpy(feed.amounts(), feed.kelvin());
     }
 

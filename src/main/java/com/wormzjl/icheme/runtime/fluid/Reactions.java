@@ -578,7 +578,7 @@ public final class Reactions {
             if (!applies(r, view, Reaction.Site.HEAT_SIDE) || !(records.get(r).law() instanceof Reaction.FirstOrder first) || !inside(r, hot.state())) continue;
             if (Double.isNaN(tau)) {
                 double flow = oilVolumeFlow(view, pipe, a, b);
-                double volume = volume(pipe);
+                double volume = pipe.volume();
                 tau = flow > 0 && volume > 0 ? volume / flow : 0;
             }
             if (!(tau > 0)) return;
@@ -649,13 +649,6 @@ public final class Reactions {
         SolverDiagnostics.count(SolverDiagnostics.reactionRates);
         next[r] = law.constant(cold.temperature());
         bar[r] = cold.pressure() / 1e5;
-    }
-
-    /** A passage's volume, m³: each section's length times its bore area times its parallel channels. */
-    static double volume(PassiveNetwork.Pipe pipe) {
-        double v = 0;
-        for (var s : pipe.sections()) v += s.length() * s.area();
-        return v;
     }
 
     /**
