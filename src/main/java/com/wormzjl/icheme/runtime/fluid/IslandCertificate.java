@@ -76,16 +76,21 @@ public final class IslandCertificate {
          * coefficients are state, not saved).
          */
         final com.wormzjl.icheme.science.reaction.TagPlan plan;
+        /**
+         * The island's model (WPX-1), on which {@link IslandCertificate#issue} tests a replayed graph for a due exchange
+         * ({@code SoluteExchange.pending}); null for a summary built without one, whose certificate then ends at no exchange.
+         */
+        final FluidThermodynamics model;
         /** {@code molecularWeights} (kg/mol, conserved-component order) weigh the finite inventories for {@link #referenceMass}. */
         Summary(Interval interval,double[] molecularWeights){this(interval,molecularWeights,SimulationTime.ONLINE);}
         /** {@code time} is the island's time factor ({@link FluidThermodynamics#time}). */
-        Summary(Interval interval,double[] molecularWeights,SimulationTime time){this(interval,molecularWeights,time,null,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);}
+        Summary(Interval interval,double[] molecularWeights,SimulationTime time){this(interval,molecularWeights,time,null,null,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);}
         /** The summary on the island's {@code model}: its molecular weights, its time factor and its tag axis. */
         Summary(Interval interval,FluidThermodynamics model){this(interval,model,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);}
         /** That summary of an interval solved with the transformations {@code plan} (WP4r). */
-        Summary(Interval interval,FluidThermodynamics model,com.wormzjl.icheme.science.reaction.TagPlan plan){this(interval,model.molecularWeights(),model.time(),model.tagModel(),plan);}
-        private Summary(Interval interval,double[] molecularWeights,SimulationTime time,TagModel tagModel,com.wormzjl.icheme.science.reaction.TagPlan plan) {
-            this.tagModel=tagModel;this.plan=java.util.Objects.requireNonNull(plan);this.interval=interval;startTick=interval.startTick;endTick=interval.endTick;durationTicks=Math.toIntExact(endTick-startTick);
+        Summary(Interval interval,FluidThermodynamics model,com.wormzjl.icheme.science.reaction.TagPlan plan){this(interval,model.molecularWeights(),model.time(),model,model.tagModel(),plan);}
+        private Summary(Interval interval,double[] molecularWeights,SimulationTime time,FluidThermodynamics model,TagModel tagModel,com.wormzjl.icheme.science.reaction.TagPlan plan) {
+            this.model=model;this.tagModel=tagModel;this.plan=java.util.Objects.requireNonNull(plan);this.interval=interval;startTick=interval.startTick;endTick=interval.endTick;durationTicks=Math.toIntExact(endTick-startTick);
             this.time=java.util.Objects.requireNonNull(time);seconds=time.seconds(durationTicks);
             before=interval.before;result=interval.result;after=result.graph();
             if(before.reservoirs().size()!=after.reservoirs().size()||before.pipes().size()!=after.pipes().size())throw new IllegalArgumentException("Interval changed the island's structure");
@@ -312,9 +317,15 @@ public final class IslandCertificate {
      * still moved back and forth. Otherwise it also needs no solids in transport and no filter on the island, and a
      * horizon of at least one interval: {@code min(K_max, floor(budget / d))} intervals, d the largest relative
      * per-interval change of any finite node component, internal energy, temperature or pressure, cut short before any
-     * extrapolated component could reach zero.
+     * extrapolated component could reach zero. A reacting certificate's horizon is then cut at the first interval whose start
+     * makes an exchange ({@link #due}, WPX-1).
      */
     static Result issue(Summary last,CertificatePolicy policy) {
+        var plain=unbounded(last,policy);
+        return plain.certificate()==null?plain:due(plain.certificate(),policy);
+    }
+    /** {@link #issue} without the exchange's bound: the horizon of rest or drift only. */
+    static Result unbounded(Summary last,CertificatePolicy policy) {
         if(!last.transitionFree||!last.closuresUnchanged||!last.solidsUnchanged||!last.phasesUnchanged)return Result.refused("the interval changed a closure, a cake, a phase or node solids");
         if(last.flushed)return Result.refused("the interval flushed a trace component");
         if(last.grossWithoutNet)return Result.refused("gross flow with a zero average is not rest");
@@ -338,6 +349,52 @@ public final class IslandCertificate {
         intervals=Math.min(intervals,zeroLimit);
         if(intervals<1)return Result.refused("drift of "+relative+" per interval exceeds the inventory budget");
         return Result.of(new IslandCertificate(last,Math.addExact(last.endTick,Math.multiplyExact(intervals,last.durationTicks))));
+    }
+    /**
+     * {@code certificate} with its horizon cut at the first interval whose start makes an exchange (WPX-1): a replay runs no
+     * exchange beyond the {@code SOLUTE} transfers its interval holds, so a certificate whose replay reaches a start where a
+     * vessel's solid part, or a speciation part its interval does not book, is pending ({@link #exchangeDue}) ends there, and
+     * the slice its horizon wakes makes the exchange. Refused when its base already holds one.
+     * <p>
+     * The interval starts are {@code base + n duration}. Under a certificate the tags that feed a solid record only grow
+     * toward their limit along the replay: at rest a first-order record leaves {@code (1 + k t / p)^-p} of its use over p
+     * equal parts ({@link #parts}), which falls with t and with p, so its products grow; the at-once transfer (D-r9) turns
+     * the excess {@code max(0, cores - factor resins)} into fines, and that excess grows as the cores grow and the resins
+     * fall; nothing takes fines out of a resting vessel. A flowing vessel's tags move in one implicit step
+     * {@code (I + t A)^-1 (x0 + t b)} from a base the stationary intervals left at its steady values. So once due, due later
+     * on: the test runs first at the last start the horizon allows (one evaluation for a certificate that never exchanges),
+     * then at n = 1, 2, 4, ... up to it, then by bisection between the last start not due and the first due. Where a vessel's
+     * tags were not monotone, a transient passing of the flag between two tested starts would go unseen, as before; the start
+     * found is always one where the exchange is due. Each test is one {@link #graphAt}: one tag pass, or at most
+     * {@link #MOST_PARTS} at rest, whatever n is; at most {@code 2 log2(n) + 3} tests per certificate, where it is issued
+     * (the server thread, after a round's closure) or restored.
+     */
+    private static Result due(IslandCertificate certificate,CertificatePolicy policy) {
+        var last=certificate.summary;
+        if(!certificate.tagged||last.plan.empty()||last.model==null)return Result.of(certificate);
+        long base=certificate.baseTick,d=last.durationTicks,horizon=certificate.horizonTick;
+        if(certificate.exchangeDue(certificate.graphAt(base)))return Result.refused("an exchange is due at its base");
+        long most=(horizon-base)/d;
+        if(most<1||!certificate.exchangeDue(certificate.graphAt(base+most*d)))return Result.of(certificate);
+        long below=0,above=most;
+        for(long n=1;n<most;n=n>most/2?most:2*n){if(certificate.exchangeDue(certificate.graphAt(base+n*d))){above=n;break;}below=n;}
+        while(above-below>1){long mid=below+(above-below)/2;if(certificate.exchangeDue(certificate.graphAt(base+mid*d)))above=mid;else below=mid;}
+        return Result.of(new IslandCertificate(last,base+above*d));
+    }
+    /**
+     * Whether an interval starting from {@code graph}, a replay of this certificate, would make an exchange its interval does
+     * not hold (WPX-1): a vessel's solid part pending ({@code SoluteExchange.pending}; a certified interval holds no solid
+     * exchange, a vessel whose solids change is refused one), or its speciation part pending where the certified interval
+     * books no {@code SOLUTE} transfer without solids ({@link #speciationExchanged}).
+     */
+    boolean exchangeDue(PassiveNetwork graph) {
+        if(summary.model==null)return false;
+        var pending=SoluteExchange.pending(graph,summary.model);
+        if(!pending.solid().isEmpty())return true;
+        if(pending.speciation().isEmpty())return false;
+        var booked=speciationExchanged();
+        for(long node:pending.speciation())if(!booked.contains(node))return true;
+        return false;
     }
     /** A certificate, or the reason there is none. */
     record Result(IslandCertificate certificate,String refusal) {
@@ -456,6 +513,10 @@ public final class IslandCertificate {
         if(saved.planDropped()!=null)return new Restored(null,"its reactions' plan "+saved.planDropped());
         var rebuilt=rebuild(saved,model);
         var issued=issue(rebuilt.summary,policy);
+        // A certificate saved before its horizon was cut at a due exchange (WPX-1): its state, discarded; the island solves again.
+        if((issued.certificate()==null||issued.certificate().horizonTick!=saved.horizonTick())&&unbounded(rebuilt.summary,policy).certificate() instanceof IslandCertificate plain
+                &&plain.horizonTick==saved.horizonTick())
+            return new Restored(null,"its horizon was set before a due exchange ended a certificate");
         if(issued.certificate()==null||issued.certificate().horizonTick!=saved.horizonTick())
             throw new IllegalArgumentException("Saved certificate with horizon "+saved.horizonTick()+" is not the certificate its interval gives under its own signature: "
                     +(issued.certificate()==null?issued.refusal():"horizon "+issued.certificate().horizonTick));
