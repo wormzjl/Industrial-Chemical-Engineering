@@ -81,6 +81,23 @@ public final class TagSet {
         }
         return of(out, carriers);
     }
+    /**
+     * The amounts on another compound list (WP2b): column {@code i} goes to column {@code map[i]} of {@code carriers}; a
+     * column with {@code map[i] < 0} must hold exactly 0 (its bits), else refused as a remap bug, never dropped. Columns no
+     * entry names are 0. The list's moles move by the same map ({@code IslandSets}).
+     */
+    public TagSet mapped(int[] map, int carriers) {
+        if (map.length != this.carriers) throw new IllegalArgumentException("A map of " + map.length + " entries on " + this.carriers + " tag carriers");
+        if (carriers < 0) throw new IllegalArgumentException("tag amounts: a negative carrier count");
+        var out = new double[kg.length][carriers];
+        for (int t = 0; t < kg.length; t++)
+            for (int c = 0; c < this.carriers; c++) {
+                if (map[c] >= 0) out[t][map[c]] = kg[t][c];
+                else if (Double.doubleToRawLongBits(kg[t][c]) != 0)
+                    throw new IllegalStateException("Island compound set: tags hold " + kg[t][c] + " of a compound the new list does not carry");
+            }
+        return new TagSet(out, carriers);
+    }
     @Override public boolean equals(Object other) {
         // Arrays.deepEquals compares the rows with Arrays.equals(double[], double[]): on the bits (doubleToLongBits).
         return other instanceof TagSet value && value.carriers == carriers && Arrays.deepEquals(kg, value.kg);
