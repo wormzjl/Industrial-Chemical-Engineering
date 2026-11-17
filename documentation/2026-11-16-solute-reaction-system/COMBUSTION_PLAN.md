@@ -109,7 +109,7 @@ A gasifier unit needs more than the module, in the reactor design task (CK-5): t
 
 ## 6. Simplifications
 
-Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main thread as the approval of K1 to K9. K10 to K12 (CK-2), put to the owner with their numbers on 2026-11-17: "Approve all three". K13 (CK-2b, the cap’s end state), put to the owner the same day: "Approve K13".
+Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main thread as the approval of K1 to K9. K10 to K12 (CK-2), put to the owner with their numbers on 2026-11-17: "Approve all three". K13 (CK-2b, the cap’s end state), put to the owner the same day: "Approve K13". K14 (found in CK-2b: S6 of the decoking plan read the end the burn itself had warmed), put to the owner the same day as inlet end or hotter end: "Inlet end".
 
 | | Simplification | Effect |
 |---|---|---|
@@ -126,6 +126,7 @@ Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main th
 | K11 | A passage’s residence time is its volume over the volume flow of all phases together (no slip) | With liquid in the passage the gas stays as long as the liquid |
 | K12 | In a passage, gas compounds other than the mechanism’s six species do not react: nitrogen and the other gases with thermochemistry are inert, the rest is a diluent | Oil vapour left in a coil does not burn in the decoke’s term (methane only until CK-3 and CK-4) |
 | K13 | A wall at or below 1.2e-6 kg of coke per m² is clean; the slice that would leave less than that takes all that is left, booked to the accounts as every burn | 1 nm of coke at 1 200 kg/m³: 1e-9 m²K/W against 5e-4 for a fouled wall; 0.24 g on a 200 m² wall. Without it the cap of S4 halves the coke each slice (about 1 075 slices to underflow) and the island never returns to a certificate |
+| K14 | A passage’s burn starts at its inlet: the temperature, pressure and heat capacity of the end the gas came from (replaces the hotter end of S6 for the burn and its screen) | Exact for a passage the wall does not heat. S6 started the plug one temperature rise too hot there (1 002.96 K against a supply at 973.15 K in the engine test, about 11 % less heat). A passage heated from its other side burns as at its inlet: for steam with 3 % air entering at 500 °C and heated to 700 °C the flux is read 135 times too low at the start (9.3e-8 against 1.26e-5 kg/(m² s)); the wall’s heat enters the plug with the fired coils of CK-4 |
 
 ## 7. Work packages
 
