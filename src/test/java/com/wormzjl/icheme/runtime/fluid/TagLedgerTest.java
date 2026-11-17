@@ -554,4 +554,83 @@ class TagLedgerTest {
         }
         System.out.printf(java.util.Locale.ROOT,"WP4B2_CERTIFIED certified at tick %d, interval %d ticks, %.6e mol ionised per interval, %d spans over %d ticks, %.6e mol%n",at,duration,perInterval,spans.size(),ticks,total);
     }
+
+    // ---------------- 10. coke fines become a solid (WP4c) ----------------
+
+    /** A closed vessel of 0.6 m3 of the heavy cut under nitrogen at 673.15 K and 10 bar, with {@code share} of the cut's mass as coke fines. */
+    private PassiveNetwork.Reservoir residue(double share) {
+        var n=new double[mw.length];n[pc11]=.6*900/mw[pc11];n[nitrogen]=10e5*.4/(FluidThermodynamics.R*673.15);
+        var once=MODEL.flashTP(673.15,10e5,n,NOOP);for(int c=0;c<n.length;c++)n[c]/=once.volume();
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,MODEL.flashTP(673.15,10e5,n,NOOP));
+        var kg=tags.defaults(plain.inventory().moles()).kg();kg[tag("coke_fines")][pc11]=share*plain.inventory().moles()[pc11]*mw[pc11];
+        return tagged(plain,TagSet.of(kg,mw.length));
+    }
+    /**
+     * Carbon of the heavy cut's line, kg, over the vessels and junctions: the cut's moles times its molar mass (the fines tag
+     * counts a share of that mass, kg of tag per kg of carrier) and the solids.
+     */
+    private double carbon(PassiveNetwork graph) {
+        double sum=0;
+        for(var node:graph.reservoirs())if(!node.fixed())sum+=node.inventory().moles()[pc11]*mw[pc11]+node.inventory().solids().massKg();
+        return sum;
+    }
+
+    @Test void aClosedResiduesCarbonIsExactAcrossOneExchange() {
+        var start=new PassiveNetwork(List.of(residue(.02)),List.of());
+        var result=new PassiveIntervalSolver(MODEL).solve(start,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+        var end=result.graph().reservoirs().getFirst();
+        double fluid=0,tag=0,solid=0;
+        for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE){fluid+=b.moles()[pc11]*mw[pc11];solid+=b.solidDirection()*b.solids().massKg();}
+        for(var b:result.tagBoundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=b.direction()*b.kg().total(tag("coke_fines"));
+        System.out.printf(java.util.Locale.ROOT,"WP4C_LEDGER closed residue: cut %.12e kg, tag %.12e kg, solid %.12e kg; carbon %.15e -> %.15e%n",fluid,tag,solid,carbon(start),carbon(result.graph()));
+        assertTrue(solid>0,"the fines became a solid");
+        assertEquals(solid,-tag,1e-12*solid,"the tag gives what the solid gains");
+        assertEquals(solid,-fluid,1e-12*solid,"the cut gives what the solid gains");
+        assertEquals(solid,end.inventory().solids().massKg(),1e-12*solid);
+        assertEquals(0,end.inventory().tags().total(tag("coke_fines")));
+        assertEquals(carbon(start),carbon(result.graph()),1e-12*carbon(start),"carbon closes");
+        ledgerBalanced(start,result);
+    }
+    private void ledgerBalanced(PassiveNetwork start,PassiveIntervalSolver.Result result) {
+        var s=stock(start,tags);var e=stock(result.graph(),tags);var in=new double[s.length];var out=new double[s.length];
+        for(var b:result.tagBoundaries())for(int t=0;t<s.length;t++)(b.direction()>0?in:out)[t]+=b.kg().total(t);
+        for(int t=0;t<s.length;t++){double largest=Math.max(Math.max(s[t],e[t]),Math.max(in[t],out[t]));assertEquals(e[t]-s[t],in[t]-out[t],1e-12*largest,tags.tags().get(t).id());}
+    }
+
+    /** 1 m3 of the light cut alone at 350 K and {@code p}, liquid-full. */
+    private FluidThermodynamics.State oil(double p) {
+        var n=new double[mw.length];n[pc05]=1;
+        var once=MODEL.flashTP(350,p,n,NOOP);n[pc05]/=once.volume();
+        return MODEL.flashTP(350,p,n,NOOP);
+    }
+    /**
+     * A liquid line: a generator of the light cut at 3 bar whose cut carries {@code share} of its mass as coke fines (a
+     * dissolved tag rides on the liquid), tank A full of the cut at 2 bar, a 1 bar void of the cut; the fines that arrive in
+     * tank A pass its flag and become the solid at each start.
+     */
+    private PassiveNetwork finesLine(double share) {
+        var g=new PassiveNetwork.Reservoir(GENERATOR,0,oil(3e5),NodeKind.GENERATOR);
+        var kg=tags.defaults(g.inventory().moles()).kg();kg[tag("coke_fines")][pc05]=share*g.inventory().moles()[pc05]*mw[pc05];
+        return new PassiveNetwork(List.of(tagged(g,TagSet.of(kg,mw.length)),new PassiveNetwork.Reservoir(TANK_A,0,oil(2e5)),new PassiveNetwork.Reservoir(VOID,0,oil(1e5),NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),new PassiveNetwork.Pipe(DRAW,1,2,LINE)));
+    }
+
+    @Test void theWorldsTotalsCloseWithACokingVesselAndItsCertificateIsReported() {
+        var rig=new CertifyingRig(new CertificatePolicy(true,1e-6,1e-3,5,2,0),MODEL,0).recording();var ledger=new Ledger(rig);
+        var start=finesLine(1e-3);rig.register(1,start);
+        long at=-1;
+        for(int i=0;i<40_000&&at<0;i++){ledger.tick();if(rig.stored(1).certificate().isPresent())at=rig.epoch[0];}
+        // Past the certificate: three of its intervals replayed by reads.
+        if(at>0){var saved=rig.stored(1).certificate().orElseThrow().saved().orElseThrow();long d=saved.interval().endTick()-saved.interval().startTick();
+            for(int k=1;k<=3;k++){ledger.run(d);rig.read(1);ledger.collect();}}
+        var end=rig.read(1);ledger.collect();
+        double made=0,solids=0;
+        for(var r:ledger.seen)for(var b:r.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)made+=b.solidDirection()*b.solids().massKg();
+        for(var node:end.graph().reservoirs())if(!node.fixed())solids+=node.inventory().solids().massKg();
+        String refusal=String.valueOf(rig.coordinator.certificationRefusal(1));
+        System.out.printf(java.util.Locale.ROOT,"WP4C_WORLD fed coking vessel: certified at tick %d (%s); %d results, %.6e kg of coke made, %.6e kg held; fines left %.6e kg%n",
+                at,at>0?"certificate kept: "+rig.stored(1).certificate().isPresent():"refusal "+refusal,ledger.seen.size(),made,solids,ledger.left[tag("coke_fines")]);
+        assertTrue(made>0,"the vessel made coke");
+        ledger.assertBalanced(start,end.graph(),"with a coking vessel");
+    }
 }

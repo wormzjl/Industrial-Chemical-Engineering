@@ -416,7 +416,10 @@ public final class TagTransport {
         for (var boundary : result.boundaries()) if (boundary.kind() == BoundaryTransfer.Kind.SOLUTE) {
             var at = index.get(boundary.nodeId());
             if (at == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + boundary.nodeId() + ", which is no node");
-            if (!fixed[at]) pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
+            if (fixed[at]) continue;
+            // WP4c: a transfer that carries solids is a tag become its solid; any other is a speciation exchange.
+            if (!boundary.solids().empty()) pass.solidify(at, boundary);
+            else pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
         }
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
         // The tags with a term, each alone in the records' order (D-r3, D-r4); their products become the made tags' sources.
@@ -558,6 +561,31 @@ public final class TagTransport {
          * start) the tag ends on the water carrier alone, without it it is taken from every carrier in proportion (a share
          * left within 1e-9 of the tag's amount, the law's every ion back, is set to none). Booked as {@code SOLUTE}.
          */
+        /**
+         * Node {@code i}'s tag become its solid (WP4c, plan 5.5): the transfer's solids name a material of the axis's solid
+         * plan; each carrier {@code c} the transfer took {@code dn_c} moles of gives {@code -dn_c M_c} kg of that plan's tag
+         * from its start amount (a remainder within 1e-12 of the amount taken is set to none). Booked as {@code SOLUTE}, -1.
+         */
+        void solidify(int i, BoundaryTransfer boundary) {
+            var plan = model.solids();
+            var material = boundary.solids().populations().getFirst().material().id();
+            var entry = plan == null ? null : plan.ofMaterial(material);
+            if (entry == null) throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " gains " + material + ", which no tag of the axis becomes");
+            int t = entry.tag(); var moles = boundary.moles(); var s = start[i][t];
+            var next = s.clone();
+            for (int c = 0; c < carriers; c++) {
+                double dn = moles[c];
+                if (dn > 0) throw new IllegalStateException("Tag transport: a solid exchange at " + nodes.get(i).id() + " adds carrier " + c);
+                if (dn == 0) continue;
+                double taken = -dn * model.molarMassAt(c), left = s[c] - taken;
+                next[c] = Math.abs(left) <= 1e-12 * taken ? 0 : left;
+                double d = s[c] - next[c];
+                if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] += d;
+                else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] -= d;
+            }
+            start[i][t] = next;
+        }
+
         void exchange(int i, double[] moles, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State state) {
             var plan = model.speciation();
             if (plan == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + nodes.get(i).id() + " on a model without a speciation plan");

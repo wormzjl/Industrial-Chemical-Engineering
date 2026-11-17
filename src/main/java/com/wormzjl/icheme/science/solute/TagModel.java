@@ -16,10 +16,10 @@ import java.util.Objects;
  * without a special case.</p>
  */
 public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
-                       @org.jetbrains.annotations.Nullable SpeciationPlan speciation) {
-    /** An axis without a speciation plan. */
+                       @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids) {
+    /** An axis without a speciation plan or a solid plan. */
     public TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
-        this(tags, profile, molarMass, carries, cutLowerKelvin, null);
+        this(tags, profile, molarMass, carries, cutLowerKelvin, null, null);
     }
     public TagModel {
         tags = List.copyOf(tags);
@@ -64,7 +64,14 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
      * compound, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSpeciation(@org.jetbrains.annotations.Nullable SpeciationPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids);
+    }
+    /**
+     * The same axis with its solid plan ({@link SolidPlan}, WP4c): which tag becomes which solid in a vessel, its flag and
+     * its heat, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
+     */
+    public TagModel withSolids(@org.jetbrains.annotations.Nullable SolidPlan plan) {
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan);
     }
 
     /** The default contents of a stock holding {@code moles} on this axis ({@link TagSet#defaults}). */
