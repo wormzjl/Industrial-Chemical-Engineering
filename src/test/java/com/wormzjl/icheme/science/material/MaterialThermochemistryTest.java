@@ -93,10 +93,11 @@ class MaterialThermochemistryTest {
         assertEquals(-241814,SubRecords.thermochemistry(bundled,WORLD,"Water").orElseThrow().formationEnthalpy());
         assertTrue(SubRecords.flammability(bundled,WORLD,"Water").isEmpty());
         // Without the sub-records, the records parse as they did before O9 (CK-0's block rests on the thermochemistry and leaves with it).
-        var without=MaterialCatalog.parse(changed(METHANE,o->{o.remove("thermochemistry");o.remove("flammability");o.remove("ideal_gas_thermochemistry");}));
+        // The mechanism's steps (CK-1) rest on the thermochemistry: they leave with it.
+        var without=MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(changed(METHANE,o->{o.remove("thermochemistry");o.remove("flammability");o.remove("ideal_gas_thermochemistry");})));
         assertTrue(SubRecords.thermochemistry(without,WORLD,"Methane").isEmpty());assertTrue(SubRecords.flammability(without,WORLD,"Methane").isEmpty());
         assertEquals(bundled.requirePackage(WORLD).properties(),without.requirePackage(WORLD).properties());
-        var dryWater=MaterialCatalog.parse(changed(WATER,o->{o.remove("thermochemistry");o.remove("ideal_gas_thermochemistry");}));
+        var dryWater=MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(changed(WATER,o->{o.remove("thermochemistry");o.remove("ideal_gas_thermochemistry");})));
         assertTrue(SubRecords.thermochemistry(dryWater,WORLD,"Water").isEmpty());
         var lowerOnly=MaterialCatalog.parse(changed(METHANE,o->o.getAsJsonObject("flammability").remove("ufl_volume_fraction")));
         assertNull(SubRecords.flammability(lowerOnly,WORLD,"Methane").orElseThrow().upperLimit());
@@ -211,7 +212,7 @@ class MaterialThermochemistryTest {
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) has thermochemistry and flammability: 46 and 40 before it.
         assertEquals(48,thermo,"the 45 compounds of the world list, ethanol, hydrogen chloride (WP4b-1) and the water");assertEquals(41,limits,"29 compounds and 12 cuts");
-        var without=MaterialCatalog.parse(resources);
+        var without=MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(resources));
         var edited=MaterialCatalog.parse(changed(METHANE,o->{var t=o.getAsJsonObject("thermochemistry");
             t.addProperty("formation_enthalpy_j_per_mol",-75000);t.addProperty("revision",t.get("revision").getAsString()+"-edited");
             var f=o.getAsJsonObject("flammability");f.addProperty("lfl_volume_fraction",.044);f.addProperty("revision",f.get("revision").getAsString()+"-edited");}));

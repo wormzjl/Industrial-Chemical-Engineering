@@ -402,6 +402,10 @@ public final class MaterialCatalog {
     private final Map<String, IdealGasThermo> idealGas;
     /** Species {@code id}'s ideal-gas thermochemistry (a component id, {@code Water}, or a solid's id), empty when no record carries one. */
     public Optional<IdealGasThermo> idealGasThermo(String id){return Optional.ofNullable(idealGas.get(id));}
+    /** The formula (atoms per molecule, from its record's {@code thermochemistry}) of each gas with an {@link #idealGasThermo} (CK-1), by component id. */
+    private final Map<String, Map<String, Double>> idealGasElements;
+    /** Gas {@code id}'s formula, atoms per molecule; empty for a species without an ideal-gas thermochemistry or a solid. */
+    public Optional<Map<String, Double>> idealGasElements(String id){return Optional.ofNullable(idealGasElements.get(id));}
     /** Each package's {@link AssayContent} by assay id, for the assays that carry a {@code content} block; built with the catalog. */
     private final Map<String, Map<String, AssayContent>> assayContents;
     /**
@@ -427,8 +431,8 @@ public final class MaterialCatalog {
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
             List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs,
-            Map<String, IdealGasThermo> idealGas) {
-        this.idealGas = Map.copyOf(idealGas);
+            Map<String, IdealGasThermo> idealGas, Map<String, Map<String, Double>> idealGasElements) {
+        this.idealGas = Map.copyOf(idealGas); this.idealGasElements = Map.copyOf(idealGasElements);
         this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
         this.groupData = Objects.requireNonNull(groupData);
         this.derivedPairs = Objects.requireNonNull(derivedPairs);
@@ -454,7 +458,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -976,7 +980,7 @@ public final class MaterialCatalog {
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
                 propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,SolidFuelCatalog.parse(resources),records,definitions,
-                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas);
+                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements);
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
         for(var row:group(groups,"networks").values())checked(origins,row,()->{
