@@ -27,7 +27,8 @@ class MaterialReactionTest {
     private static final double CAUSTIC=0.039997/0.035453;
 
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
-        assertEquals(List.of("asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","resin_reaction","surface_coking"),
+        assertEquals(List.of("ammonia_ionisation","asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","hydrogen_chloride_ionisation",
+                        "resin_reaction","surface_coking","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
         for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
 
@@ -104,5 +105,45 @@ class MaterialReactionTest {
         });
         var failure=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(cycle));
         assertTrue(failure.getMessage().contains("cycle"),failure.getMessage());
+    }
+
+    /** The three speciation records (WP4b-1, plan 7.4) load as the brief's table states them. */
+    @Test void theThreeIonisationRecordsLoad() {
+        assertEquals(List.of("ammonia_ionisation","hydrogen_chloride_ionisation","water_ionisation"),CATALOG.ionisations().stream().map(Reaction::id).toList(),"sorted by id");
+        var acid=(Reaction.Ionisation)record("hydrogen_chloride_ionisation").law();
+        assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.ACID,"HydrogenChloride","acid_chloride",2.03e6,298.15,9000,true,OptionalDouble.of(.1433)),acid);
+        var base=(Reaction.Ionisation)record("ammonia_ionisation").law();
+        assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.BASE,"Ammonia","ammonium",1.05e11,298.15,10490,false,OptionalDouble.empty()),base);
+        var water=(Reaction.Ionisation)record("water_ionisation").law();
+        assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.WATER,null,null,1e-14,298.15,-6710,false,OptionalDouble.empty()),water);
+        for(var r:CATALOG.ionisations()) {
+            assertTrue(r.uses().isEmpty()&&r.makes().isEmpty(),r.id());
+            assertEquals(new Reaction.Window(0,false,true,false),r.window(),r.id());assertEquals(EnumSet.of(Site.VESSEL),r.sites(),r.id());
+        }
+        assertEquals(2.03e6*Math.exp(9000*(1/373.15-1/298.15)),acid.constant(373.15),1e-12*acid.constant(373.15));
+        // The tag pass orders the other records' tags as before: the speciation records name none.
+        var tags=CATALOG.tags().stream().map(t->t.id()).toList();
+        assertArrayEquals(Reaction.order(CATALOG.reactions().stream().filter(r->!(r.law() instanceof Reaction.Ionisation)).toList(),tags),Reaction.order(CATALOG.reactions(),tags));
+    }
+
+    @Test void anInvalidIonisationRecordIsRefusedNamingItsField() {
+        String a="reactions/hydrogen_chloride_ionisation.json",b="reactions/ammonia_ionisation.json";
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("volatile","NoSuchCompound")),a,"law.volatile: unknown compound NoSuchCompound");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("ion","ammonium")),a,"law.ion: an acid's ion is an anion");
+        refused(changed(b,o->o.getAsJsonObject("law").addProperty("ion","acid_chloride")),b,"law.ion: a base's ion is a cation");
+        refused(changed(a,o->o.add("uses",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1}]"))),a,"uses: an ionisation record uses no tags");
+        refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an ionisation record makes no tags");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("kind","salt")),a,"law.kind: ");
+        refused(changed("reactions/water_ionisation.json",o->o.getAsJsonObject("law").addProperty("strong",true)),"reactions/water_ionisation.json","law.strong: ");
+        refused(changed(b,o->o.getAsJsonObject("law").addProperty("bromley",.1)),b,"law.bromley: ");
+        // A second record for one volatile, and a second water record.
+        for(String path:new String[]{a,"reactions/water_ionisation.json"}) {
+            var resources=new HashMap<>(CATALOG.resources());
+            var copy=JsonParser.parseString(resources.get(ROOT+path)).getAsJsonObject();copy.addProperty("id","zz_second");
+            resources.put(ROOT+"reactions/zz_second.json",copy.toString());
+            var failure=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(resources));
+            assertTrue(failure.getMessage().startsWith(ROOT+"reactions/zz_second.json: law."),failure.getMessage());
+            assertTrue(failure.getMessage().contains(path.equals(a)?"law.volatile: HydrogenChloride already has the record hydrogen_chloride_ionisation":"law.kind: a second water record, after water_ionisation"),failure.getMessage());
+        }
     }
 }

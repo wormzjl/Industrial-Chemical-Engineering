@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "ammonia_ionisation",
+  "revision": "ammonia_ionisation-r1",
+  "source": "Ammonia in free water, a weak base (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-1): K = m / (h f) = 1.05e11 atm-1 at 298.15 K, its solubility 59.8 mol kg-1 atm-1 (read from R. Sander's compilation of Henry's law constants) over the ammonium ion's acid constant 5.69e-10 (pKa 9.245); the slope 10490 K, the solubility's 4200 K (read from Sander) plus the ion's 6290 K (Bates and Pinching, recalled).",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "ionisation",
+    "kind": "base",
+    "volatile": "Ammonia",
+    "ion": "ammonium",
+    "constant_at_reference": 105000000000.0,
+    "reference_kelvin": 298.15,
+    "slope_kelvin": 10490,
+    "strong": false
+  },
+  "window": {
+    "free_water": "required"
+  },
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

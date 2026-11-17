@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "water_ionisation",
+  "revision": "water_ionisation-r1",
+  "source": "Water's own ion product (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-1): K = h oh = 1e-14 mol2 kg-2 at 298.15 K with the slope -6710 K (pKw 13.24 at 50 C, 12.04 at 100 C), recalled.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "ionisation",
+    "kind": "water",
+    "constant_at_reference": 1e-14,
+    "reference_kelvin": 298.15,
+    "slope_kelvin": -6710,
+    "strong": false
+  },
+  "window": {
+    "free_water": "required"
+  },
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

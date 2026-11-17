@@ -358,6 +358,8 @@ public final class MaterialCatalog {
     private final List<Reaction> reactions;
     /** Every transformation record, sorted by id ({@link #reactions}). */
     public List<Reaction> reactions(){return reactions;}
+    /** The speciation records ({@link Reaction.Ionisation}, WP4b-1), sorted by id. */
+    public List<Reaction> ionisations(){return reactions.stream().filter(r->r.law() instanceof Reaction.Ionisation).toList();}
     /** The transformation record {@code id}, empty when the catalog has none. */
     public Optional<Reaction> reaction(String id){for(var r:reactions)if(r.id().equals(id))return Optional.of(r);return Optional.empty();}
     /** Solid fuel records (kind {@code fuels}, batch 2026-11-09-batch-distiller): a firebox item's heat. */
@@ -780,6 +782,9 @@ public final class MaterialCatalog {
         });
         for (var alias : aliases.entrySet()) if (names.containsKey(alias.getKey()))
             throw error(origins.get(group(groups,"components").get(alias.getValue())), new IllegalArgumentException("aliases: "+alias.getKey()+" is itself a component id"));
+        // The speciation records' volatiles, once the components are known (WP4b-1); a refusal points at the record.
+        var ionised=new HashMap<String,String>();
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkIonisation(reactionsById.get(text(o,"id")),names.keySet(),ionised));
         for (var o : group(groups,"spine").values()) checked(origins,o,() -> {
             var spine=ReferenceSpine.read(o); require(names,spine.component(),"component"); spines.put(spine.id(),spine);
         });
@@ -1146,8 +1151,12 @@ public final class MaterialCatalog {
         if(!id.matches(Reaction.ID_PATTERN))throw new IllegalArgumentException("id: expected "+Reaction.ID_PATTERN+", got "+id);
         String enthalpy=text(o,"enthalpy");
         if(!enthalpy.equals("none"))throw new IllegalArgumentException("enthalpy: only none in this batch, got "+enthalpy);
+        // The speciation law (WP4b-1) uses and makes no tag: its compound and ion are named in its law block.
+        boolean ionisation=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("ionisation");
         var uses=new ArrayList<Reaction.Use>();
         var usesArray=array(o,"uses");
+        if(ionisation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: an ionisation record uses no tags");
+        if(ionisation&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: an ionisation record makes no tags");
         for(int k=0;k<usesArray.size();k++) {
             try {
                 var e=usesArray.get(k);if(!e.isJsonObject())throw new IllegalArgumentException("expected an object");
@@ -1155,10 +1164,10 @@ public final class MaterialCatalog {
                 uses.add(new Reaction.Use(reactionTag(tags,text(u,"tag")),number(u,"ratio")));
             } catch (RuntimeException invalid) { throw new IllegalArgumentException("uses["+k+"]."+invalid.getMessage(),invalid); }
         }
-        if(uses.isEmpty())throw new IllegalArgumentException("uses: at least one used tag");
+        if(uses.isEmpty()&&!ionisation)throw new IllegalArgumentException("uses: at least one used tag");
         var makes=new ArrayList<Reaction.Make>();
         var makesArray=array(o,"makes");
-        var first=tags.get(uses.getFirst().tag());
+        var first=uses.isEmpty()?null:tags.get(uses.getFirst().tag());
         for(int k=0;k<makesArray.size();k++) {
             try {
                 var e=makesArray.get(k);if(!e.isJsonObject())throw new IllegalArgumentException("expected an object");
@@ -1198,7 +1207,8 @@ public final class MaterialCatalog {
                 }
                 case "threshold_deposit"->new Reaction.ThresholdDeposit(number(l,"deposition"),number(l,"reynolds_exponent"),number(l,"prandtl_exponent"),number(l,"activation_kelvin"),number(l,"removal_per_pascal"),
                         number(l,"reference_bore_metres"),number(l,"factor_reference"),number(l,"factor_minimum"),number(l,"factor_maximum"),number(l,"fitted_process_hours"));
-                default->throw new IllegalArgumentException("type: expected first_order, transfer or threshold_deposit, got "+type);
+                case "ionisation"->readIonisation(l,tags);
+                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit or ionisation, got "+type);
             };
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
         Reaction.Window window;
@@ -1218,6 +1228,43 @@ public final class MaterialCatalog {
             if(!sites.add(site))throw new IllegalArgumentException("sites: duplicate site "+name);
         }
         return new Reaction(id,revision(o,"revision"),text(o,"source"),uses,makes,law,window,sites);
+    }
+    /**
+     * An {@code ionisation} law block (WP4b-1): its kind, its volatile (checked against the components once they are read,
+     * {@link #checkIonisation}) and its ion, a tag of the axis whose charge fits the kind (an anion for an acid, a cation
+     * for a base), its constant, slope and reference, {@code strong}, and an acid's optional Bromley B.
+     */
+    private static Reaction.Ionisation readIonisation(JsonObject l,Map<String,TagKind> tags) {
+        String name=text(l,"kind");
+        var kind=switch(name){
+            case "acid"->Reaction.Ionisation.Kind.ACID;
+            case "base"->Reaction.Ionisation.Kind.BASE;
+            case "water"->Reaction.Ionisation.Kind.WATER;
+            default->throw new IllegalArgumentException("kind: expected acid, base or water, got "+name);
+        };
+        String volatileId=l.has("volatile")?text(l,"volatile"):null,ion=null;
+        if(l.has("ion")) {
+            ion=text(l,"ion");
+            if(!tags.containsKey(ion))throw new IllegalArgumentException("ion: unknown tag "+ion+", not a solutes record");
+            var charge=tags.get(ion).ion();
+            if(kind==Reaction.Ionisation.Kind.ACID&&charge!=TagKind.Ion.ANION)throw new IllegalArgumentException("ion: an acid's ion is an anion, and "+ion+" is "+charge.name().toLowerCase(java.util.Locale.ROOT));
+            if(kind==Reaction.Ionisation.Kind.BASE&&charge!=TagKind.Ion.CATION)throw new IllegalArgumentException("ion: a base's ion is a cation, and "+ion+" is "+charge.name().toLowerCase(java.util.Locale.ROOT));
+        }
+        var bromley=l.has("bromley")?java.util.OptionalDouble.of(number(l,"bromley")):java.util.OptionalDouble.empty();
+        return new Reaction.Ionisation(kind,volatileId,ion,number(l,"constant_at_reference"),number(l,"reference_kelvin"),number(l,"slope_kelvin"),bool(l,"strong"),bromley);
+    }
+    /**
+     * The speciation records against the components (WP4b-1): each acid's or base's volatile is a compound of the catalog, at
+     * most one record names a volatile, and at most one is water's own product. A refusal names the record and the field.
+     */
+    static void checkIonisation(Reaction r,Set<String> components,Map<String,String> seen) {
+        if(!(r.law() instanceof Reaction.Ionisation law))return;
+        // Water's own product is keyed by a name no compound id can take (ids start with a letter).
+        String key=law.kind()==Reaction.Ionisation.Kind.WATER?"#water":law.volatileId();
+        if(law.kind()!=Reaction.Ionisation.Kind.WATER&&!components.contains(key))throw new IllegalArgumentException("law.volatile: unknown compound "+key);
+        var before=seen.putIfAbsent(key,r.id());
+        if(before!=null)throw new IllegalArgumentException(law.kind()==Reaction.Ionisation.Kind.WATER?"law.kind: a second water record, after "+before
+                :"law.volatile: "+key+" already has the record "+before);
     }
     private static String reactionTag(Map<String,TagKind> tags,String tag) {
         if(!tags.containsKey(tag))throw new IllegalArgumentException("tag: unknown tag "+tag+", not a solutes record");
