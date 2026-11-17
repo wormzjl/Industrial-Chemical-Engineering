@@ -30,6 +30,8 @@ class DecokeEngineTest {
     private static final PipeResistance.Geometry PASSAGE = com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(1, 6);
     /** The brief's coked coil: 0.6 kg of coke per m² of the clean wall. */
     private static final double LOAD = .6;
+    /** The largest relative change of the term per kg between uncapped slices of a constant supply (K14; measured 0). */
+    private static final double SPREAD = 1e-12;
 
     @AfterEach void reset() {
         SolverDiagnostics.ENABLED = false; SolverDiagnostics.reset();
@@ -176,6 +178,11 @@ class DecokeEngineTest {
             last = s.coke();
         }
         var first = slices.stream().filter(s -> s.term() != null).findFirst().orElseThrow();
+        // A constant supply: the inlet state, so the term per kg, does not change from slice to slice while uncapped (K14).
+        double spread = 0;
+        for (var s : slices) if (s.term() != null && !s.term().capped()) spread = Math.max(spread, Math.abs(s.term().cokePerKg() / first.term().cokePerKg() - 1));
+        System.out.printf(Locale.ROOT, "CK2C_SPREAD the largest relative difference of cokePerKg over the uncapped slices: %.3e%n", spread);
+        assertTrue(spread < SPREAD, "the term per kg is the inlet's: " + spread);
         double perHour = first.massKg() * first.term().cokePerKg() / first.seconds() * 3600;
         System.out.printf(Locale.ROOT, "CK2B_STEAM area %.4f m2, %d slices, %d burning; coke %.6e -> %.6e kg/m2; lost %.9e kg, by the terms %.9e kg; REACTION %.6e J, by the terms %.6e J; first term %.4f mg/kg, %.1f J/kg on %.6e kg a slice (%.4f kg/h); %s; trace%s%n",
                 area, slices.size(), burning, LOAD, engine.coke(), lost, byTerms, heat, heatByTerms, 1e6 * first.term().cokePerKg(), first.term().joulePerKg(), first.massKg(), perHour, counters(), trace);
@@ -207,22 +214,19 @@ class DecokeEngineTest {
         var setup = Decoke.Setup.of(GAS, MECHANISM, RECORDS, id -> CATALOG.idealGasThermo(id).orElse(null));
         var end = engine.rig.stored(1).lastResult().orElseThrow();
         var passage = Decoke.passage(GAS, end, PhysicalFluidTopology.sideIdentity(SIDE), setup, true);
-        // The term reads the hotter end (S6), here the vessel the burn has warmed; the energy check starts the plug at the
-        // supply's temperature, the stream's own inlet.
+        // The term reads the inlet end (K14), the supply: the plug on the same passage gives the outlet the stream must reach.
         var f = passage.feed();
-        var inlet = new com.wormzjl.icheme.science.combustion.Feed(f.amounts(), f.inerts(), f.heatCapacityFlow(), supply.temperature(), f.diluentMoles());
-        var plug = com.wormzjl.icheme.science.combustion.Plug.run(MECHANISM, inlet, passage.pascal(), passage.residence(), area(engine), com.wormzjl.icheme.science.combustion.Energy.adiabatic(), Decoke.TOLERANCE);
-        // The term's own plug: the engine's heat and accounts come from it, so its rise is the one the stream must show.
-        var own = com.wormzjl.icheme.science.combustion.Plug.run(MECHANISM, f, passage.pascal(), passage.residence(), area(engine), com.wormzjl.icheme.science.combustion.Energy.adiabatic(), Decoke.TOLERANCE);
+        var plug = com.wormzjl.icheme.science.combustion.Plug.run(MECHANISM, f, passage.pascal(), passage.residence(), area(engine), com.wormzjl.icheme.science.combustion.Energy.adiabatic(), Decoke.TOLERANCE);
         // The vessel at the slice's end, its accounts settled as its next start settles them (a closed copy, 1 s).
         PassiveNetwork.Reservoir held = null;
         for (var node : end.graph().reservoirs()) if (node.id() == 101) held = node;
         var closed = new PassiveNetwork(List.of(held), List.of());
         var settled = new PassiveIntervalSolver(GAS).solve(closed, 1, PassiveIntervalSolver.Settings.defaults(), NOOP).graph().reservoirs().getFirst();
         double before = held.state().temperature(), after = settled.state().temperature();
-        System.out.printf(Locale.ROOT, "CK2B_ENERGY feed at the supply %.3f K (the term's hotter end %.3f K); plug outlet %.3f K (standard heat %.6e W); the vessel %.3f K before its settlement, %.3f K after; the vessel minus the plug %.3f K; the term's own plug %.3f -> %.3f K, a rise of %.3f K against the stream's %.3f K; internal energy %.9e -> %.9e J%n",
-                inlet.kelvin(), f.kelvin(), plug.kelvin(), plug.standardHeat(), before, after, after - plug.kelvin(), f.kelvin(), own.kelvin(), own.kelvin() - f.kelvin(), after - supply.temperature(), held.inventory().internalEnergy(), settled.inventory().internalEnergy());
-        assertEquals(own.kelvin() - f.kelvin(), after - supply.temperature(), 5, "the stream's rise is the term's own plug's: the heat is counted once");
+        System.out.printf(Locale.ROOT, "CK2B_ENERGY the passage's feed %.3f K (the supply %.3f K); plug outlet %.3f K (standard heat %.6e W); the vessel %.3f K before its settlement, %.3f K after; the vessel minus the plug %.3f K; internal energy %.9e -> %.9e J%n",
+                f.kelvin(), supply.temperature(), plug.kelvin(), plug.standardHeat(), before, after, after - plug.kelvin(), held.inventory().internalEnergy(), settled.inventory().internalEnergy());
+        assertEquals(supply.temperature(), f.kelvin(), 0, "the passage starts at its inlet (K14)");
+        assertEquals(plug.kelvin(), after, 5, "the settled vessel at the plug's adiabatic outlet: the heat is counted once");
         assertEquals(held.inventory().internalEnergy(), settled.inventory().internalEnergy(), 0, "the settlement keeps the vessel's internal energy");
     }
 
