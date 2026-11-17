@@ -139,7 +139,7 @@ class MaterialPresetsTest {
                 // The crude's own evidence stays with its data (the package's lines are the shared basis's).
                 String file = catalog.resources().get(ROOT + "assays/" + assayId.substring("icheme:".length()) + ".json");
                 var evidence = JsonParser.parseString(file).getAsJsonObject().getAsJsonObject("provenance").getAsJsonArray("advisory_evidence").toString();
-                for (String line : List.of("GENERATED_GRADE:", "API_FROM_CUTS:", "LIGHT_END_SPLIT:", "SULFUR_METADATA:", "TRANSPORT:"))
+                for (String line : List.of("GENERATED_GRADE:", "API_FROM_CUTS:", "LIGHT_END_SPLIT:", "SULFUR_CARRIED:", "TRANSPORT:"))
                     assertTrue(evidence.contains(line), assayId + " " + line);
                 var flash = thermo.flashTP(638.15, 267_250, feed, thermo.newWorkspace());
                 assertEquals(V3FeedPhase.TWO_PHASE, flash.phase(), packageId + ": " + flash.detail());
