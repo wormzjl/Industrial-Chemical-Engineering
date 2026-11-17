@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.network.ScheduledTransfer;
+import com.wormzjl.icheme.science.fluid.network.TagTransport;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel;
 import java.util.*;
@@ -114,8 +115,10 @@ public final class IslandSets {
     /** A node on {@code to}: its state ({@link #state}) and its inventory's amounts by id; everything else as it is. */
     public static PassiveNetwork.Reservoir node(PassiveNetwork.Reservoir n,FluidThermodynamics from,FluidThermodynamics to) {
         if(same(from,to))return n;
-        var i=n.inventory();
-        var inventory=new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),from,to),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),to),i.tower(),i.rigid()).withBlanket(i.blanket());
+        var i=n.inventory();int[] map=map(from,to);
+        // The tags move by the moles' own map (WP2 decision D-a).
+        var inventory=new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,to.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),to),i.tower(),i.rigid()).withBlanket(i.blanket())
+                .withTags(i.tags()==null?null:i.tags().mapped(map,to.componentCount()));
         return new PassiveNetwork.Reservoir(n.id(),n.elevation(),state(n.state(),from,to),n.kind(),inventory);
     }
     /** A graph on {@code to}: every node ({@link #node}); its connections carry no amounts. */
@@ -147,13 +150,20 @@ public final class IslandSets {
         for(int p=0;p<phases.length;p++)moved[p]=map==null?phases[p].clone():amounts(phases[p],map,width,"amounts");
         return new PipeTransfer.Stream(s.massKg(),moved,s.phaseVolumes(),s.solids());
     }
-    /** A solved interval on {@code to}: its graph, its boundary bookings and its pipe histories by id. */
+    /** Tag bookings on the axis {@code map} of {@code width} carriers ({@link com.wormzjl.icheme.science.solute.TagSet#mapped}). */
+    private static List<TagTransport.Boundary> tagBoundaries(List<TagTransport.Boundary> tags,int[] map,int width) {
+        if(tags.isEmpty())return tags;
+        var out=new ArrayList<TagTransport.Boundary>(tags.size());
+        for(var b:tags)out.add(new TagTransport.Boundary(b.nodeId(),b.kind(),b.kg().mapped(map,width),b.direction()));
+        return out;
+    }
+    /** A solved interval on {@code to}: its graph, its boundary bookings (of moles and of tags) and its pipe histories by id. */
     public static PassiveIntervalSolver.Result result(PassiveIntervalSolver.Result r,FluidThermodynamics from,FluidThermodynamics to) {
         if(same(from,to))return r;
         var boundaries=new ArrayList<ConservativeTransport.BoundaryTransfer>(r.boundaries().size());for(var b:r.boundaries())boundaries.add(boundary(b,from,to));
         var transfers=new ArrayList<PipeTransfer>(r.pipeTransfers().size());for(var t:r.pipeTransfers())transfers.add(new PipeTransfer(t.pipeId(),stream(t.forward(),from,to),stream(t.reverse(),from,to)));
         return new PassiveIntervalSolver.Result(graph(r.graph(),from,to),r.advancedSeconds(),r.averageMassFlows(),r.acceptedSubsteps(),r.rejectedSubsteps(),r.pumpWorkJoule(),boundaries,
-                r.rejectionReasons(),r.endpointModes(),r.endpointHeads(),r.endpointFlows(),transfers,r.observations(),r.towers());
+                r.rejectionReasons(),r.endpointModes(),r.endpointHeads(),r.endpointFlows(),transfers,r.observations(),r.towers(),tagBoundaries(r.tagBoundaries(),map(from,to),to.componentCount()));
     }
 
     // ---------------- presentation: the world list ----------------
@@ -177,7 +187,8 @@ public final class IslandSets {
     private static PassiveNetwork.Reservoir paddedNode(PassiveNetwork.Reservoir n,int[] map,FluidThermodynamics world) {
         var i=n.inventory();
         return new PassiveNetwork.Reservoir(n.id(),n.elevation(),cut(n.state(),map,world.compounds().size()),n.kind(),
-                new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,world.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),world),i.tower(),i.rigid()).withBlanket(i.blanket()));
+                new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,world.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),world),i.tower(),i.rigid()).withBlanket(i.blanket())
+                        .withTags(i.tags()==null?null:i.tags().mapped(map,world.componentCount())));
     }
     private static PassiveNetwork paddedGraph(PassiveNetwork g,int[] map,FluidThermodynamics world) {
         var nodes=new ArrayList<PassiveNetwork.Reservoir>(g.reservoirs().size());
@@ -206,7 +217,8 @@ public final class IslandSets {
             var o=n.junction()?null:origins.get(n.id());
             if(o==null){nodes.add(node(n,world,own));continue;}
             var moved=node(o.node(),o.model(),own);var held=moved.inventory();
-            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().with(held.moles(),held.internalEnergy(),held.solids())));
+            // The compiled node's tags are on the world list: the origin's, on this list, replace them (WP2b).
+            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().withTags(null).with(held.moles(),held.internalEnergy(),held.solids()).withTags(held.tags())));
         }
         return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
     }
@@ -241,7 +253,7 @@ public final class IslandSets {
             var boundaries=new ArrayList<ConservativeTransport.BoundaryTransfer>(r.boundaries().size());for(var b:r.boundaries())boundaries.add(boundary(b,map,width));
             var transfers=new ArrayList<PipeTransfer>(r.pipeTransfers().size());for(var t:r.pipeTransfers())transfers.add(new PipeTransfer(t.pipeId(),stream(t.forward(),map,width),stream(t.reverse(),map,width)));
             return new PassiveIntervalSolver.Result(paddedGraph(r.graph(),map,world),r.advancedSeconds(),r.averageMassFlows(),r.acceptedSubsteps(),r.rejectedSubsteps(),r.pumpWorkJoule(),boundaries,
-                    r.rejectionReasons(),r.endpointModes(),r.endpointHeads(),r.endpointFlows(),transfers,r.observations(),r.towers());
+                    r.rejectionReasons(),r.endpointModes(),r.endpointHeads(),r.endpointFlows(),transfers,r.observations(),r.towers(),tagBoundaries(r.tagBoundaries(),map,width));
         });
         return new IslandCoordinator.Snapshot(s.id(),s.revision(),graph,s.clock(),result,s.status(),s.fences(),s.certificate(),s.payloadGeneration());
     }

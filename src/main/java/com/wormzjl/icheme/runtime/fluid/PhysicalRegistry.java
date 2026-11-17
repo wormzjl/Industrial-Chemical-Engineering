@@ -496,8 +496,8 @@ public final class PhysicalRegistry {
                     if(moved||respecified) {
                         var spec=replacement.spec();var held=node.inventory();
                         // A breach or its repair (batch 2026-11-15-pollution-system, WP6b) is such an edit: the vessel stands open while
-                        // its spec is vented (FluidDeviceSpec.vented), never rigid and with no gas blanket, and keeps what it holds.
-                        var inventory=respecified?new PassiveNetwork.Inventory(spec.volume(),held.moles(),held.internalEnergy(),held.solids(),spec.levelHeight(),spec.vented(),spec.geometry(),null,spec.tower(),held.rigid()&&!spec.vented()).withBlanket(spec.ventedBlanket()):held;
+                        // its spec is vented (FluidDeviceSpec.vented), never rigid and with no gas blanket, and keeps what it holds, its tags too.
+                        var inventory=respecified?new PassiveNetwork.Inventory(spec.volume(),held.moles(),held.internalEnergy(),held.solids(),spec.levelHeight(),spec.vented(),spec.geometry(),null,spec.tower(),held.rigid()&&!spec.vented()).withBlanket(spec.ventedBlanket()).withTags(held.tags()):held;
                         var rebuilt=new PassiveNetwork.Reservoir(node.id(),replacement.device().position().y(),node.state(),node.kind(),inventory);
                         stock.put(edit.id(),rebuilt);if(additions.containsKey(edit.id()))additions.put(edit.id(),rebuilt);
                     }
@@ -584,7 +584,7 @@ public final class PhysicalRegistry {
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
         }
         var eventIds=new LinkedHashSet<UUID>();for(var event:events)eventIds.add(event.id());
-        var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,nextId);
+        var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,model.tagModel(),nextId);
         var prepared=recovered==null?preparation:topology.withRecovery(preparation,recovered);
         var removedDevices=new HashSet<Long>();var removedRecords=new ArrayList<WorldTopologyLedger.Registration>();var addedRecords=new ArrayList<WorldTopologyLedger.Registration>();
         // The chunk index follows a moved device (a layout refresh, decision D7): out of its old chunk, into its new one.

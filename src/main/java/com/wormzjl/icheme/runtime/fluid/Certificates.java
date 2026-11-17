@@ -98,7 +98,7 @@ final class Certificates {
             island.lastInterval=null;island.streak=0;island.evidence=null;if(revalidation!=null)island.certifiedSince=-1;
             island.refusal=!policy.enabled()?null:accepted==null?"no accepted interval":"stopped or suspended";return;
         }
-        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model.molecularWeights(),island.model.time());
+        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model);
         if(revalidation!=null) {
             var measured=IslandCertificate.stationarity(revalidation.summary(),summary);
             island.evidence=new Evidence(summary.endTick,measured,summary.drift());

@@ -122,7 +122,19 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
             if(nodes==null)nodes=new ArrayList<>(graph.reservoirs);
             nodes.set(i,new Reservoir(node.id(),node.elevation(),old.state(),node.kind()));
         }
-        return nodes==null?graph:sizeJunctionHoldups(new PassiveNetwork(nodes,graph.pipes,graph.scheduledTransfers),model);
+        if(nodes==null)return graph;
+        var sized=sizeJunctionHoldups(new PassiveNetwork(nodes,graph.pipes,graph.scheduledTransfers),model);
+        // A carried junction keeps its contents per kg of each carrier (WP2 decision D-d): its tags rescaled from the old
+        // buffer's moles to the new one's. A junction without tags stays without; nothing is booked at a sizing.
+        List<Reservoir> tagged=null;
+        for(int i=0;i<sized.reservoirs.size();i++) {
+            var node=sized.reservoirs.get(i);if(!node.junction())continue;var old=from.reservoirs.get(i).inventory();
+            if(old.tags()==null)continue;
+            if(tagged==null)tagged=new ArrayList<>(sized.reservoirs);
+            var inventory=node.inventory();
+            tagged.set(i,new Reservoir(node.id(),node.elevation(),node.state(),node.kind(),inventory.withTags(old.tags().rescaled(old.moles(),inventory.moles()))));
+        }
+        return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
     private static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model,List<FluidThermodynamics.State> starts) {
         List<Reservoir> sized=null;

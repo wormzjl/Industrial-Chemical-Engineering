@@ -95,6 +95,21 @@ class TagSetTest {
         assertEquals(0, defaults.tags()); assertEquals(2, defaults.carriers());
     }
 
+    @Test void mappedMovesEachColumnToItsSlotAndRefusesAnAmountTheNewListLacks() {
+        var set = TagSet.of(new double[][]{{1, 0, 3}, {.5, 0, .25}});
+        // Column 0 to 2, column 1 dropped (it holds 0), column 2 (the water) to the last of four.
+        var moved = set.mapped(new int[]{2, -1, 3}, 4);
+        assertEquals(TagSet.of(new double[][]{{0, 0, 1, 3}, {0, 0, .5, .25}}), moved);
+        assertEquals(4, moved.carriers());
+        // And back: the same bits.
+        assertEquals(set, moved.mapped(new int[]{-1, -1, 0, 2}, 3));
+        var refused = assertThrows(IllegalStateException.class, () -> set.mapped(new int[]{-1, 1, 2}, 3));
+        assertTrue(refused.getMessage().contains("of a compound the new list does not carry"), refused.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> set.mapped(new int[]{0, 1}, 3), "a map on another axis");
+        // A negative zero is a nonzero bit pattern: refused as IslandSets refuses amounts.
+        assertThrows(IllegalStateException.class, () -> TagSet.of(new double[][]{{-0.0}}).mapped(new int[]{-1}, 1));
+    }
+
     private static int tagIndex(TagModel model, String id) {
         for (int t = 0; t < model.tagCount(); t++) if (model.tags().get(t).id().equals(id)) return t;
         throw new AssertionError(id);
