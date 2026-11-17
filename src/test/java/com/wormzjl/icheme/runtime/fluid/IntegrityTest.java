@@ -234,15 +234,15 @@ class IntegrityTest {
             var rig = plant(factor, nitrogen(101325), 0, 0, false);
             rig.integrity.rate(VESSEL, 2, Mechanism.AERATED_WATER);
             rig.cadence(100);
-            // 100 online ticks are 5 s at factor 1, 20 s at factor 4; 2 mm per process year of 200 h, the default (D12; a year of
-            // 20 h before: a tenth of the old loss).
+            // 100 online ticks are 5 s at factor 1, 20 s at factor 4; 2 mm per process year of 500 h, the default (WP-TIME, owner
+            // 2026-11-17; 200 h in D12, 20 h before).
             double seconds = 100 / 20.0 * factor;
             assertEquals(seconds, rig.coordinator.time().seconds(100), 1e-12);
-            assertEquals(2 * seconds / (200 * 3600), rig.integrity.wall(VESSEL).loss(), 1e-15, "factor " + factor);
-            // A process year of 10 h books twenty times as fast.
+            assertEquals(2 * seconds / (500 * 3600), rig.integrity.wall(VESSEL).loss(), 1e-15, "factor " + factor);
+            // A process year of 10 h books fifty times as fast.
             rig.settings = new Integrity.Settings(true, 10, true, true, true, 10);
             rig.cadence(100);
-            assertEquals(2 * seconds / (200 * 3600) + 2 * seconds / (10 * 3600), rig.integrity.wall(VESSEL).loss(), 1e-15);
+            assertEquals(2 * seconds / (500 * 3600) + 2 * seconds / (10 * 3600), rig.integrity.wall(VESSEL).loss(), 1e-15);
             var wall = rig.integrity.wall(VESSEL);
             assertEquals(Mechanism.AERATED_WATER, wall.mechanism());
             assertEquals(Metallurgy.CARBON_STEEL.allowance(), wall.allowance());
@@ -328,10 +328,10 @@ class IntegrityTest {
         assertEquals(0, rig.integrity.fouling(SIDE), "the first cadence only reads the flow");
         rig.cadence(20 * 3600);
         double rf = rig.integrity.fouling(SIDE);
-        // An hour of flowing water at 25 °C: 1 - e^(-1/100) of the asymptote at the default 100 h (D12): 1.74e-6 m²K/W towards
-        // the halved end value 0.000175 (D14; 3.48e-6 towards the anchor 0.00035 before), where the old 10 h gave 1 - e^(-1/10), 3.33e-5.
+        // An hour of flowing water at 25 °C: 1 - e^(-1/500) of the asymptote at the default 500 h (WP-TIME; 100 h in D12): 3.50e-7
+        // m²K/W towards the halved end value 0.000175 (D14), where 100 h gave 1 - e^(-1/100), 1.74e-6, and the old 10 h 3.33e-5.
         double end = FoulingLaw.PLACEHOLDER_SHARE * FoulingLaw.WATER;
-        assertEquals(FoulingLaw.step(0, end, 3600, 100), rf, 1e-12);
+        assertEquals(FoulingLaw.step(0, end, 3600, 500), rf, 1e-12);
         assertTrue(rf > 0 && rf < end);
         assertEquals(rf, rig.ledger.integrity().get(SIDE).fouling(), 1e-18);
         // A side no flow passes keeps its deposit.
@@ -465,7 +465,7 @@ class IntegrityTest {
      * 25 °C grows towards 0.000175 (D14; 0.00035 before) with a 10 h time constant: under the first step for three process hours
      * (4.54e-5), over it in the fourth (5.77e-5; 1.15e-4 against the old step before D14), so one
      * restate is queued then, after the facts reached the ledger; none in the hour after, still at that step. The rig runs the old
-     * 10 h time constant explicitly: at the default 100 h (D12) the first step comes only after 34 process hours.
+     * 10 h time constant explicitly: at the default 500 h (WP-TIME) the first step comes only after 168 process hours.
      */
     @Test
     void aDepositStepQueuesOneRestateAfterItsFactsReachTheLedger() {

@@ -155,7 +155,7 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
 - **Materials** (`SheetMetallurgy`). A unit with a wall (`WALLED`: the types that build a structure with a fluid device,
   columns included) is rated on every stream on its ports, the worst governing: `CorrosionLaw.inside` per stream, plus
   `ErosionLaw.wall` on a heat side (`HEAT_SIDES`) at its line's sized speed. Lamps green at most 0.1 mm/y, yellow (amber)
-  at most 0.5, red above; life `WallState.lifeProcessSeconds` at `WallState.DEFAULT_YEAR_PROCESS_HOURS` (200, the server's default: the
+  at most 0.5, red above; life `WallState.lifeProcessSeconds` at `WallState.DEFAULT_YEAR_PROCESS_HOURS` (500, the server's default: the
   client reads no server setting). Auto: the cheapest green material, else the least rate, the cheaper on a tie. A control
   valve rates its trim (`ErosionLaw.trim` at the run's drop, the inlet's density and inert solids); mixers, splitters and
   filters get no row; the corrosive air is not rated. The rows are computed on the runner's thread beside every rating
