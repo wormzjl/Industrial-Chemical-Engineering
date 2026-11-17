@@ -247,6 +247,39 @@ class TagLedgerTest {
         assertTrue(refused.getMessage().contains("tags hold"),refused.getMessage());
     }
 
+    // ---------------- 5. the world ledger's totals ----------------
+
+    @Test void placedAndRemovedStocksBookTheirTagsByIdANullStockAtItsDefaults() {
+        var components=new ArrayList<>(MODEL.compounds());components.add("Water");
+        var basis=new WorldTopologyLedger.FluidBasis("test:refinery",components,"test:refinery@r1");int width=components.size();
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,1,Map.of(),List.of(),WorldTopologyLedger.MaterialTotal.empty(width),WorldTopologyLedger.MaterialTotal.empty(width),basis));
+        ledger.tick();
+        var withContents=tagged(new PassiveNetwork.Reservoir(7,0,gas(1.3e5,1)),scaled(tags,new PassiveNetwork.Reservoir(7,0,gas(1.3e5,1)).inventory().moles(),"nitrogen",3));
+        var plain=new PassiveNetwork.Reservoir(8,0,gas(1.1e5,2));
+        ledger.commit(ledger.queue(List.of(new WorldTopologyLedger.Edit(7,registration(7,0,width)),new WorldTopologyLedger.Edit(8,registration(8,2,width))),Set.of(7L,8L),9));
+        ledger.commit(ledger.applyBatch(List.of(ledger.events().getFirst().id()),List.of(withContents),List.of(),mw,tags,9));
+        var constructed=ledger.snapshot().constructed().tagMasses();
+        int t=tag("nitrogen");String id=tags.tags().get(t).id();
+        assertEquals(withContents.inventory().tags().total(t),constructed.get(id),0,"a vessel placed with contents: its tags by id");
+        for(int i=0;i<tags.tagCount();i++)if(withContents.inventory().tags().total(i)==0)assertFalse(constructed.containsKey(tags.tags().get(i).id()),"a zero total is not in the map");
+        ledger.commit(ledger.queue(List.of(new WorldTopologyLedger.Edit(7,null),new WorldTopologyLedger.Edit(8,null)),Set.of(7L,8L),9));
+        ledger.commit(ledger.applyBatch(List.of(ledger.events().getFirst().id()),List.of(),List.of(withContents,plain),mw,tags,9));
+        var destroyed=ledger.snapshot().destroyed().tagMasses();
+        double expected=withContents.inventory().tags().total(t)+tags.defaults(plain.inventory().moles()).total(t);
+        assertTrue(tags.defaults(plain.inventory().moles()).total(t)>0,"the plain vessel's defaults hold nitrogen");
+        assertEquals(expected,destroyed.get(id),1e-15*expected,"removed: the stated tags and the plain vessel's defaults");
+        // The old overload books none, and refuses a stock that holds tags rather than dropping them.
+        assertThrows(IllegalArgumentException.class,()->WorldTopologyLedger.MaterialTotal.empty(width).plus(List.of(withContents),components,mw));
+        assertTrue(WorldTopologyLedger.MaterialTotal.empty(width).plus(List.of(plain),components,mw).tagMasses().isEmpty());
+        assertThrows(IllegalArgumentException.class,()->new WorldTopologyLedger.MaterialTotal(new double[width],0,Map.of(),Map.of("icheme:sulfur",-1.0)));
+    }
+    /** A 1 m3 nitrogen tank's registration on a ledger axis of {@code width} entries (nitrogen first). */
+    private static WorldTopologyLedger.Registration registration(long id,int x,int width) {
+        var device=PhysicalFluidTopology.Device.builder(id,new PhysicalFluidTopology.Position("minecraft:overworld",x,12,0),Kind.RESERVOIR,EAST,new PipeResistance.Geometry(1,.05,.000045,0),new FlowControl.Passive()).build();
+        var composition=new double[width];composition[0]=1;
+        return new WorldTopologyLedger.Registration(device,new FluidDeviceSpec(1,298.15,101325,composition),0);
+    }
+
     // ---------------- 5, 6 and 7 through the registry ----------------
 
     /**
@@ -322,4 +355,20 @@ class TagLedgerTest {
         for(int c=0;c<before.length;c++)if(before[c]>0)for(int t=0;t<tee.axis.tagCount();t++)
             assertEquals(was.get(t,c)/before[c],carried.inventory().tags().get(t,c)/after[c],1e-15*was.get(t,c)/before[c],"content per mol of carrier "+c);
     }
+
+    @Test void aVesselRemovedByATopologyEventBooksItsTagsAsDestroyed() {
+        var tee=new Tee();var w=tee.world;
+        assertNull(node(w.coordinator.snapshot(tee.island).graph(),tee.third).inventory().tags(),"tank three holds no tags when reloaded");
+        assertTrue(w.ledger.snapshot().destroyed().tagMasses().isEmpty());
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(tee.first,null),new WorldTopologyLedger.Edit(tee.third,null)),w.ledger.nextIdentity(),null);
+        var read=tee.runUntil(()->!w.ledger.active().containsKey(tee.first));
+        var one=of(node(read,tee.first),tee.axis);var three=of(node(read,tee.third),tee.axis);
+        var destroyed=w.ledger.snapshot().destroyed().tagMasses();var world=w.model.tagModel();
+        for(int t=0;t<world.tagCount();t++) {
+            String id=world.tags().get(t).id();double expected=one.total(t)+three.total(t);
+            assertEquals(expected,destroyed.getOrDefault(id,0.0),1e-15*expected,id+": what the two vessels held when removed");
+            assertEquals(tee.axis.tags().get(t).id(),id,"the island's tag axis is the world's");
+        }
+    }
+
 }
