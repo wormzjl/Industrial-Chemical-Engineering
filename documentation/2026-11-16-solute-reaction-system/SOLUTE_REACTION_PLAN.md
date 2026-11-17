@@ -453,6 +453,8 @@ Heat and vacuum do not strip dilute acid water, in the model as in a plant; acid
 
 It replaces the Kern–Seaton placeholder of the fouling-corrosion batch for oil sides (owner decision O1 there: "until the reaction module"). Water sides keep Kern–Seaton.
 
+**Revised 2026-11-17** (owner; `LAWS_AUDIT_REVIEW.md` F2, F2b, F3). Three changes to what follows, which keeps the first form's numbers for the record: (1) the Reynolds number is taken on a reference bore of 20 mm, so the law depends on speed and fluid and not on the tube's size (the fired heater's coil is 146 mm); (2) the law runs on `fouling.asymptoteProcessHours` (default 500 process hours): the medium crude at a film temperature of 350 °C and 1 m/s reaches `FOULED` (0.0005 m²K/W) in that time, which at the default divides both constants by about 40 (the final values are fixed on the game's own film numbers in the WP4c brief); (3) `p = clamp((asphaltenes + asphaltene_cores) / 0.04, 0.2, 4)`. The table below is superseded by F2b's.
+
 `dRf/dt = p · [0.0575 · Re^(−0.66) · Pr^(−0.33) · exp(−4811 K / T_f) − 1.59e-10 · τ_w]`, in m²K/W per process second (`τ_w` in Pa), not below 0.
 
 - The form is Panchal's 1999 reading of Ebert and Panchal's threshold model: deposition falls with the Reynolds number, removal rises with the wall shear. The side's law already has `Re`, `Pr` and the friction factor (`τ_w = f ρ v² / 2`), so cold, viscous crude fouls more, as it does.

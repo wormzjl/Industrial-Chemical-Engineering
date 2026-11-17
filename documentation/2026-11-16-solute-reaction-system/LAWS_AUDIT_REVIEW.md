@@ -39,6 +39,8 @@ Options:
 - **B. Evaluate the Reynolds number on a reference bore of 20 mm** (the size the law was fitted on), so the law depends on speed and fluid, not on the tube's size. The heater then reads as the 20 mm column above. Recommended: the size dependence is an artefact of using a dimensionless fit outside the tube sizes it was fitted on.
 - **C. Raise both constants** until the coil meets 10 hours. Not recommended: small tubes then foul in 2 to 3 hours.
 
+**Decided** (owner, 2026-11-17: "Yes, both"): option B, the Reynolds number on a 20 mm reference bore.
+
 ### F2b. The plan's fouling time contradicts the owner's decisions of the fouling batch
 
 Owner, 2026-11-17, on the plan's "0.0009 m²K/W in 10 process hours at 350 °C and 1 m/s": "That's too fast". It is also against two decisions the owner made in batch 2026-11-16-fouling-corrosion, which the plan's number predates: D12 (a deposit builds over 100 process hours, ten times the first 10) and D14 (the end deposits halved: hot crude 0.00045 m²K/W, the status `FOULED` from 0.0005). The plan's rate, 2.5e-8 m²K/J, is also about 13 times a plant's by its own count.
@@ -58,7 +60,7 @@ Process hours to `FOULED`:
 
 ### F3. The crude factor of surface coking
 
-`p = clamp(asphaltenes / 0.03, 0.2, 3)`. The measured crudes give 0.03 (light, on the floor 0.2), 1.33 (medium), 4.0 and 4.3 (heavy and dilbit, both on the cap 3). Proposed: `p = clamp((asphaltenes + asphaltene_cores) / 0.04, 0.2, 4)`: medium 1.0, heavy 3.0, dilbit 3.25, and oil that has already reacted in a hot holdup keeps its factor.
+`p = clamp(asphaltenes / 0.03, 0.2, 3)`. The measured crudes give 0.03 (light, on the floor 0.2), 1.33 (medium), 4.0 and 4.3 (heavy and dilbit, both on the cap 3). Proposed: `p = clamp((asphaltenes + asphaltene_cores) / 0.04, 0.2, 4)`: medium 1.0, heavy 3.0, dilbit 3.25, and oil that has already reacted in a hot holdup keeps its factor. **Decided** (owner, 2026-11-17: "Yes, both").
 
 ### F4. Desalting: the law holds, the plan's table is restated
 
