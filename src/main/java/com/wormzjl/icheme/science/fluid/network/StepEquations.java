@@ -1283,6 +1283,9 @@ final class StepEquations implements SparseNewton.Equations {
             // A heat-exchanging side delivers its donor's stream with the heat it took up crossing the wall, booked like
             // a mover's work into the receiver's energy and its inflow (batch 2026-10-27-heat-exchanger-design).
             if(receiver&&pipe.heat()!=null){double taken=sideHeat(edge,transport.specificEnthalpy,flow);stored+=dt*taken;heat+=taken;}
+            // A connection's reaction heat (WPK-3): q |flow| into the receiver, beside the side's own heat law, read from the
+            // one product the transport books as its REACTION boundary (PassiveNetwork.Pipe#reactionPower).
+            if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
         }
         // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives.
         energy[node]=stored;incomingMass[node]=mass;incomingEnergy[node]=heat;netMass[node]=solver.emptyings!=null&&solver.emptyings[node]!=null?net+solver.emptyings[node].drain():net;

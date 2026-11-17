@@ -62,6 +62,8 @@ public final class IslandCertificate {
          */
         final double[] referenceMass;
         final boolean transitionFree,closuresUnchanged,solidsUnchanged,phasesUnchanged,exactZero,grossWithoutNet,solidsInTransport,hasFilter;
+        /** A connection of the interval carries a reaction heat (WPK-3): a slice input set from a wall that changes. */
+        final boolean reacting;
         /** The interval booked a transfer at a node the island owns (a vessel or a junction): a trace flush
          * ({@code PassiveIntervalSolver.flushTraces}), a one-time removal that linear replay must not repeat. */
         final boolean flushed;
@@ -120,12 +122,14 @@ public final class IslandCertificate {
             // D54) is booked there as energy alone, and an open vessel's vent and spill and a tower's exchange with the air are rates a steady island repeats.
             for(var boundary:result.boundaries())for(var node:after.reservoirs())if(node.id()==boundary.nodeId()&&!node.fixed()&&carriesMaterial(boundary)&&!rate(boundary))flush=true;
             flushed=flush;
-            boolean closures=true,filter=false;
+            boolean closures=true,filter=false,reaction=false;
             for(int p=0;p<after.pipes().size();p++) {
                 var x=before.pipes().get(p);var y=after.pipes().get(p);
                 if(x.id()!=y.id()||x.blockedDirections()!=y.blockedDirections()||x.forbiddenDirections()!=y.forbiddenDirections()||!Objects.equals(x.filter(),y.filter()))closures=false;
                 if(y.filter()!=null)filter=true;
+                if(x.reactionHeat()!=0||y.reactionHeat()!=0)reaction=true;
             }
+            reacting=reaction;
             boolean transport=false,gross=false;
             for(var pipe:result.pipeTransfers()) {
                 if(!pipe.forward().solids().empty()||!pipe.reverse().solids().empty())transport=true;
@@ -314,6 +318,8 @@ public final class IslandCertificate {
         if(!last.transitionFree||!last.closuresUnchanged||!last.solidsUnchanged||!last.phasesUnchanged)return Result.refused("the interval changed a closure, a cake, a phase or node solids");
         if(last.flushed)return Result.refused("the interval flushed a trace component");
         if(last.grossWithoutNet)return Result.refused("gross flow with a zero average is not rest");
+        // WPK-3: a reaction heat is set per slice (CK-2: from a wall that changes); no steady interval repeats it.
+        if(last.reacting)return Result.refused("a reaction heat on a connection");
         if(last.exactZero) {
             // The recheck period is play time, a schedule quantity: ticks, whatever the time factor.
             long horizon=policy.recheckSeconds()==0?Long.MAX_VALUE:Math.addExact(last.endTick,20L*policy.recheckSeconds());
