@@ -226,7 +226,7 @@ library added for other compounds moves no identity of a view without them. Assa
   intervals). Path independent at steady passage: two sides at 393.15 K and 373.15 K take what one at 373.15 K takes. No
   heat, no reverse reaction, no salt in a vessel (WP4d-4). `saltPostings` counts the posting links.
 - The wash of a wet side (WP4d-3): the wall keeps the salt booked at its pipe ([integrity.md](integrity.md)). A heat side
-  whose colder end holds free water and passes liquid water is wet (`Reactions.Site.wet`, with its wall's area); at each
+  whose colder end holds free water and passes liquid water is wet (`Reactions.Site.wet`, with its clean wall's area, `Integrity.cleanWall`); at each
   dispatch `Reactions.plan(island)` adds to the stored plan, per wet side whose wall holds salt, a `TagPlan.Wash` (`load x
   area` kg at the record's solubility, 0.3 kg per kg of water); an island without a wet side gets the stored instance. The
   tag pass (`Planned.settleWashes`, before every system) dissolves `x = min(offer, solubility x liquid water passed)`, split

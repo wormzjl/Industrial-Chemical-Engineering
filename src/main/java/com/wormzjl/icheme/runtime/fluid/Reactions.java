@@ -464,7 +464,7 @@ public final class Reactions {
             }
         }
         // WP4d-3: whether a heat side washes, and its wall's area; read at every evaluation, no 1 % rule.
-        if (site.kind == Integrity.Kind.HEAT_SIDE && saltIndex >= 0) wet(id, site, view);
+        if (site.kind == Integrity.Kind.HEAT_SIDE && saltIndex >= 0) wet(id, topology.active().get(id), site, view);
         // The deposit growth moves with its record's X and d (one evaluation, one set of numbers); on the static path, where
         // no term carries it, by the same 1 % rule on itself.
         if (deposits || moves(site.depositRate, rate[0])) site.depositRate = rate[0];
@@ -473,9 +473,10 @@ public final class Reactions {
 
     /**
      * Heat side {@code id}'s wash state from {@code view} (WP4d-3): wet where its colder end that is not empty holds free water
-     * and liquid water passed its pipe in either direction; its wall's area ({@code SurfaceCoking.wall}).
+     * and liquid water passed its pipe in either direction; its clean wall's area ({@link Integrity#cleanWall} of
+     * registration {@code r}, the area the wall's load is per).
      */
-    private static void wet(long id, Site site, View view) {
+    private static void wet(long id, WorldTopologyLedger.Registration r, Site site, View view) {
         site.wet = false;
         Integer e = view.nodes.isEmpty() ? null : view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
         if (e == null) return;
@@ -483,7 +484,7 @@ public final class Reactions {
         var a = g.reservoirs().get(pipe.first()); var b = g.reservoirs().get(pipe.second());
         if (a.empty() && b.empty()) return;
         var cold = a.empty() ? b : b.empty() ? a : b.state().temperature() < a.state().temperature() ? b : a;
-        site.area = SurfaceCoking.wall(pipe);
+        site.area = r == null ? 0 : Integrity.cleanWall(r);
         if (!FluidThermodynamics.holdsPhase(cold.state(), FluidThermodynamics.AQUEOUS)) return;
         var transfer = view.transfer(pipe.id());
         if (transfer == null) return;

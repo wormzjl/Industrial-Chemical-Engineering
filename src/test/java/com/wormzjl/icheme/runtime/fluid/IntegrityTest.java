@@ -642,13 +642,17 @@ class IntegrityTest {
     }
     /** {@code result}'s graph with one tag booking: {@code kg} of ammonium on the water, a DEPOSIT at the side's pipe, {@code direction}. */
     private static PassiveIntervalSolver.Result deposit(Rig rig, double kg, int direction) {
+        return deposit(rig, rig.coordinator.observe(1).graph(), kg, direction);
+    }
+    /** As {@link #deposit(Rig, double, int)}, on {@code graph}: the island's graph as compiled at that time. */
+    private static PassiveIntervalSolver.Result deposit(Rig rig, PassiveNetwork graph, double kg, int direction) {
         var base = rig.coordinator.observe(1).lastResult().orElseThrow();
         var axis = MODEL.tagModel(); int t = -1;
         for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("ammonium")) t = k;
         assertTrue(t >= 0, "the network model's axis holds the base's account");
         var amounts = new double[axis.tagCount()][MODEL.componentCount()]; amounts[t][MODEL.componentCount() - 1] = kg;
         var booking = new TagTransport.Boundary(PhysicalFluidTopology.sideIdentity(SIDE), ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT, com.wormzjl.icheme.science.solute.TagSet.of(amounts, MODEL.componentCount()), direction);
-        return new PassiveIntervalSolver.Result(base.graph(), base.advancedSeconds(), base.averageMassFlows(), base.acceptedSubsteps(), base.rejectedSubsteps(), base.pumpWorkJoule(), base.boundaries(),
+        return new PassiveIntervalSolver.Result(graph, base.advancedSeconds(), base.averageMassFlows(), base.acceptedSubsteps(), base.rejectedSubsteps(), base.pumpWorkJoule(), base.boundaries(),
                 base.rejectionReasons(), base.endpointModes(), base.endpointHeads(), base.endpointFlows(), base.pipeTransfers(), base.observations(), base.towers(), List.of(booking));
     }
     private static double area(Rig rig) {
@@ -701,6 +705,49 @@ class IntegrityTest {
         assertEquals(0, off.integrity.restates(), "fouling off: no step reaches the graph");
         assertFalse(off.integrity.fouled(SIDE));
         assertEquals(7.65e-2, off.integrity.saltLoad(SIDE));
+    }
+
+    /**
+     * WP4d-3b: the load is per square metre of the clean wall. A side salted past one step is restated and its passage
+     * compiles narrowed ({@code PhysicalFluidTopology} narrows the registration's geometry by the deposit's thickness, as
+     * here), so its compiled wall is smaller; the wash booked on that graph takes off the kilograms the deposit put on, half
+     * then the rest, to 1e-12, and the load ends at exactly 0, never overdrawn.
+     */
+    @Test
+    void theLoadIsPerSquareMetreOfTheCleanWallThroughALevelStep() {
+        var rig = salted();
+        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
+        try {
+            var clean = rig.coordinator.observe(1).graph();
+            double area = area(rig);
+            assertEquals(area, Integrity.cleanWall(rig.ledger.active().get(SIDE)), 1e-12 * area, "the registration's passage is the compiled clean one");
+            // 1.5 steps of salt: 1.5 x 7.65e-3 kg/m2 on the clean wall, as kg of ammonium.
+            double kg = 1.5 * 7.65e-3 * area / SALT_MOLAR * .014007;
+            rig.epoch[0] += 100;
+            rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], deposit(rig, clean, kg, -1));
+            double load = rig.integrity.saltLoad(SIDE);
+            assertEquals(1.5 * 7.65e-3, load, 1e-12 * load);
+            assertEquals(1, rig.integrity.foulingLevel(SIDE));
+            rig.cadence(1);
+            assertEquals(List.of(SIDE), rig.host.restated, "the cadence restates the side at the step");
+            // The restate: the side compiles narrowed by its level's deposit, as PhysicalFluidTopology.compile does.
+            double rf = rig.integrity.foulingLevel(SIDE) * FoulingLaw.STEP;
+            var pipes = new ArrayList<>(clean.pipes()); int e = -1;
+            for (int k = 0; k < pipes.size(); k++) if (pipes.get(k).id() == PhysicalFluidTopology.sideIdentity(SIDE)) e = k;
+            var p = pipes.get(e);
+            pipes.set(e, new PassiveNetwork.Pipe(p.id(), p.first(), p.second(), HeatSides.tubePassage(1, 6).narrowed(FoulingLaw.thickness(rf))));
+            var narrowed = new PassiveNetwork(clean.reservoirs(), pipes);
+            double compiled = SurfaceCoking.wall(narrowed.pipes().get(e));
+            System.out.printf(Locale.ROOT, "WP4D3B_WALL clean %.6f m2, compiled at level 1 %.6f m2 (%.4f %%)%n", area, compiled, 100 * (1 - compiled / area));
+            assertTrue(compiled < area * (1 - 1e-6), "the compiled wall changed with the step: " + compiled + " of " + area);
+            rig.epoch[0] += 100;
+            rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], deposit(rig, narrowed, kg / 2, 1));
+            assertEquals(load / 2, rig.integrity.saltLoad(SIDE), 1e-12 * load, "half the kilograms washed off: half the load");
+            rig.epoch[0] += 100;
+            rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], deposit(rig, narrowed, kg / 2, 1));
+            assertEquals(0, rig.integrity.saltLoad(SIDE), "the rest washed off: exactly 0");
+            assertEquals(0, FluidRuntimeDiagnostics.saltOverdrawn.sum(), "never overdrawn");
+        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
 
     @Test

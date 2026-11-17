@@ -273,13 +273,11 @@ public final class Integrity {
     /**
      * The salt {@code result} booked at heat sides' pipes (WP4d-3): each {@code DEPOSIT} boundary at a heat side's passage
      * ({@link PhysicalFluidTopology#sideIdentity}) moves its wall's load by the moles of the salt record's first used account
-     * ({@code ammonium}) times the salt's molar mass over the wall's area ({@link SurfaceCoking#wall} of that pipe in the
-     * result's graph): left the stream ({@code -1}) onto the wall, entered it ({@code +1}) off the wall. A load within 1e-9 of
+     * ({@code ammonium}) times the salt's molar mass over the clean wall's area ({@link #cleanWall}): left the stream ({@code -1}) onto the wall, entered it ({@code +1}) off the wall. A load within 1e-9 of
      * its value before of 0 is 0; one that would end further below 0 is set to 0 and counted
      * ({@link FluidRuntimeDiagnostics#saltOverdrawn}), never thrown. Nothing without a {@code DEPOSIT} boundary.
      */
     private void salt(long island, PassiveIntervalSolver.Result result) {
-        Map<Long, Integer> pipes = null;
         int t = -2; double molar = 0;
         for (var b : result.tagBoundaries()) {
             if (b.kind() != com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT) continue;
@@ -294,13 +292,7 @@ public final class Integrity {
             if (t < 0) return;
             double kg = b.kg().total(t);
             if (!(kg > 0)) continue;
-            if (pipes == null) {
-                pipes = new HashMap<>();
-                var list = result.graph().pipes();
-                for (int e = 0; e < list.size(); e++) pipes.put(list.get(e).id(), e);
-            }
-            Integer e = pipes.get(b.nodeId());
-            double area = e == null ? 0 : com.wormzjl.icheme.science.fluid.network.SurfaceCoking.wall(result.graph().pipes().get(e));
+            double area = cleanWall(r);
             if (!(area > 0)) continue;
             double load = kg / molar * ((com.wormzjl.icheme.science.reaction.Reaction.Equilibrium) salt.law()).saltMolarMass() / area;
             var w = walls.get(device);
@@ -354,6 +346,17 @@ public final class Integrity {
      * device, a pipe or a port lane) that is a closed vessel (kind {@code RESERVOIR}, not built open, no cooling tower's basin,
      * no still's pot; a kettle's shell is a vessel), a heat side, or a machine that wears ({@link MachineHealth#pump}).
      */
+    /**
+     * Heat side {@code r}'s clean wetted wall, m2 (WP4d-3b): {@code pi d L} times the channels of its registration's
+     * passage, the geometry the compile narrows by a deposit; the area a wall's salt load is per. A fouled side's compiled
+     * passage ({@link com.wormzjl.icheme.science.fluid.network.SurfaceCoking#wall} of it) is smaller, and changes at each
+     * level step; the load's kilograms must not.
+     */
+    public static double cleanWall(WorldTopologyLedger.Registration r) {
+        var g = r.device().geometry();
+        return Math.PI * g.diameter() * g.length() * g.channels();
+    }
+
     public static Kind kind(WorldTopologyLedger.Registration r) {
         if (r == null) return null;
         var d = r.device();

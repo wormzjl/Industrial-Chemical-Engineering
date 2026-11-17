@@ -102,7 +102,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 6. The wall's salt (batch 2026-11-16-solute-reaction-system, WP4d-3): `Record.salt`, kg of salt per m² of the side's
    wetted wall, a fact (`IntegrityFacts.saltLoad`). `booked` moves it by each `DEPOSIT` boundary at the side's passage
    (`sideIdentity`, inverted to the device): the salt record's first used account's moles times the salt's molar mass over
-   `SurfaceCoking.wall` of the pipe, onto the wall where it left the stream and off where a wash entered it; within 1e-9 of 0
+   the clean wall's area (`Integrity.cleanWall`: `pi d L` x channels of the registration's passage, never the compiled
+   one a deposit narrows), onto the wall where it left the stream and off where a wash entered it; within 1e-9 of 0
    it is 0, further below it is set to 0 and counted (`saltOverdrawn`). Its resistance `10 load / (1530 x 1)`
    (`FoulingLaw.saltResistance`) adds to the deposit in every read of a level (`level`, `fouling`, `fouled`,
    `foulingLevel`, `PhysicalRegistry.fouling`); the deposit's fact and cap stay the deposit's. The cleaning sets both to 0.
