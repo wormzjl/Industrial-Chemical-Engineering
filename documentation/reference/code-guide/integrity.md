@@ -80,7 +80,10 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    up to the cap; on an oil side the step never lowers the deposit), Δt in process seconds at the time
    factor; at most 256 records whose island booked a new span are evaluated round-robin from a cursor: the digest of the
    vessel's node or of the hotter end of a heat side's passage or a machine's connection, the inside rate, the corrosive
-   air (`PollutionService.index`, `CORROSIVE`), a heat side's erosion on an island that moved solids. A wall through fails
+   air (`PollutionService.index`, `CORROSIVE`), a heat side's erosion on an island that moved solids or carried
+   `coke_fines`. A heat side also digests its colder end (WP5): the wet mechanisms read it, the dry ones the hotter end
+   (`CorrosionLaw.inside(material, hot, cold)`), and M13 joins on its salt load; the asymptote, `oil` and the erosion keep
+   the hotter end's digest. A wall through fails
    once: a vessel's spec is breached, a heat side's spec is breached (its passage compiles closed) and its holdup released,
    a machine's health is breached. The facts go to the ledger.
 3. A repair or cleaning is queued (`queueStructureRepair`, `queueClean`) and applied at the tick drain: `WRECKED`,
@@ -110,6 +113,12 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    A wet side washes it back: `Reactions.plan` adds a `TagPlan.Wash` of `load x area` at the dispatch, the tag pass books what
    the water dissolves as a `DEPOSIT` entered ([materials.md](materials.md)), and the booking lowers the load before the
    island's next dispatch (one slice at a time).
+7. The acid side and the salt's attack (batch 2026-11-16-solute-reaction-system, WP5): the digest carries the aqueous
+   liquid's `ph` (`Speciation.acidSidePh` on the stock's hydrogen chloride and acid account, ammonia and base account,
+   caustic and aqueous water; `Integrity.digest` scales the accounts by the state's total over the inventory's moles, the
+   junction's relaxation basis) and `steam`. M12 `ACID_CHLORIDE` reads `ph`; M13 `SALT_DEPOSIT` is
+   `CorrosionLaw.underSalt` on the colder end with `Record.salt`. A side's solid share adds the `coke_fines` its liquid
+   carried (`View.fines`, per kg of carrier at the hotter end), capped at 1 with the solids'.
 
 ## Columns
 
@@ -157,6 +166,9 @@ stopped, the column runs again), `FluidFactsCompatTest` (the facts, older images
 - M1 sulfidation `1.3 exp(−8698 (1/T − 1/643)) (S_e/0.6)^0.4` from 503 K; M2 naphthenic acid; M3 to M7 the wet
   mechanisms, each a partial-pressure term times a temperature term. Material factors multiply M1 to M7 and M9;
   `p_H2` ≥ 7 bar lifts chrome steel's sulfidation factor from 0.06 to 0.6.
+- M12 acid chloride, wet at `pH ≤ 5.5`: `min(25, 2.5 · 10^(−0.35 (pH − 2.25))) · 2^((min(T, 366) − 311)/55)`;
+  the pH `h = (c + sqrt(c² + 4 Kw))/2`, `c = (A − C − min(B, max(0, A − C)))/W`. M13 under the salt 2.5 where the load
+  is above 0 and the colder end's vapour holds water. Both factors 1, 1, 0.3, 0.02.
 - M8 `0.25 · 2^((T − limit)/25)`; M10 `0.5 · 2^((T − T_H)/25)` above `max(T_floor, T_7 − s log10(p/7))`; M11
   `50 p_O2 / p_limit` above `max(0.3, p_150 2^(−(T − 150 °C)/100))`.
 - Erosion `(φ/0.01) (v/10)^2.6` mm/y; a trim `(φ/0.01) (v/30)^2.6` health per corrosion year, `v = sqrt(2Δp/ρ)`; a pump

@@ -866,4 +866,58 @@ class IntegrityTest {
         return standard.digest(total, s.temperature(), s.pressure(), s.liquidAmountsView(), s.aqueousAmountsView(), null, null,
                 1e-14 * Math.exp(6710 * (1 / 298.15 - 1 / s.temperature())), 0, 0, 0);
     }
+
+    // ---------------- coke fines in a side's solid share (WP5) ----------------
+
+    private static final FluidThermodynamics RESIDUE = FluidTestSupport.model(EventPathWorld.CATALOG, "icheme:refinery").on(List.of("Nitrogen", "crude_pc11"));
+
+    @Test
+    void cokeFinesInTheOilCountInASidesSolidShare() {
+        // A residue at 480 K (below sulfidation's and naphthenic acid's onsets) with 1 g of fines per kg of oil, at 2 m/s.
+        int pc11 = RESIDUE.components().indexOf("crude_pc11"), n = RESIDUE.componentCount();
+        var moles = new double[n]; moles[pc11] = 10;
+        var state = RESIDUE.flashTP(480, 10e5, moles, () -> {
+        });
+        var plain = new PassiveNetwork.Reservoir(SUPPLY, 0, state);
+        var axis = RESIDUE.tagModel(); int fines = -1;
+        for (int t = 0; t < axis.tagCount(); t++) if (axis.tags().get(t).id().equals("coke_fines")) fines = t;
+        assertTrue(fines >= 0, "the refinery axis holds coke_fines");
+        var held = plain.inventory().moles();
+        var kg = axis.defaults(held).kg();
+        kg[fines][pc11] = 1e-3 * held[pc11] * RESIDUE.molecularWeights()[pc11];
+        var hot = new PassiveNetwork.Reservoir(SUPPLY, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg, n)));
+        var cold = new PassiveNetwork.Reservoir(DRAIN, 0, RESIDUE.flashTP(470, 10e5, moles, () -> {
+        }));
+        var passage = HeatSides.tubePassage(1, 6);
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, cold.state()), hot, cold),
+                List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, passage)));
+        double density = RESIDUE.liquidDensity(state), flow = density * passage.area() * 2;
+        double carried = 5 * flow, oilMoles = carried / RESIDUE.molecularWeights()[pc11];
+        var phases = new double[3][n]; phases[0][pc11] = oilMoles;
+        var moved = new PipeTransfer(PhysicalFluidTopology.sideIdentity(SIDE), new PipeTransfer.Stream(carried, phases, new double[3]), new PipeTransfer.Stream(0, new double[3][n], new double[3]));
+        var row = new PassiveStepSolver.PipeObservation(PhysicalFluidTopology.sideIdentity(SIDE), 10e5, 10e5, 0, 0, density, 480, true, List.of(1.0), List.of(0.0), flow, density, List.of(),
+                Double.NaN, false, Double.NaN, Double.NaN, Double.NaN, 0, PassiveStepSolver.PipeObservation.Cavitation.NONE, Double.NaN);
+        var result = new PassiveIntervalSolver.Result(graph, 5, new double[]{flow}, 1, 0, 0, List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[1], new double[]{flow},
+                List.of(moved), List.of(row), Map.of());
+        var rig = new Rig(1, List.of(side()), graph, new double[]{flow}, RESIDUE);
+        rig.epoch[0] = 1;
+        rig.integrity.booked(1, 0, 1, result);
+        rig.cadence(MachineHealth.CADENCE);
+        double share = 1e-3, erosion = com.wormzjl.icheme.science.integrity.ErosionLaw.wall(Metallurgy.CARBON_STEEL, share, 2);
+        var wall = rig.integrity.wall(SIDE);
+        System.out.printf(Locale.ROOT, "WP5_FINES share %.4e, erosion %.6e mm/y at 2 m/s (wall %s %.6e), particulate asymptote %.4e m2K/W%n",
+                share, erosion, wall.mechanism(), wall.rate(), FoulingLaw.asymptote(new com.wormzjl.icheme.science.integrity.CorrosionDigest(480, false, true, 0, 0, 0, 0, 0, 0, 0, 0), share));
+        assertEquals(Mechanism.EROSION, wall.mechanism(), "the fines erode the wall");
+        assertEquals(erosion, wall.rate(), 1e-9 * erosion, "1 g/kg at 2 m/s");
+        // Without the fines the share is today's: none.
+        kg[fines][pc11] = 0;
+        var clean = new PassiveNetwork.Reservoir(SUPPLY, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg, n)));
+        var cleanGraph = new PassiveNetwork(List.of(graph.reservoirs().get(0), clean, cold), graph.pipes());
+        var none = new Rig(1, List.of(side()), cleanGraph, new double[]{flow}, RESIDUE);
+        none.epoch[0] = 1;
+        none.integrity.booked(1, 0, 1, new PassiveIntervalSolver.Result(cleanGraph, 5, new double[]{flow}, 1, 0, 0, List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[1], new double[]{flow},
+                List.of(moved), List.of(row), Map.of()));
+        none.cadence(MachineHealth.CADENCE);
+        assertEquals(0, none.integrity.wall(SIDE).rate(), "no fines: no erosion");
+    }
 }
