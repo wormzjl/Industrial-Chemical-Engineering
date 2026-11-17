@@ -87,4 +87,63 @@ class CorrosionStandardTest {
         assertThrows(IllegalArgumentException.class, () -> new CorrosionStandard(new double[]{0, 1, 1, 1, 1}, FORMULAS, new double[5], new double[5], new double[5]));
         assertThrows(IllegalArgumentException.class, () -> new CorrosionStandard(MOLAR, FORMULAS, new double[]{-1, 0, 0, 0, 0}, new double[5], new double[5]));
     }
+
+    // ---------------- a stock's own contents (batch 2026-11-16-solute-reaction-system, WP3a) ----------------
+
+    private static final double[] MOLES = {1, 2, 3, 1, 3}, OIL = {.5, 0, 3, 1, 0}, AQUEOUS = {0, 0, 0, 0, 3};
+    /** The oil's masses, kg: H2S, then the two cuts. */
+    private static final double H2S = .5 * 34.08e-3, CUT2 = 3 * .2, CUT3 = .4, OIL_MASS = H2S + CUT2 + CUT3;
+
+    @Test
+    void withoutContentsTheDigestIsTheStaticOneBitForBit() {
+        var s = standard();
+        var plain = s.digest(MOLES, 600, 20e5, OIL, AQUEOUS);
+        var none = s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, null, null);
+        assertEquals(plain, none, "every field, bit for bit");
+        assertEquals(Double.doubleToLongBits(plain.sulfur()), Double.doubleToLongBits(none.sulfur()));
+        assertEquals(Double.doubleToLongBits(plain.acid()), Double.doubleToLongBits(none.acid()));
+    }
+
+    @Test
+    void contentsEqualToTheStaticValuesReadTheStaticDigest() {
+        var s = standard();
+        var sulfur = append(SULFUR);
+        var acid = append(ACID);
+        for (int i = 0; i < sulfur.length; i++) {
+            sulfur[i] /= 100;
+            acid[i] /= 1000;
+        }
+        var plain = s.digest(MOLES, 600, 20e5, OIL, AQUEOUS);
+        var stated = s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, sulfur, acid);
+        assertEquals(plain.sulfur(), stated.sulfur(), 1e-12);
+        assertEquals(plain.acid(), stated.acid(), 1e-12);
+        assertEquals(plain.fouling(), stated.fouling(), "the fouling number stays the static one");
+    }
+
+    @Test
+    void twiceTheCutsSulfurDoublesTheirPartAndAFormulasSulfurKeepsItsOwn() {
+        var s = standard();
+        double formula = H2S * s.sulfur(0), cuts = CUT2 * .5 + CUT3 * 3;
+        assertEquals((formula + cuts) / OIL_MASS, s.digest(MOLES, 600, 20e5, OIL, AQUEOUS).sulfur(), 1e-12, "the static digest");
+        var twice = append(SULFUR);
+        for (int i = 0; i < twice.length; i++) twice[i] *= 2. / 100;
+        // H2S's entry is set too: its formula's sulfur is never replaced.
+        twice[0] = .9;
+        assertEquals((formula + 2 * cuts) / OIL_MASS, s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, twice, null).sulfur(), 1e-12);
+        var hydrotreated = new double[5];
+        assertEquals(formula / OIL_MASS, s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, hydrotreated, null).sulfur(), 1e-12, "content 0: only the formula sulfur");
+        assertEquals(CUT3 * 2 / OIL_MASS, s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, hydrotreated, null).acid(), 1e-12, "no acid content given: the static acid number");
+    }
+
+    @Test
+    void aNaNNegativeOrInfiniteContentReadsZero() {
+        var s = standard();
+        double formula = H2S * s.sulfur(0);
+        for (double bad : new double[]{Double.NaN, -1e-3, Double.POSITIVE_INFINITY}) {
+            var d = s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, new double[]{0, 0, bad, bad, 0}, new double[]{0, 0, bad, bad, 0});
+            assertEquals(formula / OIL_MASS, d.sulfur(), 1e-12, bad + ": sulfur");
+            assertEquals(0, d.acid(), bad + ": acid");
+        }
+        assertThrows(IllegalArgumentException.class, () -> s.digest(MOLES, 600, 20e5, OIL, AQUEOUS, new double[4], null));
+    }
 }
