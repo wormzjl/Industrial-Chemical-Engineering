@@ -418,4 +418,140 @@ class TagLedgerTest {
         }
         assertTrue(before.entered[tag("sulfur")]>0&&after.entered[tag("sulfur")]>0,"the generator supplied its stated sulfur in both halves");
     }
+
+    // ---------------- 9. the speciation exchange (WP4b-2) ----------------
+
+    /** The refinery package on nitrogen, the light cut and hydrogen chloride. */
+    private static final FluidThermodynamics ACID=REFINERY.on(List.of("Nitrogen","crude_pc05","HydrogenChloride"));
+    private final int acid=ACID.components().indexOf("HydrogenChloride"),acidWater=ACID.componentCount()-1;
+    private int acidTag(String id){var axis=ACID.tagModel();for(int t=0;t<axis.tagCount();t++)if(axis.tags().get(t).id().equals(id))return t;throw new AssertionError(id);}
+    /** 1 m3 at {@code t} and 2 bar: {@code free} m3 of water, 0.2 m3 of the light cut, the rest nitrogen, {@code hcl} mol of hydrogen chloride per mol of water. */
+    private static FluidThermodynamics.State acidDrum(double t,double free,double hcl) {
+        var w=ACID.molecularWeights();var names=ACID.components();var n=new double[w.length];int h2o=w.length-1;
+        n[h2o]=free*990/w[h2o];n[names.indexOf("crude_pc05")]=.2*700/w[names.indexOf("crude_pc05")];
+        n[names.indexOf("Nitrogen")]=2e5*Math.max(.05,.8-free)/(FluidThermodynamics.R*t);
+        if(hcl>0)n[names.indexOf("HydrogenChloride")]=hcl*n[h2o];
+        var once=ACID.flashTP(t,2e5,n,NOOP);for(int c=0;c<n.length;c++)n[c]/=once.volume();
+        return ACID.flashTP(t,2e5,n,NOOP);
+    }
+    /** Chlorine over the vessels and junctions, mol: the compound and its ion tag on every carrier. */
+    private double chlorine(PassiveNetwork graph) {
+        double m=ACID.tagModel().tags().get(acidTag("acid_chloride")).molarMass(),sum=0;
+        for(var node:graph.reservoirs())if(!node.fixed()){sum+=node.inventory().moles()[acid];sum+=of(node,ACID.tagModel()).total(acidTag("acid_chloride"))/m;}
+        return sum;
+    }
+    /** Per record: the fluid's SOLUTE moles of the compound and the ion tag's SOLUTE kg over its molar mass, in that order. */
+    private double[] exchanged(PassiveIntervalSolver.Result result) {
+        double m=ACID.tagModel().tags().get(acidTag("acid_chloride")).molarMass(),fluid=0,tag=0;
+        for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)fluid+=b.moles()[acid];
+        for(var b:result.tagBoundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=b.direction()*b.kg().total(acidTag("acid_chloride"))/m;
+        return new double[]{fluid,tag};
+    }
+    /** Per tag {@code end - start = entered - left} over one result. */
+    private void balanced(PassiveNetwork start,PassiveIntervalSolver.Result result,String what) {
+        var axis=ACID.tagModel();var s=stock(start,axis);var e=stock(result.graph(),axis);var in=new double[s.length];var out=new double[s.length];
+        for(var b:result.tagBoundaries())for(int t=0;t<s.length;t++)(b.direction()>0?in:out)[t]+=b.kg().total(t);
+        for(int t=0;t<s.length;t++){double largest=Math.max(Math.max(s[t],e[t]),Math.max(in[t],out[t]));assertEquals(e[t]-s[t],in[t]-out[t],1e-12*largest,what+", "+axis.tags().get(t).id());}
+    }
+    private static PassiveNetwork.Reservoir withAcid(PassiveNetwork.Reservoir node,int tag,int[] carriers,double kg) {
+        var axis=ACID.tagModel();var held=axis.defaults(node.inventory().moles()).kg();for(int c:carriers)held[tag][c]=kg;
+        return tagged(node,TagSet.of(held,axis.carrierCount()));
+    }
+
+    @Test void aClosedDrumsExchangeIsBookedMoleForMoleOnTheIonTag() {
+        var start=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,acidDrum(313.15,.3,1e-4))),List.of());
+        var result=new PassiveIntervalSolver(ACID).solve(start,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+        var x=exchanged(result);
+        System.out.printf(java.util.Locale.ROOT,"WP4B2_LEDGER wet drum: fluid %.9e mol, tag %.9e mol, chlorine %.12e -> %.12e%n",x[0],x[1],chlorine(start),chlorine(result.graph()));
+        assertTrue(x[0]<0,"the compound was ionised");
+        assertEquals(0,x[0]+x[1],1e-12*Math.abs(x[0]),"per record: the fluid's moles and the tag's");
+        assertEquals(chlorine(start),chlorine(result.graph()),1e-12*chlorine(start),"chlorine closes");
+        balanced(start,result,"wet drum");
+    }
+
+    @Test void aDryVesselsIonsReturnWithTheirChlorine() {
+        var node=withAcid(new PassiveNetwork.Reservoir(1,0,acidDrum(450,0,0)),acidTag("acid_chloride"),new int[]{ACID.components().indexOf("crude_pc05"),acidWater},1e-3*.035453);
+        var start=new PassiveNetwork(List.of(node),List.of());
+        var result=new PassiveIntervalSolver(ACID).solve(start,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+        var x=exchanged(result);
+        assertEquals(2e-3,x[0],1e-15,"both carriers' ions back");
+        assertEquals(0,x[0]+x[1],1e-12*x[0]);
+        assertEquals(0,result.graph().reservoirs().getFirst().inventory().tags().total(acidTag("acid_chloride")),"no ion left");
+        assertEquals(chlorine(start),chlorine(result.graph()),1e-12*chlorine(start),"chlorine closes");
+        balanced(start,result,"dry vessel");
+    }
+
+    @Test void aFedDrumClosesChlorineAcrossTheIsland() {
+        // A generator of nitrogen with 0.1 mol % of hydrogen chloride at 2.2 bar, the wet drum, a 2 bar void.
+        var w=ACID.molecularWeights();var feed=new double[w.length];feed[ACID.components().indexOf("Nitrogen")]=.999;feed[acid]=.001;
+        var unit=ACID.flashTP(313.15,2.2e5,feed,NOOP);for(int c=0;c<feed.length;c++)feed[c]/=unit.volume();
+        var generator=new PassiveNetwork.Reservoir(GENERATOR,0,ACID.flashTP(313.15,2.2e5,feed,NOOP),NodeKind.GENERATOR);
+        // The drum at its default contents, stated, so the tag pass runs from the first interval.
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,acidDrum(313.15,.3,0));var drum=tagged(plain,ACID.tagModel().defaults(plain.inventory().moles()));
+        var gas=new double[w.length];gas[ACID.components().indexOf("Nitrogen")]=1;var vent=ACID.flashTP(313.15,2e5,gas,NOOP);
+        var sink=new PassiveNetwork.Reservoir(VOID,0,vent,NodeKind.VOID);
+        var start=new PassiveNetwork(List.of(generator,drum,sink),List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),new PassiveNetwork.Pipe(DRAW,1,2,LINE)));
+        var solver=new PassiveIntervalSolver(ACID);var graph=start;
+        for(int k=0;k<3;k++) {
+            var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            double before=chlorine(graph),after=chlorine(result.graph()),in=0,scale=Math.max(after,before);
+            for(var b:result.boundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE){in+=b.moles()[acid];scale=Math.max(scale,Math.abs(b.moles()[acid]));}
+            for(var b:result.tagBoundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)in+=b.direction()*b.kg().total(acidTag("acid_chloride"))/.035453;
+            var x=exchanged(result);
+            System.out.printf(java.util.Locale.ROOT,"WP4B2_LEDGER fed drum interval %d: chlorine %.9e -> %.9e, crossed %.9e, exchanged fluid %.9e tag %.9e%n",k,before,after,in,x[0],x[1]);
+            if(k>0)assertTrue(x[0]<0,"interval "+k+": what arrived is split at the next start");
+            assertEquals(0,x[0]+x[1],1e-12*Math.max(Math.abs(x[0]),1e-300),"interval "+k+": per record");
+            assertEquals(after-before,in,1e-12*scale,"interval "+k+": chlorine closes across the island");
+            balanced(graph,result,"interval "+k);
+            graph=result.graph();
+        }
+    }
+
+    /**
+     * The fed drum: a generator at 2.2 bar of nitrogen with 0.1 mol % of hydrogen chloride and the water the drum's gas holds
+     * at 2.1 bar, a drum of 0.3 m3 of water under nitrogen (no oil, which the gas would strip), a 2 bar void; all at 313.15 K.
+     */
+    private PassiveNetwork fedDrum() {
+        var w=ACID.molecularWeights();int n2=ACID.components().indexOf("Nitrogen");
+        var held=new double[w.length];held[acidWater]=.3*990/w[acidWater];held[n2]=2.1e5*.7/(FluidThermodynamics.R*313.15);
+        var once=ACID.flashTP(313.15,2.1e5,held,NOOP);for(int c=0;c<held.length;c++)held[c]/=once.volume();
+        var water=ACID.flashTP(313.15,2.1e5,held,NOOP);var vapour=water.vaporAmounts();double sum=0;for(double v:vapour)sum+=v;
+        var feed=new double[w.length];feed[acidWater]=vapour[acidWater]/sum;feed[acid]=.001;feed[n2]=1-feed[acidWater]-feed[acid];
+        var unit=ACID.flashTP(313.15,2.2e5,feed,NOOP);for(int c=0;c<feed.length;c++)feed[c]/=unit.volume();
+        var generator=new PassiveNetwork.Reservoir(GENERATOR,0,ACID.flashTP(313.15,2.2e5,feed,NOOP),NodeKind.GENERATOR);
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,water);var drum=tagged(plain,ACID.tagModel().defaults(plain.inventory().moles()));
+        var gas=new double[w.length];gas[ACID.components().indexOf("Nitrogen")]=1;
+        var sink=new PassiveNetwork.Reservoir(VOID,0,ACID.flashTP(313.15,2e5,gas,NOOP),NodeKind.VOID);
+        // The drum's gas leaves from its top (its vapour nozzle), so the drum keeps its water and oil.
+        var top=new PassiveNetwork.Pipe(DRAW,1,2,List.of(LINE),new FlowControl.Passive(),0,null,PassiveNetwork.PhasePort.VAPOR,PassiveNetwork.PhasePort.BULK);
+        return new PassiveNetwork(List.of(generator,drum,sink),List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),top));
+    }
+
+    @Test void aCertifiedFedDrumKeepsItsCertificateAndItsSpanScalesTheExchange() {
+        var rig=new CertifyingRig(new CertificatePolicy(true,1e-6,1e-3,5,2,0),ACID,0).recording();
+        rig.register(1,fedDrum());
+        long at=rig.certifiedAt(1,40_000);
+        assertTrue(at>0,"the fed drum did not certify: "+rig.coordinator.certificationRefusal(1));
+        var certificate=rig.stored(1).certificate().orElseThrow();var saved=certificate.saved().orElseThrow();
+        var recorded=saved.interval().result();
+        double perInterval=0;for(var b:recorded.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)perInterval+=b.moles()[acid];
+        assertTrue(perInterval<0,"the certified interval ionises what arrived: "+perInterval);
+        long base=certificate.baseTick(),duration=saved.interval().endTick()-saved.interval().startTick();
+        int from=rig.replayed.size();
+        // Three intervals' length, read at each: the certificate stands, each span's exchange is the interval's times its length.
+        for(int k=1;k<=3;k++){rig.run(base+k*duration-rig.epoch[0]);rig.read(1);}
+        assertEquals(base,rig.stored(1).certificate().orElseThrow().baseTick(),"the same certificate across three intervals");
+        var spans=rig.replayed.subList(from,rig.replayed.size());
+        assertFalse(spans.isEmpty(),"the reads replayed");
+        double total=0;long ticks=0;
+        for(var s:spans) {
+            var r=s.lastResult().orElseThrow();double moles=0;
+            for(var b:r.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)moles+=b.moles()[acid];
+            double seconds=r.advancedSeconds(),expected=perInterval*seconds/recorded.advancedSeconds();
+            assertEquals(expected,moles,1e-12*Math.abs(expected),"a span of "+seconds+" s");
+            var x=exchanged(r);assertEquals(0,x[0]+x[1],1e-12*Math.abs(x[0]),"the span's tag bookings mole for mole");
+            total+=moles;ticks+=Math.round(seconds*20);
+        }
+        System.out.printf(java.util.Locale.ROOT,"WP4B2_CERTIFIED certified at tick %d, interval %d ticks, %.6e mol ionised per interval, %d spans over %d ticks, %.6e mol%n",at,duration,perInterval,spans.size(),ticks,total);
+    }
 }
