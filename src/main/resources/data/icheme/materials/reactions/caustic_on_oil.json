@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "caustic_on_oil",
+  "revision": "caustic_on_oil-r1",
+  "source": "Caustic injected into a crude takes up its hydrolysable chlorides at once as a stable salt (plan 8.2, batch 2026-11-16-solute-reaction-system, WP4a): 1.13 kg NaOH per kg Cl in the plan; the tags count kg of sodium hydroxide and kg of chlorine, so the ratio is their molar masses' ratio, 0.039997 / 0.035453 = 1.12817 kg per kg, and the salt's chlorine is the hydrolysable chloride's (ratio 1).",
+  "uses": [
+    {
+      "tag": "hydrolysable_chloride",
+      "ratio": 1
+    },
+    {
+      "tag": "caustic",
+      "ratio": 1.1281696894480016
+    }
+  ],
+  "makes": [
+    {
+      "tag": "salt",
+      "ratio": 1,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "transfer",
+    "at_once": true
+  },
+  "window": {
+    "oil": "required"
+  },
+  "sites": [
+    "vessel",
+    "heat_side",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

@@ -91,7 +91,8 @@ class LayeringTest {
             new PackageRule("integrity-below-plant", "science/integrity", "science.plant", "the integrity laws are pure, below the plant layer that books them"),
             new PackageRule("integrity-below-flowsheet", "science/integrity", "science.flowsheet", "the integrity laws are pure, below the flowsheet layer that books them"),
             new PackageRule("integrity-below-equipment", "science/integrity", "science.equipment", "the integrity laws are pure, below the equipment layer that books them"),
-            new PackageRule("solute-below-fluid", "science/solute", "science.fluid", "the tag records and the content function are pure, below the network that carries them"));
+            new PackageRule("solute-below-fluid", "science/solute", "science.fluid", "the tag records and the content function are pure, below the network that carries them"),
+            new PackageRule("reaction-below-fluid", "science/reaction", "science.fluid", "the transformation records, rate laws and plan are pure, beside the tags and below the network whose tag pass applies them"));
 
     private static final Pattern IMPORT =
             Pattern.compile("^\\s*import\\s+(?:static\\s+)?com\\.wormzjl\\.icheme\\.([A-Za-z_]\\w*)[\\w.*]*\\s*;");

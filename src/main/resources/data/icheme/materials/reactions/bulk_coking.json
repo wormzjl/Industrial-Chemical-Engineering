@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "bulk_coking",
+  "revision": "bulk_coking-r1",
+  "source": "Asphaltenes above their solubility limit, 0.4 kg per kg of resins, become coke fines (plan 8.5, Wiehe's phase-separation picture, batch 2026-11-16-solute-reaction-system, WP4a): k = 3e-5 1/s * exp(-25258 K * (1/T - 1/673.15 K)) (210 kJ/mol) on the share above the limit, 1 kg of coke fines per kg of asphaltenes (the plan's ratio). The limit 0.4 is the plan's; the owner is deciding its value.",
+  "uses": [
+    {
+      "tag": "asphaltenes",
+      "ratio": 1
+    }
+  ],
+  "makes": [
+    {
+      "tag": "coke_fines",
+      "ratio": 1,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "first_order",
+    "rate_per_second": 3e-05,
+    "reference_kelvin": 673.15,
+    "activation_kelvin": 25258,
+    "limit": {
+      "tag": "resins",
+      "factor": 0.4
+    }
+  },
+  "window": {
+    "minimum_kelvin": 613,
+    "oil": "required"
+  },
+  "sites": [
+    "vessel",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

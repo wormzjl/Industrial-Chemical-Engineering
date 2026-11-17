@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "caustic_in_water",
+  "revision": "caustic_in_water-r1",
+  "source": "Caustic in free water neutralises hydrogen chloride at once as a stable salt (plan 8.2, batch 2026-11-16-solute-reaction-system, WP4a): the ratio as caustic_on_oil's, 0.039997 / 0.035453 = 1.12817 kg sodium hydroxide per kg chlorine, and the salt's chlorine is the acid chloride's (ratio 1).",
+  "uses": [
+    {
+      "tag": "acid_chloride",
+      "ratio": 1
+    },
+    {
+      "tag": "caustic",
+      "ratio": 1.1281696894480016
+    }
+  ],
+  "makes": [
+    {
+      "tag": "salt",
+      "ratio": 1,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "transfer",
+    "at_once": true
+  },
+  "window": {
+    "free_water": "required"
+  },
+  "sites": [
+    "vessel",
+    "heat_side",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "surface_coking",
+  "revision": "surface_coking-r1",
+  "source": "Coke on a heat side's wall from an oil (plan 8.4, Panchal's 1999 reading of Ebert and Panchal's threshold model, batch 2026-11-16-solute-reaction-system, WP4a): dRf/dt = p * [0.0575 * Re^-0.66 * Pr^-0.33 * exp(-4811 K / T_f) - 1.59e-10 1/Pa * tau_w] in m2K/W per second, not below 0; 40 kJ/mol; the two constants fitted to a threshold of 3 m/s at 230 C on the benchmark oil (Re 17 100, Pr 10, 7.2 Pa at 2 m/s) and to 0.0009 m2K/W in 10 process hours at 350 C and 1 m/s. The window is on the film temperature. What the flow removes becomes coke fines on the same carriers, 1 kg per kg of asphaltenes.",
+  "uses": [
+    {
+      "tag": "asphaltenes",
+      "ratio": 1
+    }
+  ],
+  "makes": [
+    {
+      "tag": "coke_fines",
+      "ratio": 1,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "threshold_deposit",
+    "deposition": 0.0575,
+    "reynolds_exponent": -0.66,
+    "prandtl_exponent": -0.33,
+    "activation_kelvin": 4811,
+    "removal_per_pascal": 1.59e-10
+  },
+  "window": {
+    "minimum_kelvin": 473,
+    "oil": "required"
+  },
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

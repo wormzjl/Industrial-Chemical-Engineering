@@ -1,0 +1,96 @@
+package com.wormzjl.icheme.science.material;
+
+import com.google.gson.*;
+import com.wormzjl.icheme.science.reaction.Reaction;
+import com.wormzjl.icheme.science.reaction.Reaction.Placement;
+import com.wormzjl.icheme.science.reaction.Reaction.Site;
+import java.util.*;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The transformation records (kind {@code reactions}, batch 2026-11-16-solute-reaction-system, WP4a): the six bundled
+ * records load as the brief's table states them, and each refusal of the reader names its field.
+ */
+class MaterialReactionTest {
+    private static final String ROOT="data/icheme/materials/";
+    private static final MaterialCatalog CATALOG=MaterialCatalog.bundled();
+    private static Map<String,String> changed(String path,Consumer<JsonObject> edit) { return MaterialCatalogTest.changed(path,edit); }
+    private static void refused(Map<String,String> resources,String path,String field) {
+        var failure=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(resources));
+        assertTrue(failure.getMessage().startsWith(ROOT+path+": "+field),failure.getMessage());
+    }
+    private static Reaction record(String id){return CATALOG.reaction(id).orElseThrow(()->new AssertionError(id));}
+    private static final Set<Site> ALL=EnumSet.allOf(Site.class),VESSELS=EnumSet.of(Site.VESSEL,Site.COLUMN_BOTTOM);
+    /** kg of sodium hydroxide per kg of chlorine: the two tags' molar masses. */
+    private static final double CAUSTIC=0.039997/0.035453;
+
+    @Test void theSixRecordsLoadAsTheTableStatesThem() {
+        assertEquals(List.of("bulk_coking","caustic_in_water","caustic_on_oil","chloride_hydrolysis","resin_cracking","surface_coking"),
+                CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
+        for(var r:CATALOG.reactions()){assertEquals(r.id()+"-r1",r.revision());assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
+
+        var hydrolysis=record("chloride_hydrolysis");
+        assertEquals(List.of(new Reaction.Use("hydrolysable_chloride",1)),hydrolysis.uses());
+        assertEquals(List.of(new Reaction.Make("acid_chloride",1,Placement.WATER_ELSE_LIGHTEST_CUT)),hydrolysis.makes());
+        var k=(Reaction.FirstOrder)hydrolysis.law();
+        for(double t:new double[]{393.15,473.15,613.15,643.15})assertEquals(180*Math.exp(-5190/t),k.k(t),1e-14*k.k(t),"180 exp(-5190 / T) at "+t);
+        assertEquals(new Reaction.Window(393,true,false,false),hydrolysis.window());assertEquals(ALL,hydrolysis.sites());
+
+        for(String id:List.of("caustic_on_oil","caustic_in_water")) {
+            var r=record(id);
+            assertEquals(new Reaction.Transfer(true),r.law(),id);
+            assertEquals(id.equals("caustic_on_oil")?"hydrolysable_chloride":"acid_chloride",r.uses().get(0).tag());assertEquals(1,r.uses().get(0).ratio());
+            assertEquals("caustic",r.uses().get(1).tag());assertEquals(CAUSTIC,r.uses().get(1).ratio(),1e-15,id+": NaOH per Cl by the molar masses (the plan's 1.13)");
+            assertEquals(List.of(new Reaction.Make("salt",1,Placement.SAME)),r.makes(),id+": chlorine kept");
+            assertEquals(id.equals("caustic_on_oil")?new Reaction.Window(0,true,false,false):new Reaction.Window(0,false,true,false),r.window());
+            assertEquals(ALL,r.sites());
+        }
+        // The two tags count kg of chlorine and kg of sodium hydroxide.
+        assertEquals(CAUSTIC,CATALOG.tag("caustic").orElseThrow().molarMass()/CATALOG.tag("hydrolysable_chloride").orElseThrow().molarMass(),1e-15);
+        assertEquals(CATALOG.tag("salt").orElseThrow().molarMass(),CATALOG.tag("acid_chloride").orElseThrow().molarMass(),"both count chlorine");
+
+        var cracking=record("resin_cracking");var coking=record("bulk_coking");
+        var kc=(Reaction.FirstOrder)coking.law();var kr=(Reaction.FirstOrder)cracking.law();
+        for(double t:new double[]{613.15,643.15,673.15,703.15}) {
+            double expected=3e-5*Math.exp(-25258*(1/t-1/673.15));
+            assertEquals(expected,kc.k(t),1e-14*expected);assertEquals(2*expected,kr.k(t),1e-14*expected,"resins crack at 2k");
+        }
+        assertEquals(List.of(),cracking.makes(),"the tag only falls");
+        assertEquals(Optional.of(new Reaction.Limit("resins",.4)),kc.limit());assertEquals(Optional.empty(),kr.limit());
+        assertEquals(List.of(new Reaction.Make("coke_fines",1,Placement.SAME)),coking.makes());
+        for(var r:List.of(cracking,coking)){assertEquals(new Reaction.Window(613,true,false,false),r.window(),r.id());assertEquals(VESSELS,r.sites(),r.id());}
+
+        var surface=record("surface_coking");
+        assertEquals(new Reaction.ThresholdDeposit(.0575,-.66,-.33,4811,1.59e-10),surface.law());
+        assertEquals(new Reaction.Window(473,true,false,false),surface.window());assertEquals(EnumSet.of(Site.HEAT_SIDE),surface.sites());
+        assertEquals(List.of(new Reaction.Make("coke_fines",1,Placement.SAME)),surface.makes());
+    }
+
+    @Test void eachInvalidRecordIsRefusedNamingItsField() {
+        String h="reactions/chloride_hydrolysis.json",c="reactions/caustic_on_oil.json";
+        refused(changed(h,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","no_such_tag")),h,"uses[0].tag: unknown tag no_such_tag");
+        refused(changed(h,o->o.getAsJsonArray("makes").get(0).getAsJsonObject().addProperty("tag","no_such_tag")),h,"makes[0].tag: unknown tag");
+        for(double ratio:new double[]{0,-1})refused(changed(h,o->o.getAsJsonArray("makes").get(0).getAsJsonObject().addProperty("ratio",ratio)),h,"makes[0].ratio: ");
+        refused(changed(c,o->o.getAsJsonArray("uses").get(1).getAsJsonObject().addProperty("ratio",0)),c,"uses[1].ratio: ");
+        refused(changed(h,o->o.getAsJsonObject("law").addProperty("type","second_order")),h,"law.type: ");
+        refused(changed(h,o->o.getAsJsonObject("law").addProperty("rate_per_second",-1)),h,"law.rate_per_second: ");
+        refused(changed(c,o->o.getAsJsonObject("law").addProperty("at_once",false)),c,"law.at_once: ");
+        refused(changed(h,o->o.addProperty("enthalpy","hess")),h,"enthalpy: ");
+        refused(changed(h,o->o.getAsJsonObject("window").addProperty("oil","maybe")),h,"window.oil: ");
+        refused(changed(h,o->o.add("sites",JsonParser.parseString("[\"pipe\"]"))),h,"sites: ");
+        // A placement the made tag cannot take: coke fines ride only on the cuts, not on the water.
+        refused(changed(h,o->o.getAsJsonArray("makes").get(0).getAsJsonObject().addProperty("tag","coke_fines")),h,"makes[0].placement: water_else_lightest_cut");
+        // same: the first used tag rides on the water too, coke fines do not.
+        refused(changed(c,o->o.getAsJsonArray("makes").get(0).getAsJsonObject().addProperty("tag","coke_fines")),c,"makes[0].placement: same");
+        refused(changed(h,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("ratio",2)),h,"uses: the first used tag's ratio is 1");
+        // A cycle: acid chloride made back into hydrolysable chloride.
+        var cycle=changed("reactions/resin_cracking.json",o->{
+            o.add("uses",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1}]"));
+            o.add("makes",JsonParser.parseString("[{\"tag\":\"hydrolysable_chloride\",\"ratio\":1,\"placement\":\"same\"}]"));
+        });
+        var failure=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(cycle));
+        assertTrue(failure.getMessage().contains("cycle"),failure.getMessage());
+    }
+}
