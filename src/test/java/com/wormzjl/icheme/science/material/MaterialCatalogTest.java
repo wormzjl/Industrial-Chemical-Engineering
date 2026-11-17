@@ -187,7 +187,7 @@ class MaterialCatalogTest {
             assertTrue(o.has("freezing"),entry.getKey());o.remove("freezing");entry.setValue(o.toString());stripped++;
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) has its freezing sub-record: 50 before it.
-        assertEquals(55,stripped,"ethanol (W6), 20 bundled datasets and the pilot's 4, the 24 Tier 1 imports (W6), the crude_pr78 CO2 (O11 of batch 2026-11-04-open-thermo-data), the cubic water (W3b step 2, the ice anchor) and four rare gases (batch 2026-11-15-fluid-interfaces, W1)");
+        assertEquals(56,stripped,"ethanol (W6), 20 bundled datasets and the pilot's 4, the 24 Tier 1 imports (W6), the crude_pr78 CO2 (O11 of batch 2026-11-04-open-thermo-data), the cubic water (W3b step 2, the ice anchor), four rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system)");
         var without=MaterialCatalog.parse(resources);
         for(var p:bundled.packages().values()) {
             assertEquals(p.scientificRevision(),without.requirePackage(p.id()).scientificRevision(),p.id());
@@ -245,7 +245,7 @@ class MaterialCatalogTest {
         for(var entry:bundled.resources().entrySet())if(entry.getKey().startsWith(ROOT+"properties/")) {
             assertTrue(JsonParser.parseString(entry.getValue()).getAsJsonObject().has("critical_volume"),entry.getKey());datasets++;
         }
-        assertEquals(52,datasets,"31 ChemSep datasets (with the five rare gases), 6 TJL19 light ends, nitrogen, TJL20 methane, the cubic water and 12 cuts");
+        assertEquals(53,datasets,"32 ChemSep datasets (with the five rare gases and hydrogen chloride), 6 TJL19 light ends, nitrogen, TJL20 methane, the cubic water and 12 cuts");
         var co2Volume=dataset(bundled,id).criticalVolume();
         assertEquals(0.094e-3,co2Volume.volume(),1e-15,"ChemSep's 0.094 m3/kmol");
         assertFalse(co2Volume.estimated());assertEquals("chemsep-8.3-vc-r1",co2Volume.revision());
