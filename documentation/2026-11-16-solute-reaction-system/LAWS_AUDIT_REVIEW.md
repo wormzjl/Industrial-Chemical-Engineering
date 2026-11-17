@@ -54,6 +54,8 @@ Process hours to `FOULED`:
 | Heavy (3.0) | 130 | 470 | 32 | 57 |
 | Dilbit (3.25) | 150 | 430 | 37 | 63 |
 
+**Decided** (owner, 2026-11-17: "default 500h for fouling & corrosion. Configurable in the config"). The two existing settings take the default 500 process hours: `corrosion.yearProcessHours` (was 200) and `fouling.asymptoteProcessHours` (was 100); work package WP-TIME. The main thread's reading for surface coking (WP4c): the law runs on the fouling setting. The medium crude at a film temperature of 350 °C and 1 m/s reaches `FOULED` in `fouling.asymptoteProcessHours`, so at the default both constants are the plan's divided by 40.5 (0.00142 and 3.93e-12 per Pa) and the table above reads five times longer (medium 500 h, heavy 160 h; at 250 °C and 2 m/s the medium crude 6 500 h). A server that sets another time scales the rate by 500 over its value. At the default the rate is 2.8e-10 m²K/J, inside what plants measure.
+
 ### F3. The crude factor of surface coking
 
 `p = clamp(asphaltenes / 0.03, 0.2, 3)`. The measured crudes give 0.03 (light, on the floor 0.2), 1.33 (medium), 4.0 and 4.3 (heavy and dilbit, both on the cap 3). Proposed: `p = clamp((asphaltenes + asphaltene_cores) / 0.04, 0.2, 4)`: medium 1.0, heavy 3.0, dilbit 3.25, and oil that has already reacted in a hot holdup keeps its factor.
