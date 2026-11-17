@@ -127,6 +127,8 @@ public final class SolverDiagnostics {
     /** The tag pass ({@code TagTransport}, batch 2026-11-16-solute-reaction-system): intervals it ran on (not skipped), its
      * factorizations (one per carrier and scope that holds a tag and moved), and the tags it back-substituted on them. */
     public static final LongAdder tagPasses=new LongAdder(),tagFactorizations=new LongAdder(),tagSolves=new LongAdder();
+    /** The reactions at their sites (WP4r): site evaluations, rate constants evaluated (each an exp), island plans built. */
+    public static final LongAdder reactionEvaluations=new LongAdder(),reactionRates=new LongAdder(),reactionPlans=new LongAdder();
     /** States whose trace phases were folded ({@code FluidThermodynamics.folded}, decision D34), and the active-set passes
      * solved again because the reconstruction folded a phase the pass had solved. */
     public static final LongAdder traceFolds=new LongAdder();
@@ -268,6 +270,7 @@ public final class SolverDiagnostics {
         map.put("workspaceReuses",workspaceReuses);map.put("workspaceBuilds",workspaceBuilds);
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
+        map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);
         return Collections.unmodifiableMap(map);
     }
 
