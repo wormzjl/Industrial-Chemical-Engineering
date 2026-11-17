@@ -250,7 +250,7 @@ public final class IslandSets {
         for(var record:whole.catalog().ionisations()) {
             if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law)||law.volatileId()==null)continue;
             if(into.contains(law.volatileId())||!whole.compounds().contains(law.volatileId()))continue;
-            for(int t=0;t<tags.tagCount();t++)if(tags.tags().get(t).id().equals(law.ion())){if(held.total(t)>0)into.add(law.volatileId());break;}
+            for(int t=0;t<tags.tagCount();t++)if(tags.tags().get(t).id().equals(law.ion())){if(held.total(t)!=0)into.add(law.volatileId());break;}
         }
     }
     static void crystals(com.wormzjl.icheme.science.fluid.state.SolidInventory solids,Set<String> into) {

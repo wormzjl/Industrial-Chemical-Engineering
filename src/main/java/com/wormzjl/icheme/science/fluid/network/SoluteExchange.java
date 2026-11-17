@@ -72,6 +72,66 @@ public final class SoluteExchange {
                 : new InventoryEquilibrium.Refreshed(new PassiveNetwork(nodes, graph.pipes(), graph.scheduledTransfers()), booked, true);
     }
 
+    /**
+     * The vessels of a graph whose next interval's start would make an exchange (WP4c fix-up), by part: {@code solid}, the
+     * solid part; {@code speciation}, the speciation part. Ids in the graph's node order.
+     */
+    public record Pending(List<Long> solid, List<Long> speciation) {
+        public static final Pending NONE = new Pending(List.of(), List.of());
+        public Pending { solid = List.copyOf(solid); speciation = List.copyOf(speciation); }
+        public boolean none() { return solid.isEmpty() && speciation.isEmpty(); }
+    }
+
+    /**
+     * Which vessels of {@code graph} an interval's start would exchange (WP4c fix-up): a vessel (a reservoir, not fixed, not
+     * empty) whose (a) tag of the solid plan is above its flag, by the test {@link #solid} uses, is pending in its solid
+     * part; one that (b) holds an account of the speciation plan other than 0 while it has no free water, or (c) holds such
+     * an account on a carrier other than the water while it has free water, in its speciation part. No solve and no flash:
+     * tag sums and the aqueous slot only. {@link Pending#NONE} after two null tests on a model without either plan. A
+     * certificate's replay runs no exchange beyond the {@code SOLUTE} transfers its interval holds, so the coordinator wakes
+     * an island where a vessel's part is pending that its certified interval does not book ({@code Reactions},
+     * {@code IslandCoordinator.exchangePending}).
+     */
+    public static Pending pending(PassiveNetwork graph, FluidThermodynamics model) {
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids();
+        if (plan == null && solids == null) return Pending.NONE;
+        int water = tags.water();
+        List<Long> solid = null, speciation = null;
+        for (var node : graph.reservoirs()) {
+            if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
+            var held = node.inventory().tags();
+            if (held == null) continue;
+            var state = node.state();
+            if (solids != null) {
+                double liquid = -1;
+                for (var entry : solids.entries()) {
+                    double fines = held.total(entry.tag());
+                    if (!(fines > 0)) continue;
+                    if (liquid < 0) liquid = liquidMass(model, state);
+                    if (!(liquid > 0) || fines > entry.flagMassFraction() * liquid) { if (solid == null) solid = new ArrayList<>(); solid.add(node.id()); break; }
+                }
+            }
+            if (plan != null) {
+                boolean wet = freeWater(model, state) > 0, found = false;
+                for (var entry : plan.entries()) for (int c = 0; c < held.carriers() && !found; c++)
+                    found = held.get(entry.tag(), c) != 0 && (!wet || c != water);
+                if (found) { if (speciation == null) speciation = new ArrayList<>(); speciation.add(node.id()); }
+            }
+        }
+        return solid == null && speciation == null ? Pending.NONE : new Pending(solid == null ? List.of() : solid, speciation == null ? List.of() : speciation);
+    }
+
+    /** The mass of {@code state}'s liquid slots (oil and aqueous), kg: the base of a solid's flag. */
+    private static double liquidMass(FluidThermodynamics model, FluidThermodynamics.State state) {
+        double liquid = 0;
+        for (int slot = 1; slot < 3; slot++) {
+            if (!(state.slotVolume(slot) > 0)) continue;
+            var x = state.amountsView(slot);
+            for (int c = 0; c < x.length; c++) liquid += x[c] * model.molecularWeight(c);
+        }
+        return liquid;
+    }
+
     /** A vessel after its exchange and the transfer that books it. */
     record Exchanged(PassiveNetwork.Reservoir node, ConservativeTransport.BoundaryTransfer boundary, Speciation.Result solved) {}
 
@@ -87,21 +147,26 @@ public final class SoluteExchange {
     static Exchanged vessel(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, SpeciationPlan plan, Runnable checkpoint) {
         var inventory = node.inventory(); var moles = inventory.moles(); var held = inventory.tags();
         int water = tags.water(), count = plan.entries().size();
-        // Step 1: the totals, the ions on every carrier (a stock without tags at its defaults).
-        double[] total = new double[count]; boolean strong = false, acid = false, base = false, any = false;
+        // Step 1: the totals, the ions on every carrier (a stock without tags at its defaults). The ion tag is an account
+        // (WP4d-1): a debt (its signed kg below 0) lowers the total, which falls below 0 where the debt is larger than the
+        // compound; such a record has nothing to ionise, its compound is set to 0 and the account keeps the total.
+        double[] total = new double[count]; boolean strong = false, acid = false, base = false, any = false, settle = false;
         for (int e = 0; e < count; e++) {
             var entry = plan.entries().get(e);
             double ions = 0;
             for (int c = 0; c < moles.length; c++) ions += held != null ? held.get(entry.tag(), c) : tags.profileAt(entry.tag(), c) * moles[c] * tags.molarMassAt(c);
             total[e] = moles[entry.compound()] + ions / entry.molarMass();
-            if (!(total[e] > 0)) continue;
+            // A debt beside its compound is settled whatever the record (a holdup settles it where the compound is there).
+            if (ions < 0 && moles[entry.compound()] > 0) settle = true;
+            if (total[e] == 0) continue;
             any = true; strong |= entry.law().strong();
+            if (!(total[e] > 0)) continue;
             if (entry.law().kind() == Reaction.Ionisation.Kind.ACID) acid = true; else base = true;
         }
         double caustic = 0;
         if (plan.caustic() >= 0) caustic = (held != null ? held.get(plan.caustic(), water) : tags.profileAt(plan.caustic(), water) * moles[water] * tags.molarMassAt(water)) / plan.causticMolarMass();
         // Step 2: whether to solve.
-        if (!(strong || caustic > 0 && any || acid && base)) return null;
+        if (!(strong || settle || caustic > 0 && any || acid && base)) return null;
         SolverDiagnostics.count(SolverDiagnostics.speciations);
         var state = node.state(); double t = state.temperature(), p = state.pressure();
         var solved = solve(model, plan, state, total, caustic);
@@ -112,7 +177,7 @@ public final class SoluteExchange {
         boolean again = false;
         for (int e = 0; e < count; e++) {
             var entry = plan.entries().get(e);
-            if (Math.abs(amounts[entry.compound()] - moles[entry.compound()]) > SECOND_SOLVE * total[e]) again = true;
+            if (Math.abs(amounts[entry.compound()] - moles[entry.compound()]) > SECOND_SOLVE * Math.abs(total[e])) again = true;
         }
         if (again) {
             SolverDiagnostics.count(SolverDiagnostics.speciations);
@@ -122,14 +187,22 @@ public final class SoluteExchange {
         }
         // Step 7 again on the final amounts.
         if (!moved(plan, moles, amounts, total)) return null;
-        // Step 6: the ion tags, all on the water carrier (none without free water).
+        // Step 6: the ion tags, all on the water carrier (none without free water). A total below 0 (a debt larger than the
+        // compound) stays the account's: on the water where the vessel holds free water, else on its carriers in proportion.
         double w = freeWater(model, state);
         var kg = held != null ? held.kg() : tags.defaults(moles).kg();
         var ions = solved.ions();
         for (int e = 0; e < count; e++) {
-            var entry = plan.entries().get(e);
-            java.util.Arrays.fill(kg[entry.tag()], 0);
-            if (w > 0) kg[entry.tag()][water] = ions[e] * entry.molarMass();
+            var entry = plan.entries().get(e); var row = kg[entry.tag()];
+            if (total[e] < 0) {
+                double debt = total[e] * entry.molarMass(), sum = 0;
+                for (double v : row) sum += v;
+                if (w > 0 || sum == 0) { java.util.Arrays.fill(row, 0); row[water] = debt; }
+                else for (int c = 0; c < row.length; c++) row[c] *= debt / sum;
+                continue;
+            }
+            java.util.Arrays.fill(row, 0);
+            if (w > 0) row[water] = ions[e] * entry.molarMass();
         }
         // Step 8: the change of the fluid and of its internal energy at the vessel's temperature and pressure.
         var before = restate(model, state, moles, checkpoint);
@@ -137,7 +210,7 @@ public final class SoluteExchange {
         var change = new double[moles.length];
         for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
         var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), restated, node.kind(),
-                inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(TagSet.of(kg, moles.length)));
+                inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(kg)));
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy,
                 com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), solved);
     }
@@ -146,7 +219,7 @@ public final class SoluteExchange {
     private static boolean moved(SpeciationPlan plan, double[] moles, double[] amounts, double[] total) {
         for (int e = 0; e < plan.entries().size(); e++) {
             int k = plan.entries().get(e).compound();
-            if (Math.abs(amounts[k] - moles[k]) > THRESHOLD * total[e]) return true;
+            if (Math.abs(amounts[k] - moles[k]) > THRESHOLD * Math.abs(total[e])) return true;
         }
         return false;
     }
@@ -169,12 +242,7 @@ public final class SoluteExchange {
         for (var entry : plan.entries()) any |= held.total(entry.tag()) > 0;
         if (!any) return null;
         var moles = inventory.moles(); var state = node.state();
-        double liquid = 0;
-        for (int slot = 1; slot < 3; slot++) {
-            if (!(state.slotVolume(slot) > 0)) continue;
-            var x = state.amountsView(slot);
-            for (int c = 0; c < x.length; c++) liquid += x[c] * model.molecularWeight(c);
-        }
+        double liquid = liquidMass(model, state);
         double[] amounts = null; double[][] kg = null; double heat = 0;
         var gained = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
         for (var entry : plan.entries()) {
@@ -205,7 +273,7 @@ public final class SoluteExchange {
         var change = new double[moles.length];
         for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
         var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
-                inventory.with(amounts, inventory.internalEnergy() + energy, solids).withTags(TagSet.of(kg, moles.length)));
+                inventory.with(amounts, inventory.internalEnergy() + energy, solids).withTags(tags.set(kg)));
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, gained, 1, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
     }
 
@@ -216,7 +284,8 @@ public final class SoluteExchange {
         for (int e = 0; e < plan.entries().size(); e++) {
             var entry = plan.entries().get(e);
             double f = total[e] > 0 && w > 0 ? fugacityPerMole(model, state, entry.compound()) : 0;
-            species.add(new Speciation.Species(entry.law(), total[e], f));
+            // A debt (a total below 0) has nothing to ionise: the law takes none of it.
+            species.add(new Speciation.Species(entry.law(), Math.max(0, total[e]), f));
         }
         return Speciation.solve(species, plan.water(), w, caustic, state.temperature());
     }

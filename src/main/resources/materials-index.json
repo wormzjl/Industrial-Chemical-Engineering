@@ -132,6 +132,7 @@
   "data/icheme/materials/properties/tjl19_propane.json",
   "data/icheme/materials/properties/tjl20_methane.json",
   "data/icheme/materials/reactions/ammonia_ionisation.json",
+  "data/icheme/materials/reactions/ammonium_chloride.json",
   "data/icheme/materials/reactions/asphaltene_reaction.json",
   "data/icheme/materials/reactions/caustic_in_water.json",
   "data/icheme/materials/reactions/caustic_on_oil.json",

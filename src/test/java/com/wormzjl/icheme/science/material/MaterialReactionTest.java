@@ -27,7 +27,7 @@ class MaterialReactionTest {
     private static final double CAUSTIC=0.039997/0.035453;
 
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
-        assertEquals(List.of("ammonia_ionisation","asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","hydrogen_chloride_ionisation",
+        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","hydrogen_chloride_ionisation",
                         "resin_reaction","surface_coking","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
         for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
@@ -133,6 +133,41 @@ class MaterialReactionTest {
         // The tag pass orders the other records' tags as before: the speciation records name none.
         var tags=CATALOG.tags().stream().map(t->t.id()).toList();
         assertArrayEquals(Reaction.order(CATALOG.reactions().stream().filter(r->!(r.law() instanceof Reaction.Ionisation)).toList(),tags),Reaction.order(CATALOG.reactions(),tags));
+    }
+
+    /** The salt's equilibrium record (WP4d-1, plan 7.5) loads as the brief states it; no pass orders or applies it. */
+    @Test void theAmmoniumChlorideRecordLoads() {
+        var r=record("ammonium_chloride");
+        assertEquals("ammonium_chloride-r1",r.revision());
+        assertEquals(List.of("ammonium_chloride"),CATALOG.equilibria().stream().map(Reaction::id).toList());
+        assertEquals(new Reaction.Equilibrium(34.29,21193,.05349,1530,.3),r.law());
+        assertEquals(List.of(new Reaction.Use("ammonium",1),new Reaction.Use("acid_chloride",1)),r.uses());
+        assertTrue(r.makes().isEmpty());
+        assertEquals(new Reaction.Window(0,false,false,false,true),r.window(),"free water forbidden");
+        assertEquals(EnumSet.of(Site.HEAT_SIDE,Site.VESSEL),r.sites());
+        assertEquals(0,r.enthalpyJoulePerKg());
+        var law=(Reaction.Equilibrium)r.law();
+        assertEquals(Math.exp(34.29-21193/403.0),law.constant(403.0),1e-12*law.constant(403.0));
+        var tags=CATALOG.tags().stream().map(t->t.id()).toList();
+        assertArrayEquals(Reaction.order(CATALOG.reactions().stream().filter(x->!(x.law() instanceof Reaction.Equilibrium)).toList(),tags),Reaction.order(CATALOG.reactions(),tags),"it orders nothing");
+    }
+
+    @Test void anInvalidEquilibriumRecordIsRefusedNamingItsField() {
+        String e="reactions/ammonium_chloride.json";
+        refused(changed(e,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","salt")),e,"uses[0].tag: salt is no account");
+        refused(changed(e,o->o.getAsJsonArray("uses").get(1).getAsJsonObject().addProperty("tag","ammonium")),e,"uses: an equilibrium record uses two tags");
+        refused(changed(e,o->o.add("uses",JsonParser.parseString("[{\"tag\":\"ammonium\",\"ratio\":1}]"))),e,"uses: an equilibrium record uses two tags");
+        refused(changed(e,o->o.getAsJsonArray("uses").get(1).getAsJsonObject().addProperty("ratio",2)),e,"uses[1].ratio: an equilibrium record uses one mole of each");
+        refused(changed(e,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"salt\",\"ratio\":1,\"placement\":\"same\"}]"))),e,"makes: an equilibrium record makes no tag");
+        refused(changed(e,o->o.getAsJsonObject("law").addProperty("slope_kelvin",0)),e,"law.slope_kelvin: ");
+        refused(changed(e,o->o.getAsJsonObject("law").addProperty("salt_density_kg_per_m3",-1)),e,"law.salt_density_kg_per_m3: ");
+        refused(changed(e,o->o.getAsJsonObject("law").addProperty("enthalpy",1)),e,"law.enthalpy: unknown field");
+        refused(changed(e,o->o.getAsJsonObject("law").remove("intercept")),e,"law.intercept");
+        refused(changed(e,o->o.getAsJsonObject("window").addProperty("free_water","sometimes")),e,"window.free_water: expected required, forbidden or absent");
+        refused(changed(e,o->o.getAsJsonObject("window").addProperty("oil","forbidden")),e,"window.oil: expected required or absent");
+        // Two accounts of one kind: the hydrogen chloride's ion twice is refused above; an acid's and a non-account below.
+        var base=changed(e,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","caustic"));
+        refused(base,e,"uses[0].tag: caustic is no account");
     }
 
     @Test void anInvalidIonisationRecordIsRefusedNamingItsField() {

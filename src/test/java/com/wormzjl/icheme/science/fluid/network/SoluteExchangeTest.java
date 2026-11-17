@@ -61,7 +61,7 @@ class SoluteExchangeTest {
         if (amounts.length == 0) return plain;
         var kg = tags.defaults(plain.inventory().moles()).kg();
         for (int k = 0; k < amounts.length; k += 3) kg[tag((String) amounts[k])][(Integer) amounts[k + 1]] = (Double) amounts[k + 2];
-        return new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(TagSet.of(kg, mw.length)));
+        return new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(tags.set(kg)));
     }
     private static PassiveNetwork graph(PassiveNetwork.Reservoir node) { return new PassiveNetwork(List.of(node), List.of()); }
     private static PassiveNetwork.Reservoir only(InventoryEquilibrium.Refreshed r) { return r.graph().reservoirs().getFirst(); }
@@ -195,6 +195,19 @@ class SoluteExchangeTest {
         assertSame(g, r.graph()); assertFalse(r.converted()); assertTrue(r.boundaries().isEmpty());
     }
 
+    /** WP4c fix-up: nothing is pending on an island without tags, nor on a wet drum whose ions sit on its water. */
+    @Test void nothingIsPendingWithoutTagsOrWithTheIonsOnTheWater() {
+        var plain = graph(vessel(drum(MODEL, 313.15, 2e5, .3, .2, 1e-4)));
+        assertTrue(SoluteExchange.pending(plain, MODEL).none(), "a stock without tags (its defaults hold no account)");
+        var today = graph(new PassiveNetwork.Reservoir(1, 0, drum(TODAY, 313.15, 2e5, .3, .2, 0)));
+        assertTrue(SoluteExchange.pending(today, TODAY).none(), "an island without either plan");
+        var exchanged = SoluteExchange.exchange(plain, MODEL, NOOP).graph();
+        assertTrue(ionsEverywhere(only(new InventoryEquilibrium.Refreshed(exchanged, List.of(), true)), "acid_chloride") > 0);
+        assertTrue(SoluteExchange.pending(exchanged, MODEL).none(), "a wet drum with its ions on the water");
+        var onCut = graph(vessel(drum(MODEL, 313.15, 2e5, .3, .2, 0), "acid_chloride", oil, 1e-6));
+        assertEquals(List.of(1L), SoluteExchange.pending(onCut, MODEL).speciation(), "an account on a cut of a wet drum is pending");
+    }
+
     @Test void anIslandOfTodayHasNoPlan() {
         assertNull(TODAY.tagModel().speciation());
         var g = graph(new PassiveNetwork.Reservoir(1, 0, drum(TODAY, 313.15, 2e5, .3, .2, 0)));
@@ -203,6 +216,63 @@ class SoluteExchangeTest {
         assertSame(g, r.graph()); assertFalse(r.converted());
         System.out.printf(Locale.ROOT, "WP4B2_TODAY counters speciations %d exchanges %d%n", SolverDiagnostics.speciations.sum(), SolverDiagnostics.speciationExchanges.sum());
         assertEquals(0, SolverDiagnostics.speciations.sum());
+    }
+
+    // ---------------- 9 to 11: accounts with a sign (WP4d-1) ----------------
+
+    private static final double CHLORINE = .035453;
+    /** Chlorine of {@code node}, mol: the compound and the account on every carrier. */
+    private double chlorine(PassiveNetwork.Reservoir node) { return node.inventory().moles()[acid] + ionsEverywhere(node, "acid_chloride"); }
+    /** {@code state}'s moles with the compound set to {@code mol}, at its temperature and pressure. */
+    private FluidThermodynamics.State withAcid(FluidThermodynamics.State state, double mol) {
+        var n = new PassiveNetwork.Reservoir(1, 0, state).inventory().moles(); n[acid] = mol;
+        return MODEL.flashTP(state.temperature(), state.pressure(), n, NOOP);
+    }
+
+    @Test void aWetDrumSettlesADebtSmallerThanItsCompoundAndSplitsTheRest() {
+        double compound = 1e-3, debt = 4e-4;
+        var node = vessel(withAcid(drum(MODEL, 313.15, 2e5, .3, .2, 0), compound), "acid_chloride", oil, -debt * CHLORINE);
+        var r = SoluteExchange.exchange(graph(node), MODEL, NOOP);
+        assertTrue(r.converted());
+        var after = only(r); double molecular = after.inventory().moles()[acid], ion = ions(after, "acid_chloride", water);
+        System.out.printf(Locale.ROOT, "WP4D1_SETTLE wet drum: compound %.6e mol, debt %.6e mol: molecular %.6e, ions on water %.6e, chlorine %.12e -> %.12e%n",
+                compound, debt, molecular, ion, chlorine(node), chlorine(after));
+        assertEquals(compound - debt, molecular + ion, 1e-12 * compound, "the total 6e-4 mol, split by the law");
+        assertTrue(ion > 0 && molecular < 1e-3 * ion, "a strong acid: nearly all ions");
+        assertEquals(chlorine(node), chlorine(after), 1e-12 * compound, "chlorine exact");
+        assertEquals(0, ionsEverywhere(after, "acid_chloride") - ion, 0, "the debt gone from the cut");
+    }
+
+    @Test void aDebtLargerThanTheCompoundWaitsOnTheWater() {
+        double compound = 1e-3, debt = 2e-3;
+        var drum = drum(MODEL, 313.15, 2e5, .3, .2, 0);
+        var node = vessel(withAcid(drum, compound), "acid_chloride", oil, -debt * CHLORINE);
+        countFromHere();
+        var r = SoluteExchange.exchange(graph(node), MODEL, NOOP);
+        var after = only(r);
+        System.out.printf(Locale.ROOT, "WP4D1_WAITS first start: compound %.6e, account on water %.6e mol, elsewhere %.6e, speciations %d%n",
+                after.inventory().moles()[acid], ions(after, "acid_chloride", water), ionsEverywhere(after, "acid_chloride") - ions(after, "acid_chloride", water), SolverDiagnostics.speciations.sum());
+        assertEquals(0, after.inventory().moles()[acid], "the compound 0");
+        assertEquals(compound - debt, ions(after, "acid_chloride", water), 1e-12 * debt, "the account -1e-3 mol on the water");
+        assertEquals(0, ionsEverywhere(after, "acid_chloride") - ions(after, "acid_chloride", water), 1e-18, "nothing elsewhere");
+        assertEquals(chlorine(node), chlorine(after), 1e-12 * debt, "chlorine exact");
+        // A second start with 5e-4 mol more of the compound arrived.
+        var arrived = new PassiveNetwork.Reservoir(1, 0, withAcid(after.state(), 5e-4));
+        var again = new PassiveNetwork.Reservoir(1, 0, arrived.state(), PassiveNetwork.NodeKind.RESERVOIR, arrived.inventory().withTags(after.inventory().tags()));
+        var second = only(SoluteExchange.exchange(graph(again), MODEL, NOOP));
+        assertEquals(0, second.inventory().moles()[acid], "the compound 0 again");
+        assertEquals(compound - debt + 5e-4, ions(second, "acid_chloride", water), 1e-12 * debt, "the account -5e-4 mol");
+        assertEquals(chlorine(again), chlorine(second), 1e-12 * debt);
+    }
+
+    @Test void aDryVesselsDebtSmallerThanItsCompoundLowersTheCompound() {
+        double compound = 1e-3, debt = 4e-4;
+        var node = vessel(withAcid(drum(MODEL, 450, 2e5, 0, .2, 0), compound), "acid_chloride", oil, -debt * CHLORINE);
+        assertEquals(0, SoluteExchange.freeWater(MODEL, node.state()));
+        var after = only(SoluteExchange.exchange(graph(node), MODEL, NOOP));
+        assertEquals(compound - debt, after.inventory().moles()[acid], 1e-15, "the compound falls by the debt");
+        for (int c = 0; c < mw.length; c++) assertEquals(0, after.inventory().tags().get(tag("acid_chloride"), c), "carrier " + c);
+        assertEquals(chlorine(node), chlorine(after), 1e-12 * compound);
     }
 
     // ---------------- 8: energy ----------------

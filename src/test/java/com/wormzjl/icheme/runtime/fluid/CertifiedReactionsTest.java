@@ -165,37 +165,54 @@ class CertifiedReactionsTest {
         var base = held(certificate.interval().result().graph(), VESSEL);
         double a0 = base.total(asphaltenes), r0 = base.total(resins), c0 = base.total(cores), k0 = base.total(coke);
 
-        // The slices: the same vessel solved from the base in 30 s intervals.
-        var slices = new TreeMap<Integer, TagSet>();
+        // The pure replay holds until its graph holds an exchange an interval's start would make (WP4c fix-up): it is read
+        // only up to that tick, the first half minute whose replayed vessel holds fines above the flag.
+        double first = -1, pending = -1;
+        for (double minutes = 30; minutes <= 50 && pending < 0; minutes += .5) {
+            var replayed = certificate.graphAt(certificate.baseTick() + ticks(60 * minutes));
+            var cert = held(replayed, VESSEL);
+            assertBalanced(cert, a0, r0, c0, k0, minutes + " min");
+            if (first < 0 && cert.total(coke) > k0) first = minutes;
+            if (!SoluteExchange.pending(replayed, MODEL).solid().isEmpty()) pending = minutes;
+        }
+        assertTrue(first >= 36 && first <= 42, "first coke on the certificate after " + first + " min");
+        assertTrue(pending >= first && pending <= 42, "the replay's first pending tick at " + pending + " min");
+
+        // The slices: the same vessel solved from the base in 30 s intervals; coke is the tag and the vessel's icheme:coke
+        // solid (option A: each slice's start turns the fines above the flag into the solid).
+        var slices = new TreeMap<Double, PassiveNetwork.Reservoir>();
         var graph = certificate.interval().result().graph();
         double firstBySlices = -1;
-        for (int step = 1; step <= 1200; step++) {
+        for (int step = 1; step <= 2 * pending; step++) {
             graph = solve(graph, 30, plan).graph();
-            var now = held(graph, VESSEL);
-            if (firstBySlices < 0 && now.total(coke) > k0) firstBySlices = step * .5;
-            if (step == 76 || step == 90 || step == 1200) slices.put(step / 2, now);
+            var node = vessel(graph);
+            if (firstBySlices < 0 && coke(node) > k0) firstBySlices = step * .5;
+            slices.put(step * .5, node);
         }
         var rows = new StringBuilder();
-        for (int minutes : new int[]{38, 45, 600}) {
+        for (double minutes : new double[]{30, pending - 1, pending}) {
             SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
-            var cert = held(certificate.graphAt(certificate.baseTick() + ticks(60.0 * minutes)), VESSEL);
+            var replayed = vessel(certificate.graphAt(certificate.baseTick() + ticks(60.0 * minutes)));
             long passes = SolverDiagnostics.tagPasses.sum(); SolverDiagnostics.ENABLED = false;
-            var slice = slices.get(minutes);
-            rows.append(String.format(Locale.ROOT, "%n  %3d min (%d passes): asphaltenes %.4f / %.4f, resins %.4f / %.4f, cores %.4f / %.4f, coke %.5f / %.5f kg/kg (slices / certificate)",
-                    minutes, passes, slice.total(asphaltenes) / oil, cert.total(asphaltenes) / oil, slice.total(resins) / oil, cert.total(resins) / oil,
-                    slice.total(cores) / oil, cert.total(cores) / oil, slice.total(coke) / oil, cert.total(coke) / oil));
-            for (int tag : new int[]{asphaltenes, resins, cores, coke})
-                assertEquals(slice.total(tag), cert.total(tag), .05 * a0, minutes + " min, " + tags.tags().get(tag).id() + rows);
-            assertBalanced(cert, a0, r0, c0, k0, minutes + " min");
+            var slice = slices.get(minutes); var cert = replayed.inventory().tags(); var cut = slice.inventory().tags();
+            rows.append(String.format(Locale.ROOT, "%n  %5.1f min (%d passes): asphaltenes %.4f / %.4f, resins %.4f / %.4f, cores %.4f / %.4f, coke (tag and solid) %.5f / %.5f kg/kg (slices / certificate)",
+                    minutes, passes, cut.total(asphaltenes) / oil, cert.total(asphaltenes) / oil, cut.total(resins) / oil, cert.total(resins) / oil,
+                    cut.total(cores) / oil, cert.total(cores) / oil, coke(slice) / oil, coke(replayed) / oil));
+            for (int tag : new int[]{asphaltenes, resins, cores})
+                assertEquals(cut.total(tag), cert.total(tag), .05 * a0, minutes + " min, " + tags.tags().get(tag).id() + rows);
+            assertEquals(coke(slice), coke(replayed), .05 * a0, minutes + " min, coke" + rows);
         }
-        double first = -1;
-        for (double minutes = 30; minutes <= 50 && first < 0; minutes += .5) {
-            var cert = held(certificate.graphAt(certificate.baseTick() + ticks(60 * minutes)), VESSEL);
-            assertBalanced(cert, a0, r0, c0, k0, minutes + " min");
-            if (cert.total(coke) > k0) first = minutes;
-        }
-        System.out.println("WP4R2_REST first coke by slices " + firstBySlices + " min, on the certificate " + first + " min" + rows);
-        assertTrue(first >= 36 && first <= 42, "first coke on the certificate after " + first + " min" + rows);
+        System.out.println("WP4R2_REST first coke by slices " + firstBySlices + " min, on the certificate " + first + " min, its replay pending from " + pending + " min" + rows);
+    }
+    private static PassiveNetwork.Reservoir vessel(PassiveNetwork graph) {
+        for (var n : graph.reservoirs()) if (n.id() == VESSEL) return n;
+        throw new AssertionError(VESSEL);
+    }
+    /** The coke a vessel holds, kg: its coke_fines tag and its icheme:coke solid. */
+    private double coke(PassiveNetwork.Reservoir node) {
+        double solid = 0;
+        for (var p : node.inventory().solids().populations()) if (p.material().id().equals("icheme:coke")) solid += p.massKg();
+        return node.inventory().tags().total(tag("coke_fines")) + solid;
     }
     /** The cores' balance: what is held as cores and as coke (over its 0.7 per kg) is what the asphaltenes and resins made. */
     private void assertBalanced(TagSet held, double a0, double r0, double c0, double k0, String what) {
@@ -234,5 +251,110 @@ class CertifiedReactionsTest {
         SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
         try { certificate.graphAt(certificate.baseTick() + ahead); return SolverDiagnostics.tagPasses.sum(); }
         finally { SolverDiagnostics.ENABLED = false; }
+    }
+
+    // ---------------- 4. a certificate ends where an exchange is pending (WP4c fix-up) ----------------
+
+    private static PhysicalFluidTopology.Position at(int x) { return new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, 64, 0); }
+    /** A constructed closed vessel {@code id} at {@code x}, registered with its nozzle port. */
+    private static WorldTopologyLedger.Registration registered(long id, int x) {
+        var device = PhysicalFluidTopology.Device.builder(id, at(x), com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR, PhysicalFluidTopology.Direction.NORTH, LINE, new FlowControl.Passive())
+                .ports(List.of(new PhysicalFluidTopology.Port(at(x), PhysicalFluidTopology.Direction.UP, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.VESSEL))).build();
+        var spec = FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG);
+        return new WorldTopologyLedger.Registration(device, new FluidDeviceSpec(1, 298.15, 101325, spec.composition()), 0);
+    }
+    /**
+     * The engine around one island: a certifying coordinator on {@code model}, the ledger holding the {@code vessels}, the
+     * reactions at their sites told of each booked span through the shafts, installing their plans. {@link #cadence}: the
+     * engine's publication read (it materialises a certified island) and the reactions' cadence.
+     */
+    private static final class Engine {
+        final CertifyingRig rig; final Reactions reactions;
+        Engine(FluidThermodynamics model, PassiveNetwork graph, long... vessels) {
+            rig = new CertifyingRig(new CertificatePolicy(true, 1e-6, 1e-3, 5, 2, 0), model, 0);
+            var active = new LinkedHashMap<Long, WorldTopologyLedger.Registration>();
+            for (int k = 0; k < vessels.length; k++) active.put(vessels[k], registered(vessels[k], 10 + 3 * k));
+            var empty = WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG);
+            var ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
+            java.util.function.LongFunction<Long> owner = id -> active.containsKey(id) ? 1L : null;
+            reactions = new Reactions(ledger, owner, rig.coordinator, RECORDS);
+            var trains = new ShaftTrains(ledger, owner, rig.coordinator); trains.host(ShaftTrains.Host.NONE); trains.reactions(reactions);
+            rig.coordinator.shafts(trains); rig.coordinator.tagPlans(reactions::plan);
+            rig.register(1, graph);
+        }
+        void cadence() { rig.read(1); reactions.cadence(); }
+        /** {@code ticks} online ticks, the cadence at every {@link ElectricStores#CADENCE}th. */
+        void run(long ticks) { for (long i = 0; i < ticks; i++) { rig.tick(); if (rig.epoch[0] % ElectricStores.CADENCE == 0) cadence(); } }
+        boolean certified() { return rig.stored(1).certificate().isPresent(); }
+        PassiveNetwork graph() { return rig.read(1).graph(); }
+    }
+
+    @Test void aCertifiedRestingResidueWakesWhenItsReplayHoldsFinesAboveTheFlag() {
+        double t = 673.15;
+        var state = residue(t, 10e5, .6);
+        double oil = new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()[pc11] * mw[pc11];
+        var engine = new Engine(MODEL, new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR,
+                stock(state, "resins", pc11, .2210 * oil, "asphaltenes", pc11, .2545 * oil, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0))), List.of()), VESSEL);
+        // The residue reacts at rest; its certificates come and go as its plan installs and its particles move (WP5v). At each
+        // cadence the booked graph of a certified island is read; the first whose vessel holds fines above the flag must end
+        // its certificate at the next decision point, and every later interval's start makes the exchange.
+        long pendingAt = -1, wokeAt = -1, certificates = 0; boolean was = false; double baseKelvin = Double.NaN;
+        for (long tick = 0; tick < 60 * 60 * 20 && wokeAt < 0; tick++) {
+            engine.rig.tick();
+            boolean now = engine.certified();
+            if (now && !was) { certificates++; baseKelvin = vessel(engine.rig.stored(1).certificate().orElseThrow().saved().orElseThrow().interval().result().graph()).state().temperature(); }
+            if (pendingAt > 0 && !now) wokeAt = engine.rig.epoch[0];
+            was = now;
+            if (engine.rig.epoch[0] % ElectricStores.CADENCE == 0) {
+                var booked = engine.rig.read(1).graph();
+                if (pendingAt < 0 && engine.certified() && !SoluteExchange.pending(booked, MODEL).solid().isEmpty()) pendingAt = engine.rig.epoch[0];
+                engine.reactions.cadence();
+            }
+        }
+        assertTrue(pendingAt > 0, "a certified replay held fines above the flag (" + certificates + " certificates)");
+        assertTrue(wokeAt > 0 && wokeAt - pendingAt <= ElectricStores.CADENCE, "woken at the next decision point: pending " + pendingAt + ", woken " + wokeAt);
+        // After the wake its slices make the exchange: the vessel holds the solid and is colder than the last certificate's base.
+        engine.run(4 * ElectricStores.CADENCE);
+        var node = vessel(engine.graph());
+        double solid = 0;
+        for (var p : node.inventory().solids().populations()) if (p.material().id().equals("icheme:coke")) solid += p.massKg();
+        System.out.printf(Locale.ROOT, "WP4C_WAKE %d certificates; the replay held fines above the flag at tick %d (%.2f process min); woken at tick %d; then %.4f kg of coke solid, %.4f K against the last base's %.4f K%n",
+                certificates, pendingAt, MODEL.time().seconds(pendingAt) / 60, wokeAt, solid, node.state().temperature(), baseKelvin);
+        assertTrue(solid > 0, "the vessel holds the solid");
+        assertTrue(node.state().temperature() < baseKelvin, "colder than its base by the coking heat");
+    }
+
+    @Test void aFlowingWetDrumWhoseIntervalBooksItsExchangeKeepsItsCertificate() {
+        // The refinery package on nitrogen, the light cut and hydrogen chloride: a generator of the cut's liquid with water at
+        // 3 bar, its cut carrying acid_chloride, into a wet drum at 2.5 bar, out by its bulk to a 2 bar void, at 313.15 K.
+        var model = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "crude_pc05", "HydrogenChloride"));
+        var w = model.molecularWeights(); var names = model.components(); int h2o = w.length - 1, n2 = names.indexOf("Nitrogen"), cut = names.indexOf("crude_pc05");
+        var axis = model.tagModel(); int acid = -1;
+        for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("acid_chloride")) acid = k;
+        var feed = new double[w.length]; feed[cut] = .3 * 700 / w[cut]; feed[h2o] = .3 * 990 / w[h2o]; feed[n2] = 1;
+        var unit = model.flashTP(313.15, 3e5, feed, NOOP); for (int c = 0; c < feed.length; c++) feed[c] /= unit.volume();
+        var supply = model.flashTP(313.15, 3e5, feed, NOOP); var plain = new PassiveNetwork.Reservoir(100, 0, supply, NodeKind.GENERATOR);
+        var kg = axis.defaults(plain.inventory().moles()).kg(); kg[acid][cut] = 1e-4 * plain.inventory().moles()[cut] * w[cut];
+        var generator = new PassiveNetwork.Reservoir(100, 0, supply, NodeKind.GENERATOR, plain.inventory().withTags(axis.set(kg)));
+        var held = model.flashTP(313.15, 2.5e5, feed, NOOP); var drum0 = new PassiveNetwork.Reservoir(VESSEL, 0, held);
+        var drum = new PassiveNetwork.Reservoir(VESSEL, 0, held, NodeKind.RESERVOIR, drum0.inventory().withTags(axis.defaults(drum0.inventory().moles())));
+        var sink = new PassiveNetwork.Reservoir(101, 0, model.flashTP(313.15, 2e5, feed, NOOP), NodeKind.VOID);
+        var engine = new Engine(model, new PassiveNetwork(List.of(generator, drum, sink), List.of(new PassiveNetwork.Pipe(10, 0, 1, LINE), new PassiveNetwork.Pipe(11, 1, 2, LINE))), VESSEL);
+        long certifiedAt = -1;
+        for (long i = 0; i < 40_000 && certifiedAt < 0; i += ElectricStores.CADENCE) { engine.run(ElectricStores.CADENCE); if (engine.certified()) certifiedAt = engine.rig.epoch[0]; }
+        assertTrue(certifiedAt > 0, "the drum certifies: " + engine.rig.coordinator.certificationRefusal(1));
+        var certificate = engine.rig.stored(1).certificate().orElseThrow();
+        long base = certificate.baseTick();
+        boolean booked = false;
+        for (var b : certificate.saved().orElseThrow().interval().result().boundaries()) booked |= b.nodeId() == VESSEL && b.kind() == ConservativeTransport.BoundaryTransfer.Kind.SOLUTE && b.solids().empty();
+        assertTrue(booked, "the certified interval books the drum's exchange");
+        int pendingCadences = 0;
+        for (int k = 0; k < 3; k++) {
+            engine.run(ElectricStores.CADENCE);
+            assertTrue(engine.certified(), "cadence " + k + ": the certificate stands");
+            if (!SoluteExchange.pending(engine.rig.stored(1).graph(), model).speciation().isEmpty()) pendingCadences++;
+        }
+        System.out.printf(Locale.ROOT, "WP4C_FLOWING certified at tick %d (base %d); its replayed graph held a pending speciation part at %d of 3 cadences; certificate kept%n", certifiedAt, base, pendingCadences);
+        assertEquals(base, engine.rig.stored(1).certificate().orElseThrow().baseTick(), "the same certificate across three cadences");
     }
 }

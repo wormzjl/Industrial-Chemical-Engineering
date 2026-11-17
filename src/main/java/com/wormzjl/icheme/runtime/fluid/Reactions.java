@@ -241,6 +241,9 @@ public final class Reactions {
             if (particlesChecked.getOrDefault(e.getKey(), Long.MIN_VALUE) == end) continue;
             particlesChecked.put(e.getKey(), end);
             coordinator.particlesMoved(e.getKey(), e.getValue().result().graph());
+            // WP4c fix-up: a replay runs no exchange; an island whose booked graph holds one an interval's start would make wakes.
+            var pending = com.wormzjl.icheme.science.fluid.network.SoluteExchange.pending(e.getValue().result().graph(), coordinator.model(e.getKey()));
+            if (!pending.none()) coordinator.exchangePending(e.getKey(), pending);
         }
         // WP4b-2: an island whose vessels hold the ions of a compound it does not list grows it.
         ionsChecked.keySet().removeIf(island -> !islands.containsKey(island));
@@ -283,7 +286,7 @@ public final class Reactions {
             if (t < 0) continue;
             for (var node : graph.reservoirs()) {
                 var held = node.inventory().tags();
-                if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null || !(held.total(t) > 0)) continue;
+                if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null || held.total(t) == 0) continue;
                 asked.set(r); growth.add(node.id());
                 break;
             }
@@ -379,8 +382,9 @@ public final class Reactions {
     /** Record {@code r}'s first used tag on {@code view}'s axis is held, and {@code site} serves the record. */
     private boolean applies(int r, View view, Reaction.Site at) {
         var record = records.get(r);
-        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation.
-        if (record.law() instanceof Reaction.Ionisation || !record.sites().contains(at)) return false;
+        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation. A salt's equilibrium (WP4d-1)
+        // is applied by no site yet.
+        if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Equilibrium || !record.sites().contains(at)) return false;
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();
         for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(used)) return view.holds[t];
@@ -393,6 +397,7 @@ public final class Reactions {
         if (state.temperature() < window.minimumKelvin()) return false;
         if (window.oil() && !FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL)) return false;
         if (window.freeWater() && !FluidThermodynamics.holdsPhase(state, FluidThermodynamics.AQUEOUS)) return false;
+        if (window.freeWaterForbidden() && FluidThermodynamics.holdsPhase(state, FluidThermodynamics.AQUEOUS)) return false;
         return !window.gas() || FluidThermodynamics.holdsPhase(state, FluidThermodynamics.GAS);
     }
 

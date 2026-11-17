@@ -459,6 +459,30 @@ class FluidCheckpointCodecTest {
     }
 
     /**
+     * WP4d-1: a debt on an account (acid_chloride below 0 on the tank's light cut) round-trips bit for bit; a negative amount
+     * on any other tag (salt) fails the state.
+     */
+    @Test void aDebtOnAnAccountRoundTripsAndANegativeOnAnotherTagFailsTheState() {
+        var graph=taggedLine();var axis=LINE.tagModel();int acid=-1,salt=-1;
+        for(int t=0;t<axis.tagCount();t++){var id=axis.tags().get(t).id();if(id.equals("acid_chloride"))acid=t;if(id.equals("salt"))salt=t;}
+        var nodes=new ArrayList<>(graph.reservoirs());var tank=nodes.get(1);var kg=tank.inventory().tags().kg();kg[acid][LINE.components().indexOf("crude_pc05")]=-2.5e-5;
+        nodes.set(1,new PassiveNetwork.Reservoir(tank.id(),tank.elevation(),tank.state(),tank.kind(),tank.inventory().withTags(axis.set(kg))));
+        var debt=new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
+        var state=new IslandCoordinator.Snapshot(1,4,debt,new IslandClock.Snapshot(350,200,400,100),Optional.empty(),"FULL");
+        var image=FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(lineEntry(state))),key->key.on(REFINERY));
+        var after=FluidCheckpointCodec.decode(image,key->key.on(REFINERY)).islands().getFirst().snapshot();
+        assertEquals(tagsById(debt),tagsById(after.graph()),"the debt, bit for bit");
+        assertEquals(-2.5e-5,after.graph().reservoirs().get(1).inventory().tags().get(acid,LINE.components().indexOf("crude_pc05")));
+        // A negative salt, written through a mask that accepts it, is refused on the island's axis.
+        var mask=new boolean[axis.tagCount()];java.util.Arrays.fill(mask,true);var bad=tank.inventory().tags().kg();bad[salt][LINE.components().indexOf("crude_pc05")]=-1e-9;
+        nodes.set(1,new PassiveNetwork.Reservoir(tank.id(),tank.elevation(),tank.state(),tank.kind(),tank.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(bad,bad[0].length,mask))));
+        var wrong=new IslandCoordinator.Snapshot(1,4,new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers()),new IslandClock.Snapshot(350,200,400,100),Optional.empty(),"FULL");
+        var badImage=FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(lineEntry(wrong))),key->key.on(REFINERY));
+        var refused=assertThrows(RuntimeException.class,()->FluidCheckpointCodec.decode(badImage,key->key.on(REFINERY)));
+        assertTrue(String.valueOf(refused.getMessage()).contains("not negative"),refused.getMessage());
+    }
+
+    /**
      * A certified island whose base holds tags, saved three intervals past its base: it reloads exactly, its certificate
      * restored on the island's model, and the graph the load materialises at the committed tick holds the tags the island
      * held before the save, bit for bit (WP2 decision D-j: a load and a materialisation agree).

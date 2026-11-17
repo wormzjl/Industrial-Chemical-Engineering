@@ -121,9 +121,12 @@ public final class TagTransport {
      * two non-fixed nodes: then {@code A = b}), and books the end amounts, the deliveries to fixed nodes and the boundary
      * removals. A negative {@code A_i} below {@code -1e-12} of the largest {@code |b|} is a defect
      * ({@link IllegalStateException} naming {@code what}); a smaller one is set to 0 and the amount that creates booked as
-     * entered at the node ({@code roundoff}), so the balance stays closed.
+     * entered at the node ({@code roundoff}), so the balance stays closed. A row {@code t} with {@code signed[t]} (an account,
+     * WP4d-1) is linear in its right-hand side, a debt included: its amounts are taken as solved, never set to 0 or booked
+     * as roundoff ({@code signed} null: none).
      */
-    static Solved solve(Rows rows, double[][] b, String what) {
+    static Solved solve(Rows rows, double[][] b, String what) { return solve(rows, b, what, null); }
+    static Solved solve(Rows rows, double[][] b, String what, boolean[] signed) {
         int n = rows.nodes(), links = rows.donor().length, kinds = rows.removed().length;
         var keep = new double[n]; var share = new double[links]; var lost = new double[kinds][n]; var outgoing = rows.outgoing();
         double[] loss = rows.loss(), conversion = rows.conversion(), reactShare = loss == null ? null : new double[n];
@@ -205,9 +208,11 @@ public final class TagTransport {
         for (int t = 0; t < tags; t++) {
             double largest = 0;
             for (double value : b[t]) largest = Math.max(largest, Math.abs(value));
-            var a = amounts[t];
+            var a = amounts[t]; boolean debt = signed != null && signed[t];
             for (int i = 0; i < n; i++) {
                 if (rows.fixed()[i]) { a[i] = 0; continue; }
+                // An account's negative amount is a debt it carries (WP4d-1): no roundoff, no flush.
+                if (debt) continue;
                 if (!(a[i] >= 0)) {
                     if (!(a[i] >= -1e-12 * largest)) throw new IllegalStateException("Tag transport of " + what + ": node " + i + " ends with " + a[i] + " kg, below -1e-12 of " + largest);
                     // The node's bookings at 0 instead of a[i]: what its non-fixed receivers got from it stays in their
@@ -254,7 +259,8 @@ public final class TagTransport {
             }
             if (target < 0) continue;
             for (int c = 0; c < liquid.length; c++) {
-                if (c == target || !(tags[t][c] > 0) || liquid[c] != 0) continue;
+                // A debt on an account strands as an amount does (WP4d-1): it rides its tag's carrier.
+                if (c == target || tags[t][c] == 0 || liquid[c] != 0) continue;
                 tags[t][target] += tags[t][c]; tags[t][c] = 0;
             }
         }
@@ -418,7 +424,7 @@ public final class TagTransport {
             if (at == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + boundary.nodeId() + ", which is no node");
             if (fixed[at]) continue;
             // WP4c: a transfer that carries solids is a tag become its solid; any other is a speciation exchange.
-            if (!boundary.solids().empty()) pass.solidify(at, boundary);
+            if (!boundary.solids().empty()) pass.solidify(at, boundary, initial.reservoirs().get(at).inventory().moles());
             else pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
         }
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
@@ -433,7 +439,7 @@ public final class TagTransport {
                 if (members.isEmpty()) continue;
                 var system = pass.system(c, tagClass);
                 // Right-hand sides: the start amount, what a boundary added at the default contents, what a fixed node supplied.
-                var rhs = new ArrayList<double[]>(); var tags = new ArrayList<Integer>();
+                var rhs = new ArrayList<double[]>(); var tags = new ArrayList<Integer>(); var signed = new ArrayList<Boolean>();
                 for (int t : members) {
                     var b = pass.rhs(t, c, system, null);
                     boolean holds = b != null;
@@ -441,11 +447,13 @@ public final class TagTransport {
                         if (b == null) b = new double[n];
                         for (int i = 0; i < n; i++) if (plan_.sources[t][i][c] > 0) { b[i] += plan_.sources[t][i][c]; holds = true; }
                     }
-                    if (holds) { rhs.add(b); tags.add(t); }
+                    if (holds) { rhs.add(b); tags.add(t); signed.add(model.accountAt(t)); }
                 }
                 if (tags.isEmpty()) continue;
+                var debts = new boolean[tags.size()];
+                for (int m = 0; m < debts.length; m++) debts[m] = signed.get(m);
                 var rows = new Rows(n, fixed, junction, system.held, system.removed, donor, receiver, system.moved, heldTotal, removedTotal, movedTotal, outgoing);
-                var solved = solve(rows, rhs.toArray(double[][]::new), "carrier " + c + " (" + model.tags().get(tags.getFirst()).id() + ", " + TagKind.jsonName(tagClass) + ")");
+                var solved = solve(rows, rhs.toArray(double[][]::new), "carrier " + c + " (" + model.tags().get(tags.getFirst()).id() + ", " + TagKind.jsonName(tagClass) + ")", debts);
                 if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves, tags.size()); }
                 for (int m = 0; m < tags.size(); m++) pass.book(tags.get(m), c, solved, m);
             }
@@ -457,7 +465,18 @@ public final class TagTransport {
             var node = nodes.get(i);
             if (fixed[i]) { rebuilt.add(node); continue; }
             if (node.kind() == PassiveNetwork.NodeKind.RESERVOIR) strand(model, end[i], held[LIQUID][i]);
-            rebuilt.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(TagSet.of(end[i], carriers))));
+            rebuilt.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(model.set(end[i]))));
+        }
+        // WP4d-1: a debt booked (a negative amount at a node, kind and direction) is the same amount, positive, in the other
+        // direction, so every booking stays not negative and entered less left keeps its sign. No other tag books one.
+        for (var entry : new ArrayList<>(pass.booked.entrySet())) {
+            var kg = entry.getValue();
+            for (int t = 0; t < tagCount; t++) for (int c = 0; c < carriers; c++) {
+                if (!(kg[t][c] < 0)) continue;
+                var key = entry.getKey();
+                pass.book(key.nodeId(), key.kind(), -key.direction())[t][c] -= kg[t][c];
+                kg[t][c] = 0;
+            }
         }
         var boundaries = new ArrayList<Boundary>(pass.booked.size());
         for (var entry : pass.booked.entrySet()) {
@@ -511,7 +530,8 @@ public final class TagTransport {
         double[] rhs(int t, int c, Scoped system, double[] survive, java.util.function.ObjIntConsumer<Double> converted) {
             int links = donor.length;
             var b = new double[n]; boolean holds = false;
-            for (int i = 0; i < n; i++) if (!fixed[i]) { b[i] = start[i][t][c]; holds |= b[i] > 0; }
+            // A debt (an account below 0, WP4d-1) holds as an amount does.
+            for (int i = 0; i < n; i++) if (!fixed[i]) { b[i] = start[i][t][c]; holds |= b[i] != 0; }
             double content = model.profileAt(t, c) * model.molarMassAt(c);
             if (content > 0) for (var entry : added.entrySet()) for (int i = 0; i < n; i++) {
                 double value = content * entry.getValue()[i][c];
@@ -521,7 +541,7 @@ public final class TagTransport {
             }
             for (int l = 0; l < links; l++) {
                 int g = donor[l], j = receiver[l];
-                if (!fixed[g] || !(system.moved[l] > 0) || !(system.held[g] > 0) || !(start[g][t][c] > 0)) continue;
+                if (!fixed[g] || !(system.moved[l] > 0) || !(system.held[g] > 0) || start[g][t][c] == 0) continue;
                 double supplied = start[g][t][c] * (system.moved[l] / system.held[g]);
                 book(nodes.get(g).id(), BoundaryTransfer.Kind.EXCHANGE, 1)[t][c] += supplied;
                 if (fixed[j]) {
@@ -548,9 +568,10 @@ public final class TagTransport {
                 if (fixed[i]) continue;
                 end[i][t][c] = solved.end()[m][i];
                 if (solved.roundoff()[m][i] > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.FLUSH, 1)[t][c] += solved.roundoff()[m][i];
-                for (int k = 0; k < REMOVALS.size(); k++) if (solved.left()[m][k][i] > 0) book(nodes.get(i).id(), REMOVALS.get(k), -1)[t][c] += solved.left()[m][k][i];
+                // A debt's removal is negative (WP4d-1); it is booked as any and turned to the other direction at the end.
+                for (int k = 0; k < REMOVALS.size(); k++) if (solved.left()[m][k][i] != 0) book(nodes.get(i).id(), REMOVALS.get(k), -1)[t][c] += solved.left()[m][k][i];
             }
-            for (int l = 0; l < links; l++) if (solved.toFixed()[m][l] > 0) book(nodes.get(receiver[l]).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += solved.toFixed()[m][l];
+            for (int l = 0; l < links; l++) if (solved.toFixed()[m][l] != 0) book(nodes.get(receiver[l]).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += solved.toFixed()[m][l];
         }
 
         double[][] book(long nodeId, BoundaryTransfer.Kind kind, int direction) { return TagTransport.book(booked, nodeId, kind, direction, tagCount, carriers); }
@@ -564,9 +585,11 @@ public final class TagTransport {
         /**
          * Node {@code i}'s tag become its solid (WP4c, plan 5.5): the transfer's solids name a material of the axis's solid
          * plan; each carrier {@code c} the transfer took {@code dn_c} moles of gives {@code -dn_c M_c} kg of that plan's tag
-         * from its start amount (a remainder within 1e-12 of the amount taken is set to none). Booked as {@code SOLUTE}, -1.
+         * from its start amount. The exchange takes the whole tag unless the carrier gives all it holds, so a remainder within
+         * 1e-12 of the carrier's start mass (the roundoff of {@code dn_c M_c} against its moles) or of the amount taken is set
+         * to none. Booked as {@code SOLUTE}, -1.
          */
-        void solidify(int i, BoundaryTransfer boundary) {
+        void solidify(int i, BoundaryTransfer boundary, double[] startMoles) {
             var plan = model.solids();
             var material = boundary.solids().populations().getFirst().material().id();
             var entry = plan == null ? null : plan.ofMaterial(material);
@@ -578,7 +601,7 @@ public final class TagTransport {
                 if (dn > 0) throw new IllegalStateException("Tag transport: a solid exchange at " + nodes.get(i).id() + " adds carrier " + c);
                 if (dn == 0) continue;
                 double taken = -dn * model.molarMassAt(c), left = s[c] - taken;
-                next[c] = Math.abs(left) <= 1e-12 * taken ? 0 : left;
+                next[c] = Math.abs(left) <= 1e-12 * Math.max(taken, startMoles[c] * model.molarMassAt(c)) ? 0 : left;
                 double d = s[c] - next[c];
                 if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] += d;
                 else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] -= d;
@@ -600,8 +623,9 @@ public final class TagTransport {
                 double delta = -dn * entry.molarMass(), after = sum + delta;
                 var next = new double[carriers];
                 if (wet) next[water] = after;
-                else if (!(Math.abs(after) <= 1e-9 * Math.max(sum, Math.abs(delta)))) {
-                    if (sum > 0) for (int c = 0; c < carriers; c++) next[c] = s[c] * (after / sum);
+                else if (!(Math.abs(after) <= 1e-9 * Math.max(Math.abs(sum), Math.abs(delta)))) {
+                    // A debt (sum below 0, WP4d-1) stays on the carriers it sat on, in proportion, as an amount does.
+                    if (sum != 0) for (int c = 0; c < carriers; c++) next[c] = s[c] * (after / sum);
                     else next[water] = after;
                 }
                 for (int c = 0; c < carriers; c++) {
@@ -703,7 +727,7 @@ public final class TagTransport {
             }
             var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
                     pass.movedTotal, pass.outgoing, loss, conversion);
-            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", alone)");
+            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", alone)", new boolean[]{model.accountAt(t)});
             if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
             pass.book(t, c, solved, 0);
             if (solved.reacted() != null) for (int i = 0; i < n; i++) if (solved.reacted()[0][i] > 0) react(t, c, i, solved.reacted()[0][i]);
@@ -793,6 +817,8 @@ public final class TagTransport {
                     double a = 0, b = 0;
                     for (int c = 0; c < pass.carriers; c++) { a += end[i][u1][c]; b += end[i][u2][c]; }
                     if (!(a > 0) || !(b > 0)) continue;
+                    // WP4d-1: a used account with a debt on a carrier reacts its net amount from its carriers above 0.
+                    if (mixed(end[i][u1]) || mixed(end[i][u2])) { settleNet(r, i, u1, u2, a, b, ratio); continue; }
                     // x kg of the first used tag react with x * ratio of the second.
                     boolean first = a * ratio <= b;
                     double x = first ? a : b / ratio;
@@ -810,6 +836,30 @@ public final class TagTransport {
                             end[i][t][place(t, make.placement(), i, c)] += value; made[t] += value;
                         }
                     }
+                }
+            }
+        }
+
+        /** Whether {@code row} holds a value below 0 (a debt on an account carrier). */
+        private static boolean mixed(double[] row) { for (double v : row) if (v < 0) return true; return false; }
+
+        /**
+         * The at-once record {@code r} at node {@code i} where a used tag is an account with a debt on a carrier (WP4d-1): the
+         * nets {@code a} and {@code b} react as without one, but each used tag is taken only from its carriers above 0, in
+         * proportion to those amounts, so a debt is carried, never used; the products land as without one.
+         */
+        private void settleNet(int r, int i, int u1, int u2, double a, double b, double ratio) {
+            var end = pass.end; var record = plan.reactions().get(r);
+            double x = Math.min(a, b / ratio), y = x * ratio, p1 = 0, p2 = 0;
+            for (int c = 0; c < pass.carriers; c++) { p1 += Math.max(0, end[i][u1][c]); p2 += Math.max(0, end[i][u2][c]); }
+            for (int c = 0; c < pass.carriers; c++) {
+                double used1 = end[i][u1][c] > 0 ? end[i][u1][c] * (x / p1) : 0, used2 = end[i][u2][c] > 0 ? end[i][u2][c] * (y / p2) : 0;
+                end[i][u1][c] -= used1; end[i][u2][c] -= used2;
+                used[u1] += used1; used[u2] += used2;
+                for (int m = 0; m < made_[r].length; m++) {
+                    var make = record.makes().get(m); int t = made_[r][m];
+                    double value = used1 * make.ratio();
+                    end[i][t][place(t, make.placement(), i, c)] += value; made[t] += value;
                 }
             }
         }

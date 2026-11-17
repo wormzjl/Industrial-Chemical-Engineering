@@ -720,7 +720,9 @@ final class FluidFacts {
                     for(double amount:slot)if(!Double.isFinite(amount)||amount<0)throw f.invalid("vessel "+v.id+" liquid slot amount "+amount);}
                 if(v.tags!=null)for(var tag:v.tags.entrySet()){
                     if(tag.getValue().length!=v.moles.length)throw f.invalid("vessel "+v.id+" tag "+tag.getKey()+" off the island's axis");
-                    for(double amount:tag.getValue())if(!Double.isFinite(amount)||amount<0)throw f.invalid("vessel "+v.id+" tag "+tag.getKey()+" amount "+amount);}}
+                    // WP4d-1: an amount may be below 0 on an account (a debt); the row does not know the axis, so the rebuild's
+                    // tag axis refuses a negative amount on any other tag (Axis.tags).
+                    for(double amount:tag.getValue())if(!Double.isFinite(amount))throw f.invalid("vessel "+v.id+" tag "+tag.getKey()+" amount "+amount);}}
             return new Island(dimension,packageId,components,vessels,filters,drifts.isEmpty()?null:drifts.getFirst());
         });
     }
@@ -994,7 +996,8 @@ final class FluidFacts {
         final Map<String,Double> moles=new TreeMap<>(),solids=new TreeMap<>(),tags=new TreeMap<>();
         void component(String id,double amount){if(amount>0)moles.merge(id,amount,Double::sum);}
         void solid(Solid s){solids.merge(s.key(),s.mass,Double::sum);}
-        void tag(String id,double kg){if(kg>0)tags.merge(id,kg,Double::sum);}
+        // WP4d-1: a debt (an account below 0) removed is booked with its sign.
+        void tag(String id,double kg){if(kg!=0)tags.merge(id,kg,Double::sum);}
         void add(Vessel v,Axis from){for(int c=0;c<v.moles.length;c++)component(from.saved.get(c),v.moles[c]);for(var s:v.solids)solid(s);if(v.tags!=null)v.tags.forEach((id,a)->{for(double x:a)tag(id,x);});}
         boolean empty(){return moles.isEmpty()&&solids.isEmpty()&&tags.isEmpty();}
         String summary(){var parts=new ArrayList<String>();moles.forEach((k,v)->parts.add(k+" "+v+" mol"));solids.forEach((k,v)->parts.add(k+" "+v+" kg"));tags.forEach((k,v)->parts.add("tag "+k+" "+v+" kg"));return String.join(", ",parts);}
@@ -1030,7 +1033,8 @@ final class FluidFacts {
                 Integer t=index.get(e.getKey());
                 for(int c=0;c<a.length;c++){if(t!=null&&to[c]>=0)kg[t][to[c]]+=a[c];else removed.tag(e.getKey(),a[c]);}
             }
-            return com.wormzjl.icheme.science.solute.TagSet.of(kg,size);
+            // WP4d-1: a negative amount is accepted on an account of the target axis only.
+            return target.set(kg);
         }
     }
 }

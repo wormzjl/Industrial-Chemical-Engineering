@@ -29,7 +29,9 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         // The speciation law moves no tag through the tag pass: its compound and ion are named in the law (WP4b-1).
         boolean ionisation = law instanceof Ionisation;
         if (ionisation && !makes.isEmpty()) throw new IllegalArgumentException("makes: an ionisation law makes no tags, got " + makes.size());
-        int expected = ionisation ? 0 : law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
+        // A salt's equilibrium (WP4d-1) uses its two gases' accounts, one mole of each, and makes no tag.
+        if (law instanceof Equilibrium && !makes.isEmpty()) throw new IllegalArgumentException("makes: an equilibrium law makes no tags, got " + makes.size());
+        int expected = ionisation ? 0 : law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (!ionisation && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
         var seen = new HashSet<String>();
@@ -69,14 +71,20 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * The window (decision D-r5): the temperature at or above {@code minimumKelvin} (0: none) and the phases that must be
      * present. {@code Reactions} (WP4b) evaluates it on a site's last committed state; the tag pass never reads it.
      */
-    public record Window(double minimumKelvin, boolean oil, boolean freeWater, boolean gas) {
+    public record Window(double minimumKelvin, boolean oil, boolean freeWater, boolean gas, boolean freeWaterForbidden) {
         public Window {
             if (!(minimumKelvin >= 0) || Double.isInfinite(minimumKelvin)) throw new IllegalArgumentException("minimum_kelvin: must be finite and not negative, got " + minimumKelvin);
+            if (freeWater && freeWaterForbidden) throw new IllegalArgumentException("free_water: required or forbidden, not both");
         }
+        /** A window that forbids no phase ({@code freeWaterForbidden} false: WP4d-1 added it). */
+        public Window(double minimumKelvin, boolean oil, boolean freeWater, boolean gas) { this(minimumKelvin, oil, freeWater, gas, false); }
     }
 
-    /** The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), which is no rate. */
-    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation {
+    /**
+     * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4) or a salt's
+     * {@link Equilibrium} (plan 7.5), which are no rates.
+     */
+    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium {
         /** The law's JSON name. */
         String name();
     }
@@ -247,6 +255,30 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /**
+     * {@code equilibrium} (plan 7.5, WP4d-1 of batch 2026-11-16-solute-reaction-system): a salt in equilibrium with its two
+     * gases, {@code NH3 + HCl = NH4Cl(s)}. {@code constant(T) = exp(intercept - slopeKelvin / T)}, bar^2, the product of the
+     * two gases' partial pressures over the solid; {@code saltMolarMass} kg/mol, {@code saltDensity} kg/m3 and
+     * {@code solubilityKgPerKgWater} the salt's. Its record uses the two accounts (a base's ion and an acid's, one mole of
+     * each per mole of salt) and makes no tag. No site applies it yet: the tag pass, its plan, {@code Reactions} and
+     * {@link #order} skip it ({@link SaltEquilibrium} is its pure law).
+     */
+    public record Equilibrium(double intercept, double slopeKelvin, double saltMolarMass, double saltDensity, double solubilityKgPerKgWater) implements Law {
+        public Equilibrium {
+            if (!Double.isFinite(intercept)) throw new IllegalArgumentException("intercept: must be finite, got " + intercept);
+            if (!(slopeKelvin > 0) || Double.isInfinite(slopeKelvin)) throw new IllegalArgumentException("slope_kelvin: must be finite and above 0, got " + slopeKelvin);
+            if (!(saltMolarMass > 0) || Double.isInfinite(saltMolarMass)) throw new IllegalArgumentException("salt_molar_mass_kg_per_mol: must be finite and above 0, got " + saltMolarMass);
+            if (!(saltDensity > 0) || Double.isInfinite(saltDensity)) throw new IllegalArgumentException("salt_density_kg_per_m3: must be finite and above 0, got " + saltDensity);
+            if (!(solubilityKgPerKgWater >= 0) || Double.isInfinite(solubilityKgPerKgWater)) throw new IllegalArgumentException("solubility_kg_per_kg_water: must be finite and not negative, got " + solubilityKgPerKgWater);
+        }
+        @Override public String name() { return "equilibrium"; }
+        /** The constant at {@code kelvin}, bar^2. */
+        public double constant(double kelvin) {
+            if (!(kelvin > 0)) throw new IllegalArgumentException("temperature: must be above 0 K, got " + kelvin);
+            return com.wormzjl.icheme.science.math.DeterministicMath.exp(intercept - slopeKelvin / kelvin);
+        }
+    }
+
+    /**
      * The order in which the tag pass solves the tags of {@code tagIds} (decision D-r3): every tag after each tag it is made
      * from by one of {@code reactions}, ties in the order of {@code tagIds}. A record naming a tag outside {@code tagIds}, or a
      * cycle (a tag made, through the records, from itself) is refused.
@@ -258,7 +290,8 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         var after = new ArrayList<List<Integer>>();
         for (int t = 0; t < n; t++) after.add(new ArrayList<>());
         var before = new int[n];
-        for (var reaction : reactions) for (var use : reaction.uses()) for (var make : reaction.makes()) {
+        // A salt's equilibrium (WP4d-1) makes no tag and is applied by no pass yet: it orders nothing.
+        for (var reaction : reactions) if (!(reaction.law() instanceof Equilibrium)) for (var use : reaction.uses()) for (var make : reaction.makes()) {
             int u = require(index, use.tag(), reaction), m = require(index, make.tag(), reaction);
             after.get(u).add(m); before[m]++;
         }

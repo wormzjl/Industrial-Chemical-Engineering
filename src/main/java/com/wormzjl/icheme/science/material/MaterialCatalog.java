@@ -360,6 +360,8 @@ public final class MaterialCatalog {
     public List<Reaction> reactions(){return reactions;}
     /** The speciation records ({@link Reaction.Ionisation}, WP4b-1), sorted by id. */
     public List<Reaction> ionisations(){return reactions.stream().filter(r->r.law() instanceof Reaction.Ionisation).toList();}
+    /** The salts' equilibrium records ({@link Reaction.Equilibrium}, WP4d-1), sorted by id. */
+    public List<Reaction> equilibria(){return reactions.stream().filter(r->r.law() instanceof Reaction.Equilibrium).toList();}
     /** The transformation record {@code id}, empty when the catalog has none. */
     public Optional<Reaction> reaction(String id){for(var r:reactions)if(r.id().equals(id))return Optional.of(r);return Optional.empty();}
     /** Solid fuel records (kind {@code fuels}, batch 2026-11-09-batch-distiller): a firebox item's heat. */
@@ -794,6 +796,8 @@ public final class MaterialCatalog {
         // The speciation records' volatiles, once the components are known (WP4b-1); a refusal points at the record.
         var ionised=new HashMap<String,String>();
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkIonisation(reactionsById.get(text(o,"id")),names.keySet(),ionised));
+        // The salts' equilibria against the speciation records (WP4d-1); a refusal points at the record.
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkEquilibrium(reactionsById.get(text(o,"id")),reactions));
         for (var o : group(groups,"spine").values()) checked(origins,o,() -> {
             var spine=ReferenceSpine.read(o); require(names,spine.component(),"component"); spines.put(spine.id(),spine);
         });
@@ -1217,14 +1221,28 @@ public final class MaterialCatalog {
                 case "threshold_deposit"->new Reaction.ThresholdDeposit(number(l,"deposition"),number(l,"reynolds_exponent"),number(l,"prandtl_exponent"),number(l,"activation_kelvin"),number(l,"removal_per_pascal"),
                         number(l,"reference_bore_metres"),number(l,"factor_reference"),number(l,"factor_minimum"),number(l,"factor_maximum"),number(l,"fitted_process_hours"));
                 case "ionisation"->readIonisation(l,tags);
-                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit or ionisation, got "+type);
+                case "equilibrium"->{
+                    for(var key:l.keySet())if(!List.of("type","intercept","slope_kelvin","salt_molar_mass_kg_per_mol","salt_density_kg_per_m3","solubility_kg_per_kg_water").contains(key))
+                        throw new IllegalArgumentException(key+": unknown field");
+                    yield new Reaction.Equilibrium(number(l,"intercept"),number(l,"slope_kelvin"),number(l,"salt_molar_mass_kg_per_mol"),number(l,"salt_density_kg_per_m3"),number(l,"solubility_kg_per_kg_water"));
+                }
+                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation or equilibrium, got "+type);
             };
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
+        // A salt's equilibrium (WP4d-1): two used tags, one mole of each per mole of salt, and no product tag; that both are
+        // accounts, a base's ion and an acid's, is checked against the speciation records ({@link #checkEquilibrium}).
+        if(law instanceof Reaction.Equilibrium) {
+            if(uses.size()!=2||uses.get(0).tag().equals(uses.get(1).tag()))throw new IllegalArgumentException("uses: an equilibrium record uses two tags, its two gases' accounts");
+            for(int k=0;k<2;k++)if(uses.get(k).ratio()!=1)throw new IllegalArgumentException("uses["+k+"].ratio: an equilibrium record uses one mole of each, ratio 1");
+            if(!makes.isEmpty())throw new IllegalArgumentException("makes: an equilibrium record makes no tag (its salt is a wall's or a holdup's)");
+        }
         Reaction.Window window;
         var w=object(o,"window");
         try {
             double minimum=w.has("minimum_kelvin")?number(w,"minimum_kelvin"):0;
-            window=new Reaction.Window(minimum,requiredPhase(w,"oil"),requiredPhase(w,"free_water"),requiredPhase(w,"gas"));
+            // free_water: required, forbidden (WP4d-1) or absent; the other phases required or absent.
+            boolean forbidden=w.has("free_water")&&text(w,"free_water").equals("forbidden");
+            window=new Reaction.Window(minimum,requiredPhase(w,"oil"),!forbidden&&requiredPhase(w,"free_water"),requiredPhase(w,"gas"),forbidden);
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("window."+invalid.getMessage(),invalid); }
         var sites=EnumSet.noneOf(Reaction.Site.class);
         for(String name:strings(o,"sites")) {
@@ -1293,15 +1311,31 @@ public final class MaterialCatalog {
         if(before!=null)throw new IllegalArgumentException(law.kind()==Reaction.Ionisation.Kind.WATER?"law.kind: a second water record, after "+before
                 :"law.volatile: "+key+" already has the record "+before);
     }
+    /**
+     * An equilibrium record against the catalog's speciation records (WP4d-1): each used tag is an account, the ion of an
+     * acid's or a base's {@code ionisation} record, and the two are one base's and one acid's. A refusal names the field.
+     */
+    static void checkEquilibrium(Reaction r,List<Reaction> reactions) {
+        if(!(r.law() instanceof Reaction.Equilibrium))return;
+        var kinds=new ArrayList<Reaction.Ionisation.Kind>();
+        for(int k=0;k<r.uses().size();k++) {
+            String tag=r.uses().get(k).tag();Reaction.Ionisation.Kind kind=null;
+            for(var other:reactions)if(other.law() instanceof Reaction.Ionisation law&&law.kind()!=Reaction.Ionisation.Kind.WATER&&tag.equals(law.ion()))kind=law.kind();
+            if(kind==null)throw new IllegalArgumentException("uses["+k+"].tag: "+tag+" is no account, the ion of no acid's or base's ionisation record");
+            kinds.add(kind);
+        }
+        if(!kinds.contains(Reaction.Ionisation.Kind.ACID)||!kinds.contains(Reaction.Ionisation.Kind.BASE))
+            throw new IllegalArgumentException("uses: an equilibrium record uses one base's ion and one acid's, got "+r.uses().get(0).tag()+" and "+r.uses().get(1).tag());
+    }
     private static String reactionTag(Map<String,TagKind> tags,String tag) {
         if(!tags.containsKey(tag))throw new IllegalArgumentException("tag: unknown tag "+tag+", not a solutes record");
         return tag;
     }
-    /** A window's phase: absent, or {@code required}. */
+    /** A window's phase: absent, or {@code required} ({@code free_water} may also be {@code forbidden}, read by the caller). */
     private static boolean requiredPhase(JsonObject w,String key) {
         if(!w.has(key))return false;
         String value=text(w,key);
-        if(!value.equals("required"))throw new IllegalArgumentException(key+": expected required or absent, got "+value);
+        if(!value.equals("required"))throw new IllegalArgumentException(key+(key.equals("free_water")?": expected required, forbidden or absent, got ":": expected required or absent, got ")+value);
         return true;
     }
     /** A dataset's {@code corrosion} sub-record ({@link Corrosion}); a refusal names the field. */

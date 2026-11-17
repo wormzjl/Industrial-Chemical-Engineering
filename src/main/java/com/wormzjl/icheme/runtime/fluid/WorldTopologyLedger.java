@@ -26,14 +26,15 @@ public final class WorldTopologyLedger {
     /**
      * Cumulative explicit construction/destruction, in the common network basis; these are not live stock. {@code tagMasses}
      * (batch 2026-11-16-solute-reaction-system, WP2b): kg of each tag by tag id, a stock without tags at its default
-     * contents; a tag with a zero total is not in the map. Not saved yet (WP2c): a loaded total has none.
+     * contents; a tag with a zero total is not in the map. Not saved yet (WP2c): a loaded total has none. A total may be
+     * below 0 (WP4d-1): an account's debt, booked with its sign.
      */
     public record MaterialTotal(double[] moles,double totalEnergy,Map<String,Double> solidMasses,Map<String,Double> tagMasses) {
         public MaterialTotal(double[] moles,double totalEnergy){this(moles,totalEnergy,Map.of());}
         public MaterialTotal(double[] moles,double totalEnergy,Map<String,Double> solidMasses){this(moles,totalEnergy,solidMasses,Map.of());}
         public MaterialTotal {
             solidMasses=Map.copyOf(solidMasses);for(var entry:solidMasses.entrySet())if(entry.getKey().isBlank()||entry.getKey().length()>256||!Double.isFinite(entry.getValue())||entry.getValue()<0)throw new IllegalArgumentException("Invalid external solid total");
-            tagMasses=Map.copyOf(tagMasses);for(var entry:tagMasses.entrySet())if(entry.getKey().isBlank()||entry.getKey().length()>256||!Double.isFinite(entry.getValue())||entry.getValue()<0)throw new IllegalArgumentException("Invalid external tag total");
+            tagMasses=Map.copyOf(tagMasses);for(var entry:tagMasses.entrySet())if(entry.getKey().isBlank()||entry.getKey().length()>256||!Double.isFinite(entry.getValue()))throw new IllegalArgumentException("Invalid external tag total");
             moles=moles.clone();if((moles.length<1||moles.length>com.wormzjl.icheme.science.material.MaterialAxis.MAX_CONSERVED_COMPONENTS)||!Double.isFinite(totalEnergy))throw new IllegalArgumentException("Invalid external material total");
             for(double n:moles)if(!Double.isFinite(n)||n<0)throw new IllegalArgumentException("Invalid external component total");
         }
@@ -91,8 +92,9 @@ public final class WorldTopologyLedger {
         public Restated {
             if(!Double.isFinite(energy))throw new IllegalArgumentException("Invalid restated energy");
             removedMoles=Map.copyOf(removedMoles);removedSolids=Map.copyOf(removedSolids);removedTags=Map.copyOf(removedTags);
+            // A removed tag may be below 0 (WP4d-1): an account's debt, with its sign.
             for(var amounts:List.of(removedMoles,removedSolids,removedTags))for(var e:amounts.entrySet())
-                if(e.getKey().isBlank()||e.getKey().length()>256||!Double.isFinite(e.getValue())||e.getValue()<0)throw new IllegalArgumentException("Invalid removed amount "+e.getKey());
+                if(e.getKey().isBlank()||e.getKey().length()>256||!Double.isFinite(e.getValue())||e.getValue()<0&&amounts!=removedTags)throw new IllegalArgumentException("Invalid removed amount "+e.getKey());
         }
         public Restated plus(Restated other) {
             var moles=new HashMap<>(removedMoles);other.removedMoles.forEach((k,v)->moles.merge(k,v,Double::sum));
