@@ -109,7 +109,7 @@ A gasifier unit needs more than the module, in the reactor design task (CK-5): t
 
 ## 6. Simplifications
 
-Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main thread as the approval of K1 to K9. K10 to K12 (CK-2), put to the owner with their numbers on 2026-11-17: "Approve all three".
+Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main thread as the approval of K1 to K9. K10 to K12 (CK-2), put to the owner with their numbers on 2026-11-17: "Approve all three". K13 (CK-2b, the cap’s end state), put to the owner the same day: "Approve K13".
 
 | | Simplification | Effect |
 |---|---|---|
@@ -125,6 +125,7 @@ Owner, 2026-11-17, after the explanation of K5 and K8: "ok". Read by the main th
 | K10 | A coked side gets no decoking term while the coke’s flux at the inlet state is below 1e-9 kg/(m² s) | A wall fouled to 0.6 kg/m² would lose it in 19 years at that flux. Steam at 370 °C (4.4e-11) is left out, steam at 450 °C (1.6e-9) is in. Without it every coked side in service would be solved slice by slice |
 | K11 | A passage’s residence time is its volume over the volume flow of all phases together (no slip) | With liquid in the passage the gas stays as long as the liquid |
 | K12 | In a passage, gas compounds other than the mechanism’s six species do not react: nitrogen and the other gases with thermochemistry are inert, the rest is a diluent | Oil vapour left in a coil does not burn in the decoke’s term (methane only until CK-3 and CK-4) |
+| K13 | A wall at or below 1.2e-6 kg of coke per m² is clean; the slice that would leave less than that takes all that is left, booked to the accounts as every burn | 1 nm of coke at 1 200 kg/m³: 1e-9 m²K/W against 5e-4 for a fouled wall; 0.24 g on a 200 m² wall. Without it the cap of S4 halves the coke each slice (about 1 075 slices to underflow) and the island never returns to a certificate |
 
 ## 7. Work packages
 
