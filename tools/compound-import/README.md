@@ -78,7 +78,7 @@ Parser check (plain `javac`, no Gradle; reads `src/`, writes only `tmp/`): compi
 | `import.mjs` | The import; writes the records, `lang-en_us.json` (suggested English lines), `report.json`, and prints fit errors, pair sources and the cross-check table |
 | `chemsep.mjs` | ChemSep XML reader and the ChemSep equations 1-4, 10, 16, 100-102, 105, 107 |
 | `pairs.mjs` | `kij_pr.dat` (Portuguese labels mapped to CAS), `pr_ip.dat` (ChemSep index pairs), `pr.ipd` (2009 corrections, cross-check only), the D3 choice |
-| `regression.mjs` | Compares the regression import with `properties/tjl19_*.json`, `interactions/tjl20.json` and the NIST points of `transport/liquid_calibration.json` |
+| `regression.mjs` | Compares the regression import with `properties/tjl19_*.json`, `interactions/tjl20.json` and the calibration points of `transport/liquid_calibration.json` (CoolProp 8.0.0) |
 | `selection-tier1.json` | The 24 Tier 1 compounds of REFINERY_COMPOUNDS_REVIEW.md P1 with their D6 ids, and the import form |
 | `selection-regression.json` | The six bundled light ends in the bundled form |
 | `selection-freezing-existing.json` | Freezing sub-records for the existing datasets |

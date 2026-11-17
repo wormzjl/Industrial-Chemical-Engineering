@@ -1,5 +1,5 @@
 // Regression check of the import against the bundled light-end records (properties/tjl19_*.json, DWSIM 10.2.3
-// ChemSep values), the tjl20 pair library and the NIST liquid calibration points.
+// ChemSep values), the tjl20 pair library and the liquid calibration points (CoolProp 8.0.0).
 //
 // Usage: node regression.mjs <dwsim-data dir> <selection-regression.json> <import out dir> <materials dir>
 // Run import.mjs with the same selection into <import out dir> first. Prints every difference with its size.
@@ -71,13 +71,13 @@ for (const k of [...new Set([...mine.keys(), ...theirs.keys()])].sort()) {
   say(`  ${k}: import ${a ? a.kij + ' [' + a.source + ']' : 'none'}, tjl20 ${b ? b.kij : 'none'}`);
 }
 
-// Liquid volume: ChemSep eq. 105 saturated liquid at each NIST calibration point's temperature.
-const nist = read(join(materialsDir, 'transport', 'liquid_calibration.json')).points;
-console.log('NIST calibration points (2 MPa compressed liquid) vs ChemSep eq. 105 saturated liquid at the same T:');
+// Liquid volume: ChemSep eq. 105 saturated liquid at each calibration point's temperature.
+const calibration = read(join(materialsDir, 'transport', 'liquid_calibration.json')).points;
+console.log('Calibration points, CoolProp 8.0.0 (2 MPa compressed liquid) vs ChemSep eq. 105 saturated liquid at the same T:');
 for (const s of selection.compounds) {
-  const p = nist.find((x) => x.component === s.id), c = byCas.get(s.cas);
+  const p = calibration.find((x) => x.component === s.id), c = byCas.get(s.cas);
   if (!p) continue;
   const v = 1 / (evaluate(c.rho, p.temperatureKelvin) * 1000);
-  console.log(`  ${s.id} ${p.temperatureKelvin} K: NIST ${p.molarVolumeCubicMetres}, eq. 105 ${v} (${fmt(rel(v, p.molarVolumeCubicMetres))})`);
+  console.log(`  ${s.id} ${p.temperatureKelvin} K: CoolProp ${p.molarVolumeCubicMetres}, eq. 105 ${v} (${fmt(rel(v, p.molarVolumeCubicMetres))})`);
 }
 console.log(`${differences} differences`);
