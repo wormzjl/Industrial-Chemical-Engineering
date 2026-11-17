@@ -732,8 +732,13 @@ final class FluidFacts {
      * the facts' tags are D-m's content per kg by design ({@link Island#at}), the state's the span pass's.
      */
     static String disagreement(Island facts,PassiveNetwork graph,long committed){return disagreement(facts,graph,committed,null);}
-    static String disagreement(Island facts,PassiveNetwork graph,long committed,List<String> tagIds) {
-        boolean drifted=facts.drift!=null&&committed!=facts.drift.baseTick;
+    static String disagreement(Island facts,PassiveNetwork graph,long committed,List<String> tagIds){return disagreement(facts,graph,committed,tagIds,false);}
+    /**
+     * {@code reacted}: the state's span applied transformations since the certificate's base (WP4r-2), so its tags are the
+     * span pass's and the facts' the base's, as where a drift applies.
+     */
+    static String disagreement(Island facts,PassiveNetwork graph,long committed,List<String> tagIds,boolean reacted) {
+        boolean drifted=reacted||facts.drift!=null&&committed!=facts.drift.baseTick;
         var vessels=new HashMap<Long,Vessel>();for(var v:facts.at(committed))vessels.put(v.id,v);
         for(var n:graph.reservoirs()) {
             if(n.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;

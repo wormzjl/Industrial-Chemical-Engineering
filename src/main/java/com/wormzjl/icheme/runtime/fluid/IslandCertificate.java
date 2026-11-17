@@ -393,11 +393,19 @@ public final class IslandCertificate {
     /**
      * A certificate as a checkpoint keeps it: the tick its island first certified (a renewal keeps it), its horizon,
      * the solved interval it replays together with the graph that interval started from, and the signature it was
-     * issued under. The interval's end is the certificate's base tick; its result's graph is the base graph.
+     * issued under. The interval's end is the certificate's base tick; its result's graph is the base graph. {@code plan}
+     * is the transformations the certificate's span applies (WP4r-2: one span, one plan); {@code planDropped} is not saved:
+     * the reason a load dropped the saved plan (a record the catalog no longer holds at its revision), null otherwise, and
+     * such a certificate is discarded after its island is materialised with the empty plan.
      */
-    public record Saved(long sinceTick,long horizonTick,Interval interval,Signature signature) {
+    public record Saved(long sinceTick,long horizonTick,Interval interval,Signature signature,com.wormzjl.icheme.science.reaction.TagPlan plan,String planDropped) {
+        /** A certificate without transformations. */
+        public Saved(long sinceTick,long horizonTick,Interval interval,Signature signature){this(sinceTick,horizonTick,interval,signature,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY,null);}
+        /** A certificate with its span's {@code plan}. */
+        public Saved(long sinceTick,long horizonTick,Interval interval,Signature signature,com.wormzjl.icheme.science.reaction.TagPlan plan){this(sinceTick,horizonTick,interval,signature,plan,null);}
         public Saved {
-            Objects.requireNonNull(interval);Objects.requireNonNull(signature);
+            Objects.requireNonNull(interval);Objects.requireNonNull(signature);Objects.requireNonNull(plan);
+            if(planDropped!=null&&!plan.empty())throw new IllegalArgumentException("A dropped saved plan replays with the empty plan");
             if(sinceTick<0||sinceTick>interval.endTick()||horizonTick<=interval.endTick())
                 throw new IllegalArgumentException("Saved certificate needs 0 <= since <= base < horizon: since "+sinceTick+", base "+interval.endTick()+", horizon "+horizonTick);
         }
@@ -413,7 +421,7 @@ public final class IslandCertificate {
     /** {@code time} is the factor the island runs under: a saved interval's seconds must be its ticks under it. */
     static IslandCertificate rebuild(Saved saved,double[] molecularWeights,SimulationTime time){return rebuild(saved,interval->new Summary(interval,molecularWeights,time),time);}
     /** {@link #rebuild(Saved,double[],SimulationTime)} on the island's {@code model}, on whose tag axis a replay moves tags. */
-    static IslandCertificate rebuild(Saved saved,FluidThermodynamics model){return rebuild(saved,interval->new Summary(interval,model),model.time());}
+    static IslandCertificate rebuild(Saved saved,FluidThermodynamics model){return rebuild(saved,interval->new Summary(interval,model,saved.plan()),model.time());}
     private static IslandCertificate rebuild(Saved saved,java.util.function.Function<Interval,Summary> summarise,SimulationTime time) {
         var interval=saved.interval();
         if(interval.result().advancedSeconds()!=time.seconds(interval.endTick()-interval.startTick()))
@@ -437,6 +445,7 @@ public final class IslandCertificate {
         if(!policy.enabled())return new Restored(null,"certificates are off (restDetection=false)");
         String difference=saved.signature().difference(Signature.of(model,policy));
         if(difference!=null)return new Restored(null,"its "+difference+" changed");
+        if(saved.planDropped()!=null)return new Restored(null,"its reactions' plan "+saved.planDropped());
         var rebuilt=rebuild(saved,model);
         var issued=issue(rebuilt.summary,policy);
         if(issued.certificate()==null||issued.certificate().horizonTick!=saved.horizonTick())

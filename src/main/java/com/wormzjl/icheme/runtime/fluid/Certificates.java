@@ -145,6 +145,8 @@ final class Certificates {
         var restored=IslandCertificate.restore(saved,island.model,coordinator.settings.certificates());
         if(restored.certificate()!=null) {
             island.certificate=restored.certificate();island.certifiedSince=saved.sinceTick();island.signature=saved.signature();island.retained=null;
+            // The plan its span applies (WP4r-2): the reactions' first pass after the load gives it again, and an equal one wakes nothing.
+            island.plan=saved.plan();
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.certificatesRestored);
         } else {
             // Awake now, with a new status: its unit records neither the certificate nor that status, so it is written afresh.

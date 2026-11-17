@@ -91,7 +91,7 @@ public final class IslandCoordinator {
                     &&Double.doubleToLongBits(largestFlow)==Double.doubleToLongBits(c.largestFlow)&&saved.map(Certified::identity).equals(c.saved.map(Certified::identity));
         }
         @Override public int hashCode(){return Objects.hash(drift,sinceTick,baseTick,horizonTick,largestFlow,saved.map(Certified::identity));}
-        private static List<Object> identity(IslandCertificate.Saved s){return List.of(s.interval().startTick(),s.interval().endTick(),s.signature());}
+        private static List<Object> identity(IslandCertificate.Saved s){return List.of(s.interval().startTick(),s.interval().endTick(),s.signature(),s.plan());}
     }
     public record Snapshot(long id,long revision,PassiveNetwork graph,IslandClock.Snapshot clock,
                            Optional<PassiveIntervalSolver.Result> lastResult,String status,Map<UUID,Long> fences,Optional<Certified> certificate,long payloadGeneration) {
@@ -199,7 +199,7 @@ public final class IslandCoordinator {
         Snapshot snapshot(){return new Snapshot(id,revision,graph,clock.snapshot(),lastResult,
                 !suspended&&!clock.busy()&&fence()==clock.committedTick()?"WAITING: event alignment":status,frozenFences(),
                 certificate==null?Optional.empty():Optional.of(new Certified(certificate.drift(),certifiedSince,certificate.baseTick(),certificate.horizonTick(),certificate.largestFlow(),
-                        suspended?Optional.empty():Optional.of(new IslandCertificate.Saved(certifiedSince,certificate.horizonTick(),certificate.interval(),signature)))),
+                        suspended?Optional.empty():Optional.of(new IslandCertificate.Saved(certifiedSince,certificate.horizonTick(),certificate.interval(),signature,certificate.summary().plan)))),
                 payloadGeneration);}
         /** Something a checkpoint payload records changed: the next checkpoint encodes this island afresh. */
         void touch(){payloadGeneration=PAYLOAD_GENERATIONS.incrementAndGet();}
@@ -349,8 +349,9 @@ public final class IslandCoordinator {
     /**
      * Island {@code island}'s plan changed (compared by value): a certified island ends its certificate at the next decision
      * point, materialised with the plan it was certified with, and its next slice reads the new plan (as {@link #portsMoved}).
+     * A plan equal to the one the island runs with (a restored certificate's, WP4r-2) wakes nothing.
      */
-    public void plansMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
+    public void plansMoved(long island){owned();var i=islands.get(island);if(i!=null&&!i.plan.equals(tagPlans.plan(island)))toWake.add(island);}
     /** A running column's plan for {@code island} moved: a certified island ends its certificate at the next decision point. */
     public void portsMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
     private boolean reconsideringPartners;
