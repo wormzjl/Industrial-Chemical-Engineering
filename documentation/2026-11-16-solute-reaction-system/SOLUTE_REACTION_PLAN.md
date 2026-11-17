@@ -226,8 +226,7 @@ The reactor units (section 14) must answer to the crude as well. Review 7.6 list
 Cost and bounds:
 
 - No tags on the island: the pass is skipped by one test.
-- An island without a phase draw: every carrier has the same `f_i`, so one factorization serves all.
-- Otherwise one factorization of the island's node count per carrier and class that holds a tag (at most 38 with these records, about 15 for a salted crude), and one back-substitution per tag held. The cost is judged by these counts in the campaign's counters.
+- One factorization of the island's node count per carrier and class that holds a tag (at most 38 with these records, about 15 for a salted crude), and one back-substitution per tag held. The cost is judged by these counts in the campaign's counters.
 - Per interval, not per step.
 
 Certified islands: a replay advances the flows linearly; at a materialisation the tag pass takes the whole replayed span as one implicit step, which lands on the steady tag field. Tags are not part of the certificate's stationarity test, so a tag front does not keep a steady island solving.
@@ -552,7 +551,7 @@ A sheet stream carries a `TagSet`; a feed states its crude by value (cut amounts
 
 | Item | Where | Bound |
 |---|---|---|
-| Tag transport | The island's worker, once per interval | The usual case with randomized crudes: every oil island carries tags. One factorization without a phase draw; else one per carrier and class that holds a tag (at most 38). Each is one scalar per node, against the step's Newton with a block per node and several factorizations per step. Skipped without tags |
+| Tag transport | The island's worker, once per interval | The usual case with randomized crudes: every oil island carries tags. One factorization per carrier and class that holds a tag (at most 38; over several substeps the carriers' shares differ, so one does not serve all). Each is one scalar per node, against the step's Newton with a block per node and several factorizations per step. Skipped without tags |
 | Coke fines to a solid | The island's worker, at an interval's start, flagged vessels only | One bit test per vessel; a flagged vessel: one subtraction per carrier and the refresh's restate, which the interval's start runs for a stock that may convert anyway |
 | Transformation coefficients | Server thread, at the 5 s cadence | 256 sites a pass; a site outside its window costs one comparison |
 | Hydrogen chloride | Islands that carry it | One compound more in their flash (about 1 in 30 for an overhead system) |
