@@ -39,6 +39,21 @@ Options:
 - **B. Evaluate the Reynolds number on a reference bore of 20 mm** (the size the law was fitted on), so the law depends on speed and fluid, not on the tube's size. The heater then reads as the 20 mm column above. Recommended: the size dependence is an artefact of using a dimensionless fit outside the tube sizes it was fitted on.
 - **C. Raise both constants** until the coil meets 10 hours. Not recommended: small tubes then foul in 2 to 3 hours.
 
+### F2b. The plan's fouling time contradicts the owner's decisions of the fouling batch
+
+Owner, 2026-11-17, on the plan's "0.0009 m²K/W in 10 process hours at 350 °C and 1 m/s": "That's too fast". It is also against two decisions the owner made in batch 2026-11-16-fouling-corrosion, which the plan's number predates: D12 (a deposit builds over 100 process hours, ten times the first 10) and D14 (the end deposits halved: hot crude 0.00045 m²K/W, the status `FOULED` from 0.0005). The plan's rate, 2.5e-8 m²K/J, is also about 13 times a plant's by its own count.
+
+Proposed calibration, with option B of F2 and the factor of F3: the medium crude (`p` 1) at a film temperature of 350 °C and 1 m/s reaches `FOULED` (0.0005 m²K/W) in 100 process hours. Both constants are divided by 8.1 (0.0575 to 0.0071, 1.59e-10 to 1.96e-11 per Pa), so the threshold speeds stay. The rate at that point is 1.4e-9 m²K/J, the upper end of what plants measure at that temperature (2e-10 to 2e-9).
+
+Process hours to `FOULED`:
+
+| Crude (`p`) | 250 °C, 1 m/s | 250 °C, 2 m/s | 350 °C, 1 m/s | 350 °C, 2 m/s |
+|---|---|---|---|---|
+| Light (0.2) | 2 200 | 5 900 | 500 | 840 |
+| Medium (1.0) | 420 | 1 300 | 100 | 170 |
+| Heavy (3.0) | 130 | 470 | 32 | 57 |
+| Dilbit (3.25) | 150 | 430 | 37 | 63 |
+
 ### F3. The crude factor of surface coking
 
 `p = clamp(asphaltenes / 0.03, 0.2, 3)`. The measured crudes give 0.03 (light, on the floor 0.2), 1.33 (medium), 4.0 and 4.3 (heavy and dilbit, both on the cap 3). Proposed: `p = clamp((asphaltenes + asphaltene_cores) / 0.04, 0.2, 4)`: medium 1.0, heavy 3.0, dilbit 3.25, and oil that has already reacted in a hot holdup keeps its factor.
