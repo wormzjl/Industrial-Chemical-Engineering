@@ -195,6 +195,23 @@ library added for other compounds moves no identity of a view without them. Assa
   most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`, `core_coking` 0.5 MJ/kg at
   `core_coking-r2`) form `SolidPlan` (on `TagModel.solids`, null where no tag has a block), which `SoluteExchange` reads
   at the interval's start ([fluid-interval.md](fluid-interval.md)).
+- Accounts (plan 7.5, D15, WP4d-1): the ion tag of an acid's or a base's `ionisation` record (`acid_chloride`,
+  `ammonium`) is an account, `TagModel.accountAt` (`TagModel.accountsOf` over the catalog's records, whether or not a
+  model lists the volatile). Its amount may be below 0, a debt of its compound in transit that a holdup settles; every
+  other tag is refused below 0. `TagSet.of(kg, carriers, accounts)` and `TagModel.set` build a set with a debt;
+  `TagSet.of` without the mask stays strict; `plus`, `rescaled` and `mapped` keep the sign. The tag pass carries a debt as
+  an amount (an account's row is never set to 0 or flushed as roundoff; a negative booking is turned to the other
+  direction, so every `Boundary` stays not negative); stranding moves it as an amount; an at-once record whose used
+  account holds a debt on a carrier reacts the net from the carriers above 0. A ledger total (`MaterialTotal`,
+  `Restated.removedTags`) takes the signed value; `IslandSets.ions` and `Reactions.ions` grow a volatile for an account
+  other than 0; `Reactions`' site evaluation and the corrosion and particle reads see no account.
+- Salts (plan 7.5, WP4d-1): a `reactions` record whose law is `Reaction.Equilibrium` (`constant(T) = exp(intercept −
+  slope / T)`, bar², the product of the two gases' partial pressures over the solid; the salt's molar mass, density and
+  solubility) uses its two gases' accounts, one base's ion and one acid's (`MaterialCatalog.checkEquilibrium`), one mole of
+  each, and makes no tag; `equilibria()` lists them; `ammonium_chloride-r1` (ln K = 34.29 − 21 193 K / T). The window may
+  forbid free water (`Window.freeWaterForbidden`). `science/reaction/SaltEquilibrium` is the pure law: `reacted(pa, pb, K)`
+  (the positive root's part where `pa pb > K`, else 0) and `depositionKelvin`. No site applies it yet: `Reaction.order`,
+  `Reactions` and the tag pass skip it.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 
