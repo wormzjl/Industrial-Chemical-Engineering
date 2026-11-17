@@ -277,4 +277,209 @@ class TagTransportTest {
         int n = held.length, kinds = TagTransport.REMOVALS.size();
         return new TagTransport.Rows(n, fixed, junction, held, new double[kinds][n], donor, receiver, moved, held.clone(), new double[kinds][n], moved.clone());
     }
+
+    // ---------------- transformations (WP4a, decisions D-r1 to D-r7) ----------------
+
+    private static final List<com.wormzjl.icheme.science.reaction.Reaction> RECORDS = MaterialCatalog.bundled().reactions();
+    private static int record(String id) {
+        for (int r = 0; r < RECORDS.size(); r++) if (RECORDS.get(r).id().equals(id)) return r;
+        throw new AssertionError(id);
+    }
+    private static com.wormzjl.icheme.science.reaction.TagPlan.Term term(String id, double coefficient) { return new com.wormzjl.icheme.science.reaction.TagPlan.Term(record(id), coefficient); }
+    private static com.wormzjl.icheme.science.reaction.TagPlan plan(Map<Long, List<com.wormzjl.icheme.science.reaction.TagPlan.Term>> nodes, Map<Long, List<com.wormzjl.icheme.science.reaction.TagPlan.Term>> pipes, Map<Long, List<Integer>> atOnce) {
+        return com.wormzjl.icheme.science.reaction.TagPlan.of(RECORDS, nodes, pipes, atOnce);
+    }
+    /** The largest relative residual of the balance identity over every case of this section. */
+    private static double residual = 0;
+
+    /** Per tag: start + entered + made = end + left + used, within 1e-12 of the largest term (the pitfall's identity). */
+    private static void assertBalanced(TagModel model, PassiveNetwork initial, TagTransport.Applied applied) {
+        var result = applied.result();
+        for (int t = 0; t < model.tagCount(); t++) {
+            double start = 0, end = 0, left = 0, entered = 0, made = applied.made()[t], used = applied.used()[t];
+            for (var node : initial.reservoirs()) if (!node.fixed()) start += of(node, model).total(t);
+            for (var node : result.graph().reservoirs()) if (!node.fixed()) end += node.inventory().tags().total(t);
+            for (var b : result.tagBoundaries()) if (b.direction() < 0) left += b.kg().total(t); else entered += b.kg().total(t);
+            double largest = Math.max(Math.max(Math.max(start, end), Math.max(left, entered)), Math.max(made, used));
+            double r = Math.abs(start + entered + made - end - left - used);
+            if (largest > 0) residual = Math.max(residual, r / largest);
+            assertEquals(start + entered + made, end + left + used, 1e-12 * largest, model.tags().get(t).id() + ": start " + start + ", entered " + entered + ", made " + made + ", end " + end + ", left " + left + ", used " + used);
+        }
+        System.out.println("WP4A_RESIDUAL largest relative so far " + residual);
+    }
+    private static void assertSameTags(PassiveIntervalSolver.Result a, PassiveIntervalSolver.Result b, String what) {
+        for (int i = 0; i < a.graph().reservoirs().size(); i++) {
+            var x = a.graph().reservoirs().get(i).inventory().tags(); var y = b.graph().reservoirs().get(i).inventory().tags();
+            if (x == null || y == null) { assertSame(x, y, what); continue; }
+            assertTrue(Arrays.deepEquals(x.kg(), y.kg()), what + ": node " + i + " bit for bit");
+        }
+        assertEquals(a.tagBoundaries().size(), b.tagBoundaries().size(), what);
+        for (int k = 0; k < a.tagBoundaries().size(); k++) {
+            var x = a.tagBoundaries().get(k); var y = b.tagBoundaries().get(k);
+            assertEquals(x.nodeId(), y.nodeId()); assertEquals(x.kind(), y.kind()); assertEquals(x.direction(), y.direction());
+            assertTrue(Arrays.deepEquals(x.kg().kg(), y.kg().kg()), what + ": boundary " + k + " bit for bit");
+        }
+    }
+    /** A stock of {@code state}'s moles at its defaults with {@code amounts} (tag id, carrier, kg) set. */
+    private TagSet stock(FluidThermodynamics.State state, Object... amounts) {
+        var kg = tags.defaults(new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()).kg();
+        for (int k = 0; k < amounts.length; k += 3) kg[tag((String) amounts[k])][(Integer) amounts[k + 1]] = (Double) amounts[k + 2];
+        return TagSet.of(kg, mw.length);
+    }
+    private static double total(PassiveNetwork.Reservoir node, TagModel model, int t) { return of(node, model).total(t); }
+
+    // 11. D-r4: with the empty plan, and with a plan whose terms name nothing on the island, the pass is WP2's bit for bit.
+    @Test void theEmptyPlanAndAPlanOfOtherNodesGiveTheSameResultBitForBit() {
+        var donor = vessel(350, 3e5, .5, 0);
+        var crude = vessel(350, 3e5, .9, 0);
+        var supply = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR);
+        supply = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR, supply.inventory().withTags(scaled(supply.inventory().moles(), "nitrogen", 3)));
+        var fixtures = List.of(
+                new PassiveNetwork(List.of(tank(1, donor, scaled(new PassiveNetwork.Reservoir(1, 0, donor).inventory().moles(), "sulfur", 2)), tank(2, vessel(350, 1e5, .1, 0), null)),
+                        List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE))),
+                new PassiveNetwork(List.of(supply, tank(2, vessel(350, 2e5, .1, 0), null), new PassiveNetwork.Reservoir(3, 0, MODEL.initialNitrogenCharge(1, 350, 101325, NOOP), NodeKind.VOID)),
+                        List.of(new PassiveNetwork.Pipe(4, 0, 1, LINE), new PassiveNetwork.Pipe(5, 1, 2, LINE))),
+                new PassiveNetwork(List.of(tank(1, donor, scaled(new PassiveNetwork.Reservoir(1, 0, donor).inventory().moles(), "sulfur", 2)),
+                        new PassiveNetwork.Reservoir(2, 0, donor, NodeKind.JUNCTION), tank(3, vessel(350, 1e5, .1, 0), null)),
+                        List.of(new PassiveNetwork.Pipe(4, 0, 1, LINE), new PassiveNetwork.Pipe(5, 1, 2, LINE))));
+        var elsewhere = plan(Map.of(999L, List.of(term("chloride_hydrolysis", .1))), Map.of(998L, List.of(term("bulk_coking", .5))), Map.of(997L, List.of(record("caustic_on_oil"))));
+        assertFalse(elsewhere.empty());
+        for (var graph : fixtures) {
+            var solved = solve(graph, 5);
+            var three = TagTransport.apply(tags, graph, solved);
+            assertSameTags(solved, three, "the three-parameter call is the solver's own pass");
+            assertSameTags(three, TagTransport.apply(tags, graph, solved, com.wormzjl.icheme.science.reaction.TagPlan.EMPTY), "the empty plan");
+            assertSameTags(three, TagTransport.apply(tags, graph, solved, elsewhere), "a plan of other nodes and pipes");
+            var applied = TagTransport.run(tags, graph, solved, elsewhere);
+            for (int t = 0; t < tags.tagCount(); t++) { assertEquals(0, applied.used()[t]); assertEquals(0, applied.made()[t]); }
+        }
+    }
+
+    // 12. D-r1: a stirred vessel at steady through-flow transforms k tau / (1 + k tau) of what arrives, at any interval length.
+    @Test void aStirredVesselAtSteadyThroughFlowConvertsKTauOverOnePlusKTau() {
+        double held = 10, flow = 1, k = .05, tau = held / flow, inflow = 2e-3;
+        int kinds = TagTransport.REMOVALS.size();
+        for (double ratio : new double[]{.1, 1, 10}) {
+            double dt = ratio * tau, supplied = inflow * flow * dt;
+            var rows = new TagTransport.Rows(3, new boolean[]{true, false, true}, new boolean[3], new double[]{0, held, 0}, new double[kinds][3], new int[]{0, 1}, new int[]{1, 2},
+                    new double[]{flow * dt, flow * dt}, new double[]{0, held, 0}, new double[kinds][3], new double[]{flow * dt, flow * dt}, TagTransport.outgoing(3, new int[]{0, 1}),
+                    new double[]{0, k * dt * held, 0}, null);
+            double end = 0; TagTransport.Solved solved = null;
+            for (int interval = 0; interval < 5000; interval++) {
+                solved = TagTransport.solve(rows, new double[][]{{0, end + supplied, 0}}, "test");
+                double next = solved.end()[0][1];
+                if (Math.abs(next - end) <= 1e-18 * supplied) { end = next; break; }
+                end = next;
+            }
+            double converted = solved.reacted()[0][1] / supplied;
+            assertEquals(k * tau / (1 + k * tau), converted, 1e-9, "dt / tau " + ratio);
+            assertEquals(supplied, solved.reacted()[0][1] + solved.toFixed()[0][1], 1e-15 * supplied, "steady: what arrives reacts or leaves");
+        }
+    }
+
+    // 13. D-r1, D-r7: a closed vessel transforms k dt / (1 + k dt) per interval; the acid lands on the water, else on the lightest cut with liquid.
+    @Test void aClosedVesselTransformsKDtOverOnePlusKDtAndPlacesTheAcid() {
+        double k = .038, dt = 20;
+        int hydrolysable = tag("hydrolysable_chloride"), acid = tag("acid_chloride");
+        for (boolean wet : new boolean[]{true, false}) {
+            var state = wet ? vessel(330, 3e5, .3, .3) : vessel(330, 3e5, .5, 0);
+            var graph = new PassiveNetwork(List.of(tank(1, state, stock(state, "hydrolysable_chloride", pc11, 1e-3, "acid_chloride", water, 0.0, "acid_chloride", pc05, 0.0, "acid_chloride", pc11, 0.0))), List.of());
+            var solved = solve(graph, dt);
+            var applied = TagTransport.run(tags, graph, solved, plan(Map.of(1L, List.of(term("chloride_hydrolysis", k))), Map.of(), Map.of()));
+            assertBalanced(tags, graph, applied);
+            var end = applied.result().graph().reservoirs().getFirst().inventory().tags();
+            double start = 1e-3, share = k * dt / (1 + k * dt);
+            assertEquals(start * (1 - share), end.total(hydrolysable), 1e-15 * start, "keeps 1 / (1 + k dt)");
+            assertEquals(start * share, end.total(acid), 1e-15 * start, "chlorine mole for mole");
+            int target = wet ? water : pc05;
+            assertEquals(start * share, end.get(acid, target), 1e-15 * start, wet ? "on the water" : "on the lightest cut with liquid");
+        }
+    }
+
+    // 14. D-r2: a passage converts X of what the link carried; it arrives at the receiver as product.
+    @Test void aPassageConvertsXOfWhatTheLinkCarried() {
+        var donor = vessel(350, 3e5, .5, 0); var after = vessel(350, 1e5, .1, 0);
+        int hydrolysable = tag("hydrolysable_chloride"), acid = tag("acid_chloride");
+        var graph = new PassiveNetwork(List.of(tank(1, donor, stock(donor, "hydrolysable_chloride", pc11, 1e-3, "hydrolysable_chloride", pc05, 2e-3)),
+                tank(2, after, stock(after, "hydrolysable_chloride", pc11, 0.0, "hydrolysable_chloride", pc05, 0.0, "acid_chloride", pc05, 0.0, "acid_chloride", pc11, 0.0))),
+                List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)));
+        var solved = solve(graph, 5);
+        var none = TagTransport.apply(tags, graph, solved);
+        double arrived = none.graph().reservoirs().get(1).inventory().tags().total(hydrolysable);
+        assertTrue(arrived > 0);
+        double x = .4;
+        var applied = TagTransport.run(tags, graph, solved, plan(Map.of(), Map.of(3L, List.of(term("chloride_hydrolysis", x))), Map.of()));
+        assertBalanced(tags, graph, applied);
+        var receiver = applied.result().graph().reservoirs().get(1).inventory().tags();
+        assertEquals(arrived * (1 - x), receiver.total(hydrolysable), 1e-12 * arrived, "1 - X arrives as the tag");
+        assertEquals(arrived * x, receiver.total(acid), 1e-12 * arrived, "X arrives as product");
+        assertEquals(arrived * x, applied.made()[acid], 1e-12 * arrived);
+        assertEquals(none.graph().reservoirs().get(0).inventory().tags().total(hydrolysable), applied.result().graph().reservoirs().get(0).inventory().tags().total(hydrolysable), 1e-15,
+                "the donor keeps what it kept");
+    }
+
+    // 15. D-r6: caustic at once uses up the smaller reactant by the ratio; the salt keeps the chlorine.
+    @Test void causticAtOnceUsesUpTheSmallerReactantAndKeepsTheChlorine() {
+        double ratio = 0.039997 / 0.035453;
+        int hydrolysable = tag("hydrolysable_chloride"), caustic = tag("caustic"), salt = tag("salt");
+        var state = vessel(330, 3e5, .3, .3);
+        for (double[] amounts : new double[][]{{1e-3, 2e-3}, {3e-3, 1e-3}}) {
+            var graph = new PassiveNetwork(List.of(tank(1, state, stock(state, "hydrolysable_chloride", pc11, amounts[0], "caustic", water, amounts[1], "caustic", pc11, 0.0, "caustic", pc05, 0.0))), List.of());
+            var solved = solve(graph, 5);
+            var applied = TagTransport.run(tags, graph, solved, plan(Map.of(), Map.of(), Map.of(1L, List.of(record("caustic_on_oil")))));
+            assertBalanced(tags, graph, applied);
+            var start = graph.reservoirs().getFirst(); var end = applied.result().graph().reservoirs().getFirst().inventory().tags();
+            double reacted = Math.min(amounts[0], amounts[1] / ratio);
+            assertEquals(amounts[0] - reacted, end.total(hydrolysable), 1e-15, "chloride left");
+            assertEquals(amounts[1] - reacted * ratio, end.total(caustic), 1e-15, "caustic left");
+            assertTrue(end.total(hydrolysable) == 0 || end.total(caustic) == 0, "the smaller is used up exactly");
+            assertEquals(total(start, tags, salt) + reacted, end.total(salt), 1e-15, "salt by the chlorine");
+            assertEquals(end.get(salt, pc11) - start.inventory().tags().get(salt, pc11), reacted, 1e-15, "on the carrier the chloride sat on");
+            double chlorine = total(start, tags, hydrolysable) + total(start, tags, salt);
+            assertEquals(chlorine, end.total(hydrolysable) + end.total(salt), 1e-15 * chlorine, "chlorine exact");
+        }
+    }
+
+    // 16. D-r3, D-r6: hydrolysis, then caustic in water, in one pass, three intervals: chlorine exact.
+    @Test void hydrolysisThenCausticInOnePassKeepsTheChlorineOverThreeIntervals() {
+        int hydrolysable = tag("hydrolysable_chloride"), acid = tag("acid_chloride"), caustic = tag("caustic"), salt = tag("salt");
+        var state = vessel(330, 3e5, .3, .3);
+        var graph = new PassiveNetwork(List.of(tank(1, state, stock(state, "hydrolysable_chloride", pc11, 1e-3, "caustic", water, 5e-4, "acid_chloride", water, 0.0))), List.of());
+        var plan = plan(Map.of(1L, List.of(term("chloride_hydrolysis", .02))), Map.of(), Map.of(1L, List.of(record("caustic_in_water"))));
+        var first = graph.reservoirs().getFirst();
+        double chlorine = total(first, tags, hydrolysable) + total(first, tags, acid) + total(first, tags, salt);
+        for (int interval = 0; interval < 3; interval++) {
+            var solved = solve(graph, 20);
+            var applied = TagTransport.run(tags, graph, solved, plan);
+            assertBalanced(tags, graph, applied);
+            graph = applied.result().graph();
+            var end = graph.reservoirs().getFirst().inventory().tags();
+            assertEquals(chlorine, end.total(hydrolysable) + end.total(acid) + end.total(salt), 1e-15 * chlorine, "interval " + interval + ": chlorine exact");
+            assertTrue(end.total(caustic) >= 0 && end.total(acid) >= 0);
+            assertTrue(end.total(acid) == 0 || end.total(caustic) == 0, "interval " + interval + ": the acid made met the caustic in the same pass");
+            System.out.println("WP4A_CHAIN interval " + interval + ": hydrolysable " + end.total(hydrolysable) + " acid " + end.total(acid) + " caustic " + end.total(caustic) + " salt " + end.total(salt));
+        }
+    }
+
+    // 17. D-r4: a reacting tag costs its own factorization per carrier it is held on; the empty plan none.
+    @Test void aReactingTagCostsOneFactorizationPerCarrierAndTheEmptyPlanNone() {
+        var donor = vessel(350, 3e5, .5, 0);
+        var graph = new PassiveNetwork(List.of(tank(1, donor, scaled(new PassiveNetwork.Reservoir(1, 0, donor).inventory().moles(), "sulfur", 2)), tank(2, vessel(350, 1e5, .1, 0), null)),
+                List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)));
+        var solved = solve(graph, 5);
+        int resins = tag("resins");
+        assertEquals(0, tags.profileAt(resins, pc05), "the resins sit on the heavy cut only");
+        assertTrue(tags.profileAt(resins, pc11) > 0);
+        var plan = plan(Map.of(1L, List.of(term("resin_cracking", 1e-4)), 2L, List.of(term("resin_cracking", 1e-4))), Map.of(), Map.of());
+        var none = counted(() -> TagTransport.apply(tags, graph, solved));
+        var empty = counted(() -> TagTransport.apply(tags, graph, solved, com.wormzjl.icheme.science.reaction.TagPlan.EMPTY));
+        TagTransport.Applied[] out = new TagTransport.Applied[1];
+        var planned = counted(() -> out[0] = TagTransport.run(tags, graph, solved, plan));
+        assertArrayEquals(none, empty, "the empty plan costs nothing more");
+        assertEquals(none[1] + 1, planned[1], "one more factorization: the resins alone on crude_pc11");
+        assertEquals(none[2], planned[2], "as many back-substitutions: the resins left the shared system");
+        assertBalanced(tags, graph, out[0]);
+        assertTrue(out[0].used()[resins] > 0); for (double made : out[0].made()) assertEquals(0, made, "resin cracking makes nothing");
+        System.out.println("TAG_COUNTERS case17 empty " + Arrays.toString(none) + " planned " + Arrays.toString(planned));
+    }
 }

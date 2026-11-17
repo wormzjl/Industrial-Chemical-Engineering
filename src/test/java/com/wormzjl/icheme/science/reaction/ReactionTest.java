@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The rate laws of the transformation records (batch 2026-11-16-solute-reaction-system, WP4a): the plan's tables (8.2, 8.4,
- * 8.5), the limit share, the passage, the Simpson mean and the records' tag order.
+ * 8.5), the limit share, the passage, the Simpson mean, the records' tag order and the plan's checks.
  */
 class ReactionTest {
     private static final double C = 273.15;
@@ -103,5 +103,22 @@ class ReactionTest {
                 new Reaction.Window(0, true, false, false), EnumSet.of(Reaction.Site.VESSEL)), "a transfer uses two tags");
         assertThrows(IllegalArgumentException.class, () -> new Reaction.Use("a", 0));
         assertThrows(IllegalArgumentException.class, () -> new Reaction.Transfer(false));
+    }
+
+    @Test void aPlanRefusesWhatThePassCannotApply() {
+        var first = record("h", "b", "a", HYDROLYSIS);
+        var transfer = new Reaction("c", "c-r1", "test", List.of(new Reaction.Use("a", 1), new Reaction.Use("d", 1)), List.of(), new Reaction.Transfer(true),
+                new Reaction.Window(0, false, true, false), EnumSet.of(Reaction.Site.VESSEL));
+        var records = List.of(first, transfer);
+        assertSame(TagPlan.EMPTY, TagPlan.of(records, Map.of(), Map.of(5L, List.of()), Map.of()), "no entry: the empty plan");
+        assertTrue(TagPlan.EMPTY.empty());
+        var plan = TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(0, .01))), Map.of(2L, List.of(new TagPlan.Term(0, .5))), Map.of(1L, List.of(1)));
+        assertFalse(plan.empty()); assertEquals(.01, plan.node(1).getFirst().coefficient()); assertEquals(List.of(), plan.node(9));
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(1, .01))), Map.of(), Map.of()), "a transfer as a loss");
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(0, -1))), Map.of(), Map.of()), "a negative k");
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(), Map.of(1L, List.of(new TagPlan.Term(0, 1.5))), Map.of()), "X above 1");
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(), Map.of(), Map.of(1L, List.of(0))), "a first-order record at once");
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(2, .01))), Map.of(), Map.of()), "no record 2");
+        assertThrows(IllegalArgumentException.class, () -> TagPlan.of(records, Map.of(1L, List.of(new TagPlan.Term(0, .01), new TagPlan.Term(0, .02))), Map.of(), Map.of()), "a record twice");
     }
 }
