@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "icheme:ammonium_chloride",
+  "revision": "ammonium_chloride_solid-r1",
+  "density_kg_per_m3": 1530,
+  "heat_capacity_j_per_kg_kelvin": 1570,
+  "source": "Ammonium chloride as a game solid (batch 2026-11-16-solute-reaction-system, WP4d-4): the density of the record ammonium_chloride (1 530 kg/m3) and 84.1 J/mol K over 53.49 g/mol for its heat capacity, recalled; game values"
+}

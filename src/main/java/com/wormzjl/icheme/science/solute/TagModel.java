@@ -16,10 +16,11 @@ import java.util.Objects;
  * without a special case.</p>
  */
 public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
-                       @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids, boolean[] accounts) {
-    /** An axis without a speciation plan, a solid plan or an account. */
+                       @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids, boolean[] accounts,
+                       @org.jetbrains.annotations.Nullable SaltPlan salts) {
+    /** An axis without a speciation plan, a solid plan, a salt plan or an account. */
     public TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
-        this(tags, profile, molarMass, carries, cutLowerKelvin, null, null, new boolean[tags.size()]);
+        this(tags, profile, molarMass, carries, cutLowerKelvin, null, null, new boolean[tags.size()], null);
     }
     public TagModel {
         tags = List.copyOf(tags);
@@ -74,18 +75,25 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
      * compound, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSpeciation(@org.jetbrains.annotations.Nullable SpeciationPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids, accounts);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids, accounts, salts);
     }
     /**
      * The same axis with its solid plan ({@link SolidPlan}, WP4c): which tag becomes which solid in a vessel, its flag and
      * its heat, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSolids(@org.jetbrains.annotations.Nullable SolidPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan, accounts);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan, accounts, salts);
     }
     /** The same axis with its accounts: per tag, whether it is one ({@link #accountAt}). */
     public TagModel withAccounts(boolean[] accounts) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts);
+    }
+    /**
+     * The same axis with its salt plan ({@link SaltPlan}, WP4d-4): which salt is a solid in a vessel, its law, its accounts and
+     * its two compounds, read by the exchange at an interval's start, the tag pass and the island's list. Null: none.
+     */
+    public TagModel withSalts(@org.jetbrains.annotations.Nullable SaltPlan plan) {
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, plan);
     }
     /**
      * The accounts of the axis {@code tags} under the catalog's speciation records {@code ionisations}: each tag that an acid's

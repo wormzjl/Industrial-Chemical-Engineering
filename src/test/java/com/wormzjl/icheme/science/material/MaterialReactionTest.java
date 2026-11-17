@@ -138,9 +138,14 @@ class MaterialReactionTest {
     /** The salt's equilibrium record (WP4d-1, plan 7.5) loads as the brief states it; no pass orders or applies it. */
     @Test void theAmmoniumChlorideRecordLoads() {
         var r=record("ammonium_chloride");
-        assertEquals("ammonium_chloride-r1",r.revision());
+        assertEquals("ammonium_chloride-r2",r.revision(),"WP4d-4: the law names its solid");
         assertEquals(List.of("ammonium_chloride"),CATALOG.equilibria().stream().map(Reaction::id).toList());
-        assertEquals(new Reaction.Equilibrium(34.29,21193,.05349,1530,.3),r.law());
+        assertEquals(new Reaction.Equilibrium(34.29,21193,.05349,1530,.3,"icheme:ammonium_chloride","50"),r.law());
+        // WP4d-4: its solid's record loads (the record's density, 84.1 J/mol K over 53.49 g/mol).
+        var solid=CATALOG.solids().materials().get("icheme:ammonium_chloride");
+        assertNotNull(solid,"the salt's solid record");
+        assertEquals(1530,solid.density());
+        assertEquals("ammonium_chloride_solid-r1",solid.revision());
         assertEquals(List.of(new Reaction.Use("ammonium",1),new Reaction.Use("acid_chloride",1)),r.uses());
         assertTrue(r.makes().isEmpty());
         assertEquals(new Reaction.Window(0,false,false,false,true),r.window(),"free water forbidden");
@@ -168,6 +173,15 @@ class MaterialReactionTest {
         // Two accounts of one kind: the hydrogen chloride's ion twice is refused above; an acid's and a non-account below.
         var base=changed(e,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","caustic"));
         refused(base,e,"uses[0].tag: caustic is no account");
+        // WP4d-4: the law's solid block.
+        refused(changed(e,o->o.getAsJsonObject("law").getAsJsonObject("solid").addProperty("material","icheme:no_such_solid")),e,"law.solid.material: unresolved icheme:no_such_solid");
+        refused(changed(e,o->o.getAsJsonObject("law").getAsJsonObject("solid").remove("size_micrometres")),e,"law.solid.size_micrometres");
+        refused(changed(e,o->o.getAsJsonObject("law").getAsJsonObject("solid").addProperty("flag_mass_fraction",.1)),e,"law.solid.flag_mass_fraction: unknown field");
+        refused(changed(e,o->o.getAsJsonObject("law").addProperty("solid","icheme:ammonium_chloride")),e,"law.solid");
+        // Absent: no solid in a vessel, the law before the field.
+        var without=MaterialCatalog.parse(changed(e,o->o.getAsJsonObject("law").remove("solid")));
+        var law=(Reaction.Equilibrium)without.reaction("ammonium_chloride").orElseThrow().law();
+        assertNull(law.solidMaterial());assertNull(law.solidSizeMicrometres());
     }
 
     @Test void anInvalidIonisationRecordIsRefusedNamingItsField() {

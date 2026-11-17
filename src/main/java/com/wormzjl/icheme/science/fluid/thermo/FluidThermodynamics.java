@@ -500,7 +500,9 @@ public final class FluidThermodynamics {
                 // WP4c: the tags that become a solid in a vessel, with the heat of the record that makes them.
                 .withSolids(com.wormzjl.icheme.science.solute.SolidPlan.of(tags,whole.reactions()))
                 // WP4d-1: the ion tags of the catalog's acids and bases are accounts, which may hold a debt.
-                .withAccounts(TagModel.accountsOf(whole.ionisations(),tags));
+                .withAccounts(TagModel.accountsOf(whole.ionisations(),tags))
+                // WP4d-4: the salts that are a solid in a vessel, their two compounds on this model's list.
+                .withSalts(com.wormzjl.icheme.science.solute.SaltPlan.of(whole.reactions(),components,tags));
     }
     /** Conserved component basis: the compounds, followed by water. */
     public int componentCount() { return hydrocarbon.componentCount()+1; }
