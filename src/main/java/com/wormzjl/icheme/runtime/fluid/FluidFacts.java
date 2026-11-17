@@ -92,8 +92,15 @@ final class FluidFacts {
      *  its wall loss (mm), fouling deposit (m²K/W) and {@code wrecked}, an entry only for a device away from new and clean
      *  (absent: every wall new and clean, none wrecked). A control valve's trim health is in the schema-12 health list.
      *  WP8 of the same batch, under the same unreleased schema: a column unit's tray fouling (0 to 1), wall loss (mm) and
-     *  material of construction by name, after its members (absent: a clean, new carbon steel column). */
-    static final int SCHEMA=29;
+     *  material of construction by name, after its members (absent: a clean, new carbon steel column).
+     *  30 (batch 2026-11-16-solute-reaction-system, WP2c): a device spec's stated {@code contents}, after {@code metallurgy}:
+     *  per tag id, per compound id its kg per kg of carrier (absent: none stated, the default profile); a vessel's tags,
+     *  after its {@code aqueous} slot, an optional value: per tag id its kg on the island's component axis, a tag of all
+     *  zeros left out (absent: none, the vessel's default contents; present and empty: explicitly none), a certified
+     *  island's its base's; each of the two ledger totals' tag masses, after its solid masses, kg by tag id (absent: none);
+     *  the restated totals' removed tags, after their removed solids, kg by tag id (absent: none). The accounts' tags, a
+     *  column unit's parts and a wall's salt join inside the same schema in later packages of the batch. */
+    static final int SCHEMA=30;
     /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 29. */
     private static final Map<Class<?>,Map<String,String>> ALIASES=Map.of();
     private static final int MAXIMUM_FIELDS=256,MAXIMUM_ITEMS=1<<22,MAXIMUM_TEXTS=1<<20,MAXIMUM_ARRAY=4096,MAXIMUM_CHANNELS=1<<20;
@@ -315,7 +322,8 @@ final class FluidFacts {
                 .list(d.ports(),(q,p)->{position(q,p.cell());q.name(p.face()).name(p.port()).name(p.role());})
                 .record(q->q.f64(s.volume()).f64(s.temperature()).f64(s.pressure()).doubles(s.composition())
                         .record(feed->feed.f64(s.solids().volumeFraction()).list(s.solids().grades(),(e,grade)->e.text(grade.material()).text(grade.size().metres()).f64(grade.massShare())))
-                        .f64(s.levelHeight()).bool(s.open()).record(shape->geometry(shape,s.geometry())).list(s.tower()==null?List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of():List.of(s.tower()),FluidFacts::tower).f64(s.blanket()).f64(s.relief()).list(s.reliefFace()==null?List.<PhysicalFluidTopology.Direction>of():List.of(s.reliefFace()),(e,face)->e.name(face)).bool(s.breached()).bool(s.ambient()).name(s.metallurgy()))
+                        .f64(s.levelHeight()).bool(s.open()).record(shape->geometry(shape,s.geometry())).list(s.tower()==null?List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of():List.of(s.tower()),FluidFacts::tower).f64(s.blanket()).f64(s.relief()).list(s.reliefFace()==null?List.<PhysicalFluidTopology.Direction>of():List.of(s.reliefFace()),(e,face)->e.name(face)).bool(s.breached()).bool(s.ambient()).name(s.metallurgy())
+                        .list(s.contents().entrySet(),(e,tag)->e.text(tag.getKey()).list(tag.getValue().entrySet(),(row,c)->row.text(c.getKey()).f64(c.getValue()))))
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
@@ -354,7 +362,13 @@ final class FluidFacts {
             // through the material's own aliases (Metallurgy.byName); a name it does not know refuses the world.
             String material=q.text(null);var metallurgy=com.wormzjl.icheme.science.integrity.Metallurgy.byName(material);
             if(material!=null&&metallurgy==com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL&&!material.equals(metallurgy.name()))throw q.invalid("unknown Metallurgy "+material);
-            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy));});
+            // Schema 30: a spec written before stated contents existed states none (D-o: the default profile).
+            var contents=new TreeMap<String,Map<String,Double>>();
+            for(var tag:q.list(List.<Map.Entry<String,Map<String,Double>>>of(),e->{var stated=required(e.text(null),e,"stated tag");var row=new TreeMap<String,Double>();
+                for(var c:e.list(List.<Map.Entry<String,Double>>of(),g->Map.entry(required(g.text(null),g,"stated compound"),g.f64(0))))if(row.put(c.getKey(),c.getValue())!=null)throw e.invalid("duplicate stated compound "+c.getKey());
+                return Map.entry(stated,(Map<String,Double>)row);}))
+                if(contents.put(tag.getKey(),tag.getValue())!=null)throw q.invalid("duplicate stated tag "+tag.getKey());
+            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents));});
         long revision=f.count(0);
         // Schema 2: a record written before joints existed connects through every face, as every pipe did then.
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
@@ -580,11 +594,17 @@ final class FluidFacts {
      * A vessel's contents as saved: its inventory and the phase split of its state, on the island's component axis.
      * {@code oil} and {@code aqueous} (schema 25) are the amounts of its state's LIQUID and AQUEOUS slots on that axis, water
      * last, as {@code moles} is; both null in a row an older build wrote, which states its liquids from {@code liquid} and
-     * {@code waterLiquid} ({@link FluidThermodynamics#fromLegacySplit}).
+     * {@code waterLiquid} ({@link FluidThermodynamics#fromLegacySplit}). {@code tags} (schema 30): kg of each tag by id on that
+     * axis, a tag of all zeros left out; null for a vessel saved without them (its default contents), an empty map for one
+     * that holds explicitly none.
      */
     record Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
                   double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
-                  double[] oil,double[] aqueous) {
+                  double[] oil,double[] aqueous,Map<String,double[]> tags) {
+        /** A vessel saved without tags (before schema 30): its default contents. */
+        Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
+               double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
+               double[] oil,double[] aqueous){this(id,volume,levelHeight,open,moles,energy,solids,temperature,pressure,liquid,vapor,waterLiquid,waterVapor,hydrocarbonPressure,rigid,oil,aqueous,null);}
         /** The state these facts give on {@code held}, without its solids: the three slots as saved (no placement rule, no flash), or an older row's reading. */
         FluidThermodynamics.State state(FluidThermodynamics held) {
             if(oil==null)return held.fromLegacySplit(temperature,pressure,liquid,vapor,waterLiquid,waterVapor);
@@ -606,13 +626,40 @@ final class FluidFacts {
             for(var v:vessels) {
                 var delta=drift.moles.get(v.id);if(delta==null){result.add(v);continue;}
                 var moles=v.moles.clone();for(int c=0;c<moles.length;c++)moles[c]+=f*delta[c];
-                result.add(new Vessel(v.id,v.volume,v.levelHeight,v.open,moles,v.energy+f*drift.energy.get(v.id),v.solids,v.temperature,v.pressure,v.liquid,v.vapor,v.waterLiquid,v.waterVapor,v.hydrocarbonPressure,v.rigid,v.oil,v.aqueous));
+                result.add(new Vessel(v.id,v.volume,v.levelHeight,v.open,moles,v.energy+f*drift.energy.get(v.id),v.solids,v.temperature,v.pressure,v.liquid,v.vapor,v.waterLiquid,v.waterVapor,v.hydrocarbonPressure,v.rigid,v.oil,v.aqueous,
+                        rescaled(v.tags,v.moles,moles)));
             }
             return result;
         }
     }
-    /** The facts of {@code entry} on the component axis {@code components}: a certified island's certificate base and drift, an awake one's state. */
-    static byte[] island(FluidCheckpointCodec.IslandEntry entry,List<String> components) {
+    /**
+     * A certified vessel's base tags at its committed moles (WP2 decision D-m): the content per kg of each carrier kept,
+     * {@code tags[c] * moles[c] / base[c]}. On the FACTS route no interval survives to move the tags as the replay does
+     * (WP2b's span pass); this is exact for a steady tag field, which a certified island tends to. A carrier with no base
+     * moles keeps its amount: a certificate never fills an empty slot, so its moles there stay 0 and the amount is a dry
+     * residue, not a content per kg.
+     */
+    static Map<String,double[]> rescaled(Map<String,double[]> tags,double[] base,double[] moles) {
+        if(tags==null)return null;
+        var result=new TreeMap<String,double[]>();
+        for(var e:tags.entrySet()){var a=e.getValue().clone();for(int c=0;c<a.length;c++)if(base[c]!=0)a[c]=a[c]*(moles[c]/base[c]);result.put(e.getKey(),a);}
+        return result;
+    }
+    /** {@code tags} by tag id, the ids {@code ids} on its tag axis, a tag of all zeros left out; null stays null. */
+    static Map<String,double[]> byId(com.wormzjl.icheme.science.solute.TagSet tags,List<String> ids) {
+        if(tags==null)return null;
+        if(ids==null)throw new IllegalArgumentException("A stock with tags written without its tag ids");
+        if(tags.tags()!=ids.size())throw new IllegalArgumentException("Tags on an axis of "+tags.tags()+", ids of "+ids.size());
+        var result=new TreeMap<String,double[]>();var kg=tags.kg();
+        for(int t=0;t<kg.length;t++){boolean zero=true;for(double x:kg[t])if(x!=0){zero=false;break;}if(!zero)result.put(ids.get(t),kg[t]);}
+        return result;
+    }
+    /** The tag ids of {@code model}'s tag axis, in its order. */
+    static List<String> tagIds(FluidThermodynamics model){return model.tagModel().tags().stream().map(com.wormzjl.icheme.science.solute.TagKind::id).toList();}
+    /** The facts of {@code entry} on the component axis {@code components}, refusing a stock with tags (see {@link #island(FluidCheckpointCodec.IslandEntry,List,List)}). */
+    static byte[] island(FluidCheckpointCodec.IslandEntry entry,List<String> components){return island(entry,components,null);}
+    /** The facts of {@code entry} on the component axis {@code components} and the tag axis {@code tagIds}: a certified island's certificate base and drift, an awake one's state. */
+    static byte[] island(FluidCheckpointCodec.IslandEntry entry,List<String> components,List<String> tagIds) {
         var s=entry.snapshot();var saved=s.certificate().flatMap(IslandCoordinator.Certified::saved);
         var graph=saved.map(c->c.interval().result().graph()).orElse(s.graph());
         return section(f->{
@@ -622,7 +669,9 @@ final class FluidFacts {
                 q.i64(n.id()).f64(i.volume()).f64(i.levelHeight()).bool(i.open()).doubles(i.moles()).f64(i.internalEnergy());solids(q,Solid.of(i.solids()));
                 var split=FluidThermodynamics.legacySplit(t);
                 q.f64(t.temperature()).f64(t.pressure()).doubles(split.liquid()).doubles(split.vapor()).f64(split.waterLiquid()).f64(split.waterVapor()).f64(split.hydrocarbonPressure()).bool(i.rigid())
-                        .doubles(t.liquidAmountsView()).doubles(t.aqueousAmountsView());});
+                        .doubles(t.liquidAmountsView()).doubles(t.aqueousAmountsView());
+                var tags=byId(i.tags(),tagIds);
+                q.list(tags==null?List.<Map<String,double[]>>of():List.of(tags),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));});
             var filters=graph.pipes().stream().filter(p->p.filter()!=null).toList();
             f.list(filters,(q,p)->{var cake=p.filter();q.i64(device(p.id())).f64(cake.capacity());solids(q,Solid.of(cake.captured()));q.f64(cake.energyJoule()).bool(cake.stoppedAtCapacity());});
             var drift=new ArrayList<Consumer<Fields>>();
@@ -643,11 +692,20 @@ final class FluidFacts {
             f.list(drift,(q,d)->d.accept(q));
         });
     }
+    /** A vessel's optional tags (schema 30): absent, null; present, a map by tag id (no duplicate). */
+    private static Map<String,double[]> tags(Record q) {
+        var held=q.list(List.<Map<String,double[]>>of(),e->{var map=new TreeMap<String,double[]>();
+            for(var tag:e.list(List.<Map.Entry<String,double[]>>of(),g->Map.entry(required(g.text(null),g,"tag id"),required(g.doubles(null),g,"tag amounts"))))
+                if(map.put(tag.getKey(),tag.getValue())!=null)throw e.invalid("duplicate tag "+tag.getKey());
+            return (Map<String,double[]>)map;});
+        if(held.size()>1)throw q.invalid("two tag sets");
+        return held.isEmpty()?null:held.getFirst();
+    }
     static Island island(byte[] data,int offset,int length,String what) {
         return read(data,offset,length,"facts of "+what,f->{
             var dimension=f.text(null);var packageId=f.text(null);var components=f.list(List.of(),c->c.text(""));
             var vessels=f.list(List.of(),q->new Vessel(q.i64(0),q.f64(0),q.f64(com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.LEVEL_HEAD_HEIGHT),q.bool(false),
-                    required(q.doubles(null),q,"vessel moles"),q.f64(0),solids(q),q.f64(0),q.f64(0),required(q.doubles(null),q,"vessel liquid"),required(q.doubles(null),q,"vessel vapour"),q.f64(0),q.f64(0),q.f64(0),q.bool(false),q.doubles(null),q.doubles(null)));
+                    required(q.doubles(null),q,"vessel moles"),q.f64(0),solids(q),q.f64(0),q.f64(0),required(q.doubles(null),q,"vessel liquid"),required(q.doubles(null),q,"vessel vapour"),q.f64(0),q.f64(0),q.f64(0),q.bool(false),q.doubles(null),q.doubles(null),tags(q)));
             var filters=f.list(List.of(),q->new Filter(q.i64(0),q.f64(0),solids(q),q.f64(0),q.bool(false)));
             var drifts=f.list(List.of(),q->{long base=q.count(0);long duration=q.count(0);var moles=new HashMap<Long,double[]>();var energy=new HashMap<Long,Double>();
                 for(var node:q.list(List.of(),e->Map.entry(e.i64(0),Map.entry(required(e.doubles(null),e,"drift moles"),e.f64(0))))){
@@ -659,16 +717,23 @@ final class FluidFacts {
                 if((v.oil==null)!=(v.aqueous==null))throw f.invalid("vessel "+v.id+" carries one liquid slot of two");
                 if(v.oil!=null)for(var slot:List.of(v.oil,v.aqueous)){
                     if(slot.length!=v.moles.length)throw f.invalid("vessel "+v.id+" liquid slot off the island's axis");
-                    for(double amount:slot)if(!Double.isFinite(amount)||amount<0)throw f.invalid("vessel "+v.id+" liquid slot amount "+amount);}}
+                    for(double amount:slot)if(!Double.isFinite(amount)||amount<0)throw f.invalid("vessel "+v.id+" liquid slot amount "+amount);}
+                if(v.tags!=null)for(var tag:v.tags.entrySet()){
+                    if(tag.getValue().length!=v.moles.length)throw f.invalid("vessel "+v.id+" tag "+tag.getKey()+" off the island's axis");
+                    for(double amount:tag.getValue())if(!Double.isFinite(amount)||amount<0)throw f.invalid("vessel "+v.id+" tag "+tag.getKey()+" amount "+amount);}}
             return new Island(dimension,packageId,components,vessels,filters,drifts.isEmpty()?null:drifts.getFirst());
         });
     }
     /**
      * Where the facts of an island and the island its state gives at {@code committed} disagree, or null: every vessel's
      * inventory and saved phase split, every filter's cake (equality, so a zero of either sign agrees). The facts path
-     * rebuilds exactly what these facts say, so this is what it would get wrong.
+     * rebuilds exactly what these facts say, so this is what it would get wrong. A vessel's tags (on the tag axis
+     * {@code tagIds}) are compared bit for bit only where the facts apply no drift (WP2 decision D-n): where one applies,
+     * the facts' tags are D-m's content per kg by design ({@link Island#at}), the state's the span pass's.
      */
-    static String disagreement(Island facts,PassiveNetwork graph,long committed) {
+    static String disagreement(Island facts,PassiveNetwork graph,long committed){return disagreement(facts,graph,committed,null);}
+    static String disagreement(Island facts,PassiveNetwork graph,long committed,List<String> tagIds) {
+        boolean drifted=facts.drift!=null&&committed!=facts.drift.baseTick;
         var vessels=new HashMap<Long,Vessel>();for(var v:facts.at(committed))vessels.put(v.id,v);
         for(var n:graph.reservoirs()) {
             if(n.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;
@@ -680,6 +745,7 @@ final class FluidFacts {
             if(v.temperature!=t.temperature()||v.pressure!=t.pressure()||!same(v.liquid,split.liquid())||!same(v.vapor,split.vapor())||v.waterLiquid!=split.waterLiquid()||v.waterVapor!=split.waterVapor()||v.hydrocarbonPressure!=split.hydrocarbonPressure())
                 return "vessel "+n.id()+" state";
             if(v.oil!=null&&(!same(v.oil,t.liquidAmountsView())||!same(v.aqueous,t.aqueousAmountsView())))return "vessel "+n.id()+" liquid slots";
+            if(!drifted&&!sameTags(v.tags,i.tags()==null?null:byId(i.tags(),tagIds)))return "vessel "+n.id()+" tags";
         }
         if(!vessels.isEmpty())return "vessels "+vessels.keySet()+" are in no node";
         var cakes=new HashMap<Long,Filter>();for(var c:facts.filters)cakes.put(c.device,c);
@@ -691,6 +757,12 @@ final class FluidFacts {
     }
     /** The device a filter pipe belongs to: the inverse of {@link PhysicalFluidTopology#filterIdentity}. */
     private static long device(long filterPipe){return filterPipe-Long.MIN_VALUE;}
+    private static boolean sameTags(Map<String,double[]> a,Map<String,double[]> b) {
+        if(a==null||b==null)return a==b;
+        if(!a.keySet().equals(b.keySet()))return false;
+        for(var e:a.entrySet())if(!same(e.getValue(),b.get(e.getKey())))return false;
+        return true;
+    }
     private static boolean same(double[] a,double[] b){if(a.length!=b.length)return false;for(int i=0;i<a.length;i++)if(a[i]!=b[i])return false;return true;}
     private static boolean same(List<Solid> saved,SolidInventory inventory) {
         var p=inventory.populations();if(saved.size()!=p.size())return false;
@@ -795,6 +867,8 @@ final class FluidFacts {
             var island=placed.island;var from=new Axis(island.components,basis.components(),restate?catalog.requirePackage(basis.packageId()):null);
             // The model the island's facts lie on, when it keeps its contents: its own compounds, all still in the package.
             var held=restate&&placed.restate?null:own(island,basis,models);
+            // The island's own axis, for a vessel that keeps its contents: its tags move only by tag id.
+            var ownAxis=new Axis(island.components,island.components,null);
             for(var v:island.at(placed.committed)) {
                 var r=registrations.get(v.id);
                 if(r==null||r.device().kind()!=TopologyCompiler.Kind.RESERVOIR){warn("vessel "+v.id+" is not a registered reservoir; its contents are dropped");removed.add(v,from);continue;}
@@ -803,15 +877,17 @@ final class FluidFacts {
                 if(held!=null) {
                     var state=Arrays.stream(v.moles).sum()==0&&!solids.empty()?held.solidState(v.temperature,v.pressure,solids):v.state(held).withSolids(solids);
                     // A breached vessel's row is open (schema 26): it carries no gas blanket while it is.
-                    var kept=new PassiveNetwork.Reservoir(v.id,y,state,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(v.volume,v.moles,v.energy,solids,v.levelHeight,v.open,r.spec().geometry(),null,r.spec().tower(),v.rigid&&!v.open).withBlanket(v.open?0:r.spec().blanket()));
+                    var kept=new PassiveNetwork.Reservoir(v.id,y,state,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(v.volume,v.moles,v.energy,solids,v.levelHeight,v.open,r.spec().geometry(),null,r.spec().tower(),v.rigid&&!v.open).withBlanket(v.open?0:r.spec().blanket())
+                            .withTags(ownAxis.tags(v.tags,held.tagModel(),removed)));
                     origins.put(v.id,new IslandSets.Origin(kept,held));node=IslandSets.node(kept,held,model);
                 } else {
                     var moles=from.map(v.moles,removed);restated++;
                     // A rigid vessel stays rigid empty (batch 2026-11-10-rigid-reservoir, R1 A).
-                    if(Arrays.stream(moles).sum()==0&&solids.empty()){node=r.spec().initialize(r.device(),model,()->{});node=new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withRigid(v.rigid));}
+                    var tags=from.tags(v.tags,model.tagModel(),removed);
+                    if(Arrays.stream(moles).sum()==0&&solids.empty()){node=r.spec().initialize(r.device(),model,()->{});node=new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withRigid(v.rigid).withTags(tags));}
                     else {
                         var state=Arrays.stream(moles).sum()==0?model.solidState(v.temperature,v.pressure,solids):model.flashTP(v.temperature,v.pressure,moles,()->{}).withSolids(solids);
-                        node=new PassiveNetwork.Reservoir(v.id,y,state,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(v.volume,moles,state.internalEnergy(),solids,v.levelHeight,v.open,r.spec().geometry(),null,r.spec().tower(),v.rigid&&!v.open).withBlanket(v.open?0:r.spec().blanket()));
+                        node=new PassiveNetwork.Reservoir(v.id,y,state,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(v.volume,moles,state.internalEnergy(),solids,v.levelHeight,v.open,r.spec().geometry(),null,r.spec().tower(),v.rigid&&!v.open).withBlanket(v.open?0:r.spec().blanket()).withTags(tags));
                     }
                     energy+=node.inventory().internalEnergy()-v.energy;
                 }
@@ -853,7 +929,7 @@ final class FluidFacts {
             if(solids.empty()){warn("recovery "+r.id+" holds only solids the data no longer has; it is dropped");continue;}
             recoveries.put(r.id,new WorldTopologyLedger.RecoveredSolid(r.position,r.player,solids,r.energy));
         }
-        var restatedTotal=world.restated.plus(new WorldTopologyLedger.Restated(energy,removed.moles,removed.solids));
+        var restatedTotal=world.restated.plus(new WorldTopologyLedger.Restated(energy,removed.moles,removed.solids,removed.tags));
         // The build facts are kept whole: a paint of a device this rebuild left out goes with it.
         var shafts=new HashMap<Long,ShaftUnit>();for(var u:world.shafts)shafts.put(u.id(),u);
         var snapshot=new WorldTopologyLedger.Snapshot(epoch,next,registrations,List.of(),axis.total(world.constructed),axis.total(world.destroyed),basis,recoveries,restatedTotal,columns,shafts,world.electricStores(),world.health(),
@@ -910,12 +986,13 @@ final class FluidFacts {
     static void warn(String detail){IChemE.LOGGER.warn("fluid_checkpoint status=FACTS detail={}",detail);}
     /** What the new data no longer has, booked: component moles and solid masses by id. */
     private static final class Removed {
-        final Map<String,Double> moles=new TreeMap<>(),solids=new TreeMap<>();
+        final Map<String,Double> moles=new TreeMap<>(),solids=new TreeMap<>(),tags=new TreeMap<>();
         void component(String id,double amount){if(amount>0)moles.merge(id,amount,Double::sum);}
         void solid(Solid s){solids.merge(s.key(),s.mass,Double::sum);}
-        void add(Vessel v,Axis from){for(int c=0;c<v.moles.length;c++)component(from.saved.get(c),v.moles[c]);for(var s:v.solids)solid(s);}
-        boolean empty(){return moles.isEmpty()&&solids.isEmpty();}
-        String summary(){var parts=new ArrayList<String>();moles.forEach((k,v)->parts.add(k+" "+v+" mol"));solids.forEach((k,v)->parts.add(k+" "+v+" kg"));return String.join(", ",parts);}
+        void tag(String id,double kg){if(kg>0)tags.merge(id,kg,Double::sum);}
+        void add(Vessel v,Axis from){for(int c=0;c<v.moles.length;c++)component(from.saved.get(c),v.moles[c]);for(var s:v.solids)solid(s);if(v.tags!=null)v.tags.forEach((id,a)->{for(double x:a)tag(id,x);});}
+        boolean empty(){return moles.isEmpty()&&solids.isEmpty()&&tags.isEmpty();}
+        String summary(){var parts=new ArrayList<String>();moles.forEach((k,v)->parts.add(k+" "+v+" mol"));solids.forEach((k,v)->parts.add(k+" "+v+" kg"));tags.forEach((k,v)->parts.add("tag "+k+" "+v+" kg"));return String.join(", ",parts);}
     }
     /** A saved component axis mapped onto the current one by id, through the package's aliases. */
     private static final class Axis {
@@ -932,6 +1009,23 @@ final class FluidFacts {
             for(int c=0;c<to.length;c++){if(to[c]>=0)result[to[c]]+=amounts[c];else if(removed!=null)removed.component(saved.get(c),amounts[c]);}
             return result;
         }
-        WorldTopologyLedger.MaterialTotal total(WorldTopologyLedger.MaterialTotal t){return identity()?t:new WorldTopologyLedger.MaterialTotal(map(t.moles(),null),t.totalEnergy(),t.solidMasses());}
+        WorldTopologyLedger.MaterialTotal total(WorldTopologyLedger.MaterialTotal t){return identity()?t:new WorldTopologyLedger.MaterialTotal(map(t.moles(),null),t.totalEnergy(),t.solidMasses(),t.tagMasses());}
+        /**
+         * Saved tags by id on {@code target}'s tag axis, each amount moved by this axis's compound map (WP2 decision D-p): a
+         * tag id {@code target} lacks, or an amount on a compound the current axis lacks, goes to {@code removed}. Null stays
+         * null (default contents).
+         */
+        com.wormzjl.icheme.science.solute.TagSet tags(Map<String,double[]> saved,com.wormzjl.icheme.science.solute.TagModel target,Removed removed) {
+            if(saved==null)return null;
+            if(target.carrierCount()!=size)throw new IllegalArgumentException("A tag axis of "+target.carrierCount()+" carriers on a component axis of "+size);
+            var index=new HashMap<String,Integer>();for(int t=0;t<target.tagCount();t++)index.put(target.tags().get(t).id(),t);
+            var kg=new double[target.tagCount()][size];
+            for(var e:saved.entrySet()) {
+                var a=e.getValue();if(a.length!=to.length)throw new IllegalArgumentException("Saved tag "+e.getKey()+" of "+a.length+" components on an axis of "+to.length);
+                Integer t=index.get(e.getKey());
+                for(int c=0;c<a.length;c++){if(t!=null&&to[c]>=0)kg[t][to[c]]+=a[c];else removed.tag(e.getKey(),a[c]);}
+            }
+            return com.wormzjl.icheme.science.solute.TagSet.of(kg,size);
+        }
     }
 }

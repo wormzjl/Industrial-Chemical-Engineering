@@ -153,8 +153,42 @@ class FluidFactsCompatTest {
         world.runTo(world.ledger.onlineTick()+20);
         pipeFittings(world);
         plungerPumps(world);
+        tagged(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
     }
+    /**
+     * Facts schema 30 (batch 2026-11-16-solute-reaction-system, WP2c): a 1.5 bar water generator whose spec states 1 g of
+     * salt per kg of water fills a nitrogen tank on each side; the east one is then removed, so the destroyed total books
+     * its salt. The generator stays, its spec's contents a fact of the registry.
+     */
+    private static void tagged(EventPathWorld world) {
+        double[] nitrogen=FluidDeviceSpec.nitrogen(CATALOG).composition();int z=-50;
+        world.place(0,64,z,Kind.RESERVOIR,Direction.EAST,new FluidDeviceSpec(1,298.15,101325,nitrogen),.05);
+        world.place(1,64,z,Kind.PIPE,Direction.EAST,.05);
+        world.place(2,64,z,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,298.15,150000,FluidDeviceSpec.water(CATALOG).composition()).withContents(Map.of("salt",Map.of("Water",1e-3))),.05);
+        world.place(3,64,z,Kind.PIPE,Direction.EAST,.05);
+        long second=world.place(4,64,z,Kind.RESERVOIR,Direction.EAST,new FluidDeviceSpec(1,298.15,101325,nitrogen),.05);
+        world.runTo(world.ledger.onlineTick()+200);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(second,null)),world.ledger.nextIdentity(),null);
+        world.runTo(world.ledger.onlineTick()+20);
+    }
+    /**
+     * What facts schema 30 carries: the vessels that hold explicit tags and their kilograms per tag id, the two totals' tag
+     * masses, and every spec that states contents, by identity.
+     */
+    private String tags(WorldTopologyLedger.Snapshot ledger,FluidCheckpointCodec.Checkpoint checkpoint) {
+        int vessels=0;var held=new TreeMap<String,Double>();
+        for(var entry:checkpoint.islands()) {
+            var axis=entry.key().on(model).tagModel();
+            for(var n:entry.snapshot().graph().reservoirs())if(n.kind()==PassiveNetwork.NodeKind.RESERVOIR&&n.inventory().tags()!=null) {
+                vessels++;for(int t=0;t<axis.tagCount();t++){double kg=n.inventory().tags().total(t);if(kg!=0)held.merge(axis.tags().get(t).id(),kg,Double::sum);}
+            }
+        }
+        var contents=new TreeMap<Long,Object>();for(var r:ledger.active().values())if(!r.spec().contents().isEmpty())contents.put(r.device().id(),r.spec().contents());
+        return "vessels "+vessels+" "+held+"; constructed "+new TreeMap<>(ledger.constructed().tagMasses())+"; destroyed "+new TreeMap<>(ledger.destroyed().tagMasses())+"; contents "+contents;
+    }
+    /** {@link #tags} of an image written before facts schema 30: no vessel holds tags, no total books any, no spec states contents. */
+    private static final String NO_TAGS="vessels 0 {}; constructed {}; destroyed {}; contents {}";
     /**
      * Facts schema 28 (batch 2026-11-15-supercritical-fluids, S8): a plunger pump casing, a PP-10 (10 m³/h at 300 rpm, relief
      * rise 25 MPa) with a set flow, and a PP-100 switched off (the {@code plunger_pump} law a new name in the four fields every
@@ -1285,6 +1319,10 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("primeMovers",""),primeMovers(ledger),folder+": prime movers");
                 // Schema 28 wrote the plunger pump casings; an older image reads none.
                 assertEquals(expected.getProperty("plungerPumps",""),plungerPumps(ledger),folder+": plunger pumps");
+                // Schema 30 wrote a vessel's tags, the totals' tag masses and a spec's stated contents; an older image has none:
+                // every node at its default contents.
+                assertEquals(expected.getProperty("tags",NO_TAGS),tags(ledger,rebuilt.checkpoint()),folder+": tags");
+                if(expected.getProperty("tags")==null)for(var e:rebuilt.checkpoint().islands())for(var n:e.snapshot().graph().reservoirs())assertNull(n.inventory().tags(),folder+": node "+n.id()+" holds no tags");
                 assertEquals(Long.parseLong(expected.getProperty("vessels")),vessels,folder+": vessels");
                 double total=Arrays.stream(moles(rebuilt.checkpoint(),model.componentCount())).sum();
                 assertEquals(Double.parseDouble(expected.getProperty("moles")),total,1e-12*total,folder+": stock");
@@ -1431,6 +1469,9 @@ class FluidFactsCompatTest {
         props.setProperty("vacuumPumps",vacuumPumps(loaded.world().orElseThrow()));
         props.setProperty("primeMovers",primeMovers(loaded.world().orElseThrow()));
         props.setProperty("plungerPumps",plungerPumps(loaded.world().orElseThrow()));
+        // What a facts-only load of this image gives, as the test reads it.
+        var facts=load(edited(image,core->core.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG);
+        props.setProperty("tags",tags(facts.world().orElseThrow(),facts.checkpoint()));
         props.setProperty("moles",Double.toString(Arrays.stream(moles(loaded.checkpoint(),model.componentCount())).sum()));
         try(var out=Files.newBufferedWriter(folder.resolve("expected.properties"))){props.store(out,"Facts schema "+FluidFacts.SCHEMA+" corpus image, state format "+FluidCheckpointCodec.VERSION);}
     }
@@ -1574,5 +1615,118 @@ class FluidFactsCompatTest {
         try(var files=Files.list(folder)){for(var file:files.toList()){var name=file.getFileName().toString();
             if(name.startsWith("pack-")&&name.endsWith(".bin"))packs.put(Long.parseLong(name.substring(5,name.length()-4)),Files.readAllBytes(file));}}
         return new FluidCheckpointCodec.Image(core,packs);
+    }
+
+    // ---------------- tags (batch 2026-11-16-solute-reaction-system, WP2c: facts schema 30) ----------------
+
+    /**
+     * Facts schema 30: the corpus world's salted tank keeps its tags through an exact load and a facts-only rebuild, the
+     * generator its spec's contents, and the destroyed total the salt of the tank removed.
+     */
+    @Test void aVesselsTagsAndAGeneratorsContentsSurviveBothLoads() {
+        var world=corpusWorld();var image=image(world);
+        var exact=load(image,key->key.on(model),CATALOG);assertEquals(FluidCheckpointStore.Route.EXACT,exact.route(),exact.reason());
+        var rebuilt=load(edited(image,core->core.putInt("StateFormat",FluidCheckpointCodec.VERSION+1)),key->key.on(model),CATALOG);
+        assertEquals(FluidCheckpointStore.Route.FACTS,rebuilt.route());
+        var saved=tags(world.ledger.snapshot(),new FluidCheckpointCodec.Checkpoint(world.entries()));
+        assertEquals(saved,tags(exact.world().orElseThrow(),exact.checkpoint()),"an exact load");
+        assertEquals(saved,tags(rebuilt.world().orElseThrow(),rebuilt.checkpoint()),"a facts-only rebuild");
+        assertTrue(saved.startsWith("vessels 1 {")&&saved.contains("salt=")&&saved.contains("contents {")&&!saved.endsWith("contents {}"),saved);
+        var destroyed=world.ledger.snapshot().destroyed().tagMasses();
+        assertTrue(destroyed.getOrDefault("salt",0.0)>0,"the removed tank's salt is booked destroyed: "+destroyed);
+        assertEquals(destroyed,rebuilt.world().orElseThrow().destroyed().tagMasses());
+        assertEquals(world.ledger.snapshot().constructed().tagMasses(),rebuilt.world().orElseThrow().constructed().tagMasses());
+        var specs=rebuilt.world().orElseThrow().active().values().stream().filter(r->!r.spec().contents().isEmpty()).toList();
+        assertEquals(1,specs.size());assertEquals(Map.of("salt",Map.of("Water",1e-3)),specs.getFirst().spec().contents(),"the generator's stated contents");
+    }
+
+    /** One vessel row as {@link #vesselRow} writes it with both slots, then its tags field: {@code tags} by id. */
+    private byte[] taggedRow(double[] moles,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double[] oil,double[] aqueous,Map<String,double[]> tags) {
+        return FluidFacts.section(f->f.text("minecraft:overworld").text(CORPUS_PACKAGE).list(model.components(),(c,id)->c.text(id.toString())).list(List.of(1L),(q,id)->{
+            q.i64(id).f64(1).f64(1).bool(false).doubles(moles).f64(-5e4).list(List.of(),(s,none)->{});
+            q.f64(300).f64(101325).doubles(liquid).doubles(vapor).f64(waterLiquid).f64(waterVapor).f64(90000).bool(false).doubles(oil).doubles(aqueous);
+            q.list(List.of(new TreeMap<>(tags)),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));}));
+    }
+    /**
+     * A row of schema 29 ends at its aqueous slot: it reads with no tags (null, the vessel's default contents). A row with
+     * the field reads its tags by id; a present, empty field reads explicitly none. A tag off the island's axis or with a
+     * negative amount is damaged.
+     */
+    @Test void aVesselRowWithoutTheTagFieldReadsNoTagsAndOneWithItReadsThemById() {
+        int w=model.componentCount()-1;
+        var wet=FluidTestSupport.oneCubicMetreState(model,FluidTestSupport.Mixture.WET_CRUDE,300,101325);var split=FluidThermodynamics.legacySplit(wet);
+        double[] moles=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(wet),liquid=split.liquid(),vapor=split.vapor(),oil=wet.liquidAmountsView().clone(),aqueous=wet.aqueousAmountsView().clone();
+        double waterLiquid=split.waterLiquid(),waterVapor=split.waterVapor();
+        var older=vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous);
+        assertNull(FluidFacts.island(older,0,older.length,"a schema-29 row").vessels().getFirst().tags(),"one field less than schema 30: no tags");
+        var salt=new double[moles.length];salt[w]=2.5e-3;
+        var row=taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",salt));
+        var read=FluidFacts.island(row,0,row.length,"a tagged row").vessels().getFirst().tags();
+        assertEquals(Set.of("salt"),read.keySet());assertArrayEquals(salt,read.get("salt"));
+        var none=taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of());
+        assertEquals(Map.of(),FluidFacts.island(none,0,none.length,"an explicitly empty row").vessels().getFirst().tags(),"present and empty: explicitly none");
+        var negative=salt.clone();negative[0]=-1e-9;
+        for(var damaged:List.of(taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",new double[w])),taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",negative))))
+            assertThrows(IllegalArgumentException.class,()->FluidFacts.island(damaged,0,damaged.length,"a damaged row"));
+    }
+
+    /**
+     * A tag id the data no longer has (WP2 decision D-p): its kilograms leave the vessels and the ledger books them by id in
+     * {@code removedTags}, the islands' status line names them, and a tag the data has is kept by id.
+     */
+    @Test void aTagTheDataNoLongerHasIsRestatedAwayIntoRemovedTags() {
+        var image=image(world());var core=FluidCheckpointCodec.readCore(image.core());
+        var t=core.topology();var topologyPack=image.packs().get(t.pack());
+        var world=FluidCheckpointCodec.worldFacts(topologyPack,FluidCheckpointCodec.topologySections(topologyPack,(int)t.offset(),t.length(),core.topologyGeneration()));
+        // Every vessel holds .5 kg of "unobtainium" and .25 kg of salt, both on its nitrogen.
+        var placed=new ArrayList<FluidFacts.Placed>();int vessels=0;
+        for(var row:core.islands()) {
+            var pack=image.packs().get(row.unit().pack());var facts=FluidCheckpointCodec.islandFacts(pack,FluidCheckpointCodec.islandSections(pack,row),row.id());
+            int n2=facts.components().indexOf("Nitrogen");
+            var tagged=facts.vessels().stream().map(v->{var gone=new double[v.moles().length];gone[n2]=.5;var salt=new double[v.moles().length];salt[n2]=.25;
+                return new FluidFacts.Vessel(v.id(),v.volume(),v.levelHeight(),v.open(),v.moles(),v.energy(),v.solids(),v.temperature(),v.pressure(),v.liquid(),v.vapor(),v.waterLiquid(),v.waterVapor(),v.hydrocarbonPressure(),v.rigid(),
+                        v.oil(),v.aqueous(),Map.of("unobtainium",gone,"salt",salt));}).toList();
+            vessels+=tagged.size();
+            placed.add(new FluidFacts.Placed(new FluidFacts.Island(facts.dimension(),facts.packageId(),facts.components(),tagged,facts.filters(),null),row.committed()));
+        }
+        assertTrue(vessels>0);
+        var rebuilt=FluidFacts.rebuild(world,placed,core.epoch(),key->key.on(model),CATALOG,true,"test");
+        var restated=rebuilt.world().restated();
+        assertEquals(Map.of("unobtainium",.5*vessels),restated.removedTags(),"the ledger books the removed tag by id");
+        assertTrue(restated.removedMoles().isEmpty()&&restated.removedSolids().isEmpty());
+        int salt=-1;for(int k=0;k<model.tagModel().tagCount();k++)if(model.tagModel().tags().get(k).id().equals("salt"))salt=k;
+        int kept=0;
+        for(var entry:rebuilt.checkpoint().islands()) {
+            assertTrue(entry.snapshot().status().contains("tag unobtainium "+(.5*vessels)+" kg"),entry.snapshot().status());
+            for(var n:entry.snapshot().graph().reservoirs())if(n.kind()==PassiveNetwork.NodeKind.RESERVOIR){assertEquals(.25,n.inventory().tags().total(salt),0,"vessel "+n.id()+" keeps its salt");kept++;}
+        }
+        assertEquals(vessels,kept);
+        // Saved and read back, the restated totals keep the removed tag.
+        var again=load(image(new EventPathWorld(1,rebuilt.world(),rebuilt.checkpoint().islands())),key->key.on(model),CATALOG);
+        assertEquals(restated.removedTags(),again.world().orElseThrow().restated().removedTags());
+    }
+
+    /**
+     * A certified island's facts hold its base and drift; rebuilt at a committed tick past the base, each vessel's tags are
+     * its base's at the committed moles, the content per kg of each carrier kept (WP2 decision D-m). Here a vessel of 4 mol
+     * nitrogen and 2 mol water, 4 g and 2 g of salt on them, drifts by +2 and -1 mol per interval of 20 ticks; at half an
+     * interval past the base it holds 5 and 1.5 mol, so 5 g and 1.5 g of salt. A carrier with no base moles (methane) keeps
+     * its amount.
+     */
+    @Test void aCertifiedIslandsFactsRebuildWithItsBasesContentPerKg() {
+        var components=List.of("Nitrogen","Methane","Water");
+        var vessel=new FluidFacts.Vessel(7,1,1,false,new double[]{4,0,2},-1e4,List.of(),300,101325,new double[3],new double[]{4,0,0},2,0,90000,false,null,null,
+                Map.of("salt",new double[]{4e-3,1e-3,2e-3}));
+        var drift=new FluidFacts.Drift(100,20,Map.of(7L,new double[]{2,0,-1}),Map.of(7L,-50.0));
+        var island=new FluidFacts.Island("minecraft:overworld",CORPUS_PACKAGE,components,List.of(vessel),List.of(),drift);
+        var base=island.at(100).getFirst();
+        assertSame(vessel.tags(),base.tags(),"at the base tick, the base's tags as saved");
+        var half=island.at(110).getFirst();
+        assertArrayEquals(new double[]{5,0,1.5},half.moles());
+        var salt=half.tags().get("salt");
+        assertEquals(5e-3,salt[0],1e-18,"nitrogen: 4 g at 4 mol, 5 g at 5 mol");
+        assertEquals(1e-3,salt[1],0,"methane: no base moles, its amount kept");
+        assertEquals(1.5e-3,salt[2],1e-18,"water: 2 g at 2 mol, 1.5 g at 1.5 mol");
+        assertArrayEquals(new double[]{4e-3,1e-3,2e-3},vessel.tags().get("salt"),"the saved facts are not changed");
     }
 }
