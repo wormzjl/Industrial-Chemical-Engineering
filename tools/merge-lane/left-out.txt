@@ -263,7 +263,6 @@ com.wormzjl.icheme.runtime.fluid.WorldTopologyLedgerTest.constructionAndDestruct
 com.wormzjl.icheme.runtime.fluid.FilterBlockLineIslandTest.filterLineToATankKeepsIntegratingOnceTheTankIsFull  # 1.6 s, no failure in 19 lanes
 com.wormzjl.icheme.science.column.v3.V3PumparoundCalculatorTest.threeDefaultSideDrawsAndOnePumparoundExerciseTheWholeRungOrder  # 1.6 s, no failure in 14 lanes
 com.wormzjl.icheme.science.fluid.network.LevelHeadTest.aTankAtTheVoidsPressureDrainsOnItsHeadAloneAtTenthSecondSlices  # 1.6 s, no failure in 19 lanes
-com.wormzjl.icheme.science.column.v3.HollandExample32BenchmarkTest.solverMatchesIndependentOracleAndReportsPublishedTableConflicts  # 1.5 s, no failure in 14 lanes
 com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.aChokedJunctionThatCannotBalanceKeepsOneLineOnItsLaw  # 1.5 s, no failure in 20 lanes
 com.wormzjl.icheme.science.fluid.network.GasBlanketTest.aDrumFullOfLiquidDrains  # 1.5 s, no failure in 13 lanes
 com.wormzjl.icheme.client.gui.common.ScreenToursTest.everyConstructorPageHasItsTourAndItStands  # 1.5 s, no failure in 11 lanes
