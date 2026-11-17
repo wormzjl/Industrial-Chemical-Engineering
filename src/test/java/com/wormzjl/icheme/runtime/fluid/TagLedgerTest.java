@@ -738,4 +738,67 @@ class TagLedgerTest {
         System.out.printf(java.util.Locale.ROOT,"WP4D2_LEDGER 30 intervals: %.6e mol of salt deposited; the drum's account at least %.6e kg%n",deposited,largestDebt);
         assertTrue(deposited>0,"the side made salt");
     }
+
+    // ---------------- the wall's salt washed back and cleaned (WP4d-3) ----------------
+
+    @Test void chlorineAndNitrogenCloseOverTheWallsSaltThroughTheWashAndTheCleaning() {
+        // As the dry-side case: 17 intervals dry (a salt term on the feed), then 3 with a barely wet supply (the feed a wash of the
+        // wall's whole salt, offered again each interval), then the cleaning of what is left.
+        var w=SALT.molecularWeights();var names=SALT.components();int n2=names.indexOf("Nitrogen"),hcl=names.indexOf("HydrogenChloride"),nh3=names.indexOf("Ammonia"),h2o=w.length-1;
+        var axis=SALT.tagModel();int acidT=-1,baseT=-1;
+        for(int t=0;t<axis.tagCount();t++){if(axis.tags().get(t).id().equals("acid_chloride"))acidT=t;if(axis.tags().get(t).id().equals("ammonium"))baseT=t;}
+        final int acidTag=acidT,baseTag=baseT;
+        var held=new double[w.length];held[h2o]=.3*990/w[h2o];held[n2]=2.1e5*.7/(FluidThermodynamics.R*313.15);
+        var once=SALT.flashTP(313.15,2.1e5,held,NOOP);for(int c=0;c<held.length;c++)held[c]/=once.volume();
+        var water=SALT.flashTP(313.15,2.1e5,held,NOOP);var vapour=water.vaporAmounts();double sum=0;for(double v:vapour)sum+=v;
+        // The water a gas at 2.2 bar holds at saturation: the dry supply 95 % of it, the wet one 2e-6 mol/mol above it.
+        var at22=SALT.flashTP(313.15,2.2e5,held,NOOP).vaporAmounts();double sum22=0;for(double v:at22)sum22+=v;double saturated=at22[h2o]/sum22;
+        var feed=new double[w.length];feed[h2o]=.95*saturated;feed[hcl]=5e-5;feed[nh3]=1e-4;feed[n2]=1-feed[h2o]-feed[hcl]-feed[nh3];
+        var unit=SALT.flashTP(313.15,2.2e5,feed,NOOP);for(int c=0;c<feed.length;c++)feed[c]/=unit.volume();
+        var dryState=SALT.flashTP(313.15,2.2e5,feed,NOOP);
+        assertFalse(FluidThermodynamics.holdsPhase(dryState,FluidThermodynamics.AQUEOUS),"the dry supply holds no liquid water");
+        var dry=new PassiveNetwork.Reservoir(GENERATOR,0,dryState,NodeKind.GENERATOR);
+        var wetFeed=feed.clone();wetFeed[h2o]=saturated+2e-6;wetFeed[n2]=1-wetFeed[h2o]-wetFeed[hcl]-wetFeed[nh3];var wetUnit=SALT.flashTP(313.15,2.2e5,wetFeed,NOOP);for(int c=0;c<wetFeed.length;c++)wetFeed[c]/=wetUnit.volume();
+        var wetState=SALT.flashTP(313.15,2.2e5,wetFeed,NOOP);
+        assertTrue(FluidThermodynamics.holdsPhase(wetState,FluidThermodynamics.AQUEOUS),"the wet supply holds liquid water");
+        var wet=new PassiveNetwork.Reservoir(GENERATOR,0,wetState,NodeKind.GENERATOR);
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,water);var drum=tagged(plain,axis.defaults(plain.inventory().moles()));
+        var gas=new double[w.length];gas[n2]=1;
+        var sink=new PassiveNetwork.Reservoir(VOID,0,SALT.flashTP(313.15,2e5,gas,NOOP),NodeKind.VOID);
+        var top=new PassiveNetwork.Pipe(DRAW,1,2,List.of(LINE),new FlowControl.Passive(),0,null,PassiveNetwork.PhasePort.VAPOR,PassiveNetwork.PhasePort.BULK);
+        var feedPipe=new PassiveNetwork.Pipe(FEED,0,1,LINE);
+        var graph=new PassiveNetwork(List.of(dry,drum,sink),List.of(feedPipe,top));
+        int r=-1;var records=MaterialCatalog.bundled().reactions();for(int k=0;k<records.size();k++)if(records.get(k).id().equals("ammonium_chloride"))r=k;
+        var law=(com.wormzjl.icheme.science.reaction.Reaction.Equilibrium)records.get(r).law();
+        var saltPlan=com.wormzjl.icheme.science.reaction.TagPlan.of(records,Map.of(),Map.of(),Map.of(),Map.of(FEED,List.of(new com.wormzjl.icheme.science.reaction.TagPlan.Salt(r,law.constant(393.15),1.5))));
+        double mCl=axis.tags().get(acidTag).molarMass(),mN=axis.tags().get(baseTag).molarMass();
+        java.util.function.BiFunction<PassiveNetwork,Integer,Double> element=(g,which)->{double s=0;for(var node:g.reservoirs())if(!node.fixed())s+=which==0?node.inventory().moles()[hcl]+of(node,axis).total(acidTag)/mCl:node.inventory().moles()[nh3]+of(node,axis).total(baseTag)/mN;return s;};
+        var settings=PassiveIntervalSolver.Settings.defaults();var solver=new PassiveIntervalSolver(SALT);
+        double wall=0,washed=0,deposited=0;double[] start={element.apply(graph,0),element.apply(graph,1)},crossed=new double[2];
+        for(int k=0;k<20;k++) {
+            boolean wetting=k>=17;
+            if(k==17)graph=new PassiveNetwork(List.of(wet,graph.reservoirs().get(1),sink),graph.pipes());
+            var plan=wetting?(wall>0?com.wormzjl.icheme.science.reaction.TagPlan.of(records,Map.of(),Map.of(),Map.of(),Map.of(),Map.of(FEED,List.of(new com.wormzjl.icheme.science.reaction.TagPlan.Wash(r,wall*law.saltMolarMass(),law.solubilityKgPerKgWater())))):com.wormzjl.icheme.science.reaction.TagPlan.EMPTY):saltPlan;
+            var result=solver.solve(graph,5,settings,NOOP,settings.initialStep(),Map.of(),Map.of(),plan);
+            // The wall's salt, mol: what left the stream as DEPOSIT less what entered it, in each account (one mole of each per mole of salt).
+            double[] moved=new double[2];
+            for(var b:result.tagBoundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT){moved[0]+=-b.direction()*b.kg().total(acidTag)/mCl;moved[1]+=-b.direction()*b.kg().total(baseTag)/mN;}
+            assertEquals(moved[0],moved[1],1e-12*Math.max(Math.abs(moved[0]),1e-300),"interval "+k+": one mole of each account per mole of salt");
+            wall+=moved[1];if(moved[1]>0)deposited+=moved[1];else washed-=moved[1];
+            assertTrue(wall>=-1e-12*deposited,"interval "+k+": the wall never gives more than it holds: "+wall);
+            for(int which=0;which<2;which++){
+                int compound=which==0?hcl:nh3,t=which==0?acidTag:baseTag;double m=which==0?mCl:mN;
+                for(var b:result.boundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)crossed[which]+=b.moles()[compound];
+                for(var b:result.tagBoundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE&&b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT)crossed[which]+=b.direction()*b.kg().total(t)/m;
+            }
+            graph=result.graph();
+            for(int which=0;which<2;which++){double now=element.apply(graph,which)+wall,scale=Math.max(Math.abs(now),Math.abs(start[which]+crossed[which]));
+                assertEquals(start[which]+crossed[which],now,1e-12*scale,"interval "+k+": "+(which==0?"chlorine":"nitrogen")+" over the fluid, the accounts, the wall and the boundaries");}
+        }
+        // The cleaning removes what is left on the wall: the island and the boundaries close with it counted as removed.
+        double removed=wall;wall=0;
+        for(int which=0;which<2;which++)assertEquals(start[which]+crossed[which]-removed,element.apply(graph,which)+wall,1e-12*Math.abs(start[which]+crossed[which]),"after the cleaning");
+        System.out.printf(java.util.Locale.ROOT,"WP4D3_LEDGER %.6e mol of salt deposited, %.6e washed back, %.6e cleaned%n",deposited,washed,removed);
+        assertTrue(deposited>0&&washed>0&&removed>0,"the wall took salt, gave some back and was cleaned of the rest");
+    }
 }

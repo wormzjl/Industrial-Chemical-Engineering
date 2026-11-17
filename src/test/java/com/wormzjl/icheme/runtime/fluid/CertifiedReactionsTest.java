@@ -160,6 +160,12 @@ class CertifiedReactionsTest {
         var droppedSalt = saveAndLoad(certify(hydrolysing(), staleSalt), staleSalt, ahead).certificate().orElseThrow().saved().orElseThrow();
         assertSame(TagPlan.EMPTY, droppedSalt.plan());
         assertTrue(droppedSalt.planDropped().contains("ammonium_chloride-r9"), droppedSalt.planDropped());
+
+        // WP4d-3: a wash is never written; the certificate's plan reads back steady.
+        var washing = salted.withWashes(Map.of(99L, List.of(new TagPlan.Wash(record("ammonium_chloride"), 2.5, .3))));
+        var readSteady = saveAndLoad(certify(hydrolysing(), salted), washing, ahead).certificate().orElseThrow().saved().orElseThrow();
+        assertEquals(salted, readSteady.plan(), "the wash is not saved");
+        assertTrue(readSteady.plan().washIds().isEmpty());
     }
     /** The hydrolysis plan with a salt term on heat side pipe 99 (K at 393.15 K, 1.5 bar). */
     private static TagPlan withSalt(List<Reaction> records) {
@@ -424,5 +430,118 @@ class CertifiedReactionsTest {
         double sum = 0;
         for (var b : tags) if (b.nodeId() == node && b.kind() == kind) sum += -b.direction() * b.kg().total(t);
         return sum;
+    }
+
+    // ---------------- 6. the wall's salt in the engine (WP4d-3) ----------------
+
+    private static final long SIDE = 2;
+    private static final FluidThermodynamics SALT = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "HydrogenChloride", "Ammonia"));
+    private static final PipeResistance.Geometry PASSAGE = com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(1, 6);
+
+    /** The engine around one heat side (device {@link #SIDE}) between a supply and a drain: the walls, the reactions, the shafts. */
+    private static final class SaltEngine {
+        final CertifyingRig rig; final Reactions reactions; final Integrity integrity;
+        SaltEngine(PassiveNetwork graph) {
+            rig = new CertifyingRig(new CertificatePolicy(true, 1e-6, 1e-3, 5, 2, 0), SALT, 0);
+            var at = new PhysicalFluidTopology.Position(EventPathWorld.DIM, -20, 64, 0);
+            var device = PhysicalFluidTopology.Device.builder(SIDE, at, com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.HEAT_SIDE, PhysicalFluidTopology.Direction.NORTH, PASSAGE, new FlowControl.Passive())
+                    .ports(List.of(new PhysicalFluidTopology.Port(at, PhysicalFluidTopology.Direction.UP, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.INLET),
+                            new PhysicalFluidTopology.Port(new PhysicalFluidTopology.Position(EventPathWorld.DIM, -18, 64, 0), PhysicalFluidTopology.Direction.UP, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.OUTLET)))
+                    .heat(new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER, com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE, 450, 99)).build();
+            var active = new LinkedHashMap<Long, WorldTopologyLedger.Registration>(Map.of(SIDE, new WorldTopologyLedger.Registration(device, FluidDeviceSpec.water(EventPathWorld.CATALOG), 0)));
+            var empty = WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG);
+            var ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
+            java.util.function.LongFunction<Long> owner = id -> active.containsKey(id) ? 1L : null;
+            reactions = new Reactions(ledger, owner, rig.coordinator, RECORDS);
+            var health = new MachineHealth(ledger, owner, rig.coordinator, id -> false, id -> null, () -> new com.wormzjl.icheme.science.machine.Wear.Settings(true, 1, 1));
+            integrity = new Integrity(ledger, owner, rig.coordinator, health, () -> Integrity.Settings.DEFAULT, new Integrity.Host() {
+                public boolean close(long id) { return true; }
+                public boolean open(long id) { return true; }
+                public void release(long id) {}
+                public double corrosiveAir(PhysicalFluidTopology.Position p) { return 0; }
+                public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds) { return null; }
+            });
+            integrity.salts(RECORDS); reactions.saltLoads(integrity::saltLoad);
+            var trains = new ShaftTrains(ledger, owner, rig.coordinator); trains.host(ShaftTrains.Host.NONE); trains.reactions(reactions); trains.integrity(integrity);
+            rig.coordinator.shafts(trains); rig.coordinator.tagPlans(reactions::plan);
+            rig.register(1, graph);
+        }
+        void cadence() { rig.read(1); reactions.cadence(); }
+        void run(long ticks) { for (long i = 0; i < ticks; i++) { rig.tick(); if (rig.epoch[0] % ElectricStores.CADENCE == 0) cadence(); } }
+        boolean certified() { return rig.stored(1).certificate().isPresent(); }
+        IslandCertificate.Saved saved() { return rig.stored(1).certificate().orElseThrow().saved().orElseThrow(); }
+    }
+    /** 1 m3 at {@code t} and {@code p}: mole fractions {@code hcl} and {@code nh3}, {@code free} m3 of liquid water, the rest nitrogen. */
+    private static FluidThermodynamics.State saltState(double t, double p, double hcl, double nh3, double free) {
+        var names = SALT.components(); var w = SALT.molecularWeights(); var n = new double[w.length]; double total = p * (1 - free) / (FluidThermodynamics.R * t);
+        n[names.indexOf("HydrogenChloride")] = hcl * total; n[names.indexOf("Ammonia")] = nh3 * total; n[w.length - 1] = free * 990 / w[w.length - 1];
+        n[names.indexOf("Nitrogen")] = total * (1 - hcl - nh3);
+        var once = SALT.flashTP(t, p, n, NOOP); for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        return SALT.flashTP(t, p, n, NOOP);
+    }
+    private static PassiveNetwork saltLine(FluidThermodynamics.State supply, FluidThermodynamics.State drain) {
+        var plain = new PassiveNetwork.Reservoir(100, 0, supply, NodeKind.GENERATOR);
+        var stocked = new PassiveNetwork.Reservoir(100, 0, supply, NodeKind.GENERATOR, plain.inventory().withTags(SALT.tagModel().defaults(plain.inventory().moles())));
+        return new PassiveNetwork(List.of(stocked, new PassiveNetwork.Reservoir(101, 0, drain, NodeKind.VOID)), List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 0, 1, PASSAGE)));
+    }
+    private static double ammonium(List<TagTransport.Boundary> tags, int direction) {
+        var axis = SALT.tagModel(); int t = -1;
+        for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("ammonium")) t = k;
+        double kg = 0;
+        for (var b : tags) if (b.nodeId() == PhysicalFluidTopology.sideIdentity(SIDE) && b.kind() == ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT && b.direction() == direction) kg += b.kg().total(t);
+        return kg;
+    }
+
+    @Test void aSteadyDryStreamSaltsItsWallUnderItsCertificate() {
+        var engine = new SaltEngine(saltLine(saltState(400, 1.6e5, 5e-5, 1e-4, 0), saltState(393.15, 1.4e5, 0, 0, 0)));
+        long certifiedAt = -1;
+        for (long i = 0; i < 40_000 && certifiedAt < 0; i += ElectricStores.CADENCE) {
+            engine.run(ElectricStores.CADENCE);
+            if (engine.certified() && !engine.saved().plan().saltIds().isEmpty() && engine.saved().plan().equals(engine.reactions.plan(1))) certifiedAt = engine.rig.epoch[0];
+        }
+        assertTrue(certifiedAt > 0, "a steady dry stream certifies with its salt term: " + engine.rig.coordinator.certificationRefusal(1));
+        var saved = engine.saved(); long base = saved.interval().endTick();
+        double area = SurfaceCoking.wall(saved.interval().result().graph().pipes().getFirst());
+        double perInterval = ammonium(saved.interval().result().tagBoundaries(), -1) / .014007 * .05349 / area;
+        engine.rig.read(1); long t1 = engine.rig.read(1).clock().committedTick(); double l1 = engine.integrity.saltLoad(SIDE);
+        engine.run(10 * ElectricStores.CADENCE);
+        assertTrue(engine.certified(), "still certified");
+        engine.rig.read(1); long t2 = engine.rig.read(1).clock().committedTick(); double l2 = engine.integrity.saltLoad(SIDE);
+        double expected = perInterval * (t2 - t1) / (saved.interval().endTick() - saved.interval().startTick());
+        System.out.printf(Locale.ROOT, "WP4D3_SPAN certified at tick %d (base %d); load %.9e -> %.9e kg/m2 over ticks %d -> %d; the interval's %.9e per interval, expected rise %.9e%n", certifiedAt, base, l1, l2, t1, t2, perInterval, expected);
+        assertTrue(perInterval > 0, "the interval salts the wall");
+        assertEquals(expected, l2 - l1, 1e-9 * expected, "the replayed span's deposit over the area");
+        assertTrue(engine.saved().plan().washIds().isEmpty(), "a dry side washes nothing");
+    }
+
+    @Test void aWetStreamWashesTheWallToZeroAndCertifiesAgain() {
+        var engine = new SaltEngine(saltLine(saltState(330, 3e5, 0, 0, .3), saltState(330, 2e5, 0, 0, .3)));
+        long certifiedAt = -1;
+        for (long i = 0; i < 40_000 && certifiedAt < 0; i += ElectricStores.CADENCE) { engine.run(ElectricStores.CADENCE); if (engine.certified()) certifiedAt = engine.rig.epoch[0]; }
+        assertTrue(certifiedAt > 0, "the wet stream certifies: " + engine.rig.coordinator.certificationRefusal(1));
+        // The wall is given about three slices' worth of what the water dissolves.
+        var interval = engine.saved().interval().result(); int w = SALT.componentCount() - 1; double water = 0;
+        for (var s : new PipeTransfer.Stream[]{interval.pipeTransfers().getFirst().forward(), interval.pipeTransfers().getFirst().reverse()}) water += (s.phaseMoles()[0][w] + s.phaseMoles()[1][w]) * SALT.molecularWeights()[w];
+        double area = SurfaceCoking.wall(interval.graph().pipes().getFirst()), load0 = 3.5 * .3 * water / area;
+        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
+        try {
+            assertTrue(engine.integrity.set(SIDE, 0, 0, false, load0));
+            var loads = new ArrayList<String>(); double last = load0; long zeroAt = -1, againAt = -1;
+            for (long i = 0; i < 40_000 && againAt < 0; i++) {
+                engine.run(1);
+                double now = engine.integrity.saltLoad(SIDE);
+                assertTrue(now >= 0 && now <= last, "the load only falls and never below 0: " + last + " -> " + now);
+                if (now != last) loads.add(String.format(Locale.ROOT, "%d:%.6e", engine.rig.epoch[0], now));
+                if (now == 0 && zeroAt < 0) zeroAt = engine.rig.epoch[0];
+                if (zeroAt > 0 && engine.certified()) againAt = engine.rig.epoch[0];
+                last = now;
+            }
+            System.out.printf(Locale.ROOT, "WP4D3_WASH load %.6e kg/m2 on %.4f m2 (%.6e kg of water a slice): loads by tick %s; 0 at tick %d; certified again at tick %d%n", load0, area, water, loads, zeroAt, againAt);
+            assertTrue(loads.size() >= 2, "slice by slice: " + loads);
+            assertEquals(0, engine.integrity.saltLoad(SIDE), "exactly 0");
+            assertEquals(0, FluidRuntimeDiagnostics.saltOverdrawn.sum(), "never overdrawn");
+            assertTrue(againAt > 0, "the island certifies again");
+            assertTrue(engine.saved().plan().washIds().isEmpty(), "the certificate keeps no wash");
+        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
 }

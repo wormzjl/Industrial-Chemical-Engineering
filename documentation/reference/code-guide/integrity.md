@@ -99,6 +99,16 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    carry). After the cadence, a cleaning or a `set`, `flushAndRestate` hands the facts to the ledger, then queues one
    `restate` for each side whose level moved; the registry's next compile of that island reads the level from the ledger
    (`PhysicalRegistry.fouling`). Between steps nothing the solver reads changes; a clean side compiles as before.
+6. The wall's salt (batch 2026-11-16-solute-reaction-system, WP4d-3): `Record.salt`, kg of salt per m² of the side's
+   wetted wall, a fact (`IntegrityFacts.saltLoad`). `booked` moves it by each `DEPOSIT` boundary at the side's passage
+   (`sideIdentity`, inverted to the device): the salt record's first used account's moles times the salt's molar mass over
+   `SurfaceCoking.wall` of the pipe, onto the wall where it left the stream and off where a wash entered it; within 1e-9 of 0
+   it is 0, further below it is set to 0 and counted (`saltOverdrawn`). Its resistance `10 load / (1530 x 1)`
+   (`FoulingLaw.saltResistance`) adds to the deposit in every read of a level (`level`, `fouling`, `fouled`,
+   `foulingLevel`, `PhysicalRegistry.fouling`); the deposit's fact and cap stay the deposit's. The cleaning sets both to 0.
+   A wet side washes it back: `Reactions.plan` adds a `TagPlan.Wash` of `load x area` at the dispatch, the tag pass books what
+   the water dissolves as a `DEPOSIT` entered ([materials.md](materials.md)), and the booking lowers the load before the
+   island's next dispatch (one slice at a time).
 
 ## Columns
 

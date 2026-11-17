@@ -29,17 +29,25 @@ public final class TagPlan {
      */
     public record Salt(int reaction, double constant, double pressureBar) {}
 
+    /**
+     * A wash on a pipe (WP4d-3): an {@code equilibrium} record by its index, the salt {@code kg} a wet heat side's wall offers
+     * at the slice's dispatch (above 0 and finite), and its solubility, kg per kg of liquid water (not negative and finite).
+     * Read from the wall at the dispatch: a certificate's plan never holds one ({@link #steady}).
+     */
+    public record Wash(int reaction, double kg, double solubility) {}
+
     /** The plan with no term: the tag pass is the one of WP2, bit for bit. */
-    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of(), Map.of());
+    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
     private final List<Reaction> reactions;
     private final Map<Long, List<Term>> nodes, pipes;
     private final Map<Long, List<Integer>> atOnce;
     private final Map<Long, List<Salt>> salts;
+    private final Map<Long, List<Wash>> washes;
     private final double largestNodeCoefficient;
 
-    private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts) {
-        this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce; this.salts = salts;
+    private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes) {
+        this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce; this.salts = salts; this.washes = washes;
         double k = 0;
         for (var terms : nodes.values()) for (var term : terms) k = Math.max(k, term.coefficient());
         largestNodeCoefficient = k;
@@ -61,6 +69,14 @@ public final class TagPlan {
      * {@code equilibrium}, a constant or a pressure not above 0 or not finite, or one record twice on one pipe.
      */
     public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts) {
+        return of(reactions, nodes, pipes, atOnce, salts, Map.of());
+    }
+
+    /**
+     * A plan with washes {@code washes} by pipe id (WP4d-3); refused besides: a wash of a record whose law is not
+     * {@code equilibrium}, an offer not above 0 or not finite, a solubility negative or not finite, one record twice on a pipe.
+     */
+    public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes) {
         var records = List.copyOf(reactions);
         var n = terms(records, nodes, false); var p = terms(records, pipes, true);
         var a = new TreeMap<Long, List<Integer>>();
@@ -89,8 +105,35 @@ public final class TagPlan {
             }
             if (!list.isEmpty()) s.put(entry.getKey(), list);
         }
-        if (n.isEmpty() && p.isEmpty() && a.isEmpty() && s.isEmpty()) return EMPTY;
-        return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a), Collections.unmodifiableMap(s));
+        var w = new TreeMap<Long, List<Wash>>();
+        for (var entry : washes.entrySet()) {
+            var list = List.copyOf(entry.getValue());
+            var seen = new HashSet<Integer>();
+            for (var wash : list) {
+                String where = "wash on pipe " + entry.getKey();
+                if (wash.reaction() < 0 || wash.reaction() >= records.size()) throw new IllegalArgumentException(where + ": no record " + wash.reaction());
+                var record = records.get(wash.reaction());
+                if (!(record.law() instanceof Reaction.Equilibrium)) throw new IllegalArgumentException(where + ": " + record.id() + " is no equilibrium record");
+                if (!(wash.kg() > 0) || Double.isInfinite(wash.kg())) throw new IllegalArgumentException(where + ": " + record.id() + " offers " + wash.kg() + " kg, not above 0 or not finite");
+                if (!(wash.solubility() >= 0) || Double.isInfinite(wash.solubility())) throw new IllegalArgumentException(where + ": " + record.id() + " dissolves " + wash.solubility() + " kg/kg, negative or not finite");
+                if (!seen.add(wash.reaction())) throw new IllegalArgumentException(where + ": " + record.id() + " twice");
+            }
+            if (!list.isEmpty()) w.put(entry.getKey(), list);
+        }
+        if (n.isEmpty() && p.isEmpty() && a.isEmpty() && s.isEmpty() && w.isEmpty()) return EMPTY;
+        return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a), Collections.unmodifiableMap(s), Collections.unmodifiableMap(w));
+    }
+
+    /** This plan with washes {@code washes} by pipe id in place of its own (WP4d-3), on its records; the empty plan has none to name them. */
+    public TagPlan withWashes(Map<Long, List<Wash>> washes) {
+        if (washes.isEmpty() && this.washes.isEmpty()) return this;
+        if (this == EMPTY && !washes.isEmpty()) throw new IllegalArgumentException("the empty plan names no record: build the plan with its records");
+        return of(reactions, nodes, pipes, atOnce, salts, washes);
+    }
+
+    /** This plan without washes (WP4d-3): the plan a certificate keeps and saves; the same instance when it has none. */
+    public TagPlan steady() {
+        return washes.isEmpty() ? this : of(reactions, nodes, pipes, atOnce, salts, Map.of());
     }
 
     private static TreeMap<Long, List<Term>> terms(List<Reaction> records, Map<Long, List<Term>> terms, boolean share) {
@@ -134,6 +177,10 @@ public final class TagPlan {
     public List<Salt> salts(long id) { return salts.getOrDefault(id, List.of()); }
     /** Every pipe id with a salt term, ascending. */
     public Set<Long> saltIds() { return salts.keySet(); }
+    /** The washes on pipe {@code id} (WP4d-3), empty when none. */
+    public List<Wash> washes(long id) { return washes.getOrDefault(id, List.of()); }
+    /** Every pipe id with a wash, ascending. */
+    public Set<Long> washIds() { return washes.keySet(); }
     /** The largest {@code k} of the node terms, 1/s; 0 for none (WP4r-2: a resting span's parts). */
     public double largestNodeCoefficient() { return largestNodeCoefficient; }
 
@@ -141,8 +188,8 @@ public final class TagPlan {
     @Override public boolean equals(Object other) {
         if (this == other) return true;
         if (!(other instanceof TagPlan p)) return false;
-        return reactions.equals(p.reactions) && nodes.equals(p.nodes) && pipes.equals(p.pipes) && atOnce.equals(p.atOnce) && salts.equals(p.salts);
+        return reactions.equals(p.reactions) && nodes.equals(p.nodes) && pipes.equals(p.pipes) && atOnce.equals(p.atOnce) && salts.equals(p.salts) && washes.equals(p.washes);
     }
-    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce, salts); }
-    @Override public String toString() { return "TagPlan" + (empty() ? "[empty]" : "[nodes " + nodes + ", pipes " + pipes + ", at once " + atOnce + (salts.isEmpty() ? "" : ", salts " + salts) + "]"); }
+    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce, salts, washes); }
+    @Override public String toString() { return "TagPlan" + (empty() ? "[empty]" : "[nodes " + nodes + ", pipes " + pipes + ", at once " + atOnce + (salts.isEmpty() ? "" : ", salts " + salts) + (washes.isEmpty() ? "" : ", washes " + washes) + "]"); }
 }
