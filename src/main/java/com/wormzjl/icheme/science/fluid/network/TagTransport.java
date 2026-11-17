@@ -113,8 +113,10 @@ public final class TagTransport {
      * set to 0 added (booked as entered at the node); {@code factored} whether the system needed a factorization.
      * {@code reacted[t][i] = A_i R_i / S_i}, what node {@code i} transformed, and {@code converted[t][l] = A_i share_l X_l},
      * what link {@code l} delivered to its receiver as product (WP4a); null where the rows have no loss or no conversion.
+     * {@code passed[t][l] = A_i share_l}, what link {@code l} carried of the tag from a donor {@code i} that is not fixed
+     * (WP4d-2), 0 from a fixed one.
      */
-    record Solved(double[][] end, double[][] toFixed, double[][][] left, double[][] roundoff, boolean factored, double[][] reacted, double[][] converted) {}
+    record Solved(double[][] end, double[][] toFixed, double[][][] left, double[][] roundoff, boolean factored, double[][] reacted, double[][] converted, double[][] passed) {}
 
     /**
      * Solves {@code (I - G^T) A = b[t]} for every tag {@code t} of the system with one factorization (none where no link joins
@@ -205,6 +207,7 @@ public final class TagTransport {
         }
         var end = new double[tags][n]; var toFixed = new double[tags][links]; var left = new double[tags][kinds][n]; var roundoff = new double[tags][n];
         var reacted = loss == null ? null : new double[tags][n]; var converted = conversion == null ? null : new double[tags][links];
+        var passed = new double[tags][links];
         for (int t = 0; t < tags; t++) {
             double largest = 0;
             for (double value : b[t]) largest = Math.max(largest, Math.abs(value));
@@ -231,11 +234,12 @@ public final class TagTransport {
             }
             for (int l = 0; l < links; l++) {
                 int i = rows.donor()[l], j = rows.receiver()[l];
+                if (!rows.fixed()[i]) passed[t][l] = a[i] * share[l];
                 if (!rows.fixed()[i] && rows.fixed()[j]) toFixed[t][l] = a[i] * share[l];
                 if (converted != null && !rows.fixed()[i]) converted[t][l] = a[i] * convertShare[l];
             }
         }
-        return new Solved(end, toFixed, left, roundoff, coupled && tags > 0, reacted, converted);
+        return new Solved(end, toFixed, left, roundoff, coupled && tags > 0, reacted, converted, passed);
     }
 
     /**
@@ -435,7 +439,7 @@ public final class TagTransport {
         for (int c = 0; c < carriers; c++) {
             for (var tagClass : classes) {
                 var members = new ArrayList<Integer>();
-                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass && (plan_ == null || !plan_.term(t))) members.add(t);
+                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass && (plan_ == null || !plan_.term(t) && !plan_.salted(t))) members.add(t);
                 if (members.isEmpty()) continue;
                 var system = pass.system(c, tagClass);
                 // Right-hand sides: the start amount, what a boundary added at the default contents, what a fixed node supplied.
@@ -459,6 +463,8 @@ public final class TagTransport {
             }
         }
         var end = pass.end;
+        // WP4d-2: the salt at the dry heat sides, before the at-once records read the accounts' end amounts.
+        if (plan_ != null && plan_.salted != null) plan_.settleSalts();
         if (plan_ != null) plan_.settleAtOnce();
         var rebuilt = new ArrayList<PassiveNetwork.Reservoir>(n);
         for (int i = 0; i < n; i++) {
@@ -693,6 +699,163 @@ public final class TagTransport {
                 }
             }
             sources = new double[tags][][]; used = new double[tags]; made = new double[tags];
+            // WP4d-2: the salt terms whose pipe moved gas in either direction, each such link live.
+            var live = new ArrayList<SaltLink>();
+            var speciation = model.speciation();
+            for (long id : plan.saltIds()) {
+                Integer p = pipeIndex.get(id);
+                if (p == null) continue;
+                for (var salt : plan.salts(id)) {
+                    int r = salt.reaction(), a = used_[r][0], b = used_[r][1];
+                    for (int d = 0; d < 2; d++) {
+                        int l = 2 * p + d; double gas = 0;
+                        for (int c = 0; c < pass.carriers; c++) gas += pass.moved[GAS][l][c];
+                        if (!(gas > 0)) continue;
+                        var ea = speciation == null ? null : speciation.ofTag(a); var eb = speciation == null ? null : speciation.ofTag(b);
+                        live.add(new SaltLink(l, salt, a, b, ea == null ? -1 : ea.compound(), eb == null ? -1 : eb.compound(),
+                                model.tags().get(a).molarMass(), model.tags().get(b).molarMass(), gas));
+                    }
+                }
+            }
+            if (!live.isEmpty()) {
+                salted = new TreeSet<>();
+                for (var s : live) for (int t : new int[]{s.a, s.b}) {
+                    if (term(t)) throw new IllegalStateException("Tag transport: account " + ids.get(t) + " has a salt term and a node or pipe term of its own");
+                    if (!model.accountAt(t)) throw new IllegalStateException("Tag transport: a salt term uses " + ids.get(t) + ", which is no account");
+                    if (!model.carriesAt(t, model.water())) throw new IllegalStateException("Tag transport: a salt term uses " + ids.get(t) + ", which the water does not carry");
+                    salted.add(t);
+                }
+                saltLinks = order(live);
+            }
+        }
+
+        /**
+         * A live salt term on directed link {@code link} (WP4d-2): its term, its two accounts {@code a} and {@code b}, their
+         * compounds' indices on the model (-1 where the island does not list one), their molar masses (kg per mole of salt),
+         * and the gas moles the link moved.
+         */
+        private record SaltLink(int link, TagPlan.Salt salt, int a, int b, int compoundA, int compoundB, double massA, double massB, double gas) {}
+        /** The account tags of the live salt terms; null when none is live (then nothing of WP4d-2 runs). */
+        TreeSet<Integer> salted;
+        /** The live salt links in flow order. */
+        private List<SaltLink> saltLinks;
+
+        /** Whether tag {@code t} is an account of a live salt term (solved alone, by {@link #settleSalts}). */
+        boolean salted(int t) { return salted != null && salted.contains(t); }
+
+        /**
+         * The live links in flow order (WP4d-2): a link {@code s'} is after {@code s} when its donor is {@code s}'s receiver or
+         * can be reached from it over links that moved anything, not passing through a fixed node. Again and again the live
+         * link with the lowest pipe id (forward before reverse) that is after no other remaining one is taken; where every
+         * remaining link is after another (a loop), the lowest. One sweep: in a loop the debt of the later side reaches the
+         * earlier one in the following intervals.
+         */
+        private List<SaltLink> order(List<SaltLink> live) {
+            int n = pass.n;
+            var reach = new HashMap<Integer, boolean[]>();
+            for (var s : live) reach.computeIfAbsent(s.link, l -> {
+                var seen = new boolean[n]; int j = pass.receiver[l];
+                if (pass.fixed[j]) return seen;
+                var queue = new ArrayDeque<Integer>(); seen[j] = true; queue.add(j);
+                while (!queue.isEmpty()) {
+                    int u = queue.poll();
+                    for (int k : pass.outgoing[u]) {
+                        int v = pass.receiver[k];
+                        if (!(pass.movedTotal[k] > 0) || pass.fixed[v] || seen[v]) continue;
+                        seen[v] = true; queue.add(v);
+                    }
+                }
+                return seen;
+            });
+            Comparator<SaltLink> byId = Comparator.<SaltLink>comparingLong(s -> pipeIds[s.link / 2]).thenComparingInt(s -> s.link % 2).thenComparingInt(s -> s.salt.reaction());
+            var remaining = new ArrayList<>(live); remaining.sort(byId);
+            var out = new ArrayList<SaltLink>(live.size());
+            while (!remaining.isEmpty()) {
+                SaltLink pick = null;
+                for (var s : remaining) {
+                    boolean after = false;
+                    for (var o : remaining) if (o.link != s.link && reach.get(o.link)[pass.donor[s.link]]) { after = true; break; }
+                    if (!after) { pick = s; break; }
+                }
+                if (pick == null) pick = remaining.getFirst();
+                remaining.remove(pick); out.add(pick);
+            }
+            return out;
+        }
+
+        /** One account's system on one carrier for the salt (WP4d-2): its rows, its right-hand side and its last solution. */
+        private static final class SaltSystem {
+            final Scoped system; final Rows rows; final double[] b; Solved solved;
+            SaltSystem(Scoped system, Rows rows, double[] b) { this.system = system; this.rows = rows; this.b = b; }
+        }
+
+        /**
+         * The salt at the dry heat sides (WP4d-2, plan 7.5): each account of a live term solved alone per carrier (its
+         * right-hand side built once: it books what the fixed nodes supply), then the live links in flow order. Per link, of
+         * the gas it moved {@code n_gas}, each gas's moles {@code n = compound's gas moles + account kg / M} (the account
+         * with its sign: a debt an earlier side posted counts), {@code p = P n / n_gas} bar,
+         * {@code xi = min((reacted(p_a, p_b, K) / P) n_gas, n_a, n_b)} mol of salt; the two accounts' {@code xi M} kg leave
+         * as a {@code DEPOSIT} at the pipe and are posted as a debt on the receiver's water carrier (a fixed receiver: less
+         * delivered), whose system is solved again so the next link reads it. Each account booked once, with its last solution.
+         */
+        void settleSalts() {
+            var model = pass.model; int n = pass.n, w = model.water();
+            var systems = new TreeMap<Long, SaltSystem>();
+            for (int t : salted) for (int c = 0; c < pass.carriers; c++) {
+                if (!model.carriesAt(t, c)) continue;
+                var system = pass.system(c, model.tags().get(t).tagClass());
+                var b = pass.rhs(t, c, system, null);
+                boolean holds = b != null;
+                if (b == null) b = new double[n];
+                if (sources[t] != null) for (int i = 0; i < n; i++) if (sources[t][i][c] > 0) { b[i] += sources[t][i][c]; holds = true; }
+                if (!holds && c != w) continue;
+                var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
+                        pass.movedTotal, pass.outgoing);
+                var s = new SaltSystem(system, rows, b);
+                solveSalt(s, t, c);
+                systems.put((long) t * pass.carriers + c, s);
+            }
+            for (var s : saltLinks) {
+                int l = s.link; double pressure = s.salt.pressureBar();
+                double na = (s.compoundA >= 0 ? pass.moved[GAS][l][s.compoundA] : 0) + passage(systems, s.a, l) / s.massA;
+                double nb = (s.compoundB >= 0 ? pass.moved[GAS][l][s.compoundB] : 0) + passage(systems, s.b, l) / s.massB;
+                if (!(na > 0) || !(nb > 0)) continue;
+                double delta = com.wormzjl.icheme.science.reaction.SaltEquilibrium.reacted(pressure * na / s.gas, pressure * nb / s.gas, s.salt.constant());
+                double xi = Math.min(delta / pressure * s.gas, Math.min(na, nb));
+                if (!(xi > 0)) continue;
+                post(systems.get((long) s.a * pass.carriers + w), s.a, l, xi * s.massA);
+                post(systems.get((long) s.b * pass.carriers + w), s.b, l, xi * s.massB);
+                SolverDiagnostics.count(SolverDiagnostics.saltPostings);
+            }
+            for (var e : systems.entrySet()) pass.book((int) (e.getKey() / pass.carriers), (int) (e.getKey() % pass.carriers), e.getValue().solved, 0);
+        }
+
+        private void solveSalt(SaltSystem s, int t, int c) {
+            s.solved = solve(s.rows, new double[][]{s.b}, "carrier " + c + " (" + pass.model.tags().get(t).id() + ", salt)", new boolean[]{pass.model.accountAt(t)});
+            if (s.solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
+        }
+
+        /** What link {@code l} carried of account {@code t}, kg over its carriers: a donor's solved share, or what a fixed donor supplies. */
+        private double passage(Map<Long, SaltSystem> systems, int t, int l) {
+            int g = pass.donor[l]; double kg = 0;
+            for (int c = 0; c < pass.carriers; c++) {
+                var s = systems.get((long) t * pass.carriers + c);
+                if (s == null) continue;
+                if (!pass.fixed[g]) kg += s.solved.passed()[0][l];
+                else if (s.system.moved[l] > 0 && s.system.held[g] > 0) kg += pass.start[g][t][c] * (s.system.moved[l] / s.system.held[g]);
+            }
+            return kg;
+        }
+
+        /** {@code kg} of account {@code t} into the salt at link {@code l}'s pipe, posted as a debt on its receiver's water. */
+        private void post(SaltSystem water, int t, int l, double kg) {
+            int w = pass.model.water(), j = pass.receiver[l];
+            pass.book(pipeIds[l / 2], BoundaryTransfer.Kind.DEPOSIT, -1)[t][w] += kg;
+            used[t] += kg;
+            // A debt delivered to a fixed node: less left there (the pass's last block turns the negative booking over).
+            if (pass.fixed[j]) { pass.book(pass.nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][w] -= kg; return; }
+            water.b[j] -= kg;
+            solveSalt(water, t, w);
         }
 
         private static int tag(List<String> ids, String id, Reaction record) {

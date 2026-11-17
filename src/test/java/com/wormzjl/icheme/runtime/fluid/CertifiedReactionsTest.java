@@ -148,6 +148,26 @@ class CertifiedReactionsTest {
         var restored = IslandCertificate.restore(gone, MODEL, CertificatePolicy.defaults());
         assertNull(restored.certificate());
         assertTrue(restored.discarded().contains("plan"), restored.discarded());
+
+        // WP4d-2: a heat side's salt term through the codec, term for term; its record at another revision drops the plan.
+        var salted = withSalt(RECORDS);
+        var read = saveAndLoad(certify(hydrolysing(), salted), salted, ahead).certificate().orElseThrow().saved().orElseThrow();
+        assertEquals(salted, read.plan(), "the salt term read back");
+        assertEquals(salted.salts(99), read.plan().salts(99), "constant and pressure bit for bit");
+        var renamed = new ArrayList<>(RECORDS);int s = record("ammonium_chloride");var salt = renamed.get(s);
+        renamed.set(s, new Reaction(salt.id(), salt.id() + "-r9", salt.source(), salt.uses(), salt.makes(), salt.law(), salt.window(), salt.sites()));
+        var staleSalt = withSalt(renamed);
+        var droppedSalt = saveAndLoad(certify(hydrolysing(), staleSalt), staleSalt, ahead).certificate().orElseThrow().saved().orElseThrow();
+        assertSame(TagPlan.EMPTY, droppedSalt.plan());
+        assertTrue(droppedSalt.planDropped().contains("ammonium_chloride-r9"), droppedSalt.planDropped());
+    }
+    /** The hydrolysis plan with a salt term on heat side pipe 99 (K at 393.15 K, 1.5 bar). */
+    private static TagPlan withSalt(List<Reaction> records) {
+        var h = hydrolysis(records);
+        var nodes = new TreeMap<Long, List<TagPlan.Term>>(); for (long id : h.nodeIds()) nodes.put(id, h.node(id));
+        var atOnce = new TreeMap<Long, List<Integer>>(); for (long id : h.atOnceIds()) atOnce.put(id, h.atOnce(id));
+        double k = ((Reaction.Equilibrium) records.get(record("ammonium_chloride")).law()).constant(393.15);
+        return TagPlan.of(records, nodes, Map.of(), atOnce, Map.of(99L, List.of(new TagPlan.Salt(record("ammonium_chloride"), k, 1.5))));
     }
 
     // ---------------- 2. a resting span reacts in parts, as its slices would ----------------
@@ -298,7 +318,8 @@ class CertifiedReactionsTest {
         // The residue reacts at rest; its certificates come and go as its plan installs and its particles move (WP5v). At each
         // cadence the booked graph of a certified island is read; the first whose vessel holds fines above the flag must end
         // its certificate at the next decision point, and every later interval's start makes the exchange.
-        long pendingAt = -1, wokeAt = -1, certificates = 0; boolean was = false; double baseKelvin = Double.NaN;
+        long pendingAt = -1, wokeAt = -1, certificates = 0, wakesBefore = -1; boolean was = false; double baseKelvin = Double.NaN;
+        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
         for (long tick = 0; tick < 60 * 60 * 20 && wokeAt < 0; tick++) {
             engine.rig.tick();
             boolean now = engine.certified();
@@ -307,12 +328,15 @@ class CertifiedReactionsTest {
             was = now;
             if (engine.rig.epoch[0] % ElectricStores.CADENCE == 0) {
                 var booked = engine.rig.read(1).graph();
-                if (pendingAt < 0 && engine.certified() && !SoluteExchange.pending(booked, MODEL).solid().isEmpty()) pendingAt = engine.rig.epoch[0];
+                boolean found = pendingAt < 0 && engine.certified() && !SoluteExchange.pending(booked, MODEL).solid().isEmpty();
+                if (found) { pendingAt = engine.rig.epoch[0]; wakesBefore = FluidRuntimeDiagnostics.exchangeWakes.sum(); }
                 engine.reactions.cadence();
+                if (found) assertEquals(wakesBefore + 1, FluidRuntimeDiagnostics.exchangeWakes.sum(), "the exchange's wake counted (WP4d-2 step 0)");
             }
         }
         assertTrue(pendingAt > 0, "a certified replay held fines above the flag (" + certificates + " certificates)");
         assertTrue(wokeAt > 0 && wokeAt - pendingAt <= ElectricStores.CADENCE, "woken at the next decision point: pending " + pendingAt + ", woken " + wokeAt);
+        FluidRuntimeDiagnostics.ENABLED = false;
         // After the wake its slices make the exchange: the vessel holds the solid and is colder than the last certificate's base.
         engine.run(4 * ElectricStores.CADENCE);
         var node = vessel(engine.graph());
@@ -356,5 +380,49 @@ class CertifiedReactionsTest {
         }
         System.out.printf(Locale.ROOT, "WP4C_FLOWING certified at tick %d (base %d); its replayed graph held a pending speciation part at %d of 3 cadences; certificate kept%n", certifiedAt, base, pendingCadences);
         assertEquals(base, engine.rig.stored(1).certificate().orElseThrow().baseTick(), "the same certificate across three cadences");
+    }
+
+    // ---------------- 5. a steady stream through a dry heat side (WP4d-2) ----------------
+
+    @Test void aSteadyStreamThroughADrySideCertifiesAndItsSpanScalesTheSalt() {
+        var model = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "HydrogenChloride", "Ammonia"));
+        var names = model.components(); int w = model.componentCount() - 1;
+        java.util.function.BiFunction<Double, Boolean, FluidThermodynamics.State> gas = (p, feed) -> {
+            var n = new double[model.componentCount()]; double total = p / (FluidThermodynamics.R * 400);
+            if (feed) { n[names.indexOf("HydrogenChloride")] = 5e-5 * total; n[names.indexOf("Ammonia")] = 1e-4 * total; }
+            n[names.indexOf("Nitrogen")] = total * (feed ? 1 - 1.5e-4 : 1);
+            var once = model.flashTP(400, p, n, NOOP); for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+            return model.flashTP(400, p, n, NOOP);
+        };
+        var axis = model.tagModel();
+        var supplyState = gas.apply(1.6e5, true); var plain = new PassiveNetwork.Reservoir(100, 0, supplyState, NodeKind.GENERATOR);
+        var supply = new PassiveNetwork.Reservoir(100, 0, supplyState, NodeKind.GENERATOR, plain.inventory().withTags(axis.defaults(plain.inventory().moles())));
+        var graph = new PassiveNetwork(List.of(supply, new PassiveNetwork.Reservoir(101, 0, gas.apply(1.4e5, false), NodeKind.VOID)), List.of(new PassiveNetwork.Pipe(10, 0, 1, LINE)));
+        int r = record("ammonium_chloride");
+        var plan = TagPlan.of(RECORDS, Map.of(), Map.of(), Map.of(), Map.of(10L, List.of(new TagPlan.Salt(r, ((Reaction.Equilibrium) RECORDS.get(r).law()).constant(393.15), 1.5))));
+        var settings = PassiveIntervalSolver.Settings.defaults();
+        var interval = new PassiveIntervalSolver(model).solve(graph, 5, settings, NOOP, settings.initialStep(), Map.of(), Map.of(), plan);
+        var issued = IslandCertificate.issue(new IslandCertificate.Summary(new IslandCertificate.Interval(0, 100, graph, interval), model, plan), CertificatePolicy.defaults());
+        assertNotNull(issued.certificate(), "a steady stream through a dry side certifies: " + issued.refusal());
+        var certificate = issued.certificate();
+        long span = 2000;
+        var replay = certificate.replay(certificate.baseTick(), certificate.baseTick() + span);
+        double scale = model.time().seconds(span) / interval.advancedSeconds();
+        int acid = -1, base = -1;
+        for (int t = 0; t < axis.tagCount(); t++) { if (axis.tags().get(t).id().equals("acid_chloride")) acid = t; if (axis.tags().get(t).id().equals("ammonium")) base = t; }
+        for (int t : new int[]{acid, base}) {
+            double solved = booked(interval.tagBoundaries(), 10, ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT, t), replayed = booked(replay.tagBoundaries(), 10, ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT, t);
+            double debt = booked(interval.tagBoundaries(), 101, ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE, t), replayedDebt = booked(replay.tagBoundaries(), 101, ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE, t);
+            System.out.printf(Locale.ROOT, "WP4D2_SPAN %s: the interval's deposit %.9e kg, the span's %.9e kg (x %.1f); the drain's debt %.9e and %.9e kg%n", axis.tags().get(t).id(), solved, replayed, scale, debt, replayedDebt);
+            assertTrue(solved > 0, "the interval made salt");
+            assertEquals(solved * scale, replayed, 1e-9 * solved * scale, "the span's DEPOSIT, scaled");
+            assertEquals(debt * scale, replayedDebt, 1e-9 * Math.abs(debt * scale), "the drain's debt, scaled");
+        }
+    }
+    /** {@code tags}' bookings at {@code node} of {@code kind} for tag {@code t}, kg, each signed by its direction. */
+    private static double booked(List<TagTransport.Boundary> tags, long node, ConservativeTransport.BoundaryTransfer.Kind kind, int t) {
+        double sum = 0;
+        for (var b : tags) if (b.nodeId() == node && b.kind() == kind) sum += -b.direction() * b.kg().total(t);
+        return sum;
     }
 }

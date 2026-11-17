@@ -300,8 +300,9 @@ class TagTransportTest {
             double start = 0, end = 0, left = 0, entered = 0, made = applied.made()[t], used = applied.used()[t];
             for (var node : initial.reservoirs()) if (!node.fixed()) start += of(node, model).total(t);
             for (var node : result.graph().reservoirs()) if (!node.fixed()) end += node.inventory().tags().total(t);
-            for (var b : result.tagBoundaries()) if (b.direction() < 0) left += b.kg().total(t); else entered += b.kg().total(t);
-            double largest = Math.max(Math.max(Math.max(start, end), Math.max(left, entered)), Math.max(made, used));
+            // A DEPOSIT (WP4s, WP4d-2) is what a transformation used: it is in used, not again in left.
+            for (var b : result.tagBoundaries()) if (b.kind() != BoundaryTransfer.Kind.DEPOSIT) { if (b.direction() < 0) left += b.kg().total(t); else entered += b.kg().total(t); }
+            double largest = Math.max(Math.max(Math.max(Math.abs(start), Math.abs(end)), Math.max(left, entered)), Math.max(made, used));
             double r = Math.abs(start + entered + made - end - left - used);
             if (largest > 0) residual = Math.max(residual, r / largest);
             assertEquals(start + entered + made, end + left + used, 1e-12 * largest, model.tags().get(t).id() + ": start " + start + ", entered " + entered + ", made " + made + ", end " + end + ", left " + left + ", used " + used);
@@ -586,5 +587,227 @@ class TagTransportTest {
         assertFalse(FluidThermodynamics.holdsLiquid(result.graph().reservoirs().get(0).state()), "the donor stays a vapour");
         assertEquals(0, result.pipeTransfers().getFirst().forward().phaseMoles()[0][pc05], "no liquid of the cut moved");
         assertEquals(d * o / (end + o), arrived, 1e-12 * Math.abs(d), "the debt leaves with the cut's vapour");
+    }
+
+    // ---------------- the salt's posting at a dry heat side (WP4d-2) ----------------
+
+    /** An island of the refinery package on nitrogen, hydrogen chloride, ammonia and the water; and one without the acid. */
+    private static final FluidThermodynamics SALT = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("Nitrogen", "HydrogenChloride", "Ammonia"));
+    private static final FluidThermodynamics NO_ACID = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("Nitrogen", "Ammonia"));
+    private static final com.wormzjl.icheme.science.reaction.Reaction.Equilibrium SALT_LAW = (com.wormzjl.icheme.science.reaction.Reaction.Equilibrium) RECORDS.get(record("ammonium_chloride")).law();
+    private static final double M_CL = .035453, M_N = .014007, BAR = 1.5;
+    private static final long SUPPLY = 100, DRAIN = 101, FIRST = 10, SECOND = 11;
+
+    private static int tagOf(FluidThermodynamics model, String id) {
+        var axis = model.tagModel();
+        for (int t = 0; t < axis.tagCount(); t++) if (axis.tags().get(t).id().equals(id)) return t;
+        throw new AssertionError(id);
+    }
+    /** 1 m3 of gas at {@code t} and {@code p}: mole fractions {@code hcl} (where the model lists it), {@code nh3}, {@code vapour} of water, the rest nitrogen. */
+    private static FluidThermodynamics.State gas(FluidThermodynamics model, double t, double p, double hcl, double nh3, double vapour) {
+        var names = model.components(); var n = new double[model.componentCount()]; double total = p / (FluidThermodynamics.R * t);
+        int h = names.indexOf("HydrogenChloride");
+        if (h >= 0) n[h] = hcl * total;
+        n[names.indexOf("Ammonia")] = nh3 * total; n[model.componentCount() - 1] = vapour * total;
+        n[names.indexOf("Nitrogen")] = total * (1 - (h >= 0 ? hcl : 0) - nh3 - vapour);
+        var once = model.flashTP(t, p, n, NOOP);
+        for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        var state = model.flashTP(t, p, n, NOOP);
+        assertFalse(FluidThermodynamics.holdsLiquid(state), "a dry gas");
+        return state;
+    }
+    /** A node of {@code state} whose stock is its defaults with both accounts 0, then {@code acid} kg of acid_chloride on the water. */
+    private static PassiveNetwork.Reservoir saltNode(FluidThermodynamics model, long id, FluidThermodynamics.State state, NodeKind kind, double acid) {
+        var plain = new PassiveNetwork.Reservoir(id, 0, state, kind); var axis = model.tagModel();
+        var kg = axis.defaults(plain.inventory().moles()).kg();
+        for (String account : new String[]{"acid_chloride", "ammonium"}) Arrays.fill(kg[tagOf(model, account)], 0);
+        kg[tagOf(model, "acid_chloride")][model.componentCount() - 1] = acid;
+        return new PassiveNetwork.Reservoir(id, 0, state, kind, plain.inventory().withTags(axis.set(kg)));
+    }
+    private static com.wormzjl.icheme.science.reaction.TagPlan.Salt salt(double kelvin) {
+        return new com.wormzjl.icheme.science.reaction.TagPlan.Salt(record("ammonium_chloride"), SALT_LAW.constant(kelvin), BAR);
+    }
+    private static com.wormzjl.icheme.science.reaction.TagPlan salts(Map<Long, List<com.wormzjl.icheme.science.reaction.TagPlan.Salt>> salts) {
+        return com.wormzjl.icheme.science.reaction.TagPlan.of(RECORDS, Map.of(), Map.of(), Map.of(), salts);
+    }
+    private static TagTransport.Applied pass(FluidThermodynamics model, PassiveNetwork graph, double seconds, com.wormzjl.icheme.science.reaction.TagPlan plan) {
+        var solved = new PassiveIntervalSolver(model).solve(graph, seconds, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        return TagTransport.run(model.tagModel(), graph, solved, plan);
+    }
+    /** The salt by hand: {@code xi = min((reacted(P n_a / n_gas, P n_b / n_gas, K) / P) n_gas, n_a, n_b)}, 0 unless both above 0. */
+    private static double xi(double nGas, double na, double nb, double k) {
+        if (!(na > 0) || !(nb > 0)) return 0;
+        double d = com.wormzjl.icheme.science.reaction.SaltEquilibrium.reacted(BAR * na / nGas, BAR * nb / nGas, k);
+        return Math.min(d / BAR * nGas, Math.min(na, nb));
+    }
+    /** What link {@code pipe} moved forward: [gas moles, the acid's gas moles, the base's gas moles]. */
+    private static double[] movedGas(FluidThermodynamics model, PassiveIntervalSolver.Result result, long pipe) {
+        var names = model.components(); int h = names.indexOf("HydrogenChloride"), a = names.indexOf("Ammonia");
+        for (var tr : result.pipeTransfers()) if (tr.pipeId() == pipe) {
+            var g = tr.forward().phaseMoles()[2]; double sum = 0;
+            for (double v : g) sum += v;
+            return new double[]{sum, h >= 0 ? g[h] : 0, g[a]};
+        }
+        throw new AssertionError(pipe);
+    }
+    private static double deposit(FluidThermodynamics model, PassiveIntervalSolver.Result result, long pipe, String account) {
+        double kg = 0;
+        for (var b : result.tagBoundaries()) if (b.nodeId() == pipe && b.kind() == BoundaryTransfer.Kind.DEPOSIT) { assertEquals(-1, b.direction()); kg += b.kg().total(tagOf(model, account)); }
+        return kg;
+    }
+    private static long postings(Runnable run) {
+        boolean enabled = SolverDiagnostics.ENABLED;
+        SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        try { run.run(); return SolverDiagnostics.saltPostings.sum(); } finally { SolverDiagnostics.ENABLED = enabled; }
+    }
+    /** A supply at 1.6 bar and 400 K of {@code supply} through pipe {@link #FIRST} to {@code receiver}. */
+    private static PassiveNetwork side(FluidThermodynamics model, PassiveNetwork.Reservoir supply, PassiveNetwork.Reservoir receiver) {
+        return new PassiveNetwork(List.of(supply, receiver), List.of(new PassiveNetwork.Pipe(FIRST, 0, 1, LINE)));
+    }
+
+    // A. One side at 393.15 K, 1.5 bar, 50 ppm of the acid and 100 ppm of the base: 61.22 % of the acid becomes salt.
+    @Test void aDrySideTurnsTheTwoGasesIntoSaltAndPostsTheDebtOnTheReceiversWater() {
+        assertEquals(3.0272e-9, SALT_LAW.constant(393.15), 1e-4 * 3.0272e-9, "K at 393.15 K, bar2");
+        var graph = side(SALT, saltNode(SALT, SUPPLY, gas(SALT, 400, 1.6e5, 5e-5, 1e-4, 0), NodeKind.GENERATOR, 0), saltNode(SALT, 1, gas(SALT, 400, 1.4e5, 0, 0, 0), NodeKind.RESERVOIR, 0));
+        TagTransport.Applied[] applied = new TagTransport.Applied[1];
+        long posted = postings(() -> applied[0] = pass(SALT, graph, 5, salts(Map.of(FIRST, List.of(salt(393.15))))));
+        var result = applied[0].result(); var m = movedGas(SALT, result, FIRST);
+        double expected = xi(m[0], m[1], m[2], SALT_LAW.constant(393.15)), got = deposit(SALT, result, FIRST, "acid_chloride") / M_CL;
+        System.out.printf(Locale.ROOT, "WP4D2_A n_gas %.6e mol, acid %.6e, base %.6e: xi %.9e mol (by hand %.9e), %.7e per 1000 mol of gas (%.4f %% of the acid); deposit %.6e kg Cl, %.6e kg N, %.6e kg of salt%n",
+                m[0], m[1], m[2], got, expected, 1000 * got / m[0], 100 * got / m[1], got * M_CL, got * M_N, got * SALT_LAW.saltMolarMass());
+        assertEquals(1, posted, "one link posted");
+        assertEquals(expected, got, 1e-12 * expected, "the salt of what passed");
+        assertEquals(3.061066e-2, 1000 * got / m[0], 1e-6 * 3.061066e-2, "A's 3.061066e-2 mol per 1000 mol of gas");
+        assertEquals(got * M_N, deposit(SALT, result, FIRST, "ammonium"), 1e-12 * got * M_N, "the base's account by the same moles");
+        var drum = result.graph().reservoirs().get(1).inventory().tags(); int w = SALT.componentCount() - 1;
+        assertEquals(-got * M_CL, drum.get(tagOf(SALT, "acid_chloride"), w), 1e-12 * got * M_CL, "the acid's debt on the receiver's water");
+        assertEquals(-got * M_N, drum.get(tagOf(SALT, "ammonium"), w), 1e-12 * got * M_N, "the base's debt on the receiver's water");
+        assertEquals(-got * M_CL, drum.total(tagOf(SALT, "acid_chloride")), 1e-12 * got * M_CL, "on the water alone");
+        assertEquals(got * M_CL, applied[0].used()[tagOf(SALT, "acid_chloride")], 1e-12 * got * M_CL);
+        assertBalanced(SALT.tagModel(), graph, applied[0]);
+    }
+
+    /** Two sides in a row with a junction between, 393.15 K then 373.15 K, over 20 intervals: [xi1, xi2, gas1, gas2] of the last, and the totals. */
+    private double[] twoSides(long first, long second) {
+        var supply = saltNode(SALT, SUPPLY, gas(SALT, 400, 1.6e5, 5e-5, 1e-4, 0), NodeKind.GENERATOR, 0);
+        var junction = saltNode(SALT, 2, gas(SALT, 400, 1.5e5, 0, 0, 0), NodeKind.JUNCTION, 0);
+        var drain = saltNode(SALT, DRAIN, gas(SALT, 400, 1.4e5, 0, 0, 0), NodeKind.VOID, 0);
+        var graph = PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(supply, junction, drain), List.of(new PassiveNetwork.Pipe(first, 0, 1, LINE), new PassiveNetwork.Pipe(second, 1, 2, LINE))), SALT);
+        var plan = salts(Map.of(first, List.of(salt(393.15)), second, List.of(salt(373.15))));
+        double supplied = 0, deposited = 0; double[] last = null;
+        for (int k = 0; k < 20; k++) {
+            var applied = pass(SALT, graph, 5, plan); var result = applied.result();
+            assertBalanced(SALT.tagModel(), graph, applied);
+            var a = movedGas(SALT, result, first); var b = movedGas(SALT, result, second);
+            double x1 = deposit(SALT, result, first, "acid_chloride") / M_CL, x2 = deposit(SALT, result, second, "acid_chloride") / M_CL;
+            supplied += a[1]; deposited += x1 + x2;
+            assertTrue(deposited <= supplied, "interval " + k + ": deposited " + deposited + " of " + supplied + " mol of the acid supplied");
+            last = new double[]{x1, x2, a[0], b[0]};
+            graph = result.graph();
+        }
+        return last;
+    }
+
+    // B. The second side reads the first one's debt: the two take what one side at 373.15 K takes.
+    @Test void aSecondSideReadsTheFirstSidesDebtSoTheTwoTakeWhatTheColderAloneTakes() {
+        var forward = twoSides(FIRST, SECOND);
+        double a = forward[0] / forward[2], b = forward[1] / forward[3];
+        System.out.printf(Locale.ROOT, "WP4D2_B last interval: xi1 %.7e, xi2 %.7e per mol of gas; sum %.7e (one side at 373.15 K: 4.854568e-5)%n", a, b, a + b);
+        assertEquals(3.061066e-5, a, 1e-6 * 3.061066e-5, "the first side as A");
+        assertEquals(1.793502e-5, b, 1e-6 * 1.793502e-5, "the second reads the compound less the debt");
+        assertEquals(4.854568e-5, a + b, 1e-6 * 4.854568e-5, "path independent");
+        // The pipe ids against the flow: the same numbers (the flow order, not the id order).
+        var reversed = twoSides(SECOND, FIRST);
+        assertEquals(forward[0], reversed[0], 1e-9 * forward[0]); assertEquals(forward[1], reversed[1], 1e-9 * forward[1]);
+    }
+
+    // C. Above the deposition temperature (403.0 K): nothing.
+    @Test void aSideAboveTheDepositionTemperatureMakesNoSalt() {
+        var graph = side(SALT, saltNode(SALT, SUPPLY, gas(SALT, 400, 1.6e5, 5e-5, 1e-4, 0), NodeKind.GENERATOR, 0), saltNode(SALT, 1, gas(SALT, 400, 1.4e5, 0, 0, 0), NodeKind.RESERVOIR, 0));
+        TagTransport.Applied[] applied = new TagTransport.Applied[1];
+        long posted = postings(() -> applied[0] = pass(SALT, graph, 5, salts(Map.of(FIRST, List.of(salt(408.15))))));
+        var none = pass(SALT, graph, 5, com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);
+        assertEquals(0, posted);
+        for (var b : applied[0].result().tagBoundaries()) assertNotEquals(BoundaryTransfer.Kind.DEPOSIT, b.kind());
+        for (String account : new String[]{"acid_chloride", "ammonium"})
+            assertEquals(none.result().graph().reservoirs().get(1).inventory().tags().total(tagOf(SALT, account)), applied[0].result().graph().reservoirs().get(1).inventory().tags().total(tagOf(SALT, account)), 0.0, account + " untouched");
+    }
+
+    // 4. The acid as an account alone: the supply's stock holds acid_chloride on its water vapour and no compound.
+    @Test void theAcidAsAnAccountAloneMakesTheSameSalt() {
+        var state = gas(NO_ACID, 400, 1.6e5, 0, 1e-4, .01); double moles = 0;
+        for (double v : new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()) moles += v;
+        var graph = side(NO_ACID, saltNode(NO_ACID, SUPPLY, state, NodeKind.GENERATOR, 5e-5 * moles * M_CL), saltNode(NO_ACID, 1, gas(NO_ACID, 400, 1.4e5, 0, 0, 0), NodeKind.RESERVOIR, 0));
+        var applied = pass(NO_ACID, graph, 5, salts(Map.of(FIRST, List.of(salt(393.15)))));
+        var m = movedGas(NO_ACID, applied.result(), FIRST);
+        double got = deposit(NO_ACID, applied.result(), FIRST, "acid_chloride") / M_CL;
+        System.out.printf(Locale.ROOT, "WP4D2_ACCOUNT xi %.9e mol, %.7e per 1000 mol of gas%n", got, 1000 * got / m[0]);
+        assertEquals(xi(m[0], 5e-5 * m[0], m[2], SALT_LAW.constant(393.15)), got, 1e-9 * got, "the account's moles as the compound's");
+        assertEquals(3.061066e-2, 1000 * got / m[0], 1e-6 * 3.061066e-2, "A's numbers");
+        assertBalanced(NO_ACID.tagModel(), graph, applied);
+    }
+
+    // F and G. A debt on the acid: the side reads compound plus debt; a debt larger than the compound makes nothing.
+    @Test void aDebtLowersWhatASideTakesAndALargerOneStopsIt() {
+        var state = gas(SALT, 400, 1.6e5, 5e-5, 1e-4, .01); double moles = 0;
+        for (double v : new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()) moles += v;
+        double total = moles;
+        for (double[] c : new double[][]{{-2e-5, 1.430075e-2}, {-6e-5, 0}}) {
+            var graph = side(SALT, saltNode(SALT, SUPPLY, state, NodeKind.GENERATOR, c[0] * total * M_CL), saltNode(SALT, 1, gas(SALT, 400, 1.4e5, 0, 0, 0), NodeKind.RESERVOIR, 0));
+            TagTransport.Applied[] applied = new TagTransport.Applied[1];
+            long posted = postings(() -> applied[0] = pass(SALT, graph, 5, salts(Map.of(FIRST, List.of(salt(393.15))))));
+            var m = movedGas(SALT, applied[0].result(), FIRST);
+            double got = deposit(SALT, applied[0].result(), FIRST, "acid_chloride") / M_CL;
+            System.out.printf(Locale.ROOT, "WP4D2_DEBT debt %.0e per mol: xi %.7e per 1000 mol of gas%n", c[0], 1000 * got / m[0]);
+            if (c[1] == 0) { assertEquals(0, posted); assertEquals(0, got); continue; }
+            assertEquals(1, posted);
+            assertEquals(xi(m[0], m[1] + c[0] * m[0], m[2], SALT_LAW.constant(393.15)), got, 1e-9 * got);
+            assertEquals(c[1], 1000 * got / m[0], 1e-6 * c[1], "F's 1.430075e-2");
+            assertBalanced(SALT.tagModel(), graph, applied[0]);
+        }
+    }
+
+    // 6. A side between a fixed supply and a fixed drain: deposit and debt booked, the debt leaves by the drain's booking.
+    @Test void aSideBetweenTwoFixedNodesBooksTheDepositAndTheDrainsDebt() {
+        var graph = side(SALT, saltNode(SALT, SUPPLY, gas(SALT, 400, 1.6e5, 5e-5, 1e-4, 0), NodeKind.GENERATOR, 0), saltNode(SALT, DRAIN, gas(SALT, 400, 1.4e5, 0, 0, 0), NodeKind.VOID, 0));
+        var applied = pass(SALT, graph, 5, salts(Map.of(FIRST, List.of(salt(393.15)))));
+        var m = movedGas(SALT, applied.result(), FIRST);
+        double got = deposit(SALT, applied.result(), FIRST, "acid_chloride") / M_CL;
+        assertEquals(xi(m[0], m[1], m[2], SALT_LAW.constant(393.15)), got, 1e-12 * got);
+        int w = SALT.componentCount() - 1;
+        assertEquals(got * M_CL, booked(applied.result(), DRAIN, 1, tagOf(SALT, "acid_chloride"), w), 1e-12 * got * M_CL, "the drain's debt, turned to entered");
+        assertEquals(got * M_N, booked(applied.result(), DRAIN, 1, tagOf(SALT, "ammonium"), w), 1e-12 * got * M_N);
+        assertBalanced(SALT.tagModel(), graph, applied);
+    }
+
+    // D. The hydrotreater effluent: 60 bar, 2 ppm of the acid, 0.2 % of the base, 423.15 K.
+    @Test void theHydrotreaterEffluentDepositsHalfAKilogramAnHour() {
+        var graph = side(SALT, saltNode(SALT, SUPPLY, gas(SALT, 423.15, 60.5e5, 2e-6, 2e-3, 0), NodeKind.GENERATOR, 0), saltNode(SALT, DRAIN, gas(SALT, 423.15, 59.5e5, 0, 0, 0), NodeKind.VOID, 0));
+        var plan = com.wormzjl.icheme.science.reaction.TagPlan.of(RECORDS, Map.of(), Map.of(), Map.of(), Map.of(FIRST, List.of(new com.wormzjl.icheme.science.reaction.TagPlan.Salt(record("ammonium_chloride"), SALT_LAW.constant(423.15), 60))));
+        var applied = pass(SALT, graph, 5, plan);
+        var m = movedGas(SALT, applied.result(), FIRST);
+        double got = deposit(SALT, applied.result(), FIRST, "acid_chloride") / M_CL, hour = got / m[0] * 1417 * 3600;
+        System.out.printf(Locale.ROOT, "WP4D2_D %.7e mol per mol of gas: %.5f mol, %.4f kg of salt in an hour at 1417 mol/s%n", got / m[0], hour, hour * SALT_LAW.saltMolarMass());
+        assertEquals(10.10432, hour, 1e-6 * 10.10432, "D's 10.10432 mol an hour");
+    }
+
+    // 8. A plan with a salt term on a pipe that moved no gas: the pass is the one without the term, bit for bit.
+    @Test void aSaltTermOnALineThatMovedNoGasChangesNothing() {
+        var donor = vessel(330, 3e5, .3, .3);
+        var graph = new PassiveNetwork(List.of(tank(1, donor, debt(new PassiveNetwork.Reservoir(1, 0, donor), "ammonium", water, -5)), tank(2, MODEL.initialNitrogenCharge(1, 330, 101325, NOOP), null)),
+                List.of(new PassiveNetwork.Pipe(3, 0, 1, List.of(LINE), new FlowControl.Passive(), 0, null, PhasePort.BOOT_WATER, PhasePort.BULK)));
+        var solved = solve(graph, 2);
+        double gasMoved = 0;
+        for (double v : solved.pipeTransfers().getFirst().forward().phaseMoles()[2]) gasMoved += v;
+        assertEquals(0, gasMoved, "the boot's water line moves no gas");
+        var plan = salts(Map.of(3L, List.of(salt(393.15))));
+        long[] none = counted(() -> TagTransport.run(tags, graph, solved, com.wormzjl.icheme.science.reaction.TagPlan.EMPTY));
+        long[] with = new long[3]; TagTransport.Applied[] applied = new TagTransport.Applied[1];
+        long posted = postings(() -> { applied[0] = TagTransport.run(tags, graph, solved, plan); });
+        with = counted(() -> TagTransport.run(tags, graph, solved, plan));
+        System.out.println("WP4D2_NOGAS counters (passes, factorizations, solves) without " + Arrays.toString(none) + ", with the term " + Arrays.toString(with) + ", postings " + posted);
+        assertSameTags(TagTransport.run(tags, graph, solved, com.wormzjl.icheme.science.reaction.TagPlan.EMPTY).result(), applied[0].result(), "the term on a line without gas");
+        assertArrayEquals(none, with, "the same counters");
+        assertEquals(0, posted);
     }
 }
