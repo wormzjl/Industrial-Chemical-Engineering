@@ -982,4 +982,68 @@ class TagTransportTest {
             assertEquals(share * ol, byBottom, 1e-12 * kg[t][c], "carrier " + c + ": by the liquid outlet, its whole liquid outflow");
         }
     }
+
+    // CK-2a: a burn on a dry air line, by the six accounts.
+    private static final String[] BURNT = {"oxygen_account", "carbon_dioxide_account", "carbon_monoxide_account", "water_account", "hydrogen_account", "methane_account"};
+    private static final double[] PER_KG = {-.006, .005, .002, -.0003, .0001, 0};
+
+    private static com.wormzjl.icheme.science.reaction.TagPlan burn(long pipe) {
+        var tags = new int[BURNT.length];
+        for (int k = 0; k < tags.length; k++) tags[k] = tagOf(AIR, BURNT[k]);
+        return com.wormzjl.icheme.science.reaction.TagPlan.EMPTY.withBurns(Map.of(pipe, new com.wormzjl.icheme.science.reaction.TagPlan.Burn(tags, PER_KG)));
+    }
+
+    /** {@code reverse}: the pipe runs from the vessel to the supply, so the air passes on its reverse link. {@code drain}: a void receiver. */
+    private static void burnOn(boolean reverse, boolean drain) {
+        var axis = AIR.tagModel();
+        var supply = new PassiveNetwork.Reservoir(1, 0, air(1.5e5), NodeKind.GENERATOR);
+        supply = new PassiveNetwork.Reservoir(1, 0, supply.state(), NodeKind.GENERATOR, supply.inventory().withTags(axis.defaults(supply.inventory().moles())));
+        var receiver = new PassiveNetwork.Reservoir(2, 0, air(1e5), drain ? NodeKind.VOID : NodeKind.RESERVOIR);
+        receiver = new PassiveNetwork.Reservoir(2, 0, receiver.state(), receiver.kind(), receiver.inventory().withTags(axis.defaults(receiver.inventory().moles())));
+        var graph = reverse ? new PassiveNetwork(List.of(receiver, supply), List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)))
+                : new PassiveNetwork(List.of(supply, receiver), List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)));
+        var solved = new PassiveIntervalSolver(AIR).solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        var transfer = solved.pipeTransfers().stream().filter(p -> p.pipeId() == 3).findFirst().orElseThrow();
+        double mass = (reverse ? transfer.reverse() : transfer.forward()).massKg();
+        assertTrue(mass > 0, "air passed");
+        assertEquals(0, (reverse ? transfer.forward() : transfer.reverse()).massKg(), "one way only");
+        long[] burns = new long[1];
+        TagTransport.Applied applied;
+        boolean enabled = SolverDiagnostics.ENABLED; SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        try { applied = TagTransport.run(axis, graph, solved, burn(3)); burns[0] = SolverDiagnostics.decokeBurns.sum(); }
+        finally { SolverDiagnostics.ENABLED = enabled; }
+        assertEquals(1, burns[0], "one decokeBurns count");
+        var result = applied.result();
+        int at = reverse ? 0 : 1;
+        double coke = 0, entered = 0, left = 0;
+        for (int k = 0; k < BURNT.length; k++) {
+            int t = tagOf(AIR, BURNT[k]); double expected = mass * PER_KG[k];
+            coke += expected;
+            for (var b : result.tagBoundaries()) if (b.nodeId() == 3 && b.kind() == BoundaryTransfer.Kind.DEPOSIT) { if (b.direction() > 0) entered += b.kg().total(t); else left += b.kg().total(t); }
+            double got = drain ? -booked(result, 2, -1, t, -1) + booked(result, 2, 1, t, -1) : result.graph().reservoirs().get(at).inventory().tags().total(t);
+            // A void receiver: a gain delivered as left there, a debt as entered (less delivered).
+            if (drain) got = -got;
+            System.out.printf(Locale.ROOT, "CK2_BURN %s%s %s: %.12e kg against %.12e%n", reverse ? "reverse" : "forward", drain ? " to a drain" : "", BURNT[k], got, expected);
+            assertEquals(expected, got, 1e-12 * Math.max(Math.abs(expected), 1e-12 * mass), BURNT[k] + ": mass passed x kg per kg");
+        }
+        System.out.printf(Locale.ROOT, "CK2_BURN %.6e kg of air passed: DEPOSIT entered %.12e, left %.12e, coke %.12e%n", mass, entered, left, coke);
+        assertEquals(coke, entered - left, 1e-12 * mass * .006, "the DEPOSIT boundaries' sum is the coke");
+        assertBalanced(axis, graph, applied);
+    }
+
+    @Test void aBurnPostsTheSixAccountsOnTheReceiverAsMassPassedTimesItsTerm() { burnOn(false, false); }
+    @Test void aBurnOnTheReverseLinkPostsTheSameOnItsReceiver() { burnOn(true, false); }
+    @Test void aBurnToAFixedReceiverIsDelivered() { burnOn(false, true); }
+
+    @Test void aBurnOfATagThatIsNoAccountIsRefused() {
+        var axis = AIR.tagModel(); int plain = -1;
+        for (int t = 0; t < axis.tagCount(); t++) if (!axis.accountAt(t)) { plain = t; break; }
+        var supply = new PassiveNetwork.Reservoir(1, 0, air(1.5e5), NodeKind.GENERATOR);
+        var receiver = new PassiveNetwork.Reservoir(2, 0, air(1e5));
+        receiver = new PassiveNetwork.Reservoir(2, 0, receiver.state(), NodeKind.RESERVOIR, receiver.inventory().withTags(axis.defaults(receiver.inventory().moles())));
+        var graph = new PassiveNetwork(List.of(supply, receiver), List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)));
+        var solved = new PassiveIntervalSolver(AIR).solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+        var plan = com.wormzjl.icheme.science.reaction.TagPlan.EMPTY.withBurns(Map.of(3L, new com.wormzjl.icheme.science.reaction.TagPlan.Burn(new int[]{plain}, new double[]{.001})));
+        assertThrows(IllegalStateException.class, () -> TagTransport.run(axis, graph, solved, plan));
+    }
 }

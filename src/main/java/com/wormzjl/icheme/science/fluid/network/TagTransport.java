@@ -449,6 +449,8 @@ public final class TagTransport {
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
         // WP4d-3: what a wet side's wall gives back, as sources of the accounts, before any system is solved.
         if (plan_ != null && !plan.washIds().isEmpty()) plan_.settleWashes(pipeIndex);
+        // CK-2: what a coked side's burn gives to and takes from the six accounts, as their sources and debts, before any system.
+        if (plan_ != null && !plan.burnIds().isEmpty()) plan_.settleBurns(pipeIndex);
         // The tags with a term, each alone in the records' order (D-r3, D-r4); their products become the made tags' sources.
         if (plan_ != null) for (int t : plan_.order) if (plan_.term(t)) for (int c = 0; c < carriers; c++) plan_.solveAlone(t, c);
         // The kinds of system: BOUND every phase, DISSOLVED the liquids, ACID_GAS row by row the liquids where held, else the gas.
@@ -466,7 +468,8 @@ public final class TagTransport {
                     boolean holds = b != null;
                     if (plan_ != null && plan_.sources[t] != null) {
                         if (b == null) b = new double[n];
-                        for (int i = 0; i < n; i++) if (plan_.sources[t][i][c] > 0) { b[i] += plan_.sources[t][i][c]; holds = true; }
+                        // A source below 0 is a debt (a burn's loss, CK-2): only an account takes one.
+                        for (int i = 0; i < n; i++) if (plan_.sources[t][i][c] != 0) { b[i] += plan_.sources[t][i][c]; holds = true; }
                     }
                     if (holds) { rhs.add(b); tags.add(t); signed.add(model.accountAt(t)); }
                 }
@@ -872,6 +875,51 @@ public final class TagTransport {
             }
         }
 
+        /**
+         * The burns (CK-2): per burn whose pipe the island has, per link of the pipe, of the mass {@code m} that passed on the
+         * link (every phase, kg), each account {@code t} gains {@code m kgPerKg[t]} kg (above 0) or loses it (below 0). A gain
+         * is booked as a {@code DEPOSIT} entered at the pipe (+1) and lands on the link's receiver as a source; a loss as a
+         * {@code DEPOSIT} left (-1) and lands as a debt. Both are spread over the carriers that carry the account in proportion
+         * to the mass each moved on that link (an account rides on whatever flows, WPK-2b); a fixed receiver gets them as
+         * delivered (more or less). Each tag must be an account. One {@code decokeBurns} count per pipe that burnt.
+         */
+        void settleBurns(Map<Long, Integer> pipeIndex) {
+            var model = pass.model; var mw = model.molarMass();
+            for (long id : plan.burnIds()) {
+                Integer p = pipeIndex.get(id);
+                if (p == null) continue;
+                var burn = plan.burn(id); var tags = burn.tags(); var kgPerKg = burn.kgPerKg();
+                for (int t : tags) if (t >= pass.tagCount || !model.accountAt(t)) throw new IllegalStateException("Tag transport: a burn on pipe " + id + " uses tag " + t + ", which is no account");
+                boolean burnt = false;
+                for (int d = 0; d < 2; d++) {
+                    int l = 2 * p + d, j = pass.receiver[l];
+                    double mass = 0;
+                    var carried = new double[pass.carriers];
+                    for (int c = 0; c < pass.carriers; c++) { carried[c] = pass.moved[ALL][l][c] * mw[c]; mass += carried[c]; }
+                    if (!(mass > 0)) continue;
+                    for (int k = 0; k < tags.length; k++) {
+                        int t = tags[k]; double kg = mass * kgPerKg[k];
+                        if (kg == 0) continue;
+                        double by = 0;
+                        for (int c = 0; c < pass.carriers; c++) if (model.carriesAt(t, c)) by += carried[c];
+                        if (!(by > 0)) throw new IllegalStateException("Tag transport: a burn on pipe " + id + ": no carrier of " + model.tags().get(t).id() + " moved");
+                        for (int c = 0; c < pass.carriers; c++) {
+                            if (!model.carriesAt(t, c) || !(carried[c] > 0)) continue;
+                            double share = kg * (carried[c] / by);
+                            pass.book(id, BoundaryTransfer.Kind.DEPOSIT, share > 0 ? 1 : -1)[t][c] += Math.abs(share);
+                            if (share > 0) made[t] += share; else used[t] -= share;
+                            // A fixed receiver: delivered (a debt: less delivered, turned over by the pass's last block).
+                            if (pass.fixed[j]) { pass.book(pass.nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += share; continue; }
+                            if (sources[t] == null) sources[t] = new double[pass.n][pass.carriers];
+                            sources[t][j][c] += share;
+                        }
+                        burnt = true;
+                    }
+                }
+                if (burnt) SolverDiagnostics.count(SolverDiagnostics.decokeBurns);
+            }
+        }
+
         /** One account's system on one carrier for the salt (WP4d-2): its rows, its right-hand side and its last solution. */
         private static final class SaltSystem {
             final Scoped system; final Rows rows; final double[] b; Solved solved;
@@ -896,7 +944,7 @@ public final class TagTransport {
                 var b = pass.rhs(t, c, system, null);
                 boolean holds = b != null;
                 if (b == null) b = new double[n];
-                if (sources[t] != null) for (int i = 0; i < n; i++) if (sources[t][i][c] > 0) { b[i] += sources[t][i][c]; holds = true; }
+                if (sources[t] != null) for (int i = 0; i < n; i++) if (sources[t][i][c] != 0) { b[i] += sources[t][i][c]; holds = true; }
                 if (!holds && c != w) continue;
                 var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
                         pass.movedTotal, pass.outgoing);

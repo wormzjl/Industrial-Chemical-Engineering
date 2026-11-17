@@ -2,7 +2,7 @@
 
 `science/combustion/` is one kinetic model for burning and gasifying, shared by every later user: decoking, burners, flares
 and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_PLAN.md` revision 2 of batch
-`2026-11-16-solute-reaction-system`. Nothing in the game reads the module yet.
+`2026-11-16-solute-reaction-system`. Its first user is decoking (`Decoke`, below).
 
 ## The mechanism
 
@@ -51,7 +51,8 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
   - whether the run is complete (a plug: the march reached the zone's end; a stirred zone: it came to rest), and whether a
     gas step ran below its fit
 - `N`, the gas moles, counts the species and the inerts, never the carbon states.
-- A feed of no gas is refused ("feed: no gas").
+- A feed of no gas is refused ("feed: no gas"). A feed's diluent (gas without thermochemistry, K12) counts in `N`; its heat is
+  in the feed's constant heat capacity flow.
 
 ## The integrator
 
@@ -68,3 +69,24 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
   is and counted as forced, and the next step is 4 times larger.
 - **Budget:** a march tries at most `STEPS` (20 000) steps, and a forced step whose state is not finite and at or above 0
   ends it with the state before that step. Either end is not `complete`; the state still balances its elements.
+
+## Decoking
+
+`Decoke` gives a coked heat side's term per kg of what passes (CK-2, K10 to K12 of `COMBUSTION_PLAN.md`).
+
+- `Setup.of(model, mechanism, reactions, thermo)`: per species its `account` record's tag on the model's axis and the
+  tag's molar mass; per other compound of the model its thermochemistry (an inert) or none (a diluent). Null where a
+  species has no account.
+- `passage(model, last, pipeId, setup, heatCapacity)`: from the pipe's transfer in an interval, the direction with the
+  larger mass. Per species the gas row's moles (`GAS_ROW`) per second plus the donor's account (kg per kg of the donor,
+  times the mass flow, over the molar mass), at or above 0; the other gases with thermochemistry are inerts, the rest the
+  diluent. The temperature and pressure are the hotter end's. The heat capacity flow is the hotter end's frozen heat
+  capacity (its enthalpy on its own phase amounts at `T ± 0.05 K`, `FluidThermodynamics.state`) times the mass flow, less
+  the species' and the inerts' `n cp`, at or above 0. The residence time is the pipe's volume over the volume flow of every
+  phase (K11). Null where no gas or no volume passed or both ends are empty.
+- `flux(mechanism, feed, pascal, area)`: the surface steps' rates at the feed's state, kg of carbon per m² and second; a
+  side is left out below `NEGLIGIBLE` (1e-9, K10).
+- `term(mechanism, passage, area, accountMolarMass, cokeKg)`: `Plug.run` (adiabatic, 1e-4). `kgPerKg[i]` is the change of
+  species `i` times its account's molar mass over the mass flow; the coke used is their sum, so the mass of wall and stream
+  closes exactly; the heat is the standard heat over the mass flow (the engine's datum is 0 for every gas). The cap (S4)
+  `f = min(1, 0.5 cokeKg / (cokePerKg massKg))` scales all three. Null where the coke used is not above 0.

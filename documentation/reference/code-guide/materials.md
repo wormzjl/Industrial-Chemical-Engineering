@@ -276,6 +276,12 @@ library added for other compounds moves no identity of a view without them. Assa
   summary and the codec take `plan.steady()`; `Certificates.qualify` compares the dispatched plan with the plan read now, so
   an island that is washing is not certified. The cadence tells the coordinator of each island whose wet side holds salt
   (`plansMoved`). `saltWashes` counts the pipes that washed.
+- The burn of a coked side (CK-2): a `TagPlan.Burn` per pipe holds six account tags and their kg per kg of what passes
+  (`Decoke.term`). The tag pass (`Planned.settleBurns`, after the washes, before every system) gives each link's receiver
+  `m kgPerKg[t]` kg of each account, `m` the link's mass passed: a gain as a `DEPOSIT` entered at the pipe and a source, a
+  loss as a `DEPOSIT` left and a debt, spread over the carriers that carry the account by the mass each moved; a fixed
+  receiver gets it as delivered. Every burn tag must be an account. A burn is never kept (`plan.steady()` drops it).
+  `decokeBurns` counts the pipes that burnt.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 
