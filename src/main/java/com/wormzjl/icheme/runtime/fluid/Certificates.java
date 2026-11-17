@@ -98,7 +98,13 @@ final class Certificates {
             island.lastInterval=null;island.streak=0;island.evidence=null;if(revalidation!=null)island.certifiedSince=-1;
             island.refusal=!policy.enabled()?null:accepted==null?"no accepted interval":"stopped or suspended";return;
         }
-        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model);
+        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model,island.plan);
+        // One span is computed with one plan (WP4r): an interval solved with a plan the island no longer has neither certifies
+        // nor renews; the streak starts again from the next interval, solved with the new plan.
+        if(!island.plan.equals(coordinator.tagPlans.plan(island.id))) {
+            if(revalidation!=null)island.certifiedSince=-1;
+            island.lastInterval=null;island.streak=0;island.evidence=null;island.refusal="the reactions' plan changed";return;
+        }
         if(revalidation!=null) {
             var measured=IslandCertificate.stationarity(revalidation.summary(),summary);
             island.evidence=new Evidence(summary.endTick,measured,summary.drift());

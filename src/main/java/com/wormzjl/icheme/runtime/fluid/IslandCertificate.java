@@ -68,14 +68,22 @@ public final class IslandCertificate {
         /** The island model's tag axis ({@link FluidThermodynamics#tagModel}), on which a replay moves the base's tags; null
          * for a summary built without a model, whose base must then hold no tags to be replayed. */
         final TagModel tagModel;
+        /**
+         * The transformations the interval was solved with (WP4r): a replay's tag pass applies them over the span, so one span
+         * is computed with one plan. {@code TagPlan.EMPTY} for a summary built without one (a load rebuilds with none: the
+         * coefficients are state, not saved).
+         */
+        final com.wormzjl.icheme.science.reaction.TagPlan plan;
         /** {@code molecularWeights} (kg/mol, conserved-component order) weigh the finite inventories for {@link #referenceMass}. */
         Summary(Interval interval,double[] molecularWeights){this(interval,molecularWeights,SimulationTime.ONLINE);}
         /** {@code time} is the island's time factor ({@link FluidThermodynamics#time}). */
-        Summary(Interval interval,double[] molecularWeights,SimulationTime time){this(interval,molecularWeights,time,null);}
+        Summary(Interval interval,double[] molecularWeights,SimulationTime time){this(interval,molecularWeights,time,null,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);}
         /** The summary on the island's {@code model}: its molecular weights, its time factor and its tag axis. */
-        Summary(Interval interval,FluidThermodynamics model){this(interval,model.molecularWeights(),model.time(),model.tagModel());}
-        private Summary(Interval interval,double[] molecularWeights,SimulationTime time,TagModel tagModel) {
-            this.tagModel=tagModel;this.interval=interval;startTick=interval.startTick;endTick=interval.endTick;durationTicks=Math.toIntExact(endTick-startTick);
+        Summary(Interval interval,FluidThermodynamics model){this(interval,model,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);}
+        /** That summary of an interval solved with the transformations {@code plan} (WP4r). */
+        Summary(Interval interval,FluidThermodynamics model,com.wormzjl.icheme.science.reaction.TagPlan plan){this(interval,model.molecularWeights(),model.time(),model.tagModel(),plan);}
+        private Summary(Interval interval,double[] molecularWeights,SimulationTime time,TagModel tagModel,com.wormzjl.icheme.science.reaction.TagPlan plan) {
+            this.tagModel=tagModel;this.plan=java.util.Objects.requireNonNull(plan);this.interval=interval;startTick=interval.startTick;endTick=interval.endTick;durationTicks=Math.toIntExact(endTick-startTick);
             this.time=java.util.Objects.requireNonNull(time);seconds=time.seconds(durationTicks);
             before=interval.before;result=interval.result;after=result.graph();
             if(before.reservoirs().size()!=after.reservoirs().size()||before.pipes().size()!=after.pipes().size())throw new IllegalArgumentException("Interval changed the island's structure");
@@ -280,9 +288,12 @@ public final class IslandCertificate {
 
     private final long baseTick,horizonTick;
     private final Summary summary;
-    /** Whether a replay moves tags: the base holds some and the map is not the identity; otherwise a replay moves none and books none, at no cost. */
+    /**
+     * Whether a replay moves tags: the base holds some, and the map is not the identity or the plan transforms tags (WP4r: a
+     * hot vessel at rest still reacts over its span); otherwise a replay moves none and books none, at no cost.
+     */
     private final boolean tagged;
-    private IslandCertificate(Summary summary,long horizonTick){this.summary=summary;baseTick=summary.endTick;this.horizonTick=horizonTick;tagged=!summary.exactZero&&tagged(summary.after);}
+    private IslandCertificate(Summary summary,long horizonTick){this.summary=summary;baseTick=summary.endTick;this.horizonTick=horizonTick;tagged=(!summary.exactZero||!summary.plan.empty())&&tagged(summary.after);}
     private static boolean tagged(PassiveNetwork base) {
         for(var node:base.reservoirs())if(node.inventory().tags()!=null)return true;
         return false;
@@ -492,7 +503,7 @@ public final class IslandCertificate {
         if(!tagged||tick==baseTick)return new Span(tick,moved(tick),List.of());
         var last=cached;if(last!=null&&last.tick()==tick)return last;
         if(summary.tagModel==null)throw new IllegalStateException("A certificate without a tag model replays a base that holds tags");
-        var result=TagTransport.apply(summary.tagModel,summary.after,scaled(baseTick,tick,moved(tick)));
+        var result=TagTransport.apply(summary.tagModel,summary.after,scaled(baseTick,tick,moved(tick)),summary.plan);
         var span=new Span(tick,result.graph(),result.tagBoundaries());cached=span;return span;
     }
     /**

@@ -99,8 +99,17 @@ public final class PassiveIntervalSolver {
      * without tags gets the solve's result itself.
      */
     public Result solve(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
+        return solve(initial,duration,settings,checkpoint,startingStep,reads,ports,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);
+    }
+    /**
+     * That solve with the island's transformations ({@code plan}, batch 2026-11-16-solute-reaction-system, WP4r): the one exit
+     * every overload reaches, where the tag pass applies the plan over the interval ({@link TagTransport#apply}).
+     */
+    public Result solve(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports,
+                        com.wormzjl.icheme.science.reaction.TagPlan plan) {
+        Objects.requireNonNull(plan);
         var result=kept.around(()->solveKept(initial,duration,settings,checkpoint,startingStep,reads,ports));
-        return TagTransport.apply(model.tagModel(),initial,result);
+        return TagTransport.apply(model.tagModel(),initial,result,plan);
     }
     private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
         var committed=PassiveNetwork.sizeJunctionHoldups(initial,model);

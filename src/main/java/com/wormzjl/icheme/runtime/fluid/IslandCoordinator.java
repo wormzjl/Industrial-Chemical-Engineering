@@ -173,6 +173,9 @@ public final class IslandCoordinator {
         // caps materialisation at (a certificate saved during a hold is not kept).
         IslandCertificate certificate,revalidating;
         long certifiedSince=-1,holdTick=Long.MAX_VALUE;
+        // The transformations the slice in flight was dispatched with (WP4r; state, never saved): its accepted interval's
+        // summary, and so a certificate issued from it, replays its tags with this plan.
+        com.wormzjl.icheme.science.reaction.TagPlan plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;
         IslandCertificate.Summary lastInterval;
         int streak;
         // Why the last closed interval did not certify the island (null once it did), and what the last comparison
@@ -212,6 +215,8 @@ public final class IslandCoordinator {
     }
     static final class Pending {
         private PassiveNetwork dispatched;
+        /** The transformations the slice was dispatched with (WP4r). */
+        com.wormzjl.icheme.science.reaction.TagPlan plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;
         final Attempt attempt;
         private ProcessSolveJobs.FluidIslandSolveResult result;
         /** Why a terminal completion brought no result (the worker's failure, a cancellation), or null where it did not say. */
@@ -330,6 +335,22 @@ public final class IslandCoordinator {
     public void shaftsMoved(Collection<Long> moved){owned();for(long id:moved)if(islands.containsKey(id))toWake.add(id);}
     /** Installs the running columns' ports. */
     public void ports(Ports value){owned();ports=Objects.requireNonNull(value);}
+    /**
+     * Each island's transformations (batch 2026-11-16-solute-reaction-system, WP4r): the plan its next slice applies, read on
+     * the server thread when the command is built ({@link Reactions#plan}). Immutable; {@code TagPlan.EMPTY} for none.
+     */
+    public interface TagPlans {
+        com.wormzjl.icheme.science.reaction.TagPlan plan(long island);
+        TagPlans NONE=island->com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;
+    }
+    TagPlans tagPlans=TagPlans.NONE;
+    /** Installs the islands' transformations. */
+    public void tagPlans(TagPlans value){owned();tagPlans=Objects.requireNonNull(value);}
+    /**
+     * Island {@code island}'s plan changed (compared by value): a certified island ends its certificate at the next decision
+     * point, materialised with the plan it was certified with, and its next slice reads the new plan (as {@link #portsMoved}).
+     */
+    public void plansMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
     /** A running column's plan for {@code island} moved: a certified island ends its certificate at the next decision point. */
     public void portsMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
     private boolean reconsideringPartners;
@@ -715,10 +736,11 @@ public final class IslandCoordinator {
                 // The shaft trains' slice inputs (W3), read here as a heat side's partner is.
                 var controlled=controls.apply(island.graph);
                 var dispatched=ports.dispatch(island.id,com.wormzjl.icheme.science.fluid.network.ShaftPlan.apply(controlled,shafts.plans(island.id,controlled)),slice);
-                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.hardBudgetNanos,island.retained,reads,ports.plans(island.id,dispatched,slice));
+                var plan=tagPlans.plan(island.id);
+                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.hardBudgetNanos,island.retained,reads,ports.plans(island.id,dispatched,slice),plan);
                 if(!dispatcher.submit(attempt,command)) {island.status="WAITING: shared worker capacity";island.touch();break;}
                 island.clock.admitted(slice);island.status="SOLVING";island.touch();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.solvesDispatched);
-                var entry=new Pending(attempt,island.clock.snapshot().onlineTick(),nanoClock.getAsLong());entry.dispatched=dispatched;entry.reads=reads;pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
+                var entry=new Pending(attempt,island.clock.snapshot().onlineTick(),nanoClock.getAsLong());entry.dispatched=dispatched;entry.reads=reads;entry.plan=plan;pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
                 reconsider(island);
             }
             if(!admitted.isEmpty()){var round=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(admitted),roundStarted);rounds.add(round);scheduleRoundTimeout(round,settings.hardBudgetNanos);}
@@ -765,7 +787,7 @@ public final class IslandCoordinator {
                 accept=validCandidate(island,attempt,candidate,entry.dispatched);
                 if(!accept)refusal="candidate identity or interval mismatch";
                 else {
-                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);
+                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
                     island.status=outcome.detail()+island.notice;
