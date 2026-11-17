@@ -140,18 +140,30 @@ public final class CorrosionLaw {
      * (sulfidation's at the hydrogen flag {@code p_H2} ≥ 7 bar), M8, M10 and M11. Ties go to the earlier mechanism.
      */
     public static Inside inside(Metallurgy material, CorrosionDigest d) {
-        double t = d.temperature();
-        if (!(t > 0) || !Double.isFinite(t)) return Inside.NONE;
-        boolean hydrogen = d.h2() >= Metallurgy.HYDROGEN_ONSET_BAR;
+        return inside(material, d, d);
+    }
+
+    /**
+     * The inside rate of a heat side's {@code material} wall with two ends (batch 2026-11-16-solute-reaction-system, WP5):
+     * each wet mechanism ({@link Mechanism#wet}) on {@code cold}, its colder end, where water condenses and the acid
+     * attacks; every other one (the dry mechanisms, M8, M10, M11) on {@code hot}, its hotter end, with the hydrogen flag from
+     * {@code hot}. The largest governs; ties go to the earlier mechanism. {@code inside(material, d, d)} is
+     * {@link #inside(Metallurgy, CorrosionDigest)}.
+     */
+    public static Inside inside(Metallurgy material, CorrosionDigest hot, CorrosionDigest cold) {
+        double t = hot.temperature();
+        boolean hotValid = t > 0 && Double.isFinite(t), coldValid = cold.temperature() > 0 && Double.isFinite(cold.temperature());
+        if (!hotValid && !coldValid) return Inside.NONE;
+        boolean hydrogen = hot.h2() >= Metallurgy.HYDROGEN_ONSET_BAR;
         Mechanism governing = null;
         double best = 0;
         for (var m : Mechanism.values()) {
             double r = switch (m) {
-                case OVERHEATING -> overheating(material, t);
-                case HYDROGEN_ATTACK -> hydrogenAttack(material, t, d.h2());
-                case OXYGEN_FIRE -> oxygenFire(material, t, d.o2());
+                case OVERHEATING -> hotValid ? overheating(material, t) : 0;
+                case HYDROGEN_ATTACK -> hotValid ? hydrogenAttack(material, t, hot.h2()) : 0;
+                case OXYGEN_FIRE -> hotValid ? oxygenFire(material, t, hot.o2()) : 0;
                 case CORROSIVE_AIR, EROSION, SALT_DEPOSIT -> 0;
-                default -> rate(m, d) * material.factor(m, hydrogen);
+                default -> rate(m, m.wet() ? cold : hot) * material.factor(m, hydrogen);
             };
             if (r > best) {
                 best = r;

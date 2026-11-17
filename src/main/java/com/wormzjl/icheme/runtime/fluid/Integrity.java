@@ -602,7 +602,7 @@ public final class Integrity {
         if (r == null) return;
         var metal = r.spec().metallurgy();
         var g = view.result.graph();
-        PassiveNetwork.Reservoir node = null;
+        PassiveNetwork.Reservoir node = null, cold = null;
         long pipe = 0;
         int edge = -1;
         switch (w.kind) {
@@ -616,6 +616,7 @@ public final class Integrity {
                 if (e != null) {
                     edge = e;
                     node = hotter(g, g.pipes().get(e));
+                    cold = colder(g, g.pipes().get(e));
                 }
             }
             case MACHINE -> {
@@ -628,9 +629,16 @@ public final class Integrity {
             }
         }
         var digest = digest(node, view);
+        // WP5: a heat side's wet mechanisms read its colder end; one end (the other empty) is both.
+        var colder = cold == null || cold == node ? digest : digest(cold, view);
         double share = edge >= 0 && w.kind == Kind.HEAT_SIDE ? view.solidShare(pipe) : 0;
         // Both parts are set whatever the switches; the booking and the reads take each only while its switch is on.
-        var in = CorrosionLaw.inside(metal, digest);
+        var in = CorrosionLaw.inside(metal, digest, colder);
+        // M13 (WP5): under the wall's salt, where the colder end's vapour holds water, joins the comparison last.
+        if (w.kind == Kind.HEAT_SIDE) {
+            double under = CorrosionLaw.underSalt(metal, colder, w.salt);
+            if (under > in.rate()) in = new CorrosionLaw.Inside(Mechanism.SALT_DEPOSIT, under);
+        }
         double inside = in.rate(), outside = 0, erosion = 0;
         if (s.external()) outside = CorrosionLaw.outside(metal, host.corrosiveAir(r.device().position()));
         if (w.kind == Kind.HEAT_SIDE && edge >= 0 && share > 0) {
@@ -681,6 +689,17 @@ public final class Integrity {
         if (!Double.isFinite(basis)) basis = 0;
         return standard.digest(total, state.temperature(), state.pressure(), l, a, held.perKg(node, held.sulfur()), held.perKg(node, held.acid()),
                 kw, basis * held.mol(node, held.acidIon()), basis * held.mol(node, held.baseIon()), basis * held.mol(node, held.caustic()));
+    }
+
+    /** The colder of {@code pipe}'s two end nodes (WP5), null when both are empty; the other where one is empty. */
+    private static PassiveNetwork.Reservoir colder(PassiveNetwork g, PassiveNetwork.Pipe pipe) {
+        var a = g.reservoirs().get(pipe.first());
+        var b = g.reservoirs().get(pipe.second());
+        boolean ea = a.empty(), eb = b.empty();
+        if (ea && eb) return null;
+        if (ea) return b;
+        if (eb) return a;
+        return b.state().temperature() > a.state().temperature() ? a : b;
     }
 
     /** The hotter of {@code pipe}'s two end nodes, null when both are empty. */

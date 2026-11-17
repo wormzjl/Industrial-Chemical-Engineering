@@ -212,4 +212,30 @@ class CorrosionLawTest {
         assertEquals(0, CorrosionLaw.underSalt(CARBON_STEEL, acid(120, Double.NaN, true, false), 1e-3), "no steam");
         assertEquals(0, CorrosionLaw.inside(CARBON_STEEL, steam).rate(), "M13 is not in the inside law: the heat side adds it");
     }
+
+    /** A heat side's two ends (WP5): the dry mechanisms on the hotter, the wet ones on the colder. */
+    @Test
+    void aHeatSideReadsItsWetMechanismsAtItsColderEnd() {
+        var hot = new CorrosionDigest(600, false, true, 2, 0, 0, 0, 0, 0, 0, 0);
+        var cold = new CorrosionDigest(366, true, false, 0, 0, 0, 0, 0, 0, 0, 0, 1, false);
+        double sulfidation = CorrosionLaw.rate(Mechanism.SULFIDATION, hot), chloride = CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, cold);
+        assertTrue(sulfidation > 0 && chloride > 0);
+        var both = CorrosionLaw.inside(CARBON_STEEL, hot, cold);
+        assertEquals(Math.max(sulfidation, chloride), both.rate(), 1e-12, "the larger of M1 on the hot end and M12 on the cold");
+        assertEquals(chloride > sulfidation ? Mechanism.ACID_CHLORIDE : Mechanism.SULFIDATION, both.mechanism());
+        assertEquals(sulfidation, CorrosionLaw.inside(CARBON_STEEL, hot).rate(), 1e-12, "the hot end alone: no wet mechanism");
+        var sulfurHot = new CorrosionDigest(650, false, true, 3, 0, 0, 0, 0, 0, 0, 0);
+        var sulfurBoth = CorrosionLaw.inside(CARBON_STEEL, sulfurHot, cold);
+        assertEquals(Math.max(CorrosionLaw.rate(Mechanism.SULFIDATION, sulfurHot), chloride), sulfurBoth.rate(), 1e-12);
+        // Wet CO2 is read at the cold end's temperature: wet at both ends, the colder one's rate.
+        var warm = new CorrosionDigest(353, true, false, 0, 0, 0, 1, 0, 0, 0, 0);
+        var cool = new CorrosionDigest(313, true, false, 0, 0, 0, 1, 0, 0, 0, 0);
+        assertEquals(CorrosionLaw.rate(Mechanism.WET_CO2, cool), CorrosionLaw.inside(CARBON_STEEL, warm, cool).rate(), 1e-12);
+        assertTrue(CorrosionLaw.rate(Mechanism.WET_CO2, cool) < CorrosionLaw.rate(Mechanism.WET_CO2, warm));
+        assertEquals(CorrosionLaw.inside(CARBON_STEEL, warm).rate(), CorrosionLaw.inside(CARBON_STEEL, warm, warm).rate(), "one digest for both ends as before");
+        // Overheating and the hydrogen flag from the hot end.
+        var h2Hot = new CorrosionDigest(700, false, false, 0, 0, .01, 0, 0, 0, 0, 30);
+        assertEquals(CorrosionLaw.inside(CHROME_STEEL, h2Hot).rate(), CorrosionLaw.inside(CHROME_STEEL, h2Hot, CorrosionDigest.EMPTY).rate(), 1e-12);
+        assertSame(CorrosionLaw.Inside.NONE, CorrosionLaw.inside(CARBON_STEEL, CorrosionDigest.EMPTY, CorrosionDigest.EMPTY));
+    }
 }
