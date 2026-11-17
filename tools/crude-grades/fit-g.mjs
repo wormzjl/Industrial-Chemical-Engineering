@@ -4,9 +4,9 @@
 // Run: node tools/crude-grades/fit-g.mjs [path to ECCC_Petroleum_Products_Database-2021-01-22.EN.csv]
 import path from 'node:path';
 import {loadComponents, OUT, ECCC_CSV} from './lib/materials.mjs';
-import {readSamples, bulk, boiling} from './lib/eccc.mjs';
+import {readSamples, bulk, boiling, cell, num} from './lib/eccc.mjs';
 import {cutBins, standardDensity, moleFractions} from './lib/grades.mjs';
-import {mixtureViscosity, pairFraction} from './lib/mixture.mjs';
+import {mixtureViscosity, pairFraction, particleLnFactor, defaultParticles, PARTICLES} from './lib/mixture.mjs';
 import {cutTables} from './cut-tables.mjs';
 import {writeJson, writeText, isMain} from './lib/out.mjs';
 
@@ -50,7 +50,7 @@ export function curveOnCuts(comps, F) {
 }
 
 export function ecccSet(comps, tables, file = ECCC_CSV) {
-  const records = [], excluded = [];
+  const records = [], excluded = [], dflt = defaultParticles(comps);
   for (const s of readSamples(file)) {
     const id = `${s.name} (${s.code})`;
     if (s.weathering !== 'W0') continue; // R1: fresh samples only
@@ -68,9 +68,15 @@ export function ecccSet(comps, tables, file = ECCC_CSV) {
     const apiCuts = standardDensity(comps, w).api, apiMeasured = b.api ?? (b.density15 ? 141.5 / (b.density15 * 1000 / 999.016) - 131.5 : null);
     if (apiMeasured !== null && apiCuts - apiMeasured > TRUNCATED_MARGIN) { excluded.push([id, `R3b truncated curve: API on the cuts ${apiCuts.toFixed(1)} against ${apiMeasured.toFixed(1)} measured`]); continue; }
     const x = moleFractions(comps, w), pair = pairFraction(comps, x);
+    // WP5v, a report only: the excess of the measured asphaltenes over the cut mix's default content (a crude without a measured
+    // value is the default: no factor), at the measured density at 15 C (else from the measured API, else the cuts').
+    const measured = num(cell(s, 'Asphaltene', '% w/w')), asphaltenesDefault = comps.reduce((t, c) => t + w[c.name] * dflt[c.name], 0);
+    const asphaltenes = measured !== null ? measured / 100 : asphaltenesDefault;
+    const density = b.density15 ? b.density15 * 1000 : b.api !== null ? 141.5 / (b.api + 131.5) * 999.016 : standardDensity(comps, w).rho60;
     for (const [T, m] of points) {
       const base = mixtureViscosity(comps, x, T, 0, tables) * 1e3;
       records.push({id, name: s.name, code: s.code, method: methodName, T, measured: m, base, need: Math.log(m / base), pair, apiCuts, apiMeasured,
+        asphaltenes, asphaltenesDefault, asphaltenesMeasured: measured !== null, factor: particleLnFactor(asphaltenes, asphaltenesDefault, density, T),
         representable: apiMeasured !== null && Math.abs(apiCuts - apiMeasured) <= API_MARGIN});
     }
   }
@@ -81,8 +87,8 @@ export function fitG(points) {
   const G = points.reduce((s, p) => s + p.need * p.pair, 0) / points.reduce((s, p) => s + p.pair * p.pair, 0);
   return {G, stats: residuals(points, G)};
 }
-export function residuals(points, G) {
-  const r = points.map(p => p.need - G * p.pair), n = r.length;
+export function residuals(points, G, factor = false) {
+  const r = points.map(p => p.need - G * p.pair - (factor ? p.factor : 0)), n = r.length;
   const mean = r.reduce((a, b) => a + b, 0) / n, rms = Math.sqrt(r.reduce((a, b) => a + b * b, 0) / n);
   const abs = r.map(Math.abs).sort((a, b) => a - b);
   return {points: n, crudes: new Set(points.map(p => p.id)).size, mean_ln: mean, rms_ln: rms, median_abs_ln: abs[Math.floor(n / 2)], max_abs_ln: abs[n - 1],
@@ -108,6 +114,9 @@ if (isMain(import.meta.url)) {
     full: {G: full.G, stats: full.stats, stats_at_review_G: residuals(records, G_REVIEW), stats_at_zero: residuals(records, 0)},
     representable: {G: repFit.G, stats: repFit.stats, stats_at_review_G: residuals(rep, G_REVIEW), stats_at_full_G: residuals(rep, full.G)},
     nonrepresentable_at_full_G: residuals(records.filter(p => !p.representable), full.G),
+    particles: PARTICLES,
+    with_particle_factor_at_representable_G: {representable: residuals(rep, repFit.G, true), nonrepresentable: residuals(records.filter(p => !p.representable), repFit.G, true),
+      representable_without: residuals(rep, repFit.G), nonrepresentable_without: residuals(records.filter(p => !p.representable), repFit.G)},
     records, excluded,
   };
   writeJson(path.join(OUT, 'g-fit.json'), result);
@@ -115,10 +124,13 @@ if (isMain(import.meta.url)) {
   const lines = ['# G refit on the ECCC crude set', '', result.source, '', ...Object.entries(result.rules).map(([k, v]) => `- ${k}: ${v}`), '',
     `- Full set (R1-R4, R3b): G = ${f(full.G)}; ${st(full.stats)}`, `  - at G = ${G_REVIEW}: ${st(result.full.stats_at_review_G)}`, `  - at G = 0: ${st(result.full.stats_at_zero)}`,
     `- Representable subset (R5): G = ${f(repFit.G)}; ${st(repFit.stats)}`, `  - at G = ${G_REVIEW}: ${st(result.representable.stats_at_review_G)}`, `  - at full G: ${st(result.representable.stats_at_full_G)}`,
-    `- Non-representable records at full G: ${st(result.nonrepresentable_at_full_G)}`, '',
-    '| Record | Curve | T C | measured mPa s | base | at full G | API cuts / measured | R5 |', '|---|---|---|---|---|---|---|---|',
-    ...records.map(p => `| ${p.id} | ${p.method} | ${p.T - 273.15} | ${p.measured} | ${p.base.toPrecision(3)} | ${(p.base * Math.exp(full.G * p.pair)).toPrecision(3)} | ${p.apiCuts.toFixed(1)} / ${p.apiMeasured === null ? 'n/a' : p.apiMeasured.toFixed(1)} | ${p.representable ? 'yes' : 'no'} |`),
+    `- Non-representable records at full G: ${st(result.nonrepresentable_at_full_G)}`,
+    `- With the particle factor (WP5v, ${PARTICLES.type}: the excess over the cut mix's default content; G not refitted), at the representable G ${f(repFit.G)}:`,
+    `  - representable: ${st(result.with_particle_factor_at_representable_G.representable)} (without: rms ${f(result.with_particle_factor_at_representable_G.representable_without.rms_ln)})`,
+    `  - others: ${st(result.with_particle_factor_at_representable_G.nonrepresentable)} (without: rms ${f(result.with_particle_factor_at_representable_G.nonrepresentable_without.rms_ln)})`, '',
+    '| Record | Curve | T C | measured mPa s | base | at full G | asphaltenes / default wt% | factor | API cuts / measured | R5 |', '|---|---|---|---|---|---|---|---|---|---|',
+    ...records.map(p => `| ${p.id} | ${p.method} | ${p.T - 273.15} | ${p.measured} | ${p.base.toPrecision(3)} | ${(p.base * Math.exp(full.G * p.pair)).toPrecision(3)} | ${p.asphaltenesMeasured ? (p.asphaltenes * 100).toFixed(2) : 'n/a'} / ${(p.asphaltenesDefault * 100).toFixed(2)} | ${Math.exp(p.factor).toPrecision(3)} | ${p.apiCuts.toFixed(1)} / ${p.apiMeasured === null ? 'n/a' : p.apiMeasured.toFixed(1)} | ${p.representable ? 'yes' : 'no'} |`),
     '', '## Excluded', '', ...excluded.map(([id, why]) => `- ${id}: ${why}`)];
   writeText(path.join(OUT, 'g-fit.md'), lines.join('\n') + '\n');
-  console.log(lines.slice(0, 18).join('\n'));
+  console.log(lines.slice(0, 21).join('\n'));
 }
