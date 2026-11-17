@@ -27,7 +27,7 @@ class MaterialReactionTest {
     private static final double CAUSTIC=0.039997/0.035453;
 
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
-        assertEquals(List.of("bulk_coking","caustic_in_water","caustic_on_oil","chloride_hydrolysis","resin_cracking","surface_coking"),
+        assertEquals(List.of("asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","resin_reaction","surface_coking"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
         for(var r:CATALOG.reactions()){assertEquals(r.id()+"-r1",r.revision());assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
 
@@ -51,16 +51,24 @@ class MaterialReactionTest {
         assertEquals(CAUSTIC,CATALOG.tag("caustic").orElseThrow().molarMass()/CATALOG.tag("hydrolysable_chloride").orElseThrow().molarMass(),1e-15);
         assertEquals(CATALOG.tag("salt").orElseThrow().molarMass(),CATALOG.tag("acid_chloride").orElseThrow().molarMass(),"both count chlorine");
 
-        var cracking=record("resin_cracking");var coking=record("bulk_coking");
-        var kc=(Reaction.FirstOrder)coking.law();var kr=(Reaction.FirstOrder)cracking.law();
+        // The cores form (owner, D-r9): asphaltenes and resins react to cores; the cores above 1.3 x resins coke at once.
+        var asphaltenes=record("asphaltene_reaction");var resins=record("resin_reaction");var coking=record("core_coking");
+        var ka=(Reaction.FirstOrder)asphaltenes.law();var kr=(Reaction.FirstOrder)resins.law();
         for(double t:new double[]{613.15,643.15,673.15,703.15}) {
-            double expected=3e-5*Math.exp(-25258*(1/t-1/673.15));
-            assertEquals(expected,kc.k(t),1e-14*expected);assertEquals(2*expected,kr.k(t),1e-14*expected,"resins crack at 2k");
+            double arrhenius=Math.exp(-25258*(1/t-1/673.15));
+            assertEquals(4.333e-4*arrhenius,ka.k(t),1e-14*ka.k(t));assertEquals(2.167e-4*arrhenius,kr.k(t),1e-14*kr.k(t));
         }
-        assertEquals(List.of(),cracking.makes(),"the tag only falls");
-        assertEquals(Optional.of(new Reaction.Limit("resins",.4)),kc.limit());assertEquals(Optional.empty(),kr.limit());
-        assertEquals(List.of(new Reaction.Make("coke_fines",1,Placement.SAME)),coking.makes());
-        for(var r:List.of(cracking,coking)){assertEquals(new Reaction.Window(613,true,false,false),r.window(),r.id());assertEquals(VESSELS,r.sites(),r.id());}
+        assertEquals(List.of(new Reaction.Use("asphaltenes",1)),asphaltenes.uses());assertEquals(List.of(new Reaction.Make("asphaltene_cores",.825,Placement.SAME)),asphaltenes.makes());
+        assertEquals(List.of(new Reaction.Use("resins",1)),resins.uses());assertEquals(List.of(new Reaction.Make("asphaltene_cores",.55,Placement.SAME)),resins.makes());
+        assertEquals(List.of(new Reaction.Use("asphaltene_cores",1)),coking.uses());assertEquals(List.of(new Reaction.Make("coke_fines",.7,Placement.SAME)),coking.makes());
+        // The limit factor is the catalog's (owner: 1.3).
+        var limit=((Reaction.Transfer)coking.law()).limit().orElseThrow();
+        assertEquals("resins",limit.tag());assertEquals(1.3,limit.factor());
+        for(var r:List.of(asphaltenes,resins,coking)){assertEquals(new Reaction.Window(613,true,false,false),r.window(),r.id());assertEquals(VESSELS,r.sites(),r.id());}
+        var cores=CATALOG.tag("asphaltene_cores").orElseThrow();
+        assertEquals(CATALOG.tag("asphaltenes").orElseThrow().molarMass(),cores.molarMass(),"the cores' molar mass is the asphaltenes'");
+        assertNull(cores.sumGroup());
+        for(var row:CATALOG.contentProfile("icheme:refinery")[CATALOG.tagIndex("asphaltene_cores")])assertEquals(0,row,"no default profile: cores are only made");
 
         var surface=record("surface_coking");
         assertEquals(new Reaction.ThresholdDeposit(.0575,-.66,-.33,4811,1.59e-10),surface.law());
@@ -77,6 +85,8 @@ class MaterialReactionTest {
         refused(changed(h,o->o.getAsJsonObject("law").addProperty("type","second_order")),h,"law.type: ");
         refused(changed(h,o->o.getAsJsonObject("law").addProperty("rate_per_second",-1)),h,"law.rate_per_second: ");
         refused(changed(c,o->o.getAsJsonObject("law").addProperty("at_once",false)),c,"law.at_once: ");
+        refused(changed(h,o->o.getAsJsonObject("law").add("limit",JsonParser.parseString("{\"tag\":\"resins\",\"factor\":1.3}"))),h,"law.limit: only an at-once transfer");
+        refused(changed("reactions/core_coking.json",o->o.getAsJsonObject("law").getAsJsonObject("limit").addProperty("tag","no_such_tag")),"reactions/core_coking.json","law.limit.tag: unknown tag");
         refused(changed(h,o->o.addProperty("enthalpy","hess")),h,"enthalpy: ");
         refused(changed(h,o->o.getAsJsonObject("window").addProperty("oil","maybe")),h,"window.oil: ");
         refused(changed(h,o->o.add("sites",JsonParser.parseString("[\"pipe\"]"))),h,"sites: ");
@@ -86,7 +96,7 @@ class MaterialReactionTest {
         refused(changed(c,o->o.getAsJsonArray("makes").get(0).getAsJsonObject().addProperty("tag","coke_fines")),c,"makes[0].placement: same");
         refused(changed(h,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("ratio",2)),h,"uses: the first used tag's ratio is 1");
         // A cycle: acid chloride made back into hydrolysable chloride.
-        var cycle=changed("reactions/resin_cracking.json",o->{
+        var cycle=changed("reactions/resin_reaction.json",o->{
             o.add("uses",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1}]"));
             o.add("makes",JsonParser.parseString("[{\"tag\":\"hydrolysable_chloride\",\"ratio\":1,\"placement\":\"same\"}]"));
         });

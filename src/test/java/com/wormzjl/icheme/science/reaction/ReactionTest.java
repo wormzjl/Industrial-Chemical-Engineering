@@ -7,14 +7,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The rate laws of the transformation records (batch 2026-11-16-solute-reaction-system, WP4a): the plan's tables (8.2, 8.4,
- * 8.5), the limit share, the passage, the Simpson mean, the records' tag order and the plan's checks.
+ * 8.5, the owner's cores form D-r9), the excess, the passage, the Simpson mean, the records' tag order and the plan's checks.
  */
 class ReactionTest {
     private static final double C = 273.15;
     /** Hydrolysis, k = 180 exp(-5190 / T), in the record's form with reference 613.15 K. */
-    private static final Reaction.FirstOrder HYDROLYSIS = new Reaction.FirstOrder(180 * Math.exp(-5190 / 613.15), 613.15, 5190, Optional.empty());
-    /** Bulk coking, k = 3e-5 exp(-25258 (1/T - 1/673.15)). */
-    private static final Reaction.FirstOrder COKING = new Reaction.FirstOrder(3e-5, 673.15, 25258, Optional.of(new Reaction.Limit("resins", .4)));
+    private static final Reaction.FirstOrder HYDROLYSIS = new Reaction.FirstOrder(180 * Math.exp(-5190 / 613.15), 613.15, 5190);
+    /** The cores form (D-r9): asphaltenes and resins react to cores, k = rate exp(-25258 (1/T - 1/673.15)). */
+    private static final Reaction.FirstOrder ASPHALTENES = new Reaction.FirstOrder(4.333e-4, 673.15, 25258), RESINS = new Reaction.FirstOrder(2.167e-4, 673.15, 25258);
     private static final Reaction.ThresholdDeposit SURFACE = new Reaction.ThresholdDeposit(.0575, -.66, -.33, 4811, 1.59e-10);
 
     /** Half a unit of the table's last digit. */
@@ -37,20 +37,34 @@ class ReactionTest {
         assertEquals(.82, 1 - Math.pow(1 + k * 20, -3), .005);
     }
 
-    @Test void bulkCokingMeetsThePlansTable() {
-        assertEquals(3e-5, COKING.k(400 + C), 1e-20);
-        assertEquals(.10, Reaction.passage(COKING.k(400 + C), 3600), .005, "10 % an hour at 400 C");
-        assertEquals(.019, Reaction.passage(COKING.k(370 + C), 3600), .0005, "1.9 % an hour at 370 C");
-        assertEquals(.003, Reaction.passage(COKING.k(340 + C), 3600), .0005, "0.3 % an hour at 340 C");
-        // The plan's table gives 42 % at 430 C; its own k gives 41.5 % (k 1.49e-4 1/s).
-        assertEquals(.415, Reaction.passage(COKING.k(430 + C), 3600), .0005, "41.5 % an hour at 430 C");
+    /**
+     * A closed batch at 400 C with the three records of the cores form, in 1 s steps (the tag pass's closed-vessel step,
+     * {@code k dt / (1 + k dt)} per step, D-r1): asphaltenes 0.825 and resins 0.55 to cores, the cores above 1.3 x resins
+     * 0.7 to coke at once. The brief's four rows (start resins and asphaltenes, kg/kg; first coke in minutes; coke after 4 h
+     * in wt%), within 3 %.
+     */
+    @Test void aClosedBatchAt400CCokesAsTheCoresFormSays() {
+        double t = 400 + C, ka = ASPHALTENES.k(t), kr = RESINS.k(t), dt = 1;
+        assertEquals(.026, ka * 60, .0005, "0.026 per minute"); assertEquals(.013, kr * 60, .0005, "0.013 per minute");
+        for (double[] row : new double[][]{{.397, .0202, 89, 14.2}, {.2494, .1978, 47, 19.6}, {.2210, .2545, 38, 21.9}, {.3002, .3223, 40, 28.4}}) {
+            double resins = row[0], asphaltenes = row[1], cores = 0, coke = 0, first = -1;
+            for (int step = 1; step <= 4 * 3600; step++) {
+                double a = asphaltenes * ka * dt / (1 + ka * dt), r = resins * kr * dt / (1 + kr * dt);
+                asphaltenes -= a; resins -= r; cores += .825 * a + .55 * r;
+                double e = Reaction.excess(cores, resins, 1.3);
+                if (e > 0) { if (first < 0) first = step * dt / 60; coke += .7 * e; cores -= e; }
+            }
+            System.out.println("WP4A_BATCH resins " + row[0] + " asphaltenes " + row[1] + ": first coke " + first + " min, coke after 4 h " + 100 * coke + " wt%");
+            assertEquals(row[2], first, .03 * row[2], "first coke, minutes");
+            assertEquals(row[3], 100 * coke, .03 * row[3], "coke after 4 h, wt%");
+        }
     }
 
-    @Test void theLimitShareIsTheUsedTagsShareAboveTheLimit() {
-        assertEquals(.2, Reaction.limitShare(.1, .2, .4), 1e-15, "0.1 asphaltenes over 0.4 x 0.2 resins: 0.02 of 0.1");
-        assertEquals(0, Reaction.limitShare(.05, .2, .4), "below the limit nothing");
-        assertEquals(0, Reaction.limitShare(0, .2, .4), "no used tag, no share");
-        assertEquals(1, Reaction.limitShare(.1, 0, .4), "no resins: all of it");
+    @Test void theExcessIsTheUsedTagAboveTheLimit() {
+        assertEquals(.1 - 1.3 * .05, Reaction.excess(.1, .05, 1.3), 1e-17, "0.1 cores over 1.3 x 0.05 resins");
+        assertEquals(0, Reaction.excess(.05, .05, 1.3), "below the limit nothing");
+        assertEquals(.1, Reaction.excess(.1, 0, 1.3), "no resins: all of it");
+        assertEquals(0, Reaction.excess(0, .2, 1.3));
     }
 
     @Test void aPassageConvertsOneMinusExpAndTakesTheSimpsonMean() {
@@ -103,6 +117,11 @@ class ReactionTest {
                 new Reaction.Window(0, true, false, false), EnumSet.of(Reaction.Site.VESSEL)), "a transfer uses two tags");
         assertThrows(IllegalArgumentException.class, () -> new Reaction.Use("a", 0));
         assertThrows(IllegalArgumentException.class, () -> new Reaction.Transfer(false));
+        // A transfer with a limit uses one tag (D-r9), without one two.
+        assertDoesNotThrow(() -> new Reaction("k", "k-r1", "test", List.of(new Reaction.Use("a", 1)), List.of(new Reaction.Make("s", .7, Reaction.Placement.SAME)),
+                new Reaction.Transfer(true, Optional.of(new Reaction.Limit("b", 1.3))), new Reaction.Window(0, true, false, false), EnumSet.of(Reaction.Site.VESSEL)));
+        assertThrows(IllegalArgumentException.class, () -> new Reaction("k", "k-r1", "test", List.of(new Reaction.Use("a", 1), new Reaction.Use("d", 1)), List.of(),
+                new Reaction.Transfer(true, Optional.of(new Reaction.Limit("b", 1.3))), new Reaction.Window(0, true, false, false), EnumSet.of(Reaction.Site.VESSEL)));
     }
 
     @Test void aPlanRefusesWhatThePassCannotApply() {

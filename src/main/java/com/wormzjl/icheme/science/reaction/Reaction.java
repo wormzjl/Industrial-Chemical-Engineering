@@ -16,7 +16,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source); Objects.requireNonNull(law); Objects.requireNonNull(window);
         if (!id.matches(ID_PATTERN)) throw new IllegalArgumentException("id: expected " + ID_PATTERN + ", got " + id);
         uses = List.copyOf(uses); makes = List.copyOf(makes); sites = Set.copyOf(sites);
-        int expected = law instanceof Transfer ? 2 : 1;
+        int expected = law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
         var seen = new HashSet<String>();
@@ -68,7 +68,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         String name();
     }
 
-    /** The share of a used tag above a limit on another (plan 8.5): {@code factor} kg of {@code tag} per kg hold it. */
+    /** The limit of an at-once transfer with one used tag (decision D-r9): {@code factor} kg of the used tag per kg of {@code tag} stay. */
     public record Limit(String tag, double factor) {
         public Limit {
             Objects.requireNonNull(tag);
@@ -76,13 +76,9 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         }
     }
 
-    /**
-     * {@code first_order}: {@code k(T) = rate * exp(-activation * (1/T - 1/reference))} in 1/s, optionally only on the used
-     * tag's share above a {@link Limit}.
-     */
-    public record FirstOrder(double ratePerSecond, double referenceKelvin, double activationKelvin, Optional<Limit> limit) implements Law {
+    /** {@code first_order}: {@code k(T) = rate * exp(-activation * (1/T - 1/reference))} in 1/s. */
+    public record FirstOrder(double ratePerSecond, double referenceKelvin, double activationKelvin) implements Law {
         public FirstOrder {
-            Objects.requireNonNull(limit);
             if (!(ratePerSecond > 0) || Double.isInfinite(ratePerSecond)) throw new IllegalArgumentException("rate_per_second: must be finite and above 0, got " + ratePerSecond);
             if (!(referenceKelvin > 0) || Double.isInfinite(referenceKelvin)) throw new IllegalArgumentException("reference_kelvin: must be finite and above 0, got " + referenceKelvin);
             if (!(activationKelvin >= 0) || Double.isInfinite(activationKelvin)) throw new IllegalArgumentException("activation_kelvin: must be finite and not negative, got " + activationKelvin);
@@ -98,12 +94,11 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /**
-     * The share of {@code used} above the limit {@code factor * other} (decision D-r5): {@code max(0, 1 - factor * other / used)},
-     * 0 where {@code used} is 0.
+     * What an at-once transfer with a limit takes (decision D-r9): the used tag's amount above {@code factor} times the limit
+     * tag's, {@code max(0, used - factor * limitTag)}.
      */
-    public static double limitShare(double used, double other, double factor) {
-        if (!(used > 0)) return 0;
-        return Math.max(0, 1 - factor * other / used);
+    public static double excess(double used, double limitTag, double factor) {
+        return Math.max(0, used - factor * limitTag);
     }
 
     /** What a passage converts of what it carries (plan 7.2, decision D-r2): {@code 1 - exp(-k * tau)}. */
@@ -112,11 +107,17 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         return -Math.expm1(-k * tau);
     }
 
-    /** {@code transfer}, at once (decision D-r6): where both used tags meet, the smaller by the ratio becomes the product. */
-    public record Transfer(boolean atOnce) implements Law {
+    /**
+     * {@code transfer}, at once: with two used tags (decision D-r6) the smaller by the ratio becomes the product where both
+     * meet; with one used tag and a {@code limit} (decision D-r9) its excess over the limit does.
+     */
+    public record Transfer(boolean atOnce, Optional<Limit> limit) implements Law {
         public Transfer {
+            Objects.requireNonNull(limit);
             if (!atOnce) throw new IllegalArgumentException("at_once: a transfer acts at once in this batch");
         }
+        /** An at-once transfer of two used tags. */
+        public Transfer(boolean atOnce) { this(atOnce, Optional.empty()); }
         @Override public String name() { return "transfer"; }
     }
 

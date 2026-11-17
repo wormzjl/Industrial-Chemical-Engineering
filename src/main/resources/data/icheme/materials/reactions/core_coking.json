@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "core_coking",
+  "revision": "core_coking-r1",
+  "source": "Asphaltene cores above their solubility limit, 1.3 kg per kg of the resins in the node (owner, 2026-11-17), leave solution at once and become coke (the owner's cores form D-r9 of batch 2026-11-16-solute-reaction-system, WP4a, after Wiehe's phase-separation model): 0.7 kg of coke fines per kg of the excess, the other 0.3 returns to the oil.",
+  "uses": [
+    {
+      "tag": "asphaltene_cores",
+      "ratio": 1
+    }
+  ],
+  "makes": [
+    {
+      "tag": "coke_fines",
+      "ratio": 0.7,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "transfer",
+    "at_once": true,
+    "limit": {
+      "tag": "resins",
+      "factor": 1.3
+    }
+  },
+  "window": {
+    "minimum_kelvin": 613,
+    "oil": "required"
+  },
+  "sites": [
+    "vessel",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

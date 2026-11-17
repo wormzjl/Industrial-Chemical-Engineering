@@ -342,7 +342,7 @@ class TagTransportTest {
                 new PassiveNetwork(List.of(tank(1, donor, scaled(new PassiveNetwork.Reservoir(1, 0, donor).inventory().moles(), "sulfur", 2)),
                         new PassiveNetwork.Reservoir(2, 0, donor, NodeKind.JUNCTION), tank(3, vessel(350, 1e5, .1, 0), null)),
                         List.of(new PassiveNetwork.Pipe(4, 0, 1, LINE), new PassiveNetwork.Pipe(5, 1, 2, LINE))));
-        var elsewhere = plan(Map.of(999L, List.of(term("chloride_hydrolysis", .1))), Map.of(998L, List.of(term("bulk_coking", .5))), Map.of(997L, List.of(record("caustic_on_oil"))));
+        var elsewhere = plan(Map.of(999L, List.of(term("chloride_hydrolysis", .1))), Map.of(998L, List.of(term("asphaltene_reaction", .5))), Map.of(997L, List.of(record("caustic_on_oil"))));
         assertFalse(elsewhere.empty());
         for (var graph : fixtures) {
             var solved = solve(graph, 5);
@@ -470,16 +470,44 @@ class TagTransportTest {
         int resins = tag("resins");
         assertEquals(0, tags.profileAt(resins, pc05), "the resins sit on the heavy cut only");
         assertTrue(tags.profileAt(resins, pc11) > 0);
-        var plan = plan(Map.of(1L, List.of(term("resin_cracking", 1e-4)), 2L, List.of(term("resin_cracking", 1e-4))), Map.of(), Map.of());
+        var plan = plan(Map.of(1L, List.of(term("resin_reaction", 1e-4)), 2L, List.of(term("resin_reaction", 1e-4))), Map.of(), Map.of());
         var none = counted(() -> TagTransport.apply(tags, graph, solved));
         var empty = counted(() -> TagTransport.apply(tags, graph, solved, com.wormzjl.icheme.science.reaction.TagPlan.EMPTY));
         TagTransport.Applied[] out = new TagTransport.Applied[1];
         var planned = counted(() -> out[0] = TagTransport.run(tags, graph, solved, plan));
         assertArrayEquals(none, empty, "the empty plan costs nothing more");
         assertEquals(none[1] + 1, planned[1], "one more factorization: the resins alone on crude_pc11");
-        assertEquals(none[2], planned[2], "as many back-substitutions: the resins left the shared system");
+        // The resins left the shared system of crude_pc11 and the cores they make joined it: one back-substitution more.
+        assertEquals(none[2] + 1, planned[2], "one back-substitution more: the cores on crude_pc11");
         assertBalanced(tags, graph, out[0]);
-        assertTrue(out[0].used()[resins] > 0); for (double made : out[0].made()) assertEquals(0, made, "resin cracking makes nothing");
+        int cores = tag("asphaltene_cores");
+        assertTrue(out[0].used()[resins] > 0);
+        assertEquals(.55 * out[0].used()[resins], out[0].made()[cores], 1e-15 * out[0].used()[resins], "0.55 kg of cores per kg of resins");
+        for (int t = 0; t < tags.tagCount(); t++) if (t != cores) assertEquals(0, out[0].made()[t], tags.tags().get(t).id());
         System.out.println("TAG_COUNTERS case17 empty " + Arrays.toString(none) + " planned " + Arrays.toString(planned));
+    }
+
+    // 18. D-r9: the cores above 1.3 x the node's resins leave at once, 0.7 of them as coke on the carrier they sat on.
+    @Test void theCoresAboveTheLimitCokeAtOnceFromEachCarrierInProportion() {
+        int cores = tag("asphaltene_cores"), resins = tag("resins"), coke = tag("coke_fines");
+        int record = record("core_coking");
+        double factor = ((com.wormzjl.icheme.science.reaction.Reaction.Transfer) RECORDS.get(record).law()).limit().orElseThrow().factor();
+        var state = vessel(330, 3e5, .5, 0);
+        for (double[] amounts : new double[][]{{2e-3, 6e-3, 2e-3}, {2e-4, 6e-4, 2e-3}}) {
+            var graph = new PassiveNetwork(List.of(tank(1, state, stock(state, "asphaltene_cores", pc05, amounts[0], "asphaltene_cores", pc11, amounts[1], "resins", pc11, amounts[2], "resins", pc05, 0.0))), List.of());
+            var solved = solve(graph, 5);
+            var applied = TagTransport.run(tags, graph, solved, plan(Map.of(), Map.of(), Map.of(1L, List.of(record))));
+            assertBalanced(tags, graph, applied);
+            var start = graph.reservoirs().getFirst().inventory().tags(); var end = applied.result().graph().reservoirs().getFirst().inventory().tags();
+            double held = amounts[0] + amounts[1], e = Math.max(0, held - factor * amounts[2]);
+            assertEquals(held - e, end.total(cores), 1e-15, "the cores keep factor x resins");
+            for (int c : new int[]{pc05, pc11}) {
+                double taken = start.get(cores, c) * (e / held);
+                assertEquals(start.get(cores, c) - taken, end.get(cores, c), 1e-15, "in proportion on carrier " + c);
+                assertEquals(start.get(coke, c) + .7 * taken, end.get(coke, c), 1e-15, "0.7 of it as coke on carrier " + c);
+            }
+            assertEquals(start.total(resins), end.total(resins), "the resins stay");
+            if (e == 0) assertEquals(0, applied.used()[cores], "below the limit nothing");
+        }
     }
 }

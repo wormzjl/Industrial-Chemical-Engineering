@@ -540,6 +540,8 @@ public final class TagTransport {
     private static final class Planned {
         final Pass pass; final TagPlan plan; final double dt;
         final int[][] used_, made_;
+        /** Per record its limit tag (an at-once transfer with a limit, D-r9), -1 for none. */
+        final int[] limit_;
         final int[] order;
         /** Per tag: the summed {@code k} per node, the surviving share {@code prod (1 - X)} per pipe; null without a term. */
         final double[][] k, survive;
@@ -554,12 +556,13 @@ public final class TagTransport {
             var ids = new ArrayList<String>(tags);
             for (var tag : model.tags()) ids.add(tag.id());
             var records = plan.reactions();
-            used_ = new int[records.size()][]; made_ = new int[records.size()][];
+            used_ = new int[records.size()][]; made_ = new int[records.size()][]; limit_ = new int[records.size()];
             for (int r = 0; r < records.size(); r++) {
                 var record = records.get(r);
                 used_[r] = new int[record.uses().size()]; made_[r] = new int[record.makes().size()];
                 for (int u = 0; u < used_[r].length; u++) used_[r][u] = tag(ids, record.uses().get(u).tag(), record);
                 for (int m = 0; m < made_[r].length; m++) made_[r][m] = tag(ids, record.makes().get(m).tag(), record);
+                limit_[r] = record.law() instanceof Reaction.Transfer transfer && transfer.limit().isPresent() ? tag(ids, transfer.limit().get().tag(), record) : -1;
             }
             order = Reaction.order(records, ids);
             k = new double[tags][]; survive = new double[tags][];
@@ -682,7 +685,9 @@ public final class TagTransport {
         /**
          * The at-once records on their nodes' end amounts, in each node's listed order (D-r6): of the two used tags the
          * smaller by the record's ratio is used up, the other by the same amount, each carrier in proportion to what it holds;
-         * the products by the ratio on the first used tag's carriers (or their placement).
+         * the products by the ratio on the first used tag's carriers (or their placement). A record with one used tag and a
+         * limit (D-r9) takes the excess {@code e = max(0, sum used - factor * sum limit tag)} over the node's carriers, from
+         * each carrier in proportion to the used tag it holds.
          */
         void settleAtOnce() {
             var end = pass.end;
@@ -692,6 +697,7 @@ public final class TagTransport {
                 int i = at;
                 for (int r : plan.atOnce(id)) {
                     var record = plan.reactions().get(r);
+                    if (limit_[r] >= 0) { settleExcess(r, i); continue; }
                     int u1 = used_[r][0], u2 = used_[r][1]; double ratio = record.uses().get(1).ratio();
                     double a = 0, b = 0;
                     for (int c = 0; c < pass.carriers; c++) { a += end[i][u1][c]; b += end[i][u2][c]; }
@@ -713,6 +719,27 @@ public final class TagTransport {
                             end[i][t][place(t, make.placement(), i, c)] += value; made[t] += value;
                         }
                     }
+                }
+            }
+        }
+
+        /** Record {@code r}'s excess at node {@code i} (D-r9): its one used tag above its limit becomes its products. */
+        private void settleExcess(int r, int i) {
+            var end = pass.end; var record = plan.reactions().get(r);
+            int u = used_[r][0], lim = limit_[r]; double factor = ((Reaction.Transfer) record.law()).limit().orElseThrow().factor();
+            double held = 0, limit = 0;
+            for (int c = 0; c < pass.carriers; c++) { held += end[i][u][c]; limit += end[i][lim][c]; }
+            double e = Reaction.excess(held, limit, factor);
+            if (!(e > 0) || !(held > 0)) return;
+            boolean all = e >= held; double share = all ? 1 : e / held;
+            for (int c = 0; c < pass.carriers; c++) {
+                double taken = all ? end[i][u][c] : end[i][u][c] * share;
+                end[i][u][c] = all ? 0 : end[i][u][c] - taken;
+                used[u] += taken;
+                for (int m = 0; m < made_[r].length; m++) {
+                    var make = record.makes().get(m); int t = made_[r][m];
+                    double value = taken * make.ratio();
+                    end[i][t][place(t, make.placement(), i, c)] += value; made[t] += value;
                 }
             }
         }

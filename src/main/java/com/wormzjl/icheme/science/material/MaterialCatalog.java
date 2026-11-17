@@ -1177,15 +1177,18 @@ public final class MaterialCatalog {
             String type=text(l,"type");
             law=switch(type){
                 case "first_order"->{
+                    if(l.has("limit"))throw new IllegalArgumentException("limit: only an at-once transfer has a limit");
+                    yield new Reaction.FirstOrder(number(l,"rate_per_second"),number(l,"reference_kelvin"),number(l,"activation_kelvin"));
+                }
+                case "transfer"->{
                     Optional<Reaction.Limit> limit=Optional.empty();
                     if(l.has("limit")) {
                         var lim=object(l,"limit");
                         try { limit=Optional.of(new Reaction.Limit(reactionTag(tags,text(lim,"tag")),number(lim,"factor"))); }
                         catch (RuntimeException invalid) { throw new IllegalArgumentException("limit."+invalid.getMessage(),invalid); }
                     }
-                    yield new Reaction.FirstOrder(number(l,"rate_per_second"),number(l,"reference_kelvin"),number(l,"activation_kelvin"),limit);
+                    yield new Reaction.Transfer(bool(l,"at_once"),limit);
                 }
-                case "transfer"->new Reaction.Transfer(bool(l,"at_once"));
                 case "threshold_deposit"->new Reaction.ThresholdDeposit(number(l,"deposition"),number(l,"reynolds_exponent"),number(l,"prandtl_exponent"),number(l,"activation_kelvin"),number(l,"removal_per_pascal"));
                 default->throw new IllegalArgumentException("type: expected first_order, transfer or threshold_deposit, got "+type);
             };
