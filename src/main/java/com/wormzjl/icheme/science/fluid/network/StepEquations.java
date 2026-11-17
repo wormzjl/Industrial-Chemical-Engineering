@@ -116,7 +116,8 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /**
      * Takes over the bundles of the solver's previous pass (P-18): a bundle holds one temperature's terms and no node's
-     * state, so any slot serves any node, refilled at its first decode. The previous pass drops its decode cache and
+     * state, so any slot serves any laid-out node, refilled at its first decode; a node without a layout reads none (WPV-1).
+     * The previous pass drops its decode cache and
      * its probe bundles, so it decodes anew with bundles of its own if it is evaluated again (the accepted point's
      * equations, read after the solve). Each solver runs one pass at a time on one thread. The accepted pass of the
      * solver's last step holds its bundles retired ({@link #releaseDecodeCache}), so the step's first pass refills each
@@ -1079,10 +1080,9 @@ final class StepEquations implements SparseNewton.Equations {
             // A trial a typed thermodynamic hold refused names the node it was refused at; see ThermoHold.
             try{state=layout[i]==null?graph.reservoirs().get(i).state():layout[i].decode(x,offsets[i],cachedPrepared[i]);}
             catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold hold){throw hold.at(graph.reservoirs().get(i).id());}
-            // A node this pass does not lay out keeps any bundle its slot was handed, unrefilled; one a past step retired is
-            // not handed on (S2): its transport reads no bundle, as when the accepted pass dropped them.
-            var bundle=cachedPrepared[i];
-            var transport=transport(i,state,layout[i]==null&&bundle!=null&&bundle.retired()?null:bundle);
+            // A node this pass does not lay out (fixed, or dry, D54) reads no bundle: only a laid-out node refills its slot at
+            // its own temperature, and a slot taken over from another pass holds that pass's trial temperature (WPV-1).
+            var transport=transport(i,state,layout[i]==null?null:cachedPrepared[i]);
             cachedStates[i]=state;cachedTransport[i]=transport;
             if(layout[i]!=null)System.arraycopy(x,offsets[i],cachedVariables[i],0,layout[i].size());
         }
