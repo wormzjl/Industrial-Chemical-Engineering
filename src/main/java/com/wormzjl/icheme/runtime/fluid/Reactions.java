@@ -520,8 +520,9 @@ public final class Reactions {
      */
     private boolean applies(int r, View view, Reaction.Site at) {
         var record = records.get(r);
-        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation.
-        if (record.law() instanceof Reaction.Ionisation || !record.sites().contains(at)) return false;
+        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation; nor is a compound's account
+        // (WPK-2), which the exchange at an interval's start settles.
+        if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Account || !record.sites().contains(at)) return false;
         if (record.law() instanceof Reaction.Equilibrium) return view.gases[r];
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();

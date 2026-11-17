@@ -798,6 +798,9 @@ public final class MaterialCatalog {
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkIonisation(reactionsById.get(text(o,"id")),names.keySet(),ionised));
         // The salts' equilibria against the speciation records (WP4d-1); a refusal points at the record.
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkEquilibrium(reactionsById.get(text(o,"id")),reactions));
+        // The compounds' accounts (WPK-2) against the components and the other accounts; a refusal points at the record.
+        var accounted=new HashMap<String,String>();
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkAccount(reactionsById.get(text(o,"id")),names.keySet(),reactions,accounted));
         for (var o : group(groups,"spine").values()) checked(origins,o,() -> {
             var spine=ReferenceSpine.read(o); require(names,spine.component(),"component"); spines.put(spine.id(),spine);
         });
@@ -1241,7 +1244,12 @@ public final class MaterialCatalog {
                     }
                     yield new Reaction.Equilibrium(number(l,"intercept"),number(l,"slope_kelvin"),number(l,"salt_molar_mass_kg_per_mol"),number(l,"salt_density_kg_per_m3"),number(l,"solubility_kg_per_kg_water"),material,size);
                 }
-                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation or equilibrium, got "+type);
+                case "account"->{
+                    for(var key:l.keySet())if(!List.of("type","compound").contains(key))throw new IllegalArgumentException(key+": unknown field");
+                    // WPK-2: the compound is checked against the components once they are read (checkAccount).
+                    yield new Reaction.Account(text(l,"compound"));
+                }
+                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium or account, got "+type);
             };
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
         // A salt's equilibrium (WP4d-1): two used tags, one mole of each per mole of salt, and no product tag; that both are
@@ -1330,6 +1338,22 @@ public final class MaterialCatalog {
      * An equilibrium record against the catalog's speciation records (WP4d-1): each used tag is an account, the ion of an
      * acid's or a base's {@code ionisation} record, and the two are one base's and one acid's. A refusal names the field.
      */
+    /**
+     * An account record against the components and the other records (WPK-2): its compound is a component, no other
+     * account names it, and its tag is no acid's or base's ion (those are the ionising compounds' accounts) nor another
+     * account record's. A refusal names the field.
+     */
+    static void checkAccount(Reaction r,Set<String> components,List<Reaction> reactions,Map<String,String> seen) {
+        if(!(r.law() instanceof Reaction.Account law))return;
+        if(!components.contains(law.compound()))throw new IllegalArgumentException("law.compound: unknown compound "+law.compound());
+        var before=seen.putIfAbsent(law.compound(),r.id());
+        if(before!=null)throw new IllegalArgumentException("law.compound: "+law.compound()+" already has the account "+before);
+        String tag=r.uses().getFirst().tag();
+        for(var other:reactions) {
+            if(other.law() instanceof Reaction.Ionisation ion&&tag.equals(ion.ion()))throw new IllegalArgumentException("uses[0].tag: "+tag+" is the ion of "+other.id()+", an ionising compound's account");
+            if(other!=r&&other.law() instanceof Reaction.Account&&tag.equals(other.uses().getFirst().tag()))throw new IllegalArgumentException("uses[0].tag: "+tag+" is already the account of "+other.id());
+        }
+    }
     static void checkEquilibrium(Reaction r,List<Reaction> reactions) {
         if(!(r.law() instanceof Reaction.Equilibrium))return;
         var kinds=new ArrayList<Reaction.Ionisation.Kind>();

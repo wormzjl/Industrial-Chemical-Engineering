@@ -169,5 +169,17 @@
   "data/icheme/materials/components/xenon.json",
   "data/icheme/materials/properties/chemsep_ethanol.json",
   "data/icheme/materials/components/hydrogen_chloride.json",
-  "data/icheme/materials/properties/chemsep_hydrogen_chloride.json"
+  "data/icheme/materials/properties/chemsep_hydrogen_chloride.json",
+  "data/icheme/materials/reactions/oxygen_account.json",
+  "data/icheme/materials/solutes/oxygen_account.json",
+  "data/icheme/materials/reactions/carbon_monoxide_account.json",
+  "data/icheme/materials/solutes/carbon_monoxide_account.json",
+  "data/icheme/materials/reactions/carbon_dioxide_account.json",
+  "data/icheme/materials/solutes/carbon_dioxide_account.json",
+  "data/icheme/materials/reactions/hydrogen_account.json",
+  "data/icheme/materials/solutes/hydrogen_account.json",
+  "data/icheme/materials/reactions/methane_account.json",
+  "data/icheme/materials/solutes/methane_account.json",
+  "data/icheme/materials/reactions/water_account.json",
+  "data/icheme/materials/solutes/water_account.json"
 ]

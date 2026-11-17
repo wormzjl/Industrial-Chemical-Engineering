@@ -31,6 +31,8 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         if (ionisation && !makes.isEmpty()) throw new IllegalArgumentException("makes: an ionisation law makes no tags, got " + makes.size());
         // A salt's equilibrium (WP4d-1) uses its two gases' accounts, one mole of each, and makes no tag.
         if (law instanceof Equilibrium && !makes.isEmpty()) throw new IllegalArgumentException("makes: an equilibrium law makes no tags, got " + makes.size());
+        // A compound's account (WPK-2) uses its one account tag and makes none: a vessel settles it into the compound.
+        if (law instanceof Account && !makes.isEmpty()) throw new IllegalArgumentException("makes: an account law makes no tags, got " + makes.size());
         int expected = ionisation ? 0 : law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (!ionisation && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
@@ -81,12 +83,24 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /**
-     * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4) or a salt's
-     * {@link Equilibrium} (plan 7.5), which are no rates.
+     * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), a salt's
+     * {@link Equilibrium} (plan 7.5) or a compound's {@link Account} (WPK-2), which are no rates.
      */
-    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium {
+    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account {
         /** The law's JSON name. */
         String name();
+    }
+
+    /**
+     * {@code account} (batch 2026-11-16-solute-reaction-system, WPK-2): the record's one used tag is the account of the
+     * compound {@code compound} (a component id), kg at the tag's molar mass, a debt below 0. A vessel settles it into the
+     * compound at an interval's start ({@code SoluteExchange}); no site's term, no tag pass and no heat read it.
+     */
+    public record Account(String compound) implements Law {
+        public Account {
+            if (compound == null || compound.isEmpty()) throw new IllegalArgumentException("compound: an account names its compound");
+        }
+        @Override public String name() { return "account"; }
     }
 
     /** The limit of an at-once transfer with one used tag (decision D-r9): {@code factor} kg of the used tag per kg of {@code tag} stay. */

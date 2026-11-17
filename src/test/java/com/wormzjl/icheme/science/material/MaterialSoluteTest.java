@@ -39,21 +39,28 @@ class MaterialSoluteTest {
             new Row("ammonium",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
             new Row("asphaltene_cores",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("asphaltenes",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
+            // WPK-2: the six compounds' accounts, as acid_chloride.
+            new Row("carbon_dioxide_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("carbon_monoxide_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("caustic",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
             new Row("coke_fines",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("hydrogen_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
+            new Row("methane_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("nickel",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.002),
             new Row("nitrogen",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
+            new Row("oxygen_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("resins",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("salt",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
             new Row("sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
-            new Row("vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005));
+            new Row("vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005),
+            new Row("water_account",PW,TagClass.ACID_GAS,null,Ion.NONE,Distribution.PROFILE,.5));
 
     /**
-     * Case 1: the fourteen tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm (WP4a
-     * added asphaltene_cores, the thirteen of WP1 and the cores of the owner's cores form D-r9).
+     * Case 1: the twenty tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm (WP4a
+     * added asphaltene_cores, the thirteen of WP1 and the cores of the owner's cores form D-r9; WPK-2 the six accounts).
      */
-    @Test void theFourteenTagsLoadInIdOrderWithTheirFields() {
+    @Test void theTwentyTagsLoadInIdOrderWithTheirFields() {
         var catalog=MaterialCatalog.bundled();var tags=catalog.tags();
         assertEquals(ROWS.stream().map(Row::id).toList(),tags.stream().map(TagKind::id).toList());
         for(int t=0;t<ROWS.size();t++) {
