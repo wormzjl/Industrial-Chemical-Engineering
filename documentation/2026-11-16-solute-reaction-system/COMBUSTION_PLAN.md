@@ -61,6 +61,22 @@ A burner (methane and air at 298 K, a stirred zone of 5 ms, then 0.5 s of burn-o
 
 So the same module gives a burner short of air its monoxide and lost heat, and a flame that is too lean goes out by itself.
 
+### How the mechanism tells fuels apart
+
+Owner, 2026-11-17: "how combustion efficiency of different product stands out from eachother?" Run (`tmp/laws-audit/combustion-fuels.mjs`), a burner at 15 % of excess air, the hydrocarbon step by formula with methane’s constants (K1):
+
+| Fuel | Heating value | Air per kg | Flame | Heat released in a 5 ms flame zone | After 0.5 s | At 5 % short of air | Shortest flame zone that stays lit | Most excess air that stays lit |
+|---|---|---|---|---|---|---|---|---|
+| Hydrogen | 119.9 MJ/kg | 39.3 kg | 2 595 K | 100 % | 100 % | 95.0 % | 0.007 ms | 233 % |
+| Carbon monoxide (moist air) | 10.1 | 2.8 | 2 319 K | 89.0 % | 100 % | 95.0 % | 3.5 ms | 31 % |
+| Methane | 50.0 | 19.8 | 2 158 K | 99.7 % | 100 % | 93.1 % | 0.079 ms | 129 % |
+| Propane | 46.3 | 18.0 | 2 183 K | 99.6 % | 100 % | 93.2 % | 0.096 ms | 121 % |
+| n-Hexane | 45.1 | 17.5 | 2 183 K | 99.5 % | 100 % | 93.2 % | 0.109 ms | 117 % |
+| Ethylene | 47.2 | 17.0 | 2 326 K | 99.6 % | 100 % | 93.7 % | 0.069 ms | 131 % |
+| Benzene | 40.6 | 15.2 | 2 229 K | 99.1 % | 100 % | 93.3 % | 0.233 ms | 94 % |
+
+So with K1 the module separates hydrogen (burns at once, wide limits), carbon monoxide (slow, narrow limits, nothing without steam) and the hydrocarbons as one group: with enough air and time every gas burns out, and they differ by heating value, air demand and flame temperature, as today. It does not give what separates fuels in a plant: a fuel’s phase (a heavy oil’s droplets and a solid’s char need time and more excess air and leave unburnt carbon), soot (olefins and aromatics), and the hydrocarbon families’ own speeds (with one constant set a heavier fuel even looks a little slower, by its fewer moles; in a real flame methane is the slowest). This is an option for CK-3 and CK-4: (A) phase and soot as losses on top of K1; (B) constants per hydrocarbon family from their sources; (C) both.
+
 ## 5. Who uses it, in order
 
 | | User | What changes | Decision |
