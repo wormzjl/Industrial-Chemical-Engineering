@@ -512,8 +512,36 @@ public final class IslandCertificate {
         if(!tagged||tick==baseTick)return new Span(tick,moved(tick),List.of());
         var last=cached;if(last!=null&&last.tick()==tick)return last;
         if(summary.tagModel==null)throw new IllegalStateException("A certificate without a tag model replays a base that holds tags");
-        var result=TagTransport.apply(summary.tagModel,summary.after,scaled(baseTick,tick,moved(tick)),summary.plan);
-        var span=new Span(tick,result.graph(),result.tagBoundaries());cached=span;return span;
+        var whole=scaled(baseTick,tick,moved(tick));
+        int n=parts(whole.advancedSeconds());
+        if(n==1) {
+            var result=TagTransport.apply(summary.tagModel,summary.after,whole,summary.plan);
+            var span=new Span(tick,result.graph(),result.tagBoundaries());cached=span;return span;
+        }
+        // A resting island (nothing moves): the same part, of the span's seconds over n, on the graph the part before left.
+        var part=seconds(whole,whole.advancedSeconds()/n);var graph=summary.after;var boundaries=new ArrayList<TagTransport.Boundary>();
+        for(int k=0;k<n;k++){var result=TagTransport.apply(summary.tagModel,graph,part,summary.plan);graph=result.graph();boundaries.addAll(result.tagBoundaries());}
+        var span=new Span(tick,graph,List.copyOf(boundaries));cached=span;return span;
+    }
+    /** The largest share of one part of a resting span's first-order loss, {@code k dt / n} (WP4r-2). */
+    static final double PART_SHARE=.1;
+    /** The most parts a resting span's pass runs in (WP4r-2): above them less than 0.3 % of the start is left. */
+    static final int MOST_PARTS=64;
+    /**
+     * In how many equal parts the tag pass runs over a span of {@code seconds} (WP4r-2): {@code min(64, ceil(kmax seconds /
+     * 0.1))} for a resting ({@code exactZero}) summary whose plan has a first-order term at a node, so that a closed vessel at
+     * rest reacts as its slices would ({@code exp(-k t)} within 4.7 % of its rate); one otherwise. A function of the plan and
+     * the span's length only, so one tick gives one graph (D-h, D-j).
+     */
+    private int parts(double seconds) {
+        double k=summary.plan.largestNodeCoefficient();
+        if(!summary.exactZero||!(k>0))return 1;
+        return (int)Math.max(1,Math.min(MOST_PARTS,Math.ceil(k*seconds/PART_SHARE)));
+    }
+    /** {@code result} with its seconds set to {@code seconds}: a resting span's part, whose transfers are all zero. */
+    private static PassiveIntervalSolver.Result seconds(PassiveIntervalSolver.Result result,double seconds) {
+        return new PassiveIntervalSolver.Result(result.graph(),seconds,result.averageMassFlows(),result.acceptedSubsteps(),result.rejectedSubsteps(),result.pumpWorkJoule(),result.boundaries(),
+                result.rejectionReasons(),result.endpointModes(),result.endpointHeads(),result.endpointFlows(),result.pipeTransfers(),result.observations(),result.towers());
     }
     /**
      * The accounting of the replayed span [from, to]: the recorded interval scaled by its fraction, on the graph at {@code to};

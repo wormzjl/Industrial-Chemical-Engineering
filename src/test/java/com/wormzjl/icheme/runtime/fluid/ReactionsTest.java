@@ -367,9 +367,13 @@ class ReactionsTest {
         double seconds = MODEL.time().seconds(2000);
         var span = held(certificate.graphAt(tick), VESSEL);
         double start = held(rest.graph(), VESSEL).total(hydrolysable);
-        var step = held(TagTransport.apply(tags, rest.graph(), solve(rest.graph(), seconds, TagPlan.EMPTY), plan).graph(), VESSEL);
-        assertEquals(start / (1 + k * seconds), span.total(hydrolysable), 1e-12 * start, "one implicit step over the span's " + seconds + " s, though the map is the identity");
-        assertEquals(step.total(hydrolysable), span.total(hydrolysable), 1e-12 * start, "the one-step value of a solve over the span");
+        // A resting span runs in n = ceil(k t / 0.1) equal parts (WP4r-2; one implicit step over the whole span in WP4r).
+        int n = (int) Math.ceil(k * seconds / IslandCertificate.PART_SHARE);
+        var part = solve(rest.graph(), seconds / n, TagPlan.EMPTY);
+        var graph = rest.graph();
+        for (int i = 0; i < n; i++) graph = TagTransport.apply(tags, graph, part, plan).graph();
+        assertEquals(start * Math.pow(1 + k * seconds / n, -n), span.total(hydrolysable), 1e-12 * start, n + " implicit steps over the span's " + seconds + " s, though the map is the identity");
+        assertEquals(held(graph, VESSEL).total(hydrolysable), span.total(hydrolysable), 1e-12 * start, "the value of " + n + " passes of a solve over a part");
 
         // On the coordinator: a certified island whose plan changes wakes at the next decision point and goes on with the new one.
         var islands = new CertifyingRig.Islands() {};

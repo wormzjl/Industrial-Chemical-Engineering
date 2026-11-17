@@ -149,4 +149,90 @@ class CertifiedReactionsTest {
         assertNull(restored.certificate());
         assertTrue(restored.discarded().contains("plan"), restored.discarded());
     }
+
+    // ---------------- 2. a resting span reacts in parts, as its slices would ----------------
+
+    @Test void aRestingResidueReactsOnItsCertificateAsByItsSlices() {
+        double t = 673.15;
+        var state = residue(t, 10e5, .6);
+        double oil = new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()[pc11] * mw[pc11];
+        int asphaltenes = tag("asphaltenes"), resins = tag("resins"), cores = tag("asphaltene_cores"), coke = tag("coke_fines");
+        var start = new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR,
+                stock(state, "resins", pc11, .2210 * oil, "asphaltenes", pc11, .2545 * oil, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0))), List.of());
+        var plan = TagPlan.of(RECORDS, Map.of(VESSEL, List.of(new TagPlan.Term(record("asphaltene_reaction"), k("asphaltene_reaction", t)), new TagPlan.Term(record("resin_reaction"), k("resin_reaction", t)))),
+                Map.of(), Map.of(VESSEL, List.of(record("core_coking"))));
+        var certificate = certify(start, plan);
+        var base = held(certificate.interval().result().graph(), VESSEL);
+        double a0 = base.total(asphaltenes), r0 = base.total(resins), c0 = base.total(cores), k0 = base.total(coke);
+
+        // The slices: the same vessel solved from the base in 30 s intervals.
+        var slices = new TreeMap<Integer, TagSet>();
+        var graph = certificate.interval().result().graph();
+        double firstBySlices = -1;
+        for (int step = 1; step <= 1200; step++) {
+            graph = solve(graph, 30, plan).graph();
+            var now = held(graph, VESSEL);
+            if (firstBySlices < 0 && now.total(coke) > k0) firstBySlices = step * .5;
+            if (step == 76 || step == 90 || step == 1200) slices.put(step / 2, now);
+        }
+        var rows = new StringBuilder();
+        for (int minutes : new int[]{38, 45, 600}) {
+            SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+            var cert = held(certificate.graphAt(certificate.baseTick() + ticks(60.0 * minutes)), VESSEL);
+            long passes = SolverDiagnostics.tagPasses.sum(); SolverDiagnostics.ENABLED = false;
+            var slice = slices.get(minutes);
+            rows.append(String.format(Locale.ROOT, "%n  %3d min (%d passes): asphaltenes %.4f / %.4f, resins %.4f / %.4f, cores %.4f / %.4f, coke %.5f / %.5f kg/kg (slices / certificate)",
+                    minutes, passes, slice.total(asphaltenes) / oil, cert.total(asphaltenes) / oil, slice.total(resins) / oil, cert.total(resins) / oil,
+                    slice.total(cores) / oil, cert.total(cores) / oil, slice.total(coke) / oil, cert.total(coke) / oil));
+            for (int tag : new int[]{asphaltenes, resins, cores, coke})
+                assertEquals(slice.total(tag), cert.total(tag), .05 * a0, minutes + " min, " + tags.tags().get(tag).id() + rows);
+            assertBalanced(cert, a0, r0, c0, k0, minutes + " min");
+        }
+        double first = -1;
+        for (double minutes = 30; minutes <= 50 && first < 0; minutes += .5) {
+            var cert = held(certificate.graphAt(certificate.baseTick() + ticks(60 * minutes)), VESSEL);
+            assertBalanced(cert, a0, r0, c0, k0, minutes + " min");
+            if (cert.total(coke) > k0) first = minutes;
+        }
+        System.out.println("WP4R2_REST first coke by slices " + firstBySlices + " min, on the certificate " + first + " min" + rows);
+        assertTrue(first >= 36 && first <= 42, "first coke on the certificate after " + first + " min" + rows);
+    }
+    /** The cores' balance: what is held as cores and as coke (over its 0.7 per kg) is what the asphaltenes and resins made. */
+    private void assertBalanced(TagSet held, double a0, double r0, double c0, double k0, String what) {
+        int asphaltenes = tag("asphaltenes"), resins = tag("resins"), cores = tag("asphaltene_cores"), coke = tag("coke_fines");
+        double made = .825 * (a0 - held.total(asphaltenes)) + .55 * (r0 - held.total(resins));
+        double holds = held.total(cores) - c0 + (held.total(coke) - k0) / .7;
+        assertEquals(made, holds, 1e-12 * a0, what + ": cores and coke are what the asphaltenes and resins made");
+    }
+
+    // ---------------- 3. one pass for a resting island with only at-once records, and for one with flow ----------------
+
+    @Test void onlyARestingSpanWithANodeTermRunsInParts() {
+        var state = crude(330, 3e5, .5);
+        var closed = new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR, stock(state, "hydrolysable_chloride", pc11, 1e-3, "caustic", pc11, 2e-3, "salt", pc11, 0.0))), List.of());
+        var atOnce = TagPlan.of(RECORDS, Map.of(), Map.of(), Map.of(VESSEL, List.of(record("caustic_on_oil"))));
+        assertEquals(0, atOnce.largestNodeCoefficient());
+        var resting = certify(closed, atOnce);
+        assertEquals(1, passes(resting, 20_000), "a resting span with only at-once records: one pass");
+
+        // Generator, vessel, void at steady through-flow, hydrolysing at 613 K: certified with flow, one pass.
+        double t = 613;
+        var feed = crude(t, 31e5, .6);
+        var plan = TagPlan.of(RECORDS, Map.of(VESSEL, List.of(new TagPlan.Term(record("chloride_hydrolysis"), k("chloride_hydrolysis", t)))), Map.of(), Map.of());
+        var graph = new PassiveNetwork(List.of(node(100, feed, NodeKind.GENERATOR, stock(feed, "hydrolysable_chloride", pc11, 1e-3, "acid_chloride", pc05, 0.0)),
+                node(VESSEL, crude(t, 30e5, .6), NodeKind.RESERVOIR, stock(crude(t, 30e5, .6), "hydrolysable_chloride", pc11, 0.0, "acid_chloride", pc05, 0.0)),
+                new PassiveNetwork.Reservoir(101, 0, crude(t, 29e5, .6), NodeKind.VOID)), List.of(new PassiveNetwork.Pipe(10, 0, 1, LINE), new PassiveNetwork.Pipe(11, 1, 2, LINE)));
+        for (int i = 0; i < 60; i++) graph = solve(graph, 5, plan).graph();
+        var issued = IslandCertificate.issue(new IslandCertificate.Summary(new IslandCertificate.Interval(0, 100, graph, solve(graph, 5, plan)), MODEL, plan),
+                new CertificatePolicy(true, 1e-9, 1e-3, 1000, 2, 0));
+        var flowing = issued.certificate();
+        assertNotNull(flowing, "the steady through-flow certifies: " + issued.refusal());
+        assertTrue(flowing.largestFlow() > 0);
+        assertEquals(1, passes(flowing, Math.min(flowing.horizonTick() - flowing.baseTick(), 100)), "a span with flow: one pass");
+    }
+    private static long passes(IslandCertificate certificate, long ahead) {
+        SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        try { certificate.graphAt(certificate.baseTick() + ahead); return SolverDiagnostics.tagPasses.sum(); }
+        finally { SolverDiagnostics.ENABLED = false; }
+    }
 }
