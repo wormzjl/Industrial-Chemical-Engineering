@@ -12,6 +12,15 @@ class MaterialCatalogTest {
     private static final String ID="icheme:tjl20_methane";
     private static final String ROOT="data/icheme/materials/";
     @AfterEach void reset(){MaterialRuntime.reset();}
+    /**
+     * {@code resources} without the reaction records of law {@code kinetic} (CK-1): the mechanism's steps rest on their
+     * compounds' thermochemistry, so a test that removes it removes them with it.
+     */
+    static Map<String,String> withoutKinetic(Map<String,String> resources) {
+        var out=new HashMap<>(resources);
+        out.entrySet().removeIf(e->e.getKey().startsWith(ROOT+"reactions/")&&JsonParser.parseString(e.getValue()).getAsJsonObject().getAsJsonObject("law").get("type").getAsString().equals("kinetic"));
+        return out;
+    }
     static Map<String,String> changed(String path,java.util.function.Consumer<JsonObject> edit) {
         return changed(MaterialCatalog.bundled().resources(),path,edit);
     }

@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "id": "carbon_oxidation",
+  "revision": "carbon_oxidation-r1",
+  "source": "A step of the combustion and gasification mechanism (batch 2026-11-16-solute-reaction-system, CK-1, COMBUSTION_PLAN.md section 3): C + 1/2 O2 -> CO and C + O2 -> CO2 on the carbon’s surface, C. Y. Wen, T. Z. Chaung, \"Entrained coal gasification modeling\", Ind. Eng. Chem. Process Des. Dev. 18 (1979) 684: k 8710 exp(-17967/T) g/(cm2 atm s); the split CO/CO2 = 2512 exp(-6240/T) by J. R. Arthur, Trans. Faraday Soc. 47 (1951) 164, recalled likewise. Converted: k x 10 / 0.012011 / 1.01325 from g of carbon per cm2, atm and s to mol of carbon per m2, s and bar. K5: one carbon for coke and char, burnt and gasified on its outer surface (no pores, no ash layer); the constants are recalled by the main thread and not yet read from the paper. K9: first order in the driving pressure against its equilibrium, no saturation and no hindrance by hydrogen or monoxide.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "phase": "surface",
+    "solid": "icheme:coke",
+    "branches": [
+      {
+        "species": [
+          {
+            "compound": "Oxygen",
+            "coefficient": -0.5
+          },
+          {
+            "compound": "CarbonMonoxide",
+            "coefficient": 1
+          }
+        ]
+      },
+      {
+        "species": [
+          {
+            "compound": "Oxygen",
+            "coefficient": -1
+          },
+          {
+            "compound": "CarbonDioxide",
+            "coefficient": 1
+          }
+        ]
+      }
+    ],
+    "branch_ratio": {
+      "pre_exponential": 2512,
+      "activation_kelvin": 6240
+    },
+    "rate_mol_per_m2_second_bar": 7156857.59145,
+    "activation_kelvin": 17967,
+    "driving": "Oxygen",
+    "reversible": false
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

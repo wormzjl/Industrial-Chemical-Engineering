@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "water_gas_shift",
+  "revision": "water_gas_shift-r1",
+  "source": "A step of the combustion and gasification mechanism (batch 2026-11-16-solute-reaction-system, CK-1, COMBUSTION_PLAN.md section 3): CO + H2O <-> CO2 + H2, the fourth step of W. P. Jones, R. P. Lindstedt, \"Global reaction schemes for hydrocarbon combustion\", Combust. Flame 73 (1988) 233, as tabulated in ACS Omega 6 (2021) 23643, table 3 (an open-access paper): A 2.75e9 (kmol, m3, s), E 20 kcal/mol, orders CO 1 and H2O 1. Converted to mol, m3, s: A_SI = A x 1000^(1 - sum of orders) from kmol, m3, s; E/R from kcal/mol with R 1.98720425864e-3 kcal/(mol K). K1: one global mechanism for every fuel, its four gas steps for game-level burn-out and emissions, no flame speed. K2: the gas steps were fitted on flames above 1 000 K and are used from 500 °C, with a notice. K8: the reverse runs at the forward step’s constant over the equilibrium constant from the records’ thermochemistry.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "phase": "gas",
+    "species": [
+      {
+        "compound": "CarbonMonoxide",
+        "coefficient": -1
+      },
+      {
+        "compound": "Water",
+        "coefficient": -1
+      },
+      {
+        "compound": "CarbonDioxide",
+        "coefficient": 1
+      },
+      {
+        "compound": "Hydrogen",
+        "coefficient": 1
+      }
+    ],
+    "pre_exponential": 2750000,
+    "temperature_exponent": 0,
+    "activation_kelvin": 10064.39067,
+    "orders": [
+      {
+        "compound": "CarbonMonoxide",
+        "order": 1
+      },
+      {
+        "compound": "Water",
+        "order": 1
+      }
+    ],
+    "reversible": true,
+    "fitted_from_kelvin": 1000
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "carbon_dioxide_gasification",
+  "revision": "carbon_dioxide_gasification-r1",
+  "source": "A step of the combustion and gasification mechanism (batch 2026-11-16-solute-reaction-system, CK-1, COMBUSTION_PLAN.md section 3): C + CO2 <-> 2 CO on the carbon’s surface, C. Y. Wen, T. Z. Chaung, \"Entrained coal gasification modeling\", Ind. Eng. Chem. Process Des. Dev. 18 (1979) 684: k 247 exp(-21060/T) g/(cm2 atm s), against its equilibrium. Converted: k x 10 / 0.012011 / 1.01325 from g of carbon per cm2, atm and s to mol of carbon per m2, s and bar. K5: one carbon for coke and char, burnt and gasified on its outer surface (no pores, no ash layer); the constants are recalled by the main thread and not yet read from the paper. K9: first order in the driving pressure against its equilibrium, no saturation and no hindrance by hydrogen or monoxide.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "phase": "surface",
+    "solid": "icheme:coke",
+    "species": [
+      {
+        "compound": "CarbonDioxide",
+        "coefficient": -1
+      },
+      {
+        "compound": "CarbonMonoxide",
+        "coefficient": 2
+      }
+    ],
+    "rate_mol_per_m2_second_bar": 202955.663041,
+    "activation_kelvin": 21060,
+    "driving": "CarbonDioxide",
+    "reversible": true
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

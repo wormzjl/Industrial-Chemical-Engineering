@@ -27,10 +27,12 @@ class MaterialReactionTest {
     private static final double CAUSTIC=0.039997/0.035453;
 
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
-        // WPK-2: the six compounds' accounts (old list: the eleven records without them).
-        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","carbon_dioxide_account","carbon_monoxide_account","caustic_in_water","caustic_on_oil",
-                        "chloride_hydrolysis","core_coking","hydrogen_account","hydrogen_chloride_ionisation","methane_account","oxygen_account",
-                        "resin_reaction","surface_coking","water_account","water_ionisation"),
+        // WPK-2: the six compounds' accounts (old list: the eleven records without them). CK-1: the mechanism's eight steps
+        // (old list: the seventeen records without them; now 25).
+        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
+                        "carbon_monoxide_account","carbon_oxidation","carbon_steam_gasification","caustic_in_water","caustic_on_oil",
+                        "chloride_hydrolysis","core_coking","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","methane_account","methane_partial_oxidation",
+                        "methane_steam_reforming","oxygen_account","resin_reaction","surface_coking","water_account","water_gas_shift","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
         for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")||r.id().equals("ammonium_chloride")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c), ammonium_chloride since its solid (WP4d-4)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
         // The heat (D-r11, WP4c): only the cores' coking states one, 0.5 MJ per kg of coke fines.
@@ -226,7 +228,60 @@ class MaterialReactionTest {
         refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","methane_account")),"reactions/methane_account.json","uses[0].tag: methane_account is already the account of oxygen_account");
         refused(changed(a,o->o.add("uses",JsonParser.parseString("[]"))),a,"uses: at least one used tag");
         refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"carbon_dioxide_account\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an account law makes no tags");
-        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium or account, got ledger");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account or kinetic, got ledger");
+    }
+
+    /** CK-1: the mechanism's eight steps load with the law kinetic, as the brief's tables state them. */
+    @Test void theMechanismsStepsLoad() {
+        var gas=Map.of("methane_partial_oxidation",new double[]{2474301830.84,0,15096.586005},"methane_steam_reforming",new double[]{300000,0,15096.586005},
+                "hydrogen_oxidation",new double[]{3.82392101129e13,-1,20128.78134},"water_gas_shift",new double[]{2750000,0,10064.39067});
+        var surface=Map.of("carbon_oxidation",new double[]{7156857.59145,17967},"carbon_steam_gasification",new double[]{202955.663041,21060},
+                "carbon_dioxide_gasification",new double[]{202955.663041,21060},"carbon_hydrogasification",new double[]{98.6019415585,17921});
+        for(var r:CATALOG.reactions()) {
+            if(!(r.law() instanceof Reaction.Kinetic law)) { assertFalse(gas.containsKey(r.id())||surface.containsKey(r.id()),r.id()); continue; }
+            assertEquals("kinetic",law.name());
+            assertEquals(List.of(),r.uses()); assertEquals(List.of(),r.makes()); assertEquals(Set.of(Site.HEAT_SIDE),r.sites()); assertEquals(0,r.enthalpyJoulePerKg());
+            if(law.phase()==Reaction.Kinetic.Phase.GAS) {
+                var c=gas.get(r.id()); assertArrayEquals(c,new double[]{law.constant(),law.temperatureExponent(),law.activationKelvin()},r.id());
+                assertEquals(1000,law.fittedFromKelvin()); assertEquals(r.id().endsWith("reforming")||r.id().endsWith("shift"),law.reversible(),r.id());
+            } else {
+                var c=surface.get(r.id()); assertArrayEquals(c,new double[]{law.constant(),law.activationKelvin()},r.id());
+                assertEquals("icheme:coke",law.solid()); assertEquals(!r.id().equals("carbon_oxidation"),law.reversible(),r.id());
+            }
+        }
+        assertEquals(8,CATALOG.reactions().stream().filter(r->r.law() instanceof Reaction.Kinetic).count());
+        var oxidation=(Reaction.Kinetic)record("carbon_oxidation").law();
+        assertEquals(2,oxidation.branches().size()); assertEquals(2512,oxidation.branchConstant()); assertEquals(6240,oxidation.branchKelvin()); assertEquals("Oxygen",oxidation.driving());
+        assertEquals(List.of(new Reaction.Kinetic.Order("Methane",.5),new Reaction.Kinetic.Order("Oxygen",1.25)),((Reaction.Kinetic)record("methane_partial_oxidation").law()).orders());
+        // No tag pass, site or order reads them: the tag order is the one without them.
+        var tags=CATALOG.tags().stream().map(com.wormzjl.icheme.science.solute.TagKind::id).toList();
+        assertArrayEquals(Reaction.order(CATALOG.reactions().stream().filter(x->!(x.law() instanceof Reaction.Kinetic)).toList(),tags),Reaction.order(CATALOG.reactions(),tags));
+    }
+
+    @Test void anInvalidKineticRecordIsRefusedNamingItsField() {
+        String g="reactions/methane_partial_oxidation.json",s="reactions/carbon_steam_gasification.json",o2="reactions/carbon_oxidation.json";
+        java.util.function.Function<JsonObject,JsonObject> law=o->o.getAsJsonObject("law");
+        java.util.function.Function<JsonObject,JsonObject> first=o->law.apply(o).getAsJsonArray("species").get(0).getAsJsonObject();
+        java.util.function.Function<JsonObject,JsonObject> third=o->law.apply(o).getAsJsonArray("species").get(2).getAsJsonObject();
+        refused(changed(g,o->law.apply(o).addProperty("rate",1)),g,"law.rate: unknown field");
+        refused(changed(g,o->third.apply(o).addProperty("compound","NoSuchCompound")),g,"law.species[2].compound: NoSuchCompound is no component with an ideal-gas thermochemistry");
+        refused(changed(g,o->third.apply(o).addProperty("compound","Ethane")),g,"law.species[2].compound: Ethane is no component with an ideal-gas thermochemistry");
+        refused(changed(g,o->first.apply(o).addProperty("coefficient",-2)),g,"law.species: the elements do not balance, C -1.0 per mole");
+        refused(changed(g,o->law.apply(o).getAsJsonArray("orders").get(0).getAsJsonObject().addProperty("compound","Hydrogen")),g,"law.orders: Hydrogen is no reactant");
+        refused(changed(g,o->law.apply(o).addProperty("pre_exponential",0)),g,"law.pre_exponential: above 0 and finite");
+        refused(changed(g,o->law.apply(o).add("activation_kelvin",new JsonPrimitive(new java.math.BigDecimal("1e400")))),g,"law.activation_kelvin: nonfinite");
+        refused(changed(g,o->law.apply(o).add("branches",new JsonArray())),g,"law.branches: only a surface step has branches");
+        refused(changed(g,o->o.add("uses",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1}]"))),g,"uses: a kinetic record uses no tags");
+        refused(changed(s,o->law.apply(o).addProperty("solid","icheme:no_such_solid")),s,"law.solid: unresolved icheme:no_such_solid, not a solids record");
+        refused(changed(s,o->law.apply(o).addProperty("solid","icheme:demo_particle")),s,"law.solid: icheme:demo_particle has no carbon_thermochemistry");
+        refused(changed(s,o->law.apply(o).addProperty("driving","Hydrogen")),s,"law.driving: Hydrogen is no reactant");
+        refused(changed(s,o->law.apply(o).addProperty("rate_mol_per_m2_second_bar",-1)),s,"law.rate_mol_per_m2_second_bar: above 0 and finite");
+        refused(changed(s,o->law.apply(o).add("branches",new JsonArray())),s,"law.species: a surface step has species or branches, one of them");
+        refused(changed(s,o->law.apply(o).remove("species")),s,"law.species: a surface step has species or branches, one of them");
+        refused(changed(o2,o->law.apply(o).getAsJsonArray("branches").get(1).getAsJsonObject().getAsJsonArray("species").get(1).getAsJsonObject().addProperty("coefficient",2)),
+                o2,"law.branches[1].species: the elements do not balance, C 1.0 per mole");
+        refused(changed(o2,o->law.apply(o).remove("branch_ratio")),o2,"law.branch_ratio: required field");
+        refused(changed(o2,o->law.apply(o).addProperty("phase","liquid")),o2,"law.phase: expected gas or surface, got liquid");
     }
 
     @Test void anInvalidIonisationRecordIsRefusedNamingItsField() {

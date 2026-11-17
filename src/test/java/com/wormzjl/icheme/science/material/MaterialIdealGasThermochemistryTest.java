@@ -56,7 +56,8 @@ class MaterialIdealGasThermochemistryTest {
             if (removed) { blocks++; entry.setValue(o.toString()); }
         }
         assertEquals(10, blocks, "the nine gases and graphite");
-        var without = MaterialCatalog.parse(resources);
+        // The mechanism's steps (CK-1) rest on the blocks: they leave with them.
+        var without = MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(resources));
         assertTrue(without.idealGasThermo("Methane").isEmpty());
         var edited = MaterialCatalog.parse(MaterialCatalogTest.changed(METHANE, o -> {
             var b = o.getAsJsonObject("ideal_gas_thermochemistry"); b.addProperty("revision", "nasa-glenn-r1-edited");

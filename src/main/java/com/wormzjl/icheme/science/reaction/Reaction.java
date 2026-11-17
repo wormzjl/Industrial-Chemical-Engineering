@@ -33,9 +33,12 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         if (law instanceof Equilibrium && !makes.isEmpty()) throw new IllegalArgumentException("makes: an equilibrium law makes no tags, got " + makes.size());
         // A compound's account (WPK-2) uses its one account tag and makes none: a vessel settles it into the compound.
         if (law instanceof Account && !makes.isEmpty()) throw new IllegalArgumentException("makes: an account law makes no tags, got " + makes.size());
-        int expected = ionisation ? 0 : law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
+        // A step of the combustion mechanism (CK-1) names its species in its law: it uses and makes no tag.
+        boolean kinetic = law instanceof Kinetic;
+        if (kinetic && !makes.isEmpty()) throw new IllegalArgumentException("makes: a kinetic law makes no tags, got " + makes.size());
+        int expected = ionisation || kinetic ? 0 : law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
-        if (!ionisation && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
+        if (expected > 0 && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
         var seen = new HashSet<String>();
         for (var use : uses) if (!seen.add(use.tag())) throw new IllegalArgumentException("uses: tag " + use.tag() + " twice");
         for (var make : makes) if (!seen.add(make.tag())) throw new IllegalArgumentException("makes: tag " + make.tag() + " is used or made twice");
@@ -86,9 +89,78 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), a salt's
      * {@link Equilibrium} (plan 7.5) or a compound's {@link Account} (WPK-2), which are no rates.
      */
-    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account {
+    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic {
         /** The law's JSON name. */
         String name();
+    }
+
+    /**
+     * {@code kinetic} (batch 2026-11-16-solute-reaction-system, CK-1, COMBUSTION_PLAN.md section 3): a step of the combustion
+     * and gasification mechanism, read by {@code science.combustion.Mechanism}; no site's term, no tag pass and no heat read
+     * it. Its species are component ids with their stoichiometric coefficients (products above 0).
+     *
+     * <ul>
+     * <li>A {@link Phase#GAS} step: {@code rate = constant T^temperatureExponent exp(-activationKelvin / T) Π c^order},
+     * mol/(m³ s), a concentration in mol/m³; a reversible step runs backward at the same constant over its equilibrium
+     * constant. {@code fittedFromKelvin}: the lowest temperature of the source's fit (a notice below it). One branch.</li>
+     * <li>A {@link Phase#SURFACE} step on the solid {@code solid} (one carbon per mole, not among the species):
+     * {@code rate = constant exp(-activationKelvin / T) max(0, p - p*)}, mol of carbon per m² of exposed surface and second,
+     * {@code p} the {@code driving} compound's partial pressure in bar, {@code p*} 0 unless {@code reversible}. Its one or
+     * two branches: with two, the first takes {@code b / (1 + b)} of the rate, {@code b = branchConstant exp(-branchKelvin / T)}.</li>
+     * </ul>
+     */
+    public record Kinetic(Phase phase, String solid, List<List<Species>> branches, double constant, double temperatureExponent, double activationKelvin,
+                          List<Order> orders, boolean reversible, double fittedFromKelvin, String driving, double branchConstant, double branchKelvin) implements Law {
+        public enum Phase { GAS, SURFACE }
+        /** A species and its stoichiometric coefficient, mol per mole of the step (of carbon, on a surface). */
+        public record Species(String compound, double coefficient) {
+            public Species {
+                if (compound == null || compound.isEmpty()) throw new IllegalArgumentException("compound: a component id");
+                if (!Double.isFinite(coefficient) || coefficient == 0) throw new IllegalArgumentException("coefficient: finite and not 0, got " + coefficient);
+            }
+        }
+        /** A reactant's order in a gas step's rate. */
+        public record Order(String compound, double order) {
+            public Order {
+                if (!(order > 0) || Double.isInfinite(order)) throw new IllegalArgumentException("order: above 0 and finite, got " + order);
+            }
+        }
+        public Kinetic {
+            Objects.requireNonNull(phase);
+            branches = branches.stream().map(List::copyOf).toList(); orders = List.copyOf(orders);
+            if (!(constant > 0) || Double.isInfinite(constant)) throw new IllegalArgumentException((phase == Phase.GAS ? "pre_exponential" : "rate_mol_per_m2_second_bar") + ": above 0 and finite, got " + constant);
+            if (!(activationKelvin > 0) || Double.isInfinite(activationKelvin)) throw new IllegalArgumentException("activation_kelvin: above 0 and finite, got " + activationKelvin);
+            if (!Double.isFinite(temperatureExponent)) throw new IllegalArgumentException("temperature_exponent: finite, got " + temperatureExponent);
+            if (branches.isEmpty() || branches.stream().anyMatch(List::isEmpty)) throw new IllegalArgumentException("species: at least one species");
+            for (var branch : branches) {
+                var seen = new HashSet<String>();
+                for (var s : branch) if (!seen.add(s.compound())) throw new IllegalArgumentException("species: " + s.compound() + " twice");
+            }
+            if (phase == Phase.GAS) {
+                if (solid != null) throw new IllegalArgumentException("solid: only a surface step names a solid");
+                if (branches.size() != 1) throw new IllegalArgumentException("branches: only a surface step has branches");
+                if (driving != null) throw new IllegalArgumentException("driving: only a surface step has a driving compound");
+                if (!(fittedFromKelvin > 0) || Double.isInfinite(fittedFromKelvin)) throw new IllegalArgumentException("fitted_from_kelvin: above 0 and finite, got " + fittedFromKelvin);
+                var seen = new HashSet<String>();
+                for (var o : orders) {
+                    if (!seen.add(o.compound())) throw new IllegalArgumentException("orders: " + o.compound() + " twice");
+                    if (branches.getFirst().stream().noneMatch(s -> s.compound().equals(o.compound()) && s.coefficient() < 0))
+                        throw new IllegalArgumentException("orders: " + o.compound() + " is no reactant");
+                }
+            } else {
+                if (solid == null || solid.isEmpty()) throw new IllegalArgumentException("solid: a surface step names its solid");
+                if (!orders.isEmpty()) throw new IllegalArgumentException("orders: a surface step is first order in its driving compound");
+                if (temperatureExponent != 0) throw new IllegalArgumentException("temperature_exponent: a surface step has none");
+                if (branches.size() > 2) throw new IllegalArgumentException("branches: one or two, got " + branches.size());
+                if (branches.size() == 2 && (!(branchConstant > 0) || Double.isInfinite(branchConstant) || !(branchKelvin > 0) || Double.isInfinite(branchKelvin)))
+                    throw new IllegalArgumentException("branch_ratio: pre_exponential and activation_kelvin above 0 and finite");
+                // The driving compound is each branch's one gas reactant (p* is its pressure at equilibrium).
+                for (var branch : branches) for (var s : branch)
+                    if (s.coefficient() < 0 && !s.compound().equals(driving)) throw new IllegalArgumentException("driving: " + driving + " is no reactant, or " + s.compound() + " is a second one");
+                for (var branch : branches) if (branch.stream().noneMatch(s -> s.compound().equals(driving) && s.coefficient() < 0)) throw new IllegalArgumentException("driving: " + driving + " is no reactant");
+            }
+        }
+        @Override public String name() { return "kinetic"; }
     }
 
     /**
