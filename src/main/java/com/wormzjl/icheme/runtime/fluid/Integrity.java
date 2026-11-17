@@ -297,6 +297,9 @@ public final class Integrity {
                 case WATER -> { if (waterIonisation == null) waterIonisation = law; }
             }
         }
+        // CK-2b: the compounds the combustion mechanism names; their account records' tags book a burn at a heat side.
+        burnSpecies.clear(); burnRecords = List.copyOf(records); burnTags.clear();
+        for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Kinetic law) for (var branch : law.branches()) for (var s : branch) burnSpecies.add(s.compound());
         contents.clear();
     }
     /** The strong acid's and the base's ion tags and water's own product (WP5), null before {@link #salts} or without such records. */
@@ -378,7 +381,7 @@ public final class Integrity {
      * tag ({@code asphaltenes}) over the clean wall's area ({@link #cleanWall}) to its wall's coke, up to what its scale leaves
      * below {@link FoulingLaw#CAP}; the kilograms above are counted ({@link FluidRuntimeDiagnostics#cokeOverCap},
      * {@link #cokeOverCapKg}) and logged once. The salt's {@code DEPOSIT} at the same pipe is read by its own tag
-     * ({@link #salt}). A burn (direction {@code +1}) does not exist yet.
+     * ({@link #salt}). A burn is booked by its own tags ({@link #burn}).
      */
     private void coke(long island, PassiveIntervalSolver.Result result) {
         int t = -2;
@@ -525,6 +528,82 @@ public final class Integrity {
         if (salt != null) salt(island, result);
         // WPK-1: and the coke, by its own tag.
         if (coking != null) coke(island, result);
+        // CK-2b: and the coke a burn took, by the six accounts.
+        if (!burnSpecies.isEmpty()) burn(island, result);
+    }
+
+    // ---------------- the coke a burn takes (CK-2b) ----------------
+
+    /** The compounds of the combustion mechanism, the records the account plans index, each tag axis's burn tags. */
+    private final Set<String> burnSpecies = new TreeSet<>();
+    private List<com.wormzjl.icheme.science.reaction.Reaction> burnRecords = List.of();
+    private final Map<com.wormzjl.icheme.science.solute.TagModel, int[]> burnTags = new IdentityHashMap<>();
+    private double cokeOverBurnKg;
+    private boolean overBurnLogged;
+
+    /** The coke kilograms a burn would have taken beyond what the walls held since the start (CK-2b, S4). */
+    public double cokeOverBurnKg() {
+        return cokeOverBurnKg;
+    }
+
+    /** The account tags of {@code axis} whose record's compound the mechanism names, found through its account plan. */
+    private int[] burnTags(com.wormzjl.icheme.science.solute.TagModel axis) {
+        return burnTags.computeIfAbsent(axis, a -> {
+            var plan = a.accountPlan();
+            if (plan == null) return new int[0];
+            var out = new ArrayList<Integer>();
+            for (var entry : plan.entries()) {
+                if (entry.record() >= burnRecords.size()) continue;
+                if (burnRecords.get(entry.record()).law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Account law && burnSpecies.contains(law.compound())) out.add(entry.tag());
+            }
+            return out.stream().mapToInt(Integer::intValue).toArray();
+        });
+    }
+
+    /**
+     * The coke {@code result}'s burns took at heat sides' pipes (CK-2b): per heat side, the six accounts' {@code DEPOSIT}
+     * boundaries at its passage, entered less left (the kg the accounts gained), over its clean wall's area come off its coke;
+     * never below 0: what would go below is set to 0, counted ({@link FluidRuntimeDiagnostics#cokeOverBurn},
+     * {@link #cokeOverBurnKg}) and logged once.
+     */
+    private void burn(long island, PassiveIntervalSolver.Result result) {
+        int[] tags = null;
+        var burnt = new TreeMap<Long, Double>();
+        for (var b : result.tagBoundaries()) {
+            if (b.kind() != com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT) continue;
+            long device = b.nodeId() - Long.MIN_VALUE / 2;
+            if (PhysicalFluidTopology.sideIdentity(device) != b.nodeId()) continue;
+            if (kind(topology.active().get(device)) != Kind.HEAT_SIDE) continue;
+            if (tags == null) tags = burnTags(coordinator.model(island).tagModel());
+            if (tags.length == 0) return;
+            double kg = 0;
+            for (int t : tags) kg += b.kg().total(t);
+            if (kg != 0) burnt.merge(device, b.direction() > 0 ? kg : -kg, Double::sum);
+        }
+        for (var e : burnt.entrySet()) {
+            long device = e.getKey(); double kg = e.getValue();
+            var r = topology.active().get(device);
+            double area = cleanWall(r);
+            if (!(area > 0) || kg == 0) continue;
+            var w = walls.get(device);
+            if (w == null) {
+                w = new Record(device, coordinator.now());
+                w.kind = Kind.HEAT_SIDE;
+                walls.put(device, w);
+            }
+            double after = w.coke - kg / area;
+            if (after < 0) {
+                double over = -after * area;
+                FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.cokeOverBurn);
+                cokeOverBurnKg += over;
+                if (!overBurnLogged) {
+                    overBurnLogged = true;
+                    com.wormzjl.icheme.IChemE.LOGGER.warn("integrity status=COKE_OVER_BURN device={} load={} burnt={} kg over={} kg detail=the burn took more coke than the wall held; set to 0", device, w.coke, kg, over);
+                }
+                after = 0;
+            }
+            w.coke = after;
+        }
     }
 
     /** One island's lookups for one cadence's evaluations, built at its first record's. */

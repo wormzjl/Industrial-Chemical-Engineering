@@ -236,6 +236,9 @@ final class ViewBuilder {
         else if(registration.spec().breached()&&wall.isEmpty())status="LEAKING: tube leak / "+status;
         if(authority.integrity.fouled(id))status="FOULED / "+status;
         if(!wall.isEmpty())status=wall+" / "+status;
+        // CK-2b: a coked side that burns says so, with the coke left and the burn's notices.
+        String decoking=authority.reactions.decokeStatus(id);
+        if(!decoking.isEmpty())status=decoking+" / "+status;
         if(authority.registry.diagnostic(id)!=null)status=authority.registry.diagnostic(id)+" / "+status;
         var active=authority.topology.active().get(id);if(active==null||active.revision()!=registration.revision())status="WAITING: configuration event / "+status;
         if(authority.unboundBindings.contains(id))status="UNBOUND: saved inventory retained / "+status;

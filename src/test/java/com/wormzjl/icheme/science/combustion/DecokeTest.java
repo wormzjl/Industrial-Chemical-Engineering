@@ -72,6 +72,24 @@ class DecokeTest {
         assertEquals(.5e-3, capped.cokePerKg() * 5, 1e-15, "half the wall's coke over what passed");
     }
 
+    @Test void theLastSliceTakesAllThatIsLeft() {
+        var free = Decoke.term(MECHANISM, passage(700, .03, .97, 5), 200, MOLAR, 1e9);
+        // A wall of 0.3 g on 200 m2: half of it would leave 0.15 g, below the floor's 0.24 g (K13).
+        double wall = 3e-4;
+        var last = Decoke.term(MECHANISM, passage(700, .03, .97, 5), 200, MOLAR, wall);
+        double sum = 0;
+        for (double v : last.kgPerKg()) sum += v;
+        print("CK2_CLEAN a wall of %.3e kg, the floor %.3e kg: the slice takes %.15e kg, left %.3e kg", wall, Decoke.CLEAN * 200, last.cokePerKg() * 5, wall - last.cokePerKg() * 5);
+        assertTrue(last.capped(), "below the free term");
+        assertEquals(wall, last.cokePerKg() * 5, 1e-12 * wall, "the wall ends at 0");
+        assertEquals(sum, last.cokePerKg(), 1e-12 * last.cokePerKg(), "the accounts take the coke");
+        double f = wall / (free.cokePerKg() * 5);
+        assertEquals(f * free.joulePerKg(), last.joulePerKg(), 1e-12 * Math.abs(free.joulePerKg()), "the heat scales alike");
+        // Just above: a wall whose half stays above the floor keeps the cap.
+        var capped = Decoke.term(MECHANISM, passage(700, .03, .97, 5), 200, MOLAR, 5e-4);
+        assertEquals(2.5e-4, capped.cokePerKg() * 5, 1e-15, "half of a 0.5 g wall");
+    }
+
     @Test void theFluxAtTheInletState() {
         // kg/(m² s): steam 370, 450, 550 C; steam with 3 % air 400, 500, 700 C.
         double[][] cases = {{370, 0, 1, 4.4e-11}, {450, 0, 1, 1.6e-9}, {550, 0, 1, 5.7e-8}, {400, .03, .97, 2.8e-9}, {500, .03, .97, 9.3e-8}, {700, .03, .97, 1.26e-5}};

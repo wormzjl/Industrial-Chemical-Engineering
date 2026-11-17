@@ -58,6 +58,8 @@ public final class Reactions {
         /** A heat side's colder end holds free water and liquid water passed its pipe (WP4d-3), and its wall's area, m². */
         boolean wet;
         double area;
+        /** A coked heat side whose coke's flux at its inlet state is at or above {@link com.wormzjl.icheme.science.combustion.Decoke#NEGLIGIBLE} (CK-2b, K10). */
+        boolean burning;
         long island = Long.MIN_VALUE, evaluated = Long.MIN_VALUE;
 
         Site(int records) {
@@ -147,6 +149,102 @@ public final class Reactions {
         }
         if (washes == null) return stored;
         return stored.empty() ? TagPlan.of(records, Map.of(), Map.of(), Map.of(), Map.of(), washes) : stored.withWashes(washes);
+    }
+
+    // ---------------- decoking a coked heat side (CK-2b) ----------------
+
+    /** The mechanism ({@code null} without kinetic records) and the catalog it reads thermochemistry from. */
+    private com.wormzjl.icheme.science.combustion.Mechanism mechanism;
+    private com.wormzjl.icheme.science.material.MaterialCatalog catalog;
+    /** Each island model's setup, an empty value for a model without the six accounts. */
+    private final Map<FluidThermodynamics, Optional<com.wormzjl.icheme.science.combustion.Decoke.Setup>> setups = new IdentityHashMap<>();
+    /** Each heat side's coke load, kg per m² of its clean wall ({@code Integrity#cokeLoad}); none until installed. */
+    private java.util.function.LongToDoubleFunction cokeLoads = id -> 0;
+
+    /** Installs the combustion mechanism of {@code catalog} (CK-2b): none where it has no kinetic record. */
+    public void combustion(com.wormzjl.icheme.science.material.MaterialCatalog catalog) {
+        this.catalog = Objects.requireNonNull(catalog);
+        boolean kinetic = false;
+        for (var r : catalog.reactions()) kinetic |= r.law() instanceof Reaction.Kinetic;
+        mechanism = kinetic ? com.wormzjl.icheme.science.combustion.Mechanism.of(catalog) : null;
+        setups.clear();
+    }
+
+    /** Installs the walls' coke loads (CK-2b): {@code Integrity#cokeLoad}, read at the screen and at each dispatch. */
+    public void cokeLoads(java.util.function.LongToDoubleFunction value) {
+        cokeLoads = Objects.requireNonNull(value);
+    }
+
+    private com.wormzjl.icheme.science.combustion.Decoke.Setup setup(FluidThermodynamics model) {
+        if (mechanism == null || model == null) return null;
+        return setups.computeIfAbsent(model, m -> Optional.ofNullable(com.wormzjl.icheme.science.combustion.Decoke.Setup.of(m, mechanism, catalog.reactions(), id -> catalog.idealGasThermo(id).orElse(null)))).orElse(null);
+    }
+
+    /**
+     * Heat side {@code id}'s screen (K10): burning where its wall holds more coke than a clean wall ({@code Decoke.CLEAN}, K13), its island's last result has a passage of gas
+     * ({@link com.wormzjl.icheme.science.combustion.Decoke#passage}) and the coke's flux at
+     * the passage's inlet state is at or above {@code NEGLIGIBLE}. One rates call ({@code decokeScreens}). Whether the flag changed.
+     */
+    private boolean screen(long id, Site site, View view) {
+        boolean before = site.burning;
+        site.burning = false;
+        if (mechanism != null && cokeLoads.applyAsDouble(id) > com.wormzjl.icheme.science.combustion.Decoke.CLEAN) {
+            var setup = setup(view.model);
+            var r = topology.active().get(id);
+            double area = r == null ? 0 : Integrity.cleanWall(r);
+            if (setup != null && area > 0) {
+                site.area = area;
+                var passage = com.wormzjl.icheme.science.combustion.Decoke.passage(view.model, view.result, PhysicalFluidTopology.sideIdentity(id), setup, false);
+                if (passage != null) {
+                    SolverDiagnostics.count(SolverDiagnostics.decokeScreens);
+                    site.burning = com.wormzjl.icheme.science.combustion.Decoke.flux(mechanism, passage.feed(), passage.pascal(), area) >= com.wormzjl.icheme.science.combustion.Decoke.NEGLIGIBLE;
+                }
+            }
+        }
+        return site.burning != before;
+    }
+
+    /**
+     * Island {@code island}'s burning sides at a dispatch (CK-2b): per burning side whose wall still holds coke, its pipe, the
+     * coke ({@code load x area} kg, read from the wall now) and the clean wall's area, with the island model's setup.
+     * {@code Requests.NONE} for none.
+     */
+    public com.wormzjl.icheme.science.combustion.Decoke.Requests decokes(long island) {
+        var sides = burningSides.get(island);
+        if (sides == null || mechanism == null) return com.wormzjl.icheme.science.combustion.Decoke.Requests.NONE;
+        var list = new ArrayList<com.wormzjl.icheme.science.combustion.Decoke.Request>();
+        for (long device : sides) {
+            var site = sites.get(device);
+            if (site == null || !site.burning || cokeLoads.applyAsDouble(device) <= com.wormzjl.icheme.science.combustion.Decoke.CLEAN) continue;
+            double kg = cokeLoads.applyAsDouble(device) * site.area;
+            if (!(kg > 0) || Double.isInfinite(kg)) continue;
+            list.add(new com.wormzjl.icheme.science.combustion.Decoke.Request(PhysicalFluidTopology.sideIdentity(device), kg, site.area));
+        }
+        var setup = list.isEmpty() ? null : setup(coordinator.model(island));
+        return setup == null ? com.wormzjl.icheme.science.combustion.Decoke.Requests.NONE : new com.wormzjl.icheme.science.combustion.Decoke.Requests(setup, list);
+    }
+
+    /** Each island's burning heat sides (CK-2b), rebuilt at the cadence; an island without one is absent. */
+    private final Map<Long, List<Long>> burningSides = new HashMap<>();
+
+    /** Whether heat side {@code device} is burning (CK-2b, K10). */
+    public boolean burning(long device) {
+        var site = sites.get(device);
+        return site != null && site.burning;
+    }
+
+    /**
+     * Heat side {@code device}'s decoking words for its status line (CK-2b): {@code DECOKING} with the coke left, then whether
+     * its last slice's gas steps ran below their fit and whether its burn's integration was cut short; empty where it is not burning.
+     */
+    public String decokeStatus(long device) {
+        var site = sites.get(device);
+        if (site == null || !site.burning) return "";
+        var s = new StringBuilder(String.format(Locale.ROOT, "DECOKING: %.3g kg of coke left", cokeLoads.applyAsDouble(device) * site.area));
+        var term = site.island == Long.MIN_VALUE ? null : coordinator.decokeTerms(site.island).get(PhysicalFluidTopology.sideIdentity(device));
+        if (term != null && term.belowFit()) s.append(" / burn: gas steps below their fit");
+        if (term != null && !term.complete()) s.append(" / burn: integration cut short");
+        return s.toString();
     }
 
     /** Each island's heat sides that are wet (WP4d-3), rebuilt at the cadence; an island without one is absent. */
@@ -284,6 +382,8 @@ public final class Reactions {
             Long island = owner.apply(id);
             if (island == null) {
                 if (site.island != Long.MIN_VALUE && site.any()) changed.add(site.island);
+                if (site.burning && site.island != Long.MIN_VALUE) coordinator.decokesMoved(site.island);
+                site.burning = false;
                 Arrays.fill(site.coefficient, 0);
                 Arrays.fill(site.deposit, 0);
                 Arrays.fill(site.pressure, 0);
@@ -295,6 +395,8 @@ public final class Reactions {
             if (site.island != island) {
                 // The site moved island (a split or merge): its old island loses its terms.
                 if (site.island != Long.MIN_VALUE && site.any()) changed.add(site.island);
+                if (site.burning && site.island != Long.MIN_VALUE) coordinator.decokesMoved(site.island);
+                site.burning = false;
                 site.island = island;
                 site.evaluated = Long.MIN_VALUE;
             }
@@ -306,6 +408,8 @@ public final class Reactions {
                 views.put(island, view);
             }
             if (evaluate(id, site, view)) changed.add(island);
+            // CK-2b: a coked side's screen; a change of its flag wakes its island, whose next dispatch reads it.
+            if (site.kind == Integrity.Kind.HEAT_SIDE && screen(id, site, view)) coordinator.decokesMoved(island);
             site.evaluated = b.end;
             last = id;
             done++;
@@ -341,6 +445,12 @@ public final class Reactions {
             boolean salted = false;
             for (long device : e.getValue()) salted |= saltLoads.applyAsDouble(device) > 0;
             if (salted) coordinator.plansMoved(e.getKey());
+        }
+        // CK-2b: each island's burning sides, read at its dispatch (Reactions#decokes).
+        burningSides.clear();
+        for (var e : sites.entrySet()) {
+            var site = e.getValue();
+            if (site.burning && site.island != Long.MIN_VALUE) burningSides.computeIfAbsent(site.island, x -> new ArrayList<>()).add(e.getKey());
         }
         // WP4b-2: an island whose vessels hold the ions of a compound it does not list grows it.
         ionsChecked.keySet().removeIf(island -> !islands.containsKey(island));

@@ -181,6 +181,8 @@ public final class IslandCoordinator {
         double[][] particles;
         IslandCertificate.Summary lastInterval;
         int streak;
+        // The decoking terms the accepted slice's job set, by pipe id (CK-2b; state, never saved): the sides' notices.
+        java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms=java.util.Map.of();
         // Why the last closed interval did not certify the island (null once it did), and what the last comparison
         // of two consecutive solved intervals measured: diagnostics only, never read by a decision.
         String refusal;
@@ -351,6 +353,21 @@ public final class IslandCoordinator {
     TagPlans tagPlans=TagPlans.NONE;
     /** Installs the islands' transformations. */
     public void tagPlans(TagPlans value){owned();tagPlans=Objects.requireNonNull(value);}
+    /**
+     * Each island's burning heat sides at the dispatch (CK-2b, {@link Reactions#decokes}): read on the server thread when the
+     * command is built; the job computes their terms from the committed interval. {@code Decoke.Requests.NONE} for none.
+     */
+    public interface Decokes {
+        com.wormzjl.icheme.science.combustion.Decoke.Requests requests(long island);
+        Decokes NONE=island->com.wormzjl.icheme.science.combustion.Decoke.Requests.NONE;
+    }
+    Decokes decokes=Decokes.NONE;
+    /** Installs the islands' burning heat sides. */
+    public void decokes(Decokes value){owned();decokes=Objects.requireNonNull(value);}
+    /** Island {@code island}'s burning sides changed (CK-2b): a certified island ends its certificate and its next slice reads them. */
+    public void decokesMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
+    /** The decoking terms of island {@code island}'s last accepted slice, by pipe id (CK-2b); empty for none. */
+    public java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms(long island){owned();var i=islands.get(island);return i==null?java.util.Map.of():i.decokeTerms;}
     /**
      * Island {@code island}'s plan changed (compared by value): a certified island ends its certificate at the next decision
      * point, materialised with the plan it was certified with, and its next slice reads the new plan (as {@link #portsMoved}).
@@ -773,7 +790,7 @@ public final class IslandCoordinator {
                 var controlled=controls.apply(island.graph);
                 var dispatched=ports.dispatch(island.id,com.wormzjl.icheme.science.fluid.network.ShaftPlan.apply(controlled,shafts.plans(island.id,controlled)),slice);
                 var plan=tagPlans.plan(island.id);
-                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.hardBudgetNanos,island.retained,reads,ports.plans(island.id,dispatched,slice),plan);
+                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.hardBudgetNanos,island.retained,reads,ports.plans(island.id,dispatched,slice),plan,decokes.requests(island.id));
                 if(!dispatcher.submit(attempt,command)) {island.status="WAITING: shared worker capacity";island.touch();break;}
                 island.clock.admitted(slice);island.status="SOLVING";island.touch();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.solvesDispatched);
                 var entry=new Pending(attempt,island.clock.snapshot().onlineTick(),nanoClock.getAsLong());entry.dispatched=dispatched;entry.reads=reads;entry.plan=plan;entry.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(island.model,dispatched);pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
@@ -823,7 +840,7 @@ public final class IslandCoordinator {
                 accept=validCandidate(island,attempt,candidate,entry.dispatched);
                 if(!accept)refusal="candidate identity or interval mismatch";
                 else {
-                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;island.particles=entry.particles;
+                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
                     island.status=outcome.detail()+island.notice;

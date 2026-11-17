@@ -207,6 +207,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         // The reactions at their sites (WP4r): their coefficients at the walls' cadence, each island's plan read at its dispatch.
         reactions=new Reactions(topology,registry::owner,runtime.coordinator(),catalog.reactions(),IChemE::integritySettings);integrity.deposits(reactions::depositRate);integrity.booksCoke(reactions::booksCoke);integrity.salts(catalog.reactions());reactions.saltLoads(integrity::saltLoad);shafts.reactions(reactions);runtime.coordinator().tagPlans(reactions::plan);
+        // CK-2b: a coked side burns by the combustion mechanism; its island's job computes the term.
+        reactions.combustion(catalog);reactions.cokeLoads(integrity::cokeLoad);runtime.coordinator().decokes(reactions::decokes);
         // A running column's trays foul and its wall is lost with the solids it carries (WP8 of batch 2026-11-16-fouling-corrosion).
         columns.wear(IChemE::integritySettings,corrosionStandards(catalog,model));
         // Block entities whose chunks loaded before this authority existed never reported themselves: every device

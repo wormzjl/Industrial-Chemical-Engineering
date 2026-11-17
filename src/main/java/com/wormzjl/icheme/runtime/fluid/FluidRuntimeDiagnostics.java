@@ -56,6 +56,8 @@ public final class FluidRuntimeDiagnostics {
     public static final LongAdder exchangeWakes=new LongAdder();
     /** A heat side's wall asked for more salt than it held (WP4d-3): its load set to 0. */
     public static final LongAdder saltOverdrawn=new LongAdder();
+    /** The bookings of a coked side's burn that would have taken its wall's coke below 0 (CK-2b, S4): set to 0 and counted. */
+    public static final LongAdder cokeOverBurn=new LongAdder();
     /** A heat side's wall at its cap was booked more coke (WPK-1): the kilograms above are counted ({@code Integrity.cokeOverCapKg}). */
     public static final LongAdder cokeOverCap=new LongAdder();
     /** Certificates an exchanger's other side's commit ended (batch 2026-10-27-heat-exchanger-design, plan section 5.2). */
@@ -107,7 +109,7 @@ public final class FluidRuntimeDiagnostics {
         map.put("completionsRouted",completionsRouted);map.put("islandsPublished",islandsPublished);
         map.put("deadlinesFired",deadlinesFired);
         map.put("drainContinuations",drainContinuations);map.put("drainContinuationsDeferred",drainContinuationsDeferred);
-        map.put("certificatesIssued",certificatesIssued);map.put("certificatesRenewed",certificatesRenewed);map.put("certificateWakes",certificateWakes);map.put("exchangeWakes",exchangeWakes);map.put("saltOverdrawn",saltOverdrawn);map.put("cokeOverCap",cokeOverCap);map.put("couplingWakes",couplingWakes);
+        map.put("certificatesIssued",certificatesIssued);map.put("certificatesRenewed",certificatesRenewed);map.put("certificateWakes",certificateWakes);map.put("exchangeWakes",exchangeWakes);map.put("saltOverdrawn",saltOverdrawn);map.put("cokeOverBurn",cokeOverBurn);map.put("cokeOverCap",cokeOverCap);map.put("couplingWakes",couplingWakes);
         map.put("materialisations",materialisations);map.put("replayedTicks",replayedTicks);
         map.put("bucketFlushes",bucketFlushes);map.put("devicePresentations",devicePresentations);map.put("staticPayloads",staticPayloads);
         map.put("queuedInputs",queuedInputs);map.put("inputReplies",inputReplies);

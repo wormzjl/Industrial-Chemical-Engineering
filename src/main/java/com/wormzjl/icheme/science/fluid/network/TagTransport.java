@@ -283,7 +283,7 @@ public final class TagTransport {
      * {@code result.advancedSeconds()}: each non-fixed node's inventory {@code withTags} its end amounts, and
      * {@code tagBoundaries} what entered and left. The start amounts are read from {@code initial} by node id (D-c), a
      * {@code null} stock at its defaults. Returns {@code result} itself, after one loop over the nodes, when no node of
-     * {@code initial} holds tags. With {@link TagPlan#EMPTY} the pass is the one of WP2, bit for bit.
+     * {@code initial} holds tags, no boundary is an exchange and {@code plan} has no burn. With {@link TagPlan#EMPTY} the pass is the one of WP2, bit for bit.
      */
     public static PassiveIntervalSolver.Result apply(TagModel model, PassiveNetwork initial, PassiveIntervalSolver.Result result, TagPlan plan) {
         return run(model, initial, result, plan).result();
@@ -317,6 +317,8 @@ public final class TagTransport {
         for (var node : initial.reservoirs()) if (node.inventory().tags() != null) { any = true; break; }
         // An exchange (WP4b-2) moves tags of a stock at its defaults too.
         if (!any) for (var boundary : result.boundaries()) if (boundary.kind() == BoundaryTransfer.Kind.SOLUTE) { any = true; break; }
+        // So does a burn (CK-2b): a decoking gas of steam and air holds no tag before its first slice.
+        if (!any && !plan.burnIds().isEmpty()) any = true;
         if (!any) return new Applied(result, null, null);
         SolverDiagnostics.count(SolverDiagnostics.tagPasses);
         var graph = result.graph(); var nodes = graph.reservoirs(); int n = nodes.size(), carriers = model.carrierCount(), tagCount = model.tagCount();

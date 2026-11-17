@@ -120,7 +120,11 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    `Reactions.booksCoke` says the tag pass carries the coking term, `booked` adds each `DEPOSIT` of the surface coking
    record's used tag (`asphaltenes`, direction -1) at the side's passage over the clean wall, up to what the scale leaves
    below the cap; the kilograms above are counted (`cokeOverCap`, `Integrity.cokeOverCapKg`). `Reactions.coking`'s `X`
-   reads the same clean wall. The cleaning clears scale, salt and coke. A burn (CK-2) is not built.
+   reads the same clean wall. The cleaning clears scale, salt and coke. A burn (CK-2b, [combustion.md](combustion.md))
+   lowers the coke: `booked` reads, at a heat side's passage, the `DEPOSIT` boundaries of the account tags whose record's
+   compound the combustion mechanism names. It finds them through the axis's account plan, not by name. Entered less
+   left, summed and divided by the clean wall's area, comes off the wall's coke. A burn that would take the coke below 0
+   sets it to 0; the kilograms beyond are counted (`cokeOverBurn`, `Integrity.cokeOverBurnKg`) and logged once.
 7. The acid side and the salt's attack (batch 2026-11-16-solute-reaction-system, WP5): the digest carries the aqueous
    liquid's `ph` (`Speciation.acidSidePh` on the stock's hydrogen chloride and acid account, ammonia and base account,
    caustic and aqueous water; `Integrity.digest` scales the accounts by the state's total over the inventory's moles, the
