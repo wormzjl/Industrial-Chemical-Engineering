@@ -235,6 +235,22 @@ class HeatSideCokingTest {
         assertEquals(0, rig.reactions.depositRate(SIDE));
     }
 
+    // 6. WPK-1: a static-path oil side (no own contents) over 20 bookings keeps today's resistance, scale and coke apart.
+    @Test void aStaticPathOilSideKeepsTodaysResistanceOverTwentyBookings() {
+        var state = crude(623.15);
+        var graph = graph(state, null);
+        var rig = new Rig(graph);
+        var result = flow(graph, 1, SolidInventory.EMPTY);
+        rig.book(result, 100);
+        assertNull(rig.term(), "the static path has no term");
+        assertTrue(rig.reactions.depositRate(SIDE) > 0);
+        for (int k = 0; k < 20; k++) rig.book(result, ticks(25));
+        double rf = rig.integrity.fouling(SIDE);
+        System.out.printf(java.util.Locale.ROOT, "WPK1_STATIC resistance after 20 bookings %.17g m2K/W, rate %.17g%n", rf, rig.reactions.depositRate(SIDE));
+        assertEquals(STATIC_PIN, rf, 1e-12 * STATIC_PIN, "today's resistance");
+    }
+    private static final double STATIC_PIN = 0.00053177068498669600; // the branch tip 6c884707e, before WPK-1
+
     // 5. The deposit never shrinks when the crude changes to a distillate.
     @Test void theDepositNeverShrinksWhenTheOilTurnsClean() {
         var state = crude(623.15);

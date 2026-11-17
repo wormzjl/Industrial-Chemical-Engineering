@@ -123,8 +123,11 @@ public final class Integrity {
     }
 
     private static final class Record {
-        /** Wall loss (mm), fouling deposit (m²K/W) and (WP4d-3) the salt load, kg of salt per m² of the side's wetted wall. */
-        double loss, fouling, salt;
+        /**
+         * Wall loss (mm), the scale (m²K/W), (WP4d-3) the salt load, kg of salt per m² of the side's wetted wall, and (WPK-1)
+         * the coke load, kg of coke per m² of the side's clean wall ({@link #cleanWall}).
+         */
+        double loss, fouling, salt, coke;
         boolean wrecked;
         Kind kind;
         /** The corrosion rate (inside and air) and the erosion rate, mm/y, kept apart so that a switch turned off stops its part at once. */
@@ -146,7 +149,7 @@ public final class Integrity {
         }
 
         boolean isNew() {
-            return loss == 0 && fouling == 0 && salt == 0 && !wrecked;
+            return loss == 0 && fouling == 0 && salt == 0 && coke == 0 && !wrecked;
         }
 
         /** The wall's rate under {@code s}, mm/y: each part only while its switch is on. */
@@ -232,6 +235,7 @@ public final class Integrity {
             w.fouling = facts.fouling();
             w.wrecked = facts.wrecked();
             w.salt = facts.saltLoad();
+            w.coke = facts.cokeLoad();
             walls.put(id, w);
         });
         // One whole discovery at the start; later ones sweep SWEEP registrations per cadence.
@@ -246,9 +250,13 @@ public final class Integrity {
         return s.fouling() && w.kind == Kind.HEAT_SIDE ? FoulingLaw.level(resistance(w)) : 0;
     }
 
-    /** {@code w}'s resistance, m²K/W: its deposit and its salt's ({@link FoulingLaw#saltResistance}, WP4d-3); every level reads it. */
+    /**
+     * {@code w}'s resistance, m²K/W: its scale, its coke's ({@link FoulingLaw#cokeResistance}, WPK-1) and its salt's
+     * ({@link FoulingLaw#saltResistance}, WP4d-3); every level reads it.
+     */
     private double resistance(Record w) {
-        return w.salt > 0 ? w.fouling + FoulingLaw.saltResistance(w.salt, saltDensity) : w.fouling;
+        double r = w.fouling + FoulingLaw.cokeResistance(w.coke);
+        return w.salt > 0 ? r + FoulingLaw.saltResistance(w.salt, saltDensity) : r;
     }
 
     // ---------------- the salt on a heat side's wall (WP4d-3) ----------------
@@ -289,6 +297,12 @@ public final class Integrity {
     /** The strong acid's and the base's ion tags and water's own product (WP5), null before {@link #salts} or without such records. */
     private String acidIon, baseIon;
     private com.wormzjl.icheme.science.reaction.Reaction.Ionisation waterIonisation;
+
+    /** Heat side {@code device}'s coke load, kg per m² of its clean wall (WPK-1); 0 for none. */
+    public double cokeLoad(long device) {
+        var w = walls.get(device);
+        return w == null ? 0 : w.coke;
+    }
 
     /** Heat side {@code device}'s salt load, kg per m² of its wetted wall; 0 for none. */
     public double saltLoad(long device) {
@@ -607,6 +621,9 @@ public final class Integrity {
      * step towards its asymptote (water, and the particulate part), then the surface coking growth ({@link #deposits}, WP4s)
      * times the process seconds, up to {@link FoulingLaw#CAP}. On a side that cokes or carries oil the Kern–Seaton step only
      * grows the deposit (S8: an oil side's deposit never shrinks).
+     * <p>WPK-1: the step reads the scale and the coke together ({@code total}); its growth goes to the scale, the surface
+     * coking's to the coke ({@code coking dt k_d rho_d} kg per m² of the clean wall), capped so that scale and coke stay at
+     * or below {@link FoulingLaw#CAP}: the wall's resistance after any bookings is the one number before, to roundoff.
      */
     private void book(Record w, long now, Settings s) {
         long ticks = now - w.bookedTick;
@@ -615,12 +632,18 @@ public final class Integrity {
         double rate = w.rate(s);
         if (rate > 0 && dt > 0) w.loss = Math.min(WorldTopologyLedger.IntegrityFacts.MAX_LOSS, w.loss + rate * dt / (s.yearProcessHours() * 3600));
         if (s.fouling() && w.kind == Kind.HEAT_SIDE && w.flowing) {
-            double coking = deposits.applyAsDouble(w.id), step = FoulingLaw.step(w.fouling, w.asymptote, dt, s.asymptoteProcessHours());
-            double rf = coking > 0 || w.oil ? Math.max(w.fouling, step) : step;
-            if (coking > 0 && dt > 0) rf = Math.min(FoulingLaw.CAP, rf + coking * dt);
-            w.fouling = rf;
+            double coking = deposits.applyAsDouble(w.id), coke = FoulingLaw.cokeResistance(w.coke), total = w.fouling + coke;
+            double step = FoulingLaw.step(total, w.asymptote, dt, s.asymptoteProcessHours());
+            if (coking > 0 || w.oil) w.fouling += Math.max(0, step - total);
+            else w.fouling = Math.max(0, step - coke);
+            if (coking > 0 && dt > 0) w.coke = Math.min(w.coke + FoulingLaw.cokeLoad(coking * dt), capped(w));
         }
         w.bookedTick = now;
+    }
+
+    /** The most coke {@code w}'s wall holds, kg/m² of its clean wall: what its scale leaves below {@link FoulingLaw#CAP}. */
+    private static double capped(Record w) {
+        return FoulingLaw.cokeLoad(FoulingLaw.CAP - w.fouling);
     }
 
     /** {@code w}'s rate, mechanism and fouling state from its island's last result. */
@@ -877,7 +900,7 @@ public final class Integrity {
         for (long id : sides) {
             var w = walls.get(id);
             if (w != null && w.wrecked) return Outcome.WRECKED;
-            if (w != null && w.kind == Kind.HEAT_SIDE && (w.fouling > 0 || w.salt > 0)) needed = true;
+            if (w != null && w.kind == Kind.HEAT_SIDE && (w.fouling > 0 || w.salt > 0 || w.coke > 0)) needed = true;
         }
         if (!needed) return Outcome.NOTHING_TO_REPAIR;
         var refusal = idleAndEmpty(sides);
@@ -887,8 +910,9 @@ public final class Integrity {
             if (w == null || w.kind != Kind.HEAT_SIDE) continue;
             book(w, now, s);
             w.fouling = 0;
-            // WP4d-3: the cleaned salt leaves the world (the cleaning's waste).
+            // WP4d-3: the cleaned salt leaves the world (the cleaning's waste); WPK-1: so does the coke.
             w.salt = 0;
+            w.coke = 0;
         }
         return Outcome.CLEANED;
     }
@@ -950,7 +974,7 @@ public final class Integrity {
         var out = new HashMap<Long, WorldTopologyLedger.IntegrityFacts>();
         walls.forEach((id, w) -> {
             if (!w.isNew()) out.put(id, new WorldTopologyLedger.IntegrityFacts(Math.min(w.loss, WorldTopologyLedger.IntegrityFacts.MAX_LOSS),
-                    Math.min(Math.max(w.fouling, 0), FoulingLaw.CAP), w.wrecked, w.salt));
+                    Math.min(Math.max(w.fouling, 0), FoulingLaw.CAP), w.wrecked, w.salt, Math.min(Math.max(w.coke, 0), WorldTopologyLedger.IntegrityFacts.MAX_COKE)));
         });
         return out;
     }
@@ -967,7 +991,7 @@ public final class Integrity {
                 WallState.lifeProcessSeconds(w.loss, allowance, rate, s.yearProcessHours()));
     }
 
-    /** Heat side {@code id}'s fouling resistance, m²K/W: its deposit and its salt's (WP4d-3); 0 for none. */
+    /** Heat side {@code id}'s fouling resistance, m²K/W: its scale, its coke's (WPK-1) and its salt's (WP4d-3); 0 for none. */
     public double fouling(long id) {
         var w = walls.get(id);
         return w == null ? 0 : resistance(w);
@@ -1046,11 +1070,17 @@ public final class Integrity {
         return set(id, loss, fouling, wrecked, w == null ? 0 : w.salt);
     }
 
-    /** {@link #set(long, double, double, boolean)} with the wall's salt load, kg/m² (WP4d-3). */
+    /** {@link #set(long, double, double, boolean)} with the wall's salt load, kg/m² (WP4d-3); the wall keeps its coke. */
     public boolean set(long id, double loss, double fouling, boolean wrecked, double saltLoad) {
+        var w = walls.get(id);
+        return set(id, loss, fouling, wrecked, saltLoad, w == null ? 0 : w.coke);
+    }
+
+    /** {@link #set(long, double, double, boolean, double)} with the wall's coke load, kg/m² of its clean wall (WPK-1). */
+    public boolean set(long id, double loss, double fouling, boolean wrecked, double saltLoad, double cokeLoad) {
         var r = topology.active().get(id);
         if (!constructed(r)) return false;
-        var facts = new WorldTopologyLedger.IntegrityFacts(loss, fouling, wrecked, saltLoad);
+        var facts = new WorldTopologyLedger.IntegrityFacts(loss, fouling, wrecked, saltLoad, cokeLoad);
         var w = walls.get(id);
         if (w == null) {
             w = new Record(id, coordinator.now());
@@ -1061,6 +1091,7 @@ public final class Integrity {
         w.fouling = facts.fouling();
         w.wrecked = facts.wrecked();
         w.salt = facts.saltLoad();
+        w.coke = facts.cokeLoad();
         flushAndRestate(settings.get());
         return true;
     }
