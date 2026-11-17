@@ -57,6 +57,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private String search="",message="",hovered;
     private V3ClientPresets library;
     private V3ClientPresets.Snapshot mixtureSnapshot;
+    /** The preset whose contents the next apply asks a generator to take (WP3b): null keeps them, the empty string clears them. */
+    private String contentsOf;
     private record Choice(String label,Runnable select){}
     private List<Choice> choices=List.of();
     /** Equipment datasheet (page 5), from the client's synced cells (VesselScreen.sheet); null for one-block devices. */
@@ -466,7 +468,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();var list=new ArrayList<Choice>();
         for(var preset:data.presets())list.add(new Choice(preset.name(),()->{
             var replacement=new RelativeComposition(data.components(),data.molecularWeights(),preset.moleFractions());
-            if(mass)replacement.toggleBasis();loadMixture(replacement,preset.solids());
+            if(mass)replacement.toggleBasis();loadMixture(replacement,preset.solids());contentsOf=preset.id();
         }));
         if(mixtureSnapshot!=null)for(var entry:mixtureSnapshot.entries()){
             var mixture=(V3ClientPresets.Mixture)entry.preset();
@@ -478,7 +480,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 // A template's conditions are the set point's draft, as its parts are; the flow here is by volume, which a mixture's kmol/h does not fix.
                 mixture.temperature().ifPresent(k->fields.put("temperature",new NumericDraft(k,temperatureUnit)));
                 mixture.pressure().ifPresent(bar->fields.put("pressure",new NumericDraft(bar*1e5,pressureUnit)));
-                loadMixture(replacement,mixture.solids());
+                loadMixture(replacement,mixture.solids());contentsOf="";
             }));
         }
         return List.copyOf(list);
@@ -564,7 +566,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var controls=new FluidNetwork.Controls(fields.get("temperature").si(),fields.get("pressure").si(),
                 fields.get("diameter").value(),PipeResistance.DEFAULT_ROUGHNESS_METRES,fields.get("volumeFlow").si(),
                 fields.get("maximumAddedPressure").si(),composition.moleFractions(),solids(),fields.get("maximumPressureRatio").value(),powerOn?FluidNetwork.Power.ON:FluidNetwork.Power.OFF,valveSource,fields.get("massFlow").si(),
-                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0);
+                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withContentsOf(contentsOf);
             if(still()!=null)controls=controls.withStill(stillDrafts.controls(fields));
             FluidNetwork.sendEdit(menu,revision,controls);message=tr("waiting");
         }catch(IllegalArgumentException e){message=tr("invalid_input");}
