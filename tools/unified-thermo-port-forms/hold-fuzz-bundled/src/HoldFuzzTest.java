@@ -60,6 +60,11 @@ class HoldFuzzTest {
      */
     static final boolean COKING=Boolean.getBoolean("holdFuzz.coking");
     /**
+     * {@code holdFuzz.materialise} (WPC-2, default off): the coking measures read materialised islands ({@link World#view}).
+     * Off, they read certified islands at their base, so a certified tank's tags and coke show as at its certificate's start.
+     */
+    static final boolean MATERIALISE=Boolean.getBoolean("holdFuzz.materialise");
+    /**
      * The contents a crude generator states under {@link #COKING} (none otherwise): the game's medium crude preset's (the
      * network package carries no Tia Juana assay, so the harness's crude has no contents of its own). Contents are per kg of
      * compound, so they hold for the harness's composition of the same compounds.
@@ -72,6 +77,16 @@ class HoldFuzzTest {
     static final ThreadLocal<FluidThermodynamics> MODELS=ThreadLocal.withInitial(()->FluidTestSupport.networkModel().withTime(TIME));
     /** The hot generators' temperature, K, and their lowest pressure, Pa (WPC-1). */
     static final double HOT_TEMPERATURE=753,HOT_LEAST_PRESSURE=120000;
+    /**
+     * The tags a reaction record of the bundled catalog uses or makes (WPC-2): a reaction changes their totals inside a
+     * vessel with no boundary, so the per-tag closure leaves them out; the mass closure (cuts and solids) still holds them.
+     */
+    static final Set<String> REACTING=reacting();
+    static Set<String> reacting() {
+        var ids=new TreeSet<String>();
+        for(var r:CATALOG.reactions()){for(var u:r.uses())ids.add(u.tag());for(var m:r.makes())ids.add(m.tag());}
+        return Set.copyOf(ids);
+    }
     /**
      * Under {@link #HOT}: the oil liquid {@link #CRUDE} holds at equilibrium at 753 K and 101 325 Pa, as mole fractions (its
      * bubble point is that pressure at that temperature by construction, so a generator of it at 120 kPa or more is liquid).
@@ -114,6 +129,42 @@ class HoldFuzzTest {
     static PhysicalFluidTopology.Direction opposite(PhysicalFluidTopology.Direction d){return switch(d){case DOWN->PhysicalFluidTopology.Direction.UP;case UP->PhysicalFluidTopology.Direction.DOWN;case NORTH->PhysicalFluidTopology.Direction.SOUTH;case SOUTH->PhysicalFluidTopology.Direction.NORTH;case WEST->PhysicalFluidTopology.Direction.EAST;case EAST->PhysicalFluidTopology.Direction.WEST;};}
     static boolean axial(Kind k){return k==Kind.PUMP||k==Kind.COMPRESSOR||k==Kind.VALVE||k==Kind.FILTER;}
     static boolean boundary(Kind k){return k==Kind.RESERVOIR||k==Kind.GENERATOR||k==Kind.VOID;}
+    /**
+     * Block {@code b} as World.place registers it, with identity {@code id}; a tank with {@code sides} is a vessel of
+     * constructed equipment (WPC-2): one BULK nozzle of role VESSEL on each of those faces of its cell, as IntegrityTest
+     * builds one, so {@code Integrity.constructed} holds and the reactions serve it.
+     */
+    static PhysicalFluidTopology.Device device(Block b,long id,List<PhysicalFluidTopology.Direction> sides) {
+        var geometry=new PipeResistance.Geometry(1,b.bore,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
+        if(b.kind==Kind.PUMP||b.kind==Kind.COMPRESSOR) {
+            int axis=1<<b.facing.ordinal()|1<<opposite(b.facing).ordinal();
+            return PhysicalFluidTopology.Device.builder(id,b.position(),Kind.PIPE,b.facing,geometry,b.facing.y==0?b.control:new FlowControl.Passive()).build().withJoints(axis);
+        }
+        var builder=PhysicalFluidTopology.Device.builder(id,b.position(),b.kind,b.facing,geometry,b.control);
+        if(b.kind==Kind.RESERVOIR&&!sides.isEmpty())builder.ports(sides.stream().map(d->new PhysicalFluidTopology.Port(b.position(),d,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.VESSEL)).toList());
+        return builder.build();
+    }
+    /**
+     * Under {@link #HOT} (WPC-2): per tank of the seed's whole block list (known before the first placement), the sides on
+     * which the finished world has a neighbour that joins it: a pipe-kind device (a pipe, or a pump or compressor laid as
+     * one) whose face toward the tank meets it. No random draw: a seed's layout and order stay.
+     */
+    static Map<PhysicalFluidTopology.Position,List<PhysicalFluidTopology.Direction>> sides(List<Block> blocks) {
+        var at=new HashMap<PhysicalFluidTopology.Position,Block>();for(var b:blocks)at.put(b.position(),b);
+        var sides=new HashMap<PhysicalFluidTopology.Position,List<PhysicalFluidTopology.Direction>>();
+        for(var b:blocks) {
+            if(b.kind!=Kind.RESERVOIR)continue;
+            var list=new ArrayList<PhysicalFluidTopology.Direction>();
+            for(var d:PhysicalFluidTopology.Direction.values()) {
+                var next=b.position().offset(d);var n=at.get(next);
+                if(n==null||boundary(n.kind))continue;
+                var device=device(n,1,List.of());
+                if((device.kind()==Kind.PIPE||device.kind()==Kind.DIVERTER_VALVE)&&device.meets(next,opposite(d)))list.add(d);
+            }
+            if(!list.isEmpty())sides.put(b.position(),List.copyOf(list));
+        }
+        return sides;
+    }
     /** Whether a block at this position connects towards {@code d} (an axial device only along its facing axis). */
     static boolean connects(Block b,PhysicalFluidTopology.Direction d){if(!axial(b.kind))return true;var f=step(b.facing);var s=step(d);return f[0]*s[0]+f[1]*s[1]+f[2]*s[2]!=0;}
 
@@ -260,15 +311,11 @@ class HoldFuzzTest {
          * goes in line on a straight pipe joined along its facing, as the fitting item installs it, and an upright one,
          * which no in-line mover fits, is that straight pipe without its mover. The draws are unchanged.
          */
+        /** Under {@link #HOT} (WPC-2): per tank position, the sides its ports face ({@link #sides}); empty otherwise. */
+        Map<PhysicalFluidTopology.Position,List<PhysicalFluidTopology.Direction>> tankSides=Map.of();
         void place(Block b) {
             long id=ledger.nextIdentity();
-            var geometry=new PipeResistance.Geometry(1,b.bore,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
-            PhysicalFluidTopology.Device device;
-            if(b.kind==Kind.PUMP||b.kind==Kind.COMPRESSOR) {
-                int axis=1<<b.facing.ordinal()|1<<opposite(b.facing).ordinal();
-                device=PhysicalFluidTopology.Device.builder(id,b.position(),Kind.PIPE,b.facing,geometry,b.facing.y==0?b.control:new FlowControl.Passive()).build().withJoints(axis);
-            }
-            else device=PhysicalFluidTopology.Device.builder(id,b.position(),b.kind,b.facing,geometry,b.control).build();
+            var device=device(b,id,tankSides.getOrDefault(b.position(),List.of()));
             var spec=b.spec!=null?b.spec:FluidDeviceSpec.nitrogen(CATALOG);
             registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
         }
@@ -296,6 +343,35 @@ class HoldFuzzTest {
                 if(ledger.onlineTick()%100==0)cokeSlice();
             }
         }
+        /**
+         * Under {@link #HOT}, one slice after the last placement (WPC-2): each ported tank's joins proved at its nozzles, not
+         * by block presence: per port, whether the registered tank and the registered device across that face join by the
+         * compiler's own rule ({@code Device.joins}, both sides' meets and the kinds). A {@code PORTS} line per tank, with
+         * {@code linked}, the connections to its node in its islands' graphs (a port whose run leads nowhere joins and links
+         * nothing); a tank with fewer joins than ports goes to the seed's refused list.
+         */
+        void joins(List<String> refused) {
+            var at=new HashMap<PhysicalFluidTopology.Position,PhysicalFluidTopology.Device>();for(var r:ledger.active().values())at.put(r.device().position(),r.device());
+            for(var e:tankSides.entrySet()) {
+                var tank=at.get(e.getKey());long id=tank==null?-1:tank.id();int joined=0,linked=0;
+                for(var d:e.getValue()){var other=at.get(e.getKey().offset(d));if(tank!=null&&other!=null&&tank.joins(other,e.getKey(),d))joined++;}
+                for(var s:coordinator.observe()) {
+                    var g=s.graph();int node=-1;
+                    for(int i=0;i<g.reservoirs().size();i++)if(g.reservoirs().get(i).id()==id)node=i;
+                    if(node<0)continue;
+                    for(var p:g.pipes())if(p.first()==node||p.second()==node)linked++;
+                }
+                int ports=e.getValue().size();
+                tanks.append("  PORTS tank=").append(id).append(" ports=").append(ports).append(" joined=").append(joined).append(" linked=").append(linked).append('\n');
+                if(joined<ports)refused.add("tank "+id+"@"+e.getKey().x()+","+e.getKey().y()+","+e.getKey().z()+": "+joined+" of "+ports+" ports joined at its nozzles");
+            }
+        }
+        /**
+         * The islands the coking measures read: as stored ({@code observe}, a certified island at its certificate's base),
+         * or under {@link #MATERIALISE} materialised first ({@code snapshots}). A materialising read books the replayed span,
+         * which the reactions' cadence then reads: it can wake a certified island that would not wake by itself (WPC-2).
+         */
+        List<IslandCoordinator.Snapshot> view(){return MATERIALISE?coordinator.snapshots():coordinator.observe();}
         /** The COKING_TANKS lines of this seed (WPC-1). */
         final StringBuilder tanks=new StringBuilder();
         /**
@@ -304,7 +380,7 @@ class HoldFuzzTest {
          */
         void tanks(String slice) {
             tanks.append("  COKING_TANKS slice=").append(slice);
-            for(var s:coordinator.observe()) {
+            for(var s:view()) {
                 var on=coordinator.model(s.id());var axis=on.tagModel();int cores=-1,fines=-1;
                 if(axis!=null)for(int t=0;t<axis.tagCount();t++){var id=axis.tags().get(t).id();if(id.equals("asphaltene_cores"))cores=t;if(id.equals("coke_fines"))fines=t;}
                 for(var node:s.graph().reservoirs()) {
@@ -326,7 +402,7 @@ class HoldFuzzTest {
         }
         /** At each slice boundary: the first coke, then each island holding coke, certified or not, and its refusal words. */
         void cokeSlice() {
-            for(var s:coordinator.observe()) {
+            for(var s:view()) {
                 if(coke(s.graph())<=0)continue;
                 if(firstCoke<0){firstCoke=ledger.onlineTick();continue;}
                 islandSlicesAfter++;
@@ -353,7 +429,7 @@ class HoldFuzzTest {
             for(var node:start.reservoirs())if(!node.fixed()){var held=node.inventory().tags()!=null?node.inventory().tags():axis.defaults(node.inventory().moles());for(int t=0;t<st.length;t++)st[t]+=held.total(t);}
             for(var node:end.reservoirs())if(!node.fixed()){var held=node.inventory().tags()!=null?node.inventory().tags():axis.defaults(node.inventory().moles());for(int t=0;t<et.length;t++)et[t]+=held.total(t);}
             for(var b:result.tagBoundaries())for(int t=0;t<st.length;t++)(b.direction()>0?entered:left)[t]+=b.kg().total(t);
-            for(int t=0;t<st.length;t++){double d=Math.max(Math.max(Math.abs(st[t]),Math.abs(et[t])),Math.max(Math.abs(entered[t]),Math.abs(left[t])));if(d>0)tagClosure=Math.max(tagClosure,Math.abs((et[t]-st[t])-(entered[t]-left[t]))/d);}
+            for(int t=0;t<st.length;t++){if(REACTING.contains(axis.tags().get(t).id()))continue;double d=Math.max(Math.max(Math.abs(st[t]),Math.abs(et[t])),Math.max(Math.abs(entered[t]),Math.abs(left[t])));if(d>0)tagClosure=Math.max(tagClosure,Math.abs((et[t]-st[t])-(entered[t]-left[t]))/d);}
         }
         void runTo(long tick){while(ledger.onlineTick()<tick)tick();}
         String describe(long island) {
@@ -374,6 +450,7 @@ class HoldFuzzTest {
         World w=null;String islands="";
         try {
             w=new World(MODELS.get());
+            if(HOT)w.tankSides=sides(blocks);
             for(var p:placements) {
                 w.runTo(p.tick);
                 try{w.place(p.block);}
@@ -384,6 +461,7 @@ class HoldFuzzTest {
             while(w.ledger.onlineTick()<end) {
                 w.tick();
                 if(COKING&&(w.ledger.onlineTick()==from+2000||w.ledger.onlineTick()==from+8000))w.tanks(Long.toString((w.ledger.onlineTick()-from)/100));
+                if(HOT&&w.ledger.onlineTick()==from+100)w.joins(refused);
                 if(verbose&&w.held.size()>reported){for(var h:w.held.subList(reported,w.held.size()))System.out.println("FUZZ_VERBOSE_HELD seed="+seed+" "+h+"\n"+w.describe(h.island()));reported=w.held.size();}
                 // Owner, 2026-11-10: a seed stops at its first hold. A held island is retried at every publication, so running on
                 // to the window's end only burns its wall deadline again (seed 575: 119 times, 400 s); the first hold classifies the seed.
@@ -398,7 +476,7 @@ class HoldFuzzTest {
         }
         Coking coking=Coking.NONE;
         if(COKING&&w!=null) {
-            double kg=0;for(var s:w.coordinator.observe())kg+=World.coke(s.graph());
+            double kg=0;for(var s:w.view())kg+=World.coke(s.graph());
             coking=new Coking(kg,w.firstCoke,w.solvedAfter,w.islandSlicesAfter,w.certifiedAfter,Map.copyOf(w.refusals),w.massClosure,w.tagClosure,w.tanks.toString());
             if(Math.max(w.massClosure,w.tagClosure)>1e-9)exceptions.add(String.format(Locale.ROOT,"CLOSURE mass %.3e tags %.3e above 1e-9",w.massClosure,w.tagClosure));
         }
@@ -485,7 +563,9 @@ class HoldFuzzTest {
         if(counters) {
             com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED=false;
             var sample=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.sample();report.append("COUNTERS");
-            for(var name:List.of("implicitSolves","activeSetPasses","newtonSolves","newtonIterations","jacobianBuilds","residualEvaluations","stepAttempts","stepAttemptsAccepted","equationGateRejections","reconstructCalls","restIntervals","restStops","phaseSeeds","phaseRefusals","balanceStarts","balanceIterations","balanceSweeps","balanceLaws","balanceUnconverged","balanceFlashes","newtonSolvesPreconditioned","newtonIterationsPreconditioned","newtonIterationsFresh","newtonIterationsStale","newtonStepEvaluationsFresh","newtonStepEvaluationsStale","newtonRefreshesStalled","newtonRefreshesAged","newtonRefreshesFailed","newtonBacktracks"))
+            for(var name:List.of("implicitSolves","activeSetPasses","newtonSolves","newtonIterations","jacobianBuilds","residualEvaluations","stepAttempts","stepAttemptsAccepted","equationGateRejections","reconstructCalls","restIntervals","restStops","phaseSeeds","phaseRefusals","balanceStarts","balanceIterations","balanceSweeps","balanceLaws","balanceUnconverged","balanceFlashes","newtonSolvesPreconditioned","newtonIterationsPreconditioned","newtonIterationsFresh","newtonIterationsStale","newtonStepEvaluationsFresh","newtonStepEvaluationsStale","newtonRefreshesStalled","newtonRefreshesAged","newtonRefreshesFailed","newtonBacktracks",
+                    // WPC-2: the tag pass, the reactions and the exchanges at an interval's start.
+                    "tagPasses","tagSolves","reactionEvaluations","reactionPlans","speciationExchanges","solidExchanges","saltExchanges","accountExchanges"))
                 // restIntervals and restStops exist from t16 (2026-10-13) on; older code under test has no such counter.
                 try{report.append(' ').append(name).append('=').append(sample.value(name));}catch(IllegalArgumentException absent){}
             report.append('\n');

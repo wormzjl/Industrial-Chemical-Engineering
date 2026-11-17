@@ -108,9 +108,9 @@ public final class SoluteExchange {
      * part; one that (b) holds an account of the speciation plan other than 0 while it has no free water, or (c) holds such
      * an account on a carrier other than the water while it has free water, in its speciation part. No solve and no flash:
      * tag sums and the aqueous slot only. {@link Pending#NONE} after two null tests on a model without either plan. A
-     * certificate's replay runs no exchange beyond the {@code SOLUTE} transfers its interval holds, so the coordinator wakes
-     * an island where a vessel's part is pending that its certified interval does not book ({@code Reactions},
-     * {@code IslandCoordinator.exchangePending}). WPK-2: a vessel whose account part would make a transfer ({@link #settles})
+     * certificate's replay runs no exchange beyond the {@code SOLUTE} transfers its interval holds, so a certificate ends at
+     * the first interval start of its replay where a vessel's part is pending that its certified interval does not book
+     * ({@code IslandCertificate.exchangeDue}, WPX-1). WPK-2: a vessel whose account part would make a transfer ({@link #settles})
      * is pending in its speciation part.
      */
     public static Pending pending(PassiveNetwork graph, FluidThermodynamics model) {

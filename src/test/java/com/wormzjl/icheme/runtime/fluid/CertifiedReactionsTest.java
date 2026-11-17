@@ -309,49 +309,121 @@ class CertifiedReactionsTest {
             rig.register(1, graph);
         }
         void cadence() { rig.read(1); reactions.cadence(); }
+        /** {@code ticks} online ticks, the reactions' cadence at every {@link ElectricStores#CADENCE}th, with no read (WPX-1). */
+        void quiet(long ticks) { for (long i = 0; i < ticks; i++) { rig.tick(); if (rig.epoch[0] % ElectricStores.CADENCE == 0) reactions.cadence(); } }
         /** {@code ticks} online ticks, the cadence at every {@link ElectricStores#CADENCE}th. */
         void run(long ticks) { for (long i = 0; i < ticks; i++) { rig.tick(); if (rig.epoch[0] % ElectricStores.CADENCE == 0) cadence(); } }
         boolean certified() { return rig.stored(1).certificate().isPresent(); }
         PassiveNetwork graph() { return rig.read(1).graph(); }
     }
 
-    @Test void aCertifiedRestingResidueWakesWhenItsReplayHoldsFinesAboveTheFlag() {
-        double t = 673.15;
+    /** {@code node}'s mass, kg: its components and its solids (its tags ride on its components). */
+    private double mass(PassiveNetwork.Reservoir node) {
+        double kg = 0; var moles = node.inventory().moles();
+        for (int c = 0; c < moles.length; c++) kg += moles[c] * mw[c];
+        for (var p : node.inventory().solids().populations()) kg += p.massKg();
+        return kg;
+    }
+    /** The residue of the WP4c tests (resins 0.2210, asphaltenes 0.2545 kg/kg of oil) in a closed vessel at {@code t}. */
+    private PassiveNetwork closedResidue(double t) {
         var state = residue(t, 10e5, .6);
         double oil = new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()[pc11] * mw[pc11];
-        var engine = new Engine(MODEL, new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR,
-                stock(state, "resins", pc11, .2210 * oil, "asphaltenes", pc11, .2545 * oil, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0))), List.of()), VESSEL);
-        // The residue reacts at rest; its certificates come and go as its plan installs and its particles move (WP5v). At each
-        // cadence the booked graph of a certified island is read; the first whose vessel holds fines above the flag must end
-        // its certificate at the next decision point, and every later interval's start makes the exchange.
-        long pendingAt = -1, wokeAt = -1, certificates = 0, wakesBefore = -1; boolean was = false; double baseKelvin = Double.NaN;
+        return new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR,
+                stock(state, "resins", pc11, .2210 * oil, "asphaltenes", pc11, .2545 * oil, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0))), List.of());
+    }
+    /** The island's certificate as the coordinator holds it, or null. */
+    private static IslandCertificate held(Engine engine) { return engine.rig.coordinator.require(1).certificate; }
+
+    /**
+     * WPX-1: a closed residue at 753 K at exact rest, in a world that reads nothing (no snapshot, save or view: the ticks and
+     * the reactions' cadence only), ends its certificate at the first interval whose start makes the coke exchange due, wakes
+     * by itself there, and its next slice makes the solid; mass and the cores' balance close.
+     */
+    @Test void aCertifiedHotResidueEndsItsCertificateWhereItsReplayMakesTheCokeExchangeDue() {
+        double t = 753.15;
+        var start = closedResidue(t);
+        var engine = new Engine(MODEL, start, VESSEL);
+        double mass0 = mass(vessel(start));
+        var base0 = vessel(start).inventory().tags();
+        int asphaltenes = tag("asphaltenes"), resins = tag("resins"), cores = tag("asphaltene_cores");
+        double a0 = base0.total(asphaltenes), r0 = base0.total(resins);
         FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
-        for (long tick = 0; tick < 60 * 60 * 20 && wokeAt < 0; tick++) {
-            engine.rig.tick();
-            boolean now = engine.certified();
-            if (now && !was) { certificates++; baseKelvin = vessel(engine.rig.stored(1).certificate().orElseThrow().saved().orElseThrow().interval().result().graph()).state().temperature(); }
-            if (pendingAt > 0 && !now) wokeAt = engine.rig.epoch[0];
-            was = now;
-            if (engine.rig.epoch[0] % ElectricStores.CADENCE == 0) {
-                var booked = engine.rig.read(1).graph();
-                boolean found = pendingAt < 0 && engine.certified() && !SoluteExchange.pending(booked, MODEL).solid().isEmpty();
-                if (found) { pendingAt = engine.rig.epoch[0]; wakesBefore = FluidRuntimeDiagnostics.exchangeWakes.sum(); }
-                engine.reactions.cadence();
-                if (found) assertEquals(wakesBefore + 1, FluidRuntimeDiagnostics.exchangeWakes.sum(), "the exchange's wake counted (WP4d-2 step 0)");
+        try {
+            // Quiet until the island holds a certificate with its reactions' whole plan: the first plan is evaluated on a vessel
+            // that holds no cores yet, so it lists no core_coking; the next evaluation, on a booked graph with cores, lists it
+            // and ends that certificate (plansMoved).
+            IslandCertificate certificate = null; long limit = ticks(600);
+            while (engine.rig.epoch[0] < limit && certificate == null) {
+                engine.quiet(1); var c = held(engine);
+                if (c != null && !c.summary().plan.atOnce(VESSEL).isEmpty()) certificate = c;
             }
-        }
-        assertTrue(pendingAt > 0, "a certified replay held fines above the flag (" + certificates + " certificates)");
-        assertTrue(wokeAt > 0 && wokeAt - pendingAt <= ElectricStores.CADENCE, "woken at the next decision point: pending " + pendingAt + ", woken " + wokeAt);
-        FluidRuntimeDiagnostics.ENABLED = false;
-        // After the wake its slices make the exchange: the vessel holds the solid and is colder than the last certificate's base.
-        engine.run(4 * ElectricStores.CADENCE);
-        var node = vessel(engine.graph());
-        double solid = 0;
-        for (var p : node.inventory().solids().populations()) if (p.material().id().equals("icheme:coke")) solid += p.massKg();
-        System.out.printf(Locale.ROOT, "WP4C_WAKE %d certificates; the replay held fines above the flag at tick %d (%.2f process min); woken at tick %d; then %.4f kg of coke solid, %.4f K against the last base's %.4f K%n",
-                certificates, pendingAt, MODEL.time().seconds(pendingAt) / 60, wokeAt, solid, node.state().temperature(), baseKelvin);
-        assertTrue(solid > 0, "the vessel holds the solid");
-        assertTrue(node.state().temperature() < baseKelvin, "colder than its base by the coking heat");
+            assertNotNull(certificate, "the hot residue certifies with its plan: " + engine.rig.coordinator.certificationRefusal(1));
+            long base = certificate.baseTick(), horizon = certificate.horizonTick(), d = certificate.interval().endTick() - certificate.interval().startTick();
+            assertTrue(horizon < Long.MAX_VALUE, "a reacting certificate's horizon is finite");
+            // The linear scan of the replay's interval starts: none due before the horizon, due at it.
+            long first = -1;
+            for (long tick = base; tick <= horizon && first < 0; tick += d)
+                if (!SoluteExchange.pending(certificate.graphAt(tick), MODEL).solid().isEmpty()) first = tick;
+            assertEquals(first, horizon, "the horizon is the first interval start whose replayed vessel holds fines above the flag");
+            // Quiet on: the island wakes by itself at its horizon.
+            long wokeAt = -1, wakes = FluidRuntimeDiagnostics.certificateWakes.sum();
+            while (engine.rig.epoch[0] < limit && wokeAt < 0) { engine.quiet(1); if (held(engine) != certificate) wokeAt = engine.rig.epoch[0]; }
+            assertEquals(horizon, wokeAt, "woken at its horizon, by itself");
+            assertEquals(wakes + 1, FluidRuntimeDiagnostics.certificateWakes.sum(), "by its horizon");
+            // Its next slice makes the exchange: the solid icheme:coke.
+            long committed = -1;
+            while (engine.rig.epoch[0] < limit && committed <= horizon) { engine.quiet(1); committed = engine.rig.stored(1).clock().committedTick(); }
+            var node = vessel(engine.rig.stored(1).graph());
+            double solid = 0;
+            for (var p : node.inventory().solids().populations()) if (p.material().id().equals("icheme:coke")) solid += p.massKg();
+            assertTrue(solid > 0, "the next slice holds icheme:coke");
+            assertEquals(mass0, mass(node), 1e-12 * mass0, "mass closes over the cuts, the tags (on them) and the solids");
+            var held = node.inventory().tags();
+            double made = .825 * (a0 - held.total(asphaltenes)) + .55 * (r0 - held.total(resins));
+            double holds = held.total(cores) + coke(node) / .7;
+            assertEquals(made, holds, 1e-12 * a0, "the cores' balance closes over the tags and the solid: cores and coke are what the asphaltenes and resins made");
+            System.out.printf(Locale.ROOT, "WPX1_HOT certified at tick %d (base %d, interval %d ticks); horizon %d ticks = %.1f process s after the base (%.1f s from the start); woken at %d; next slice at %d: %.6e kg of coke solid; mass %.3e, cores' balance %.3e relative%n",
+                    base, base, d, horizon, MODEL.time().seconds(horizon - base), MODEL.time().seconds(horizon), wokeAt, committed, solid, (mass(node) - mass0) / mass0, (holds - made) / a0);
+        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+    }
+
+    /** WPX-1: a closed residue at 600 K, below the window, has no plan and keeps the horizon of exact rest: unbounded. */
+    @Test void aCoolResidueKeepsItsUnboundedHorizon() {
+        var engine = new Engine(MODEL, closedResidue(600), VESSEL);
+        while (engine.rig.epoch[0] < ticks(600) && held(engine) == null) engine.quiet(1);
+        var certificate = held(engine);
+        assertNotNull(certificate, "the cool residue certifies: " + engine.rig.coordinator.certificationRefusal(1));
+        assertTrue(certificate.summary().plan.empty(), "below the window: no plan");
+        assertEquals(Long.MAX_VALUE, certificate.horizonTick(), "exact rest: unbounded");
+    }
+
+    /**
+     * WPX-1: a flowing reacting vessel whose steady fines stay below the flag (resins enough that the cores never pass 1.3
+     * resins) keeps the horizon of its drift.
+     */
+    @Test void aFlowingVesselBelowTheFlagKeepsItsHorizon() {
+        double t = 700;
+        var feed = residue(t, 31e5, .6);
+        double oil = new PassiveNetwork.Reservoir(0, 0, feed).inventory().moles()[pc11] * mw[pc11];
+        var held = residue(t, 30e5, .6);
+        double heldOil = new PassiveNetwork.Reservoir(0, 0, held).inventory().moles()[pc11] * mw[pc11];
+        var plan = TagPlan.of(RECORDS, Map.of(VESSEL, List.of(new TagPlan.Term(record("asphaltene_reaction"), k("asphaltene_reaction", t)), new TagPlan.Term(record("resin_reaction"), k("resin_reaction", t)))),
+                Map.of(), Map.of(VESSEL, List.of(record("core_coking"))));
+        var graph = new PassiveNetwork(List.of(node(100, feed, NodeKind.GENERATOR, stock(feed, "resins", pc11, .30 * oil, "asphaltenes", pc11, .02 * oil, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0)),
+                node(VESSEL, held, NodeKind.RESERVOIR, stock(held, "resins", pc11, .30 * heldOil, "asphaltenes", pc11, .02 * heldOil, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0)),
+                new PassiveNetwork.Reservoir(101, 0, residue(t, 29e5, .6), NodeKind.VOID)), List.of(new PassiveNetwork.Pipe(10, 0, 1, LINE), new PassiveNetwork.Pipe(11, 1, 2, LINE)));
+        for (int i = 0; i < 60; i++) graph = solve(graph, 5, plan).graph();
+        var summary = new IslandCertificate.Summary(new IslandCertificate.Interval(0, 100, graph, solve(graph, 5, plan)), MODEL, plan);
+        var policy = new CertificatePolicy(true, 1e-9, 1e-3, 1000, 2, 0);
+        var plain = IslandCertificate.unbounded(summary, policy).certificate(); var issued = IslandCertificate.issue(summary, policy);
+        assertNotNull(plain, "the steady through-flow certifies");
+        assertNotNull(issued.certificate(), issued.refusal());
+        assertTrue(plain.largestFlow() > 0 && plain.horizonTick() < Long.MAX_VALUE);
+        var end = plain.graphAt(plain.horizonTick());
+        assertTrue(SoluteExchange.pending(end, MODEL).none(), "nothing due at the drift's horizon");
+        assertEquals(plain.horizonTick(), issued.certificate().horizonTick(), "the horizon of its drift");
+        System.out.printf(Locale.ROOT, "WPX1_FLOWING horizon %d ticks after its base; the vessel's fines at it %.3e kg, cores %.4f against 1.3 resins %.4f kg%n",
+                plain.horizonTick() - plain.baseTick(), vessel(end).inventory().tags().total(tag("coke_fines")), vessel(end).inventory().tags().total(tag("asphaltene_cores")), 1.3 * vessel(end).inventory().tags().total(tag("resins")));
     }
 
     @Test void aFlowingWetDrumWhoseIntervalBooksItsExchangeKeepsItsCertificate() {
@@ -656,18 +728,16 @@ class CertifiedReactionsTest {
                 assertTrue(SoluteExchange.pending(engine.rig.stored(1).graph(), SALT).none(), "nothing pending");
             }
             assertEquals(base, engine.rig.stored(1).certificate().orElseThrow().baseTick(), "the same certificate");
-            assertEquals(0, FluidRuntimeDiagnostics.exchangeWakes.sum());
-            // The replay's vessel cooled below where its gases stand at K: its salt part is pending, and the coordinator wakes it.
+            assertFalse(held(engine).exchangeDue(engine.rig.stored(1).graph()), "nothing due at its equilibrium");
+            // The replay's vessel cooled below where its gases stand at K: its salt part is pending, and the certificate's test finds an exchange due (WPX-1).
             var replay = engine.rig.stored(1).graph(); var held = vessel(replay);
             var cooled = SALT.flashTP(353.15, 1.5e5 * 353.15 / 373.15, held.inventory().moles(), NOOP).withSolids(held.inventory().solids());
             var cold = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, cooled, NodeKind.RESERVOIR, held.inventory())), List.of());
             var pending = SoluteExchange.pending(cold, SALT);
             assertEquals(List.of(VESSEL), pending.solid(), "cooled, the vessel must take more salt");
-            engine.rig.coordinator.exchangePending(1, pending);
-            assertEquals(1, FluidRuntimeDiagnostics.exchangeWakes.sum(), "the wake counted");
-            engine.run(ElectricStores.CADENCE);
-            System.out.printf(Locale.ROOT, "WP4D4_ENGINE certified at tick %d with %.6e kg of salt; kept 3 cadences; a cooled replay pending %s woke it: certified now %s%n",
-                    certifiedAt, kg, pending.solid(), engine.certified());
+            assertTrue(held(engine).exchangeDue(cold), "an exchange due on the cooled replay");
+            System.out.printf(Locale.ROOT, "WP4D4_ENGINE certified at tick %d with %.6e kg of salt; kept 3 cadences; a cooled replay pending %s: an exchange due%n",
+                    certifiedAt, kg, pending.solid());
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
 
@@ -695,19 +765,13 @@ class CertifiedReactionsTest {
         var owed = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, held.state(), NodeKind.RESERVOIR, held.inventory().withTags(axis.set(kg)))), List.of());
         var pending = SoluteExchange.pending(owed, OXY);
         assertEquals(List.of(VESSEL), pending.speciation(), "its account part is pending");
-        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
-        try {
-            engine.rig.coordinator.exchangePending(1, pending);
-            assertEquals(1, FluidRuntimeDiagnostics.exchangeWakes.sum(), "the wake counted");
-        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
-        engine.run(ElectricStores.CADENCE);
-        assertFalse(engine.certified() && engine.rig.stored(1).certificate().orElseThrow().baseTick() <= certifiedAt, "the certificate ended");
+        assertTrue(held(engine).exchangeDue(owed), "its certificate's test finds the exchange due (WPX-1)");
         // Its next start settles the account: 1 mol - 0.25 mol.
         var result = new PassiveIntervalSolver(OXY).solve(owed, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
         var end = vessel(result.graph());
         assertEquals(.75, end.inventory().moles()[names.indexOf("Oxygen")], 1e-12);
         assertEquals(0, end.inventory().tags().total(account));
-        System.out.printf(Locale.ROOT, "WPK2_ENGINE certified at tick %d; an account of -0.25 mol pending %s woke it; settled to %.12f mol of oxygen%n",
+        System.out.printf(Locale.ROOT, "WPK2_ENGINE certified at tick %d; an account of -0.25 mol pending %s is due; settled to %.12f mol of oxygen%n",
                 certifiedAt, pending.speciation(), end.inventory().moles()[names.indexOf("Oxygen")]);
     }
 }

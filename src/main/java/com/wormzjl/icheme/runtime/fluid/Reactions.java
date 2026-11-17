@@ -430,9 +430,6 @@ public final class Reactions {
             if (particlesChecked.getOrDefault(e.getKey(), Long.MIN_VALUE) == end) continue;
             particlesChecked.put(e.getKey(), end);
             coordinator.particlesMoved(e.getKey(), e.getValue().result().graph());
-            // WP4c fix-up: a replay runs no exchange; an island whose booked graph holds one an interval's start would make wakes.
-            var pending = com.wormzjl.icheme.science.fluid.network.SoluteExchange.pending(e.getValue().result().graph(), coordinator.model(e.getKey()));
-            if (!pending.none()) coordinator.exchangePending(e.getKey(), pending);
         }
         // WP4d-3: each island's wet sides; an island whose wet side's wall holds salt is told, so a certified one ends its
         // certificate and its next slice carries the wall's offer (the coordinator compares by value, as for any plan).
