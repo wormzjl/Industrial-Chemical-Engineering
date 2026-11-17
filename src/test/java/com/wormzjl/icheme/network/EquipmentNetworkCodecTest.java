@@ -62,8 +62,9 @@ class EquipmentNetworkCodecTest {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the equipment payloads were equipment-23.
         // icheme-2: the pollution map's payloads joined (WP9).
         // icheme-3: the steam classes gained LP, first, so their ordinals moved; the conversion rules sync and the alarm beacon's payloads (batch 2026-11-15-fluid-interfaces).
-        // icheme-5: the constructor's design carries its material of construction (batch 2026-11-16-fouling-corrosion, WP3).
-        assertEquals("icheme-5", NetworkProtocol.VERSION);
+        // icheme-5: the constructor's design carries its material of construction (batch 2026-11-16-fouling-corrosion, WP3);
+        // icheme-6 since a preset's contents (batch 2026-11-16-solute-reaction-system, WP3b).
+        assertEquals("icheme-6", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99);
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 
@@ -71,7 +72,7 @@ class EquipmentNetworkCodecTest {
 
     /** The removal group's Repair and its structure state (batch 2026-11-16-fouling-corrosion, WP4, still icheme-5). */
     @Test void repairAndStructureStateRoundTrip() {
-        assertEquals("icheme-5", NetworkProtocol.VERSION);
+        assertEquals("icheme-6", NetworkProtocol.VERSION);
         var repair = new EquipmentNetwork.Repair(AT, AT.north(5), -778, 12);
         assertEquals(repair, roundTrip(EquipmentNetwork.Repair.STREAM_CODEC, repair));
         // RepairAnswer carries a Component, as DeconstructAnswer does: its codec needs the game's bootstrap, so it is not round-tripped here.

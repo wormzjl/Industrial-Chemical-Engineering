@@ -6,7 +6,7 @@ import {loadComponents, OUT} from './lib/materials.mjs';
 import {cutBins, compose, blend, standardDensity, tbpYields, cutYields, solveA, solveAB, meanMolarMass, SPLIT_CRUDE, SPLIT_CONDENSATE} from './lib/grades.mjs';
 import {writeJson, isMain} from './lib/out.mjs';
 
-export const REVISION = 'generated-r1';
+export const REVISION = 'generated-r2';
 export const T0_CRUDE = 309.22; // K, the N-pentane NBP: the C6+ distribution starts here
 export const T0_BITUMEN = 473.15; // K, raw bitumen's own initial boiling point (200 C)
 export const DILBIT_BITUMEN_FRACTION = 0.76; // E11
@@ -23,6 +23,19 @@ const BITUMEN = {id: 'bitumen', mode: 'residue', B: 1.5, lightEnds: 0, residue: 
 const CONDENSATE = {id: 'condensate', mode: 'api+residue', api: 70.0, lightEnds: 0.25, residue: 0.0005, sulfur: 0.05, T0: T0_CRUDE, split: SPLIT_CONDENSATE};
 const DILBIT = {id: 'oil_sand_dilbit', label: 'Oil-sand dilbit', apiReal: 21.5, color: '#16120E', transparency: 0.0,
   references: 'ECCC Cold Lake Blend Winter [2015] (2712, API 22.0), Western Canadian Select (2709.1, API 21.1)'};
+/**
+ * Each grade's whole-crude contents (batch 2026-11-16-solute-reaction-system, WP3b): its sulfur is the specification's; its
+ * resins and asphaltenes, wt%, the ECCC fresh oil named (Bakken 1969.1, Alaska North Slope [2015] 2713.1, Western Canadian
+ * Select 2709.1, Cold Lake Blend Winter [2015] 2712); 50 PTB of salt, 150 mg of NaCl or 91 mg of chloride per kg, one sixth
+ * hydrolysable. The catalog fits the tags' factors to these targets on the grade's own cut amounts.
+ */
+export const CONTENT = {
+  light_crude: {resins: 3, asphaltenes: 0.1}, medium_crude: {resins: 6, asphaltenes: 4},
+  heavy_crude: {resins: 11, asphaltenes: 12}, oil_sand_dilbit: {resins: 13, asphaltenes: 13},
+};
+export const CHLORIDE_MG_PER_KG = 91, HYDROLYSABLE_SHARE = 0.1667;
+const contentBlock = (id, sulfur) => ({targets: {sulfur_mass_percent: sulfur, resins_mass_percent: CONTENT[id].resins, asphaltenes_mass_percent: CONTENT[id].asphaltenes,
+  chloride_mg_per_kg: CHLORIDE_MG_PER_KG, hydrolysable_share: HYDROLYSABLE_SHARE}});
 
 const rho15 = rho60 => rho60 * Math.exp(613.9723 / rho60 ** 2 * 0.5556); // API MPMS 11.1 crude expansion, 60 F -> 15 C
 const binsJson = b => b.map(v => Number.isFinite(v) ? +v.toFixed(3) : null);
@@ -42,12 +55,13 @@ const evidence = (extra, methane = true) => [
   'GENERATED_GRADE: no assay values; Riazi 1989 TBP distribution on the shared crude_pc01..12 cuts, shape first (E10): TBP, C1-C5 and 565 C+ meet the specification',
   'API_FROM_CUTS: density and API are what the shared cuts give; the cuts carry the Watson K (11.6-12.0) of the Tia Juana Light characterisation',
   'LIGHT_END_SPLIT: the C1-C5 split by mass is an assumption (CRUDE_GRADES_REVIEW 3.1)' + (methane ? '; its methane makes the grade apply only to packages holding Methane' : ''),
-  'SULFUR_METADATA: sulfur is a specification for display only; no sulfur species are carried',
+  'SULFUR_CARRIED: the specification\'s sulfur is the sulfur tag\'s target in the content block, with the resins, asphaltenes and chloride there (batch 2026-11-16-solute-reaction-system, WP3b)',
   'TRANSPORT: cut liquid viscosity Twu 1985 + ASTM D341 (twu-1985-d341-r1); liquid-mixture pair coefficient fitted to ECCC whole crudes (OGL-Canada)',
   ...extra];
-function assay(comps, id, label, w, provenance, color, transparency) {
+function assay(comps, id, label, w, provenance, color, transparency, sulfur) {
   const amounts = {}; for (const c of comps) if ((w[c.name] || 0) > 0) amounts[c.name] = w[c.name];
-  return {schema_version: 1, id: 'icheme:' + id, basis: 'mass', provenance, appearance: {color, transparency, estimated: true}, revision: REVISION, amounts_by_component: amounts};
+  return {schema_version: 1, id: 'icheme:' + id, basis: 'mass', provenance, appearance: {color, transparency, estimated: true}, revision: REVISION, amounts_by_component: amounts,
+    content: contentBlock(id, sulfur)};
 }
 function wholeCrude(comps, w, sulfur) {
   const d = standardDensity(comps, w);
@@ -67,7 +81,7 @@ export function buildGrades(comps = loadComponents()) {
       method: methodBlock(d), source_whole_crude: wholeCrude(comps, d.w, spec.sulfur),
       yields_tbp_mass_fraction: rounded(d.yields), yields_by_cut_nbp_mass_fraction: rounded(cy)};
     grades.push({id: spec.id, label: spec.label, w: d.w, sulfur: spec.sulfur, yields: d.yields, cutYields: cy, density: d.density, references: spec.references,
-      record: assay(comps, spec.id, spec.label, d.w, provenance, spec.color, spec.transparency)});
+      record: assay(comps, spec.id, spec.label, d.w, provenance, spec.color, spec.transparency, spec.sulfur)});
   }
   const bit = distribution(comps, BITUMEN), con = distribution(comps, CONDENSATE), f = DILBIT_BITUMEN_FRACTION;
   const w = blend(comps, [[bit.w, f], [con.w, 1 - f]]), sulfur = +(f * BITUMEN.sulfur + (1 - f) * CONDENSATE.sulfur).toFixed(2);
@@ -82,7 +96,7 @@ export function buildGrades(comps = loadComponents()) {
     blend: {bitumen: part(bit, BITUMEN), condensate: part(con, CONDENSATE)}, source_whole_crude: wholeCrude(comps, w, sulfur),
     yields_tbp_mass_fraction: rounded(y), yields_by_cut_nbp_mass_fraction: rounded(cy)};
   grades.push({id: DILBIT.id, label: DILBIT.label, w, sulfur, yields: y, cutYields: cy, density: standardDensity(comps, w), references: DILBIT.references,
-    record: assay(comps, DILBIT.id, DILBIT.label, w, provenance, DILBIT.color, DILBIT.transparency)});
+    record: assay(comps, DILBIT.id, DILBIT.label, w, provenance, DILBIT.color, DILBIT.transparency, sulfur)});
   return grades;
 }
 

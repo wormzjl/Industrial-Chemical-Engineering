@@ -726,6 +726,13 @@ public final class MaterialCatalog {
         var solids = SolidMaterialCatalog.parse(resources);
         var tagsById = new TreeMap<String, TagKind>();
         for (var o : group(groups,"solutes").values()) checked(origins,o,() -> { var tag=readTag(o,solids); tagsById.put(tag.id(),tag); });
+        // The members of one sum group share its maximum (WP3b).
+        var groupMaxima=new TreeMap<String,TagKind>();
+        for (var tag : tagsById.values()) if (tag.sumGroup()!=null) {
+            var first=groupMaxima.putIfAbsent(tag.sumGroup(),tag);
+            if (first!=null&&first.sumMaximum()!=tag.sumMaximum())
+                throw new IllegalArgumentException("solutes: sum group "+tag.sumGroup()+" has the maximum "+first.sumMaximum()+" on "+first.id()+" and "+tag.sumMaximum()+" on "+tag.id());
+        }
         var tags = List.copyOf(tagsById.values());
         for (var o : group(groups,"components").values()) checked(origins,o,() -> {
             JsonObject cut = o.has("cut") ? object(o,"cut") : null;
@@ -1081,6 +1088,15 @@ public final class MaterialCatalog {
         double maximum=positive(o,"maximum_per_kg_carrier");
         if(maximum>1)throw new IllegalArgumentException("maximum_per_kg_carrier: must be at most 1");
         var hazard=o.has("hazard")?Optional.of(readHazard(object(o,"hazard"))):Optional.<Hazard>empty();
+        // A sum group (WP3b): its id and the maximum of its members' sum on one carrier, both or neither.
+        if(o.has("sum_group")!=o.has("maximum_sum_per_kg_carrier"))throw new IllegalArgumentException(o.has("sum_group")?"maximum_sum_per_kg_carrier: required with sum_group":"sum_group: required with maximum_sum_per_kg_carrier");
+        String sumGroup=null;double sumMaximum=0;
+        if(o.has("sum_group")) {
+            sumGroup=text(o,"sum_group");
+            if(!sumGroup.matches(TagKind.ID_PATTERN))throw new IllegalArgumentException("sum_group: expected "+TagKind.ID_PATTERN+", got "+sumGroup);
+            sumMaximum=number(o,"maximum_sum_per_kg_carrier");
+            if(!(sumMaximum>0&&sumMaximum<=1))throw new IllegalArgumentException("maximum_sum_per_kg_carrier: must lie in (0, 1]");
+        }
         Optional<TagKind.Solid> solid=Optional.empty();
         if(o.has("solid")) {
             if(!particulate)throw new IllegalArgumentException("solid: only a particulate tag becomes a solid");
@@ -1096,7 +1112,7 @@ public final class MaterialCatalog {
                 throw new IllegalArgumentException(m!=null&&m.startsWith("solid.")?m:"solid."+m,invalid);
             }
         }
-        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid);
+        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid,sumGroup,sumMaximum);
     }
     /** A dataset's {@code corrosion} sub-record ({@link Corrosion}); a refusal names the field. */
     static Corrosion readCorrosion(JsonObject o) {
@@ -1121,6 +1137,13 @@ public final class MaterialCatalog {
                 double value=number(o,key);
                 if(!(value>=0&&value<=tag.maximumPerKgCarrier()))throw new IllegalArgumentException(key+": must lie in [0, "+tag.maximumPerKgCarrier()+"] kg per kg");
                 values.put(key,value);
+            }
+            // A sum group's members (WP3b) sum to at most its maximum on this dataset.
+            var sums=new TreeMap<String,Double>();
+            for(var entry:values.entrySet()){var tag=tags.get(entry.getKey());if(tag.sumGroup()!=null)sums.merge(tag.sumGroup(),entry.getValue(),Double::sum);}
+            for(var entry:sums.entrySet()) {
+                double maximum=tags.values().stream().filter(t->entry.getKey().equals(t.sumGroup())).findFirst().orElseThrow().sumMaximum();
+                if(entry.getValue()>maximum)throw new IllegalArgumentException("sum group "+entry.getKey()+": its tags sum to "+entry.getValue()+" kg per kg, above its maximum "+maximum);
             }
             return new Content(values,bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("content."+invalid.getMessage(),invalid); }
@@ -1796,21 +1819,26 @@ public final class MaterialCatalog {
                 for(double value:profile[t])if(factors[t]*value>caps[t])capped[t]=true;
             }
         }
-        var contents=ContentProfile.contents(profile,factors,caps);
+        var unbounded=ContentProfile.contents(profile,factors,caps);
         int heaviest=ContentProfile.heaviest(w,lower);
         for(int t=0;t<n;t++) {
             var tag=tags.get(t);
             if(tag.distribution()==TagKind.Distribution.HEAVIEST_CUT) {
-                Arrays.fill(contents[t],0);
+                Arrays.fill(unbounded[t],0);
                 double target=spec.targets()==null?0:spec.targets().getOrDefault(tag.id(),0.);
                 if(target>0&&heaviest<0)capped[t]=true;
                 else if(target>0) {
                     double asked=target/w[heaviest];
-                    contents[t][heaviest]=Math.min(caps[t],asked);capped[t]=asked>caps[t];
+                    unbounded[t][heaviest]=Math.min(caps[t],asked);capped[t]=asked>caps[t];
                 }
-                reached[t]=ContentProfile.whole(contents[t],w);
-            } else if(spec.targets()==null||!spec.targets().containsKey(tag.id())) reached[t]=ContentProfile.whole(contents[t],w);
+                reached[t]=ContentProfile.whole(unbounded[t],w);
+            } else if(spec.targets()==null||!spec.targets().containsKey(tag.id())) reached[t]=ContentProfile.whole(unbounded[t],w);
         }
+        // The sum groups' bound on each carrier (WP3b): a tag it cuts is capped and reaches what is left. No second fit.
+        var groups=new String[n];var maxima=new double[n];
+        for(int t=0;t<n;t++){groups[t]=tags.get(t).sumGroup();maxima[t]=tags.get(t).sumMaximum();}
+        var bounded=ContentProfile.bounded(unbounded,groups,maxima);var contents=bounded.contents();
+        for(int t=0;t<n;t++)if(bounded.cut()[t]){capped[t]=true;reached[t]=ContentProfile.whole(contents[t],w);}
         return new AssayContent(contents,reached,capped);
     }
     /**

@@ -9,7 +9,7 @@
       "GENERATED_GRADE: no assay values; Riazi 1989 TBP distribution on the shared crude_pc01..12 cuts, shape first (E10): TBP, C1-C5 and 565 C+ meet the specification",
       "API_FROM_CUTS: density and API are what the shared cuts give; the cuts carry the Watson K (11.6-12.0) of the Tia Juana Light characterisation",
       "LIGHT_END_SPLIT: the C1-C5 split by mass is an assumption (CRUDE_GRADES_REVIEW 3.1)",
-      "SULFUR_METADATA: sulfur is a specification for display only; no sulfur species are carried",
+      "SULFUR_CARRIED: the specification's sulfur is the sulfur tag's target in the content block, with the resins, asphaltenes and chloride there (batch 2026-11-16-solute-reaction-system, WP3b)",
       "TRANSPORT: cut liquid viscosity Twu 1985 + ASTM D341 (twu-1985-d341-r1); liquid-mixture pair coefficient fitted to ECCC whole crudes (OGL-Canada)",
       "DILBIT_BLEND: 76 % generated raw bitumen (T0 473 K, B 1.5, 50 % 565 C+) + 24 % generated condensate (API 70, 25 % C1-C5), by mass (E11)",
       "DILBIT_LIMIT: on these cuts the dilbit reads API 29.0 against about 21.5 for real dilbit, and its liquid viscosity is about 20 times too low (E11)"
@@ -134,7 +134,7 @@
     "transparency": 0,
     "estimated": true
   },
-  "revision": "generated-r1",
+  "revision": "generated-r2",
   "amounts_by_component": {
     "Ethane": 0.0006,
     "Propane": 0.0036,
@@ -154,5 +154,14 @@
     "crude_pc10": 0.1028534035095491,
     "crude_pc11": 0.0945827194911902,
     "crude_pc12": 0.20584788033324228
+  },
+  "content": {
+    "targets": {
+      "sulfur_mass_percent": 3.74,
+      "resins_mass_percent": 13,
+      "asphaltenes_mass_percent": 13,
+      "chloride_mg_per_kg": 91,
+      "hydrolysable_share": 0.1667
+    }
   }
 }

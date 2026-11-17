@@ -22,7 +22,7 @@ class MaterialSoluteTest {
     /** The network package, which holds the twelve crude cuts and the medium crude. */
     private static final String WORLD="icheme:refinery";
     /** The five tags of tools/crude-grades/content-profile.mjs and the medium crude's whole-crude anchors, kg per kg. */
-    private static final Map<String,Double> ANCHORS=Map.of("nitrogen",.0015,"resins",.09,"asphaltenes",.03,"nickel",15e-6,"vanadium",40e-6);
+    private static final Map<String,Double> ANCHORS=Map.of("nitrogen",.0015,"resins",.06,"asphaltenes",.04,"nickel",15e-6,"vanadium",40e-6);
 
     private static Map<String,String> changed(String path,Consumer<JsonObject> edit) { return MaterialCatalogTest.changed(path,edit); }
     private static void refused(Map<String,String> resources,String path,String field) {
@@ -58,7 +58,8 @@ class MaterialSoluteTest {
             assertEquals(row.carriers(),tag.carriers(),row.id());assertEquals(row.tagClass(),tag.tagClass(),row.id());
             assertEquals(row.stranded(),tag.stranded(),row.id());assertEquals(row.ion(),tag.ion(),row.id());
             assertEquals(row.distribution(),tag.distribution(),row.id());assertEquals(row.cap(),tag.maximumPerKgCarrier(),row.id());
-            assertEquals(row.id()+"-r1",tag.revision());
+            // WP3b bumped the two tags of the sum group.
+            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")?"-r2":"-r1"),tag.revision());
             assertTrue(tag.source().contains("batch 2026-11-16-solute-reaction-system"),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());
@@ -148,11 +149,19 @@ class MaterialSoluteTest {
         return resources;
     }
 
+    /** {@code resources} with the bundled medium crude added as a new assay {@code icheme:<id>} without a {@code content} block. */
+    private static Map<String,String> withPlainAssay(Map<String,String> resources,String id) {
+        var assay=JsonParser.parseString(resources.get(ROOT+"assays/medium_crude.json")).getAsJsonObject();
+        assay.addProperty("id","icheme:"+id);assay.remove("content");
+        resources.put(ROOT+"assays/"+id+".json",assay.toString());
+        return resources;
+    }
+
     /** Case 5: an assay's targets are met on its own cut amounts, the chloride on the heaviest cut that holds 1 %; factors scale the profile; bad blocks are refused. */
     @Test void anAssaysContentBlockMeetsItsTargetsOrScalesTheProfile() {
-        var targets=MaterialCatalog.parse(withAssay("targeted","{\"targets\":{\"sulfur_mass_percent\":1.2,\"nitrogen_mg_per_kg\":2000,"
+        var targets=MaterialCatalog.parse(withPlainAssay(withAssay("targeted","{\"targets\":{\"sulfur_mass_percent\":1.2,\"nitrogen_mg_per_kg\":2000,"
                 +"\"nickel_mg_per_kg\":20,\"vanadium_mg_per_kg\":30,\"asphaltenes_mass_percent\":4,\"resins_mass_percent\":8,"
-                +"\"acid_number\":0.5,\"chloride_mg_per_kg\":10,\"hydrolysable_share\":0.25}}"));
+                +"\"acid_number\":0.5,\"chloride_mg_per_kg\":10,\"hydrolysable_share\":0.25}}"),"plain"));
         var expected=Map.of("sulfur",.012,"nitrogen",2e-3,"nickel",20e-6,"vanadium",30e-6,"asphaltenes",.04,"resins",.08,"acid",5e-4,
                 "salt",7.5e-6,"hydrolysable_chloride",2.5e-6);
         for(String pkg:List.of(WORLD,"icheme:tjl20_methane")) {
@@ -173,7 +182,8 @@ class MaterialSoluteTest {
             // A tag without a target keeps factor 1: its default profile.
             var profile=targets.contentProfile(pkg);int fines=targets.tagIndex("coke_fines");
             assertArrayEquals(profile[fines],content.contents()[fines]);
-            assertTrue(targets.assayContent(pkg,"icheme:medium_crude").isEmpty(),"an assay without content has the default contents");
+            // WP3b: every bundled assay has a block now, so the case is the medium crude's amounts without one.
+            assertTrue(targets.assayContent(pkg,"icheme:plain").isEmpty(),"an assay without content has the default contents");
         }
         var factors=MaterialCatalog.parse(withAssay("scaled","{\"factors\":{\"nitrogen\":2,\"nickel\":0.5}}"));
         var content=factors.assayContent(WORLD,"icheme:scaled").orElseThrow();var profile=factors.contentProfile(WORLD);
@@ -207,5 +217,77 @@ class MaterialSoluteTest {
         var stated=MaterialCatalog.parse(changed(cut,o->o.getAsJsonObject("content").addProperty("sulfur",.05)));
         var names=stated.conservedComponents(WORLD);var row=stated.contentProfile(WORLD)[stated.tagIndex("sulfur")];
         assertEquals(.05,row[names.indexOf("crude_pc12")]);assertEquals(.047,row[names.indexOf("crude_pc11")],1e-15);
+    }
+
+    // ---------------- the sum bound on resins and asphaltenes (WP3b) ----------------
+
+    /** The bundled bound: one group, its maximum on both records, read from the catalog. */
+    @Test void theResinsAndAsphaltenesShareOneSumGroup() {
+        var catalog=MaterialCatalog.bundled();
+        var resins=catalog.tag("resins").orElseThrow();var asphaltenes=catalog.tag("asphaltenes").orElseThrow();
+        assertEquals("resins_asphaltenes",resins.sumGroup());assertEquals(resins.sumGroup(),asphaltenes.sumGroup());
+        assertEquals(resins.sumMaximum(),asphaltenes.sumMaximum());assertTrue(resins.sumMaximum()>0&&resins.sumMaximum()<=1);
+        for(var tag:catalog.tags())if(tag!=resins&&tag!=asphaltenes){assertNull(tag.sumGroup(),tag.id());assertEquals(0,tag.sumMaximum(),tag.id());}
+        // Every cut's default content is under the bound.
+        var names=catalog.conservedComponents(WORLD);var profile=catalog.contentProfile(WORLD);
+        int r=catalog.tagIndex("resins"),a=catalog.tagIndex("asphaltenes");
+        for(int k=0;k<names.size();k++)assertTrue(profile[r][k]+profile[a][k]<=resins.sumMaximum(),names.get(k));
+    }
+
+    /** A sum group with one field missing, a maximum outside (0, 1], two maxima in one group, or a cut over its bound is refused. */
+    @Test void anInvalidSumGroupIsRefused() {
+        refused(changed("solutes/resins.json",o->o.remove("maximum_sum_per_kg_carrier")),"solutes/resins.json","maximum_sum_per_kg_carrier: ");
+        refused(changed("solutes/resins.json",o->o.remove("sum_group")),"solutes/resins.json","sum_group: ");
+        refused(changed("solutes/resins.json",o->o.addProperty("maximum_sum_per_kg_carrier",1.5)),"solutes/resins.json","maximum_sum_per_kg_carrier: ");
+        refused(changed("solutes/resins.json",o->o.addProperty("maximum_sum_per_kg_carrier",0)),"solutes/resins.json","maximum_sum_per_kg_carrier: ");
+        double bound=MaterialCatalog.bundled().tag("resins").orElseThrow().sumMaximum();
+        var split=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(changed("solutes/asphaltenes.json",o->o.addProperty("maximum_sum_per_kg_carrier",bound/2))));
+        assertTrue(split.getMessage().contains("sum group resins_asphaltenes"),split.getMessage());
+        // crude_pc12 with both tags at their own caps: the pair sums above the bound.
+        String cut="properties/crude_pc12.json";var bundled=MaterialCatalog.bundled();
+        double resins=bundled.tag("resins").orElseThrow().maximumPerKgCarrier(),asphaltenes=bundled.tag("asphaltenes").orElseThrow().maximumPerKgCarrier();
+        assertTrue(resins+asphaltenes>bound,"the caps allow a sum above the bound");
+        var over=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(changed(cut,o->{o.getAsJsonObject("content").addProperty("resins",resins);o.getAsJsonObject("content").addProperty("asphaltenes",asphaltenes);})));
+        assertTrue(over.getMessage().startsWith(ROOT+cut+": content.sum group resins_asphaltenes"),over.getMessage());
+    }
+
+    // ---------------- the bundled crudes' contents (WP3b) ----------------
+
+    /** A target key of an assay's content block: its tag and its scale to kg per kg of crude (as the catalog reads it). */
+    private static final Map<String,Object[]> TARGET_KEYS=Map.of("sulfur_mass_percent",new Object[]{"sulfur",.01},
+            "resins_mass_percent",new Object[]{"resins",.01},"asphaltenes_mass_percent",new Object[]{"asphaltenes",.01});
+
+    /**
+     * Each bundled crude states its contents: every target its block states is reached within 1e-9 relative and no tag is
+     * capped; the chloride is split by the hydrolysable share; tags without a target keep factor 1 on the grade's own cuts.
+     */
+    @Test void eachBundledCrudeReachesItsContentTargets() {
+        var catalog=MaterialCatalog.bundled();var names=catalog.conservedComponents(WORLD);int pc12=names.indexOf("crude_pc12");
+        double bound=catalog.tag("resins").orElseThrow().sumMaximum();
+        for(String assay:List.of("light_crude","medium_crude","heavy_crude","oil_sand_dilbit")) {
+            var block=JsonParser.parseString(catalog.resources().get(ROOT+"assays/"+assay+".json")).getAsJsonObject().getAsJsonObject("content").getAsJsonObject("targets");
+            var content=catalog.assayContent(WORLD,"icheme:"+assay).orElseThrow();
+            var line=new StringBuilder("WP3B_ASSAY "+assay+":");
+            for(var e:TARGET_KEYS.entrySet()) {
+                int t=catalog.tagIndex((String)e.getValue()[0]);double target=block.get(e.getKey()).getAsDouble()*(double)e.getValue()[1];
+                line.append(' ').append(e.getValue()[0]).append(" target ").append(target).append(" reached ").append(content.reached()[t]).append(" capped ").append(content.capped()[t]);
+                assertFalse(content.capped()[t],assay+" "+e.getValue()[0]);
+                assertEquals(target,content.reached()[t],1e-9*target,assay+" "+e.getValue()[0]);
+            }
+            double chloride=block.get("chloride_mg_per_kg").getAsDouble()*1e-6,share=block.get("hydrolysable_share").getAsDouble();
+            int salt=catalog.tagIndex("salt"),hydrolysable=catalog.tagIndex("hydrolysable_chloride");
+            assertEquals(chloride*(1-share),content.reached()[salt],1e-9*chloride,assay+" salt");
+            assertEquals(chloride*share,content.reached()[hydrolysable],1e-9*chloride,assay+" hydrolysable chloride");
+            assertFalse(content.capped()[salt]||content.capped()[hydrolysable],assay);
+            int r=catalog.tagIndex("resins"),a=catalog.tagIndex("asphaltenes");
+            for(int k=0;k<names.size();k++)assertTrue(content.contents()[r][k]+content.contents()[a][k]<=bound*(1+1e-15),assay+" "+names.get(k)+" under the sum bound");
+            for(String tag:List.of("nitrogen","nickel","vanadium","acid")) {
+                int t=catalog.tagIndex(tag);assertFalse(content.capped()[t],assay+" "+tag);
+                assertArrayEquals(catalog.contentProfile(WORLD)[t],content.contents()[t],assay+" "+tag+": factor 1 on the default profile");
+                line.append(' ').append(tag).append(' ').append(content.reached()[t]);
+            }
+            line.append("; crude_pc12 resins ").append(content.contents()[r][pc12]).append(" asphaltenes ").append(content.contents()[a][pc12]);
+            System.out.println(line);
+        }
     }
 }
