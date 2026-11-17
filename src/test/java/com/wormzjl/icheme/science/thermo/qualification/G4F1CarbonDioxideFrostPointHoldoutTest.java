@@ -42,6 +42,8 @@ import org.junit.jupiter.api.Test;
 class G4F1CarbonDioxideFrostPointHoldoutTest {
     static final String PILOT = "icheme:pilot_cryogenic";
     static final String RESOURCES = "science/thermo/solid-co2-holdouts/";
+    /** Fandino et al. 2015, Int. J. Greenh. Gas Control 36, 78, table 8: in the research folder only ({@link #researchRows}). */
+    static final String FANDINO = "fandino-2015-ijggc-36-78-table8.tsv";
     static final FluidTpEquilibrium SERVICE = PackageBinding.equilibrium(com.wormzjl.icheme.science.material.PilotCryogenicTestCatalog.withPilot(), PILOT);
     static final List<String> BASIS = SERVICE.contract().components();
 
@@ -51,10 +53,37 @@ class G4F1CarbonDioxideFrostPointHoldoutTest {
     }
 
     static List<String[]> rows(String file) {
-        List<String[]> rows = new ArrayList<>();
         var stream = G4F1CarbonDioxideFrostPointHoldoutTest.class.getClassLoader().getResourceAsStream(RESOURCES + file);
         assertNotNull(stream, file);
-        try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+        return rows(new InputStreamReader(stream, StandardCharsets.UTF_8));
+    }
+
+    /** The research folder's holdouts, below the main checkout's git-ignored {@code research/}. */
+    static final String RESEARCH = "research/2026-09-24-coolprop-low-temperature/sources/solid-co2-holdouts/";
+
+    /**
+     * The rows of a holdout table that is not published with the mod (its terms do not allow it; batch
+     * 2026-11-16-solute-reaction-system, WPL-1): read from the main checkout's git-ignored research folder, {@link #RESEARCH}
+     * + {@code name}, found by walking up from the working directory to the directory that holds {@code research/INDEX.md}
+     * (a worktree lies below the main checkout). Null where that folder or the file is absent: the tests that read it skip.
+     */
+    static List<String[]> researchRows(String name) {
+        for (var dir = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            if (!java.nio.file.Files.isRegularFile(dir.resolve("research/INDEX.md"))) continue;
+            var file = dir.resolve(RESEARCH + name);
+            if (!java.nio.file.Files.isRegularFile(file)) return null;
+            try {
+                return rows(java.nio.file.Files.newBufferedReader(file, StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return null;
+    }
+
+    private static List<String[]> rows(java.io.Reader source) {
+        List<String[]> rows = new ArrayList<>();
+        try (var reader = new BufferedReader(source)) {
             boolean header = true;
             for (String line; (line = reader.readLine()) != null; ) {
                 if (line.startsWith("#") || line.isBlank()) continue;
@@ -316,13 +345,19 @@ class G4F1CarbonDioxideFrostPointHoldoutTest {
         assertTrue(holds == 0 && beyond <= 14, "holds " + holds + ", beyond " + beyond);
     }
 
-    /** Fandino 2015: the CO2 + N2 three-phase points near the CO2 triple point, as the engine answers them. */
+    /**
+     * Fandino 2015: the CO2 + N2 three-phase points near the CO2 triple point, as the engine answers them. The table (an
+     * accepted manuscript under a no-derivatives licence) is not published: it is read from the research folder
+     * ({@link #researchRows}) and the test is skipped without it.
+     */
     @Test
     void fandinoThreePhasePointsAreNotAnsweredAsVapourSolid() {
+        var fandino = researchRows(FANDINO);
+        org.junit.jupiter.api.Assumptions.assumeTrue(fandino != null, FANDINO + ": not published (its terms); present only with the research folder");
         var ws = SERVICE.newWorkspace();
         int answered = 0;
         System.out.println("T K | P MPa | x_CO2 | TP answer | onset at P");
-        for (String[] c : rows("fandino-2015-ijggc-36-78-table8.tsv")) {
+        for (String[] c : fandino) {
             double t = number(c[1]), p = number(c[2]) * 1e6;
             for (double x : new double[] {0.99, 0.9, 0.5}) {
                 double[] z = {1 - x, 0, 0, x};
