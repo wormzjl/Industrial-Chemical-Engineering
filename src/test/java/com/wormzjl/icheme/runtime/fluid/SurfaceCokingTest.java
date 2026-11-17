@@ -1,7 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
-import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.fluid.network.SurfaceCoking;
 import com.wormzjl.icheme.science.integrity.FoulingLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.reaction.Reaction;
@@ -21,11 +21,11 @@ class SurfaceCokingTest {
     private static final double KELVIN = 623.15, PRESSURE = 20e5, SPEED = 1;
 
     /** The medium crude's oil liquid at the reference state, on the network model. */
-    static Reactions.OilLiquid mediumCrude() {
+    static SurfaceCoking.OilLiquid mediumCrude() {
         var model = FluidTestSupport.networkModel();
         var preset = FluidPresetCatalog.resolve(CATALOG).stream().filter(p -> p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
         var state = model.flashTP(KELVIN, PRESSURE, preset.moleFractions().clone(), () -> {});
-        var oil = Reactions.oilLiquid(model, state);
+        var oil = SurfaceCoking.oilLiquid(model, state);
         assertNotNull(oil, "the medium crude holds an oil liquid at 623.15 K and 20 bar");
         return oil;
     }

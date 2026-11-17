@@ -12,8 +12,15 @@ import java.util.*;
  * the plan (decision D-r5).
  */
 public final class TagPlan {
-    /** A record by its index in {@link #reactions} and its coefficient: {@code k} (1/s) at a node, {@code X} on a pipe. */
-    public record Term(int reaction, double coefficient) {}
+    /**
+     * A record by its index in {@link #reactions} and its coefficient: {@code k} (1/s) at a node, {@code X} on a pipe; and,
+     * for a pipe's threshold record (WP4s), the part {@code deposit} in [0, 1] of what it converts that leaves for the wall
+     * instead of becoming its products. 0 for every other term.
+     */
+    public record Term(int reaction, double coefficient, double deposit) {
+        /** A term without a deposit part. */
+        public Term(int reaction, double coefficient) { this(reaction, coefficient, 0); }
+    }
 
     /** The plan with no term: the tag pass is the one of WP2, bit for bit. */
     public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of());
@@ -31,8 +38,9 @@ public final class TagPlan {
     }
 
     /**
-     * A plan; refused: a record index outside {@code reactions}, a node or pipe term of a record whose law is not
-     * {@code first_order}, a {@code k} that is negative or not finite, an {@code X} outside [0, 1], an at-once entry of a
+     * A plan; refused: a record index outside {@code reactions}, a node term of a record whose law is not {@code first_order},
+     * a pipe term of one that is neither {@code first_order} nor {@code threshold_deposit}, a deposit part outside [0, 1] or
+     * on a record that is not a threshold one, a {@code k} that is negative or not finite, an {@code X} outside [0, 1], an at-once entry of a
      * record that is not an at-once {@code transfer}, or one record twice in one list. Empty lists are dropped; a plan with
      * no entry is {@link #EMPTY}.
      */
@@ -63,7 +71,9 @@ public final class TagPlan {
                 String where = (share ? "pipe " : "node ") + entry.getKey();
                 if (term.reaction() < 0 || term.reaction() >= records.size()) throw new IllegalArgumentException(where + ": no record " + term.reaction());
                 var record = records.get(term.reaction());
-                if (!(record.law() instanceof Reaction.FirstOrder)) throw new IllegalArgumentException(where + ": " + record.id() + " is no first-order record");
+                boolean threshold = share && record.law() instanceof Reaction.ThresholdDeposit;
+                if (!(record.law() instanceof Reaction.FirstOrder) && !threshold) throw new IllegalArgumentException(where + ": " + record.id() + (share ? " is neither a first-order nor a threshold record" : " is no first-order record"));
+                if (!(term.deposit() >= 0 && term.deposit() <= 1) || term.deposit() > 0 && !threshold) throw new IllegalArgumentException(where + ": " + record.id() + " has a deposit part " + term.deposit());
                 double v = term.coefficient();
                 if (share ? !(v >= 0 && v <= 1) : !(v >= 0) || Double.isInfinite(v)) throw new IllegalArgumentException(where + ": " + record.id() + (share ? " converts " + v + ", outside [0, 1]" : " has k " + v + ", negative or not finite"));
                 if (!seen.add(term.reaction())) throw new IllegalArgumentException(where + ": " + record.id() + " twice");

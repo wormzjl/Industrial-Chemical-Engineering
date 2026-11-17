@@ -29,7 +29,7 @@ class MaterialReactionTest {
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
         assertEquals(List.of("asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","resin_reaction","surface_coking"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
-        for(var r:CATALOG.reactions()){assertEquals(r.id()+"-r1",r.revision());assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
+        for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
 
         var hydrolysis=record("chloride_hydrolysis");
         assertEquals(List.of(new Reaction.Use("hydrolysable_chloride",1)),hydrolysis.uses());
