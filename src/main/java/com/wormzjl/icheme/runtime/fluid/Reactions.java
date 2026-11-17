@@ -241,6 +241,9 @@ public final class Reactions {
             if (particlesChecked.getOrDefault(e.getKey(), Long.MIN_VALUE) == end) continue;
             particlesChecked.put(e.getKey(), end);
             coordinator.particlesMoved(e.getKey(), e.getValue().result().graph());
+            // WP4c fix-up: a replay runs no exchange; an island whose booked graph holds one an interval's start would make wakes.
+            var pending = com.wormzjl.icheme.science.fluid.network.SoluteExchange.pending(e.getValue().result().graph(), coordinator.model(e.getKey()));
+            if (!pending.none()) coordinator.exchangePending(e.getKey(), pending);
         }
         // WP4b-2: an island whose vessels hold the ions of a compound it does not list grows it.
         ionsChecked.keySet().removeIf(island -> !islands.containsKey(island));

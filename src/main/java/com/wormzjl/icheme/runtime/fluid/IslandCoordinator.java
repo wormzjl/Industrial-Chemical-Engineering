@@ -370,6 +370,21 @@ public final class IslandCoordinator {
         if(now.length!=i.particles.length){toWake.add(island);return;}
         for(int n=0;n<now.length;n++)if(i.model.particlesMoved(i.particles[n],now[n])){toWake.add(island);return;}
     }
+    /**
+     * Island {@code island}'s booked graph holds exchanges an interval's start would make ({@code SoluteExchange.pending},
+     * WP4c fix-up). A certified island's replay does what its interval booked: it ends its certificate at the next decision
+     * point, as {@link #plansMoved}, where a vessel's solid part is pending (a certified interval holds no solid exchange: a
+     * vessel whose solids change is refused one) or its speciation part is pending and its certified interval books no
+     * {@code SOLUTE} transfer without solids at that vessel ({@link IslandCertificate#speciationExchanged}). Its slices then
+     * make the exchange. A flowing steady vessel whose interval holds its exchange keeps the certificate.
+     */
+    public void exchangePending(long island,com.wormzjl.icheme.science.fluid.network.SoluteExchange.Pending pending){
+        owned();var i=islands.get(island);
+        if(i==null||i.certificate==null||pending.none())return;
+        if(!pending.solid().isEmpty()){toWake.add(island);return;}
+        var booked=i.certificate.speciationExchanged();
+        for(long node:pending.speciation())if(!booked.contains(node)){toWake.add(island);return;}
+    }
     /** A running column's plan for {@code island} moved: a certified island ends its certificate at the next decision point. */
     public void portsMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
     private boolean reconsideringPartners;

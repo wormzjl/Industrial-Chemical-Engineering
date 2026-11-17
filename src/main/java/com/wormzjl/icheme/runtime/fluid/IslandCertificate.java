@@ -457,6 +457,20 @@ public final class IslandCertificate {
     }
     /** The solved interval this certificate replays, with the graph it started from. */
     public Interval interval(){return summary.interval;}
+    private java.util.Set<Long> speciationExchanged;
+    /**
+     * The nodes at which the certified interval books a {@code SOLUTE} transfer without solids, a speciation exchange its
+     * span replays as a rate (WP4c fix-up): built once per certificate.
+     */
+    public java.util.Set<Long> speciationExchanged() {
+        var out=speciationExchanged;
+        if(out==null) {
+            var set=new java.util.HashSet<Long>();
+            for(var b:summary.interval.result().boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE&&b.solids().empty())set.add(b.nodeId());
+            speciationExchanged=out=java.util.Set.copyOf(set);
+        }
+        return out;
+    }
 
     /**
      * The per-interval change d the horizon was set from ({@link Summary#drift}): zero for the identity map, where

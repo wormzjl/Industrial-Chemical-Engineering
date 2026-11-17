@@ -195,6 +195,19 @@ class SoluteExchangeTest {
         assertSame(g, r.graph()); assertFalse(r.converted()); assertTrue(r.boundaries().isEmpty());
     }
 
+    /** WP4c fix-up: nothing is pending on an island without tags, nor on a wet drum whose ions sit on its water. */
+    @Test void nothingIsPendingWithoutTagsOrWithTheIonsOnTheWater() {
+        var plain = graph(vessel(drum(MODEL, 313.15, 2e5, .3, .2, 1e-4)));
+        assertTrue(SoluteExchange.pending(plain, MODEL).none(), "a stock without tags (its defaults hold no account)");
+        var today = graph(new PassiveNetwork.Reservoir(1, 0, drum(TODAY, 313.15, 2e5, .3, .2, 0)));
+        assertTrue(SoluteExchange.pending(today, TODAY).none(), "an island without either plan");
+        var exchanged = SoluteExchange.exchange(plain, MODEL, NOOP).graph();
+        assertTrue(ionsEverywhere(only(new InventoryEquilibrium.Refreshed(exchanged, List.of(), true)), "acid_chloride") > 0);
+        assertTrue(SoluteExchange.pending(exchanged, MODEL).none(), "a wet drum with its ions on the water");
+        var onCut = graph(vessel(drum(MODEL, 313.15, 2e5, .3, .2, 0), "acid_chloride", oil, 1e-6));
+        assertEquals(List.of(1L), SoluteExchange.pending(onCut, MODEL).speciation(), "an account on a cut of a wet drum is pending");
+    }
+
     @Test void anIslandOfTodayHasNoPlan() {
         assertNull(TODAY.tagModel().speciation());
         var g = graph(new PassiveNetwork.Reservoir(1, 0, drum(TODAY, 313.15, 2e5, .3, .2, 0)));

@@ -72,6 +72,66 @@ public final class SoluteExchange {
                 : new InventoryEquilibrium.Refreshed(new PassiveNetwork(nodes, graph.pipes(), graph.scheduledTransfers()), booked, true);
     }
 
+    /**
+     * The vessels of a graph whose next interval's start would make an exchange (WP4c fix-up), by part: {@code solid}, the
+     * solid part; {@code speciation}, the speciation part. Ids in the graph's node order.
+     */
+    public record Pending(List<Long> solid, List<Long> speciation) {
+        public static final Pending NONE = new Pending(List.of(), List.of());
+        public Pending { solid = List.copyOf(solid); speciation = List.copyOf(speciation); }
+        public boolean none() { return solid.isEmpty() && speciation.isEmpty(); }
+    }
+
+    /**
+     * Which vessels of {@code graph} an interval's start would exchange (WP4c fix-up): a vessel (a reservoir, not fixed, not
+     * empty) whose (a) tag of the solid plan is above its flag, by the test {@link #solid} uses, is pending in its solid
+     * part; one that (b) holds an account of the speciation plan other than 0 while it has no free water, or (c) holds such
+     * an account on a carrier other than the water while it has free water, in its speciation part. No solve and no flash:
+     * tag sums and the aqueous slot only. {@link Pending#NONE} after two null tests on a model without either plan. A
+     * certificate's replay runs no exchange beyond the {@code SOLUTE} transfers its interval holds, so the coordinator wakes
+     * an island where a vessel's part is pending that its certified interval does not book ({@code Reactions},
+     * {@code IslandCoordinator.exchangePending}).
+     */
+    public static Pending pending(PassiveNetwork graph, FluidThermodynamics model) {
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids();
+        if (plan == null && solids == null) return Pending.NONE;
+        int water = tags.water();
+        List<Long> solid = null, speciation = null;
+        for (var node : graph.reservoirs()) {
+            if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
+            var held = node.inventory().tags();
+            if (held == null) continue;
+            var state = node.state();
+            if (solids != null) {
+                double liquid = -1;
+                for (var entry : solids.entries()) {
+                    double fines = held.total(entry.tag());
+                    if (!(fines > 0)) continue;
+                    if (liquid < 0) liquid = liquidMass(model, state);
+                    if (!(liquid > 0) || fines > entry.flagMassFraction() * liquid) { if (solid == null) solid = new ArrayList<>(); solid.add(node.id()); break; }
+                }
+            }
+            if (plan != null) {
+                boolean wet = freeWater(model, state) > 0, found = false;
+                for (var entry : plan.entries()) for (int c = 0; c < held.carriers() && !found; c++)
+                    found = held.get(entry.tag(), c) != 0 && (!wet || c != water);
+                if (found) { if (speciation == null) speciation = new ArrayList<>(); speciation.add(node.id()); }
+            }
+        }
+        return solid == null && speciation == null ? Pending.NONE : new Pending(solid == null ? List.of() : solid, speciation == null ? List.of() : speciation);
+    }
+
+    /** The mass of {@code state}'s liquid slots (oil and aqueous), kg: the base of a solid's flag. */
+    private static double liquidMass(FluidThermodynamics model, FluidThermodynamics.State state) {
+        double liquid = 0;
+        for (int slot = 1; slot < 3; slot++) {
+            if (!(state.slotVolume(slot) > 0)) continue;
+            var x = state.amountsView(slot);
+            for (int c = 0; c < x.length; c++) liquid += x[c] * model.molecularWeight(c);
+        }
+        return liquid;
+    }
+
     /** A vessel after its exchange and the transfer that books it. */
     record Exchanged(PassiveNetwork.Reservoir node, ConservativeTransport.BoundaryTransfer boundary, Speciation.Result solved) {}
 
@@ -182,12 +242,7 @@ public final class SoluteExchange {
         for (var entry : plan.entries()) any |= held.total(entry.tag()) > 0;
         if (!any) return null;
         var moles = inventory.moles(); var state = node.state();
-        double liquid = 0;
-        for (int slot = 1; slot < 3; slot++) {
-            if (!(state.slotVolume(slot) > 0)) continue;
-            var x = state.amountsView(slot);
-            for (int c = 0; c < x.length; c++) liquid += x[c] * model.molecularWeight(c);
-        }
+        double liquid = liquidMass(model, state);
         double[] amounts = null; double[][] kg = null; double heat = 0;
         var gained = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
         for (var entry : plan.entries()) {

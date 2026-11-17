@@ -117,6 +117,8 @@ class SolidExchangeTest {
         System.out.printf(Locale.ROOT, "WP4C_FLAG %.4e kg of fines in %.1f kg of liquid: flashCalls %d, solidExchanges %d%n", .5e-6 * liquid, liquid,
                 SolverDiagnostics.flashCalls.sum(), SolverDiagnostics.solidExchanges.sum());
         assertSame(g, r.graph()); assertFalse(r.converted());
+        assertTrue(SoluteExchange.pending(g, MODEL).none(), "below the flag nothing is pending");
+        assertEquals(List.of(1L), SoluteExchange.pending(graph(withFines(state, 2e-6 * liquid)), MODEL).solid(), "above it the solid part is");
         assertEquals(0, SolverDiagnostics.flashCalls.sum()); assertEquals(0, SolverDiagnostics.solidExchanges.sum());
         assertNull(plain.inventory().tags());
     }
