@@ -34,10 +34,12 @@ public final class Flare {
     /** Nitrogen per oxygen in air. */
     public static final double AIR_NITROGEN = 3.76;
     /**
-     * The products' enthalpy rise from 298.15 to 1700 K, J/mol (JANAF tables, rounded): CO2, H2O (gas), N2, O2, SO2. Over
-     * 1401.85 K they are the mean heat capacities the flame temperature takes.
+     * The products' enthalpy rise from 298.15 to 1700 K, J/mol, rounded to 1 J/mol: CO2, H2O (gas), N2, O2, SO2, from the
+     * records' {@code ideal_gas_thermochemistry} (NASA Glenn coefficients, NASA/TP-2002-211556; FlareTest holds them to
+     * {@code IdealGasThermo.sensibleEnthalpy(1700)}). Over 1401.85 K they are the mean heat capacities the flame
+     * temperature takes.
      */
-    static final double CO2 = 73.5e3, H2O = 57.8e3, N2 = 45.4e3, O2 = 48.0e3, SO2 = 72.5e3;
+    static final double CO2 = 73481, H2O = 57872, N2 = 45429, O2 = 47974, SO2 = 73611;
     /** Exit velocities of 40 CFR 60.18, m/s: always stable below, never above. */
     public static final double LOW_VELOCITY = 18.3, HIGH_VELOCITY = 122;
     /** The flame's radiated share of its heat release, and the flux allowed at the stack's base, W/m² (continuous exposure). */

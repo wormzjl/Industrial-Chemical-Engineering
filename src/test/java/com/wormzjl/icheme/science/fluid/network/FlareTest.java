@@ -85,4 +85,17 @@ class FlareTest {
         assertEquals(0, Flare.exitVelocity(-1, .65, .3), "no reverse flow");
         assertEquals(0, Flare.exitVelocity(1, 0, .3), "no density, no velocity");
     }
+
+    /** WPN-1: the products' enthalpy rises are the records' NASA Glenn blocks at 1700 K, so they cannot drift from them. */
+    @Test void theEnthalpyRisesAreTheRecords() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        String[] ids = {"CarbonDioxide", "Water", "Nitrogen", "Oxygen", "SulfurDioxide"};
+        double[] held = {Flare.CO2, Flare.H2O, Flare.N2, Flare.O2, Flare.SO2};
+        for (int k = 0; k < ids.length; k++) {
+            double rise = catalog.idealGasThermo(ids[k]).orElseThrow().sensibleEnthalpy(Flare.FLAME_LIMIT);
+            System.out.printf(java.util.Locale.ROOT, "WPN1_RISE %s %.4f J/mol, held %.0f%n", ids[k], rise, held[k]);
+            assertEquals(rise, held[k], .5, ids[k]);
+        }
+        System.out.printf(java.util.Locale.ROOT, "WPN1_FLAME methane %.3f K; 6 N2 : 1 CH4 %.3f K; hydrogen %.3f K%n", flame(1, 0, 0, 0, 0), flame(1, 6, 0, 0, 0), flame(0, 0, 1, 0, 0));
+    }
 }
