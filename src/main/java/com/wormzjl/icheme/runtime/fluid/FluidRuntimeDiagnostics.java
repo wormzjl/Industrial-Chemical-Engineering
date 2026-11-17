@@ -54,6 +54,8 @@ public final class FluidRuntimeDiagnostics {
     public static final LongAdder certificateWakes=new LongAdder();
     /** Certified islands woken because their booked graph holds an exchange their interval does not book (WP4c fix-up, WP4d-2). */
     public static final LongAdder exchangeWakes=new LongAdder();
+    /** A heat side's wall asked for more salt than it held (WP4d-3): its load set to 0. */
+    public static final LongAdder saltOverdrawn=new LongAdder();
     /** Certificates an exchanger's other side's commit ended (batch 2026-10-27-heat-exchanger-design, plan section 5.2). */
     public static final LongAdder couplingWakes=new LongAdder();
     /** Materialisations of certified islands, and the online ticks they advanced by replay (the identity at drift 0 included). */
@@ -103,7 +105,7 @@ public final class FluidRuntimeDiagnostics {
         map.put("completionsRouted",completionsRouted);map.put("islandsPublished",islandsPublished);
         map.put("deadlinesFired",deadlinesFired);
         map.put("drainContinuations",drainContinuations);map.put("drainContinuationsDeferred",drainContinuationsDeferred);
-        map.put("certificatesIssued",certificatesIssued);map.put("certificatesRenewed",certificatesRenewed);map.put("certificateWakes",certificateWakes);map.put("exchangeWakes",exchangeWakes);map.put("couplingWakes",couplingWakes);
+        map.put("certificatesIssued",certificatesIssued);map.put("certificatesRenewed",certificatesRenewed);map.put("certificateWakes",certificateWakes);map.put("exchangeWakes",exchangeWakes);map.put("saltOverdrawn",saltOverdrawn);map.put("couplingWakes",couplingWakes);
         map.put("materialisations",materialisations);map.put("replayedTicks",replayedTicks);
         map.put("bucketFlushes",bucketFlushes);map.put("devicePresentations",devicePresentations);map.put("staticPayloads",staticPayloads);
         map.put("queuedInputs",queuedInputs);map.put("inputReplies",inputReplies);

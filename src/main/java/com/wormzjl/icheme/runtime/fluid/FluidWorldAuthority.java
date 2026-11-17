@@ -206,7 +206,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         // The reactions at their sites (WP4r): their coefficients at the walls' cadence, each island's plan read at its dispatch.
-        reactions=new Reactions(topology,registry::owner,runtime.coordinator(),catalog.reactions(),IChemE::integritySettings);integrity.deposits(reactions::depositRate);shafts.reactions(reactions);runtime.coordinator().tagPlans(reactions::plan);
+        reactions=new Reactions(topology,registry::owner,runtime.coordinator(),catalog.reactions(),IChemE::integritySettings);integrity.deposits(reactions::depositRate);integrity.salts(catalog.reactions());shafts.reactions(reactions);runtime.coordinator().tagPlans(reactions::plan);
         // A running column's trays foul and its wall is lost with the solids it carries (WP8 of batch 2026-11-16-fouling-corrosion).
         columns.wear(IChemE::integritySettings,corrosionStandards(catalog,model));
         // Block entities whose chunks loaded before this authority existed never reported themselves: every device

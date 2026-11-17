@@ -752,7 +752,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if (releases != null) releases.booked(island, start, end, result);
         // The pumps' wear over the span (W10b).
         if (health != null) health.booked(island, start, end, result);
-        // The walls keep the island's last result for their next cadence (batch 2026-11-16-fouling-corrosion): no arithmetic here.
+        // The walls keep the island's last result for their next cadence (batch 2026-11-16-fouling-corrosion), and the salt the
+        // span booked at heat sides' pipes reaches their walls now (WP4d-3).
         if (integrity != null) integrity.booked(island, start, end, result);
         // The reactions keep it too, for their coefficients at the same cadence (WP4r).
         if (reactions != null) reactions.booked(island, start, end, result);

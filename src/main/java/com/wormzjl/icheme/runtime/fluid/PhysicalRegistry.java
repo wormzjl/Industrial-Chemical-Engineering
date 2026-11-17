@@ -126,8 +126,10 @@ public final class PhysicalRegistry {
         var levels=new HashMap<Long,Integer>();
         for(var r:records) {
             var f=facts.get(r.device().id());
-            if(f==null||f.fouling()==0||Integrity.kind(r)!=Integrity.Kind.HEAT_SIDE)continue;
-            int level=com.wormzjl.icheme.science.integrity.FoulingLaw.level(f.fouling());
+            if(f==null||f.fouling()==0&&f.saltLoad()==0||Integrity.kind(r)!=Integrity.Kind.HEAT_SIDE)continue;
+            // WP4d-3: the wall's salt joins its deposit, at the catalog's salt density.
+            double salt=f.saltLoad()>0?com.wormzjl.icheme.science.integrity.FoulingLaw.saltResistance(f.saltLoad(),Integrity.saltDensity(MaterialRuntime.active().reactions())):0;
+            int level=com.wormzjl.icheme.science.integrity.FoulingLaw.level(f.fouling()+salt);
             if(level>0)levels.put(r.device().id(),level);
         }
         return levels;

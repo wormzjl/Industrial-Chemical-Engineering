@@ -123,7 +123,8 @@ public final class Integrity {
     }
 
     private static final class Record {
-        double loss, fouling;
+        /** Wall loss (mm), fouling deposit (m²K/W) and (WP4d-3) the salt load, kg of salt per m² of the side's wetted wall. */
+        double loss, fouling, salt;
         boolean wrecked;
         Kind kind;
         /** The corrosion rate (inside and air) and the erosion rate, mm/y, kept apart so that a switch turned off stops its part at once. */
@@ -145,7 +146,7 @@ public final class Integrity {
         }
 
         boolean isNew() {
-            return loss == 0 && fouling == 0 && !wrecked;
+            return loss == 0 && fouling == 0 && salt == 0 && !wrecked;
         }
 
         /** The wall's rate under {@code s}, mm/y: each part only while its switch is on. */
@@ -218,6 +219,7 @@ public final class Integrity {
             w.loss = facts.wallLoss();
             w.fouling = facts.fouling();
             w.wrecked = facts.wrecked();
+            w.salt = facts.saltLoad();
             walls.put(id, w);
         });
         // One whole discovery at the start; later ones sweep SWEEP registrations per cadence.
@@ -228,8 +230,97 @@ public final class Integrity {
     }
 
     /** The deposit level a heat side's passage compiles with under {@code s} (WP5): its whole steps, 0 with fouling off. */
-    private static int level(Record w, Settings s) {
-        return s.fouling() && w.kind == Kind.HEAT_SIDE ? FoulingLaw.level(w.fouling) : 0;
+    private int level(Record w, Settings s) {
+        return s.fouling() && w.kind == Kind.HEAT_SIDE ? FoulingLaw.level(resistance(w)) : 0;
+    }
+
+    /** {@code w}'s resistance, m²K/W: its deposit and its salt's ({@link FoulingLaw#saltResistance}, WP4d-3); every level reads it. */
+    private double resistance(Record w) {
+        return w.salt > 0 ? w.fouling + FoulingLaw.saltResistance(w.salt, saltDensity) : w.fouling;
+    }
+
+    // ---------------- the salt on a heat side's wall (WP4d-3) ----------------
+
+    /** The salt record whose load a wall keeps ({@code ammonium_chloride}), its law and its first used account's id; null for none. */
+    private com.wormzjl.icheme.science.reaction.Reaction salt;
+    private double saltDensity = Double.NaN;
+    private boolean overdrawnLogged;
+
+    /** The salt record of {@code records} a wall's load is kept for, {@code ammonium_chloride}; null where the catalog has none. */
+    public static com.wormzjl.icheme.science.reaction.Reaction saltRecord(List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+        for (var r : records) if (r.id().equals("ammonium_chloride") && r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Equilibrium) return r;
+        return null;
+    }
+
+    /** The salt's density, kg/m³, of {@code records}' salt record; NaN for none (its load then weighs nothing). */
+    public static double saltDensity(List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+        var r = saltRecord(records);
+        return r == null ? Double.NaN : ((com.wormzjl.icheme.science.reaction.Reaction.Equilibrium) r.law()).saltDensity();
+    }
+
+    /** Installs the catalog's transformation records (WP4d-3): the salt whose bookings at a heat side's pipe the wall keeps. */
+    public void salts(List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+        salt = saltRecord(records);
+        saltDensity = saltDensity(records);
+    }
+
+    /** Heat side {@code device}'s salt load, kg per m² of its wetted wall; 0 for none. */
+    public double saltLoad(long device) {
+        var w = walls.get(device);
+        return w == null ? 0 : w.salt;
+    }
+
+    /**
+     * The salt {@code result} booked at heat sides' pipes (WP4d-3): each {@code DEPOSIT} boundary at a heat side's passage
+     * ({@link PhysicalFluidTopology#sideIdentity}) moves its wall's load by the moles of the salt record's first used account
+     * ({@code ammonium}) times the salt's molar mass over the wall's area ({@link SurfaceCoking#wall} of that pipe in the
+     * result's graph): left the stream ({@code -1}) onto the wall, entered it ({@code +1}) off the wall. A load within 1e-9 of
+     * its value before of 0 is 0; one that would end further below 0 is set to 0 and counted
+     * ({@link FluidRuntimeDiagnostics#saltOverdrawn}), never thrown. Nothing without a {@code DEPOSIT} boundary.
+     */
+    private void salt(long island, PassiveIntervalSolver.Result result) {
+        Map<Long, Integer> pipes = null;
+        int t = -2; double molar = 0;
+        for (var b : result.tagBoundaries()) {
+            if (b.kind() != com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT) continue;
+            long device = b.nodeId() - Long.MIN_VALUE / 2;
+            if (PhysicalFluidTopology.sideIdentity(device) != b.nodeId()) continue;
+            var r = topology.active().get(device);
+            if (kind(r) != Kind.HEAT_SIDE) continue;
+            if (t == -2) {
+                var tags = coordinator.model(island).tagModel(); String used = salt.uses().getFirst().tag(); t = -1;
+                for (int k = 0; k < tags.tagCount(); k++) if (tags.tags().get(k).id().equals(used)) { t = k; molar = tags.tags().get(k).molarMass(); }
+            }
+            if (t < 0) return;
+            double kg = b.kg().total(t);
+            if (!(kg > 0)) continue;
+            if (pipes == null) {
+                pipes = new HashMap<>();
+                var list = result.graph().pipes();
+                for (int e = 0; e < list.size(); e++) pipes.put(list.get(e).id(), e);
+            }
+            Integer e = pipes.get(b.nodeId());
+            double area = e == null ? 0 : com.wormzjl.icheme.science.fluid.network.SurfaceCoking.wall(result.graph().pipes().get(e));
+            if (!(area > 0)) continue;
+            double load = kg / molar * ((com.wormzjl.icheme.science.reaction.Reaction.Equilibrium) salt.law()).saltMolarMass() / area;
+            var w = walls.get(device);
+            if (w == null) {
+                w = new Record(device, coordinator.now());
+                w.kind = Kind.HEAT_SIDE;
+                walls.put(device, w);
+            }
+            double before = w.salt, after = b.direction() < 0 ? before + load : before - load;
+            if (Math.abs(after) <= 1e-9 * before) after = 0;
+            else if (after < 0) {
+                FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.saltOverdrawn);
+                if (!overdrawnLogged) {
+                    overdrawnLogged = true;
+                    com.wormzjl.icheme.IChemE.LOGGER.warn("integrity status=SALT_OVERDRAWN device={} load={} taken={} detail=the wall gave more salt than it held; set to 0", device, before, load);
+                }
+                after = 0;
+            }
+            w.salt = after;
+        }
     }
 
     /**
@@ -324,6 +415,8 @@ public final class Integrity {
     void booked(long island, long start, long end, PassiveIntervalSolver.Result result) {
         if (end <= start || result == null) return;
         islands.put(island, new Booked(result, end));
+        // WP4d-3: the salt the span booked at heat sides' pipes reaches their walls now, before the island's next dispatch.
+        if (salt != null) salt(island, result);
     }
 
     /** One island's lookups for one cadence's evaluations, built at its first record's. */
@@ -634,7 +727,7 @@ public final class Integrity {
         events.add(new Request(List.copyOf(devices), false, Objects.requireNonNull(reply)));
     }
 
-    /** Queues the cleaning of heat sides {@code sides} under the same rule: every deposit to 0 ({@link Outcome#CLEANED}). */
+    /** Queues the cleaning of heat sides {@code sides} under the same rule: every deposit and salt to 0 ({@link Outcome#CLEANED}). */
     public void queueClean(List<Long> sides, Consumer<Outcome> reply) {
         events.add(new Request(List.copyOf(sides), true, Objects.requireNonNull(reply)));
     }
@@ -697,7 +790,7 @@ public final class Integrity {
         for (long id : sides) {
             var w = walls.get(id);
             if (w != null && w.wrecked) return Outcome.WRECKED;
-            if (w != null && w.kind == Kind.HEAT_SIDE && w.fouling > 0) needed = true;
+            if (w != null && w.kind == Kind.HEAT_SIDE && (w.fouling > 0 || w.salt > 0)) needed = true;
         }
         if (!needed) return Outcome.NOTHING_TO_REPAIR;
         var refusal = idleAndEmpty(sides);
@@ -707,6 +800,8 @@ public final class Integrity {
             if (w == null || w.kind != Kind.HEAT_SIDE) continue;
             book(w, now, s);
             w.fouling = 0;
+            // WP4d-3: the cleaned salt leaves the world (the cleaning's waste).
+            w.salt = 0;
         }
         return Outcome.CLEANED;
     }
@@ -768,7 +863,7 @@ public final class Integrity {
         var out = new HashMap<Long, WorldTopologyLedger.IntegrityFacts>();
         walls.forEach((id, w) -> {
             if (!w.isNew()) out.put(id, new WorldTopologyLedger.IntegrityFacts(Math.min(w.loss, WorldTopologyLedger.IntegrityFacts.MAX_LOSS),
-                    Math.min(Math.max(w.fouling, 0), FoulingLaw.CAP), w.wrecked));
+                    Math.min(Math.max(w.fouling, 0), FoulingLaw.CAP), w.wrecked, w.salt));
         });
         return out;
     }
@@ -785,10 +880,10 @@ public final class Integrity {
                 WallState.lifeProcessSeconds(w.loss, allowance, rate, s.yearProcessHours()));
     }
 
-    /** Heat side {@code id}'s fouling deposit, m²K/W; 0 for none. */
+    /** Heat side {@code id}'s fouling resistance, m²K/W: its deposit and its salt's (WP4d-3); 0 for none. */
     public double fouling(long id) {
         var w = walls.get(id);
-        return w == null ? 0 : w.fouling;
+        return w == null ? 0 : resistance(w);
     }
 
     /**
@@ -797,7 +892,7 @@ public final class Integrity {
      */
     public boolean fouled(long id) {
         var w = walls.get(id);
-        return w != null && w.kind == Kind.HEAT_SIDE && !w.wrecked && w.fouling >= FoulingLaw.FOULED && settings.get().fouling();
+        return w != null && w.kind == Kind.HEAT_SIDE && !w.wrecked && resistance(w) >= FoulingLaw.FOULED && settings.get().fouling();
     }
 
     /** Heat side {@code id}'s deposit in whole steps of {@link FoulingLaw#STEP}, 0 to 40: what the films read (WP5). */
@@ -860,9 +955,15 @@ public final class Integrity {
 
     /** Sets device {@code id}'s wall facts (the {@code /icheme integrity} command and the tests); a device the walls do not book takes only {@code wrecked}. */
     public boolean set(long id, double loss, double fouling, boolean wrecked) {
+        var w = walls.get(id);
+        return set(id, loss, fouling, wrecked, w == null ? 0 : w.salt);
+    }
+
+    /** {@link #set(long, double, double, boolean)} with the wall's salt load, kg/m² (WP4d-3). */
+    public boolean set(long id, double loss, double fouling, boolean wrecked, double saltLoad) {
         var r = topology.active().get(id);
         if (!constructed(r)) return false;
-        var facts = new WorldTopologyLedger.IntegrityFacts(loss, fouling, wrecked);
+        var facts = new WorldTopologyLedger.IntegrityFacts(loss, fouling, wrecked, saltLoad);
         var w = walls.get(id);
         if (w == null) {
             w = new Record(id, coordinator.now());
@@ -872,6 +973,7 @@ public final class Integrity {
         w.loss = facts.wallLoss();
         w.fouling = facts.fouling();
         w.wrecked = facts.wrecked();
+        w.salt = facts.saltLoad();
         flushAndRestate(settings.get());
         return true;
     }

@@ -628,4 +628,90 @@ class IntegrityTest {
             assertEquals(Mechanism.SULFIDATION, wall.mechanism(), rates);
         }
     }
+
+    // ---------------- the salt on a heat side's wall (WP4d-3) ----------------
+
+    private static final List<com.wormzjl.icheme.science.reaction.Reaction> RECORDS = EventPathWorld.CATALOG.reactions();
+    private static final double SALT_MOLAR = .05349, SALT_DENSITY = 1530;
+
+    /** The plant whose walls know the salt record. */
+    private static Rig salted() {
+        var rig = plant();
+        rig.integrity.salts(RECORDS);
+        return rig;
+    }
+    /** {@code result}'s graph with one tag booking: {@code kg} of ammonium on the water, a DEPOSIT at the side's pipe, {@code direction}. */
+    private static PassiveIntervalSolver.Result deposit(Rig rig, double kg, int direction) {
+        var base = rig.coordinator.observe(1).lastResult().orElseThrow();
+        var axis = MODEL.tagModel(); int t = -1;
+        for (int k = 0; k < axis.tagCount(); k++) if (axis.tags().get(k).id().equals("ammonium")) t = k;
+        assertTrue(t >= 0, "the network model's axis holds the base's account");
+        var amounts = new double[axis.tagCount()][MODEL.componentCount()]; amounts[t][MODEL.componentCount() - 1] = kg;
+        var booking = new TagTransport.Boundary(PhysicalFluidTopology.sideIdentity(SIDE), ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT, com.wormzjl.icheme.science.solute.TagSet.of(amounts, MODEL.componentCount()), direction);
+        return new PassiveIntervalSolver.Result(base.graph(), base.advancedSeconds(), base.averageMassFlows(), base.acceptedSubsteps(), base.rejectedSubsteps(), base.pumpWorkJoule(), base.boundaries(),
+                base.rejectionReasons(), base.endpointModes(), base.endpointHeads(), base.endpointFlows(), base.pipeTransfers(), base.observations(), base.towers(), List.of(booking));
+    }
+    private static double area(Rig rig) {
+        for (var p : rig.coordinator.observe(1).graph().pipes()) if (p.id() == PhysicalFluidTopology.sideIdentity(SIDE)) return SurfaceCoking.wall(p);
+        throw new AssertionError("no side");
+    }
+
+    @Test
+    void aDepositAtASidesPipeLoadsItsWallAndAnEntryTakesItBack() {
+        var rig = salted();
+        double kg = 4.2876e-4, xi = kg / .014007, area = area(rig);
+        rig.epoch[0] += 100;
+        rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], deposit(rig, kg, -1));
+        double load = xi * SALT_MOLAR / area;
+        System.out.printf(Locale.ROOT, "WP4D3_LOAD %.6e mol of salt on %.4f m2: %.9e kg/m2%n", xi, area, load);
+        assertEquals(load, rig.integrity.saltLoad(SIDE), 1e-12 * load, "xi x 0.05349 / area");
+        rig.integrity.flush();
+        assertEquals(load, rig.ledger.integrity().get(SIDE).saltLoad(), "the facts carry the load");
+        assertEquals(load, rig.reload(new Host()).saltLoad(SIDE), "a load reads it back");
+        rig.epoch[0] += 100;
+        rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], deposit(rig, kg, 1));
+        assertEquals(0, rig.integrity.saltLoad(SIDE), "the same amount entered takes it back to exactly 0");
+        rig.integrity.flush();
+        assertNull(rig.ledger.integrity().get(SIDE), "a clean wall carries no entry");
+    }
+
+    @Test
+    void theSaltJoinsTheLevelAndTheCleaningClearsBoth() {
+        var rig = salted();
+        assertEquals(5e-5, FoulingLaw.saltResistance(7.65e-3, SALT_DENSITY), 1e-18, "7.65e-3 kg/m2 is one step");
+        rig.integrity.set(SIDE, 0, 0, false, 7.65e-3);
+        assertEquals(1, rig.integrity.foulingLevel(SIDE));
+        assertEquals(List.of(SIDE), rig.host.restated, "one restate per whole step");
+        rig.integrity.set(SIDE, 0, 0, false, 7.65e-2);
+        assertTrue(rig.integrity.fouled(SIDE), "7.65e-2 kg/m2 is FOULED");
+        assertEquals(10, rig.integrity.foulingLevel(SIDE));
+        assertEquals(2, rig.integrity.restates());
+        rig.integrity.set(SIDE, 0, 2.5e-5, false, 3.825e-3);
+        assertEquals(1, rig.integrity.foulingLevel(SIDE), "half a step of deposit and half of salt");
+        assertEquals(.0765 * 0 + 2.5e-5, rig.ledger.integrity().get(SIDE).fouling(), "the deposit's fact stays the deposit alone");
+        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE));
+        assertEquals(0, rig.integrity.saltLoad(SIDE)); assertEquals(0, rig.integrity.fouling(SIDE));
+        rig.integrity.set(SIDE, 0, 0, false, 1e-3);
+        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE), "salt alone needs the cleaning");
+        assertEquals(Integrity.Outcome.NOTHING_TO_REPAIR, rig.clean(SIDE), "neither: nothing to do");
+        // Fouling off: the level the graph compiles is 0; the salt stays a fact.
+        var off = salted();
+        off.settings = new Integrity.Settings(true, 20, true, true, false, 10);
+        off.integrity.set(SIDE, 0, 0, false, 7.65e-2);
+        assertEquals(0, off.integrity.restates(), "fouling off: no step reaches the graph");
+        assertFalse(off.integrity.fouled(SIDE));
+        assertEquals(7.65e-2, off.integrity.saltLoad(SIDE));
+    }
+
+    @Test
+    void anOverdrawnWallEndsAtZeroAndIsCounted() {
+        var rig = salted();
+        FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true;
+        try {
+            rig.epoch[0] += 100;
+            assertDoesNotThrow(() -> rig.integrity.booked(1, rig.epoch[0] - 100, rig.epoch[0], deposit(rig, 1e-4, 1)));
+            assertEquals(0, rig.integrity.saltLoad(SIDE));
+            assertEquals(1, FluidRuntimeDiagnostics.saltOverdrawn.sum());
+        } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+    }
 }
