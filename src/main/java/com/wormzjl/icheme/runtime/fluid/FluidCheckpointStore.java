@@ -178,10 +178,10 @@ public final class FluidCheckpointStore {
             var old=islands.get(s.id());Ref ref;
             if(old!=null&&s.payloadGeneration()!=0&&old.revision==s.revision()&&old.payloadGeneration==s.payloadGeneration()&&old.packageId.equals(entry.key())) {
                 ref=old;reused++;
-                if(FluidCheckpointCodec.verifying()&&!MessageDigest.isEqual(FluidCheckpointCodec.sha256(FluidCheckpointCodec.islandUnit(entry,old.generation,strings,packageModel.components())),old.unit.sha256()))
+                if(FluidCheckpointCodec.verifying()&&!MessageDigest.isEqual(FluidCheckpointCodec.sha256(FluidCheckpointCodec.islandUnit(entry,old.generation,strings,packageModel.components(),FluidFacts.tagIds(packageModel))),old.unit.sha256()))
                     throw new IllegalStateException("Stored unit of island "+s.id()+" at payload generation "+s.payloadGeneration()+" no longer matches the island");
             } else {
-                long generation=nextGeneration++;byte[] unit=FluidCheckpointCodec.islandUnit(entry,generation,strings,packageModel.components());
+                long generation=nextGeneration++;byte[] unit=FluidCheckpointCodec.islandUnit(entry,generation,strings,packageModel.components(),FluidFacts.tagIds(packageModel));
                 ref=new Ref(s.revision(),s.payloadGeneration(),entry.key(),generation,layout.place(new Bytes(unit),unit.length,FluidCheckpointCodec.sha256(unit)));
                 encoded++;encodedBytes+=unit.length;
             }

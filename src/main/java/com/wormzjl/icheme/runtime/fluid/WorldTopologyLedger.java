@@ -84,18 +84,21 @@ public final class WorldTopologyLedger {
      * and the moles of each component and the kilograms of each solid (by id, a custom solid by id and size) that the
      * new data no longer has and so left the world. Not live stock.
      */
-    public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids) {
+    public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids,Map<String,Double> removedTags) {
         public static final Restated NONE=new Restated(0,Map.of(),Map.of());
+        /** No tag removed (before facts schema 30). */
+        public Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids){this(energy,removedMoles,removedSolids,Map.of());}
         public Restated {
             if(!Double.isFinite(energy))throw new IllegalArgumentException("Invalid restated energy");
-            removedMoles=Map.copyOf(removedMoles);removedSolids=Map.copyOf(removedSolids);
-            for(var amounts:List.of(removedMoles,removedSolids))for(var e:amounts.entrySet())
+            removedMoles=Map.copyOf(removedMoles);removedSolids=Map.copyOf(removedSolids);removedTags=Map.copyOf(removedTags);
+            for(var amounts:List.of(removedMoles,removedSolids,removedTags))for(var e:amounts.entrySet())
                 if(e.getKey().isBlank()||e.getKey().length()>256||!Double.isFinite(e.getValue())||e.getValue()<0)throw new IllegalArgumentException("Invalid removed amount "+e.getKey());
         }
         public Restated plus(Restated other) {
             var moles=new HashMap<>(removedMoles);other.removedMoles.forEach((k,v)->moles.merge(k,v,Double::sum));
             var solids=new HashMap<>(removedSolids);other.removedSolids.forEach((k,v)->solids.merge(k,v,Double::sum));
-            return new Restated(energy+other.energy,moles,solids);
+            var tags=new HashMap<>(removedTags);other.removedTags.forEach((k,v)->tags.merge(k,v,Double::sum));
+            return new Restated(energy+other.energy,moles,solids,tags);
         }
     }
     /**

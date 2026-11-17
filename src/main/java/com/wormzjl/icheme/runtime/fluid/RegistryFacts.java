@@ -31,7 +31,8 @@ final class RegistryFacts implements FactsSection {
             solids(q,Solid.of(r.solids()));q.f64(r.energyJoule());});
         var restated=s.restated();
         f.record(q->q.f64(restated.energy()).list(new TreeMap<>(restated.removedMoles()).entrySet(),(e,m)->e.text(m.getKey()).f64(m.getValue()))
-                .list(new TreeMap<>(restated.removedSolids()).entrySet(),(e,m)->e.text(m.getKey()).f64(m.getValue())));
+                .list(new TreeMap<>(restated.removedSolids()).entrySet(),(e,m)->e.text(m.getKey()).f64(m.getValue()))
+                .list(new TreeMap<>(restated.removedTags()).entrySet(),(e,m)->e.text(m.getKey()).f64(m.getValue())));
     }
     @Override public void read(Record f,FluidFacts.World.Builder world) {
         long next=f.count(0);
@@ -50,15 +51,21 @@ final class RegistryFacts implements FactsSection {
         var restated=f.record(WorldTopologyLedger.Restated.NONE,q->{double energy=q.f64(0);
             var moles=new HashMap<String,Double>();for(var e:q.list(List.of(),e->Map.entry(e.text(""),e.f64(0))))moles.put(e.getKey(),e.getValue());
             var solids=new HashMap<String,Double>();for(var e:q.list(List.of(),e->Map.entry(e.text(""),e.f64(0))))solids.put(e.getKey(),e.getValue());
-            return valid(q,"restated totals",()->new WorldTopologyLedger.Restated(energy,moles,solids));});
+            // Schema 30: restated totals written before tags existed removed none.
+            var tags=new HashMap<String,Double>();for(var e:q.list(List.of(),e->Map.entry(e.text(""),e.f64(0))))if(tags.put(e.getKey(),e.getValue())!=null)throw q.invalid("duplicate removed tag");
+            return valid(q,"restated totals",()->new WorldTopologyLedger.Restated(energy,moles,solids,tags));});
         world.nextIdentity(next).basis(basis).registrations(registrations).removedMovers(List.copyOf(removedMovers)).constructed(constructed).destroyed(destroyed).recoveries(recoveries).restated(restated);
     }
     private static void total(Fields f,WorldTopologyLedger.MaterialTotal t) {
-        f.doubles(t.moles()).f64(t.totalEnergy()).list(new TreeMap<>(t.solidMasses()).entrySet(),(e,m)->e.text(m.getKey()).f64(m.getValue()));
+        f.doubles(t.moles()).f64(t.totalEnergy()).list(new TreeMap<>(t.solidMasses()).entrySet(),(e,m)->e.text(m.getKey()).f64(m.getValue()))
+                .list(new TreeMap<>(t.tagMasses()).entrySet(),(e,m)->e.text(m.getKey()).f64(m.getValue()));
     }
     private static WorldTopologyLedger.MaterialTotal total(Record f) {
         var moles=f.doubles(null);double energy=f.f64(0);var solids=new HashMap<String,Double>();
         for(var e:f.list(List.of(),e->Map.entry(e.text(""),e.f64(0))))if(solids.put(e.getKey(),e.getValue())!=null)throw f.invalid("duplicate solid total");
-        required(moles,f,"total moles");return valid(f,"total",()->new WorldTopologyLedger.MaterialTotal(moles,energy,solids));
+        // Schema 30: a total written before tags existed holds none.
+        var tags=new HashMap<String,Double>();
+        for(var e:f.list(List.of(),e->Map.entry(e.text(""),e.f64(0))))if(tags.put(e.getKey(),e.getValue())!=null)throw f.invalid("duplicate tag total");
+        required(moles,f,"total moles");return valid(f,"total",()->new WorldTopologyLedger.MaterialTotal(moles,energy,solids,tags));
     }
 }

@@ -336,9 +336,11 @@ public final class FluidCheckpointCodec {
      * itself and the graph it started from), not its materialised state. The certificate's starting graph is written as
      * "the same graph" or as a state over the same topology whenever it is.
      */
-    static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components) {
+    static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components){return islandUnit(entry,generation,strings,components,null);}
+    /** {@link #islandUnit(IslandEntry,long,Strings,List)} with the tag ids of the island model's tag axis, which a vessel's tags are saved by (facts schema 30). */
+    static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components,List<String> tagIds) {
         var s=entry.snapshot;var w=new Writer();header(w,ISLAND,s.id(),s.revision(),generation);
-        w.raw(sections(FluidFacts.island(entry,components),islandState(entry,strings)));return w.toByteArray();
+        w.raw(sections(FluidFacts.island(entry,components,tagIds),islandState(entry,strings)));return w.toByteArray();
     }
     private static byte[] islandState(IslandEntry entry,Strings strings) {
         var s=entry.snapshot;var persisted=s.certificate().flatMap(IslandCoordinator.Certified::saved);
@@ -604,7 +606,7 @@ public final class FluidCheckpointCodec {
         if(s.stateFormat()!=VERSION)throw new IllegalArgumentException("The state of island "+row.id+" is of format "+s.stateFormat()+"; this build reads "+VERSION);
         var entry=islandState(data,s,row,epoch,strings,models);
         String difference=!facts.dimension().equals(entry.dimension)||!facts.packageId().equals(entry.packageId)?"its dimension or package"
-                :!facts.components().equals(models.get(entry.key()).components())?"its component axis":FluidFacts.disagreement(facts,entry.snapshot.graph(),row.committed);
+                :!facts.components().equals(models.get(entry.key()).components())?"its component axis":FluidFacts.disagreement(facts,entry.snapshot.graph(),row.committed,FluidFacts.tagIds(models.get(entry.key())));
         if(difference!=null) {
             if(VERIFY)throw new IllegalStateException("Island "+row.id+": its facts and its state disagree: "+difference);
             com.wormzjl.icheme.IChemE.LOGGER.error("fluid_checkpoint status=FACTS_DISAGREE island={} detail={}; the state is kept",row.id,difference);
