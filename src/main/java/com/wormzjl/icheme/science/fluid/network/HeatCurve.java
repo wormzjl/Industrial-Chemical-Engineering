@@ -115,7 +115,8 @@ public final class HeatCurve {
     public double liquidResistance(int knot){return resistance==null?0:resistance[knot];}
     /**
      * The thermal conductivity of liquid water at {@code temperature} K, W/mK (D15): one quadratic in t = (T − 273.15 K)/100 K
-     * fitted to saturated liquid water (IAPWS 2011 as the NIST WebBook tabulates it, 0 to 300 °C every 25 K, within 2.1 %:
+     * fitted to saturated liquid water (the IAPWS 2011 formulation, Huber et al., J. Phys. Chem. Ref. Data 41 (2012) 033102,
+     * on the IAPWS-95 saturated liquid, as {@code tools/water-conductivity-check} computes it; 0 to 300 °C every 25 K, within 2.1 %:
      * 0.556 at 0 °C, 0.606 at 25 °C, 0.677 at 100 °C, 0.660 at 200 °C, 0.553 at 300 °C), held at its end values outside, so
      * it stays continuous. No pressure term.
      */

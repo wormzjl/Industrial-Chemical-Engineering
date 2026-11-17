@@ -50,7 +50,8 @@ class LiquidFilmTest {
         assertEquals(0,HeatCurve.liquidResistance(Double.NaN,Double.NaN,Double.NaN),"all refused: the reference film");
     }
 
-    /** The two conductivity rules: water within 3 % of saturated liquid water (NIST WebBook, IAPWS 2011), continuous ends;
+    /** The two conductivity rules: water within 3 % of saturated liquid water (the IAPWS 2011 formulation with its critical
+     * enhancement on the IAPWS-95 saturated liquid; {@code tools/water-conductivity-check} gives these 13 values within 7.5e-6), continuous ends;
      * the petroleum rule's own values and floor. */
     @Test void theConductivityRulesHoldTheirData() {
         double[][] water={{0.01,.55560},{25.01,.60648},{50.01,.64059},{75.01,.66353},{100.01,.67721},{125.01,.68274},{150.01,.68101},
