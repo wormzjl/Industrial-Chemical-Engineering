@@ -198,7 +198,78 @@ class ContentViscosityTest {
         assertTrue(counters[1][3] > 0 && flows[1] > flows[0], "the supply's contents thin the stream it sends");
     }
 
+    @Test void anExchangersPartnerReadsItsDonorsContentsOnBothIslands() {
+        // Dilbit at 120 C on a coupled side (WP5v-2): the other island reads the side's stream (ExchangerCoupling.stream) on the
+        // donor's own vector, so its liquid film resistance is the side's own island's, bit for bit; against the default
+        // stock's the film factor phi = 1 / (1 + 5000 R) moves by mu^-0.4 (the factor 1.1765: phi x 0.937).
+        double kelvin = 393.15; var s = state(MODEL, moles("icheme:oil_sand_dilbit"), kelvin);
+        var donor = node(1, s, stated(MODEL, "icheme:oil_sand_dilbit", whole(s)));
+        var own = curve(MODEL, donor.state(), NetworkReduction.particles(MODEL, donor), kelvin);
+        var partner = ExchangerCoupling.stream(coupled(donor), new double[]{.5}, 7, MODEL);
+        var read = curve(partner.model(), partner.donor(), partner.particlesOn(partner.model()), kelvin);
+        var plain = curve(MODEL, donor.state(), MODEL.defaultParticles(), kelvin);
+        assertTrue(own.knots() > 1 && own.knots() == read.knots());
+        for (int k = 0; k < own.knots(); k++) assertEquals(own.liquidResistance(k), read.liquidResistance(k), 0, "knot " + k + ": both islands rate one film");
+        int k = 0; for (int i = 1; i < own.knots(); i++) if (Math.abs(own.temperature(i) - kelvin) < Math.abs(own.temperature(k) - kelvin)) k = i;
+        var at = state(MODEL, moles("icheme:oil_sand_dilbit"), own.temperature(k));
+        double factor = factor(at, NetworkReduction.particles(MODEL, node(1, at, stated(MODEL, "icheme:oil_sand_dilbit", whole(at))))),
+                phi = (1 + 5000 * plain.liquidResistance(k)) / (1 + 5000 * read.liquidResistance(k)), expected = Math.pow(factor, -.4);
+        System.out.println("WP5V2_PARTNER at " + own.temperature(k) + " K: R own " + own.liquidResistance(k) + ", read " + read.liquidResistance(k)
+                + ", default " + plain.liquidResistance(k) + " m2K/W; phi ratio " + phi + " against mu^-0.4 " + expected + " (mu x " + factor + ")");
+        assertEquals(expected, phi, .01 * expected, "the film factor moves by mu^-0.4: phi ratio " + phi + " against " + expected);
+        assertTrue(Math.abs(phi - 1) > .03, "dilbit's partner film moved: " + phi);
+    }
+
+    @Test void anExchangersPartnerOnDefaultContentsIsBitForBit() {
+        // The medium crude stated with its assay contents and the same stock untagged: the partner's curve is the default one,
+        // bit for bit, and no factor is taken.
+        double kelvin = 393.15; var s = state(MODEL, moles("icheme:medium_crude"), kelvin);
+        var plain = curve(MODEL, s, MODEL.defaultParticles(), kelvin);
+        boolean was = SolverDiagnostics.ENABLED;
+        SolverDiagnostics.ENABLED = true;
+        try {
+            SolverDiagnostics.reset();
+            for (var donor : List.of(new PassiveNetwork.Reservoir(1, 0, s), node(1, s, stated(MODEL, "icheme:medium_crude", whole(s))))) {
+                var partner = ExchangerCoupling.stream(coupled(donor), new double[]{.5}, 7, MODEL);
+                var read = curve(partner.model(), partner.donor(), partner.particlesOn(partner.model()), kelvin);
+                assertEquals(plain.knots(), read.knots());
+                for (int k = 0; k < read.knots(); k++) {
+                    assertEquals(plain.temperature(k), read.temperature(k), 0); assertEquals(plain.enthalpy(k), read.enthalpy(k), 0);
+                    assertEquals(plain.film(k), read.film(k), 0); assertEquals(plain.liquidResistance(k), read.liquidResistance(k), 0);
+                }
+            }
+            assertEquals(0, SolverDiagnostics.particleFactors.sum(), "a default stock takes no factor");
+        } finally {
+            SolverDiagnostics.ENABLED = was;
+        }
+    }
+
+    @Test void aPartnerBuiltWithoutAVectorReadsTheDefault() {
+        var s = state(MODEL, moles("icheme:oil_sand_dilbit"), 393.15);
+        var law = new com.wormzjl.icheme.science.fluid.network.HeatSide(10, com.wormzjl.icheme.science.fluid.network.HeatCurve.Films.DEFAULT, wall(), 0, 0, 8, 1);
+        var partner = new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Partner(s, PassiveNetwork.PhasePort.BULK, .01, .5, law);
+        assertNull(partner.particles());
+        assertSame(MODEL.defaultParticles(), partner.particlesOn(MODEL));
+        assertSame(MODEL.defaultParticles(), partner.withModel(MODEL).particlesOn(MODEL), "a model alone carries no vector");
+        var pool = new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Partner(s, PassiveNetwork.PhasePort.BULK, 0, 0, null, new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Bath(393.15, 1000));
+        assertSame(MODEL.defaultParticles(), pool.particlesOn(MODEL));
+    }
+
     // ---------------- fixtures ----------------
+
+    private static double[] wall() { var w = new double[8]; Arrays.fill(w, 300); return w; }
+    /** A coupled side, connection 7 (partner 8), from {@code donor} (node 0) into a drain. */
+    private static PassiveNetwork coupled(PassiveNetwork.Reservoir donor) {
+        var law = new com.wormzjl.icheme.science.fluid.network.HeatSide(10, com.wormzjl.icheme.science.fluid.network.HeatCurve.Films.DEFAULT, wall(), 0, 0, 8, 1);
+        var drain = new PassiveNetwork.Reservoir(2, 0, donor.state(), PassiveNetwork.NodeKind.VOID);
+        var pipe = new PassiveNetwork.Pipe(7, 0, 1, new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(5, .05, com.wormzjl.icheme.science.fluid.network.PipeResistance.DEFAULT_ROUGHNESS_METRES, 0)).withHeat(law);
+        return new PassiveNetwork(List.of(donor, drain), List.of(pipe));
+    }
+    /** The heat curve of all of {@code s} over 20 K around {@code kelvin} on vector {@code particles}, as a coupled side samples it. */
+    private static com.wormzjl.icheme.science.fluid.network.HeatCurve curve(FluidThermodynamics model, FluidThermodynamics.State s, double[] particles, double kelvin) {
+        return com.wormzjl.icheme.science.fluid.network.HeatCurve.sample(model, whole(s), s.pressure(), kelvin - 10, kelvin + 10,
+                com.wormzjl.icheme.science.fluid.network.HeatCurve.Films.DEFAULT, particles, () -> {});
+    }
 
     /** {@code moles} scaled to one kilogram. */
     private static double[] perKilogram(double[] moles) {
