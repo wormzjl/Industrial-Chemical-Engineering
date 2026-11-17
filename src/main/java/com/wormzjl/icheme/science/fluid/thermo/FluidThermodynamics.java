@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.SolidMaterialCatalog;
+import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.thermo.NumericalBox;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
@@ -163,6 +164,7 @@ public final class FluidThermodynamics {
         }
         else pumpReferenceDensity=water.molarMass()/(reference.specificVolume()*water.molarMass());
         this.catalog=catalog;
+        tagModel=tagModel(whole==null?catalog:whole.catalog,packageId,components(),molecularWeights());
         thermodynamicRevision="fluid-trbdf2-r1:"+hydrocarbon.revision()+":"+viscosity.revision();
         // The fluid checkpoint writes it as an NBT string (FluidCheckpointCodec, the core record's PropertyRevision), at most
         // 65,535 UTF-8 bytes: refused here, at the model, rather than at the first save (MaterialCatalog.MAX_IDENTITY).
@@ -417,6 +419,32 @@ public final class FluidThermodynamics {
      */
     public double pumpReferenceDensity(){return pumpReferenceDensity;}
     private final double pumpReferenceDensity;
+    /**
+     * The model's solute tag axis (batch 2026-11-16-solute-reaction-system, WP2 decision D-g): the catalog's tags, their
+     * default contents mapped by compound id onto this model's conserved order, the molar masses, which compound may carry
+     * which tag and each cut's lower bound ({@link TagModel}). Built once, in the constructor: a final field, safe to read
+     * from the island workers. A model whose catalog has no tag records has a {@link TagModel} of no tags.
+     */
+    public TagModel tagModel(){return tagModel;}
+    private final TagModel tagModel;
+    /**
+     * The tag axis of a model on {@code components} (its compounds, then the water) of package {@code packageId}: the profile
+     * columns of the whole package's {@link MaterialCatalog#contentProfile} taken by compound id ({@code whole} is the whole
+     * model's catalog, whose conserved axis holds every compound of the package). {@link #molecularWeight} is already kg/mol
+     * (the records' {@code molecular_weight_kg_per_mol}; {@code State.mass()} sums moles times it), so the molar masses pass
+     * unconverted.
+     */
+    private static TagModel tagModel(MaterialCatalog whole,String packageId,List<String> components,double[] molarMass) {
+        var tags=whole.tags();var axis=whole.conservedComponents(packageId);var full=whole.contentProfile(packageId);
+        int n=components.size();var profile=new double[tags.size()][n];
+        var fraction=new boolean[n];var lower=new Double[n];
+        for(int c=0;c<n;c++) {
+            int k=axis.indexOf(components.get(c));
+            if(k>=0)for(int t=0;t<tags.size();t++)profile[t][c]=full[t][k];
+            if(c<n-1){var name=whole.name(components.get(c));fraction[c]=name.kind().equals("petroleum_fraction");lower[c]=name.lowerKelvin();}
+        }
+        return TagModel.of(tags,profile,molarMass,fraction,lower);
+    }
     /** Conserved component basis: the compounds, followed by water. */
     public int componentCount() { return hydrocarbon.componentCount()+1; }
 

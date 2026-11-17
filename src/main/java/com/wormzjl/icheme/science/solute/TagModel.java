@@ -1,0 +1,86 @@
+package com.wormzjl.icheme.science.solute;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The tag axis of one fluid model (batch 2026-11-16-solute-reaction-system, WP2 decision D-g): per tag index (the catalog's
+ * tag axis, {@code MaterialCatalog.tags}) and conserved index of the model (its compounds, then the water, last). Fixed for
+ * the model's life.
+ *
+ * <p>{@code profile[t][c]}: the default content, kg of tag per kg of compound. {@code molarMass[c]}: kg/mol.
+ * {@code carries[t][c]}: tag {@code t}'s carriers hold {@link TagKind.Carrier#PSEUDOCOMPONENTS} and compound {@code c} is a
+ * petroleum fraction, or hold {@link TagKind.Carrier#WATER} and {@code c} is the water. {@code cutLowerKelvin[c]}: a cut's
+ * lower bound, 0 K for a cut without one, NaN for a compound that is no cut and for the water (the convention
+ * {@link ContentProfile#heaviest} reads). A model without tag records has no tags and empty rows: every user takes that
+ * without a special case.</p>
+ */
+public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
+    public TagModel {
+        tags = List.copyOf(tags);
+        molarMass = molarMass.clone(); cutLowerKelvin = cutLowerKelvin.clone();
+        int n = molarMass.length;
+        if (n == 0) throw new IllegalArgumentException("a model has at least the water");
+        if (cutLowerKelvin.length != n) throw new IllegalArgumentException("cut bounds and molar masses differ in length");
+        if (profile.length != tags.size() || carries.length != tags.size()) throw new IllegalArgumentException("profile and carriers need one row per tag");
+        for (double m : molarMass) if (!(m > 0) || Double.isInfinite(m)) throw new IllegalArgumentException("molar mass: must be finite and above 0");
+        var p = new double[profile.length][]; var k = new boolean[carries.length][];
+        for (int t = 0; t < profile.length; t++) {
+            if (profile[t].length != n || carries[t].length != n) throw new IllegalArgumentException("profile and carriers rows need one value per compound");
+            p[t] = profile[t].clone(); k[t] = carries[t].clone();
+            for (double value : p[t]) if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("profile: must be finite and not negative");
+        }
+        profile = p; carries = k;
+        Objects.requireNonNull(tags);
+    }
+
+    /** The tag count. */
+    public int tagCount() { return tags.size(); }
+    /** The conserved axis length (the compounds and the water). */
+    public int carrierCount() { return molarMass.length; }
+    /** The water's index: the last of the conserved axis. */
+    public int water() { return molarMass.length - 1; }
+    /** Default content of tag {@code t} on compound {@code c}, kg per kg, read without a copy. */
+    public double profileAt(int t, int c) { return profile[t][c]; }
+    /** Molar mass of compound {@code c}, kg/mol, read without a copy. */
+    public double molarMassAt(int c) { return molarMass[c]; }
+    /** Whether tag {@code t} may ride on compound {@code c}, read without a copy. */
+    public boolean carriesAt(int t, int c) { return carries[t][c]; }
+    /** Compound {@code c}'s cut lower bound, read without a copy. */
+    public double cutLowerKelvinAt(int c) { return cutLowerKelvin[c]; }
+
+    @Override public double[][] profile() { var out = new double[profile.length][]; for (int t = 0; t < out.length; t++) out[t] = profile[t].clone(); return out; }
+    @Override public double[] molarMass() { return molarMass.clone(); }
+    @Override public boolean[][] carries() { var out = new boolean[carries.length][]; for (int t = 0; t < out.length; t++) out[t] = carries[t].clone(); return out; }
+    @Override public double[] cutLowerKelvin() { return cutLowerKelvin.clone(); }
+
+    /** The default contents of a stock holding {@code moles} on this axis ({@link TagSet#defaults}). */
+    public TagSet defaults(double[] moles) { return TagSet.defaults(profile, moles, molarMass); }
+
+    /**
+     * A model's axis from its compounds' records: {@code petroleumFraction[c]} whether compound {@code c} is a petroleum
+     * fraction (false for the water, the last), {@code lowerKelvin[c]} its cut's lower bound or null for none. Builds
+     * {@code carries} and {@code cutLowerKelvin} by the convention of the class comment.
+     */
+    public static TagModel of(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[] petroleumFraction, Double[] lowerKelvin) {
+        int n = molarMass.length;
+        if (petroleumFraction.length != n || lowerKelvin.length != n) throw new IllegalArgumentException("compound records and molar masses differ in length");
+        var cut = new double[n];
+        for (int c = 0; c < n; c++) cut[c] = cutLowerKelvin(c < n - 1 && petroleumFraction[c], lowerKelvin[c]);
+        var carries = new boolean[tags.size()][n];
+        for (int t = 0; t < tags.size(); t++) {
+            var carriers = tags.get(t).carriers();
+            for (int c = 0; c < n - 1; c++) carries[t][c] = petroleumFraction[c] && carriers.contains(TagKind.Carrier.PSEUDOCOMPONENTS);
+            carries[t][n - 1] = carriers.contains(TagKind.Carrier.WATER);
+        }
+        return new TagModel(tags, profile, molarMass, carries, cut);
+    }
+
+    /**
+     * A compound's cut lower bound in the convention {@link ContentProfile#heaviest} reads: its lower bound, 0 K for a cut
+     * without one, NaN for a compound that is no cut (and for the water). The expression of {@code MaterialCatalog.assayContent}.
+     */
+    public static double cutLowerKelvin(boolean petroleumFraction, Double lowerKelvin) {
+        return petroleumFraction ? (lowerKelvin == null ? 0 : lowerKelvin) : Double.NaN;
+    }
+}
