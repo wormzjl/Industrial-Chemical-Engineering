@@ -167,6 +167,18 @@ the `Rig` class keep their sizes.
   decision on the brief's pump; 0.558 on paper at 9961), the outlet text ("Limited: outlet (Product 3), ..."). Selected
   classes 2378 tests, 1 failure (the expected `SizingPageTest` in Chinese); holdGates 94 of 94; equipmentGates 76 of 76;
   regression exact. Moved reference: rule A's status line names its steam inlet.
+- 2026-11-17, column test world (owner: a world preset, plant started): [COLUMN_TEST_WORLD.md](COLUMN_TEST_WORLD.md). The
+  test mod's preset "IChemE column test" (superflat, creative, no daylight, weather or mob cycle) builds the review rig's
+  crude unit at spawn on the first load through the rig's own entry (`ColumnOperationReviewWorld.rig(level, base,
+  options)`; `Plant` takes a `ServerLevel`) and starts it in the rig's order on the server tick (`ColumnTestWorld`).
+  Run task `runReviewClient`; flag `icheme_fluid_test_column_test_world`. review-operation passes as before (1340 devices); the preset batch `review-column-test-world` passes (column past its first solve 707 online ticks after the build). Not seen in a client.
+- 2026-11-18, column test world in the mod (owner: "it should be a ingame world type", listed "In the mod, for players"): the
+  preset is `icheme:column_test`, in the mod's data and its `en_us.json` (`generator.icheme.column_test`), listed by
+  `runClient` and a released jar; `runReviewClient` removed. Moved to `src/main/.../testworld/`: `PlantBuilder` (the
+  GameTests' `Plant`), `CrudeUnitPlant` (the rig, its sizing, layouts and options), `ColumnTestWorld`; the flag is a format of
+  the mod (`icheme_column_test_world`, FORMATS.md); chat messages at the start's end. A move: no plant result changed.
+  review-operation passes (1340 devices; charge share 0.800, 0.583, 0.588, 1.000 at reports 1 to 4 as at f31db3a4b; reports
+  5 and 6 differ after a round-deadline hold at tick 2495); review-column-test-world passes under the new id.
 
 ## Full crude unit, sized (2026-11-17)
 
@@ -359,4 +371,7 @@ circulations inside the 70 to 120 % rated window, so Auto keeps the nearest.
   column side (cold feed), seen in the valve-hold work: its feed came at 900.8, 831.8 and 692.6 J/mol against the
   table's 1203.42 (slope 30 J/mol/K), the condenser duty departed 30, 37, then 51 %, and it tripped at tick 1281 while
   the line still flowed (inlet regulating at 0.0032 kg/s at tick 1300). Not changed.
-- No merge preparation (owner).
+- Merge preparation, 2026-11-18 (owner: "do the merge to main when done"; version 0.35.0): `CHANGELOG.md` entry,
+  `mod_version`, `VesselSection` to `src/test` (the only class new on this branch that the game does not reach), the
+  translation commit and the final lane. Code guide: the chapters were updated with each package; the `VesselSection`
+  row of `client-screens.md` says where the class stands.
