@@ -58,6 +58,15 @@ public final class Flare {
         return total > 0 ? heat / total : 0;
     }
 
+    /**
+     * The hydrogen atoms per molecule of formula {@code f} (C, H, N, O, S and, where given, Cl, {@code MaterialCatalog.FORMULA_ELEMENTS})
+     * that a flame burns: those not bound to chlorine, which leaves as hydrogen chloride (WP4b-1 of batch
+     * 2026-11-16-solute-reaction-system). Hydrogen chloride burns as an inert: 0.
+     */
+    public static double burntHydrogen(double[] f) {
+        return f.length > 5 ? Math.max(0, f[1] - f[5]) : f[1];
+    }
+
     /** The vent gas's net heating value, J per standard m³. */
     public static double netHeatingValue(double[] moles, double[] heatingValues) {
         return releasePerMole(moles, heatingValues) / STANDARD_VOLUME;
@@ -77,7 +86,7 @@ public final class Flare {
             heat += m * heatingValues[k];
             var f = formulas[k];
             c += m * f[0];
-            h += m * f[1];
+            h += m * burntHydrogen(f);
             n += m * f[2];
             o += m * f[3];
             s += m * f[4];
@@ -125,7 +134,7 @@ public final class Flare {
             if (m == 0) continue;
             var f = formulas[k];
             carbon += m * Math.max(0, f[0] - f[3]);
-            hydrogen += m * f[1];
+            hydrogen += m * burntHydrogen(f);
         }
         if (!(carbon > 0)) return 0;
         return hydrogen > 0 ? carbon * CARBON / (hydrogen * HYDROGEN) : Double.POSITIVE_INFINITY;

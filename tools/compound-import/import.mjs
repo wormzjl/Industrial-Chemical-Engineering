@@ -223,12 +223,12 @@ function freezingRecord(c, override, note) {
 }
 
 // ---------------------------------------------------------------------------------------------------- thermochemistry (O9, E23 form S2)
-const ATOMIC_WEIGHT = { C: 12.011, H: 1.008, N: 14.007, O: 15.999, S: 32.06 };
-/** Element counts of a molecular formula of C, H, N, O and S ("C2H6S"), in that order, zero counts left out. */
+const ATOMIC_WEIGHT = { C: 12.011, H: 1.008, N: 14.007, O: 15.999, S: 32.06, Cl: 35.45 };
+/** Element counts of a molecular formula of C, H, N, O, S and Cl ("C2H6S", "HCl"), in that order, zero counts left out. */
 function elements(formula) {
-  const n = { C: 0, H: 0, N: 0, O: 0, S: 0 };
+  const n = { C: 0, H: 0, N: 0, O: 0, S: 0, Cl: 0 };
   const rest = formula.replace(/([A-Z][a-z]?)(\d*)/g, (_, e, k) => {
-    if (!(e in n)) throw new Error(`formula ${formula}: element ${e} is not C, H, N, O or S`);
+    if (!(e in n)) throw new Error(`formula ${formula}: element ${e} is not C, H, N, O, S or Cl`);
     n[e] += k === '' ? 1 : Number(k); return '';
   });
   if (rest !== '') throw new Error('formula ' + formula + ': unreadable');

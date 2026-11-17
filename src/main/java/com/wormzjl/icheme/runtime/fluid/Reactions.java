@@ -319,7 +319,8 @@ public final class Reactions {
     /** Record {@code r}'s first used tag on {@code view}'s axis is held, and {@code site} serves the record. */
     private boolean applies(int r, View view, Reaction.Site at) {
         var record = records.get(r);
-        if (!record.sites().contains(at)) return false;
+        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation.
+        if (record.law() instanceof Reaction.Ionisation || !record.sites().contains(at)) return false;
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();
         for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(used)) return view.holds[t];

@@ -49,7 +49,7 @@ public final class CorrosionStandard {
             if (!(molarMass[i] > 0) || !Double.isFinite(molarMass[i]))
                 throw new IllegalArgumentException("corrosion standard: compound " + i + " needs a positive molar mass");
             var f = formulas[i];
-            if (f == null || f.length != 5) throw new IllegalArgumentException("corrosion standard: compound " + i + " needs five formula atoms");
+            if (f == null || f.length < 5) throw new IllegalArgumentException("corrosion standard: compound " + i + " needs five formula atoms");
             formulaSulfur[i] = f[S] > 0;
             sulfur[i] = f[S] > 0 ? Math.min(100, 100 * SULFUR_MOLAR_MASS * f[S] / molarMass[i]) : given[i];
             if (ih2s < 0 && is(f, 0, 2, 0, 0, 1)) ih2s = i;
@@ -64,7 +64,8 @@ public final class CorrosionStandard {
     }
 
     private static boolean is(double[] f, double c, double h, double n, double o, double s) {
-        return f[C] == c && f[H] == h && f[N] == n && f[O] == o && f[S] == s;
+        // A sixth atom (chlorine, WP4b-1) matches none of the compounds named here.
+        return f[C] == c && f[H] == h && f[N] == n && f[O] == o && f[S] == s && (f.length < 6 || f[5] == 0);
     }
 
     private static double[] values(double[] values, String label) {

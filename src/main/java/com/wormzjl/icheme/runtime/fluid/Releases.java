@@ -61,7 +61,7 @@ public final class Releases {
     public static final double CARBON_MOLAR_MASS = 0.012011;
     /** SO2's reference where the world's package has no SO2 compound: NIOSH IDLH 100 ppm, as a mole fraction. */
     public static final double SO2_REFERENCE = 100e-6;
-    /** The formula columns ({@code MaterialCatalog.FORMULA_ELEMENTS}: C, H, N, O, S). */
+    /** The formula columns ({@code MaterialCatalog.FORMULA_ELEMENTS}: C, H, N, O, S, Cl). */
     static final int CARBON = 0, OXYGEN = 3, SULFUR = 4;
     /** A failure is logged at its first occurrence and then once per this many. */
     static final int LOG_EVERY = 1000;

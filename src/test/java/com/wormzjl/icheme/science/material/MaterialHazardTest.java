@@ -22,7 +22,7 @@ class MaterialHazardTest {
             Map.entry("O-xylene",900.),Map.entry("M-xylene",900.),Map.entry("P-xylene",900.),Map.entry("N-hexane",1100.),
             Map.entry("Cyclohexane",1300.),Map.entry("N-pentane",1500.),Map.entry("N-butane",1600.),Map.entry("Butadiene",2000.),
             Map.entry("Propane",2100.),Map.entry("Ethanol",3300.),Map.entry("CarbonDioxide",40000.),
-            Map.entry("CarbonylSulfide",150.));
+            Map.entry("CarbonylSulfide",150.),Map.entry("HydrogenChloride",50.));
     /** GHS H314 compounds (owner decision): the corrosive channel. */
     private static final Map<String,Double> CORROSIVE=Map.of("SulfurDioxide",100.,"Ammonia",300.);
 

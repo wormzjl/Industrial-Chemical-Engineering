@@ -131,13 +131,16 @@
   "data/icheme/materials/properties/tjl19_n_pentane.json",
   "data/icheme/materials/properties/tjl19_propane.json",
   "data/icheme/materials/properties/tjl20_methane.json",
+  "data/icheme/materials/reactions/ammonia_ionisation.json",
   "data/icheme/materials/reactions/asphaltene_reaction.json",
   "data/icheme/materials/reactions/caustic_in_water.json",
   "data/icheme/materials/reactions/caustic_on_oil.json",
   "data/icheme/materials/reactions/chloride_hydrolysis.json",
   "data/icheme/materials/reactions/core_coking.json",
+  "data/icheme/materials/reactions/hydrogen_chloride_ionisation.json",
   "data/icheme/materials/reactions/resin_reaction.json",
   "data/icheme/materials/reactions/surface_coking.json",
+  "data/icheme/materials/reactions/water_ionisation.json",
   "data/icheme/materials/solids/coke.json",
   "data/icheme/materials/solids/demo_particle.json",
   "data/icheme/materials/solutes/acid.json",
@@ -162,5 +165,7 @@
   "data/icheme/materials/water/water.json",
   "data/icheme/materials/components/ethanol.json",
   "data/icheme/materials/components/xenon.json",
-  "data/icheme/materials/properties/chemsep_ethanol.json"
+  "data/icheme/materials/properties/chemsep_ethanol.json",
+  "data/icheme/materials/components/hydrogen_chloride.json",
+  "data/icheme/materials/properties/chemsep_hydrogen_chloride.json"
 ]
