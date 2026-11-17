@@ -97,4 +97,25 @@ final class SpeciationTest {
             assertEquals(r.ionicStrength(), again.ionicStrength(), 0);
         }
     }
+
+    // ---------------- the pH on the law's acid side (WP5) ----------------
+
+    @Test void theAcidSidePhOfTheBriefsStocks() {
+        double kw = WATER.constant(298.15);
+        assertEquals(1e-14, kw, 1e-20, "water's product at 25 C");
+        double hcl = .036461, perKg = 14e-6 / hcl, desalted = 2.1e-6 / hcl;
+        double[][] cases = {{perKg, 0, 0, .03, 1.89}, {perKg, 0, 0, .003, .89}, {desalted, 0, 0, .03, 2.72}, {desalted, 0, 0, .003, 1.72},
+                {.00274, 0, 0, 1, 2.56}, {.00274, .00137, 0, 1, 2.86}, {.00274, 0, .00274, 1, 7.00}, {.00274, .00274, 0, 1, 7.00}};
+        for (var c : cases) {
+            double ph = Speciation.acidSidePh(c[0], c[1], c[2], c[3], kw);
+            System.out.printf(Locale.ROOT, "WP5_PH acid %.4e base %.4e caustic %.4e mol in %.3f kg: pH %.3f (brief %.2f)%n", c[0], c[1], c[2], c[3], ph, c[4]);
+            assertEquals(c[4], ph, .01, "pH of acid " + c[0] + " base " + c[1] + " caustic " + c[2] + " in " + c[3] + " kg");
+        }
+        assertEquals(.0128, perKg / .03, 1e-4, "14 mg/kg in 3 % water");
+        assertTrue(Double.isNaN(Speciation.acidSidePh(.01, 0, 0, 0, kw)), "no water: no pH");
+        assertTrue(Double.isNaN(Speciation.acidSidePh(.01, 0, 0, -1, kw)));
+        assertTrue(Speciation.acidSidePh(.001, 0, .002, 1, kw) > 7, "excess caustic: above 7");
+        assertEquals(11, Speciation.acidSidePh(0, 0, .001, 1, kw), .01, "1e-3 mol/kg of caustic alone: pH 11");
+        assertEquals(Speciation.acidSidePh(0, 0, 0, 1, kw), Speciation.acidSidePh(-.01, -.01, 0, 1, kw), "a debt counts as 0");
+    }
 }

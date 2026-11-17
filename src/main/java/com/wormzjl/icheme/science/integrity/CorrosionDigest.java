@@ -15,10 +15,19 @@ package com.wormzjl.icheme.science.integrity;
  * @param nh3         ammonia,
  * @param o2          oxygen,
  * @param h2          hydrogen
+ * @param ph          the aqueous liquid's pH on the law's acid side ({@code Speciation.acidSidePh}, batch
+ *                    2026-11-16-solute-reaction-system, WP5); NaN for none (no aqueous liquid, or no amounts given)
+ * @param steam       the vapour holds water (its moles above a trace of the total, WP5)
  * (The oil liquid's fouling number left with FoulingLaw's oil rows, batch 2026-11-16-solute-reaction-system, WP4s.)
  */
 public record CorrosionDigest(double temperature, boolean wet, boolean oil, double sulfur, double acid, double h2s,
-                              double co2, double so2, double nh3, double o2, double h2) {
+                              double co2, double so2, double nh3, double o2, double h2, double ph, boolean steam) {
     /** The digest of nothing: every rate 0. */
     public static final CorrosionDigest EMPTY = new CorrosionDigest(0, false, false, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    /** The digest before WP5: no pH (NaN) and no steam. */
+    public CorrosionDigest(double temperature, boolean wet, boolean oil, double sulfur, double acid, double h2s,
+                           double co2, double so2, double nh3, double o2, double h2) {
+        this(temperature, wet, oil, sulfur, acid, h2s, co2, so2, nh3, o2, h2, Double.NaN, false);
+    }
 }

@@ -104,6 +104,7 @@ public enum Metallurgy {
             case AERATED_WATER -> pick(1, .6, .005, .002);
             case CORROSIVE_AIR -> pick(1, .6, .01, .005);
             case EROSION -> pick(1, .8, .5, .4);
+            case ACID_CHLORIDE, SALT_DEPOSIT -> pick(1, 1, .3, .02);
             case OVERHEATING, HYDROGEN_ATTACK, OXYGEN_FIRE -> 1;
         };
     }

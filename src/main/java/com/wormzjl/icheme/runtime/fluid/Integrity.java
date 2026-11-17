@@ -178,15 +178,26 @@ public final class Integrity {
     private final Map<List<String>, Contents> contents = new HashMap<>();
 
     /** A list's tag axis and where the corrosion digest's two contents lie on it. */
-    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, int sulfur, int acid) {
-        static Contents of(com.wormzjl.icheme.science.solute.TagModel tags) {
-            int sulfur = -1, acid = -1;
+    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, int sulfur, int acid, int acidIon, int baseIon, int caustic) {
+        /** {@code tags}' indices of the contents and (WP5) of the strong acid's ion {@code acidIon}, the base's {@code baseIon} and {@code caustic}. */
+        static Contents of(com.wormzjl.icheme.science.solute.TagModel tags, String acidIon, String baseIon) {
+            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1;
             for (int t = 0; t < tags.tagCount(); t++) {
                 var id = tags.tags().get(t).id();
                 if (id.equals("sulfur")) sulfur = t;
                 else if (id.equals("acid")) acid = t;
+                else if (id.equals("caustic")) caustic = t;
+                if (id.equals(acidIon)) ai = t;
+                if (id.equals(baseIon)) bi = t;
             }
-            return new Contents(tags, sulfur, acid);
+            return new Contents(tags, sulfur, acid, ai, bi, caustic);
+        }
+
+        /** Tag {@code t}'s mol in {@code node}'s stock, signed (a debt below 0); 0 for no such tag. */
+        double mol(PassiveNetwork.Reservoir node, int t) {
+            if (t < 0) return 0;
+            double m = node.inventory().tags().total(t) / tags.tags().get(t).molarMass();
+            return Double.isFinite(m) ? m : 0;
         }
 
         /** Tag {@code t}'s kg per kg of each carrier of {@code node}'s stock, 0 where it holds none; null for no such tag. */
@@ -262,7 +273,21 @@ public final class Integrity {
     public void salts(List<com.wormzjl.icheme.science.reaction.Reaction> records) {
         salt = saltRecord(records);
         saltDensity = saltDensity(records);
+        // WP5: the ionisation records the pH of a wet stock reads: the strong acid's ion, the base's, water's own product.
+        acidIon = null; baseIon = null; waterIonisation = null;
+        for (var r : records) {
+            if (!(r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law)) continue;
+            switch (law.kind()) {
+                case ACID -> { if (law.strong() && acidIon == null) acidIon = law.ion(); }
+                case BASE -> { if (baseIon == null) baseIon = law.ion(); }
+                case WATER -> { if (waterIonisation == null) waterIonisation = law; }
+            }
+        }
+        contents.clear();
     }
+    /** The strong acid's and the base's ion tags and water's own product (WP5), null before {@link #salts} or without such records. */
+    private String acidIon, baseIon;
+    private com.wormzjl.icheme.science.reaction.Reaction.Ionisation waterIonisation;
 
     /** Heat side {@code device}'s salt load, kg per m² of its wetted wall; 0 for none. */
     public double saltLoad(long device) {
@@ -602,24 +627,7 @@ public final class Integrity {
                 }
             }
         }
-        var digest = CorrosionDigest.EMPTY;
-        if (node != null) {
-            var state = node.state();
-            var standard = standard(view.compounds);
-            if (standard != null && standard.size() == state.componentCount()) {
-                var v = state.vaporAmountsView();
-                var l = state.liquidAmountsView();
-                var a = state.aqueousAmountsView();
-                var total = new double[v.length];
-                for (int c = 0; c < total.length; c++) total[c] = v[c] + l[c] + a[c];
-                // A stock with its own contents (WP3a) reads the oil's sulfur and acid number from them; one without, the static path.
-                if (node.inventory().tags() == null) digest = standard.digest(total, state.temperature(), state.pressure(), l, a);
-                else {
-                    var held = contents(view);
-                    digest = standard.digest(total, state.temperature(), state.pressure(), l, a, held.perKg(node, held.sulfur()), held.perKg(node, held.acid()));
-                }
-            }
-        }
+        var digest = digest(node, view);
         double share = edge >= 0 && w.kind == Kind.HEAT_SIDE ? view.solidShare(pipe) : 0;
         // Both parts are set whatever the switches; the booking and the reads take each only while its switch is on.
         var in = CorrosionLaw.inside(metal, digest);
@@ -645,6 +653,36 @@ public final class Integrity {
     }
 
 
+    /**
+     * The corrosion digest of {@code node}'s last state ({@link CorrosionDigest#EMPTY} for none). A stock with its own contents
+     * (WP3a) reads the oil's sulfur and acid number from them; one without, the static path. The pH (WP5) takes the stock's
+     * ion accounts and caustic, mol from its tags, onto the state's basis: a junction's state is a relaxation state whose
+     * amounts are not the inventory's moles, so each account is scaled by the state's total over the inventory's (1 at a
+     * vessel); a stock without tags has none. Without water's own product no pH.
+     */
+    private CorrosionDigest digest(PassiveNetwork.Reservoir node, View view) {
+        if (node == null) return CorrosionDigest.EMPTY;
+        var state = node.state();
+        var standard = standard(view.compounds);
+        if (standard == null || standard.size() != state.componentCount()) return CorrosionDigest.EMPTY;
+        var v = state.vaporAmountsView();
+        var l = state.liquidAmountsView();
+        var a = state.aqueousAmountsView();
+        var total = new double[v.length];
+        double sum = 0;
+        for (int c = 0; c < total.length; c++) { total[c] = v[c] + l[c] + a[c]; sum += total[c]; }
+        double kw = waterIonisation == null ? Double.NaN : waterIonisation.constant(state.temperature());
+        if (node.inventory().tags() == null)
+            return standard.digest(total, state.temperature(), state.pressure(), l, a, null, null, kw, 0, 0, 0);
+        var held = contents(view);
+        double held0 = 0;
+        for (double m : node.inventory().moles()) held0 += m;
+        double basis = held0 > 0 && sum > 0 ? sum / held0 : 0;
+        if (!Double.isFinite(basis)) basis = 0;
+        return standard.digest(total, state.temperature(), state.pressure(), l, a, held.perKg(node, held.sulfur()), held.perKg(node, held.acid()),
+                kw, basis * held.mol(node, held.acidIon()), basis * held.mol(node, held.baseIon()), basis * held.mol(node, held.caustic()));
+    }
+
     /** The hotter of {@code pipe}'s two end nodes, null when both are empty. */
     private static PassiveNetwork.Reservoir hotter(PassiveNetwork g, PassiveNetwork.Pipe pipe) {
         var a = g.reservoirs().get(pipe.first());
@@ -661,7 +699,7 @@ public final class Integrity {
         var cached = contents.get(view.compounds);
         if (cached != null && cached.tags() == view.tags) return cached;
         if (contents.size() >= 64) contents.clear();
-        var built = Contents.of(view.tags);
+        var built = Contents.of(view.tags, acidIon, baseIon);
         contents.put(List.copyOf(view.compounds), built);
         return built;
     }

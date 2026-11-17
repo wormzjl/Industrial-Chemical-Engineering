@@ -167,4 +167,49 @@ class CorrosionLawTest {
     private static void check(double r, String what) {
         assertTrue(r >= 0 && r <= CorrosionLaw.MAX_RATE, what + ": " + r);
     }
+
+    // ---------------- M12 and M13 (batch 2026-11-16-solute-reaction-system, WP5) ----------------
+
+    private static CorrosionDigest acid(double celsius, double ph, boolean wet, boolean steam) {
+        return new CorrosionDigest(celsius + K, wet, false, 0, 0, 0, 0, 0, 0, 0, 0, ph, steam);
+    }
+
+    /** M12's table (plan section 9): pH 1, 2.25, 3.6, 4.5, 5.5 at 38 and 93 °C; its onset, its cap; the four factors. */
+    @Test
+    void acidChlorideAnchors() {
+        double[] ph = {1, 2.25, 3.6, 4.5, 5.5}, at38 = {6.85, 2.5, .842, .408, .182}, at93 = {13.7, 5, 1.68, .816, .364};
+        for (int i = 0; i < ph.length; i++) {
+            assertEquals(at38[i], CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(38, ph[i], true, false)), .01 * at38[i], "M12 at pH " + ph[i] + ", 38 °C");
+            assertEquals(at93[i], CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(93, ph[i], true, false)), .01 * at93[i], "M12 at pH " + ph[i] + ", 93 °C");
+        }
+        assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(38, 5.51, true, false)), "above pH 5.5");
+        assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(38, Double.NaN, true, false)), "no pH");
+        assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(38, 1, false, false)), "a dry wall");
+        assertEquals(25 * Math.pow(2, (366 - 311) / 55.), CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(120, -1, true, false)), 1e-9, "the cap before the temperature term: 50");
+        assertEquals(CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(93, 1, true, false)), CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, acid(150, 1, true, false)), "above 366 K as at 366 K");
+        double[] factor = {1, 1, .3, .02};
+        var d = acid(93, 2.25, true, false);
+        for (var m : Metallurgy.values()) {
+            assertEquals(factor[m.ordinal()], m.factor(Mechanism.ACID_CHLORIDE, false));
+            assertEquals(factor[m.ordinal()], m.factor(Mechanism.SALT_DEPOSIT, true));
+            var in = CorrosionLaw.inside(m, d);
+            assertEquals(Mechanism.ACID_CHLORIDE, in.mechanism());
+            assertEquals(5 * factor[m.ordinal()], in.rate(), .01 * 5 * factor[m.ordinal()], m + " at pH 2.25, 93 °C");
+        }
+        assertTrue(Mechanism.ACID_CHLORIDE.wet() && !Mechanism.SALT_DEPOSIT.wet() && !Mechanism.SULFIDATION.wet() && Mechanism.WET_CO2.wet());
+    }
+
+    /** M13: 2.5 mm/y on carbon steel under the salt in steam, the factors of M12; nothing without a load or without steam. */
+    @Test
+    void underTheSalt() {
+        var steam = acid(120, Double.NaN, false, true);
+        assertEquals(2.5, CorrosionLaw.underSalt(CARBON_STEEL, steam, 1e-6));
+        assertEquals(2.5, CorrosionLaw.underSalt(CARBON_STEEL, steam, 7.65e-2), "no amount term");
+        assertEquals(.05, CorrosionLaw.underSalt(NICKEL_ALLOY, steam, 1e-3), 1e-15);
+        assertEquals(.75, CorrosionLaw.underSalt(STAINLESS_STEEL, steam, 1e-3), 1e-15);
+        assertEquals(0, CorrosionLaw.underSalt(CARBON_STEEL, steam, 0), "no salt");
+        assertEquals(0, CorrosionLaw.underSalt(CARBON_STEEL, steam, Double.NaN), "no load");
+        assertEquals(0, CorrosionLaw.underSalt(CARBON_STEEL, acid(120, Double.NaN, true, false), 1e-3), "no steam");
+        assertEquals(0, CorrosionLaw.inside(CARBON_STEEL, steam).rate(), "M13 is not in the inside law: the heat side adds it");
+    }
 }
