@@ -30,7 +30,7 @@ class MaterialReactionTest {
         assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","caustic_in_water","caustic_on_oil","chloride_hydrolysis","core_coking","hydrogen_chloride_ionisation",
                         "resin_reaction","surface_coking","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
-        for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
+        for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")||r.id().equals("ammonium_chloride")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c), ammonium_chloride since its solid (WP4d-4)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
         // The heat (D-r11, WP4c): only the cores' coking states one, 0.5 MJ per kg of coke fines.
         for(var r:CATALOG.reactions())assertEquals(r.id().equals("core_coking")?500_000:0,r.enthalpyJoulePerKg(),r.id());
 

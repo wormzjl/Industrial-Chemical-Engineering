@@ -145,20 +145,27 @@ class SolidExchangeTest {
     // ---------------- 6: the existing solids machinery ----------------
 
     /** 1 m3 of the light cut at {@code t} and {@code p}, liquid-full, holding {@code kg} of the 50 um coke. */
-    private FluidThermodynamics.State oil(double t, double p, double kg) {
+    private FluidThermodynamics.State oil(double t, double p, double kg) { return oil(t, p, kg, "icheme:coke"); }
+    /** As {@link #oil(double, double, double)} with {@code kg} of the 50 um {@code material} (WP4d-4: the salt's solid too). */
+    private FluidThermodynamics.State oil(double t, double p, double kg, String material) {
         var n = new double[mw.length]; n[pc05] = 1;
         var once = MODEL.flashTP(t, p, n, NOOP); n[pc05] /= once.volume();
         var state = MODEL.flashTP(t, p, n, NOOP);
-        return kg > 0 ? state.withSolids(new SolidInventory(List.of(new SolidInventory.Population(MODEL.solids.require("icheme:coke"), ParticleSize.micrometres("50"), kg)))) : state;
+        return kg > 0 ? state.withSolids(new SolidInventory(List.of(new SolidInventory.Population(MODEL.solids.require(material), ParticleSize.micrometres("50"), kg)))) : state;
     }
 
-    @Test void aStillDrumKeepsTheCokeAndAFilterCatchesIt() {
+    @Test void aStillDrumKeepsTheCokeAndAFilterCatchesIt() { stillDrumAndFilter("icheme:coke"); }
+
+    /** WP4d-4: the salt's solid on the same machinery (a 50 um population of icheme:ammonium_chloride). */
+    @Test void aStillDrumKeepsTheSaltAndAFilterCatchesIt() { stillDrumAndFilter("icheme:ammonium_chloride"); }
+
+    private void stillDrumAndFilter(String material) {
         var pipe = new PassiveNetwork.Pipe(3, 0, 1, new PipeResistance.Geometry(100, .05, .000045, 0));
-        var drum = oil(450, 3e5, 10);
+        var drum = oil(450, 3e5, 10, material);
         var check = SolidMobility.check(SolidMobility.donor(MODEL, drum, MODEL.defaultParticles()), drum, pipe, 0, SolidMobility.Outlet.MIXED, drum.mass());
         assertEquals(SolidMobility.Reason.DEPOSITION, check.reason(), "a still drum: the coke settles, no outlet carries it");
         // Through a filter: a generator of oil with the coke into a drum; the filter holds every particle.
-        var source = oil(450, 3.2e5, 10); var sink = oil(450, 3e5, 0);
+        var source = oil(450, 3.2e5, 10, material); var sink = oil(450, 3e5, 0);
         var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, sink), new PassiveNetwork.Reservoir(2, 0, source, PassiveNetwork.NodeKind.GENERATOR)),
                 List.of(pipe.withFilter(InlineFilter.empty())));
         var result = new PassiveStepSolver(MODEL).solve(graph, .001, NOOP);
@@ -166,7 +173,7 @@ class SolidExchangeTest {
         assertTrue(result.inventories().getFirst().solids().empty(), "no coke reaches the drum");
         var captured = result.filters().get(3L);
         assertEquals(1, captured.captured().populations().size());
-        assertEquals("icheme:coke", captured.captured().populations().getFirst().material().id());
+        assertEquals(material, captured.captured().populations().getFirst().material().id());
         double mass = result.boundaries().stream().mapToDouble(b -> b.solids().massKg() * b.solidDirection()).sum();
         assertEquals(mass, captured.captured().massKg(), 1e-9, "the cake is what the generator gave");
         assertTrue(captured.captured().massKg() > 0);

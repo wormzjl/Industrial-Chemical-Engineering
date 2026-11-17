@@ -139,6 +139,12 @@ public final class SolverDiagnostics {
     public static final LongAdder speciations=new LongAdder(),speciationExchanges=new LongAdder();
     /** The vessels whose tags became a solid at an interval's start (WP4c, {@code SoluteExchange}). */
     public static final LongAdder solidExchanges=new LongAdder();
+    /**
+     * A vessel's salt at its equilibrium (WP4d-4, {@code SoluteExchange}): the vessels whose salt solid formed, gave gas back or
+     * dissolved at an interval's start; and the phases {@code pending()} evaluated again for a fugacity (a slot whose support
+     * does not carry the compound).
+     */
+    public static final LongAdder saltExchanges=new LongAdder(),saltPendingPhases=new LongAdder();
     /** States whose trace phases were folded ({@code FluidThermodynamics.folded}, decision D34), and the active-set passes
      * solved again because the reconstruction folded a phase the pass had solved. */
     public static final LongAdder traceFolds=new LongAdder();
@@ -281,7 +287,7 @@ public final class SolverDiagnostics {
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("particleFactors",particleFactors);
-        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);
+        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("saltPendingPhases",saltPendingPhases);
         return Collections.unmodifiableMap(map);
     }
 

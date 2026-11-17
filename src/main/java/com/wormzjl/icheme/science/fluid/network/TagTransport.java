@@ -303,6 +303,14 @@ public final class TagTransport {
      * without a plan, the sources in its right-hand side; then the at-once records on their nodes' end amounts; then the
      * stranding.
      */
+    /** Whether {@code boundary}'s solids are all a salt plan's material (WP4d-4): its compounds exchanged with the solid, no tag moved. */
+    static boolean salt(TagModel model, BoundaryTransfer boundary) {
+        var salts = model.salts();
+        if (salts == null) return false;
+        for (var p : boundary.solids().populations()) if (salts.ofMaterial(p.material().id()) == null) return false;
+        return true;
+    }
+
     static Applied run(TagModel model, PassiveNetwork initial, PassiveIntervalSolver.Result result, TagPlan plan) {
         Objects.requireNonNull(plan);
         boolean any = false;
@@ -427,7 +435,9 @@ public final class TagTransport {
             var at = index.get(boundary.nodeId());
             if (at == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + boundary.nodeId() + ", which is no node");
             if (fixed[at]) continue;
-            // WP4c: a transfer that carries solids is a tag become its solid; any other is a speciation exchange.
+            // WP4c: a transfer that carries solids is a tag become its solid; any other is a speciation exchange. WP4d-4: a salt's
+            // solid (the salt plan's material) is its two compounds exchanged with the solid, and moves no tag.
+            if (!boundary.solids().empty() && salt(model, boundary)) continue;
             if (!boundary.solids().empty()) pass.solidify(at, boundary, initial.reservoirs().get(at).inventory().moles());
             else pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
         }

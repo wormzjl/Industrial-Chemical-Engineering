@@ -195,6 +195,18 @@ library added for other compounds moves no identity of a view without them. Assa
   most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`, `core_coking` 0.5 MJ/kg at
   `core_coking-r2`) form `SolidPlan` (on `TagModel.solids`, null where no tag has a block), which `SoluteExchange` reads
   at the interval's start ([fluid-interval.md](fluid-interval.md)).
+- A vessel's salt is a solid (WP4d-4, owner 2026-11-17 "Solid in vessel"): an `equilibrium` law's optional `solid` block
+  (`ammonium_chloride-r2`: `icheme:ammonium_chloride`, 50 µm; the solid 1 530 kg/m³, 1 570 J/kg K) forms `SaltPlan` (on
+  `TagModel.salts`, null where the model lists not both gases). `SoluteExchange.salt` at the interval's start: a dry vessel
+  (after the speciation part) sets its solid to `s = SaltEquilibrium.reacted(T_a, T_b, K/(F_a F_b))`, `T = n + s0`, `F`
+  each gas's fugacity per mole in bar read from the vessel's state (the interval start's refresh closes the vessel to its
+  volume and energy, so the next pass reads the same F within 1.2e-6), no move at or below `SALT_STEADY` (1e-6) of the
+  larger total (`pending()` uses the same); a wet vessel (before the speciation part) dissolves
+  `x = min(s0, max(0, 0.3 W / M - d))`, `d` the smaller of each gas's compound plus account (common ion: with 1 kg of
+  water, 0.056 mol of both gases lowers x by 1 %; one gas alone changes nothing). One `SOLUTE`
+  transfer with the solids gained (+1) or lost (-1) and the internal energy's difference at T and P (no heat); the tag pass
+  moves no tag for it (`TagTransport.salt`); `pending()` names the vessel in its solid part; `IslandSets.salts` lists both
+  gases for a stock holding the solid. The brief's 10 m³ vessel at 373.15 K and 1.5 bar: 2.3467e-2 mol (1.255 g).
 - Accounts (plan 7.5, D15, WP4d-1): the ion tag of an acid's or a base's `ionisation` record (`acid_chloride`,
   `ammonium`) is an account, `TagModel.accountAt` (`TagModel.accountsOf` over the catalog's records, whether or not a
   model lists the volatile). Its amount may be below 0, a debt of its compound in transit that a holdup settles; every

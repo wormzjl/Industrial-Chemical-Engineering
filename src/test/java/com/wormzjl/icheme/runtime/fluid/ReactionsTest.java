@@ -463,6 +463,20 @@ class ReactionsTest {
         assertNotSame(before, rig.plan());
     }
 
+    // WP4d-4: a vessel holding the salt's solid on an island that lists neither gas names both, so it can give them back.
+    @Test void aStockHoldingTheSaltsSolidNamesBothItsGases() {
+        assertFalse(MODEL.compounds().contains("HydrogenChloride")); assertFalse(MODEL.compounds().contains("Ammonia"));
+        var solid = new com.wormzjl.icheme.science.fluid.state.SolidInventory(List.of(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(
+                MODEL.solids.require("icheme:ammonium_chloride"), com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres("50"), 1e-3)));
+        var state = crude(313.15, 3e5, .3, 0).withSolids(solid);
+        var plain = new PassiveNetwork.Reservoir(VESSEL, 0, state);
+        var node = new PassiveNetwork.Reservoir(VESSEL, 0, state, NodeKind.RESERVOIR, plain.inventory().with(plain.inventory().moles(), plain.inventory().internalEnergy(), solid));
+        var listed = IslandSets.held(new PassiveNetwork(List.of(node), List.of()), MODEL, Map.of());
+        assertTrue(listed.contains("HydrogenChloride") && listed.contains("Ammonia"), "both volatiles: " + listed);
+        var without = IslandSets.held(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, crude(313.15, 3e5, .3, 0))), List.of()), MODEL, Map.of());
+        assertFalse(without.contains("HydrogenChloride") || without.contains("Ammonia"), "no solid, no gases");
+    }
+
     // 11. WP4b-2 step 4: a vessel holding acid chloride on an island that does not list hydrogen chloride grows it, once.
     @Test void anIslandHoldingIonsOfACompoundItLacksGrowsItOnce() {
         assertFalse(MODEL.compounds().contains("HydrogenChloride"));
