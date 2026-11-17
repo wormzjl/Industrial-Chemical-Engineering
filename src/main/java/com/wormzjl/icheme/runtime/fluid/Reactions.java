@@ -51,7 +51,8 @@ public final class Reactions {
      */
     private static final class Site {
         Integrity.Kind kind;
-        final double[] coefficient, deposit;
+        /** Per record its coefficient (a salt term's constant, bar², WP4d-2), a threshold record's deposit part, a salt term's pressure, bar. */
+        final double[] coefficient, deposit, pressure;
         final boolean[] atOnce;
         double depositRate;
         long island = Long.MIN_VALUE, evaluated = Long.MIN_VALUE;
@@ -59,6 +60,7 @@ public final class Reactions {
         Site(int records) {
             coefficient = new double[records];
             deposit = new double[records];
+            pressure = new double[records];
             atOnce = new boolean[records];
         }
 
@@ -147,9 +149,11 @@ public final class Reactions {
         final Map<Long, Integer> nodes = new HashMap<>(), pipes = new HashMap<>();
         final boolean[] holds;
         final boolean any;
+        /** Per record (WP4d-2): an {@code equilibrium} record's two gases may both be on the island; false for any other. */
+        final boolean[] gases;
         Map<Long, PipeTransfer> transfers;
 
-        View(PassiveIntervalSolver.Result result, FluidThermodynamics model) {
+        View(PassiveIntervalSolver.Result result, FluidThermodynamics model, List<Reaction> records) {
             this.result = result;
             this.model = model;
             var g = result.graph();
@@ -166,6 +170,34 @@ public final class Reactions {
                     if (held != null) holds[t] = held.total(t) > 0;
                     else for (int c = 0; c < moles.length && !holds[t]; c++) holds[t] = tags.profileAt(t, c) > 0 && moles[c] > 0;
                     found |= holds[t];
+                }
+            }
+            // WP4d-2: a gas may be on the island where the model lists its compound (the speciation plan has its account's
+            // entry) or a node holds its account other than 0 (a debt counts).
+            gases = new boolean[records.size()];
+            boolean salts = false;
+            for (var record : records) salts |= record.law() instanceof Reaction.Equilibrium;
+            if (salts) {
+                var plan = tags.speciation();
+                var account = new boolean[holds.length];
+                for (int t = 0; t < account.length; t++) {
+                    account[t] = plan != null && plan.ofTag(t) != null;
+                    for (var node : g.reservoirs()) {
+                        if (account[t]) break;
+                        var held = node.inventory().tags();
+                        account[t] = held != null && held.total(t) != 0;
+                    }
+                }
+                for (int r = 0; r < records.size(); r++) {
+                    if (!(records.get(r).law() instanceof Reaction.Equilibrium)) continue;
+                    boolean both = true;
+                    for (var use : records.get(r).uses()) {
+                        int t = -1;
+                        for (int k = 0; k < holds.length; k++) if (tags.tags().get(k).id().equals(use.tag())) { t = k; break; }
+                        both &= t >= 0 && account[t];
+                    }
+                    gases[r] = both;
+                    found |= both;
                 }
             }
             any = found;
@@ -202,6 +234,7 @@ public final class Reactions {
                 if (site.island != Long.MIN_VALUE && site.any()) changed.add(site.island);
                 Arrays.fill(site.coefficient, 0);
                 Arrays.fill(site.deposit, 0);
+                Arrays.fill(site.pressure, 0);
                 Arrays.fill(site.atOnce, false);
                 site.depositRate = 0;
                 site.island = Long.MIN_VALUE;
@@ -217,7 +250,7 @@ public final class Reactions {
             if (b == null || b.end <= site.evaluated) continue;
             var view = views.get(island);
             if (view == null || view.result != b.result) {
-                view = new View(b.result, coordinator.model(island));
+                view = new View(b.result, coordinator.model(island), records);
                 views.put(island, view);
             }
             if (evaluate(id, site, view)) changed.add(island);
@@ -314,21 +347,29 @@ public final class Reactions {
         var nodes = new TreeMap<Long, List<TagPlan.Term>>();
         var pipes = new TreeMap<Long, List<TagPlan.Term>>();
         var atOnce = new TreeMap<Long, List<Integer>>();
+        var salts = new TreeMap<Long, List<TagPlan.Salt>>();
         for (var e : sites.entrySet()) {
             var site = e.getValue();
             if (site.island != island || !site.any()) continue;
             var terms = new ArrayList<TagPlan.Term>();
             var listed = new ArrayList<Integer>();
+            var salt = new ArrayList<TagPlan.Salt>();
             for (int r = 0; r < records.size(); r++) {
-                if (site.coefficient[r] > 0) terms.add(new TagPlan.Term(r, site.coefficient[r], site.deposit[r]));
+                if (site.coefficient[r] > 0) {
+                    if (records.get(r).law() instanceof Reaction.Equilibrium) salt.add(new TagPlan.Salt(r, site.coefficient[r], site.pressure[r]));
+                    else terms.add(new TagPlan.Term(r, site.coefficient[r], site.deposit[r]));
+                }
                 if (site.atOnce[r]) listed.add(r);
             }
             if (site.kind == Integrity.Kind.VESSEL) {
                 if (!terms.isEmpty()) nodes.put(e.getKey(), terms);
                 if (!listed.isEmpty()) atOnce.put(e.getKey(), listed);
-            } else if (!terms.isEmpty()) pipes.put(PhysicalFluidTopology.sideIdentity(e.getKey()), terms);
+            } else {
+                if (!terms.isEmpty()) pipes.put(PhysicalFluidTopology.sideIdentity(e.getKey()), terms);
+                if (!salt.isEmpty()) salts.put(PhysicalFluidTopology.sideIdentity(e.getKey()), salt);
+            }
         }
-        var plan = TagPlan.of(records, nodes, pipes, atOnce);
+        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts);
         SolverDiagnostics.count(SolverDiagnostics.reactionPlans);
         var before = plans.getOrDefault(island, TagPlan.EMPTY);
         if (plan.equals(before)) return;
@@ -341,6 +382,7 @@ public final class Reactions {
     private boolean evaluate(long id, Site site, View view) {
         var next = new double[records.size()];
         var parts = new double[records.size()];
+        var bar = new double[records.size()];
         var listed = new boolean[records.size()];
         double[] rate = {0};
         if (view.any) {
@@ -351,15 +393,16 @@ public final class Reactions {
                 if (node != null && !node.fixed() && !node.empty()) vessel(node.state(), view, next, listed);
             } else {
                 Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
-                if (e != null) side(g, g.pipes().get(e), view, next, parts, rate);
+                if (e != null) side(g, g.pipes().get(e), view, next, parts, bar, rate);
             }
         }
         boolean moved = false, deposits = false;
         for (int r = 0; r < next.length; r++) {
             double old = site.coefficient[r], now = next[r];
-            if (moves(old, now) || moves(site.deposit[r], parts[r])) {
+            if (moves(old, now) || moves(site.deposit[r], parts[r]) || moves(site.pressure[r], bar[r])) {
                 site.coefficient[r] = now;
                 site.deposit[r] = parts[r];
+                site.pressure[r] = bar[r];
                 moved = true;
                 if (records.get(r).law() instanceof Reaction.ThresholdDeposit) deposits = true;
             }
@@ -379,12 +422,15 @@ public final class Reactions {
         return (old > 0) != (now > 0) || Math.abs(now - old) > MOVE * Math.max(Math.abs(now), Math.abs(old));
     }
 
-    /** Record {@code r}'s first used tag on {@code view}'s axis is held, and {@code site} serves the record. */
+    /**
+     * Record {@code r}'s first used tag on {@code view}'s axis is held, and {@code site} serves the record; an
+     * {@code equilibrium} record's two gases may both be on the island ({@link View#gases}, WP4d-2).
+     */
     private boolean applies(int r, View view, Reaction.Site at) {
         var record = records.get(r);
-        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation. A salt's equilibrium (WP4d-1)
-        // is applied by no site yet.
-        if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Equilibrium || !record.sites().contains(at)) return false;
+        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation.
+        if (record.law() instanceof Reaction.Ionisation || !record.sites().contains(at)) return false;
+        if (record.law() instanceof Reaction.Equilibrium) return view.gases[r];
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();
         for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(used)) return view.holds[t];
@@ -404,7 +450,8 @@ public final class Reactions {
     /** A vessel at {@code state}: each first-order record's {@code k(T)}, each at-once record listed. */
     private void vessel(FluidThermodynamics.State state, View view, double[] next, boolean[] listed) {
         for (int r = 0; r < records.size(); r++) {
-            if (!applies(r, view, Reaction.Site.VESSEL) || !inside(r, state)) continue;
+            // A salt in a vessel is WP4d-4's.
+            if (records.get(r).law() instanceof Reaction.Equilibrium || !applies(r, view, Reaction.Site.VESSEL) || !inside(r, state)) continue;
             var law = records.get(r).law();
             if (law instanceof Reaction.FirstOrder first) {
                 SolverDiagnostics.count(SolverDiagnostics.reactionRates);
@@ -416,12 +463,16 @@ public final class Reactions {
     /**
      * A heat side on {@code pipe}: each first-order record's {@code X} over the passage, and the threshold record's
      * ({@link #coking}). Its window reads the hotter end; its residence time the oil liquid's volume flow
-     * ({@link #oilVolumeFlow}); no oil liquid moved, no term.
+     * ({@link #oilVolumeFlow}); no oil liquid moved, no term. Each {@code equilibrium} record's salt term ({@link #salt}),
+     * on the colder end, into {@code next} (its constant) and {@code bar} (its pressure).
      */
-    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, View view, double[] next, double[] parts, double[] rate) {
+    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, View view, double[] next, double[] parts, double[] bar, double[] rate) {
         var a = g.reservoirs().get(pipe.first());
         var b = g.reservoirs().get(pipe.second());
         if (a.empty() && b.empty()) return;
+        var cold = a.empty() ? b : b.empty() ? a : b.state().temperature() < a.state().temperature() ? b : a;
+        for (int r = 0; r < records.size(); r++)
+            if (records.get(r).law() instanceof Reaction.Equilibrium law && applies(r, view, Reaction.Site.HEAT_SIDE)) salt(r, law, cold.state(), next, bar);
         var hot = a.empty() ? b : b.empty() ? a : b.state().temperature() > a.state().temperature() ? b : a;
         double tau = Double.NaN;
         for (int r = 0; r < records.size(); r++) {
@@ -488,6 +539,20 @@ public final class Reactions {
         next[r] = x;
         parts[r] = d;
         rate[0] = d * x * asphaltenes / perResistance;
+    }
+
+    /**
+     * A salt term at a heat side (WP4d-2, plan 7.5): where the stream's colder end holds a gas phase and lies in the record's
+     * window (its free water forbidden: a wet end has none), {@code K} at that end's temperature (the stream's, not the
+     * wall's skin: the plan's simplification) and its pressure in bar; the tag pass applies them to what passed. {@code K}
+     * moves 1 % per 0.075 K at 400 K, so an island whose cold end drifts gets a new plan at most once per cadence; a certified
+     * island's last result does not move, so its plan stays.
+     */
+    private void salt(int r, Reaction.Equilibrium law, FluidThermodynamics.State cold, double[] next, double[] bar) {
+        if (!FluidThermodynamics.holdsPhase(cold, FluidThermodynamics.GAS) || !inside(r, cold)) return;
+        SolverDiagnostics.count(SolverDiagnostics.reactionRates);
+        next[r] = law.constant(cold.temperature());
+        bar[r] = cold.pressure() / 1e5;
     }
 
     /** A passage's volume, m³: each section's length times its bore area times its parallel channels. */

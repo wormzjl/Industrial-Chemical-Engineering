@@ -9,7 +9,8 @@ import java.util.*;
  * carries, each with the converted share {@code X} in [0, 1] (decision D-r2), in both directions; per node id the at-once
  * records settled on its end amounts after the solve (decision D-r6), in the listed order. A record is named by its index
  * in {@link #reactions}. The pass reads numbers only: windows and limits are folded into the coefficients by whoever builds
- * the plan (decision D-r5).
+ * the plan (decision D-r5). Per pipe id (WP4d-2) the salt terms of the {@code equilibrium} records at a dry heat side: the
+ * constant {@code K} (bar²) and the pressure (bar) of the stream at its colder end, which the pass applies to what passed.
  */
 public final class TagPlan {
     /**
@@ -22,16 +23,23 @@ public final class TagPlan {
         public Term(int reaction, double coefficient) { this(reaction, coefficient, 0); }
     }
 
+    /**
+     * A salt term on a pipe (WP4d-2): an {@code equilibrium} record by its index, its constant {@code K} at the stream's
+     * colder end, bar² (above 0 and finite), and that end's pressure, bar (above 0 and finite).
+     */
+    public record Salt(int reaction, double constant, double pressureBar) {}
+
     /** The plan with no term: the tag pass is the one of WP2, bit for bit. */
-    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of());
+    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
     private final List<Reaction> reactions;
     private final Map<Long, List<Term>> nodes, pipes;
     private final Map<Long, List<Integer>> atOnce;
+    private final Map<Long, List<Salt>> salts;
     private final double largestNodeCoefficient;
 
-    private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce) {
-        this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce;
+    private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts) {
+        this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce; this.salts = salts;
         double k = 0;
         for (var terms : nodes.values()) for (var term : terms) k = Math.max(k, term.coefficient());
         largestNodeCoefficient = k;
@@ -45,6 +53,14 @@ public final class TagPlan {
      * no entry is {@link #EMPTY}.
      */
     public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce) {
+        return of(reactions, nodes, pipes, atOnce, Map.of());
+    }
+
+    /**
+     * A plan with salt terms {@code salts} by pipe id (WP4d-2); refused besides: a salt term of a record whose law is not
+     * {@code equilibrium}, a constant or a pressure not above 0 or not finite, or one record twice on one pipe.
+     */
+    public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts) {
         var records = List.copyOf(reactions);
         var n = terms(records, nodes, false); var p = terms(records, pipes, true);
         var a = new TreeMap<Long, List<Integer>>();
@@ -58,8 +74,23 @@ public final class TagPlan {
             }
             if (!list.isEmpty()) a.put(entry.getKey(), list);
         }
-        if (n.isEmpty() && p.isEmpty() && a.isEmpty()) return EMPTY;
-        return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a));
+        var s = new TreeMap<Long, List<Salt>>();
+        for (var entry : salts.entrySet()) {
+            var list = List.copyOf(entry.getValue());
+            var seen = new HashSet<Integer>();
+            for (var salt : list) {
+                String where = "salt on pipe " + entry.getKey();
+                if (salt.reaction() < 0 || salt.reaction() >= records.size()) throw new IllegalArgumentException(where + ": no record " + salt.reaction());
+                var record = records.get(salt.reaction());
+                if (!(record.law() instanceof Reaction.Equilibrium)) throw new IllegalArgumentException(where + ": " + record.id() + " is no equilibrium record");
+                if (!(salt.constant() > 0) || Double.isInfinite(salt.constant())) throw new IllegalArgumentException(where + ": " + record.id() + " has K " + salt.constant() + ", not above 0 or not finite");
+                if (!(salt.pressureBar() > 0) || Double.isInfinite(salt.pressureBar())) throw new IllegalArgumentException(where + ": " + record.id() + " at " + salt.pressureBar() + " bar, not above 0 or not finite");
+                if (!seen.add(salt.reaction())) throw new IllegalArgumentException(where + ": " + record.id() + " twice");
+            }
+            if (!list.isEmpty()) s.put(entry.getKey(), list);
+        }
+        if (n.isEmpty() && p.isEmpty() && a.isEmpty() && s.isEmpty()) return EMPTY;
+        return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a), Collections.unmodifiableMap(s));
     }
 
     private static TreeMap<Long, List<Term>> terms(List<Reaction> records, Map<Long, List<Term>> terms, boolean share) {
@@ -99,6 +130,10 @@ public final class TagPlan {
     public Set<Long> pipeIds() { return pipes.keySet(); }
     /** Every node id with an at-once record, ascending. */
     public Set<Long> atOnceIds() { return atOnce.keySet(); }
+    /** The salt terms on pipe {@code id} (WP4d-2), empty when none. */
+    public List<Salt> salts(long id) { return salts.getOrDefault(id, List.of()); }
+    /** Every pipe id with a salt term, ascending. */
+    public Set<Long> saltIds() { return salts.keySet(); }
     /** The largest {@code k} of the node terms, 1/s; 0 for none (WP4r-2: a resting span's parts). */
     public double largestNodeCoefficient() { return largestNodeCoefficient; }
 
@@ -106,8 +141,8 @@ public final class TagPlan {
     @Override public boolean equals(Object other) {
         if (this == other) return true;
         if (!(other instanceof TagPlan p)) return false;
-        return reactions.equals(p.reactions) && nodes.equals(p.nodes) && pipes.equals(p.pipes) && atOnce.equals(p.atOnce);
+        return reactions.equals(p.reactions) && nodes.equals(p.nodes) && pipes.equals(p.pipes) && atOnce.equals(p.atOnce) && salts.equals(p.salts);
     }
-    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce); }
-    @Override public String toString() { return "TagPlan" + (empty() ? "[empty]" : "[nodes " + nodes + ", pipes " + pipes + ", at once " + atOnce + "]"); }
+    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce, salts); }
+    @Override public String toString() { return "TagPlan" + (empty() ? "[empty]" : "[nodes " + nodes + ", pipes " + pipes + ", at once " + atOnce + (salts.isEmpty() ? "" : ", salts " + salts) + "]"); }
 }

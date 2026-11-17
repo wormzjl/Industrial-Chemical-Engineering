@@ -687,4 +687,55 @@ class TagLedgerTest {
             graph=result.graph();
         }
     }
+
+    // ---------------- the salt at a dry side, settled in a wet drum (WP4d-2) ----------------
+
+    private static final FluidThermodynamics SALT=REFINERY.on(List.of("Nitrogen","HydrogenChloride","Ammonia"));
+
+    @Test void aDrySidesSaltClosesChlorineAndNitrogenAndTheDrumSettlesItsDebt() {
+        // A generator at 2.2 bar of nitrogen with 50 ppm of the acid, 100 ppm of the base and the drum gas's water, a dry side
+        // (a salt term by hand on the feed), a wet drum of 0.3 m3 of water, out by its vapour nozzle to a 2 bar void; 313.15 K.
+        var w=SALT.molecularWeights();var names=SALT.components();int n2=names.indexOf("Nitrogen"),hcl=names.indexOf("HydrogenChloride"),nh3=names.indexOf("Ammonia"),h2o=w.length-1;
+        var axis=SALT.tagModel();int acidT=-1,baseT=-1;
+        for(int t=0;t<axis.tagCount();t++){if(axis.tags().get(t).id().equals("acid_chloride"))acidT=t;if(axis.tags().get(t).id().equals("ammonium"))baseT=t;}
+        final int acidTag=acidT,baseTag=baseT;
+        var held=new double[w.length];held[h2o]=.3*990/w[h2o];held[n2]=2.1e5*.7/(FluidThermodynamics.R*313.15);
+        var once=SALT.flashTP(313.15,2.1e5,held,NOOP);for(int c=0;c<held.length;c++)held[c]/=once.volume();
+        var water=SALT.flashTP(313.15,2.1e5,held,NOOP);var vapour=water.vaporAmounts();double sum=0;for(double v:vapour)sum+=v;
+        var feed=new double[w.length];feed[h2o]=vapour[h2o]/sum;feed[hcl]=5e-5;feed[nh3]=1e-4;feed[n2]=1-feed[h2o]-feed[hcl]-feed[nh3];
+        var unit=SALT.flashTP(313.15,2.2e5,feed,NOOP);for(int c=0;c<feed.length;c++)feed[c]/=unit.volume();
+        var generator=new PassiveNetwork.Reservoir(GENERATOR,0,SALT.flashTP(313.15,2.2e5,feed,NOOP),NodeKind.GENERATOR);
+        var plain=new PassiveNetwork.Reservoir(TANK_A,0,water);var drum=tagged(plain,axis.defaults(plain.inventory().moles()));
+        var gas=new double[w.length];gas[n2]=1;
+        var sink=new PassiveNetwork.Reservoir(VOID,0,SALT.flashTP(313.15,2e5,gas,NOOP),NodeKind.VOID);
+        var top=new PassiveNetwork.Pipe(DRAW,1,2,List.of(LINE),new FlowControl.Passive(),0,null,PassiveNetwork.PhasePort.VAPOR,PassiveNetwork.PhasePort.BULK);
+        var graph=new PassiveNetwork(List.of(generator,drum,sink),List.of(new PassiveNetwork.Pipe(FEED,0,1,LINE),top));
+        int r=-1;var records=MaterialCatalog.bundled().reactions();for(int k=0;k<records.size();k++)if(records.get(k).id().equals("ammonium_chloride"))r=k;
+        var plan=com.wormzjl.icheme.science.reaction.TagPlan.of(records,Map.of(),Map.of(),Map.of(),Map.of(FEED,List.of(new com.wormzjl.icheme.science.reaction.TagPlan.Salt(r,((com.wormzjl.icheme.science.reaction.Reaction.Equilibrium)records.get(r).law()).constant(393.15),1.5))));
+        double mCl=axis.tags().get(acidTag).molarMass(),mN=axis.tags().get(baseTag).molarMass();
+        java.util.function.BiFunction<PassiveNetwork,Integer,Double> element=(g,which)->{double s=0;for(var node:g.reservoirs())if(!node.fixed())s+=which==0?node.inventory().moles()[hcl]+of(node,axis).total(acidTag)/mCl:node.inventory().moles()[nh3]+of(node,axis).total(baseTag)/mN;return s;};
+        var settings=PassiveIntervalSolver.Settings.defaults();var solver=new PassiveIntervalSolver(SALT);double deposited=0,largestDebt=0;
+        for(int k=0;k<30;k++) {
+            var result=solver.solve(graph,5,settings,NOOP,settings.initialStep(),Map.of(),Map.of(),plan);
+            double xi=0;
+            for(var b:result.tagBoundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT)xi+=b.kg().total(acidTag)/mCl;
+            deposited+=xi;
+            for(int which=0;which<2;which++) {
+                int compound=which==0?hcl:nh3,t=which==0?acidTag:baseTag;double m=which==0?mCl:mN;
+                double before=element.apply(graph,which),after=element.apply(result.graph(),which),in=0,scale=Math.max(Math.abs(after),Math.abs(before)),fluid=0,tag=0;
+                for(var b:result.boundaries()){if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE){fluid+=b.moles()[compound];continue;}in+=b.moles()[compound];scale=Math.max(scale,Math.abs(b.moles()[compound]));}
+                for(var b:result.tagBoundaries()){double v=b.direction()*b.kg().total(t)/m;if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=v;else in+=v;}
+                assertEquals(after-before,in,1e-12*scale,"interval "+k+": "+(which==0?"chlorine":"nitrogen")+" closes over the compounds, the accounts, the deposit and the boundaries");
+                assertEquals(0,fluid+tag,1e-12*Math.max(Math.abs(fluid),1e-300),"interval "+k+": the exchange mole for mole");
+            }
+            // The debt the side posted arrives in the drum; the next start's exchange settles it against the compound there, so
+            // at each end the drum holds no more debt than the interval's own posting.
+            double account=node(result.graph(),TANK_A).inventory().tags().total(acidTag);
+            assertTrue(account>=-xi*mCl*(1+1e-9),"interval "+k+": the drum's acid account "+account+" against this interval's posting "+(-xi*mCl));
+            largestDebt=Math.min(largestDebt,account);
+            graph=result.graph();
+        }
+        System.out.printf(java.util.Locale.ROOT,"WP4D2_LEDGER 30 intervals: %.6e mol of salt deposited; the drum's account at least %.6e kg%n",deposited,largestDebt);
+        assertTrue(deposited>0,"the side made salt");
+    }
 }

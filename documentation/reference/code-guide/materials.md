@@ -210,8 +210,22 @@ library added for other compounds moves no identity of a view without them. Assa
   solubility) uses its two gases' accounts, one base's ion and one acid's (`MaterialCatalog.checkEquilibrium`), one mole of
   each, and makes no tag; `equilibria()` lists them; `ammonium_chloride-r1` (ln K = 34.29 − 21 193 K / T). The window may
   forbid free water (`Window.freeWaterForbidden`). `science/reaction/SaltEquilibrium` is the pure law: `reacted(pa, pb, K)`
-  (the positive root's part where `pa pb > K`, else 0) and `depositionKelvin`. No site applies it yet: `Reaction.order`,
-  `Reactions` and the tag pass skip it.
+  (the positive root's part where `pa pb > K`, else 0) and `depositionKelvin`. `Reaction.order` skips it.
+- The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
+  constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
+  and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the
+  compound, or a node holds the account other than 0); one `reactionRates` count; the 1 % rule on both numbers. The tag
+  pass (`TagTransport.Planned.settleSalts`, after the shared systems and before the at-once records) solves each account of
+  a live term alone per carrier, then sweeps the live links (a link that moved gas) in flow order: per link, of its gas
+  `n_gas`, each gas's moles `n = compound's gas moles + account kg / M` (a debt an earlier side posted counts),
+  `xi = min((reacted(P n_a / n_gas, P n_b / n_gas, K) / P) n_gas, n_a, n_b)` mol; the two accounts' `xi M` kg are booked as
+  a `DEPOSIT` at the pipe (and in `used`) and posted as a debt on the receiver's water carrier (a fixed receiver: less
+  delivered), whose system is solved again so the next link reads it. Flow order: a link is after another when its donor is
+  reachable from that one's receiver over links that moved anything, not through a fixed node; the lowest pipe id among the
+  links after no other, the lowest in a loop (one sweep: a loop's later debt reaches the earlier side in the next
+  intervals). Path independent at steady passage: two sides at 393.15 K and 373.15 K take what one at 373.15 K takes. No
+  heat, no reverse reaction, no salt in a vessel (WP4d-4); the wall's stock is WP4d-3. `saltPostings` counts the posting
+  links.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 
