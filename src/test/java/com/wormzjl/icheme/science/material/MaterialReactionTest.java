@@ -28,11 +28,11 @@ class MaterialReactionTest {
 
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
         // WPK-2: the six compounds' accounts (old list: the eleven records without them). CK-1: the mechanism's eight steps
-        // (old list: the seventeen records without them; now 25).
+        // (old list: the seventeen records without them; then 25). T1: the thermal cracking law (old list: the 25 records; now 26).
         assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
                         "carbon_monoxide_account","carbon_oxidation","carbon_steam_gasification","caustic_in_water","caustic_on_oil",
                         "chloride_hydrolysis","core_coking","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","methane_account","methane_partial_oxidation",
-                        "methane_steam_reforming","oxygen_account","resin_reaction","surface_coking","water_account","water_gas_shift","water_ionisation"),
+                        "methane_steam_reforming","oxygen_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
         for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")||r.id().equals("ammonium_chloride")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c), ammonium_chloride since its solid (WP4d-4)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
         // The heat (D-r11, WP4c): only the cores' coking states one, 0.5 MJ per kg of coke fines.
@@ -228,7 +228,7 @@ class MaterialReactionTest {
         refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","methane_account")),"reactions/methane_account.json","uses[0].tag: methane_account is already the account of oxygen_account");
         refused(changed(a,o->o.add("uses",JsonParser.parseString("[]"))),a,"uses: at least one used tag");
         refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"carbon_dioxide_account\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an account law makes no tags");
-        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account or kinetic, got ledger");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic or cracking, got ledger");
     }
 
     /** CK-1: the mechanism's eight steps load with the law kinetic, as the brief's tables state them. */

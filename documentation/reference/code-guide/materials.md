@@ -252,6 +252,17 @@ library added for other compounds moves no identity of a view without them. Assa
   each, and makes no tag; `equilibria()` lists them; `ammonium_chloride-r1` (ln K = 34.29 − 21 193 K / T). The window may
   forbid free water (`Window.freeWaterForbidden`). `science/reaction/SaltEquilibrium` is the pure law: `reacted(pa, pb, K)`
   (the positive root's part where `pa pb > K`, else 0) and `depositionKelvin`. `Reaction.order` skips it.
+- Thermal cracking (THERMAL_CRACKING_PLAN.md section 5, T1): a `reactions` record whose law is `Reaction.Cracking`
+  (`{"type":"cracking"}`: `size_rate` {`linear`, `offset`}, `reference_kelvin`, `activation_kelvin`, `scale`,
+  `gas_share`, `size_exponent`, `gas` [{`compound`, `share`}], `lightest_liquid`, `heat_joule_per_mole_made`) uses and
+  makes no tag and names its compounds in its law (`MaterialCatalog.checkCracking`: each a component);
+  `thermal_cracking-r1` is the bundled one. `science/reaction/Cracking` is its pure table on a model's species
+  (`MaterialCatalog.crackingSpecies`, `crackingTable`: the conserved list with each formula's carbon and hydrogen, its molar
+  mass and the cut flag): the ladder (the lightest liquid and the cuts by carbon number), and per cut its row of products
+  (fragments 5 to `round(n) - 1` by the lever rule on the ladder, the gas share on the gas compounds; what lands on the cut
+  or above dropped, the row divided by `kept`), `rate(c, T) = scale kRef(n) kept exp(-E (1/T - 1/Tref))`, the heat per kg
+  cracked (`heat` per mole made) and the hydrogen given per kg (atomic masses 12.011 and 1.008, constants of the class). No
+  site, tag pass or exchange reads it yet; `tools/cracking-law/` is its reference run and writes `CrackingTest`'s fixture.
 - The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
   constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
   and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the

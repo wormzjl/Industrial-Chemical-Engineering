@@ -36,7 +36,10 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         // A step of the combustion mechanism (CK-1) names its species in its law: it uses and makes no tag.
         boolean kinetic = law instanceof Kinetic;
         if (kinetic && !makes.isEmpty()) throw new IllegalArgumentException("makes: a kinetic law makes no tags, got " + makes.size());
-        int expected = ionisation || kinetic ? 0 : law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
+        // The thermal cracking law (T1) names its compounds in its law: it uses and makes no tag.
+        boolean cracking = law instanceof Cracking;
+        if (cracking && !makes.isEmpty()) throw new IllegalArgumentException("makes: a cracking law makes no tags, got " + makes.size());
+        int expected = ionisation || kinetic || cracking ? 0 : law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (expected > 0 && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
         var seen = new HashSet<String>();
@@ -89,7 +92,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), a salt's
      * {@link Equilibrium} (plan 7.5) or a compound's {@link Account} (WPK-2), which are no rates.
      */
-    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic {
+    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic, Cracking {
         /** The law's JSON name. */
         String name();
     }
@@ -161,6 +164,57 @@ public record Reaction(String id, String revision, String source, List<Use> uses
             }
         }
         @Override public String name() { return "kinetic"; }
+    }
+
+    /**
+     * {@code cracking} (batch 2026-11-16-solute-reaction-system, T1, THERMAL_CRACKING_PLAN.md section 5): thermal cracking of
+     * the petroleum cuts, first order in the cut's oil. {@link Cracking} in this package is its pure table; no site's term, no
+     * tag pass and no exchange read the law yet (T2).
+     *
+     * <ul>
+     * <li>{@code kRef(n) = max(0, (n - 1)(linear n + offset))}, 1/s at {@code referenceKelvin}, {@code n} the carbon number
+     * (Voge and Good's form); the rate of a cut is {@code scale kRef(n) kept exp(-activationKelvin (1/T - 1/referenceKelvin))}.</li>
+     * <li>One kg cracked makes {@code gasShare} kg of the {@code gas} compounds by their shares and the rest over the carbon
+     * numbers 5 to {@code n - 1} with weight {@code j^sizeExponent}, on {@code lightestLiquid} and the cuts.</li>
+     * <li>Heat: {@code heatJoulePerMoleMade} J taken per mole of molecules made (endothermic above 0).</li>
+     * </ul>
+     */
+    public record Cracking(double linear, double offset, double referenceKelvin, double activationKelvin, double scale, double gasShare,
+                           double sizeExponent, List<Gas> gas, String lightestLiquid, double heatJoulePerMoleMade) implements Law {
+        /** The sum of the gas shares is 1 within this. */
+        public static final double SHARE_SUM = 1e-12;
+        /** A gas compound and its share of the gas, by mass. */
+        public record Gas(String compound, double share) {
+            public Gas {
+                if (compound == null || compound.isEmpty()) throw new IllegalArgumentException("compound: a component id");
+                if (!(share > 0) || Double.isInfinite(share)) throw new IllegalArgumentException("share: must be finite and above 0, got " + share);
+            }
+        }
+        public Cracking {
+            gas = List.copyOf(gas);
+            if (!Double.isFinite(linear)) throw new IllegalArgumentException("size_rate.linear: must be finite, got " + linear);
+            if (!Double.isFinite(offset)) throw new IllegalArgumentException("size_rate.offset: must be finite, got " + offset);
+            if (!(referenceKelvin > 0) || Double.isInfinite(referenceKelvin)) throw new IllegalArgumentException("reference_kelvin: must be finite and above 0, got " + referenceKelvin);
+            if (!(activationKelvin > 0) || Double.isInfinite(activationKelvin)) throw new IllegalArgumentException("activation_kelvin: must be finite and above 0, got " + activationKelvin);
+            if (!(scale > 0) || Double.isInfinite(scale)) throw new IllegalArgumentException("scale: must be finite and above 0, got " + scale);
+            if (!(gasShare >= 0 && gasShare <= 1)) throw new IllegalArgumentException("gas_share: must be in 0 to 1, got " + gasShare);
+            if (!Double.isFinite(sizeExponent)) throw new IllegalArgumentException("size_exponent: must be finite, got " + sizeExponent);
+            if (!Double.isFinite(heatJoulePerMoleMade)) throw new IllegalArgumentException("heat_joule_per_mole_made: must be finite, got " + heatJoulePerMoleMade);
+            if (lightestLiquid == null || lightestLiquid.isEmpty()) throw new IllegalArgumentException("lightest_liquid: a component id");
+            if (gas.isEmpty()) throw new IllegalArgumentException("gas: at least one compound");
+            var seen = new HashSet<String>(); double sum = 0;
+            for (var g : gas) { if (!seen.add(g.compound())) throw new IllegalArgumentException("gas: " + g.compound() + " twice"); sum += g.share(); }
+            if (!seen.add(lightestLiquid)) throw new IllegalArgumentException("lightest_liquid: " + lightestLiquid + " is also a gas compound");
+            if (Math.abs(sum - 1) > SHARE_SUM) throw new IllegalArgumentException("gas: the shares sum to 1, got " + sum);
+        }
+        @Override public String name() { return "cracking"; }
+        /** {@code kRef(n)}, 1/s at the reference temperature, before the scale and the kept share. */
+        public double kRef(double carbon) { return Math.max(0, (carbon - 1) * (linear * carbon + offset)); }
+        /** {@code exp(-activationKelvin (1/T - 1/referenceKelvin))}. */
+        public double arrhenius(double kelvin) {
+            if (!(kelvin > 0)) throw new IllegalArgumentException("temperature: must be above 0 K, got " + kelvin);
+            return com.wormzjl.icheme.science.math.DeterministicMath.exp(-activationKelvin * (1 / kelvin - 1 / referenceKelvin));
+        }
     }
 
     /**

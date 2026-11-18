@@ -646,9 +646,9 @@ public final class Reactions {
         var record = records.get(r);
         // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation; nor is a compound's account
         // (WPK-2), which the exchange at an interval's start settles; nor is a step of the combustion mechanism (CK-1), which
-        // its own module runs.
+        // its own module runs; nor, yet, is the thermal cracking law (T1), whose term comes with T2.
         if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Account || record.law() instanceof Reaction.Kinetic
-                || !record.sites().contains(at)) return false;
+                || record.law() instanceof Reaction.Cracking || !record.sites().contains(at)) return false;
         if (record.law() instanceof Reaction.Equilibrium) return view.gases[r];
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();

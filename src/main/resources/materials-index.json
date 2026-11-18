@@ -141,6 +141,7 @@
   "data/icheme/materials/reactions/hydrogen_chloride_ionisation.json",
   "data/icheme/materials/reactions/resin_reaction.json",
   "data/icheme/materials/reactions/surface_coking.json",
+  "data/icheme/materials/reactions/thermal_cracking.json",
   "data/icheme/materials/reactions/water_ionisation.json",
   "data/icheme/materials/solids/ammonium_chloride.json",
   "data/icheme/materials/solids/coke.json",
