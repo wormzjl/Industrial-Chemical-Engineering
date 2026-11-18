@@ -159,7 +159,7 @@ The sites are today's: a vessel of constructed equipment, a heat side's passage,
 
 1. **Kinetics, on tags, in the tag pass.** `Reactions.evaluate` gives a site one first-order term per reacting carrier: `carrier mass less its spent tags → cracked`, with the coefficient `k_c(T)` (the 1 % rule recomputes it). The tag pass applies it as it applies every first-order term, in a vessel over the interval and in a passage by its residence time. A term exists only where `k_c · τ` is at or above a screen (1e-9 of the carrier per interval, the decoking screen's kind), so a site below about 330 °C has no term and an island without one runs bit for bit as today.
 2. **Exchange, at an interval's start.** `SoluteExchange` gains a cracking part after the solid part: a vessel whose `cracked` over all carriers passes the flag (X3: 1e-3 of its liquid's mass; with no liquid, above 0) turns it into products: each carrier loses `cracked_c / M_c` moles, each product gains `cracked_c · y_cj / M_j`, the tags move by 5.6, the heat of 5.5 is taken from the vessel's energy, and one `SOLUTE` transfer books it. The vessel is then closed by the existing refresh, with the gas space rule of WPS-2 and a liquid-full vessel's pressure rise.
-3. **A passage** posts its `cracked` to the stock it flows into, as hydrolysis posts its acid chloride (plan 8.2). The heat is therefore taken in the receiving vessel, not along the coil: option X6.
+3. **A passage** posts its `cracked` to the stock it flows into, as hydrolysis posts its acid chloride (plan 8.2). Its heat is taken along the passage (X6, revised): 7.4.
 4. **Compounds the island lacks** (a gas product on an island of oil only): the island grows its list on the engine's schedule, as it does for hydrogen chloride (WP4b); the `cracked` tag waits until then.
 5. **A column** takes `cracked` through its accounts as a bound tag (WP7a) and exchanges at its bottom's site with WP7d.
 
@@ -173,9 +173,18 @@ Inside one exchange, products that are themselves heavy cuts do not react again:
 - A warm tank that cracks slowly stays certified for many intervals and exchanges once per flag: at 350 °C the residue reaches the flag about every 2.6 min of process time (1e-3 at 6.4e-4 per minute).
 - A hot vessel exchanges every interval and is solved every slice, as a coking tank is today (0 of 3 429 island-slices certified in the campaign).
 
-### 7.4 Steady crackers are units
+### 7.4 A cracking furnace is a furnace
 
-A coil, a soaker drum or a cracking furnace that runs steadily is a reactor unit on the `Ports` hook with a yield table (plan 14): the same law, integrated once per operating point as a plug (as `Plug.run` integrates the combustion), reused until a drift band is left. Its heat is booked on its duty, along the coil. The delayed coker and the steam cracker of the survey become these units; they are the next design task, and this law is their kinetic model. The in-network law is for what happens where the player did not build a reactor: a hot tank, a furnace pass that runs too hot, a column bottom.
+Owner, 2026-11-18: "steam cracker is basically a furnace ?". Yes. A steam cracker, a visbreaker coil and a coker heater are fired heaters whose tubes are the reactor, and the game's fired heater is that block already: its process side is a heat side passage. So a cracker is not a new unit. The earlier revision of this section made it one; that is withdrawn.
+
+What a hot coil needs beyond a warm one:
+
+1. **The law integrated along the coil.** Conversion and temperature couple. Naphtha cracked to products of mean 30 g/mol makes 23.3 mol per kg, 1.98 MJ/kg at 85 kJ per mole made; with 0.5 kg of steam per kg the stream holds about 4.65 kJ/K per kg of naphtha, so a coil that left the heat out would read 430 K too hot and its rate would run away. The passage is integrated as a plug (`Plug.run`, as the decoking's burn is), with the wall's heat and the cracking heat in the same march, where a pass converts more than 1 %; below that the lumped term of 7.1 stands.
+2. **The heat along the passage**, as the connection's reaction heat (WPK-3: `Pipe.reactionHeat`, boundary kind `REACTION`), not in the receiver.
+3. **The plug's result reused** while the feed, the firing and the pressure stay inside a drift band, as a column's split table is. An island with a cracking coil is refused a certificate (as a burning one is), so it is solved every slice.
+4. **Products.** The coil holds no inventory: it posts `cracked` to the stock it flows into, which turns it into moles (7.1). The coil's hydraulics therefore see the feed's moles: at a naphtha cracker's outlet with 0.5 kg of steam per kg the real stream holds 1.6 times the moles (61 against 38 mol per kg of naphtha), so the model's outlet velocity and pressure drop are low by that factor. A simplification for the owner when the cracker is built.
+
+A soaker drum and a coke drum are vessels and take the vessel law of 7.1. What is left for a later design: the coke drum's cycle (fill, steam out, cut the coke), the quench after a cracker, the light compounds' constants and the secondary reactions of olefins and aromatics (T4 and after), and steam's effect beyond dilution of the heat capacity. The reactor units of plan 14 stay for the catalytic units.
 
 ## 8. Performance
 
@@ -186,7 +195,7 @@ A coil, a soaker drum or a cracking furnace that runs steadily is a reactor unit
 | Kinetics on a tag, moles at a flag | No closure and no flash until 0.1 % has reacted; certificates hold between exchanges |
 | Triangular, closed form | No stiff solver, no Newton unknown |
 | Few gas compounds, added only to islands that crack past the flag | Flash cost grows with the compound count: X7 |
-| Steady crackers as units with a table | One integration per operating point, not per slice |
+| A hot coil’s plug reused inside a drift band | One integration per operating point, not per slice |
 
 What stays expensive: an island with a vessel that cracks fast is solved every slice until its reactants run out. Judged by counters on the coking campaign against today's (WPC-3: Newton iterations 8.59 and Newton solves 1.96 per accepted step, 978 phase seeds, 3 871 solid exchanges): the same worlds with the cracking law, the cold worlds bit for bit, and the count of exchanges and island growths. No times.
 
@@ -213,7 +222,7 @@ What stays expensive: an island with a vessel that cracks fast is solved every s
 | T3 | Heat sides and the column's bottom (with WP7d); the references of section 9 | A furnace pass at 460 °C makes the coil's yields in its receiver; every moved pin stated |
 | T4 | The light real compounds' records (after T0) | Ethane and propane at 800 to 850 °C reach the paper's conversions |
 | T5 | The coking campaign again, form C and form H, with the law on | Counters against WPC-3; new holds reported |
-| Later | The reactor units of plan 14 on this law: visbreaker and soaker, delayed coker, steam cracker | Their own plan |
+| Later | The coke drum’s cycle, a cracker’s quench, the secondary reactions of olefins and aromatics | Their own plan |
 
 T1 can start beside WP7c. T2 changes `Reactions` and `SoluteExchange`, the files of WPT-1 and WP7d, so it follows them.
 
@@ -226,7 +235,7 @@ T1 can start beside WP7c. T2 changes `Reactions` and `SoluteExchange`, the files
 | X3 | The flag that turns progress into moles | 1e-3 of the vessel's liquid (the pressure lags by at most that share reacted); 1e-4; none (every interval) | 1e-3 |
 | X4 | The coke's own heat (0.5 MJ/kg) once cracking books its heat | Set to 0; keep both | 0 |
 | X5 | Hydrogen by formula (+2 to +7 % in the products after the coke’s credit; 20 % before it) | (a) Accept and state it. (b) Carry what the products took as a tag on the heavy cut that cracked (`hydrogen_given`, kg, dissolved, it stays with the cut and follows the cores into the coke): hydrogen then closes exactly, and the tag is the residue’s loss of quality, which later laws can read. (c) An `olefins` tag on the products: withdrawn, section 6 shows it would carry up to 28 % of a naphtha’s hydrogen | (b); revised 2026-11-18 after the owner’s question |
-| X6 | Heat of a passage's cracking | In the receiving vessel (simple; a coil outlet reads up to 40 K hot for a visbreaker's severity); along the passage as a reaction heat (the certificate refuses such a graph today) | The receiver; the coil's own heat with the reactor unit |
+| X6 | Heat of a passage's cracking | (a) Along the passage, as the connection's reaction heat, the law integrated along the coil where a pass converts more than 1 % (7.4). (b) In the receiving vessel: a visbreaker coil's outlet reads up to 40 K hot, a naphtha cracker's 430 K | (a); revised 2026-11-18 after the owner's point that a steam cracker is a furnace |
 | X7 | Gas products | Seven compounds (methane, ethane, ethylene, propane, propylene, n-butane, 1-butene); four (methane, ethylene, propylene, n-butane) | Four in the network, seven in a cracker unit |
 | X8 | Sulfur of the gas share | To hydrogen sulfide; stays on the reactant | Hydrogen sulfide |
 
