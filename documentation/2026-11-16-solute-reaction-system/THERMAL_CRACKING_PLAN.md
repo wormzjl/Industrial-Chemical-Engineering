@@ -1,6 +1,6 @@
 # Thermal cracking: one law for the light and the heavy compounds
 
-Status: design, 2026-11-18. Nothing is built. Owner's options are in section 12; the sources and what was read are in section 14.
+Status: approved by the owner on 2026-11-18 ("Yes, as recommended": X1 to X8 as section 12 recommends them, built in this batch after WP7 and before WP8 and WP9). Nothing is built yet. The sources and what was read are in section 14.
 
 ## 1. The request (owner, 2026-11-18)
 
@@ -227,6 +227,8 @@ What stays expensive: an island with a vessel that cracks fast is solved every s
 T1 can start beside WP7c. T2 changes `Reactions` and `SoluteExchange`, the files of WPT-1 and WP7d, so it follows them.
 
 ## 12. Owner's options
+
+Owner, 2026-11-18, asked whether the law is built in this batch with the options as recommended: "Yes, as recommended". Every row's recommended option is taken.
 
 | | Question | Options | Recommended |
 |---|---|---|---|
