@@ -32,7 +32,7 @@ class ReleasesTest {
     private final List<String> axis = model.components();
     private final int n = axis.size();
     private static final PipeResistance.Geometry LINE = new PipeResistance.Geometry(1, .2, .000045, 0);
-    private static final long TANK = 1, DRUM = 2, POT = 3, CHIMNEY = 4, FLARE = 5, BURNER = 6;
+    private static final long TANK = 1, DRUM = 2, POT = 3, CHIMNEY = 4, FLARE = 5, BURNER = 6, STILL_FUEL = 7, STILL_OUTLET = 8;
     private static final int TOXIC_GAS = 0, FUEL = 1, LIGHT = 2, HEAVY = 3;
     private static final double LEVEL = 5.5;
     /** 400 ticks online: 20 s of process time at factor 1. */
@@ -109,6 +109,15 @@ class ReleasesTest {
                 .heat(new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.BURNER, 100, 99)).build();
         assertTrue(burner.burner());
         active.put(BURNER, registration(burner, n2));
+        // WP9 P5b: a liquid-fired still's burners (a void behind its FUEL port on the still's valve) and its outlet (a generator).
+        var fuel = PhysicalFluidTopology.Device.builder(STILL_FUEL, at(2, 9), Kind.VOID, NORTH, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), FlowControl.ControlValve.still())
+                .ports(List.of(new PhysicalFluidTopology.Port(at(2, 9), WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.VESSEL))).build();
+        assertTrue(fuel.stillBurners());
+        active.put(STILL_FUEL, registration(fuel, n2));
+        var outlet = PhysicalFluidTopology.Device.builder(STILL_OUTLET, at(2, 12), Kind.GENERATOR, NORTH, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), FlowControl.ControlValve.still())
+                .ports(List.of(new PhysicalFluidTopology.Port(at(2, 12), WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.VESSEL))).build();
+        assertTrue(outlet.stillOutlet());
+        active.put(STILL_OUTLET, registration(outlet, n2));
         var empty = WorldTopologyLedger.Snapshot.empty(catalog);
         return new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
     }
@@ -125,7 +134,8 @@ class ReleasesTest {
         var state = nitrogen();
         return new PassiveNetwork(List.of(vessel(TANK, true, 0), vessel(DRUM, false, 2e5), vessel(POT, true, 0),
                 new PassiveNetwork.Reservoir(CHIMNEY, 30, state, PassiveNetwork.NodeKind.VOID), new PassiveNetwork.Reservoir(FLARE, 0, state, PassiveNetwork.NodeKind.VOID),
-                new PassiveNetwork.Reservoir(BURNER, 0, state, PassiveNetwork.NodeKind.VOID)), List.of());
+                new PassiveNetwork.Reservoir(BURNER, 0, state, PassiveNetwork.NodeKind.VOID), new PassiveNetwork.Reservoir(STILL_FUEL, 0, state, PassiveNetwork.NodeKind.VOID),
+                new PassiveNetwork.Reservoir(STILL_OUTLET, 0, state, PassiveNetwork.NodeKind.GENERATOR)), List.of());
     }
 
     private PassiveIntervalSolver.Result result(double seconds, ConservativeTransport.BoundaryTransfer... boundaries) {
@@ -417,5 +427,52 @@ class ReleasesTest {
                 (position, channel, amount) -> booked.add(new Booked(position, channel, amount)));
         r.booked(7, 0, SPAN, tagged(List.of(transfer(BURNER, out(TOXIC_GAS, 2), EXCHANGE)), List.of(left(BURNER, EXCHANGE, kg("sulfur", .03)))));
         assertEquals(2 * 0.064066, so2Kg(), 1e-12);
+    }
+
+    // ---------------- WP9 P5b: a still's burners book their releases ----------------
+
+    @Test
+    void aFiredStillsBurnersBookTheirFuelsSulfurDioxide() {
+        // The still burns 2 mol of the H2S-like gas and 0.03 kg of the sulfur tag over the span: one SO2 booking, the sum, at the burners' cell.
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(transfer(STILL_FUEL, out(TOXIC_GAS, 2), EXCHANGE)), List.of(left(STILL_FUEL, EXCHANGE, kg("sulfur", .03)))));
+        assertEquals(SO2_PER_SULFUR * .03 + 2 * 0.064066, so2Kg(), 1e-12);
+        assertEquals(1, booked.stream().filter(b -> b.channel() == Channel.CORROSIVE).count(), "one booking of SO2");
+        for (var b : booked) assertEquals(at(2, 9), b.at());
+        // The same fuel at a fired heater's burners books the same: one law for both.
+        double still = so2Kg();
+        booked.clear();
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(transfer(BURNER, out(TOXIC_GAS, 2), EXCHANGE)), List.of(left(BURNER, EXCHANGE, kg("sulfur", .03)))));
+        assertEquals(still, so2Kg(), 1e-15);
+    }
+
+    @Test
+    void aStillNotFiringBooksNothing() {
+        // Its fuel valve shut: no transfer at the burners, or a zero one.
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of()));
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(transfer(STILL_FUEL, out(TOXIC_GAS, 0), EXCHANGE)), List.of()));
+        assertEquals(List.of(), booked);
+    }
+
+    @Test
+    void aStillsOtherSourcesBookNothingTwice() {
+        // Its outlet (a generator: what it gives the network is no release) and its pot's vent and spill (they go to its head)
+        // book nothing; only its burners' fuel reaches the air, once.
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(transfer(STILL_OUTLET, out(TOXIC_GAS, 2), EXCHANGE), transfer(POT, out(TOXIC_GAS, 2), VENT), transfer(POT, out(LIGHT, 2), SPILL)),
+                List.of(left(STILL_OUTLET, EXCHANGE, kg("sulfur", .03)))));
+        assertEquals(List.of(), booked);
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(transfer(STILL_FUEL, out(TOXIC_GAS, 2), EXCHANGE), transfer(POT, out(TOXIC_GAS, 2), VENT)), List.of()));
+        assertEquals(2 * 0.064066, so2Kg(), 1e-12);
+        assertEquals(1, booked.size(), "the burners' SO2 alone");
+    }
+
+    @Test
+    void aStillsBookingLeavesTheLedgerAsItWas() {
+        var result = tagged(List.of(transfer(STILL_FUEL, out(TOXIC_GAS, 2), EXCHANGE)), List.of(left(STILL_FUEL, EXCHANGE, kg("sulfur", .03))));
+        var before = Arrays.copyOf(result.boundaries().getFirst().moles(), n);
+        var tagsBefore = result.tagBoundaries().getFirst().kg().kg();
+        tagReleases().booked(7, 0, SPAN, result);
+        assertArrayEquals(before, result.boundaries().getFirst().moles());
+        assertTrue(Arrays.deepEquals(tagsBefore, result.tagBoundaries().getFirst().kg().kg()));
+        assertFalse(booked.isEmpty());
     }
 }

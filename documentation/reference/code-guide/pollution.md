@@ -69,11 +69,11 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | Chimney | `Releases`, above the stack top | Gas and solids; a particulate tag (coke fines) by its mass |
 | Flare | `Releases` | Burning: SO2 (formula sulfur and a tag that `burns_to` SO2) and soot (yield 0.01). Flame out: the gas; a tag, nothing |
 | Flush, cooling tower air | `Releases` | As booked |
-| Burner and engine fuel | `Releases` | The SO2 of the fuel's sulfur, formula and tag (1.998 kg per kg of the sulfur tag) |
+| Burner, a liquid-fired still's burners and engine fuel | `Releases` | The SO2 of the fuel's sulfur, formula and tag (1.998 kg per kg of the sulfur tag) |
 | A pipe, valve or one-block tank a blast destroys | `BurstPipes` → `releaseContents` | A vessel node's inventory; a line block's holdup, estimated from its last interval. One dense fluid splits by its liquid-like weight `w` instead of its slot (`DenseReadings.release`, `moved`: a line's side by the node it left), and the volatile share of its liquid-like part counts as the gas heard (`DenseReadings.heard`): dense carbon dioxide reads gas, a dense heavy cut liquid |
 | A breached vessel | It stands open, so the first row applies | |
 
-Not sources: the blanketing vent, a still pot, a relief run, a device a player breaks.
+Not sources: the blanketing vent, a still pot and a still's outlet, a relief run, a device a player breaks.
 
 ## Ignition, blasts and breaches
 

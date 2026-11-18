@@ -27,7 +27,8 @@ import java.util.function.Supplier;
  * <li>A flare's tip: while its flame holds ({@link Flares}), the combustion products only: one SO2 per sulphur atom (corrosive,
  * at SO2's reference) and soot ({@link #SOOT_YIELD} of the carbon burnt, by the flame's soot index); while it is out, its gas
  * unburnt. Above the tip's cell: the registration carries no stack height.</li>
- * <li>A fired heater's burners and a prime mover's fuel void: the fuel burns there and its flue or exhaust is no stream of
+ * <li>A fired heater's burners, a liquid-fired still's burners (WP9 P5b: its fuel void, {@code Device.stillBurners}) and a
+ * prime mover's fuel void: the fuel burns there and its flue or exhaust is no stream of
  * the network ({@code Burners#flueFlow} and {@code ShaftPlan.Kind#EXHAUST} are presentation and a coil's heat), so its SO2,
  * at the unit's cell.</li>
  * <li>A one-time {@code FLUSH} of a node's trace components: its gas, at the node. A certificate is not issued on an interval
@@ -272,7 +273,8 @@ public final class Releases {
     /**
      * Whether a boundary of {@code kind} at registration {@code r} (its node {@code node}) lets into the air: an open vessel's
      * vent and spill (a closed vessel's vent is its gas blanketing valve's; a still's pot's go to its head); a flush; a cooling
-     * tower's plume; the exchange at a chimney's, a flare's, a burner's or an engine's fuel tip.
+     * tower's plume; the exchange at a chimney's, a flare's, a burner's, a still's burners' or an engine's fuel tip. A still's
+     * outlet (a generator) and its pot's vent and spill (its head's) are none.
      */
     private static boolean source(ConservativeTransport.BoundaryTransfer.Kind kind, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
         return switch (kind) {
@@ -280,7 +282,7 @@ public final class Releases {
             case FLUSH, ATMOSPHERE -> true;
             case EXCHANGE -> {
                 var d = r.device();
-                yield d.chimney() || d.flare() || d.burner() || d.engineFuel();
+                yield d.chimney() || d.flare() || d.burner() || d.stillBurners() || d.engineFuel();
             }
             default -> false;
         };
