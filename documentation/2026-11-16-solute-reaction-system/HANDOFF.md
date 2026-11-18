@@ -29,8 +29,8 @@ Each thread was told to bring its work to a commit and stop. Section 6 is filled
 
 | Package | Thread | State at the wrap-up | Brief |
 |---|---|---|---|
-| WP7g, a column is one wall | Build | Committed as 780fea3fa, not merged. A follow-up commit is owed: re-point `CrudeContentsRecorder.column` (it reads `Row.parts`, which WP7g removes: without it the merged tree does not compile) and record `crude_contents.json` again; the bottom's erosion recomputed on a cycle without feed; `LayeringTest` on `StockDigest`; three failures the thread attributes to `main` to be confirmed | `WP7G.md` |
-| WP8e, the simulator's pages | Build | Stage 1 done; owner: "A for all four". Stage 2 not started, or a WIP commit | `WP8E.md` |
+| WP7g, a column is one wall | Build | Done: 780fea3fa and its follow-up 8a9af6530, merged into the batch; the merged tree compiles. Its page renders (`tmp/wp7g-sheets/` in the build thread's worktree) were not looked at by the main thread | `WP7G.md` |
+| WP8e, the simulator's pages | Build | Stage 1 done; owner: "A for all four". Stage 2 is the WIP commit 1a69a5457 on `claude/solute-wp2b-f33791` (not merged): it compiles, no test was run; its commit message lists what is built file by file. Left: the selection run, a check against the batch tip, renders from the shipped code, the final commit and report | `WP8E.md` |
 | T4, ethane, propane and the butanes crack in a fired coil | Thermal cracking | In work. Decided: NASA Glenn blocks for eight compounds; the mod's own equilibrium for every reverse step | `T4.md` and the README's lines of 2026-11-18 |
 | WP6 P2 hum, candidate C | Desalter | Done: b9e1c963d, merged into the batch. Its 108-class selection was not run (a replaced sound file and a README line) | none |
 
@@ -70,7 +70,7 @@ Before a merge to `main` (only on the owner's word; the `merge-prep` skill): the
 
 1. Read this file, the README's last twenty lines, and the memory note `solute-reaction-system-design`.
 2. `git log --oneline -5` on each package branch against section 7 below; merge what is finished and reported (`--no-ff`, a README line per merge, `compileJava compileTestJava` on the merged tree, no test run).
-3. WP7g first: it removes per-part walls and its follow-up commit makes the tree compile with the tutorial card. Then tell the device pages' and desalter threads nothing changed for them.
+3. WP8e stage 2: finish it from the WIP commit (the build thread, on the owner's approval): merge the batch tip into that branch first.
 4. Ask the owner before any thread starts or restarts.
 
 ## 7. Last reports
@@ -78,3 +78,4 @@ Before a merge to `main` (only on the owner's word; the `merge-prep` skill): the
 Filled in as the reports arrive.
 
 - Desalter thread: the hum, candidate C, committed as b9e1c963d and merged; selection not run; the thread stopped. Nothing else is on its branch.
+- Build thread: WP7g and its follow-up merged. WP8e stage 2 left as the WIP commit 1a69a5457. Found on `main` 98254db2c by its own source rules, not this batch's: `CuriosRespiratorClient` imports `client.RespiratorClient`; `SightGlassGeometry:237` uses `Math.hypot`. For any thread: pass the selection to `-PlaneTests` without the `PICK ` prefix, or every task runs whole.
