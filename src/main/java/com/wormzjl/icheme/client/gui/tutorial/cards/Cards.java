@@ -15,6 +15,7 @@ public final class Cards {
         ALL.put(ThreeParts.NAME, ThreeParts::new);
         ALL.put(Chain.NAME, Chain::new);
         ALL.put(Barrel.NAME, Barrel::new);
+        ALL.put(Contents.NAME, Contents::new);
         ALL.put(Products.NAME, Products::new);
         ALL.put(Road.NAME, Road::new);
         ALL.put(PotTemperature.NAME, PotTemperature::new);

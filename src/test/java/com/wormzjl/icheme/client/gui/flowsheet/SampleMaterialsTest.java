@@ -15,11 +15,8 @@ import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.plant.column.ColumnPartsInput;
 import com.wormzjl.icheme.science.solute.TagModel;
-import com.wormzjl.icheme.science.flowsheet.Params;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,29 +35,11 @@ final class SampleMaterialsTest {
     private static final FlowThermo THERMO = new FlowThermo(MODEL, SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {
     });
     private static final TagModel TAGS = MODEL.tagModel();
-    /** The medium crude's assay: 91 mg/kg of chloride, 0.1667 of it hydrolysable. */
-    private static final double HYDROLYSABLE = 91e-6 * .1667;
     private static final List<String> OVERHEAD = List.of("OFFGAS", "NAPHTHA", "WATER");
 
-    /** The sample with a crude of {@code factors} and the hydrolysable chloride on its feed, {@code extra} mol/s typed on it, and a drum on its sour water. */
+    /** The sample with a crude of {@code factors} and the hydrolysable chloride on its feed, {@code extra} mol/s typed on it, and a drum on its sour water (WP9 P6: the tutorial recorder's, one builder for both). */
     private static Flowsheet sample(Map<String, Double> factors, Map<String, Double> extra) {
-        var sheet = SheetFixture.sample();
-        var streams = new ArrayList<Flowsheet.Stream>();
-        for (var s : sheet.streams()) {
-            if (s.id().equals("CRUDE")) {
-                var f = s.feed();
-                var amounts = new LinkedHashMap<>(f.amounts());
-                extra.forEach((k, v) -> amounts.merge(k, v, Double::sum));
-                var crude = new Flowsheet.Crude("medium_crude", factors, new com.google.gson.JsonObject(), Map.of("hydrolysable_chloride", HYDROLYSABLE));
-                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), new Flowsheet.Feed(f.temperature(), f.pressure(), amounts, f.solids(), f.unknown(), crude), s.route(), s.unknown());
-            } else if (s.id().equals("WATER")) {
-                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), new Flowsheet.End("D-201", "in"), s.feed());
-            }
-            streams.add(s);
-        }
-        var units = new ArrayList<>(sheet.units());
-        units.add(new Flowsheet.Unit("D-201", "drum", "D-201", 0, 0, new Params(new com.google.gson.JsonObject())));
-        return new Flowsheet(sheet.basis(), units, streams, sheet.settings(), sheet.sizing(), sheet.unknown());
+        return CrudeContentsRecorder.sample(factors, extra);
     }
 
     private record Rated(Flowsheet sheet, FlowsheetRun run, SheetMetallurgy.Rows rows) {
@@ -206,5 +185,30 @@ final class SampleMaterialsTest {
             assertTrue(r.row("D-201").rated(Metallurgy.CARBON_STEEL).rate() >= cs, "the drum's row is its worst stream's");
             return null;
         });
+    }
+
+    /** WP9 P6: the tutorial card {@code contents}'s recording is this sample's column and the medium crude's preset, to 1e-9 (the recorder on the same run). */
+    @Test void theTutorialRecordingIsTheSample() throws Exception {
+        com.google.gson.JsonElement recorded;
+        try (var in = SampleMaterialsTest.class.getResourceAsStream(com.wormzjl.icheme.science.tutorial.cards.CrudeContentsData.PATH)) {
+            recorded = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(java.util.Objects.requireNonNull(in), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var now = CrudeContentsRecorder.record(CrudeContentsRecorder.column(Sample.BASE.row("T-101")));
+        same("", recorded, com.google.gson.JsonParser.parseString(CrudeContentsRecorder.toJson(now)));
+        var data = com.wormzjl.icheme.science.tutorial.cards.CrudeContentsData.load();
+        assertEquals(Sample.BASE.part(ColumnParts.Kind.TOP).ph(), data.column().topPh(), 1e-9, "the top's pH");
+        assertTrue(data.column().topPh() < 2 && data.column().topRate() > 1, "the top is acid water");
+        assertTrue(data.column().bottomRate() > 0, "the bottom sulfides");
+    }
+
+    private static void same(String at, com.google.gson.JsonElement a, com.google.gson.JsonElement b) {
+        if (a.isJsonObject()) {
+            assertTrue(b.isJsonObject(), at);
+            assertEquals(a.getAsJsonObject().keySet(), b.getAsJsonObject().keySet(), at);
+            for (var key : a.getAsJsonObject().keySet()) same(at + "." + key, a.getAsJsonObject().get(key), b.getAsJsonObject().get(key));
+        } else if (a.getAsJsonPrimitive().isNumber()) {
+            double x = a.getAsDouble(), y = b.getAsDouble();
+            assertEquals(x, y, 1e-9 * Math.max(1, Math.abs(x)), at);
+        } else assertEquals(a, b, at);
     }
 }

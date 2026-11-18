@@ -37,6 +37,7 @@
       "steps": [
         { "id": "what", "media": "card:chain" },
         { "id": "barrel", "media": "card:barrel" },
+        { "id": "contents", "media": "card:contents" },
         { "id": "why", "media": "card:products" },
         { "id": "road", "media": "card:road" },
         { "id": "parts", "media": "card:three_parts" },

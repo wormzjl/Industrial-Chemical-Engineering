@@ -49,12 +49,12 @@ class GuideFileTest {
         assertEquals(List.of(Guide.Media.NONE, Guide.Media.UNITS, Guide.Media.NONE), welcome.steps().stream().map(Guide.Step::media).toList());
         var crude = guide.chapters().get(1);
         assertEquals("crude", crude.id());
-        assertEquals(List.of("what", "barrel", "why", "road", "parts", "first"), crude.steps().stream().map(Guide.Step::id).toList());
-        assertEquals(List.of(new Guide.Card("chain"), new Guide.Card("barrel"), new Guide.Card("products"), new Guide.Card("road"), new Guide.Card("three_parts"),
+        assertEquals(List.of("what", "barrel", "contents", "why", "road", "parts", "first"), crude.steps().stream().map(Guide.Step::id).toList());
+        assertEquals(List.of(new Guide.Card("chain"), new Guide.Card("barrel"), new Guide.Card("contents"), new Guide.Card("products"), new Guide.Card("road"), new Guide.Card("three_parts"),
                 new Guide.Film("still_inside")), crude.steps().stream().map(Guide.Step::media).toList());
         for (var chapter : List.of(welcome, crude)) for (var step : chapter.steps()) assertEquals(Guide.Check.CLIENT, step.check(), step.id());
         assertEquals("tutorial.icheme.guide.welcome", welcome.titleKey());
-        assertEquals("tutorial.icheme.guide.crude.first", crude.key(crude.steps().get(5)));
+        assertEquals("tutorial.icheme.guide.crude.first", crude.key(crude.steps().get(6)));
         assertEquals("crude/first", guide.terms().get("still"));
         assertEquals("crude/what", guide.terms().get("hydrocarbon"));
         for (var term : List.of("gas", "naphtha", "kerosene", "diesel", "gas_oil", "residue")) assertEquals("crude/barrel", guide.terms().get(term), term);
