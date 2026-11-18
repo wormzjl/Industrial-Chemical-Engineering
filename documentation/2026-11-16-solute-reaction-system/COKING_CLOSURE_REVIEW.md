@@ -1,0 +1,42 @@
+# WPD-1: seed 15's mass closure and seed 77's stall, diagnosed
+
+Two traced runs, each alone: form C, 240 slices, 1 harness thread, batch tip 802c197cc plus an uncommitted probe (`-Dwpd1.probe`). Both seeds held as in the campaign: seed 15 at tick 13 637 and seed 77 at tick 7 528, with the same messages. No fix built.
+
+## Seed 15's mass closure: the harness's sum, not the engine
+
+- **Expected.** A filter that takes coke out of a stream holds it. The engine books the capture this way: the donor loses the stream, solids included. The solids go to the connection's cake, `InlineFilter.captured` (`ConservativeTransport` lines 572–580, through `Projection.filters`). There is no boundary transfer. The step's own audit counts the cakes (`StepObservations` lines 207–211). The cake is a fact of the save (`FluidFacts.Filter`: device, capacity, captured populations, energy).
+- **What the harness does.** `HoldFuzzTest.closure` sums the fluid and solids of every non-fixed node against the boundaries, but not the cakes. So every gram a filter catches reads as lost.
+- **Numbers.** The first interval over 1e-12 is ticks 5 237–5 337, island 26: the cake rose from 4.5e-12 to 1.228e-3 kg, and the residual is −1.228e-3 kg. The worst interval is ticks 5 337–5 437: the cake rose by 1.380 g, the residual is −1.380 g of 1 607 kg, which is the reported 8.589e-07. The filter is on the crude line from junction 21 (where tank 2's line joins) to junction 16; that line carried the coke to it. In every interval the residual matches the cake's change to within 3e-13 kg. With the cakes counted, the worst interval over all 142 is 3.5e-16. The engine is cleared. Junction buffer resizing at the interval start (D46) is 0 in every printed interval.
+- **Proposed correction (tools only, the harness's).** Add each pipe's `filter().captured().massKg()`, start and end, to the closure's stock sums `s` and `e`. Keep the `cakes` part in `worstMassAt` as a part. A filter cleaned by a player would need a boundary of its own; the harness has none.
+- **Whose.** This is WPC-3's harness. Cakes have been outside the sum since WPC-1 added the closure. Seed 26 closes because it has no filter.
+
+## Seed 77's hold and seed 15's hold: a step bound of 3e-16 at the interval's first step
+
+- **Expected.** Seed 77's tank 2 (1 m³, rigid, 222.0 kg of coke making 0.185 m³ of bed, 714.3 K) stood at balance with its line: 204 973 Pa, line flow 3e-10 kg/s. At the interval start, the exchange turned 0.48 kg more fines into coke. The TP restate was then 1.09e-4 m³ short of the wall, more than the liquid's margin over its bubble line takes up. So the closure opened a gas space (WPS-2, as built), 9.3e-5 m³, and the pressure fell to 185 353 Pa: 19.62 kPa below the line. The step should then let about 0.1 kg of crude in over a few seconds, closing the gas space, and return to balance.
+- **What the code did.** The step's first Newton starts at the carried flows. Its only large row is the tank's line law (edge 3), at −0.1046 of the island's pressure scale: exactly the 19.62 kPa drop. The direction asks for −0.92 kg/s on that edge. But `StepEquations.maximumStep` caps the step at alpha0 = 2.95e-16. That rule caps the step for any amount or solid moment above its clamp floor whose direction falls (`.99 x / −d`). All 10 backtracks give the same norm, 0.10463544; the line search stalls, and the iterate equals the start. The cap does not depend on dt, so all 20 halvings, from 4 s down to 7.6e-6 s, fail at the same point. "Substep refinement exhausted" follows, and the island holds.
+- **The capping unknown was not printed** (inferred, not measured). The only near-empty stock in the island at that point is junction 11, beside the tank: it holds 4.8e-22 kg of coke dust. Solid moments are amount unknowns for `maximumStep`, and the trace projection (`project`, `TRACE_RETENTION`) exempts solids, so dust that the opened flow would carry off caps the whole island's step.
+- **Seed 15's hold has the same signature.** Tank 6 (rigid, 233.6 kg of coke) stood at hydrostatic balance with junction 8: 275 720 Pa = 266 986 Pa + ρg × 1 m. Its exchange left the TP restate 7.0e-5 short of the wall. Here the liquid's own root sufficed: the closure fell to 241 807 Pa with no gas. The line law (edge 2) then holds −0.1270 of the scale, exactly the 33.9 kPa drop. The iterate never moves, at any of 20 step sizes. That run did not record alpha0, and its printed junctions hold no solids, so the capping unknown there is not known.
+- **This batch's or older.** The rule (`maximumStep`, the clamp floors, solids exempt from `project`) is older. A numerical guard here acts as a hold, against `rules/physics.md`: halving dt cannot lift a cap set by the state. The trigger is this batch's: the exchange's shrink at the interval start makes the first step begin out of balance, so a stock the opened flow would empty caps it. WPS-2 is not the cause: seed 15's hold comes without a gas space, and WPS-2 seeded 9 gas spaces in seed 15 and 10 in seed 77 that all ran on. One of seed 15's was the old tick-2137 hold: residual 0.006148, the WPS-1 value.
+- **Fix proposal** (place: `StepEquations.maximumStep` and `project`, the trace rule's own stage; the owner chooses):
+  - **A: the solid moments follow the fluids' trace rule.** A solid moment at or below a dust share of its node no longer caps the step. The trial keeps `TRACE_RETENTION` of it, as `project` does for a fluid trace. This removes the separate solid exemption.
+    - Failure modes: a trial solid moment near 0 must stay nonnegative for `decode`; conservation is untouched, because the booking (`ConservativeTransport`) states the amounts; step paths that shrank to dust today move, so their pins may move.
+  - **B: a cap below about 1e-12 rejects the trial step and seeds its pass again.** For example, an accepted step's `flushTraces` books the dust out of the junction (as it does for fluid traces), then the step is solved again.
+    - Failure modes: dust that arrives within the step comes back; a junction's coke goes out of the world as booked dust.
+  - **C: the cap reads the unknown's share of its node** (`x / node total`), not its difference floor.
+    - Failure modes: a real near-empty vessel that a step drains loses its exact approach to 0, and `runsDry` must take over.
+- **Before any build: one probe line confirms the capping column** (`maximumStep`'s argmin, its node, its value). That would be a third run, which this brief excludes. The main thread decides.
+
+## Stacks
+
+```
+seed 15 and seed 77 (same frames):
+Substep refinement exhausted: Newton line search stalled at residual 0.12702225953969762 (seed 77: 0.10463544023700783); active-set pass=0; reasons={...=20}
+  at PassiveIntervalSolver.run(PassiveIntervalSolver.java:390 on 802c197cc)
+  at PassiveIntervalSolver.integrateToTransition(PassiveIntervalSolver.java:231)
+  at SolidEventIntegrator.solve(SolidEventIntegrator.java:375)
+  at PassiveIntervalSolver.solveKept(PassiveIntervalSolver.java:166)
+  at PassiveIntervalSolver.solve(PassiveIntervalSolver.java:111)  (KeptFactors.around)
+  at RetainedSolver.solve(RetainedSolver.java:88)
+  at ProcessSolveJobs$FluidIslandCommand.solve(ProcessSolveJobs.java:85)
+inner: SparseNewton.solve (line search stalled) <- PassiveStepSolver.solve, active-set pass 0 (line 621: no seed changed)
+```
