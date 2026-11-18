@@ -31,14 +31,14 @@ Each thread was told to bring its work to a commit and stop. Section 6 is filled
 |---|---|---|---|
 | WP7g, a column is one wall | Build | Done: 780fea3fa and its follow-up 8a9af6530, merged into the batch; the merged tree compiles. Its page renders (`tmp/wp7g-sheets/` in the build thread's worktree) were not looked at by the main thread | `WP7G.md` |
 | WP8e, the simulator's pages | Build | Stage 1 done; owner: "A for all four". Stage 2 is the WIP commit 1a69a5457 on `claude/solute-wp2b-f33791` (not merged): it compiles, no test was run; its commit message lists what is built file by file. Left: the selection run, a check against the batch tip, renders from the shipped code, the final commit and report | `WP8E.md` |
-| T4, ethane, propane and the butanes crack in a fired coil | Thermal cracking | In work. Decided: NASA Glenn blocks for eight compounds; the mod's own equilibrium for every reverse step | `T4.md` and the README's lines of 2026-11-18 |
+| T4, ethane, propane and the butanes crack in a fired coil | Thermal cracking | Done: d79845315, merged into the batch; the merged tree compiles. Two small things left: the nine records' `source` text lacks the sentence that the reverse follows the mod's thermochemistry (+32 % and -23 % against the paper at 800 °C for the two butane dehydrogenations); the decoking plug now counts the eight light compounds' heat capacity as inert gas, and the old and new value of a decoking case that holds them is not stated | `T4.md` |
 | WP6 P2 hum, candidate C | Desalter | Done: b9e1c963d, merged into the batch. Its 108-class selection was not run (a replaced sound file and a README line) | none |
 
 ## 4. Released or approved, not started
 
 | Package | Thread | Waits for | Brief |
 |---|---|---|---|
-| WP6 P3b, the salt law at entry | Thermal cracking | T4's commit | `WP6-P3.md`, package B |
+| WP6 P3b, the salt law at entry | Thermal cracking | Nothing: released, not started. The reader is `DesalterField.drops(desalter, powered, committedState)`; the default desalter has 56 m² (its oil layer 58.7 m²), the brief's table is for 54 m² | `WP6-P3.md`, package B |
 | WP6 P4 stage 2, the desalter's page (owner: layout A) | Device pages | P3b's merge, then the main thread's word | `WP6-P4.md` |
 | WP6 P5, the desalter as a simulator unit | Desalter | WP8e; no brief yet | none |
 | Thermal cracking on a sheet (`SheetReactions.heldBack`; `Result.moles` onto the bottoms stream) | Build | WP8e; no brief yet; needs the owner's approval | none |
@@ -79,3 +79,6 @@ Filled in as the reports arrive.
 
 - Desalter thread: the hum, candidate C, committed as b9e1c963d and merged; selection not run; the thread stopped. Nothing else is on its branch.
 - Build thread: WP7g and its follow-up merged. WP8e stage 2 left as the WIP commit 1a69a5457. Found on `main` 98254db2c by its own source rules, not this batch's: `CuriosRespiratorClient` imports `client.RespiratorClient`; `SightGlassGeometry:237` uses `Math.hypot`. For any thread: pass the selection to `-PlaneTests` without the `PICK ` prefix, or every task runs whole.
+- Thermal cracking thread: T4 merged; WP6 P3b not started. All four threads are idle; every package branch is merged into the batch except the WIP commit of WP8e stage 2.
+
+State of the batch tip at the end of the wrap-up: every finished package merged; `compileJava` and `compileTestJava` pass; no test run on the merged tree; nothing pushed; no thread working; no wake-up scheduled.
