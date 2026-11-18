@@ -71,6 +71,33 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
     public boolean accountAt(int t) { return accounts[t]; }
     /** {@code kg} on this axis, a negative value accepted on an account only ({@link TagSet#of(double[][], int, boolean[])}). */
     public TagSet set(double[][] kg) { return TagSet.of(kg, carrierCount(), accounts); }
+    /**
+     * The heaviest cut that may carry tag {@code t} and holds {@code amounts[c] > 0} (plan 5.4, decision D-e): the compound with
+     * the largest {@link #cutLowerKelvinAt} (ties: the higher index) among those; a compound without a cut bound (the water,
+     * a pure compound) is none. -1 for none. Stranding in a vessel ({@code TagTransport.strand}, on its liquid moles) and a
+     * column's split ({@code TagSplit}, on the bottoms' moles) share it.
+     */
+    public int heaviestCut(int t, double[] amounts) {
+        int target = -1;
+        for (int c = 0; c < amounts.length; c++) {
+            double lower = cutLowerKelvin[c];
+            if (!carries[t][c] || !(amounts[c] > 0) || Double.isNaN(lower)) continue;
+            if (target < 0 || lower >= cutLowerKelvin[target]) target = c;
+        }
+        return target;
+    }
+    /**
+     * {@code a} less {@code b} on this axis (WP7a): an account's row keeps its sign, every other row is never below 0 (what an
+     * account gives beyond what it holds is the caller's to report).
+     */
+    public double[][] less(double[][] a, double[][] b) {
+        var out = new double[a.length][];
+        for (int t = 0; t < a.length; t++) {
+            out[t] = new double[a[t].length];
+            for (int c = 0; c < a[t].length; c++) { double d = a[t][c] - b[t][c]; out[t][c] = accounts[t] ? d : Math.max(0, d); }
+        }
+        return out;
+    }
 
     /**
      * The same axis with the model's speciation plan ({@link SpeciationPlan}, WP4b-2): which ion tag counts the ions of which

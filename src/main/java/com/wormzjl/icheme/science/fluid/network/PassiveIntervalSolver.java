@@ -109,7 +109,26 @@ public final class PassiveIntervalSolver {
                         com.wormzjl.icheme.science.reaction.TagPlan plan) {
         Objects.requireNonNull(plan);
         var result=kept.around(()->solveKept(initial,duration,settings,checkpoint,startingStep,reads,ports));
-        return TagTransport.apply(model.tagModel(),initial,result,plan);
+        return TagTransport.apply(model.tagModel(),planned(initial,result.graph(),ports),result,plan);
+    }
+    /**
+     * {@code initial} with each planned outlet's generator holding the tags its plan gave it ({@link PassiveStepSolver#ports},
+     * WP7a of batch 2026-11-16-solute-reaction-system): the moles it gives over the interval are the planned ones, so what it
+     * supplies of each tag is the plan's contents on them, never the last interval's. A generator is a fixed node, so the
+     * result holds it as the plan left it. Without an outlet whose tags changed, {@code initial} itself.
+     */
+    private static PassiveNetwork planned(PassiveNetwork initial,PassiveNetwork result,Map<Long,PortPlan> ports) {
+        if(ports.isEmpty())return initial;
+        List<PassiveNetwork.Reservoir> nodes=null;
+        for(int i=0;i<initial.reservoirs().size();i++) {
+            var n=initial.reservoirs().get(i);var plan=ports.get(n.id());
+            if(plan==null||plan.moles()==null||!n.fixed())continue;
+            PassiveNetwork.Reservoir after=null;for(var m:result.reservoirs())if(m.id()==n.id()){after=m;break;}
+            if(after==null||Objects.equals(after.inventory().tags(),n.inventory().tags()))continue;
+            if(nodes==null)nodes=new ArrayList<>(initial.reservoirs());
+            nodes.set(i,new PassiveNetwork.Reservoir(n.id(),n.elevation(),after.state(),n.kind(),after.inventory()));
+        }
+        return nodes==null?initial:new PassiveNetwork(nodes,initial.pipes(),initial.scheduledTransfers());
     }
     private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
         // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.

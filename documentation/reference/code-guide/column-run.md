@@ -81,7 +81,9 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   parallel, at most `MAXIMUM_CONDENSERS`; `airSurface` is the bare tube of the air condenser's banks as Start found
   them (0: none).
 - `Station`: `port`, `index`, `device` (0 while stopped, and for a station its design lost), `valve`, `account` (moles
-  by component on the world axis, and energy) and `solids` (inert solids at that port; crystals melt on arrival).
+  by component on the world axis, and energy), `solids` (inert solids at that port; crystals melt on arrival) and
+  `tags` (`ColumnUnit.Tags`: kg per tag id on the world axis, immutable, null for none stated: the account's default
+  profile). An id the catalog lacks is kept and written back; `ColumnOperation` skips it and logs it once.
 - A port device is a VOID (inlet) or GENERATOR (outlet) in the cell on the valve's column side, on
   `PhysicalFluidTopology.PORT_LANE` (one past the rack places), facing the valve, with the valve's geometry and one BULK
   port; its spec's composition means nothing (`PortPlan` states an outlet's product each slice). A port stands in for
@@ -93,6 +95,11 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 - Plans and bookings map the accounts (world list) to each island's own list by id (`PortAccounts.onIsland`,
   `onWorld`); `compounds(device)` is what an outlet port may deliver, and `grow(submit)` queues one registration edit
   per port whose account holds a compound its island lacks, so the island recompiles with it on the engine's schedule.
+  Tags map the same way (`PortAccounts.tagsOnIsland`, `tagsOnWorld`); a station's record and the catalog's tag axis
+  meet in one pair, `ColumnOperation.onAxis` and `byId`.
+- A null station becomes explicit (its moles' defaults, `ColumnOperation.explicit`) at the unit's first cycle and
+  before it is removed; `WorldTopologyLedger.removeColumn` refuses a null station that holds moles and books the
+  stations' tags by id as destroyed. `accountTags` is the live total, the defaults of null stations included.
 
 **The fence.** A column and its islands advance on the online clock but not together:
 
@@ -152,6 +159,12 @@ melts there (`melted`) with its stored energy made true by its offset; an inert 
 An outlet's account is debited exactly what the step gave (`PortAccounts.debit`); the difference between given and
 debited energy goes to the condenser's total, owed to the cooling water if the port offered its product below the
 table's `waterBelow` as of the fence, else to the air, in the totals alone. An overdraw logs `column status=OVERDRAWN`.
+Tags book with the moles: an inlet's account takes the tag pass's bookings at its port node, an outlet's is debited
+what its plan carried (`PortPlan.tags`, the account's tags per mole). An island whose pass did not run (no node held
+tags) books its moles' default tags. The cycle splits the feed's tags with `TagSplit`: a bound or acid-gas tag and
+every account follow their carrier's split (rule A, closed to the bit); a dissolved tag goes to the bottoms, on its cut
+where the bottoms hold it, else on the bottoms' heaviest cut that carries it (`TagModel.heaviestCut`). A credit carries
+the tags and solids it gave.
 
 **Solves** (`request`, `applied`, `done`):
 
@@ -253,10 +266,12 @@ stopped unit with no stations when its set points are applied. A DCS sends the s
   running, set points, stations, totals, condenser water sides, leaving, `airSurface`, utilities, members). Append-only;
   a field's default is the behaviour before it (no utilities: the duties stay free until the next Start; no members:
   nothing draws). Corpora: `src/test/resources/compat/fluid/schema-6/`, `schema-8/`, `schema-9/`, `schema-21/`.
+  Schema 31 (WP7a): each station's tags after its solids, absent = null (`schema-31/`).
 - **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` after
   the queued events (table, enthalpies, `tableTick`, `applied`, `solvedCondenser`, levels and credits, the water and air
-  fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties). A state that does not validate is dropped and that unit
-  solves again. On a rebuild, accounts and totals map onto the current axis, a removed component or solid is booked
+  fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties; from format 54 each
+  credit's solids and tags after its product). A state that does not validate is dropped and that unit
+  solves again. On a rebuild, accounts, their tags (`FluidFacts.Axis.tagsById`) and totals map onto the current axis, a removed component or solid is booked
   (`Restated`), `FluidFacts.settled` settles each unit on what stands, and `refresh` restores a run if the state's axis
   equals the current one and every product has a station.
 - Not saved: arrival spans, the utilities' debts, the fans, the conditions, the refused set points and state, the
@@ -274,6 +289,7 @@ stopped unit with no stations when its set points are applied. A DCS sends the s
 |---|---|---|
 | Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`) |
 | Held devices, ports | `startColumn`, `PhysicalFluidTopology` | `ColumnSuspensionTest` |
+| Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |
 | Facts, shapes, the wire, the page | `ColumnFacts`, `ColumnUnit`, `OperationView`, `OperationColumn` | `FluidFactsCompatTest`, `EquipmentShapeCompatTest` (`equipmentGates`), `AssemblyNetworkCodecTest`, `AssemblyPresentationTest`, `OperationColumnTest` |

@@ -548,7 +548,8 @@ final class FluidFacts {
                 .record(q->q.doubles(ref.feedFractions()).f64(ref.feedEnthalpy()).f64(ref.enthalpySlope()).doubles(ref.steamRatios()).f64(ref.alpha()).record(p->setpoints(p,ref.setpoints())).f64(ref.feedTemperature()).doubles(ref.steamTemperatures()).doubles(ref.pumparounds()))
                 .doubles(held).list(Arrays.asList(s.enthalpy()),(q,row)->q.doubles(row)).i64(s.tableTick()).i64(s.applied()).f64(s.solvedCondenser())
                 .list(s.levels(),(q,l)->q.count(l.device()).i64(l.tick()).f64(l.held()).f64(l.rate()).f64(l.molarMass()))
-                .list(s.credits(),(q,c)->q.count(c.device()).i64(c.tick()).record(a->account(a,c.product())))
+                // WP7a (state format 54): each credit's solids and tags after its product.
+                .list(s.credits(),(q,c)->{q.count(c.device()).i64(c.tick()).record(a->account(a,c.product()));solids(q,Solid.of(c.solids()));tags(q,c.tags()==null?null:c.tags().byId());})
                 .f64(t.condenserWaterPerFeed()).f64(t.waterBelow()).doubles(t.airArea())
                 .record(q->{var p=s.probes();if(p!=null)q.f64(p.topPressure()).f64(p.topTemperature()).f64(p.bottomPressure()).f64(p.bottomTemperature()).f64(p.refluxPressure()).f64(p.refluxTemperature()).f64(p.refluxPerFeed()).f64(p.vapourPerFeed());})
                 .record(q->{var h=t.flood();q.f64(h.perFeed()).count(h.tray()).bool(h.vapourLimited()).f64(h.dryPascal()).f64(h.liquidPascal());})
@@ -570,7 +571,11 @@ final class FluidFacts {
         var held=f.doubles(new double[0]);var enthalpy=f.list(List.<double[]>of(),q->q.doubles(new double[0])).toArray(new double[0][]);long tableTick=f.i64(0),applied=f.i64(0);double solved=f.f64(0);
         var levels=f.list(List.<ColumnUnit.State.Level>of(),q->{long device=q.count(0),tick=q.i64(0);double amount=q.f64(0),rate=q.f64(0),molar=q.f64(0);return new ColumnUnit.State.Level(device,tick,amount,rate,molar);});
         var credits=f.list(List.<ColumnUnit.State.Credit>of(),q->{long device=q.count(0),tick=q.i64(0);
-            var product=q.record(null,a->{try{return account(a);}catch(IllegalArgumentException invalid){return null;}});return product==null?null:new ColumnUnit.State.Credit(device,tick,product);});
+            var product=q.record(null,a->{try{return account(a);}catch(IllegalArgumentException invalid){return null;}});
+            // WP7a: its solids and tags (a state written before them: none, and the default profile on its moles).
+            var solids=inventory(solids(q),s->new com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null));var tags=tags(q);
+            if(product==null)return null;
+            try{return new ColumnUnit.State.Credit(device,tick,product,solids,tags==null?null:new ColumnUnit.Tags(new TreeMap<>(tags)));}catch(IllegalArgumentException invalid){return null;}});
         // The water's share of the condenser duty (COOLER_MODEL_PLAN.md section 6): a state written before it, the whole duty.
         double water=f.f64(condenser);
         // Where a booking difference goes (C1b): a state written before it follows the water's share.
@@ -675,8 +680,7 @@ final class FluidFacts {
                 var split=FluidThermodynamics.legacySplit(t);
                 q.f64(t.temperature()).f64(t.pressure()).doubles(split.liquid()).doubles(split.vapor()).f64(split.waterLiquid()).f64(split.waterVapor()).f64(split.hydrocarbonPressure()).bool(i.rigid())
                         .doubles(t.liquidAmountsView()).doubles(t.aqueousAmountsView());
-                var tags=byId(i.tags(),tagIds);
-                q.list(tags==null?List.<Map<String,double[]>>of():List.of(tags),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));});
+                tags(q,byId(i.tags(),tagIds));});
             var filters=graph.pipes().stream().filter(p->p.filter()!=null).toList();
             f.list(filters,(q,p)->{var cake=p.filter();q.i64(device(p.id())).f64(cake.capacity());solids(q,Solid.of(cake.captured()));q.f64(cake.energyJoule()).bool(cake.stoppedAtCapacity());});
             var drift=new ArrayList<Consumer<Fields>>();
@@ -697,8 +701,12 @@ final class FluidFacts {
             f.list(drift,(q,d)->d.accept(q));
         });
     }
-    /** A vessel's optional tags (schema 31): absent, null; present, a map by tag id (no duplicate). */
-    private static Map<String,double[]> tags(Record q) {
+    /** Optional tags by id (schema 31, a vessel's and a column station's): none, nothing; else the map, a list of one. */
+    static void tags(Fields q,Map<String,double[]> tags) {
+        q.list(tags==null?List.<Map<String,double[]>>of():List.of(tags),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));
+    }
+    /** Optional tags (schema 31, a vessel's and a column station's): absent, null; present, a map by tag id (no duplicate). */
+    static Map<String,double[]> tags(Record q) {
         var held=q.list(List.<Map<String,double[]>>of(),e->{var map=new TreeMap<String,double[]>();
             for(var tag:e.list(List.<Map.Entry<String,double[]>>of(),g->Map.entry(required(g.text(null),g,"tag id"),required(g.doubles(null),g,"tag amounts"))))
                 if(map.put(tag.getKey(),tag.getValue())!=null)throw e.invalid("duplicate tag "+tag.getKey());
@@ -843,7 +851,10 @@ final class FluidFacts {
                 for(var s:u.stations()) {
                     var held=s.account();var kept=axis.map(held.moles(),removed);
                     double left=held.total()>0?held.energy()*Arrays.stream(kept).sum()/held.total():held.energy();
-                    energy+=left-held.energy();stations.add(s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(kept,left)));
+                    energy+=left-held.energy();
+                    // WP7a: the account's tags move by the same compound map, in the same place: an amount on a compound the
+                    // current list lacks is booked as removed under its tag id.
+                    stations.add(s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(kept,left)).withTags(axis.tagsById(s.tags(),removed)));
                 }
                 var totals=new ColumnUnit.Totals(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(axis.map(u.totals().taken().moles(),null),u.totals().taken().energy()),
                         new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(axis.map(u.totals().produced().moles(),null),u.totals().produced().energy()),u.totals().reboiler(),u.totals().condenser(),u.totals().pumparounds());
@@ -948,7 +959,7 @@ final class FluidFacts {
                 world.builds.keeping(registrations.keySet()),stills,converters,world.integrity());
         var ledger=new WorldTopologyLedger(snapshot);
         // A dismantled column whose release was still queued leaves now, its accounts booked as destroyed.
-        for(var u:columns.values())if(u.leaving())ledger.removeColumn(u.id());
+        for(var u:columns.values())if(u.leaving()){ledger.column(ColumnOperation.explicit(u,model.tagModel()));ledger.removeColumn(u.id());}
         snapshot=ledger.snapshot();
         if(restate)IChemE.LOGGER.warn("fluid_checkpoint status=RESTATED vessels={} energy_delta_J={} removed={}",restated,energy,removed.empty()?"none":removed.summary());
         return new Rebuilt(new FluidCheckpointCodec.Checkpoint(entries),snapshot,vessels,restated);
@@ -1021,6 +1032,17 @@ final class FluidFacts {
             var result=new double[size];
             for(int c=0;c<to.length;c++){if(to[c]>=0)result[to[c]]+=amounts[c];else if(removed!=null)removed.component(saved.get(c),amounts[c]);}
             return result;
+        }
+        /** A column account's tags by id (WP7a) on the current axis: each array by this axis's map; an amount on a compound it lacks goes to {@code removed} under its id; every id is kept. */
+        ColumnUnit.Tags tagsById(ColumnUnit.Tags saved,Removed removed) {
+            if(saved==null)return null;
+            var out=new TreeMap<String,double[]>();
+            for(var e:saved.byId().entrySet()) {
+                var a=e.getValue();if(a.length!=to.length)throw new IllegalArgumentException("Saved column tag "+e.getKey()+" of "+a.length+" components on an axis of "+to.length);
+                var b=new double[size];for(int c=0;c<to.length;c++){if(to[c]>=0)b[to[c]]+=a[c];else removed.tag(e.getKey(),a[c]);}
+                out.put(e.getKey(),b);
+            }
+            return new ColumnUnit.Tags(out);
         }
         WorldTopologyLedger.MaterialTotal total(WorldTopologyLedger.MaterialTotal t){return identity()?t:new WorldTopologyLedger.MaterialTotal(map(t.moles(),null),t.totalEnergy(),t.solidMasses(),t.tagMasses());}
         /**
