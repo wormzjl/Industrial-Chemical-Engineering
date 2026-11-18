@@ -33,6 +33,8 @@ class ColumnTagsTest {
         final IslandCoordinator.Ports inner;final int tags;final Map<Long,double[]> moved=new HashMap<>();
         /** WP7c: by node, the moles its boundaries moved on the world list (into the island positive), where {@link #coordinator} is set. */
         final Map<Long,double[]> movedMoles=new HashMap<>();IslandCoordinator coordinator;List<String> worldList;double[] marks;
+        /** WP7d: by node, the energy its boundaries moved, J (into the island positive), where {@link #coordinator} is set. */
+        final Map<Long,Double> movedEnergy=new HashMap<>();double ledgerEnergy;double[] madeHcl=new double[2];
         Tally(IslandCoordinator.Ports inner,int tags){this.inner=inner;this.tags=tags;}
         public boolean ready(long island,PassiveNetwork graph,long start){return inner.ready(island,graph,start);}
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
@@ -57,6 +59,7 @@ class ColumnTagsTest {
         public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
             for(var b:result.tagBoundaries()){var sum=moved.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
             if(coordinator!=null){var own=coordinator.model(island).components();
+                for(var b:result.boundaries())movedEnergy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);
                 for(var b:result.boundaries()){if(b.moles()==null)continue;var n=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(island,own,worldList,b.moles());var sum=movedMoles.computeIfAbsent(b.nodeId(),id->new double[worldList.size()]);for(int c=0;c<n.length;c++)sum[c]+=n[c];}}
             if(fresh!=null)for(var b:result.tagBoundaries()){var sum=fresh.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
             inner.booked(island,graph,start,end,result);
@@ -223,15 +226,21 @@ class ColumnTagsTest {
      * {@code acid_chloride} of 15.16 mg of Cl per kg of crude on its cuts and {@code ammonium} at {@code ammonia} mol per mol of
      * that acid on its water, through a pump and the feed valve into a column of the products {@code ports}.
      */
-    static Rig topRig(Port[] ports,java.util.function.Function<String,Port> route,double ammonia) {
+    static Rig topRig(Port[] ports,java.util.function.Function<String,Port> route,double ammonia){return topRig(ports,route,ammonia,true,330,0);}
+    /**
+     * The same, the feed's {@code acid_chloride} stated where {@code acid} (else only the preset's contents, its hydrolysable
+     * chloride), the bottoms product at {@code bottomsK}, and where {@code tau} is above 0 a sump that holds the rig's
+     * bottoms (at the feed rate) for {@code tau} seconds, its molar volume a flash of the bottoms at their temperature (WP7d).
+     */
+    static Rig topRig(Port[] ports,java.util.function.Function<String,Port> route,double ammonia,boolean acid,double bottomsK,double tau) {
         var world=new EventPathWorld();var model=world.model;int m=model.componentCount();var mw=model.molecularWeights();var names=model.components();
         var preset=FluidPresetCatalog.resolve(world.catalog).stream().filter(p->p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
         var z=preset.moleFractions().clone();int water=m-1;
         double dry=0,cuts=0;for(int c=0;c<m;c++){dry+=z[c]*mw[c];if(names.get(c).startsWith("crude_pc"))cuts+=z[c]*mw[c];}
         z[water]+=WATER_PER_KG*dry/mw[water];
         var contents=new TreeMap<String,Map<String,Double>>(preset.contents());
-        var acid=new TreeMap<String,Double>();for(var id:names)if(id.startsWith("crude_pc"))acid.put(id,CL_MG_PER_KG*1e-6*dry/cuts);
-        contents.put("acid_chloride",acid);
+        var acidRow=new TreeMap<String,Double>();for(var id:names)if(id.startsWith("crude_pc"))acidRow.put(id,CL_MG_PER_KG*1e-6*dry/cuts);
+        if(acid)contents.put("acid_chloride",acidRow);
         if(ammonia>0){double molAcidPerKg=CL_MG_PER_KG*1e-6/.035453;contents.put("ammonium",Map.of(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER,ammonia*molAcidPerKg*.014007/WATER_PER_KG));}
         var feedSpec=new FluidDeviceSpec(1,400,1000000,z).withContents(contents);
         var n2=EventPathWorld.nitrogen().composition();
@@ -262,9 +271,14 @@ class ColumnTagsTest {
         var list=new ArrayList<SplitTable.Product>();var rows=new double[count][m];
         for(int k=0;k<count;k++){var rec=new double[m];for(int c=0;c<m;c++)rec[c]=route.apply(names.get(c))==ports[k]?1:0;
             boolean top=ports[k]==Port.OFF_GAS||ports[k]==Port.SOUR_WATER||ports[k]==Port.DISTILLATE;
-            list.add(new SplitTable.Product(ports[k],0,rec,top?RECEIVER_K:330,RECEIVER_PA));Arrays.fill(rows[k],h-1000);}
+            list.add(new SplitTable.Product(ports[k],0,rec,top?RECEIVER_K:ports[k]==Port.BOTTOMS?bottomsK:330,RECEIVER_PA));Arrays.fill(rows[k],h-1000);}
         var held=new boolean[m];Arrays.fill(held,true);
         var table=new SplitTable(names,list,0,new double[0],-1000,new SplitTable.Reference(zn,h,30,new double[0],1,setpoints,400,new double[0]),held);
+        if(tau>0) {
+            var b=new double[m];double n=0;for(int c=0;c<m;c++)if(route.apply(names.get(c))==Port.BOTTOMS){b[c]=zn[c]*FEED_RATE;n+=b[c];}
+            double vm=FluidThermodynamics.liquidStreamVolume(model.flashTP(bottomsK,RECEIVER_PA,b.clone(),()->{}))/n;
+            table=table.withSump(new SplitTable.Sump(tau*n*vm,vm));
+        }
         ops.table(unit,table,new ColumnSolve.Solved(table,rows,null,-1000,"test","").enthalpy());
         return new Rig(world,ops,tally,unit,feed,products,source,voids,new double[model.tagModel().tagCount()]);
     }
@@ -280,10 +294,10 @@ class ColumnTagsTest {
         for(int c=0;c<out.length;c++)out[c]+=d[c]-b[c];
         return out;
     }
-    /** Chlorine (the tag's kg plus the compound's moles times 0.035453) and nitrogen of the ammonium and ammonia over the world, kg. */
+    /** Chlorine (the hydrolysable and the acid tags' kg plus the compound's moles times 0.035453) and nitrogen of the ammonium and ammonia over the world, kg. */
     static double[] elements(Rig r) {
         var axis=r.world().model.tagModel();var tags=world(r);var moles=worldMoles(r);var names=r.world().model.components();
-        return new double[]{tags[tag(axis,"acid_chloride")]+moles[names.indexOf("HydrogenChloride")]*.035453,tags[tag(axis,"ammonium")]+moles[names.indexOf("Ammonia")]*.014007};
+        return new double[]{tags[tag(axis,"hydrolysable_chloride")]+tags[tag(axis,"acid_chloride")]+moles[names.indexOf("HydrogenChloride")]*.035453,tags[tag(axis,"ammonium")]+moles[names.indexOf("Ammonia")]*.014007};
     }
 
     /** One run of a top rig: its numbers and the assertions every form shares (closures, no acid in the oil products). */
@@ -298,28 +312,44 @@ class ColumnTagsTest {
                 -r.tally().at(r.feed())[cl]-tags(r,Port.FEED).total(cl),u.totals().taken().moles()[water]*mw[water]};
     }
     private static Rig runTop(Port[] ports,java.util.function.Function<String,Port> route,double ammonia,String label,long mark) {
-        var r=topRig(ports,route,ammonia);var world=r.world();var axis=world.model.tagModel();var names=world.model.components();
+        return runTop(topRig(ports,route,ammonia),label,mark>0?ColumnTagsTest::sourWater:null);
+    }
+    /** The column's energy that left its own balance: produced less taken, reboiler, condenser and pumparounds, J. */
+    static double columnEnergy(Rig r){var t=r.world().ledger.column(r.unit()).totals();return t.produced().energy()-t.taken().energy()-t.reboiler()-t.condenser()-t.pumparounds();}
+    /** The ledger's conversion energy: constructed less destroyed, J. */
+    static double ledgerEnergy(Rig r){var l=r.world().ledger.snapshot();return l.constructed().totalEnergy()-l.destroyed().totalEnergy();}
+    /** Rig {@code r} run to tick 9000 with the closures every form shares, {@code marker}'s figures kept at tick 3000. */
+    private static Rig runTop(Rig r,String label,java.util.function.Function<Rig,double[]> marker) {
+        var world=r.world();var axis=world.model.tagModel();var names=world.model.components();
         world.runTo(3000);
-        if(mark>0)r.tally().marks=sourWater(r);
-        var tags0=world(r);var moles0=worldMoles(r);var el0=elements(r);
+        if(marker!=null)r.tally().marks=marker.apply(r);
+        int hclIndex=names.indexOf("HydrogenChloride");r.tally().madeHcl[0]=world.ledger.snapshot().constructed().moles()[hclIndex]-world.ledger.snapshot().destroyed().moles()[hclIndex];
+        var tags0=world(r);var moles0=worldMoles(r);var el0=elements(r);double column0=columnEnergy(r),ledger0=ledgerEnergy(r),taken0=r.world().ledger.column(r.unit()).totals().taken().energy();
         world.runTo(9000);
         var tags1=world(r);var moles1=worldMoles(r);var el1=elements(r);
+        r.tally().madeHcl[1]=world.ledger.snapshot().constructed().moles()[hclIndex]-world.ledger.snapshot().destroyed().moles()[hclIndex];
+        // Energy: the ledger's conversions (WP7c's gases at their products' prices, WP7d's heat), checked by each test; the
+        // column's own totals are printed beside them (their condenser total also holds the outlets' booking differences).
+        double column=columnEnergy(r)-column0,ledger=ledgerEnergy(r)-ledger0,through=Math.abs(r.world().ledger.column(r.unit()).totals().taken().energy()-taken0);
+        r.tally().ledgerEnergy=ledger;
         var supplied=r.tally().at(r.source());
         double worstTag=0,worstMole=0;
-        for(int t=0;t<tags0.length;t++){double scale=Math.max(1e-300,Math.max(Math.abs(supplied[t]),Math.max(Math.abs(tags0[t]),Math.abs(tags1[t]))));worstTag=Math.max(worstTag,Math.abs(tags1[t]-tags0[t])/scale);
+        // The scale of each tag: what the source supplied, what the ledger converted of it (WP7c, WP7d), the totals.
+        var converted=world.ledger.snapshot().destroyed().tagMasses();
+        for(int t=0;t<tags0.length;t++){double scale=Math.max(1e-300,Math.max(Math.abs(supplied[t])+Math.abs(converted.getOrDefault(axis.tags().get(t).id(),0.)),Math.max(Math.abs(tags0[t]),Math.abs(tags1[t]))));worstTag=Math.max(worstTag,Math.abs(tags1[t]-tags0[t])/scale);
             assertEquals(tags0[t],tags1[t],1e-12*scale,label+": tag "+axis.tags().get(t).id()+" closes over the world");}
         // The scale of each compound: what the source supplied, what the ledger converted, the totals.
-        var suppliedMoles=r.tally().movedMoles.getOrDefault(r.source(),new double[names.size()]);var ledger=world.ledger.snapshot();var made=ledger.constructed().moles();var taken=ledger.destroyed().moles();
+        var suppliedMoles=r.tally().movedMoles.getOrDefault(r.source(),new double[names.size()]);var books=world.ledger.snapshot();var made=books.constructed().moles();var taken=books.destroyed().moles();
         for(int c=0;c<moles0.length;c++){double scale=Math.max(1e-300,Math.max(Math.max(Math.abs(suppliedMoles[c]),Math.max(made[c],taken[c])),Math.max(Math.abs(moles0[c]),Math.abs(moles1[c]))));worstMole=Math.max(worstMole,Math.abs(moles1[c]-moles0[c])/scale);
             assertEquals(moles0[c],moles1[c],1e-12*scale,label+": "+names.get(c)+"'s moles close over the world");}
-        double clScale=Math.max(Math.abs(supplied[tag(axis,"acid_chloride")]),Math.abs(el0[0]));
+        double clScale=Math.max(Math.abs(supplied[tag(axis,"acid_chloride")])+Math.abs(supplied[tag(axis,"hydrolysable_chloride")]),Math.abs(el0[0]));
         assertEquals(el0[0],el1[0],1e-12*clScale,label+": chlorine closes");
         double nScale=Math.max(1e-300,Math.max(Math.abs(supplied[tag(axis,"ammonium")]),Math.abs(el0[1])));
         assertEquals(el0[1],el1[1],1e-12*nScale,label+": nitrogen closes");
         int cl=tag(axis,"acid_chloride");
         for(var p:new Port[]{Port.BOTTOMS,Port.DRAW})assertEquals(0,tags(r,p).total(cl),label+": no acid_chloride in "+p);
-        System.out.printf(Locale.ROOT,"WP7C_CLOSURE %s tags worst %.3e, moles worst %.3e, chlorine %.3e, nitrogen %.3e; overdrawn %d%n",label,worstTag,worstMole,
-                Math.abs(el1[0]-el0[0])/clScale,Math.abs(el1[1]-el0[1])/nScale,r.ops().overdrawnTags);
+        System.out.printf(Locale.ROOT,"WP7C_CLOSURE %s tags worst %.3e, moles worst %.3e, chlorine %.3e, nitrogen %.3e, conversions %.6e J (the column's totals %.6e J of %.6e J taken); overdrawn %d%n",label,worstTag,worstMole,
+                Math.abs(el1[0]-el0[0])/clScale,Math.abs(el1[1]-el0[1])/nScale,ledger,column,through,r.ops().overdrawnTags);
         assertTrue(world.held.isEmpty(),label+": no island held: "+world.held);
         return r;
     }
@@ -386,6 +416,71 @@ class ColumnTagsTest {
         assertEquals(made*.035453,consumed,1e-12*consumed,"and the tag consumed");
         assertTrue(Double.isNaN(r.ops().sourPh(r.unit())),"no sour water: no pH");
         for(var p:new Port[]{Port.DRAW,Port.BOTTOMS})assertEquals(0,station(r,p).account().moles()[hcl],"no HCl in "+p);
+    }
+
+    // ---------------- WP7d: the column's bottom is a reaction site ----------------
+
+    /** Per tag the column took of the feed (its arrivals less its feed account) and the bottoms credited (account plus gifts), kg; then the bottoms' moles and energy credited. */
+    static double[] bottoms(Rig r) {
+        var axis=r.world().model.tagModel();int n=axis.tagCount();long device=r.products()[java.util.Arrays.asList(TOP_PORTS).indexOf(Port.BOTTOMS)];
+        var out=new double[2*n+2];var feedTags=tags(r,Port.FEED);var botTags=tags(r,Port.BOTTOMS);var gave=r.tally().at(device);
+        for(int t=0;t<n;t++){out[t]=-r.tally().at(r.feed())[t]-feedTags.total(t);out[n+t]=botTags.total(t)+gave[t];}
+        var s=station(r,Port.BOTTOMS);double moles=s.account().total();for(double v:r.tally().movedMoles.getOrDefault(device,new double[r.world().model.componentCount()]))moles+=v;
+        out[2*n]=moles;out[2*n+1]=s.account().energy()+r.tally().movedEnergy.getOrDefault(device,0.);
+        return out;
+    }
+
+    /**
+     * WP7d: the medium crude with its stated contents (its hydrolysable chloride; no acid_chloride) through the five-product
+     * column, its bottoms at 620 K in a sump of 810 s: the hydrolysable chloride hydrolyses and its acid leaves at the top in
+     * the sour water; the bottoms' asphaltenes and resins lose 1.397 % and 0.701 % to cores; nothing cokes.
+     */
+    @Test void theBottomHydrolysesTheChlorideAndMakesCoresInTheSump() {
+        var r=runTop(topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,620,810),"bottom620",ColumnTagsTest::bottoms);
+        var world=r.world();var axis=world.model.tagModel();int n=axis.tagCount();
+        var at=r.tally().marks;var now=bottoms(r);
+        int asph=tag(axis,"asphaltenes"),res=tag(axis,"resins"),cores=tag(axis,"asphaltene_cores"),hyd=tag(axis,"hydrolysable_chloride"),cl=tag(axis,"acid_chloride"),fines=tag(axis,"coke_fines");
+        double tookA=now[asph]-at[asph],gotA=now[n+asph]-at[n+asph],tookR=now[res]-at[res],gotR=now[n+res]-at[n+res],gotC=now[n+cores]-at[n+cores];
+        double xa=1-gotA/tookA,xr=1-gotR/tookR,madeC=.825*(tookA-gotA)+.55*(tookR-gotR);
+        var sw=sourWater(r);double tau=r.ops().residence(r.unit());
+        System.out.printf(Locale.ROOT,"WP7D_BOTTOM620 residence %.2f s; asphaltenes %.6f, resins %.6f lost to cores; cores credited %.6e kg against made %.6e; sour water %.6e kg Cl (%.4f mmol/kg of its water since tick 0), pH %.4f; bottoms hold %.3e kg hydrolysable, %.3e kg acid%n",
+                tau,xa,xr,gotC,madeC,sw[0],1e3*sw[0]/.035453/sw[1],r.ops().sourPh(r.unit()),tags(r,Port.BOTTOMS).total(hyd),tags(r,Port.BOTTOMS).total(cl));
+        assertEquals(810,tau,1e-6,"the sump's residence time at the rig's bottoms rate");
+        assertEquals(.013972,xa,2e-5,"asphaltenes to cores");
+        assertEquals(.007012,xr,2e-5,"resins to cores");
+        assertEquals(madeC,gotC,1e-9*madeC,"the bottoms' cores as made");
+        assertEquals(0,tags(r,Port.BOTTOMS).total(hyd),1e-18,"no hydrolysable chloride in the bottoms");
+        assertEquals(0,tags(r,Port.BOTTOMS).total(cl),0,"no acid chloride in the bottoms");
+        assertTrue(sw[0]>0,"the sour water holds the acid");
+        assertEquals(0,tags(r,Port.BOTTOMS).total(fines),0,"no coke at 620 K");
+        double gas=(r.tally().madeHcl[1]-r.tally().madeHcl[0])*rowEnergy(r);
+        assertEquals(gas,r.tally().ledgerEnergy,1e-9*Math.abs(gas),"the ledger's energy: the acid's gas at its price, no heat");
+    }
+
+    /** WP7d: the same at 700 K in a sump of 3 600 s: coke, 60 % fines in the bottoms, 40 % on the trays, the bottoms' energy lower by the coke's heat. */
+    @Test void aHotLongSumpCokesAndItsDepositFoulsTheTrays() {
+        var r=runTop(topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,700,3600),"bottom700",ColumnTagsTest::bottoms);
+        var world=r.world();var axis=world.model.tagModel();int n=axis.tagCount();var at=r.tally().marks;var now=bottoms(r);
+        int fines=tag(axis,"coke_fines");
+        double gotF=now[n+fines]-at[n+fines],coke=gotF/.6,heat=.5e6*coke;
+        double moles=now[2*n]-at[2*n],energy=now[2*n+1]-at[2*n+1];
+        var table=world.ledger.column(r.unit());
+        double share=r.ops().solidShare(r.unit()),asymptote=com.wormzjl.icheme.science.integrity.ColumnWear.asymptote(share);
+        double perMole=(energy+heat)/moles;
+        double gas=(r.tally().madeHcl[1]-r.tally().madeHcl[0])*rowEnergy(r),booked=gas-r.tally().ledgerEnergy;
+        System.out.printf(Locale.ROOT,"WP7D_BOTTOM700 residence %.1f s; fines credited %.6e kg, coke %.6e kg, deposit %.6e kg, heat %.6e J; trays' share %.4e, asymptote 0 -> %.4e, fouling %.6e; heat the ledger booked %.6e J%n",
+                r.ops().residence(r.unit()),gotF,coke,.4*coke,heat,share,asymptote,table.trayFouling(),booked);
+        assertTrue(gotF>0,"coke fines in the bottoms");
+        assertTrue(share>0&&table.trayFouling()>0,"the deposit fouls the trays");
+        assertEquals(heat,booked,1e-6*heat,"the heat taken off the bottoms is the record's 0.5 MJ per kg of coke made (fines and deposit)");
+    }
+    /** The rig's price per mole of every product (topRig's rows): the wet feed's enthalpy per mole at 400 K, 1 MPa, less 1 kJ/mol. */
+    private static double rowEnergy(Rig r) {
+        var model=r.world().model;int m=model.componentCount();var mw=model.molecularWeights();var names=model.components();
+        var preset=FluidPresetCatalog.resolve(r.world().catalog).stream().filter(p->p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
+        var z=preset.moleFractions().clone();double dry=0;for(int c=0;c<m;c++)dry+=z[c]*mw[c];z[m-1]+=WATER_PER_KG*dry/mw[m-1];
+        double sum=0;for(double v:z)sum+=v;for(int c=0;c<m;c++)z[c]/=sum;
+        return model.flashTP(400,1000000,z,()->{}).enthalpy()-1000;
     }
 
     // ---------------- 3. default contents ----------------

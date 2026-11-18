@@ -121,6 +121,33 @@ class ColumnSolveTest {
      * of its steam-laden overhead, as in {@code V3LiteraturePresetTest}'s halved case, so its seed is dry and a feed 2 K
      * warmer solves warm from it (C5; E33 of batch 2026-11-04-open-thermo-data keeps the warm route to dry seeds).
      */
+    /**
+     * WP7d: the solve gives its table a sump, the normal level over the design's cross-section and the bottoms' molar volume
+     * from its own flash of that product: the medium crude preset's residence time at its design rate.
+     */
+    @Test void theSolvesTableHoldsItsSumpAndThePresetsBottomsStandInItForMinutes() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        V3ColumnInput design = V3ColumnPresets.input(catalog.presets().column("medium_crude"), catalog);
+        var model = column(catalog, design);
+        double[] feed = feedOnTheNetwork(model, design);
+        var setpoints = Setpoints.of(ColumnOperatingPoint.of(design));
+        var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
+        var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.START, design, setpoints, new ColumnSolve.Taken(feed, Double.NaN, steam), null),
+                model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+        var table = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString).table();
+        int b = table.product(Port.BOTTOMS, 0);
+        double[] pooled = feed.clone();
+        int water = table.axis().indexOf(SplitTable.WATER);
+        for (var st : steam) pooled[water] += st.rate();
+        double bottoms = Arrays.stream(table.split(pooled)[b]).sum();
+        var sump = table.sump();
+        double tau = sump.residence(bottoms, 1);
+        System.out.printf(java.util.Locale.ROOT, "WP7D_PRESET diameter %.2f m, sump %.3f m3, bottoms %.4f mol/s at %.2f K, %.4e m3/mol (%.5f m3/s): residence %.1f s%n",
+                design.columnDiameterMetres(), sump.volume(), bottoms, table.products().get(b).temperature(), sump.molarVolume(), bottoms * sump.molarVolume(), tau);
+        assertEquals(com.wormzjl.icheme.science.equipment.ColumnTrays.sumpVolume(design.columnDiameterMetres()), sump.volume(), 0, "the normal level over the cross-section");
+        assertTrue(tau > 60 && tau < 3600, "minutes of bottoms: " + tau + " s");
+    }
+
     @Test void aDryColumnsFeedTwoKelvinWarmerSolvesWarmFromItsSeed() {
         var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
         V3ColumnInput preset = V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog);
