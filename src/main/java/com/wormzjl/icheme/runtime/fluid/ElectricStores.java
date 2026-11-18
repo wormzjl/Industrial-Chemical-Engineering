@@ -47,7 +47,9 @@ public final class ElectricStores {
 
     /** What a store powers. */
     public enum Kind {
-        MOTOR, GENERATOR, FANS, TOWER, INLINE, BURNERS, STILL;
+        MOTOR, GENERATOR, FANS, TOWER, INLINE, BURNERS, STILL,
+        /** A desalter's transformer (batch 2026-11-16-solute-reaction-system, WP6 P2): its field's draw, keyed by its vessel. */
+        DESALTER;
 
         public boolean generator() {
             return this == GENERATOR;
@@ -157,6 +159,7 @@ public final class ElectricStores {
     /** Whether registration {@code r} is a powered unit: an air cooler's process side, an induced-draft tower's basin. */
     public static boolean powered(WorldTopologyLedger.Registration r) {
         if(r.device().kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE&&r.device().control() instanceof FlowControl.Mover)return true;
+        if (r.spec().gridArea() > 0) return true;
         var heat = r.device().heat();
         if (heat != null && heat.fans()) return true;
         if (r.device().burner()) return true;
@@ -181,6 +184,7 @@ public final class ElectricStores {
         if (u != null) return u.kind() == ShaftNetwork.Kind.MOTOR ? Kind.MOTOR : u.kind() == ShaftNetwork.Kind.GENERATOR ? Kind.GENERATOR : null;
         var r = topology.active().get(id);
         if (r == null || !powered(r)) return null;
+        if (r.spec().gridArea() > 0) return Kind.DESALTER;
         return r.device().control() instanceof FlowControl.Mover ? Kind.INLINE : r.device().burner() ? Kind.BURNERS : r.device().heat() != null ? Kind.FANS : Kind.TOWER;
     }
 
@@ -208,6 +212,10 @@ public final class ElectricStores {
                 yield r == null ? 0 : towerDraw(r.spec().tower(), 1);
             }
             case BURNERS -> burnerDraw(topology.active().get(id), FiredHeaters.designFired(topology.active().get(id)));
+            case DESALTER -> {
+                var r = topology.active().get(id);
+                yield r == null ? 0 : com.wormzjl.icheme.science.fluid.network.DesalterField.rated(r.spec().gridArea());
+            }
             case STILL -> {
                 var u = topology.still(id);
                 yield u == null ? 0 : com.wormzjl.icheme.science.plant.still.BatchStill.Heater.ELECTRIC.drawn(u.design().rating());
@@ -231,6 +239,33 @@ public final class ElectricStores {
         var s = stores.get(id);
         if (s == null || s.kind != Kind.BURNERS) return;
         draw(s, power, start, end, false);
+    }
+
+    /**
+     * What desalter {@code id}'s store can give, J: its content, or positive infinity where it runs free (no store, an
+     * unmetered one, or a world whose machines need no power). A read.
+     */
+    double fieldJoules(long id) {
+        var s = store(id);
+        if (s == null || s.kind != Kind.DESALTER) return 0;
+        return free(s) ? Double.POSITIVE_INFINITY : Math.max(0, s.joules);
+    }
+
+    /**
+     * Books the {@code joules} J desalter {@code id}'s field took over a committed or replayed span (WP6 P2): the heat its
+     * vessel's liquid gained, so the store's loss is the liquid's gain. {@code shortfall}: the field asked more than the store
+     * held, and the store stops at the next cadence (a read wakes nothing).
+     */
+    void bookedField(long id, double joules, boolean shortfall, long start, long end) {
+        var s = stores.get(id);
+        if (s == null || s.kind != Kind.DESALTER || end <= Math.max(start, s.bookedTick)) return;
+        s.power = joules / ((end - Math.max(start, s.bookedTick)) * coordinator.time().tickSeconds());
+        s.bookedTick = end;
+        if (free(s)) return;
+        double booked = Math.min(Math.max(0, joules), s.joules);
+        s.joules -= booked;
+        s.outJoules += booked;
+        if (shortfall && !s.unpowered) s.shortfall = true;
     }
 
     /** An air cooler's electric draw, W, with its fans at {@code fans} of full speed: fan power over its fan motors' efficiency (reading A70). */
@@ -539,8 +574,9 @@ public final class ElectricStores {
         for (var e : stores.entrySet()) {
             var s = e.getValue();
             long id = e.getKey();
-            if (s.kind == Kind.FANS || s.kind == Kind.TOWER || s.kind == Kind.INLINE || s.kind == Kind.BURNERS || s.kind == Kind.STILL) {
-                boolean changed = now - s.bookedTick >= CADENCE && draw(s, s.power, s.bookedTick, now, true);
+            if (s.kind == Kind.FANS || s.kind == Kind.TOWER || s.kind == Kind.INLINE || s.kind == Kind.BURNERS || s.kind == Kind.STILL || s.kind == Kind.DESALTER) {
+                // A desalter's field draws only what a committed slice heated its liquid with (WP6 P2): no draw at rest.
+                boolean changed = s.kind != Kind.DESALTER && now - s.bookedTick >= CADENCE && draw(s, s.power, s.bookedTick, now, true);
                 if (s.shortfall) {
                     s.shortfall = false;
                     if (!s.unpowered && needPower()) {

@@ -38,12 +38,12 @@ final class DesalterDesign extends UnitDesign {
     static final double DEFAULT_AREA = 3.5 * 16;
 
     DesalterDesign() {
-        // Support fixed: the design draws its own saddles SADDLE high. Layout 2: transformers in proportion (owner, 2026-11-18).
+        // Support fixed: the design draws its own saddles SADDLE high. Layout 2: transformers in proportion (owner, 2026-11-18); 3: the FE terminal.
         super(new Sizes(2, 5, .5,
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                2));
+                3));
     }
 
     @Override
@@ -142,6 +142,11 @@ final class DesalterDesign extends UnitDesign {
                 u.box(new double[]{a + width, t0 + .15 * k, z + .25 * k * fin - .04}, new double[]{a + width + .3 * k, t1 - .15 * k, z + .25 * k * fin + .04}, Material.STEELWORK, false);
             u.box(new double[]{a - width - .2 * k, t0 + .1 * k, z - .4 * k}, new double[]{a - width, t0 + .7 * k, z}, Material.MACHINE, false);
         }
+        // The FE ports (WP6 P2): the centre of each transformer's terminal box, the front one's first; both feed the one
+        // store. (A point inside the tank can fall in a cell the tank fills whole: a cell with no surface is no block.)
+        double t0 = top + BUSHING_HEIGHT * k;
+        u.terminal = new double[]{a - width - .1 * k, t0 + .4 * k, stations[0] - .2 * k};
+        for (int i = 1; i < stations.length; i++) u.moreTerminals.add(new double[]{a - width - .1 * k, t0 + .4 * k, stations[i] - .2 * k});
 
         // Saddles 0.3 m wide at every size: the data socket's case sits on the front one.
         double w = SADDLE_WIDTH;

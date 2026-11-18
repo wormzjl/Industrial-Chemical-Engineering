@@ -187,21 +187,22 @@ public final class PowerNetwork {
         if (level == null || !level.hasChunkAt(origin)) return false;
         var vessel = EquipmentStructure.at(level, origin);
         if (vessel == null) return false;
-        var terminal = ShapeRasterizer.terminal(vessel.shape());
-        if (terminal == null) return false;
-        var pos = origin.offset(terminal.x(), terminal.y(), terminal.z());
-        if (!level.hasChunkAt(pos)) return false;
-        if (level.getBlockEntity(pos) instanceof Instrument.Holder holder) {
-            var port = holder.instruments().powerPort();
-            if (port != null && grid.supplied(port.id())) return true;
-        }
-        for (var face : Direction.values()) {
-            var source =
-                    energy(
-                            new PowerGrid.Address(
-                                    at.dimension(), pos.relative(face), face.getOpposite()));
-            if (source != null && source.canExtract() && source.extractEnergy(1, true) > 0)
-                return true;
+        // Every terminal cell (a desalter's two transformers, WP6 P2): one supplied is enough.
+        for (var terminal : ShapeRasterizer.terminals(vessel.shape())) {
+            var pos = origin.offset(terminal.x(), terminal.y(), terminal.z());
+            if (!level.hasChunkAt(pos)) continue;
+            if (level.getBlockEntity(pos) instanceof Instrument.Holder holder) {
+                var port = holder.instruments().powerPort();
+                if (port != null && grid.supplied(port.id())) return true;
+            }
+            for (var face : Direction.values()) {
+                var source =
+                        energy(
+                                new PowerGrid.Address(
+                                        at.dimension(), pos.relative(face), face.getOpposite()));
+                if (source != null && source.canExtract() && source.extractEnergy(1, true) > 0)
+                    return true;
+            }
         }
         return false;
     }

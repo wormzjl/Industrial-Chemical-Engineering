@@ -563,7 +563,7 @@ class ProcessUnitTest {
      * free block beyond its coupling face for the shaft block, level, off the ground and a block clear of every nozzle's
      * pipe; a gearbox has its input and its output, every other machine one end. A motor's and a generator's terminal box
      * lies in the machine; an air cooler and an induced-draft tower have one too (W5), and a fired heater for its burners' air fans
-     * (batch 2026-11-09-furnace-fuel-power); no other kind has one.
+     * (batch 2026-11-09-furnace-fuel-power), and a desalter for its field (WP6 P2); no other kind has one.
      */
     @Test
     void everyShaftEndMeetsAFreeBlockForItsShaft() {
@@ -572,7 +572,7 @@ class ProcessUnitTest {
             var shafts = ShapeRasterizer.shafts(shape);
             var terminal = ShapeRasterizer.terminal(shape);
             boolean electric = shape.kind() == Kind.MOTOR || shape.kind() == Kind.GENERATOR || shape.kind() == Kind.AIR_COOLER || shape.kind() == Kind.INDUCED_DRAFT_COOLING_TOWER
-                    || shape.kind() == Kind.VERTICAL_HEATER || shape.kind() == Kind.CABIN_HEATER || EquipmentServices.electricStill(shape);
+                    || shape.kind() == Kind.VERTICAL_HEATER || shape.kind() == Kind.CABIN_HEATER || EquipmentServices.electricStill(shape) || shape.kind() == Kind.DESALTER;
             assertEquals(electric, terminal != null, shape.toString());
             if (!UnitDesign.of(shape.kind()).hasDuty() && shape.kind() != Kind.COMPRESSOR && !shape.kind().vacuumPump() && !shape.kind().primeMover() && shape.kind() != Kind.PLUNGER_PUMP) {
                 assertEquals(List.of(), shafts, shape.toString());

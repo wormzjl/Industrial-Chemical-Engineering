@@ -157,6 +157,8 @@ public final class ModBlocks {
     public static final DeferredHolder<SoundEvent,SoundEvent> FAN_WHOOSH=loop("fan_whoosh");
     public static final DeferredHolder<SoundEvent,SoundEvent> WATER_FALL=loop("water_fall");
     public static final DeferredHolder<SoundEvent,SoundEvent> GEAR_WHINE=loop("gear_whine");
+    /** A desalter's transformer under its field's load (batch 2026-11-16-solute-reaction-system, WP6 P2). */
+    public static final DeferredHolder<SoundEvent,SoundEvent> TRANSFORMER_HUM=loop("transformer_hum");
     public static final DeferredHolder<SoundEvent,SoundEvent> PIPE_KNOCK=loop("pipe_knock");
     /** A steam ejector's motive jet (batch 2026-11-10-steam-ejector-flow). */
     public static final DeferredHolder<SoundEvent,SoundEvent> EJECTOR_JET=loop("ejector_jet");

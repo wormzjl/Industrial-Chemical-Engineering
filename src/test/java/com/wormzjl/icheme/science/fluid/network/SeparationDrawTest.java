@@ -162,4 +162,17 @@ class SeparationDrawTest extends PortFixture {
         var slice=solver.solve(large,2,PassiveIntervalSolver.Settings.defaults(),NOOP);
         assertSame(slice.graph(),Separation.plan(model,slice.graph(),slice));
     }
+    /** The drops seam (batch 2026-11-16-solute-reaction-system, WP6 P2): a vessel with no field of its own plans to the bit as before. */
+    @Test void aDrumWithNoFieldPlansAsBefore() {
+        var small=VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM,.5,4,.25,.4);
+        var first=new PassiveIntervalSolver(model).solve(drum(small,.4,.08,Separation.Carried.NONE,true),2,PassiveIntervalSolver.Settings.defaults(),NOOP);
+        var before=Separation.plan(model,first.graph(),first).reservoirs().getFirst().inventory().carried();
+        assertFalse(before.none());
+        assertEquals(before,Separation.plan(model,first.graph(),first,r->null).reservoirs().getFirst().inventory().carried());
+        assertEquals(before,Separation.plan(model,first.graph(),first,r->Separation.DROPS).reservoirs().getFirst().inventory().carried());
+        // The field's drops on the same drum: its water settles, the oil drops in its water stay.
+        var field=Separation.plan(model,first.graph(),first,r->Separation.FIELD).reservoirs().getFirst().inventory().carried();
+        assertEquals(0,field.waterInOil());
+        assertEquals(before.oilInWater(),field.oilInWater());
+    }
 }

@@ -18,10 +18,14 @@ public final class Separation {
      *
      * @param water a water drop in the oil
      * @param oil   an oil drop in the water
+     * @param brine a brine drop the wash water must meet (batch 2026-11-16-solute-reaction-system, WP6): the salt law's
+     *              alone; the separator's laws never read it
      */
-    public record Drops(double water,double oil) {
+    public record Drops(double water,double oil,double brine) {
+        /** Drops with the brine drop of a vessel without a field, 0.1 mm. */
+        public Drops(double water,double oil){this(water,oil,1e-4);}
         public Drops {
-            if(!(water>0)||!(oil>0)||!Double.isFinite(water+oil))throw new IllegalArgumentException("Invalid drop sizes");
+            if(!(water>0)||!(oil>0)||!(brine>0)||!Double.isFinite(water+oil+brine))throw new IllegalArgumentException("Invalid drop sizes");
         }
     }
     /**
@@ -29,7 +33,11 @@ public final class Separation {
      * oil pad's usual design drop where no laboratory data exists; oil in water 0.2 mm, the upper end of design
      * practice's 0.15 to 0.2 mm. A desalter's field makes its own water drop larger.
      */
-    public static final Drops DROPS=new Drops(5e-4,2e-4);
+    public static final Drops DROPS=new Drops(5e-4,2e-4,1e-4);
+    /** A powered desalter's drops (owner, 2026-11-18): its field merges the water and brine drops to 1.3 mm. */
+    public static final Drops FIELD=new Drops(1.3e-3,2e-4,1.3e-3);
+    /** An unpowered or gassing desalter's drops (owner, 2026-11-18): the mixing valve's fine 0.1 mm water and brine. */
+    public static final Drops NO_FIELD=new Drops(1e-4,2e-4,1e-4);
     /** Souders and Brown's K of a standing vessel without a demister, m/s (GPSA's 0.107 m/s halved). */
     public static final double GAS_K=.107/2;
     /** A lying drum's K over a standing one's: its drops fall across the gas, not against it. */
@@ -259,6 +267,11 @@ public final class Separation {
      * outflow is all of it that left the vessel, and its inflow all of it that reached the vessel through a connection.</p>
      */
     public static PassiveNetwork plan(FluidThermodynamics model,PassiveNetwork graph,@org.jetbrains.annotations.Nullable PassiveIntervalSolver.Result last) {
+        return plan(model,graph,last,null);
+    }
+    /** {@link #plan} with each vessel's drops given by {@code drops} (a desalter's field); a null function or answer is {@link #DROPS}. */
+    public static PassiveNetwork plan(FluidThermodynamics model,PassiveNetwork graph,@org.jetbrains.annotations.Nullable PassiveIntervalSolver.Result last,
+                                      java.util.function.@org.jetbrains.annotations.Nullable Function<PassiveNetwork.Reservoir,Drops> drops) {
         int nodes=graph.reservoirs().size();
         double seconds=last==null?0:last.advancedSeconds();
         double[][] out=null,in=null;boolean[] oilPort=new boolean[nodes],waterPort=new boolean[nodes],gasPort=new boolean[nodes];boolean any=false;
@@ -292,7 +305,8 @@ public final class Separation {
                 double[] particles=model.particles(inventory.tags(),inventory.moles());
                 Layer oil=layer(model,state,FluidThermodynamics.OIL,out[node][0],in[node][0],scratch,particles),water=layer(model,state,FluidThermodynamics.AQUEOUS,out[node][1],in[node][1],scratch,particles);
                 double gas=FluidThermodynamics.holdsPhase(state,FluidThermodynamics.GAS)?PortStreams.phaseDensity(model,state,FluidThermodynamics.GAS):0;
-                carried=of(inventory.geometry(),DROPS,oil,water,acts.liquids(),acts.gas()?out[node][2]:0,gas);
+                var own=drops==null?null:drops.apply(reservoir);
+                carried=of(inventory.geometry(),own==null?DROPS:own,oil,water,acts.liquids(),acts.gas()?out[node][2]:0,gas);
             }
             if(carried.equals(inventory.carried()))continue;
             if(planned==null)planned=new java.util.ArrayList<>(graph.reservoirs());

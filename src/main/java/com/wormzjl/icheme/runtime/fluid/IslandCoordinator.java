@@ -827,6 +827,8 @@ public final class IslandCoordinator {
                 accept=validCandidate(island,attempt,candidate,entry.dispatched);
                 if(!accept)refusal="candidate identity or interval mismatch";
                 else {
+                    // A slice input's transfers (a desalter's field heat, WP6 P2) are resolved into the committed state.
+                    candidate=candidate.resolved();
                     island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
@@ -955,7 +957,7 @@ public final class IslandCoordinator {
                 &&x.targetPressure()==y.targetPressure()&&x.volumeTarget()==y.volumeTarget()&&java.util.Objects.equals(x.sensor(),y.sensor())&&x.revision()==y.revision();
     }
     private static boolean validCandidate(Island island,Attempt attempt,PassiveIntervalSolver.Result result,PassiveNetwork dispatched) {
-        if(result.advancedSeconds()!=attempt.slice.seconds(island.model.time())||!sameConnections(dispatched.pipes(),result.graph().pipes())||!result.graph().scheduledTransfers().isEmpty())return false;
+        if(result.advancedSeconds()!=attempt.slice.seconds(island.model.time())||!sameConnections(dispatched.pipes(),result.graph().pipes())||!result.graph().scheduledTransfers().equals(dispatched.scheduledTransfers()))return false;
         var old=island.graph.reservoirs();var next=result.graph().reservoirs();if(old.size()!=next.size())return false;
         for(int i=0;i<old.size();i++) {
             var a=old.get(i);var b=next.get(i);

@@ -177,8 +177,25 @@ class EventPathWorld {
         registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
         return id;
     }
+    /** A desalter as FluidWorldAuthority.placeVessel registers it (WP6 P2): an empty reservoir of {@code geometry} with its grids' plan area. */
+    long placeDesalter(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double gridArea) {
+        long id=ledger.nextIdentity();
+        var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withGridArea(gridArea);
+        registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
+        return id;
+    }
+    /** The electric stores and the separators' slice inputs, where a test runs them (WP6 P2): booked at each commit, their cadence on its ticks. */
+    ElectricStores electric;
+    /** Runs the separators' port and the electric stores under {@code settings}, as FluidWorldAuthority wires them. */
+    ElectricStores separators(ElectricStores.Settings settings) {
+        electric=new ElectricStores(ledger,registry::owner,coordinator,()->settings);
+        coordinator.ports(new Separators(coordinator,electric,ledger));
+        return electric;
+    }
     /** One online tick as FluidWorldAuthority.tick runs it, with the worker's jobs run to completion in the tick. */
     void tick() {
+        if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}
         beforeSolves.run();

@@ -895,6 +895,11 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         return kind.reservoir();
     }
 
+    /** A desalter's grid plan area, m² (WP6 P2): its diameter times its tangent length; 0 for every other kind. */
+    public double gridArea() {
+        return kind == Kind.DESALTER ? diameter * tangentLength : 0;
+    }
+
     /** Registers with the fluid engine when the whole structure has been built: a steam turbine too (W3, reading A37), a batch still (batch 2026-11-09-batch-distiller, W3), a steam ejector (batch 2026-11-10-steam-ejector-flow). */
     public boolean fluidDevice() {
         return fluidDevice(kind);

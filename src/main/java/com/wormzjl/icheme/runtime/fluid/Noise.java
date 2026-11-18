@@ -21,11 +21,12 @@ import net.minecraft.core.BlockPos;
  * <li>{@link #kettle}: a kettle reboiler's boiling pool, muffled by its shell.</li>
  * <li>{@link #knock}: a liquid line stopped between two publications, a one-shot by its Joukowsky surge.</li>
  * <li>{@link #ejector}: a steam ejector's motive jet, a supersonic free jet behind its casing (batch 2026-11-10-steam-ejector-flow).</li>
+ * <li>{@link #transformer}: a desalter's transformer, by the power its field draws (batch 2026-11-16-solute-reaction-system, WP6 P2).</li>
  * </ul>
  */
 public final class Noise {
     /** What makes the noise; the client picks its loop by this, a one-shot for the knock. */
-    public enum Kind { VALVE_GAS, VALVE_LIQUID, VENT, FAN, WATER_FALL, BURNER, GEAR, KETTLE, PIPE_KNOCK, VALVE_CAVITATING, VALVE_FLASHING, EJECTOR;
+    public enum Kind { VALVE_GAS, VALVE_LIQUID, VENT, FAN, WATER_FALL, BURNER, GEAR, KETTLE, PIPE_KNOCK, VALVE_CAVITATING, VALVE_FLASHING, EJECTOR, TRANSFORMER;
         public boolean oneShot(){return this==PIPE_KNOCK;}
     }
     /** One source: where, what, its sound power level, dB, and its loop's pitch. */
@@ -84,6 +85,11 @@ public final class Noise {
     public static double draftFan(double firing){return fans(1,COOLER_FAN-7,firing);}
     /** A gearbox rated {@code watt} W at speed share {@code speed}: 75 + 10 log10(P / 1 kW) + 30 log10 speed (1 MW at full speed: 105 dB). */
     public static double gear(double watt,double speed){return watt>0&&speed>0?capped(75+10*DeterministicMath.log10(watt/1e3)+30*DeterministicMath.log10(Math.min(speed,1.5))):Double.NaN;}
+    /**
+     * A desalter's transformer feeding its field {@code watt} W (WP6 P2): 62 + 10 log10(P / 40 kW), an oil-natural unit of
+     * about 50 kVA (NEMA TR1: 48 dB at 0.3 m, about 60 dB of sound power) loud with its load; NaN (silent) with no field.
+     */
+    public static double transformer(double watt){return watt>0?capped(Math.max(0,62+10*DeterministicMath.log10(watt/4e4))):Double.NaN;}
     /** A kettle reboiler boiling {@code watt} W in its pool, muffled by its shell: 75 + 10 log10(Q / 1 MW). NaN below 10 kW. */
     public static double kettle(double watt){return watt>1e4?capped(75+10*DeterministicMath.log10(watt/1e6)):Double.NaN;}
     /**
