@@ -197,6 +197,16 @@ library added for other compounds moves no identity of a view without them. Assa
   `tools/heating-values/`; `heatingValues(packageId)` in the network's conserved order (0: burns as an inert);
   `formulas` the atoms of `FORMULA_ELEMENTS` (C, H, N, O, S, then Cl). Chlorine leaves a flame as hydrogen chloride, each
   atom with one hydrogen (`Flare.burntHydrogen`, the tool's Hess sum), so hydrogen chloride burns as an inert.
+- A stock's readings (WP9 P1 of batch 2026-11-16-solute-reaction-system): `science/solute/StockContents.of(Axis, Stock)`,
+  pure. The oil is the hydrocarbon carriers (formula with carbon and no N, O, S or Cl), by their whole moles; sulfur,
+  asphaltenes, resins and `cracked` in wt% of it, nickel, vanadium, hydrolysable chloride and coke fines in mg/kg, the acid
+  number in mg KOH/g, salt in PTB (the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's
+  standard volume from each property record's standard liquid density, `CHLORINE_PER_PTB` = 1.7307e-3 kg Cl/m³; the
+  stock's own oil liquid volume where a carrier has none), the free water's pH by `Speciation.acidSidePh` on the speciation
+  plan's strong acid and base (compound plus ion tag) and caustic. A row is NaN without its tag, or with the oil (the free
+  water, for the pH) below 1e-9 of the stock's moles; a stock without tags reads its default contents (`stated` false).
+  `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
+  a column's parts.
 - Speciation (plan 7.4 of batch 2026-11-16-solute-reaction-system): a `reactions` record whose law is
   `Reaction.Ionisation` (kind acid, base or water; the volatile compound and its ion tag; `constant(T) = K_ref exp(slope
   (1/T − 1/T_ref))`; `strong`; an acid's Bromley B) uses and makes no tag, so the tag pass and `Reactions` skip it;

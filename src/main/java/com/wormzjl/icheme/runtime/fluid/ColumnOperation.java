@@ -693,7 +693,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int k=0;k<t.products().size();k++) {
             var p=t.products().get(k);var n=products.get(k).moles();var kg=shares==null?null:shares[k];
             if(p.port().inlet())continue;
-            list.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()),p.index(),n,p.temperature(),p.pressure(),perKg(kg,sulfur,n),perKg(kg,acid,n),mol(kg,acidIon),mol(kg,baseIon),mol(kg,caustic)));
+            list.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()),p.index(),n,p.temperature(),p.pressure(),tags.perKg(kg,sulfur,n),tags.perKg(kg,acid,n),tags.mol(kg,acidIon),tags.mol(kg,baseIon),tags.mol(kg,caustic)));
         }
         com.wormzjl.icheme.science.integrity.ColumnParts.Top top=null;
         if(r.probes!=null) {
@@ -714,19 +714,6 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** The world tag axis' index of tag {@code id}, -1 for none. */
     private int tag(String id){for(int q=0;q<tags.tagCount();q++)if(tags.tags().get(q).id().equals(id))return q;return -1;}
-    /** Tag {@code q}'s kg per kg of each compound of {@code moles} in {@code kg} ({@code [tag][carrier]}), as {@link Integrity}'s; null for no such tag or no tags. */
-    private double[] perKg(double[][] kg,int q,double[] moles) {
-        if(kg==null||q<0)return null;
-        var out=new double[moles.length];
-        for(int c=0;c<out.length;c++)out[c]=moles[c]>0?kg[q][c]/(moles[c]*tags.molarMassAt(c)):0;
-        return out;
-    }
-    /** Tag {@code q}'s mol in {@code kg}, signed; 0 for no such tag or no tags. */
-    private double mol(double[][] kg,int q) {
-        if(kg==null||q<0)return 0;
-        double s=0;for(double v:kg[q])s+=v;
-        double m=s/tags.tags().get(q).molarMass();return Double.isFinite(m)?m:0;
-    }
     /** The set points the cycle runs on: the accepted ones (W2) at the feed rate it takes, the set one or a control loop's plan below it (W6.3). */
     private Setpoints running(ColumnUnit u,SplitTable table){double rate=feedRate(u);return table==null?u.setpoints().withFeedRate(rate):table.reference().setpoints().withFeedRate(rate);}
     /** A control loop's planned feed rate for a unit, mol/s, NaN for none (W6.3). */

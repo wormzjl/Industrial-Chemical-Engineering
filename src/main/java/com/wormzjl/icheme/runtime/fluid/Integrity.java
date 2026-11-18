@@ -199,22 +199,11 @@ public final class Integrity {
             return new Contents(tags, sulfur, acid, ai, bi, caustic, fines);
         }
 
-        /** Tag {@code t}'s mol in {@code node}'s stock, signed (a debt below 0); 0 for no such tag. */
-        double mol(PassiveNetwork.Reservoir node, int t) {
-            if (t < 0) return 0;
-            double m = node.inventory().tags().total(t) / tags.tags().get(t).molarMass();
-            return Double.isFinite(m) ? m : 0;
-        }
+        /** Tag {@code t}'s mol in {@code node}'s stock, signed (a debt below 0); 0 for no such tag ({@code TagModel.mol}). */
+        double mol(PassiveNetwork.Reservoir node, int t) { return tags.mol(node.inventory().tags(), t); }
 
-        /** Tag {@code t}'s kg per kg of each carrier of {@code node}'s stock, 0 where it holds none; null for no such tag. */
-        double[] perKg(PassiveNetwork.Reservoir node, int t) {
-            if (t < 0) return null;
-            var held = node.inventory().tags();
-            var moles = node.inventory().moles();
-            var out = new double[moles.length];
-            for (int c = 0; c < out.length; c++) out[c] = moles[c] > 0 ? held.get(t, c) / (moles[c] * tags.molarMassAt(c)) : 0;
-            return out;
-        }
+        /** Tag {@code t}'s kg per kg of each carrier of {@code node}'s stock, 0 where it holds none; null for no such tag ({@code TagModel.perKg}). */
+        double[] perKg(PassiveNetwork.Reservoir node, int t) { return tags.perKg(node.inventory().tags(), t, node.inventory().moles()); }
     }
     private final ArrayDeque<Request> events = new ArrayDeque<>();
     private final ArrayDeque<PhysicalFluidTopology.Position> fires = new ArrayDeque<>();

@@ -251,11 +251,15 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * transfers). fluid-14 adds capacity and top/bottom absolute pressure. Both pressures are null only while empty;
      * capacity/geometry are still known. Null Tank for a node that is not a vessel. {@code carried} (batch
      * 2026-11-17-three-phase-separator) is what the vessel's outlets carried beside their own phase over the last slice,
-     * null where no carry-over law acts on it.
+     * null where no carry-over law acts on it. {@code contents} (batch 2026-11-16-solute-reaction-system, WP9 P1) is what the
+     * stock holds ({@link Contents}), null for an empty vessel or one with neither an oil liquid nor free water.
      */
     public record Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,
                        double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,
-                       @org.jetbrains.annotations.Nullable CarryOver carried) {
+                       @org.jetbrains.annotations.Nullable CarryOver carried,@org.jetbrains.annotations.Nullable Contents contents) {
+        public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,@org.jetbrains.annotations.Nullable CarryOver carried){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,null);}
+        /** This tank with {@code value} as its contents (WP9 P1; null: none). */
+        public Tank withContents(@org.jetbrains.annotations.Nullable Contents value){return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,value);}
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,null);}
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(capacity,levelHeight));}
         public Tank {
@@ -284,6 +288,27 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                 throw new IllegalArgumentException("Invalid carry-over presentation");
         }
         private static boolean share(Double value){return value==null||value>=0&&value<=1;}
+    }
+    /**
+     * What a vessel holds (batch 2026-11-16-solute-reaction-system, WP9 P1), as {@code StockContents.Reading} gives it from the
+     * committed stock at the island's bucket: sulfur, asphaltenes, resins and {@code cracked}, wt% of the oil; nickel, vanadium,
+     * hydrolysable chloride (as Cl) and coke fines, mg/kg of oil; the acid number, mg KOH/g; salt, PTB on the oil's standard
+     * volume; {@code ph}, the free water's pH on the law's acid side (the wall's pH). Each is null where it has no value: Gson leaves a null field out, so no NaN reaches the
+     * wire. {@code stated} is false where the stock had no tags and its default contents were read. Display data only.
+     */
+    public record Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
+                           Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated) {
+        public Contents {
+            for(var v:new Double[]{sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph})
+                if(v!=null&&!Double.isFinite(v))throw new IllegalArgumentException("Invalid contents presentation");
+        }
+        /** The view of {@code r}: each NaN becomes null; null for none. */
+        public static Contents of(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Reading r) {
+            if(r==null)return null;
+            return new Contents(value(r.sulfur()),value(r.nickel()),value(r.vanadium()),value(r.asphaltenes()),value(r.resins()),value(r.cracked()),
+                    value(r.hydrolysableChloride()),value(r.cokeFines()),value(r.acidNumber()),value(r.salt()),value(r.ph()),r.stated());
+        }
+        private static Double value(double v){return Double.isFinite(v)?v:null;}
     }
     /**
      * One connection of a tank, as its page lists it (plan 4.3 under decision D11): the port the connection's end at the
