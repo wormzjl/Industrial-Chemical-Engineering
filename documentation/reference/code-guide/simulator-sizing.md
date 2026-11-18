@@ -58,7 +58,8 @@ the snapshot. "pp" = package-private.
 | [`PrimeMoverSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PrimeMoverSizing.java), [`StillSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/StillSizing.java) | The smallest engine or turbine model whose rated fuel holds the fuel heat; a batch still's pot from the constructor's list, with its heater, worm and column | 78, 138 |
 
 **`science/flowsheet/metallurgy/`**: [`SheetMetallurgy`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/metallurgy/SheetMetallurgy.java)
-(the Materials tab's rows: `rate(sheet, run, thermo, sized)` per unit, `ratings`, `auto`, `trim`, `lamp`, `designFouling`; 285 lines). It
+(the Materials tab's rows: `rate(sheet, run, thermo, sized)` per unit, `ratings`, `auto`, `trim`, `lamp`, `designFouling`,
+`digest(standard, stream, thermo)`, a column's `parts` and `Row.parts`/`governing`; 430 lines). It
 sits beside `sizing/` rather than in it: it reads the run's streams and the sizing's line speeds, writes no size, and
 imports `science/integrity`, which nothing in `sizing/` needs.
 
@@ -158,7 +159,14 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   smallest model that holds, spare first.
 - **Materials** (`SheetMetallurgy`). A unit with a wall (`WALLED`: the types that build a structure with a fluid device,
   columns included) is rated on every stream on its ports, the worst governing: `CorrosionLaw.inside` per stream, plus
-  `ErosionLaw.wall` on a heat side (`HEAT_SIDES`) at its line's sized speed. Lamps green at most 0.1 mm/y, yellow (amber)
+  `ErosionLaw.wall` on a heat side (`HEAT_SIDES`) at its line's sized speed. A stream with tags (a crude that states its
+  contents) is digested as the world digests a stock (`StockDigest.of`, the function `Integrity` calls: sulfur and acid
+  per kg from the tags, the strong acid's and base's ions and the caustic, water's product for the pH); a stream without
+  tags on the standard's static contents, as before, to the bit. A column is rated per part as the world's running column
+  (`ColumnParts.read` on its products by port, overhead the off gas, water the sour water, the draws in the door's order;
+  the top from the V3 inspection through `ColumnPartsInput`, the reflux in moles over the distillate's oil): `Row.parts`
+  (`PartRow`: part, wet, pH, the four ratings, the digest), `CorrosionLaw.inside` alone per part. One material per column
+  (O2): each material's row rating is its worst part's (`Row.governing` names it), and Auto reads those. Lamps green at most 0.1 mm/y, yellow (amber)
   at most 0.5, red above; life `WallState.lifeProcessSeconds` at `WallState.DEFAULT_YEAR_PROCESS_HOURS` (500, the server's default: the
   client reads no server setting). Auto: the cheapest green material, else the least rate, the cheaper on a tie. A control
   valve rates its trim (`ErosionLaw.trim` at the run's drop, the inlet's density and inert solids); mixers, splitters and
@@ -192,7 +200,7 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 | The release pressures | `FlowThermo` | `ReleasePressureTest` (the sheet's p_v and E within 1 % of the world's PH readings) |
 | The sample sheet | the whole stage | `CrudeUnitSampleTest` (`holdGates`: nested `SimulatorRunTest`, `LineSizingSampleTest`, `UnitSizingSampleTest`, `ColumnSizingSampleTest`, `SizeAllSampleTest`; filter `CrudeUnitSampleTest$*`), `SmallCrudeUnitTest` (`holdGates`) |
 | Sent designs and Import | `SheetSizing.designs`, `SentDesign`, `SentDesignTags`, `EquipmentNetwork` | `SentDesignTagsTest` (the corpus), `ProcessSimulatorGameTests.aConstructorImportsTheNearestSimulatorsDesign` |
-| The Materials tab | `SheetMetallurgy`, `MaterialsPage`, `MaterialsGlass`, `UnitFacts.material`, `SheetSizing.designs` | `MaterialSelectionTest`, `MaterialsPageTest`, `SimulatorTourTest` |
+| The Materials tab | `SheetMetallurgy`, `MaterialsPage`, `MaterialsGlass`, `UnitFacts.material`, `SheetSizing.designs` | `MaterialSelectionTest`, `MaterialsPageTest`, `SimulatorTourTest`, `SampleMaterialsTest` |
 | A new kind's size class | `SizingCoverage` (`src/test`) | `SizingCoverageTest` |
 
 ## Traps
