@@ -371,6 +371,8 @@ public final class GuideRender {
         sheet(out, "crude/what", "chain", chain);
         sheet(out, "crude/barrel", "barrel", List.of(Frame.of("Medium, 0 °C", 0, 0), Frame.of("Medium, 200 °C", 0, 200 / 600.0), Frame.of("Medium, 400 °C", 0, 400 / 600.0),
                 Frame.of("Light, 200 °C", 1, 200 / 600.0), Frame.of("Heavy, 200 °C", 2, 200 / 600.0)));
+        // WP9 P6 (batch 2026-11-16-solute-reaction-system): the contents card, nothing pressed and two rows pressed.
+        sheet(out, "crude/contents", "contents", List.of(Frame.of("nothing pressed", 0, 0), new Frame("Salt pressed", 0, 0, 0, Set.of(0)), new Frame("Sulfur pressed", 0, 0, 2, Set.of(0, 2))));
         var products = new ArrayList<Frame>();
         var bands = com.wormzjl.icheme.science.tutorial.cards.BarrelData.load().getFirst().bands();
         double at = 0;
