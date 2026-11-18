@@ -61,8 +61,12 @@ public final class TagTransport {
         }
     }
 
-    /** The carrier's moles of every phase, of the liquids (oil and aqueous), of the gas. */
-    static final int ALL = 0, LIQUID = 1, GAS = 2;
+    /**
+     * The carrier's moles of every phase, of the liquids (oil and aqueous), of the gas, and of the free water (WP6 P3a: the
+     * water carrier's aqueous liquid where the node holds water in an aqueous phase, else its liquid; every other carrier's
+     * liquid). An ion is dissolved in free water: the water dissolved in the oil is single molecules and carries none.
+     */
+    static final int ALL = 0, LIQUID = 1, GAS = 2, FREE = 3;
     /** The removal kinds a boundary can book against a vessel or junction, in this order in {@link Rows#removed}. */
     static final List<BoundaryTransfer.Kind> REMOVALS = List.of(BoundaryTransfer.Kind.EXCHANGE, BoundaryTransfer.Kind.FLUSH,
             BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE);
@@ -326,7 +330,9 @@ public final class TagTransport {
         }
         boolean[] fixed = new boolean[n], junction = new boolean[n];
         // Start amounts (non-fixed) and effective contents (fixed), [node][tag][carrier]; the end moles by scope.
-        var start = new double[n][][]; var held = new double[3][n][carriers];
+        var start = new double[n][][]; var held = new double[4][n][carriers];
+        // WP6 P3a: whether each node's end state holds water in an aqueous phase (its free water is its scope FREE).
+        var aqueousWater = new boolean[n]; int water = model.water();
         for (int i = 0; i < n; i++) {
             var node = nodes.get(i); fixed[i] = node.fixed(); junction[i] = node.junction();
             // D-c: every node's start (a fixed node's contents too) from the interval's initial graph, never the result's.
@@ -345,6 +351,11 @@ public final class TagTransport {
                 held[LIQUID][i][c] = moles[c] * (liquid / total[c]);
                 held[GAS][i][c] = moles[c] * (vapour / total[c]);
             }
+            for (int c = 0; c < carriers; c++) held[FREE][i][c] = held[LIQUID][i][c];
+            if (water >= 0 && aqueous >= 0 && total[water] > 0 && state.amountsView(aqueous)[water] > 0) {
+                aqueousWater[i] = true;
+                held[FREE][i][water] = moles[water] * (state.amountsView(aqueous)[water] / total[water]);
+            }
         }
         // Directed links: each pipe's forward (first to second) and reverse stream; [scope][link][carrier].
         var pipes = graph.pipes(); int links = 2 * pipes.size();
@@ -356,7 +367,7 @@ public final class TagTransport {
             donor[2 * p] = pipe.first(); receiver[2 * p] = pipe.second(); donor[2 * p + 1] = pipe.second(); receiver[2 * p + 1] = pipe.first();
         }
         var outgoing = outgoing(n, donor);
-        var moved = new double[3][links][carriers];
+        var moved = new double[4][links][carriers];
         for (var transfer : result.pipeTransfers()) {
             var p = pipeIndex.get(transfer.pipeId());
             if (p == null) throw new IllegalStateException("Tag transport: pipe " + transfer.pipeId() + " moved fluid but is not in the graph");
@@ -366,7 +377,11 @@ public final class TagTransport {
                 for (int c = 0; c < carriers; c++) {
                     moved[LIQUID][l][c] = rows[0][c] + rows[1][c]; moved[GAS][l][c] = rows[2][c];
                     moved[ALL][l][c] = rows[0][c] + rows[1][c] + rows[2][c];
+                    moved[FREE][l][c] = moved[LIQUID][l][c];
                 }
+                // A donor that holds free water sends its free water's tags with the aqueous row alone (its oil port's dissolved
+                // water carries none); any other with its liquid water, so no tag strands where the only water is dissolved.
+                if (water >= 0 && aqueousWater[donor[l]]) moved[FREE][l][water] = rows[1][water];
             }
         }
         // Boundaries at vessels and junctions: removed [kind][scope][node][carrier], added [node][carrier] by kind.
@@ -375,7 +390,7 @@ public final class TagTransport {
             if (index.containsKey(transfer.id())) throw new IllegalStateException("Tag transport: scheduled transfer " + transfer.id() + " has a node's id");
             scheduled.put(transfer.id(), transfer.node());
         }
-        var removed = new double[REMOVALS.size()][3][n][carriers];
+        var removed = new double[REMOVALS.size()][4][n][carriers];
         var added = new EnumMap<BoundaryTransfer.Kind, double[][]>(BoundaryTransfer.Kind.class);
         for (var boundary : result.boundaries()) {
             var kind = boundary.kind();
@@ -406,13 +421,18 @@ public final class TagTransport {
                 double out = -value;
                 switch (kind) {
                     case VENT, ATMOSPHERE -> { removed[k][ALL][i][c] += out; removed[k][GAS][i][c] += out; }
-                    case SPILL -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; }
-                    case FLUSH -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][GAS][i][c] += out; }
+                    case SPILL -> {
+                        removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out;
+                        double liquid = held[LIQUID][i][c];
+                        removed[k][FREE][i][c] += liquid > 0 ? out * (held[FREE][i][c] / liquid) : out;
+                    }
+                    case FLUSH -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][GAS][i][c] += out; removed[k][FREE][i][c] += out; }
                     case EXCHANGE -> {
                         double all = held[ALL][i][c];
                         removed[k][ALL][i][c] += out;
                         removed[k][LIQUID][i][c] += all > 0 ? out * (held[LIQUID][i][c] / all) : out;
                         removed[k][GAS][i][c] += all > 0 ? out * (held[GAS][i][c] / all) : out;
+                        removed[k][FREE][i][c] += all > 0 ? out * (held[FREE][i][c] / all) : out;
                     }
                     default -> throw new IllegalStateException("Tag transport: unexpected boundary kind " + kind);
                 }
@@ -540,15 +560,17 @@ public final class TagTransport {
         /** The rows of carrier {@code c} in the scope of {@code tagClass}. */
         Scoped system(int c, TagKind.TagClass tagClass) {
             int links = donor.length;
-            // Each node's scope in this system: a donor row reads its own.
+            // Each node's scope in this system: a donor row reads its own. The water's dissolved and liquid acid-gas tags are
+            // ions: they ride the free water (WP6 P3a).
             int[] scope = new int[n];
+            int liquidScope = c == model.water() ? FREE : LIQUID;
             for (int i = 0; i < n; i++) scope[i] = switch (tagClass) {
                 case BOUND -> ALL;
-                case DISSOLVED -> LIQUID;
+                case DISSOLVED -> liquidScope;
                 case ACID_GAS -> {
                     double s = held[LIQUID][i][c];
                     if (!fixed[i]) { for (int l : outgoing[i]) s += moved[LIQUID][l][c]; for (int k = 0; k < REMOVALS.size(); k++) s += removed[k][LIQUID][i][c]; }
-                    yield s > 0 ? LIQUID : GAS;
+                    yield s > 0 ? liquidScope : GAS;
                 }
             };
             double[] heldRow = new double[n]; double[][] removedRow = new double[REMOVALS.size()][n]; double[] movedRow = new double[links];
@@ -1003,8 +1025,8 @@ public final class TagTransport {
         }
 
         /**
-         * The washes (WP4d-3, plan 7.5): per wash whose pipe the island has, of the liquid water that passed on the pipe's two
-         * links ({@code moved[LIQUID][l][w] M_w}, kg), {@code x = min(offer, solubility water)} kg of salt dissolve, split
+         * The washes (WP4d-3, plan 7.5): per wash whose pipe the island has, of the free water that passed on the pipe's two
+         * links ({@code moved[FREE][l][w] M_w}, kg; WP6 P3a: the water dissolved in the oil dissolves no salt), {@code x = min(offer, solubility water)} kg of salt dissolve, split
          * between the links by their liquid water, the last link with water taking the remainder. Per link and account
          * {@code x_l / M_salt M_t} kg are booked as a {@code DEPOSIT} entered at the pipe and made, landing on the receiver's
          * water as a source (a fixed receiver: delivered there). One {@code saltWashes} count per pipe that washed.
@@ -1017,7 +1039,7 @@ public final class TagTransport {
                 boolean washed = false;
                 for (var wash : plan.washes(id)) {
                     int r = wash.reaction();
-                    double[] water = {pass.moved[LIQUID][2 * p][w] * mw, pass.moved[LIQUID][2 * p + 1][w] * mw};
+                    double[] water = {pass.moved[FREE][2 * p][w] * mw, pass.moved[FREE][2 * p + 1][w] * mw};
                     double total = water[0] + water[1];
                     double x = Math.min(wash.kg(), wash.solubility() * total);
                     if (!(x > 0)) continue;
