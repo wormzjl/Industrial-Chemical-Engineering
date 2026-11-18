@@ -1647,7 +1647,6 @@ public final class PassiveStepSolver {
         try{at=model.equilibriumPH(plan.temperature(),p,plan.enthalpy()*total,x.clone(),checkpoint);}catch(IllegalArgumentException refused){at=null;}
         return at!=null&&at.temperature()>0&&Double.isFinite(at.temperature())?at.temperature():plan.temperature();
     }
-    /** Whether {@code a} and {@code b} hold the same shares of their totals, to 1e-12. */
     /** Whether two generators' tags agree to 1e-12 relative per (tag, carrier), both null included (WP7a). */
     static boolean sameTags(com.wormzjl.icheme.science.solute.TagSet a,com.wormzjl.icheme.science.solute.TagSet b) {
         if(a==null||b==null)return a==b;
@@ -1655,6 +1654,7 @@ public final class PassiveStepSolver {
         for(int t=0;t<a.tags();t++)for(int c=0;c<a.carriers();c++){double x=a.get(t,c),y=b.get(t,c);if(Math.abs(x-y)>1e-12*Math.max(Math.abs(x),Math.abs(y)))return false;}
         return true;
     }
+    /** Whether {@code a} and {@code b} hold the same shares of their totals, to 1e-12. */
     private static boolean sameShares(double[] a,double[] b) {
         double ta=0,tb=0;for(double v:a)ta+=v;for(double v:b)tb+=v;
         if(!(ta>0)||!(tb>0)||a.length!=b.length)return false;
