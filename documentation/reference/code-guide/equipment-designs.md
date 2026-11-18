@@ -40,7 +40,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | **Storage and converters** | | |
 | `TankDesign` | Floating-roof tank on a ringwall: fill height = shell less `FREEBOARD`, wind girder, walkway, stair (`STAIR_SIZE`), the gauge's place, fixed nozzles; `Plan` | 431 |
 | `SphereDesign` | Storage sphere on legs: wound stair (`STAIR_SIZE`), fixed VAPOUR and LIQUID ports | 310 |
-| `DesalterDesign` | Electric desalter: a lying vessel on 1 m saddles (2 to 5 m by 6 to 32 m), feed low through the far head, oil outlet on the crown at the front, brine low on the front head, one transformer at the middle (two at the quarter points over `SECOND_TRANSFORMER` 20 m); `planArea` D L, `probeStations` | 150 |
+| `DesalterDesign` | Electric desalter: a lying vessel on 1 m saddles (2 to 5 m by 6 to 32 m), feed low through the far head, oil outlet on the crown at the front, brine low on the front head, one transformer at the middle (two at the quarter points over `SECOND_TRANSFORMER` 20 m), each drawn in proportion to its rating (`transformerScale`, the cube root of its plan area over 56 m²); `planArea` D L, `probeStations` | 150 |
 | `TankPlacement` | The fixed placement frames of the supported tank grid | 75 |
 | `ConverterDesign` | Fluid and gas converters: two tanks, the transfer line and cabinet; `rated` (`TURNOVER`), `serviceHousing`, `reliefFoot`, `blanketFoot`, `gaugePlace` | 309 |
 | `TowerBank`, `CoolingTowerDesign` | A tower's cell bank and both cooling towers ([cooling-towers.md](cooling-towers.md)) | 17, 210 |
