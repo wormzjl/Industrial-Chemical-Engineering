@@ -101,3 +101,37 @@ WPP1 [island 11 ticks 4628-4728] STALLED (closure) residual 8.499689e-10 toleran
   - The island's own compound list (20 compounds) and its compressor, filters and junction holdups (junction 11: 6.28e-3 m³).
   - The contents (tags) are not among them: `StepEquations` reads no tags.
 - **Still unknown.** The seeds' capping column. A probe line in the harness run (the tank's per-component amounts at the hold) would let the fixture carry them; without it, the fixture cannot reach the seed's composition.
+
+## The converter world's closure: a vanishing bubble, not a held trace (WPP-1, option A)
+
+One more run of `ConvertersTest`, alone. At each failing `wallClosure` of node 1, the probe printed the four largest equilibrium rows: their components and slots, the decoded amounts, the share of each slot against the trace cutoff, the Jacobian entry of each row on its own unknown three ways (the build's tangent column, a forward difference on the equation of state, a central difference), and the full and 1/16 trial steps. 362 failures were printed. Same hold.
+
+- **The expectation is refuted: nothing is held at a floor.**
+  - The failing rows are the vapour/liquid rows of crude_pc02 to crude_pc05 (row 32 = crude_pc05; 320 failures) and of methane to isobutane (row 21 = methane; 42 failures).
+  - Every one of the 1 448 amounts read stands above the trace cutoff, 1e-6 of its slot. The smallest share is crude_pc05 at 5.5e-6, with 4.6e-10 mol of vapour against 207.8 mol of liquid.
+  - The decode is exact: v = n / (1 + e^(−r)), no floor. The closure has no `project` (`SparseNewton.Equations` default), so `TRACE_RETENTION` does not act in it.
+  - The Jacobian is right: on each row's own unknown, the tangent, forward and central entries agree to six digits (−0.99999249 for crude_pc05, −0.52450 for methane).
+  - So the amount does follow its unknown, and the row is a live equation.
+- **What fails: the bubble's size is nearly singular.**
+  - The tank is open, at 298.13 K and 101 301.8 Pa, with 1 905 mol of liquid and 5.9e-5 to 8.6e-5 mol of vapour: a vapour fraction of about 4e-8, some 2 mL of gas.
+  - The rows want own-unknown changes of 1e-11 to 1e-9. The Newton direction instead moves every vapour log-ratio by one common amount: 5.7e-5 to 96, median 1.2e-2, the same for every row of a solve. That common shift is the bubble's size.
+  - At fixed pressure (the open wall) and fixed energy, only the energy row decides the size, through the bubble's latent heat. At a vapour fraction of 4e-8 that row hardly feels the size. Its own value is at rounding: median 3.9e-14, up to 1.7e-11, of U = −1.29e8 J. Divided by a near-zero sensitivity, it becomes a large common shift.
+  - The full step therefore raises the norm: by a median 2 200 times, from 3.1 to 1.5e11 times. The fugacity rows take the shift's second-order part, and the line search finds no descent below about 1e-10.
+- **Why this world.** The open tank holds live crude: the dry medium crude with its dissolved methane to butanes, fed at 200 kPa. At ambient the oil sits at its bubble point. The open wall vents what the oil gives off, so the tank stays at that point with a vapour of near zero size. Nothing in the closure reads the converter; from the code, any open vessel of live crude at its bubble point meets this. The D34 fold acts only below `FluidThermodynamics.PHASE_TRACE_FRACTION` = 1e-9 of the vessel, and 4e-8 is above it. The closure, its 1e-11 and the 1e-9 fold are older than this batch.
+- **Fix proposals** (place: the closure's own stage, `InventoryEquilibrium.close` and its layout's support; the owner chooses):
+  - **A: fold a vanishing phase in the closure's support.** A phase below a share of its vessel's amount (for example the trace cutoff, 1e-6) leaves the support before the Newton, not only after it as D34 does. The 8e-5 mol fold into the liquid.
+    - Exactness: the equilibrium stays exact for every component in the phases kept, and conservation is exact (folded, not dropped).
+    - Pins: vessels that today keep a phase between 1e-9 and 1e-6 of their amount.
+    - Failure modes: a vessel crossing that share alternates unless the fold has the reactivation's hysteresis; a just-forming phase appears later, one share later.
+  - **B: the bubble's size as the closure's unknown.** Take the vapour fraction as one unknown, scaled by the slot's own amount, so the energy row's sensitivity is not divided by a near-zero total.
+    - Exactness: unchanged.
+    - Pins: every two-phase vessel's iterates; the converged states agree to tolerance.
+    - Failure mode: a larger rework of `PhaseLayout`.
+  - **C: an open vessel's vapour is not held** (design): the open wall vents every vapour at once. Physically right for an open tank, but it changes what open vessels hold; owner design.
+
+Probe lines (option A run, the first failure; `tmp/wpp1/run-a.txt`):
+```
+WPP1 [island 11 ticks 4628-4728] STALLED residual 5.837733e-10 tol 1e-11: wallClosure <- InventoryEquilibrium.close:295 <- ConservativeTransport.reconstruct:163; node id 1 RESERVOIR; T 298.1347 P 101301.76 L 1.904606e+03 mol V 5.852325e-05 mol
+  row 21 Methane vapour: f 5.838e-10; vapour 2.772830e-05 mol (share 0.474); J own tangent -0.524501523 forward -0.524501538 central -0.524503024; d own -3.697643e-04 (wanted 1.1e-09); at x+d: f 1.799e-09
+WPP1 ... ITERATION LIMIT residual 9.918512e-11: row 32 crude_pc05 vapour: f -9.919e-11; vapour 4.722533e-10 mol (share 5.501e-06, cutoff 1e-6: above); J own -0.999992489 (all three); d own 5.266979e-04 (wanted -9.9e-11); at x+d: f -2.594e-09
+```
