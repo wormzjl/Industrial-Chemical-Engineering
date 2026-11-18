@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.reaction.Reaction;
+import com.wormzjl.icheme.science.reaction.SiteReaction;
 import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.List;
@@ -55,11 +56,9 @@ public final class BottomSite {
      */
     public static Result apply(TagModel model, List<Reaction> records, double[][] pooled, double[] pooledMoles, double[] bottoms, double kelvin, double tau) {
         int tags = pooled.length, carriers = pooledMoles.length, n = records.size();
-        var delta = new double[tags][carriers];
         var deposit = new double[tags];
         var converted = new double[n];
         var share = new double[n];
-        double heat = 0;
         boolean oil = false;
         for (int c = 0; c < carriers; c++) if (bottoms[c] > 0 && !Double.isNaN(model.cutLowerKelvinAt(c))) { oil = true; break; }
         // What is in the sump: the bottoms-bound part of each (tag, carrier).
@@ -76,33 +75,20 @@ public final class BottomSite {
         var used = new int[n][]; var made = new int[n][]; var acts = new boolean[n];
         for (int r = 0; r < n; r++) {
             var record = records.get(r);
-            used[r] = indices(model, record.uses().stream().map(Reaction.Use::tag).toList());
-            made[r] = indices(model, record.makes().stream().map(Reaction.Make::tag).toList());
+            used[r] = SiteReaction.indices(model, record.uses().stream().map(Reaction.Use::tag).toList());
+            made[r] = SiteReaction.indices(model, record.makes().stream().map(Reaction.Make::tag).toList());
             var w = record.window();
             acts[r] = used[r] != null && made[r] != null && kelvin >= w.minimumKelvin() && (!w.oil() || oil) && !w.freeWater() && !w.gas()
                     && (record.law() instanceof Reaction.FirstOrder || record.law() instanceof Reaction.Transfer);
         }
-        // WP7e: the at-once records on the starting amounts first, in order.
-        heat = settle(model, records, used, made, acts, sump, delta, pooledMoles, deposit, converted, share, heat);
-        // The first-order records on what is left: X of the summed k of the records on one used tag, split by k.
-        var sumK = new double[tags];
+        // The site's records (SiteReaction, shared with a sheet's heat side, WP8c): at once, first order at the sump's one
+        // temperature, at once again.
         var k = new double[n];
-        for (int r = 0; r < n; r++) if (acts[r] && records.get(r).law() instanceof Reaction.FirstOrder first) { k[r] = first.k(kelvin); sumK[used[r][0]] += k[r]; }
-        for (int r = 0; r < n; r++) {
-            if (!(k[r] > 0)) continue;
-            int u = used[r][0];
-            double x = Reaction.passage(sumK[u], tau), part = k[r] / sumK[u];
-            share[r] = x * part;
-            for (int c = 0; c < carriers; c++) {
-                double a = sump[u][c] + delta[u][c];
-                if (!(a > 0)) continue;
-                double taken = a * x * part;
-                delta[u][c] -= taken; converted[r] += taken;
-                heat += make(model, records.get(r), made[r], taken, c, pooledMoles, delta, deposit);
-            }
-        }
-        // The at-once records again on the sump after them, in order.
-        heat = settle(model, records, used, made, acts, sump, delta, pooledMoles, deposit, converted, share, heat);
+        for (int r = 0; r < n; r++) if (acts[r] && records.get(r).law() instanceof Reaction.FirstOrder first) k[r] = first.k(kelvin);
+        var outcome = SiteReaction.react(model, records, used, made, acts, sump, pooledMoles, k, tau, DEPOSIT_SHARE);
+        var delta = outcome.delta();
+        deposit = outcome.deposit(); converted = outcome.converted(); share = outcome.share();
+        double heat = outcome.heat();
         var out = new double[tags][];
         var consumed = new double[tags];
         for (int t = 0; t < tags; t++) {
@@ -115,103 +101,6 @@ public final class BottomSite {
             consumed[t] = before - after;
         }
         return new Result(out, consumed, deposit, heat, converted, share);
-    }
-
-    /**
-     * One pass of the at-once records whose window the sump meets, in order, on the sump's amounts plus {@code delta}: each
-     * changes {@code delta} and adds to its {@code converted} and {@code share}; {@code heat} plus the heat they took, J.
-     */
-    private static double settle(TagModel model, List<Reaction> records, int[][] used, int[][] made, boolean[] acts, double[][] sump, double[][] delta,
-                                 double[] pooledMoles, double[] deposit, double[] converted, double[] share, double heat) {
-        int carriers = pooledMoles.length, n = records.size();
-        for (int r = 0; r < n; r++) {
-            if (!acts[r] || !(records.get(r).law() instanceof Reaction.Transfer transfer)) continue;
-            var record = records.get(r);
-            if (transfer.limit().isPresent()) {
-                int u = used[r][0], lim = limit(model, transfer.limit().get().tag());
-                if (lim < 0) continue;
-                double held = 0, limit = 0;
-                for (int c = 0; c < carriers; c++) { held += sump[u][c] + delta[u][c]; limit += sump[lim][c] + delta[lim][c]; }
-                double e = Reaction.excess(held, limit, transfer.limit().get().factor());
-                if (!(e > 0) || !(held > 0)) continue;
-                double f = Math.min(1, e / held);
-                share[r] += f;
-                for (int c = 0; c < carriers; c++) {
-                    double here = sump[u][c] + delta[u][c];
-                    if (here == 0) continue;
-                    double taken = f == 1 ? here : here * f;
-                    delta[u][c] -= taken; converted[r] += taken;
-                    heat += make(model, record, made[r], taken, c, pooledMoles, delta, deposit);
-                }
-                continue;
-            }
-            int u1 = used[r][0], u2 = used[r][1];
-            double ratio = record.uses().get(1).ratio(), a = 0, b = 0, p1 = 0, p2 = 0;
-            for (int c = 0; c < carriers; c++) {
-                double x1 = sump[u1][c] + delta[u1][c], x2 = sump[u2][c] + delta[u2][c];
-                a += x1; b += x2; p1 += Math.max(0, x1); p2 += Math.max(0, x2);
-            }
-            if (!(a > 0) || !(b > 0)) continue;
-            // x kg of the first used tag with x * ratio of the second, each from its carriers above 0 in proportion (a debt is
-            // carried, never used: TagTransport's settleNet; with no debt the same shares as its settleAtOnce).
-            double x = Math.min(a, b / ratio), y = x * ratio;
-            share[r] += x / a;
-            for (int c = 0; c < carriers; c++) {
-                double x1 = sump[u1][c] + delta[u1][c], x2 = sump[u2][c] + delta[u2][c];
-                double used1 = x1 > 0 ? x1 * (x / p1) : 0, used2 = x2 > 0 ? x2 * (y / p2) : 0;
-                delta[u1][c] -= used1; delta[u2][c] -= used2; converted[r] += used1;
-                heat += make(model, record, made[r], used1, c, pooledMoles, delta, deposit);
-            }
-        }
-        return heat;
-    }
-
-    /** What {@code record} makes of {@code amount} kg of its first used tag that sat on carrier {@code c}; its heat, J. */
-    private static double make(TagModel model, Reaction record, int[] made, double amount, int c, double[] pooledMoles, double[][] delta, double[] deposit) {
-        double kg = 0;
-        for (int m = 0; m < made.length; m++) {
-            var make = record.makes().get(m); int t = made[m];
-            double value = amount * make.ratio();
-            kg += value;
-            int at = place(model, t, make.placement(), c, pooledMoles);
-            if (solid(model, t)) {
-                double settles = value * DEPOSIT_SHARE;
-                delta[t][at] += value - settles; deposit[t] += settles;
-            } else delta[t][at] += value;
-        }
-        return record.enthalpyJoulePerKg() * kg;
-    }
-
-    /** The carrier a made tag lands on: {@code same} the used tag's; else the water where the cycle took water, else the lightest cut it took that carries the tag, else {@code c}. */
-    private static int place(TagModel model, int t, Reaction.Placement placement, int c, double[] pooledMoles) {
-        if (placement == Reaction.Placement.SAME) return c;
-        int water = model.water();
-        if (model.carriesAt(t, water) && pooledMoles[water] > 0) return water;
-        int target = -1;
-        for (int cc = 0; cc < pooledMoles.length; cc++) {
-            double lower = model.cutLowerKelvinAt(cc);
-            if (!model.carriesAt(t, cc) || !(pooledMoles[cc] > 0) || Double.isNaN(lower)) continue;
-            if (target < 0 || lower < model.cutLowerKelvinAt(target)) target = cc;
-        }
-        return target >= 0 ? target : c;
-    }
-
-    private static boolean solid(TagModel model, int t) {
-        var plan = model.solids();
-        if (plan == null) return false;
-        for (var e : plan.entries()) if (e.tag() == t) return true;
-        return false;
-    }
-
-    private static int[] indices(TagModel model, List<String> ids) {
-        var out = new int[ids.size()];
-        for (int i = 0; i < out.length; i++) { out[i] = limit(model, ids.get(i)); if (out[i] < 0) return null; }
-        return out;
-    }
-
-    private static int limit(TagModel model, String id) {
-        for (int t = 0; t < model.tagCount(); t++) if (model.tags().get(t).id().equals(id)) return t;
-        return -1;
     }
 
     private static double[][] copy(double[][] a) {

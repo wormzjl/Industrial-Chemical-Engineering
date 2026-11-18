@@ -80,6 +80,12 @@ public final class SheetCompounds {
         for (var stream : sheet.streams()) {
             var feed = stream.feed();
             if (feed == null) continue;
+            // A feed whose crude states its contents brings the acids and bases its tags turn into on the way (WP8c): the
+            // speciation law's volatiles, so a crude's hydrolysable chloride can leave as hydrogen chloride at the top.
+            if (feed.crude() != null)
+                for (var record : catalog.reactions())
+                    if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law && law.kind() != com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
+                        held.add(pack.canonicalId(law.volatileId()));
             feed.amounts().forEach((id, amount) -> {
                 if (amount > 0) held.add(pack.canonicalId(id));
             });

@@ -50,6 +50,8 @@ public final class CoolerUnit implements UnitModel {
                 out = thermo.heated(in, 0, out.pressure());
                 removed = 0;
             }
+            // The hot side's records (WP8c) over its sized passage; an unsized cooler has no residence time and says so.
+            if (!in.empty()) out = com.wormzjl.icheme.science.flowsheet.SheetReactions.side(thermo, in, out, () -> u.passages().volume(DROP), report, "");
             u.write(board, report, "out", out);
             report.duty(-removed);
             report.reading("duty", removed);
