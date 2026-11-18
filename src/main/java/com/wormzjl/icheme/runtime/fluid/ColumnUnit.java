@@ -136,7 +136,7 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
      * compound of the world list; null for none stated, the account's moles at the default profile, as a vessel's inventory.
      * Only {@code ColumnOperation} reads its arrays (its one conversion to and from the world tag axis).
      */
-    public record Station(Port port,int index,long device,long valve,Account account,SolidInventory solids,Tags tags) {
+    public record Station(Port port,int index,long device,long valve,Account account,SolidInventory solids,AccountTags tags) {
         public Station(Port port,int index,long device,long valve,Account account){this(port,index,device,valve,account,SolidInventory.EMPTY);}
         public Station(Port port,int index,long device,long valve,Account account,SolidInventory solids){this(port,index,device,valve,account,solids,null);}
         public Station {
@@ -146,37 +146,9 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
         public Station withDevice(long value){return new Station(port,index,value,valve,account,solids,tags);}
         public Station withAccount(Account value){return new Station(port,index,device,valve,value,solids,tags);}
         public Station withSolids(SolidInventory value){return new Station(port,index,device,valve,account,value,tags);}
-        public Station withTags(Tags value){return new Station(port,index,device,valve,account,solids,value);}
+        public Station withTags(AccountTags value){return new Station(port,index,device,valve,account,solids,value);}
         /** Whether this station's tags must be stated before its unit leaves (WP7a): none stated on moles held. */
         public boolean implicitTags(){if(tags!=null)return false;for(double n:account.moles())if(n!=0)return true;return false;}
-    }
-
-    /**
-     * An account's tags by tag id (WP7a, facts schema 31): per id kg per compound of the world list, an account's debt below 0.
-     * Immutable: the arrays are copied in and out. An id the current catalog lacks is kept and written back as read (a fact is
-     * never discarded).
-     */
-    public record Tags(java.util.SortedMap<String,double[]> byId) {
-        public Tags {
-            var copy=new java.util.TreeMap<String,double[]>();
-            for(var e:Objects.requireNonNull(byId).entrySet()) {
-                if(e.getKey()==null||e.getKey().isBlank()||e.getKey().length()>256)throw new IllegalArgumentException("Invalid column tag id");
-                var a=e.getValue().clone();for(double x:a)if(!Double.isFinite(x))throw new IllegalArgumentException("Invalid column tag amount");
-                copy.put(e.getKey(),a);
-            }
-            byId=java.util.Collections.unmodifiableSortedMap(copy);
-        }
-        /** A copy, per id its amounts. */
-        @Override public java.util.SortedMap<String,double[]> byId(){var copy=new java.util.TreeMap<String,double[]>();byId.forEach((k,v)->copy.put(k,v.clone()));return copy;}
-        /** Whether every array holds {@code components} amounts. */
-        public boolean on(int components){for(var a:byId.values())if(a.length!=components)return false;return true;}
-        @Override public boolean equals(Object o) {
-            if(!(o instanceof Tags t)||!byId.keySet().equals(t.byId.keySet()))return false;
-            for(var e:byId.entrySet())if(!java.util.Arrays.equals(e.getValue(),t.byId.get(e.getKey())))return false;
-            return true;
-        }
-        @Override public int hashCode(){int h=0;for(var e:byId.entrySet())h+=e.getKey().hashCode()^java.util.Arrays.hashCode(e.getValue());return h;}
-        @Override public String toString(){var parts=new java.util.ArrayList<String>();byId.forEach((k,v)->parts.add(k+"="+java.util.Arrays.toString(v)));return "Tags"+parts;}
     }
 
     /**
@@ -234,7 +206,7 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
          * A cycle's product credited to an outlet at {@code tick}, with the solids it moved there and its tags (WP7a, state format
          * 54; null: the default profile on its moles): a plan after a load reads the account as of the fence from them.
          */
-        public record Credit(long device,long tick,Account product,SolidInventory solids,Tags tags) {
+        public record Credit(long device,long tick,Account product,SolidInventory solids,AccountTags tags) {
             public Credit(long device,long tick,Account product){this(device,tick,product,SolidInventory.EMPTY,null);}
             public Credit{Objects.requireNonNull(product);Objects.requireNonNull(solids);}
         }

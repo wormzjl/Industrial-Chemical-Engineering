@@ -370,7 +370,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The draw curves are not saved (D6): a unit whose pumparounds have cooler sides solves once to sample them.
         for(var utility:utilities(u))if(utility.kind()==Utility.Kind.PUMPAROUND&&!sideList(u,utility).isEmpty())r.rebuildProbes=true;
         for(var l:s.levels())r.levels.computeIfAbsent(l.device(),d->new ArrayDeque<>()).addLast(new Level(l.tick(),l.held(),l.rate(),l.molarMass()));
-        for(var c:s.credits())r.credits.computeIfAbsent(c.device(),d->new ArrayDeque<>()).addLast(new Credit(c.tick(),c.product(),c.solids(),onAxis(c.tags(),tags)));
+        for(var c:s.credits())r.credits.computeIfAbsent(c.device(),d->new ArrayDeque<>()).addLast(new Credit(c.tick(),c.product(),c.solids(),AccountTags.onAxis(c.tags(),tags)));
         return r;
     }
     /** A unit's engine state into the ledger after each cycle, so a save carries it: the windows older than the plans can still read are dropped. */
@@ -381,7 +381,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var levels=new ArrayList<ColumnUnit.State.Level>();
         for(var e:new TreeMap<>(r.levels).entrySet()){asOf(e.getValue(),Level::tick,through);for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
         var credits=new ArrayList<ColumnUnit.State.Credit>();
-        for(var e:new TreeMap<>(r.credits).entrySet()){asOf(e.getValue(),Credit::tick,through);for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product(),c.solids(),c.tags()==null?null:byId(c.tags(),null,tags)));}
+        for(var e:new TreeMap<>(r.credits).entrySet()){asOf(e.getValue(),Credit::tick,through);for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags)));}
         topology.column(u.withState(new ColumnUnit.State(r.table,r.enthalpy,r.tableTick,r.applied,r.solvedCondenser,levels,credits,r.probes)));
     }
     /** A unit's first cycle: the next multiple of the cycle after now, staggered by its identity. */
@@ -992,12 +992,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 var taken=times(availableTags.get(s.device()),share);var kg=taken.kg();
                 for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)pooled[q][c]+=kg[q][c];
                 var n=took.moles();for(int c=0;c<n.length;c++)pooledMoles[c]+=n[c];
-                int i=stations.indexOf(s);stations.set(i,s.withTags(byId(less(tagsOf(s),taken),s.tags(),tags)));
+                int i=stations.indexOf(s);stations.set(i,s.withTags(AccountTags.of(less(tagsOf(s),taken),s.tags(),tags)));
             }
             var productMoles=new double[t.products().size()][];for(int k=0;k<productMoles.length;k++)productMoles[k]=step.products().get(k).moles();
             tagShares=TagSplit.split(tags,pooled,pooledMoles,productMoles,t.product(Port.BOTTOMS,0));
             var kept=tags.set(tagShares.kept());
-            if(feedStation!=null&&!kept.zero()){int i=stations.indexOf(station(stations,Port.FEED,0));var s=stations.get(i);stations.set(i,s.withTags(byId(tagsOf(s).plus(kept),s.tags(),tags)));}
+            if(feedStation!=null&&!kept.zero()){int i=stations.indexOf(station(stations,Port.FEED,0));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
         }
         replace(stations,Port.FEED,0,a->a.less(step.feed()));
         for(int j=0;j<steam.size();j++){var taken=step.steam().get(j);replace(stations,Port.STEAM,j,a->a.less(taken));}
@@ -1010,7 +1010,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var s=station(stations,p.port(),p.index());
             // The product's tags (WP7a) join its station's before its moles do: a station of none stated is its moles' default first.
             var share=tagShares==null?null:tags.set(tagShares.products()[k]);
-            if(share!=null){int i=stations.indexOf(s);stations.set(i,s.withTags(byId(tagsOf(s).plus(share),s.tags(),tags)));}
+            if(share!=null){int i=stations.indexOf(s);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(share),s.tags(),tags)));}
             replace(stations,p.port(),p.index(),a->a.plus(product));
             if(!moved.empty())stations.set(stations.indexOf(station(stations,p.port(),p.index())),station(stations,p.port(),p.index()).withSolids(s.solids().plus(moved)));
             if(product.total()>0||!moved.empty()||share!=null&&!share.zero())r.credits.computeIfAbsent(s.device(),d->new ArrayDeque<>()).addLast(new Credit(tick,product,moved,share));
@@ -1447,52 +1447,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** {@code u} with station {@code s}'s tags (by its port and index) set to {@code set} on the world tag axis (WP7a). */
     private ColumnUnit withTags(ColumnUnit u,ColumnUnit.Station s,TagSet set) {
-        var next=new ArrayList<ColumnUnit.Station>();for(var st:u.stations())next.add(st.port()==s.port()&&st.index()==s.index()?st.withTags(byId(set,st.tags(),tags)):st);
+        var next=new ArrayList<ColumnUnit.Station>();for(var st:u.stations())next.add(st.port()==s.port()&&st.index()==s.index()?st.withTags(AccountTags.of(set,st.tags(),tags)):st);
         return u.withStations(u.running(),next);
     }
 
     // ---------------- the stations' tags: the one conversion between the record (by id) and the world tag axis (WP7a) ----------------
 
     /**
-     * The live total of the column units' account tags by tag id, kg (WP7a), for the world's closure: the ledger's stated ones
-     * ({@link WorldTopologyLedger#columnTags}) and, for a station of none stated, the default profile on its moles.
+     * The live total of the units' account tags by tag id, kg, for the world's closure ({@link WorldTopologyLedger#accountTags}):
+     * the column stations' (WP7a) and the batch stills' (WP7b), an account of none stated at its moles' default profile.
      */
-    public Map<String,Double> accountTags() {
-        var out=new TreeMap<>(topology.columnTags());
-        for(var u:topology.columns().values())for(var s:u.stations())if(s.implicitTags()) {
-            var kg=tags.defaults(s.account().moles()).kg();
-            for(int q=0;q<kg.length;q++){double sum=0;for(double x:kg[q])sum+=x;if(sum!=0)out.merge(tags.tags().get(q).id(),sum,Double::sum);}
-        }
-        return out;
-    }
+    public Map<String,Double> accountTags(){return topology.accountTags(tags);}
     /** Station {@code s}'s tags on the world tag axis: its stated ones; none stated, the default profile on its moles. */
-    private TagSet tagsOf(ColumnUnit.Station s){return s.tags()==null?tags.defaults(s.account().moles()):onAxis(s.tags(),tags);}
-    /** The tag ids already logged as unknown to the catalog. */
-    private static final Set<String> UNKNOWN=java.util.concurrent.ConcurrentHashMap.newKeySet();
-    /**
-     * {@code t} on {@code axis} (null stays null): a tag it does not name is 0; an id the catalog lacks is left out here (it stays
-     * in the record, written back as read) and logged once.
-     */
-    static TagSet onAxis(ColumnUnit.Tags t,TagModel axis) {
-        if(t==null)return null;
-        var kg=new double[axis.tagCount()][axis.carrierCount()];
-        for(var e:t.byId().entrySet()) {
-            int q=index(axis,e.getKey());
-            if(q<0){if(UNKNOWN.add(e.getKey()))com.wormzjl.icheme.IChemE.LOGGER.warn("column status=UNKNOWN_TAG tag={}: kept in the account, not moved",e.getKey());continue;}
-            var a=e.getValue();if(a.length!=axis.carrierCount())throw new IllegalArgumentException("Column tag "+e.getKey()+" of "+a.length+" compounds on a list of "+axis.carrierCount());
-            kg[q]=a;
-        }
-        return axis.set(kg);
-    }
-    /** {@code set} on {@code axis} by tag id, a tag of all zeros left out; the ids of {@code previous} the catalog lacks kept as they were. */
-    static ColumnUnit.Tags byId(TagSet set,ColumnUnit.Tags previous,TagModel axis) {
-        var out=new TreeMap<String,double[]>();
-        if(previous!=null)for(var e:previous.byId().entrySet())if(index(axis,e.getKey())<0)out.put(e.getKey(),e.getValue());
-        var kg=set.kg();
-        for(int q=0;q<kg.length;q++){boolean zero=true;for(double x:kg[q])if(x!=0){zero=false;break;}if(!zero)out.put(axis.tags().get(q).id(),kg[q]);}
-        return new ColumnUnit.Tags(out);
-    }
-    private static int index(TagModel axis,String id){for(int q=0;q<axis.tagCount();q++)if(axis.tags().get(q).id().equals(id))return q;return -1;}
+    private TagSet tagsOf(ColumnUnit.Station s){return s.tags()==null?tags.defaults(s.account().moles()):AccountTags.onAxis(s.tags(),tags);}
     /**
      * {@code u} with every station of none stated that holds moles made explicit, its moles' default profile on {@code axis}
      * (WP7a): before its unit leaves ({@link WorldTopologyLedger#removeColumn} books by id and refuses one that is not) and at
@@ -1501,7 +1468,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     static ColumnUnit explicit(ColumnUnit u,TagModel axis) {
         if(u==null||axis.tagCount()==0||u.stations().stream().noneMatch(ColumnUnit.Station::implicitTags))return u;
         var next=new ArrayList<ColumnUnit.Station>();
-        for(var s:u.stations())next.add(s.implicitTags()?s.withTags(byId(axis.defaults(s.account().moles()),null,axis)):s);
+        for(var s:u.stations())next.add(s.implicitTags()?s.withTags(AccountTags.of(axis.defaults(s.account().moles()),null,axis)):s);
         return u.withStations(u.running(),next);
     }
     private static ColumnUnit withPort(ColumnUnit u,ColumnUnit.Station s,Account account,SolidInventory solids) {

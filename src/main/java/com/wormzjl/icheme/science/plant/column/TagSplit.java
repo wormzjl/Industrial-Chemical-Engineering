@@ -31,14 +31,14 @@ public final class TagSplit {
 
     /**
      * {@code pooled} (kg, {@code [tag][carrier]}) taken with {@code pooledMoles} into products of {@code productMoles}
-     * ({@code [product][carrier]}, the cycle's actual products, which sum to {@code pooledMoles} per carrier); {@code bottoms}
-     * the index of product {@code BOTTOMS, 0}, or -1.
+     * ({@code [product][carrier]}, the cycle's actual products, which sum to {@code pooledMoles} per carrier); {@code liquid}
+     * the index of the liquid product a dissolved tag goes to (a column's {@code BOTTOMS, 0}, a still's distillate, WP7b), or -1.
      */
-    public static Result split(TagModel model, double[][] pooled, double[] pooledMoles, double[][] productMoles, int bottoms) {
+    public static Result split(TagModel model, double[][] pooled, double[] pooledMoles, double[][] productMoles, int liquid) {
         int tags = pooled.length, carriers = pooledMoles.length, products = productMoles.length;
         var out = new double[products][tags][carriers];
         var kept = new double[tags][carriers];
-        double[] bottom = bottoms >= 0 ? productMoles[bottoms] : null;
+        double[] bottom = liquid >= 0 ? productMoles[liquid] : null;
         for (int t = 0; t < tags; t++) {
             var kind = model.tags().get(t);
             boolean dissolved = kind.tagClass() == TagKind.TagClass.DISSOLVED && !model.accountAt(t);
@@ -48,13 +48,13 @@ public final class TagSplit {
                 if (a == 0) continue;
                 if (dissolved && heaviest >= 0) {
                     boolean stays = !Double.isNaN(model.cutLowerKelvinAt(c)) && bottom[c] > 0;
-                    out[bottoms][t][stays ? c : heaviest] += a;
+                    out[liquid][t][stays ? c : heaviest] += a;
                     continue;
                 }
                 int last = -1;
                 for (int k = 0; k < products; k++) if (productMoles[k][c] > 0) last = k;
                 if (!(pooledMoles[c] > 0) || last < 0) {
-                    if (heaviest >= 0) out[bottoms][t][heaviest] += a;
+                    if (heaviest >= 0) out[liquid][t][heaviest] += a;
                     else kept[t][c] += a;
                     continue;
                 }

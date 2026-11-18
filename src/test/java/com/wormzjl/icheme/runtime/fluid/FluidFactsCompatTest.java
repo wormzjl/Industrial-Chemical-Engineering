@@ -672,7 +672,9 @@ class FluidFactsCompatTest {
         var held=new double[m];held[0]=1.25;held[m-1]=.5;var vented=new double[m];vented[1]=.125;
         world.ledger.still(new StillUnit(pot,water,distillate,vent,0,design.volume(),design.heater(),true,4,
                 new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-4.5e4),new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(vented,1.5e3),
-                1.75e6,.65,Double.POSITIVE_INFINITY,3.2e7,2.9e7));
+                1.75e6,.65,Double.POSITIVE_INFINITY,3.2e7,2.9e7,
+                // Facts schema 31 (WP7b): the head account's tags by id, salt on its water and a tag id this catalog does not have; the vent's none stated.
+                stationTags(m),null));
         long diverter=world.ledger.nextIdentity();
         var valve=PhysicalFluidTopology.Device.builder(diverter,new PhysicalFluidTopology.Position(EventPathWorld.DIM,94,64,0),Kind.DIVERTER_VALVE,Direction.WEST,
                 new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive())
@@ -955,7 +957,7 @@ class FluidFactsCompatTest {
         var columns=new ArrayList<ColumnUnit>();
         for(var u:world.columns()) {
             columns.add(new ColumnUnit(u.id(),u.master(),u.running(),u.setpoints(),u.stations().stream().map(s->s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(s.account().moles(),retiring),s.account().energy()))
-                    .withTags(s.tags()==null?null:new ColumnUnit.Tags(new TreeMap<>(s.tags().byId().entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,e->widen.apply(e.getValue(),0.))))))).toList(),
+                    .withTags(s.tags()==null?null:new AccountTags(new TreeMap<>(s.tags().byId().entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,e->widen.apply(e.getValue(),0.))))))).toList(),
                     new ColumnUnit.Totals(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(u.totals().taken().moles(),0.),u.totals().taken().energy()),
                             new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(u.totals().produced().moles(),0.),u.totals().produced().energy()),u.totals().reboiler(),u.totals().condenser(),u.totals().pumparounds()),u.condensers()));
         }
@@ -1533,9 +1535,9 @@ class FluidFactsCompatTest {
 
     /** Every column unit, in identity order: what schema 6 carries. */
     /** The corpus column's feed account tags (schema 31): 1 g of salt on its water, 2 g of a retired tag on its first compound. */
-    private static ColumnUnit.Tags stationTags(int m) {
+    private static AccountTags stationTags(int m) {
         var salt=new double[m];salt[m-1]=1e-3;var retired=new double[m];retired[0]=2e-3;
-        return new ColumnUnit.Tags(new TreeMap<>(Map.of("salt",salt,"retired_tag",retired)));
+        return new AccountTags(new TreeMap<>(Map.of("salt",salt,"retired_tag",retired)));
     }
     private static String columns(WorldTopologyLedger.Snapshot world) {
         var text=new StringBuilder();
@@ -1642,6 +1644,9 @@ class FluidFactsCompatTest {
                     .append(",").append(u.volume()).append("/").append(u.heater()).append("/").append(u.condenser()).append("/").append(u.stages())
                     .append(",").append(Arrays.toString(onto(u.head().moles(),from,axis))).append("@").append(u.head().energy()).append(",").append(Arrays.toString(onto(u.venting().moles(),from,axis))).append("@").append(u.venting().energy())
                     .append(",").append(u.burning()).append("/").append(u.firing()).append("/").append(u.reflux()).append("/").append(u.heated()).append("/").append(u.condensed());
+            // Schema 31 (WP7b): the accounts' tags by id, kg, written only where stated, as an older image has none.
+            if(u.headTags()!=null)text.append(",headTags=").append(u.headTags().totals());
+            if(u.ventingTags()!=null)text.append(",ventTags=").append(u.ventingTags().totals());
         }
         return text.toString();
     }
