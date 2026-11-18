@@ -158,6 +158,8 @@ public final class SolverDiagnostics {
     public static final LongAdder crackingPassageTerms=new LongAdder();
     /** T3 stage 2: hot coils' plug passes in a job (each secant round one), and the steps their marches tried. */
     public static final LongAdder crackingPlugs=new LongAdder(),crackingPlugSteps=new LongAdder();
+    /** WP6 P3b: the links into a vessel on which the salt law at entry moved a tag from the oil to the water, per tag. */
+    public static final LongAdder saltEntryTerms=new LongAdder();
     /** WP7g: the flashes of a column's taken feed for its wall's feed spot, one per cycle that took feed; and those that failed. */
     public static final LongAdder columnFeedFlashes=new LongAdder(),columnFeedFlashFailures=new LongAdder();
     /** States whose trace phases were folded ({@code FluidThermodynamics.folded}, decision D34), and the active-set passes
@@ -302,7 +304,7 @@ public final class SolverDiagnostics {
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
-        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
+        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
         return Collections.unmodifiableMap(map);
     }
 

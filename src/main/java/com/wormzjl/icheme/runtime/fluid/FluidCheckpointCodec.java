@@ -408,7 +408,7 @@ public final class FluidCheckpointCodec {
      * its carrier's index on the island's list (varint), in the same format (54, unreleased: no older save holds one). T3: a
      * passage's cracking term (kind 6), its share X (f64) after its record and then its carrier (varint), the same format.
      */
-    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5,PLAN_PASSAGE=6;
+    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5,PLAN_PASSAGE=6,PLAN_ENTRY=7;
     /**
      * A certificate's plan (WP4r-2): its entry count, then per entry its kind, its site (a node id or a heat side's
      * identity), its record's id and revision (never its index in the catalog) and, for a term, its coefficient.
@@ -420,6 +420,7 @@ public final class FluidCheckpointCodec {
         for(long id:plan.atOnceIds())count+=plan.atOnce(id).size();
         for(long id:plan.saltIds())count+=plan.salts(id).size();
         for(long id:plan.crackIds())count+=plan.cracks(id).size();
+        count+=plan.entryIds().size();
         w.varint(count);
         for(int kind:new int[]{PLAN_NODE,PLAN_PIPE})for(long id:kind==PLAN_NODE?plan.nodeIds():plan.pipeIds())
             for(var term:kind==PLAN_NODE?plan.node(id):plan.pipe(id)){var record=records.get(term.reaction());boolean deposit=term.deposit()>0;w.u8(deposit?PLAN_PIPE_DEPOSIT:kind);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(term.coefficient());if(deposit)w.f64(term.deposit());}
@@ -428,6 +429,8 @@ public final class FluidCheckpointCodec {
         for(long id:plan.crackIds())for(var crack:plan.cracks(id)){var record=records.get(crack.reaction());w.u8(PLAN_CRACK);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
         // T3: a passage's cracking term, as a node's (kind 6): its pipe id, its record, its share X and its carrier.
         for(long id:plan.passageIds())for(var crack:plan.passages(id)){var record=records.get(crack.reaction());w.u8(PLAN_PASSAGE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
+        // WP6 P3b: a vessel's salt law at entry (kind 7): its id, its two shares, its settling number and its wash ratio; no record.
+        for(long id:plan.entryIds()){var e=plan.entry(id);w.u8(PLAN_ENTRY);w.i64(id);w.f64(e.salt());w.f64(e.hydrolysable());w.f64(e.number());w.f64(e.wash());}
     }
     /** A saved plan read against {@code records}: the plan, or null with {@code dropped[0]} naming the record that no longer holds. */
     private static com.wormzjl.icheme.science.reaction.TagPlan plan(Reader r,Strings strings,List<com.wormzjl.icheme.science.reaction.Reaction> records,String[] dropped,long island) {
@@ -435,8 +438,10 @@ public final class FluidCheckpointCodec {
         var nodes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var pipes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var atOnce=new TreeMap<Long,List<Integer>>();
         var salts=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Salt>>();
         var cracks=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();var passages=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();
+        var entries=new TreeMap<Long,com.wormzjl.icheme.science.reaction.TagPlan.Entry>();
         for(int k=0;k<count;k++) {
-            int kind=r.u8();if(kind>PLAN_PASSAGE)throw r.invalid("unknown plan entry kind "+kind);
+            int kind=r.u8();if(kind>PLAN_ENTRY)throw r.invalid("unknown plan entry kind "+kind);
+            if(kind==PLAN_ENTRY){long site=r.i64();try{entries.put(site,new com.wormzjl.icheme.science.reaction.TagPlan.Entry(r.f64(),r.f64(),r.f64(),r.f64()));}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}continue;}
             long site=r.i64();String id=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island),revision=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island);
             double coefficient=kind==PLAN_AT_ONCE?0:r.f64(),deposit=kind==PLAN_PIPE_DEPOSIT||kind==PLAN_SALT?r.f64():0;
             int carrier=kind==PLAN_CRACK||kind==PLAN_PASSAGE?r.varint(Integer.MAX_VALUE):-1;
@@ -451,7 +456,7 @@ public final class FluidCheckpointCodec {
             else (kind==PLAN_NODE?nodes:pipes).computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Term(index,coefficient,deposit));
         }
         if(dropped[0]!=null)return null;
-        try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce,salts,Map.of(),Map.of(),cracks,passages);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}
+        try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce,salts,Map.of(),Map.of(),cracks,passages,Set.of(),Map.of(),entries);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}
     }
     /** The length of a certificate's replay field, the 32 bytes an older save filled with its graph digest. */
     static final int REPLAY_FIELD=32;

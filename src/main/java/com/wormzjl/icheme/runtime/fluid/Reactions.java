@@ -95,11 +95,13 @@ public final class Reactions {
          * 0 for none: it turns the side hot as a cut's share does ({@link #HOT}, {@link #WARM}). Engine state, never saved.
          */
         double gas;
+        /** WP6 P3b: a vessel's salt law at entry (its shares and inputs), null for none. Planned, saved with the plan (kind 7). */
+        TagPlan.Entry entry;
 
         boolean any() {
             for (int r = 0; r < coefficient.length; r++) if (coefficient[r] > 0 || atOnce[r]) return true;
             for (double k : crack) if (k > 0) return true;
-            return gas > 0;
+            return gas > 0 || entry != null;
         }
     }
 
@@ -107,6 +109,8 @@ public final class Reactions {
     private record Booked(PassiveIntervalSolver.Result result, long end) {}
 
     private final WorldTopologyLedger topology;
+    /** WP6 P3b: whether a desalter's store powers its field (the authority's electric stores); every one is powered by default. */
+    private java.util.function.LongPredicate powered = id -> true;
     private final LongFunction<Long> owner;
     private final IslandCoordinator coordinator;
     private final List<Reaction> records;
@@ -119,6 +123,16 @@ public final class Reactions {
     private long cursor = Long.MIN_VALUE;
 
     /** {@code records}: the catalog's transformation records ({@code MaterialCatalog.reactions}), in its order. */
+    /** WP6 P3b: the desalters' power, read when a vessel's brine drop is chosen ({@link DesalterField#drops}). */
+    public void powered(java.util.function.LongPredicate powered) { this.powered = java.util.Objects.requireNonNull(powered); }
+
+    /** Vessel {@code id}'s drops for the salt law: a desalter's by its field (gridArea above 0), any other vessel's 0.1 mm brine drop. */
+    private com.wormzjl.icheme.science.fluid.network.Separation.Drops drops(long id, PassiveNetwork.Reservoir node) {
+        var registration = topology.active().get(id);
+        boolean desalter = registration != null && registration.spec().gridArea() > 0;
+        return com.wormzjl.icheme.science.fluid.network.DesalterField.drops(desalter, desalter && powered.test(id), node.state());
+    }
+
     public Reactions(WorldTopologyLedger topology, LongFunction<Long> owner, IslandCoordinator coordinator, List<Reaction> records) {
         this(topology, owner, coordinator, records, () -> Integrity.Settings.DEFAULT);
     }
@@ -445,6 +459,7 @@ public final class Reactions {
                 Arrays.fill(site.atOnce, false);
                 site.crack = new double[0]; site.crackList = List.of();
                 site.gas = 0;
+                site.entry = null;
                 site.depositRate = 0;
                 site.arrived = false;
                 site.island = Long.MIN_VALUE;
@@ -612,9 +627,11 @@ public final class Reactions {
         var cracks = new TreeMap<Long, List<TagPlan.Crack>>();
         var passages = new TreeMap<Long, List<TagPlan.Crack>>();
         var hot = new TreeSet<Long>();
+        var entries = new TreeMap<Long, TagPlan.Entry>();
         for (var e : sites.entrySet()) {
             var site = e.getValue();
             if (site.island != island || !site.any()) continue;
+            if (site.kind == Integrity.Kind.VESSEL && site.entry != null) entries.put(e.getKey(), site.entry);
             // T2: a vessel's cracking terms (k); T3: a heat side's (its passage share X), keyed by its pipe.
             if (crackingIndex >= 0) {
                 var crack = new ArrayList<TagPlan.Crack>();
@@ -644,7 +661,7 @@ public final class Reactions {
                 if (!salt.isEmpty()) salts.put(PhysicalFluidTopology.sideIdentity(e.getKey()), salt);
             }
         }
-        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages, hot, Map.of());
+        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages, hot, Map.of(), entries);
         SolverDiagnostics.count(SolverDiagnostics.reactionPlans);
         var before = plans.getOrDefault(island, TagPlan.EMPTY);
         if (plan.equals(before)) return;
@@ -664,6 +681,7 @@ public final class Reactions {
         var list = view.model.components();
         var crack = new double[list.size()];
         double gas = 0;
+        TagPlan.Entry entry = null;
         boolean relisted = !site.crackList.equals(list);
         boolean dropped = false;
         if (relisted) { for (double k : site.crack) dropped |= k > 0; site.crack = new double[list.size()]; site.crackList = List.copyOf(list); }
@@ -675,6 +693,10 @@ public final class Reactions {
                 if (node != null && !node.fixed() && !node.empty()) {
                     vessel(node.state(), view, next, listed);
                     cracking(node, view, crack);
+                    // WP6 P3b: the salt law at entry, on the last committed state and the last interval's links into the vessel.
+                    var removal = com.wormzjl.icheme.science.fluid.network.SaltEntry.plan(view.model, view.result, n, drops(id, node));
+                    if (removal != null && (removal.salt() > 0 || removal.hydrolysable() > 0))
+                        entry = new TagPlan.Entry(removal.salt(), removal.hydrolysable(), removal.number(), removal.wash());
                 }
             } else {
                 Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
@@ -694,6 +716,7 @@ public final class Reactions {
         boolean moved = dropped, deposits = false;
         for (int c = 0; c < crack.length; c++) if (moves(site.crack[c], crack[c])) { site.crack[c] = crack[c]; moved = true; }
         if (moves(site.gas, gas)) { site.gas = gas; moved = true; }
+        if (site.entry == null ? entry != null : entry == null || moves(site.entry.salt(), entry.salt()) || moves(site.entry.hydrolysable(), entry.hydrolysable())) { site.entry = entry; moved = true; }
         // T3 stage 2: a heat side's switch, on its warm form's largest share: hot from HOT, warm again below WARM. T4: the
         // light compounds' gas share counts as a cut's.
         if (site.kind == Integrity.Kind.HEAT_SIDE) {

@@ -150,4 +150,21 @@ class DecokeTest {
         print("CK2_DILUENT the flux %.6e plain, %.6e with as much diluent as gas", plain, half);
         assertTrue(half < .6 * plain, "the partial pressures halve");
     }
+
+    /**
+     * A light compound in the decoking gas (T4): 0.05 kg/s of ethane with the 700 °C steam-air passage. Before T4 ethane had no
+     * ideal-gas thermochemistry, so the passage counted it as a diluent (in the gas total, no heat capacity); now it is an
+     * inert whose heat capacity the plug counts. The partial pressures are the same; the plug's temperature moves less.
+     */
+    @Test void aLightCompoundIsAnInertWithItsHeatCapacity() {
+        var p = passage(700, .03, .97, 1); var f = p.feed(); double ethane = .05 / .03007;
+        var inerts = new java.util.ArrayList<>(f.inerts()); inerts.add(new Feed.Inert(CATALOG.idealGasThermo("Ethane").orElseThrow(), ethane));
+        var before = new Decoke.Passage(new Feed(f.amounts(), f.inerts(), f.heatCapacityFlow(), f.kelvin(), f.diluentMoles() + ethane), p.pascal(), p.massKg(), p.massFlow(), p.residence());
+        var now = new Decoke.Passage(new Feed(f.amounts(), inerts, f.heatCapacityFlow(), f.kelvin(), f.diluentMoles()), p.pascal(), p.massKg(), p.massFlow(), p.residence());
+        var old = Decoke.term(MECHANISM, before, 200, MOLAR, 1e9); var t = Decoke.term(MECHANISM, now, 200, MOLAR, 1e9);
+        print("T4_DECOKE_LIGHT 700 C, 0.05 kg/s ethane: old (diluent) coke %.6e kg/kg, %.4f J/kg, CO2 %.6e; new (inert) coke %.6e kg/kg, %.4f J/kg, CO2 %.6e",
+                old.cokePerKg(), old.joulePerKg(), old.kgPerKg()[MECHANISM.index("CarbonDioxide")], t.cokePerKg(), t.joulePerKg(), t.kgPerKg()[MECHANISM.index("CarbonDioxide")]);
+        assertEquals(before.feed().totalMoles(), now.feed().totalMoles(), 1e-12 * now.feed().totalMoles(), "the same gas total");
+        assertTrue(t.cokePerKg() > 0 && old.cokePerKg() > 0);
+    }
 }
