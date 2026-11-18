@@ -516,7 +516,7 @@ Changes to `science/integrity`:
 
 - `CorrosionStandard.digest` takes `S` and `A` from the tags `sulfur` and `acid` of the oil it reads, no longer from the static sub-record. With default contents the numbers are those of today.
 - **M12, acid chloride** (`Mechanism.ACID_CHLORIDE`, appended): acts where free water holds chloride acid. Its pH is the speciation law's (7.4). In a holdup the ions are already split, so the charge balance alone gives it: `h − Kw/h = (acid_chloride − ammonium − caustic) / kg of free water`, in mol, `pH = −log10 h`. At a heat side's wet end and in a column's top zone no solve has run; there the law's acid side is used: all the hydrogen chloride counts as ions, and the ammonia as ions up to the acid. That is exact below pH 7, and M12 does not act above pH 5.5.
-- The acid dew point: refiners find the first acid drop above pure water's dew point (17 K in the OGJ example). Hydrogen chloride and water alone give about 0.5 K (review 4.3); salts and cold surfaces make the rest, and the cubic knows neither. A column's top zone and its condenser therefore count as wet for M12 up to 15 K above the table's `waterBelow`. A heat side of the network has only its state's wet flag: a known miss.
+- The acid dew point: refiners find the first acid drop above pure water's dew point (17 K in the OGJ example). Hydrogen chloride and water alone give about 0.5 K (review 4.3); salts and cold surfaces make the rest, and the cubic knows neither. A column's top zone and its condenser therefore count as wet for M12 up to 15 K above the water dew point of the top's vapour: pure water's saturation temperature at the water's partial pressure there (products plus reflux). The table's `waterBelow` is the condenser's split between water and air, not a dew point. A heat side of the network has only its state's wet flag: a known miss.
 - A heat side reads both its ends: the hotter end for the dry mechanisms, as today, and the colder end for the wet ones. A condenser's acid attack is at its cold end, which the hotter-end digest of the fouling-corrosion batch does not see. Carbon steel: `min(25, 2.5 · 10^(−0.35 (pH − 2.25))) · 2^((min(T, 366 K) − 311 K)/55 K)` mm/y, none above pH 5.5. The slope 0.35 is what the two anchors ask for (100 mils a year at pH 2.25, 20 at pH 4.25); revision 3's 0.5 missed the second by half (review 7.3).
 
 | pH | 38 °C | 93 °C |
@@ -534,7 +534,7 @@ Material factors: chrome steel 1, stainless steel 0.3 (it pits and cracks in chl
 | Part | Fluid read | Material |
 |---|---|---|
 | Shell zone per product (top, each side draw, bottom) | That product of the installed split table: its recoveries of the feed, temperature, pressure; the tags by the same recoveries | The column's |
-| Top zone, wet | Wet when the top temperature is below the table's `waterBelow`; then the liquid water is one tenth of the overhead's water (the first condensate) | The column's |
+| Top zone, wet | Wet when the top temperature is less than 15 K above the water dew point of its vapour; then the liquid water is one tenth of the overhead's water (the first condensate) | The column's |
 | Condenser process side | The overhead at the condenser outlet; wet as the product is | The condenser's own |
 | Reboiler process side | The bottoms | The reboiler's own |
 | Pumparound cooler process side | Its draw | The cooler's own |
