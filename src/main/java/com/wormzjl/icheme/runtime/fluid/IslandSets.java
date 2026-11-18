@@ -244,12 +244,12 @@ public final class IslandSets {
     }
     /**
      * The thermal cracking law's products (batch 2026-11-16-solute-reaction-system, T2, choice 7 (a)): where node {@code n}'s
-     * tags hold {@code cracked} above 0, every species the law makes (its gas compounds, its lightest liquid and the cuts of
+     * tags hold {@code cracked} or {@code cracked_paid} (T3 stage 2) above 0, every species the law makes (its gas compounds, its lightest liquid and the cuts of
      * its ladder) and hydrogen sulfide, where the package lists them, so one growth gives every carrier its whole row.
      */
     static void cracking(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
         var held=n.inventory().tags();if(held==null||held.zero())return;
-        var plan=model.tagModel().cracking();if(plan==null||!(held.total(plan.cracked())>0))return;
+        var plan=model.tagModel().cracking();if(plan==null||!(held.total(plan.cracked())>0)&&!(plan.paid()>=0&&held.total(plan.paid())>0))return;
         var whole=model.whole().compounds();var table=plan.table();var species=table.species();
         for(int s:table.ladder())if(whole.contains(species.get(s).id()))into.add(species.get(s).id());
         for(var gas:table.law().gas())if(whole.contains(gas.compound()))into.add(gas.compound());

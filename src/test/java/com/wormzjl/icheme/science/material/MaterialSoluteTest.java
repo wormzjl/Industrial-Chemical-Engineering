@@ -47,6 +47,8 @@ class MaterialSoluteTest {
             new Row("coke_fines",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.5),
             // T2: the thermal cracking law's progress (bound: it moves with its cut's molecules) and the hydrogen its products took.
             new Row("cracked",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
+            // T3 stage 2: what a hot coil cracked and paid the heat of (bound, as cracked).
+            new Row("cracked_paid",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
             new Row("hydrogen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrogen_given",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,1),
             new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
@@ -61,9 +63,10 @@ class MaterialSoluteTest {
             new Row("water_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5));
 
     /**
-     * Case 1: the twenty-two tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm (WP4a
+     * Case 1: the twenty-three tags load in id order with the table's fields; coke_fines becomes icheme:coke at 50 µm (WP4a
      * added asphaltene_cores, the thirteen of WP1 and the cores of the owner's cores form D-r9; WPK-2 the six accounts; T2
-     * cracked and hydrogen_given, old list: the twenty without them).
+     * cracked and hydrogen_given, old list: the twenty without them; T3 stage 2 cracked_paid, old list: the twenty-two
+     * without it).
      */
     /** WPK-2b: the word {@code compounds} reads, and on a model each account rides on every compound, each other tag on none of them. */
     @Test void anAccountRidesOnTheCompoundsThatAreNeitherACutNorTheWater() {
@@ -78,7 +81,7 @@ class MaterialSoluteTest {
         }
     }
 
-    @Test void theTwentyTwoTagsLoadInIdOrderWithTheirFields() {
+    @Test void theTwentyThreeTagsLoadInIdOrderWithTheirFields() {
         var catalog=MaterialCatalog.bundled();var tags=catalog.tags();
         assertEquals(ROWS.stream().map(Row::id).toList(),tags.stream().map(TagKind::id).toList());
         for(int t=0;t<ROWS.size();t++) {

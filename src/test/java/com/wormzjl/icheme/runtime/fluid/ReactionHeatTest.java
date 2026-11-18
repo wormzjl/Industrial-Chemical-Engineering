@@ -211,6 +211,22 @@ class ReactionHeatTest {
         return FluidCheckpointCodec.decode(image(graph), key -> MODEL).islands().getFirst().snapshot();
     }
 
+    // T3 stage 2: a fired coil with a reaction heat in its demand is heat law tag 6 and round trips; without one, tag 2 as before.
+    @Test void aFiredCoilsReactionHeatRoundTripsThroughTheCheckpoint() {
+        var base = vessels(3e5, 2e5, 0);
+        var coil = new FiredCoil(733.15, 1e6, .8, 0, .9);
+        var graph = new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil.withReaction(-43.76e3)).withReactionHeat(-43.76e3),
+                new PassiveNetwork.Pipe(8, 0, 1, RUN).withHeat(coil)));
+        var back = roundTrip(graph).graph().pipes();
+        assertEquals(coil.withReaction(-43.76e3), back.get(0).heat(), "tag 6: the reaction heat after the five fields");
+        assertEquals(-43.76e3, back.get(0).reactionHeat());
+        assertEquals(coil, back.get(1).heat(), "tag 2, no reaction heat");
+        assertEquals(CheckpointImages.unitBytes(image(new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil.withReaction(-1))))), 7).length,
+                CheckpointImages.unitBytes(image(new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil)))), 7).length + 8, "one f64 more");
+        assertSame(coil, coil.withReaction(-0.0), "0 either sign is no reaction heat");
+        assertThrows(IllegalArgumentException.class, () -> coil.withReaction(1), "a cracking coil's heat is taken, never given");
+    }
+
     // 7. An island with the input does not certify; with q back at 0 it does.
     @Test void anIslandWithAReactionHeatDoesNotCertify() {
         for (double q : new double[]{BURN, 0}) {

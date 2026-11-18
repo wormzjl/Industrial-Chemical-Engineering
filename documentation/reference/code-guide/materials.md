@@ -290,7 +290,21 @@ library added for other compounds moves no identity of a view without them. Assa
   that rises 68-fold along the pass it is 1.0481 times the exact mean, 4.8 % high, which stands because the warm form only
   holds below 1 % per pass), `tau` the passage's volume over the whole stream's volume flow (`Reactions.volumeFlow`, the
   record's kind choosing it over the oil liquid's), the window on the hotter end, kept at or above the screen; saved as
-  plan kind 6. The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md).
+  plan kind 6. T3 stage 2, the hot coil: a side turns hot where its warm form's largest share reaches `Reactions.HOT`
+  (1 %), warm again below `WARM` (0.5 %); `Site.hot` is engine state, never saved (a reloaded side starts warm), and the
+  plan carries the hot pipes (`TagPlan.hotIds`, dispatch only). In the job, after `Decoke.apply`, `CrackingCoil.apply`
+  runs the plug (`science/reaction/CrackingPlug`) on the committed interval: unknowns `X_c` and `T` along the residence
+  time, `dX_c/dt = k_c(T)(1 - X_c)`, `dT/dt = (wall - sum w_c heat_c k_c (1 - X_c)) / cp`, marched by
+  `science/math/StiffMarch` on `(X_c, T / T_in)`; `w_c` the carrier's mass moved less the spent tags and the cracked mass
+  it carried, per kg of the stream; `cp` the donor stream's mean on its own heat curve (`HeatCurve.sample`, the solver's
+  span) to the outlet temperature. A fired coil's wall heat is even (`Q / tau`) and held at its set point by a secant on
+  `Q = D - q(Q)`, capped by the duty (`CrackingPlug.hold`); an exchanger side gives each cell's heat of its march without
+  reaction over its share of the time. A complete pass sets the pipe's reaction heat `q` (added to a decoke's), the coil's
+  `FiredCoil.reaction` (its demand is `β |ṁ| (h_set - h_in - q)`) and the plan's paid cracking (`TagPlan.paid`, `w_c X_c`
+  kg per kg); an incomplete one leaves the slice warm. Counters `crackingPlugs`, `crackingPlugSteps`. The tag
+  `cracked_paid` (bound, on the cuts, `cracked_paid-r1`) is what a hot coil cracked: `CrackingPlan.spent` and `due` count
+  it, `apply` converts it by the same rows and takes the heat for `cracked` only, `StockContents`' cracked row is the sum.
+  The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md).
 - The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
   constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
   and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the

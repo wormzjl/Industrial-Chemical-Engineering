@@ -131,7 +131,9 @@ import java.util.function.Function;
  * connection's filter flag byte carries two bits, bit 0 a filter follows (as before), bit 1 its reaction heat follows (J/kg,
  * f64, a slice input, after the filter's fields; written only for a heat other than 0); a flag above 3 is refused, and a
  * byte written before (0 or 1) reads as it did, with no reaction heat. A boundary may be of kind {@code REACTION} (its
- * ordinal, appended).</p>
+ * ordinal, appended). T3 stage 2, the same number: heat law tag 6, a fired coil with a reaction heat (its five fields as
+ * tag 2, then its reaction heat, J/kg, f64, a slice input), written only for a heat other than 0; a coil without one is
+ * tag 2 as before.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
@@ -560,7 +562,7 @@ public final class FluidCheckpointCodec {
                     w.f64(air.temperature());w.f64(air.barePerFace());w.f64(air.film());w.f64(air.capacity());w.f64(air.natural());
                     var process=air.process();w.f64(process.liquid());w.f64(process.twoPhase());w.f64(process.gas());w.f64(process.deposit());
                     w.f64(cooled.draught());control(w,cooled.control());w.u8(cooled.limit().ordinal());conductance(w,cooled.conductance());}
-                case com.wormzjl.icheme.science.fluid.network.FiredCoil coil->{w.u8(2);w.f64(coil.setTemperature());w.f64(coil.duty());w.f64(coil.firing());w.i64(coil.partner());w.f64(coil.limit());}
+                case com.wormzjl.icheme.science.fluid.network.FiredCoil coil->{w.u8(coil.reaction()==0?2:6);w.f64(coil.setTemperature());w.f64(coil.duty());w.f64(coil.firing());w.i64(coil.partner());w.f64(coil.limit());if(coil.reaction()!=0)w.f64(coil.reaction());}
                 case com.wormzjl.icheme.science.fluid.network.ConvectionCoil coil->{w.u8(4);w.f64(coil.conductance());w.i64(coil.radiant());w.f64(coil.flue());}
                 case com.wormzjl.icheme.science.fluid.network.ExhaustCoil coil->{w.u8(5);w.f64(coil.gasInlet());w.f64(coil.flue());}
             }
@@ -643,6 +645,11 @@ public final class FluidCheckpointCodec {
         int tag=r.u8();
         if(tag==0)return null;
         if(tag==2)return new com.wormzjl.icheme.science.fluid.network.FiredCoil(r.f64(),r.f64(),r.f64(),r.i64(),r.f64());
+        if(tag==6) {
+            double set=r.f64(),duty=r.f64(),firing=r.f64();long partner=r.i64();double limit=r.f64(),reaction=r.f64();
+            if(!(reaction<0))throw r.invalid("a fired coil's reaction heat "+reaction+", not below 0");
+            return new com.wormzjl.icheme.science.fluid.network.FiredCoil(set,duty,firing,partner,limit,reaction);
+        }
         if(tag==4)return new com.wormzjl.icheme.science.fluid.network.ConvectionCoil(r.f64(),r.i64(),r.f64());
         if(tag==5)return new com.wormzjl.icheme.science.fluid.network.ExhaustCoil(r.f64(),r.f64());
         if(tag==3) {

@@ -88,7 +88,7 @@ public final class StockContents {
     }
 
     /**
-     * The readings (NaN for none): sulfur, asphaltenes, resins and {@code cracked}, wt% of the oil; nickel, vanadium,
+     * The readings (NaN for none): sulfur, asphaltenes, resins and {@code cracked} (with {@code cracked_paid}), wt% of the oil; nickel, vanadium,
      * hydrolysable chloride (as Cl) and coke fines, mg per kg of oil; the acid number, mg KOH per g; salt, PTB; {@code ph}, the free
      * water's pH on the law's acid side ({@link #ph}: the wall's pH, not the full speciation's). {@code stated} is false where the stock had no tags and its default contents were read.
      */
@@ -126,8 +126,10 @@ public final class StockContents {
         double chlorine = sum(axis, held, axis.salt()) + sum(axis, held, axis.hydrolysable());
         double salt = !basis || axis.salt() < 0 || !(volume > 0) ? Double.NaN : chlorine / volume / CHLORINE_PER_PTB;
         double ph = wet ? ph(axis, held, moles, stock.aqueousWaterKg(), stock.kw()) : Double.NaN;
+        // T3 stage 2: the cracked row counts what a hot coil cracked and paid the heat of too (cracked_paid).
+        double cracked = axis.cracked() < 0 || !basis ? Double.NaN : 100 * (sum(axis, held, axis.cracked()) + sum(axis, held, model.indexOf(CrackingPlan.PAID))) / oilKg;
         return new Reading(row(axis, held, axis.sulfur(), oilKg, basis, 100), row(axis, held, axis.nickel(), oilKg, basis, 1e6), row(axis, held, axis.vanadium(), oilKg, basis, 1e6),
-                row(axis, held, axis.asphaltenes(), oilKg, basis, 100), row(axis, held, axis.resins(), oilKg, basis, 100), row(axis, held, axis.cracked(), oilKg, basis, 100),
+                row(axis, held, axis.asphaltenes(), oilKg, basis, 100), row(axis, held, axis.resins(), oilKg, basis, 100), cracked,
                 row(axis, held, axis.hydrolysable(), oilKg, basis, 1e6), row(axis, held, axis.fines(), oilKg, basis, 1e6),
                 // kg of KOH per kg of oil is g per g; mg KOH per g is 1000 times it.
                 row(axis, held, axis.acid(), oilKg, basis, 1e3), salt, ph, stated);

@@ -43,6 +43,11 @@ public final class Reactions {
     public static final int EVALUATIONS = 256;
     /** The relative change below which a stored coefficient stays. */
     public static final double MOVE = .01;
+    /**
+     * T3 stage 2: a heat side turns hot where its warm form's largest share {@code X_c} reaches {@code HOT}, and warm again
+     * where it falls below {@code WARM}: the band between them keeps a side near the threshold from chattering.
+     */
+    public static final double HOT = .01, WARM = .005;
 
     /**
      * A site: its kind, its coefficient per record (0: no term) and a threshold record's deposit part, its at-once records,
@@ -80,6 +85,11 @@ public final class Reactions {
          */
         double[] crack = new double[0];
         List<String> crackList = List.of();
+        /**
+         * T3 stage 2: the heat side's passage is hot (its plug runs in the job, {@code CrackingCoil}): engine state in memory,
+         * never saved; a reloaded side starts warm and its first evaluation sets it again ({@link #HOT}, {@link #WARM}).
+         */
+        boolean hot;
 
         boolean any() {
             for (int r = 0; r < coefficient.length; r++) if (coefficient[r] > 0 || atOnce[r]) return true;
@@ -547,12 +557,11 @@ public final class Reactions {
         if (plan == null) return;
         var asked = grown.computeIfAbsent(island, x -> new BitSet());
         if (asked.get(crackingIndex)) return;
-        int t = plan.cracked();
         for (var node : graph.reservoirs()) {
             var held = node.inventory().tags();
             if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null) continue;
             for (int c = 0; c < held.carriers() && c < plan.carriers(); c++) {
-                if (!(held.get(t, c) > 0) || plan.reactant(c) < 0 || plan.ready(c)) continue;
+                if (!(plan.crackedOn(held, c) > 0) || plan.reactant(c) < 0 || plan.ready(c)) continue;
                 asked.set(crackingIndex); growth.add(node.id());
                 SolverDiagnostics.count(SolverDiagnostics.crackingGrowths);
                 return;
@@ -584,6 +593,7 @@ public final class Reactions {
         var salts = new TreeMap<Long, List<TagPlan.Salt>>();
         var cracks = new TreeMap<Long, List<TagPlan.Crack>>();
         var passages = new TreeMap<Long, List<TagPlan.Crack>>();
+        var hot = new TreeSet<Long>();
         for (var e : sites.entrySet()) {
             var site = e.getValue();
             if (site.island != island || !site.any()) continue;
@@ -593,7 +603,10 @@ public final class Reactions {
                 for (int c = 0; c < site.crack.length; c++) if (site.crack[c] > 0) crack.add(new TagPlan.Crack(crackingIndex, c, site.crack[c]));
                 if (!crack.isEmpty()) {
                     if (site.kind == Integrity.Kind.VESSEL) cracks.put(e.getKey(), crack);
-                    else passages.put(PhysicalFluidTopology.sideIdentity(e.getKey()), crack);
+                    else {
+                        passages.put(PhysicalFluidTopology.sideIdentity(e.getKey()), crack);
+                        if (site.hot) hot.add(PhysicalFluidTopology.sideIdentity(e.getKey()));
+                    }
                 }
             }
             var terms = new ArrayList<TagPlan.Term>();
@@ -614,7 +627,7 @@ public final class Reactions {
                 if (!salt.isEmpty()) salts.put(PhysicalFluidTopology.sideIdentity(e.getKey()), salt);
             }
         }
-        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages);
+        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages, hot, Map.of());
         SolverDiagnostics.count(SolverDiagnostics.reactionPlans);
         var before = plans.getOrDefault(island, TagPlan.EMPTY);
         if (plan.equals(before)) return;
@@ -654,6 +667,13 @@ public final class Reactions {
         }
         boolean moved = dropped, deposits = false;
         for (int c = 0; c < crack.length; c++) if (moves(site.crack[c], crack[c])) { site.crack[c] = crack[c]; moved = true; }
+        // T3 stage 2: a heat side's switch, on its warm form's largest share: hot from HOT, warm again below WARM.
+        if (site.kind == Integrity.Kind.HEAT_SIDE) {
+            double largest = 0;
+            for (double x : crack) largest = Math.max(largest, x);
+            boolean hot = site.hot ? largest >= WARM : largest >= HOT;
+            if (hot != site.hot) { site.hot = hot; moved = true; }
+        }
         for (int r = 0; r < next.length; r++) {
             double old = site.coefficient[r], now = next[r];
             if (moves(old, now) || moves(site.deposit[r], parts[r]) || moves(site.pressure[r], bar[r])) {

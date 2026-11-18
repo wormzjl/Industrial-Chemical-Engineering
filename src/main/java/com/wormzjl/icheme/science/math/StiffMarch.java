@@ -1,19 +1,19 @@
-package com.wormzjl.icheme.science.combustion;
+package com.wormzjl.icheme.science.math;
 
-import com.wormzjl.icheme.science.math.SmallDenseSolve;
 import java.util.function.Predicate;
 
 /**
- * The one stiff integrator of the combustion module (CK-1, brief section 3): backward Euler with step doubling and
+ * The one stiff integrator (CK-1 of the combustion module, brief section 3; moved here and public for the cracking plug, T3 of
+ * batch 2026-11-16-solute-reaction-system): backward Euler with step doubling and
  * Richardson extrapolation, each implicit step solved by Newton with a forward-difference Jacobian. A numerical guard is a
  * rejected step: an implicit solve is a solution only when it converged and its last round held no amount at 0.
  */
-final class StiffMarch {
+public final class StiffMarch {
     private StiffMarch() {
     }
 
     /** {@code dy/dx = f(y)}: writes {@code f(y)} into {@code out}. */
-    interface Field {
+    public interface Field {
         void apply(double[] y, double[] out);
     }
 
@@ -22,11 +22,11 @@ final class StiffMarch {
      * whether {@code stop} accepted the state, whether the march is complete (it reached {@code x1} or {@code stop} accepted
      * the state; not when the step budget ended it or a forced step had no usable state) and the steps tried.
      */
-    record Outcome(double[] y, int rejected, int forced, boolean stopped, boolean complete, int steps) {
+    public record Outcome(double[] y, int rejected, int forced, boolean stopped, boolean complete, int steps) {
     }
 
     /** Newton's rounds of an implicit step and their tolerance (of {@code scale}). */
-    static final int ROUNDS = 12;
+    public static final int ROUNDS = 12;
     static final double NEWTON_TOLERANCE = 1e-12;
     /** The forward difference's step: {@code max(DIFFERENCE × scale, RELATIVE_DIFFERENCE × |z_k|)}. */
     static final double DIFFERENCE = 1e-11, RELATIVE_DIFFERENCE = 1e-6;
@@ -35,7 +35,7 @@ final class StiffMarch {
     /** The smallest step, of {@code x1}: below it a step is taken as it is and counted as forced. */
     static final double SMALLEST = 1e-12;
     /** The budget of steps tried (accepted, forced and rejected together): when it is used up the march returns what it has. */
-    static final int STEPS = 20_000;
+    public static final int STEPS = 20_000;
 
     /** Newton on {@code g(z) = 0} from {@code z0}: its last state, and whether it is a solution. */
     record Solved(double[] z, boolean ok) {
@@ -80,7 +80,7 @@ final class StiffMarch {
      * accepted step whose state it accepts. It ends within {@link #STEPS} steps tried; a forced step whose state is not
      * finite and at or above 0 ends it at once, with the state before that step.
      */
-    static Outcome march(Field f, double[] y0, double x1, double tolerance, double scale, Predicate<double[]> stop) {
+    public static Outcome march(Field f, double[] y0, double x1, double tolerance, double scale, Predicate<double[]> stop) {
         int m = y0.length; double[] y = y0.clone(); double x = 0, h = x1 / 16; int rejected = 0, forced = 0, steps = 0;
         while (x < x1 - 1e-15) {
             if (steps == STEPS) return new Outcome(y, rejected, forced, false, false, steps);

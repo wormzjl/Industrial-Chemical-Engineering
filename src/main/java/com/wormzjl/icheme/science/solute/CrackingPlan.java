@@ -18,7 +18,11 @@ import java.util.List;
  * <li>Where the axis holds {@code sulfur}, a carrier is ready only where the model lists hydrogen sulfide too: the sulfur
  * of the gas products and n-pentane (the products that carry no sulfur) becomes it ({@link #apply}).</li>
  * <li>{@link #spent}: the tags whose mass is not the cut's reacting oil (plan 5.1): {@code asphaltenes}, {@code resins},
- * {@code asphaltene_cores}, {@code coke_fines}, those the axis holds. {@code cracked} itself is the fifth.</li>
+ * {@code asphaltene_cores}, {@code coke_fines}, and (T3 stage 2) {@code cracked_paid}, those the axis holds. {@code cracked}
+ * itself is the last.</li>
+ * <li>{@link #paid} (T3 stage 2): the tag {@code cracked_paid}, what a hot coil cracked and whose heat its pipe took. Every
+ * reader of {@code cracked}'s mass counts it too ({@link #due}, {@link #apply}); only {@code cracked} takes heat in the
+ * exchange.</li>
  * </ul>
  */
 public final class CrackingPlan {
@@ -28,34 +32,38 @@ public final class CrackingPlan {
     public static final double SULFUR_MOLAR_MASS = 0.032065;
     /** The tags of plan 5.1 whose mass does not crack, by id. */
     public static final List<String> SPENT = List.of("asphaltenes", "resins", "asphaltene_cores", "coke_fines");
+    /** The paid tag's id (T3 stage 2). */
+    public static final String PAID = "cracked_paid";
     /** The hydrogen sulfide's compound id. */
     public static final String HYDROGEN_SULFIDE = "HydrogenSulfide";
 
     private final Cracking.Table table;
-    private final int cracked, given, sulfur, hydrogenSulfide;
+    private final int cracked, paid, given, sulfur, hydrogenSulfide;
     private final int[] spent, reactant;
     private final int[][] products;
     private final double[][] yields;
     private final boolean[] ready;
     private final double[] heat, hydrogen;
 
-    private CrackingPlan(Cracking.Table table, int cracked, int given, int sulfur, int hydrogenSulfide, int[] spent, int[] reactant, int[][] products, double[][] yields,
+    private CrackingPlan(Cracking.Table table, int cracked, int paid, int given, int sulfur, int hydrogenSulfide, int[] spent, int[] reactant, int[][] products, double[][] yields,
                          boolean[] ready, double[] heat, double[] hydrogen) {
-        this.table = table; this.cracked = cracked; this.given = given; this.sulfur = sulfur; this.hydrogenSulfide = hydrogenSulfide; this.spent = spent; this.reactant = reactant;
+        this.table = table; this.cracked = cracked; this.paid = paid; this.given = given; this.sulfur = sulfur; this.hydrogenSulfide = hydrogenSulfide; this.spent = spent; this.reactant = reactant;
         this.products = products; this.yields = yields; this.ready = ready; this.heat = heat; this.hydrogen = hydrogen;
     }
 
     /**
      * The plan of {@code table} on a model's list {@code components} (its compounds, then the water) and tag axis {@code tags}:
-     * null without a table or without the tag {@code cracked} on the axis. {@code hydrogen_given} is -1 where the axis lacks it.
+     * null without a table or without the tag {@code cracked} on the axis. {@code hydrogen_given} and {@code cracked_paid} are
+     * -1 where the axis lacks them.
      */
     public static CrackingPlan of(Cracking.Table table, List<String> components, List<TagKind> tags) {
         if (table == null) return null;
         int cracked = index(tags, "cracked");
         if (cracked < 0) return null;
-        int given = index(tags, "hydrogen_given"), sulfur = index(tags, "sulfur");
+        int given = index(tags, "hydrogen_given"), sulfur = index(tags, "sulfur"), paid = index(tags, PAID);
         var spent = new ArrayList<Integer>();
         for (var id : SPENT) { int t = index(tags, id); if (t >= 0) spent.add(t); }
+        if (paid >= 0) spent.add(paid);
         int n = components.size(), hs = components.indexOf(HYDROGEN_SULFIDE);
         var species = table.species();
         var at = new int[species.size()];
@@ -77,7 +85,7 @@ public final class CrackingPlan {
             ready[c] = all;
             heat[c] = table.heatPerKg(r); hydrogen[c] = table.hydrogenGivenPerKg(r);
         }
-        return new CrackingPlan(table, cracked, given, sulfur, hs, spent.stream().mapToInt(Integer::intValue).toArray(), reactant, products, yields, ready, heat, hydrogen);
+        return new CrackingPlan(table, cracked, paid, given, sulfur, hs, spent.stream().mapToInt(Integer::intValue).toArray(), reactant, products, yields, ready, heat, hydrogen);
     }
 
     private static int index(List<TagKind> tags, String id) {
@@ -89,13 +97,17 @@ public final class CrackingPlan {
     public Cracking.Table table() { return table; }
     /** The tag {@code cracked}'s index on the axis. */
     public int cracked() { return cracked; }
+    /** The tag {@code cracked_paid}'s index on the axis (T3 stage 2), -1 for none. */
+    public int paid() { return paid; }
+    /** Carrier {@code c}'s cracked mass on {@code held}, kg: {@code cracked} and {@code cracked_paid} (T3 stage 2). */
+    public double crackedOn(TagSet held, int c) { return held.get(cracked, c) + (paid >= 0 ? held.get(paid, c) : 0); }
     /** The tag {@code hydrogen_given}'s index on the axis, -1 for none. */
     public int given() { return given; }
     /** The tag {@code sulfur}'s index on the axis, -1 for none. */
     public int sulfur() { return sulfur; }
     /** Hydrogen sulfide's index on the model, -1 where it does not list it. */
     public int hydrogenSulfide() { return hydrogenSulfide; }
-    /** The spent tags' indices on the axis (plan 5.1), a copy. */
+    /** The spent tags' indices on the axis (plan 5.1; {@code cracked_paid} the last where the axis holds it), a copy. */
     public int[] spent() { return spent.clone(); }
     /** Carrier {@code c}'s reactant index in the table, -1 for a carrier that does not crack. */
     public int reactant(int c) { return reactant[c]; }
@@ -115,15 +127,15 @@ public final class CrackingPlan {
     public int carriers() { return reactant.length; }
 
     /**
-     * The cracked mass of a stock, kg: {@code cracked} over its ready carriers, each at most its carrier's mass; the base of the
-     * exchange's flag ({@link #FLAG}).
+     * The cracked mass of a stock, kg: {@code cracked} and {@code cracked_paid} over its ready carriers, each carrier's at most
+     * its mass; the base of the exchange's flag ({@link #FLAG}).
      */
     public double due(double[] moles, double[] molarMass, TagSet held) {
         if (held == null) return 0;
         double sum = 0;
         for (int c = 0; c < reactant.length; c++) {
             if (!ready[c]) continue;
-            double on = held.get(cracked, c);
+            double on = crackedOn(held, c);
             if (on > 0) sum += Math.min(on, moles[c] * molarMass[c]);
         }
         return sum;
@@ -138,13 +150,14 @@ public final class CrackingPlan {
 
     /**
      * The exchange of a stock holding {@code moles} (mol, the model's list) and tags {@code kg} ({@code [tag][carrier]}, not
-     * changed), {@code molarMass} kg/mol, on {@code axis}: per ready carrier {@code c} with {@code cracked} above 0, the mass
-     * {@code x = min(cracked_c, moles_c M_c)} cracks:
+     * changed), {@code molarMass} kg/mol, on {@code axis}: per ready carrier {@code c} with {@code cracked} or
+     * {@code cracked_paid} above 0, the mass {@code x = min(cracked_c + paid_c, moles_c M_c)} cracks, {@code cracked} first:
      * <ul>
      * <li>{@code c} loses {@code x / M_c} moles (all of them where {@code x} is its mass); each product {@code j} of its row
      * gains {@code x y_cj / M_j}; mass is exact as the row sums to 1;</li>
-     * <li>{@code cracked} on {@code c} loses {@code x}; {@code hydrogen_given} on {@code c} gains
-     * {@code x hydrogenGivenPerKg(c)};</li>
+     * <li>{@code cracked} on {@code c} loses {@code x_u = min(cracked_c, x)} and {@code cracked_paid} the rest; the heat is
+     * {@code x_u heatPerKg(c)}, the paid part's taken by its coil's pipe already (T3 stage 2); {@code hydrogen_given} on
+     * {@code c} gains {@code x hydrogenGivenPerKg(c)};</li>
      * <li>each bound tag on {@code c} that is no account and not {@code cracked} has a share {@code kg x / m_c} in the mass
      * that cracked: what lands on a product that carries the tag goes there in proportion to the mass it gets; of
      * {@code sulfur}, the share of the products that do not carry it becomes hydrogen sulfide, {@code kg / 0.032065} mol,
@@ -159,7 +172,7 @@ public final class CrackingPlan {
         int count = axis.tagCount();
         for (int c = 0; c < reactant.length; c++) {
             if (!ready[c]) continue;
-            double on = kg[cracked][c];
+            double unpaid = kg[cracked][c], on = unpaid + (paid >= 0 ? kg[paid][c] : 0);
             if (!(on > 0)) continue;
             double m = moles[c] * molarMass[c], x = Math.min(on, m);
             if (!(x > 0)) continue;
@@ -171,7 +184,7 @@ public final class CrackingPlan {
             for (int k = 0; k < p.length; k++) gained[k] = x * y[k];
             for (int t = 0; t < count; t++) {
                 var kind = axis.tags().get(t);
-                if (t == cracked || axis.accountAt(t) || kind.tagClass() != TagKind.TagClass.BOUND) continue;
+                if (t == cracked || t == paid || axis.accountAt(t) || kind.tagClass() != TagKind.TagClass.BOUND) continue;
                 double held = kg[t][c];
                 if (held == 0) continue;
                 double moved = held * share, landed = 0, uncarried = 0;
@@ -189,9 +202,11 @@ public final class CrackingPlan {
             }
             after[c] = x == m ? 0 : moles[c] - x / molarMass[c];
             for (int k = 0; k < p.length; k++) after[p[k]] += gained[k] / molarMass[p[k]];
-            tags[cracked][c] = on - x;
+            double xu = Math.min(unpaid, x);
+            tags[cracked][c] = unpaid - xu;
+            if (paid >= 0) tags[paid][c] = kg[paid][c] - (x - xu);
             if (given >= 0) tags[given][c] += x * hydrogen[c];
-            heat += x * this.heat[c]; mass += x;
+            heat += xu * this.heat[c]; mass += x;
         }
         return after == null ? null : new Applied(after, tags, heat, mass, h2s);
     }
