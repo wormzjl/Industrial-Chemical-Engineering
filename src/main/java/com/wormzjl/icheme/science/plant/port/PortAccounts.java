@@ -45,6 +45,34 @@ public final class PortAccounts {
         return result;
     }
 
+    /**
+     * {@code tags} (on the world list {@code world}'s carriers) on an island's own list {@code own}, on that island's tag axis
+     * {@code axis} (WP7a): the counterpart of {@link #onIsland} and the one place a port's tags change axis. The same set
+     * where the lists are equal; null where a compound with an amount is not on {@code own} (an amount of 0 is skipped).
+     */
+    public static com.wormzjl.icheme.science.solute.TagSet tagsOnIsland(List<String> own,List<String> world,com.wormzjl.icheme.science.solute.TagSet tags,com.wormzjl.icheme.science.solute.TagModel axis) {
+        if(tags==null||own.equals(world))return tags;
+        var out=new double[tags.tags()][own.size()];
+        for(int c=0;c<tags.carriers();c++) {
+            int j=own.indexOf(world.get(c));
+            for(int t=0;t<tags.tags();t++){double v=tags.get(t,c);if(v==0)continue;if(j<0)return null;out[t][j]=v;}
+        }
+        return axis.set(out);
+    }
+    /**
+     * {@code tags} (on island {@code island}'s own list {@code own}) on the world list {@code world}, on the world's tag axis
+     * {@code axis} (WP7a): the counterpart of {@link #onWorld}. An amount on a compound the world list does not carry is an error.
+     */
+    public static com.wormzjl.icheme.science.solute.TagSet tagsOnWorld(long island,List<String> own,List<String> world,com.wormzjl.icheme.science.solute.TagSet tags,com.wormzjl.icheme.science.solute.TagModel axis) {
+        if(tags==null||own.equals(world))return tags;
+        var out=new double[tags.tags()][world.size()];
+        for(int c=0;c<tags.carriers();c++) {
+            int j=world.indexOf(own.get(c));
+            for(int t=0;t<tags.tags();t++){double v=tags.get(t,c);if(v==0)continue;if(j<0)throw new IllegalStateException("Island "+island+" books a tag on "+own.get(c)+", which the world list does not carry");out[t][j]=v;}
+        }
+        return axis.set(out);
+    }
+
     /** The mass of {@code moles} at molar masses {@code weights}, kg (kg/mol times mol, summed in the list's order). */
     public static double mass(double[] weights,double[] moles){double m=0;for(int i=0;i<moles.length;i++)m+=moles[i]*weights[i];return m;}
 

@@ -96,7 +96,9 @@ class FluidFactsCompatTest {
         var setpoints=new com.wormzjl.icheme.science.plant.column.Setpoints(10,8,320,2.5,1e4,new double[]{.3},new double[]{.1},new double[]{-2e4});
         var account=new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.2e6);
         world.ledger.column(new ColumnUnit(unit,new PhysicalFluidTopology.Position(EventPathWorld.DIM,40,70,0),true,setpoints,
-                List.of(new ColumnUnit.Station(com.wormzjl.icheme.science.plant.column.Port.FEED,0,port,feedValve,account,new com.wormzjl.icheme.science.fluid.state.SolidInventory(List.of(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(model.solid("icheme:demo_particle"),com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres("100"),1.5))))),
+                // Facts schema 31 (WP7a): the account's tags by id, salt on the water and a tag id this catalog does not have, kept.
+                List.of(new ColumnUnit.Station(com.wormzjl.icheme.science.plant.column.Port.FEED,0,port,feedValve,account,new com.wormzjl.icheme.science.fluid.state.SolidInventory(List.of(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(model.solid("icheme:demo_particle"),com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres("100"),1.5))))
+                        .withTags(stationTags(m))),
                 new ColumnUnit.Totals(account,com.wormzjl.icheme.science.plant.column.ColumnCycle.Account.empty(m),2e5,-3e5,-1e4),List.of(tube,tube2),null,false,
                 // Facts schema 9 (U2): the air condenser's bare tube.
                 1234.5,new ColumnUnit.Utilities(List.of(utility),List.of(List.of(),List.of(utility+1,utility+2))),
@@ -952,7 +954,8 @@ class FluidFactsCompatTest {
         java.util.function.DoubleFunction<FluidFacts.Rebuilt> restated=retiring->{
         var columns=new ArrayList<ColumnUnit>();
         for(var u:world.columns()) {
-            columns.add(new ColumnUnit(u.id(),u.master(),u.running(),u.setpoints(),u.stations().stream().map(s->s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(s.account().moles(),retiring),s.account().energy()))).toList(),
+            columns.add(new ColumnUnit(u.id(),u.master(),u.running(),u.setpoints(),u.stations().stream().map(s->s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(s.account().moles(),retiring),s.account().energy()))
+                    .withTags(s.tags()==null?null:new ColumnUnit.Tags(new TreeMap<>(s.tags().byId().entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,e->widen.apply(e.getValue(),0.))))))).toList(),
                     new ColumnUnit.Totals(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(u.totals().taken().moles(),0.),u.totals().taken().energy()),
                             new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(u.totals().produced().moles(),0.),u.totals().produced().energy()),u.totals().reboiler(),u.totals().condenser(),u.totals().pumparounds()),u.condensers()));
         }
@@ -1529,6 +1532,11 @@ class FluidFactsCompatTest {
     private static long suspended(WorldTopologyLedger.Snapshot world){return world.active().values().stream().filter(r->r.device().suspended()).count();}
 
     /** Every column unit, in identity order: what schema 6 carries. */
+    /** The corpus column's feed account tags (schema 31): 1 g of salt on its water, 2 g of a retired tag on its first compound. */
+    private static ColumnUnit.Tags stationTags(int m) {
+        var salt=new double[m];salt[m-1]=1e-3;var retired=new double[m];retired[0]=2e-3;
+        return new ColumnUnit.Tags(new TreeMap<>(Map.of("salt",salt,"retired_tag",retired)));
+    }
     private static String columns(WorldTopologyLedger.Snapshot world) {
         var text=new StringBuilder();
         for(var u:new TreeMap<>(world.columns()).values()) {
@@ -1545,7 +1553,11 @@ class FluidFactsCompatTest {
             // Schema 29 (WP8): the trays' fouling, the wall's loss and the material, written only away from a clean, new carbon
             // steel column, as an older image reads one.
             if(u.trayFouling()!=0||u.wallLoss()!=0||u.material()!=Metallurgy.CARBON_STEEL)text.append(":fouling=").append(u.trayFouling()).append(":loss=").append(u.wallLoss()).append(":material=").append(u.material());
-            for(var s:u.stations())text.append(":").append(s.port()).append(s.index()).append("=").append(s.device()).append("/").append(s.valve()).append("/").append(s.account().total()).append("/").append(s.account().energy()).append("/").append(s.solids().massKg());
+            for(var s:u.stations()) {
+                text.append(":").append(s.port()).append(s.index()).append("=").append(s.device()).append("/").append(s.valve()).append("/").append(s.account().total()).append("/").append(s.account().energy()).append("/").append(s.solids().massKg());
+                // Schema 31 (WP7a): the account's tags by id, kg summed over its compounds, written only where stated, as an older image has none.
+                if(s.tags()!=null){var parts=new ArrayList<String>();s.tags().byId().forEach((id,a)->{double kg=0;for(double x:a)kg+=x;parts.add(id+"="+kg);});text.append("/tags=").append(parts);}
+            }
         }
         return text.toString();
     }

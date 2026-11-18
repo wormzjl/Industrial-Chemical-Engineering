@@ -1595,7 +1595,19 @@ public final class PassiveStepSolver {
                     var state=model.flashTP(t,p,x,checkpoint);
                     if(!plan.solids().empty())state=state.withSolids(plan.solids().scale(factor));
                     if(nodes==null)nodes=new ArrayList<>(graph.reservoirs());
-                    nodes.set(node,new PassiveNetwork.Reservoir(n.id(),n.elevation(),state,n.kind(),new PassiveNetwork.Inventory(n.inventory().volume(),PhaseLayout.totalAmounts(state),state.internalEnergy(),state.solids())));
+                    var amounts=PhaseLayout.totalAmounts(state);
+                    // WP7a: the account's tags in the same ratio to the generator's moles as the plan's to its own.
+                    var tags=plan.tags()==null?null:plan.tags().rescaled(plan.moles(),amounts);
+                    nodes.set(node,new PassiveNetwork.Reservoir(n.id(),n.elevation(),state,n.kind(),new PassiveNetwork.Inventory(n.inventory().volume(),amounts,state.internalEnergy(),state.solids()).withTags(tags)));
+                }
+                else {
+                    // WP7a: a generator that stands keeps no tags the account no longer has (the debit is what the pass books): its
+                    // tags are the plan's on its own moles, replaced alone (no flash) unless already equal to 1e-12 per (tag, carrier).
+                    var held=n.inventory().moles();var tags=plan.tags()==null?null:plan.tags().rescaled(plan.moles(),held);
+                    if(!sameTags(n.inventory().tags(),tags)) {
+                        if(nodes==null)nodes=new ArrayList<>(graph.reservoirs());
+                        nodes.set(node,new PassiveNetwork.Reservoir(n.id(),n.elevation(),n.state(),n.kind(),n.inventory().withTags(tags)));
+                    }
                 }
             }
             int valve=-1;
@@ -1636,6 +1648,13 @@ public final class PassiveStepSolver {
         return at!=null&&at.temperature()>0&&Double.isFinite(at.temperature())?at.temperature():plan.temperature();
     }
     /** Whether {@code a} and {@code b} hold the same shares of their totals, to 1e-12. */
+    /** Whether two generators' tags agree to 1e-12 relative per (tag, carrier), both null included (WP7a). */
+    static boolean sameTags(com.wormzjl.icheme.science.solute.TagSet a,com.wormzjl.icheme.science.solute.TagSet b) {
+        if(a==null||b==null)return a==b;
+        if(a.tags()!=b.tags()||a.carriers()!=b.carriers())return false;
+        for(int t=0;t<a.tags();t++)for(int c=0;c<a.carriers();c++){double x=a.get(t,c),y=b.get(t,c);if(Math.abs(x-y)>1e-12*Math.max(Math.abs(x),Math.abs(y)))return false;}
+        return true;
+    }
     private static boolean sameShares(double[] a,double[] b) {
         double ta=0,tb=0;for(double v:a)ta+=v;for(double v:b)tb+=v;
         if(!(ta>0)||!(tb>0)||a.length!=b.length)return false;

@@ -256,11 +256,7 @@ public final class TagTransport {
             if (kind.tagClass() != TagKind.TagClass.DISSOLVED || kind.stranded() == TagKind.Stranded.STAY) continue;
             int target = -1;
             if (kind.stranded() == TagKind.Stranded.WATER) target = model.carriesAt(t, water) && liquid[water] > 0 ? water : -1;
-            else for (int c = 0; c < liquid.length; c++) {
-                double lower = model.cutLowerKelvinAt(c);
-                if (!model.carriesAt(t, c) || !(liquid[c] > 0) || Double.isNaN(lower)) continue;
-                if (target < 0 || lower >= model.cutLowerKelvinAt(target)) target = c;
-            }
+            else target = model.heaviestCut(t, liquid);
             if (target < 0) continue;
             for (int c = 0; c < liquid.length; c++) {
                 // A debt on an account strands as an amount does (WP4d-1): it rides its tag's carrier.

@@ -275,7 +275,7 @@ public final class WorldTopologyLedger {
             for(var entry:columns.entrySet()) {
                 var unit=entry.getValue();
                 if(entry.getKey()!=unit.id()||unit.id()>=nextIdentity||active.containsKey(unit.id())||unit.totals().taken().moles().length!=count)throw new IllegalArgumentException("Invalid column unit identity");
-                for(var s:unit.stations())if(s.account().moles().length!=count)throw new IllegalArgumentException("Column account axis mismatch");
+                for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
             }
             for(var r:active.values())if(r.device.suspended()&&!columns.containsKey(r.device.suspendedBy()))throw new IllegalArgumentException("Device "+r.device.id()+" is held by no column");
             // A shaft unit (W3): an identity of its own, beside the devices and the column units; one part per cell.
@@ -533,21 +533,40 @@ public final class WorldTopologyLedger {
     /** Installs or replaces a column unit's facts. A new one takes an identity reserved below {@link #nextIdentity()}. */
     public void column(ColumnUnit unit) {
         owned();if(unit.id()>=nextIdentity||active.containsKey(unit.id())||latest.containsKey(unit.id()))throw new IllegalArgumentException("Invalid column unit identity");
-        for(var s:unit.stations())if(s.account().moles().length!=basis.components().size())throw new IllegalArgumentException("Column account axis mismatch");
+        int count=basis.components().size();
+        for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
         columns.put(unit.id(),unit);version++;
     }
     /**
      * A column unit dismantled with its column: its accounts leave the world, booked as destroyed material (plan section 12),
-     * as a removed vessel's contents are. Its totals go with it.
+     * as a removed vessel's contents are, their tags by tag id (WP7a; an account's debt with its sign). Its totals go with it.
+     * A station that holds moles with no tags stated is refused: its owner states them first ({@code ColumnOperation.explicit}),
+     * so no default profile is dropped.
      */
     public void removeColumn(long id) {
-        owned();var unit=columns.remove(id);if(unit==null)return;
-        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());
+        owned();var unit=columns.get(id);if(unit==null)return;
+        for(var s:unit.stations())if(s.implicitTags())throw new IllegalStateException("Column unit "+id+" leaves with a station of no tags stated on moles held");
+        columns.remove(id);
+        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());var tags=new TreeMap<>(destroyed.tagMasses());
         for(var s:unit.stations()) {
             var n=s.account().moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=s.account().energy();
             for(var p:s.solids().populations())solids.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);
+            bookTags(tags,s.tags());
         }
-        destroyed=new MaterialTotal(moles,energy,solids,destroyed.tagMasses());version++;
+        destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
+    }
+    /**
+     * The column units' account tags by tag id, kg (WP7a), for the world's closure: the stations with tags stated. A station of
+     * none stated holds its moles' default profile, which needs the world's tag axis: {@code ColumnOperation} adds those.
+     */
+    public Map<String,Double> columnTags() {
+        owned();var out=new TreeMap<String,Double>();
+        for(var u:columns.values())for(var s:u.stations())bookTags(out,s.tags());
+        return out;
+    }
+    private static void bookTags(Map<String,Double> into,ColumnUnit.Tags tags) {
+        if(tags==null)return;
+        for(var e:tags.byId().entrySet()){double kg=0;for(double x:e.getValue())kg+=x;if(kg!=0)into.merge(e.getKey(),kg,Double::sum);}
     }
     /**
      * The shaft units (W3), by identity: a read-only live view (M-09), so a caller that keeps it sees later writes, and a
