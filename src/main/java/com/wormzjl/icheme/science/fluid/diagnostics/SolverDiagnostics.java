@@ -154,6 +154,8 @@ public final class SolverDiagnostics {
     /** T2: the vessels whose cracked mass became the cracking law's products at an interval's start (SoluteExchange.crack), and the
      * island growths the reaction sites asked for so that an island lists every product of its cracking cuts (Reactions.cracks). */
     public static final LongAdder crackingExchanges=new LongAdder(),crackingGrowths=new LongAdder();
+    /** T3: the passage cracking terms a tag pass applied, one per pipe and carrier. */
+    public static final LongAdder crackingPassageTerms=new LongAdder();
     /** States whose trace phases were folded ({@code FluidThermodynamics.folded}, decision D34), and the active-set passes
      * solved again because the reconstruction folded a phase the pass had solved. */
     public static final LongAdder traceFolds=new LongAdder();
@@ -296,7 +298,7 @@ public final class SolverDiagnostics {
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
-        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("saltPendingPhases",saltPendingPhases);
+        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("saltPendingPhases",saltPendingPhases);
         return Collections.unmodifiableMap(map);
     }
 

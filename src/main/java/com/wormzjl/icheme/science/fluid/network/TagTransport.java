@@ -426,8 +426,12 @@ public final class TagTransport {
         }
         for (int l = 0; l < links; l++) for (int c = 0; c < carriers; c++) movedTotal[l] += moved[ALL][l][c];
 
+        // T3: per carrier and link what the link carried of the spent tags (the reacting mass of a passage is the carrier's
+        // flow less them), on an island whose plan has a passage's cracking term.
+        boolean[] spent = null;
+        if (model.cracking() != null && !plan.passageIds().isEmpty()) { spent = new boolean[tagCount]; for (int t : model.cracking().spent()) spent[t] = true; }
         var pass = new Pass(model, nodes, n, carriers, tagCount, fixed, junction, start, held, donor, receiver, outgoing, moved, removed, added,
-                heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>());
+                heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>(), spent, spent == null ? null : new double[carriers][links]);
         // WP4b-2: the interval's speciation exchanges on the start amounts of their vessels, before every system. T2: each part
         // reads the vessel's moles as the parts before it left them (the cracking part reads what the solid part left).
         var exchanged = new HashMap<Integer, double[]>();
@@ -530,7 +534,7 @@ public final class TagTransport {
     private record Pass(TagModel model, List<PassiveNetwork.Reservoir> nodes, int n, int carriers, int tagCount, boolean[] fixed, boolean[] junction,
                         double[][][] start, double[][][] held, int[] donor, int[] receiver, int[][] outgoing, double[][][] moved, double[][][][] removed,
                         EnumMap<BoundaryTransfer.Kind, double[][]> added, double[] heldTotal, double[][] removedTotal, double[] movedTotal,
-                        double[][][] end, TreeMap<Key, double[][]> booked) {
+                        double[][][] end, TreeMap<Key, double[][]> booked, boolean[] spent, double[][] spentPassed) {
         /** The rows of carrier {@code c} in the scope of {@code tagClass}. */
         Scoped system(int c, TagKind.TagClass tagClass) {
             int links = donor.length;
@@ -577,6 +581,7 @@ public final class TagTransport {
                 int g = donor[l], j = receiver[l];
                 if (!fixed[g] || !(system.moved[l] > 0) || !(system.held[g] > 0) || start[g][t][c] == 0) continue;
                 double supplied = start[g][t][c] * (system.moved[l] / system.held[g]);
+                if (spent != null && spent[t]) spentPassed[c][l] += supplied;
                 book(nodes.get(g).id(), BoundaryTransfer.Kind.EXCHANGE, 1)[t][c] += supplied;
                 if (fixed[j]) {
                     // A passage between two fixed nodes converts what it carries too (WP4s: a heat side from a supply to a drain).
@@ -606,6 +611,8 @@ public final class TagTransport {
                 for (int k = 0; k < REMOVALS.size(); k++) if (solved.left()[m][k][i] != 0) book(nodes.get(i).id(), REMOVALS.get(k), -1)[t][c] += solved.left()[m][k][i];
             }
             for (int l = 0; l < links; l++) if (solved.toFixed()[m][l] != 0) book(nodes.get(receiver[l]).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += solved.toFixed()[m][l];
+            // T3: what each link carried of a spent tag from a donor that is not fixed, before a passage's own conversion of it.
+            if (spent != null && spent[t]) for (int l = 0; l < links; l++) spentPassed[c][l] += solved.passed()[m][l] + (solved.converted() == null ? 0 : solved.converted()[m][l]);
         }
 
         double[][] book(long nodeId, BoundaryTransfer.Kind kind, int direction) { return TagTransport.book(booked, nodeId, kind, direction, tagCount, carriers); }
@@ -816,7 +823,21 @@ public final class TagTransport {
                     crackK[crack.carrier()][i] += crack.coefficient();
                 }
             }
-            crackTag = crackK == null ? -1 : cracking.cracked();
+            // T3: the passage shares by carrier and pipe; a pipe's two directions share its X.
+            for (long id : plan.passageIds()) {
+                Integer p = pipeIndex.get(id);
+                if (p == null) continue;
+                for (var crack : plan.passages(id)) {
+                    if (!(crack.coefficient() > 0)) continue;
+                    if (cracking == null) throw new IllegalStateException("Tag transport: a cracking term on pipe " + id + " on a model without a cracking plan");
+                    if (crack.carrier() >= pass.carriers) throw new IllegalStateException("Tag transport: a cracking term on pipe " + id + " names carrier " + crack.carrier() + ", not on the island's list");
+                    if (passX == null) passX = new double[pass.carriers][];
+                    if (passX[crack.carrier()] == null) passX[crack.carrier()] = new double[pipeIds.length];
+                    passX[crack.carrier()][p] = crack.coefficient();
+                    SolverDiagnostics.count(SolverDiagnostics.crackingPassageTerms);
+                }
+            }
+            crackTag = crackK == null && passX == null ? -1 : cracking.cracked();
             if (crackTag >= 0 && (term(crackTag) || used(crackTag))) throw new IllegalStateException("Tag transport: cracked has a term of its own or a record uses it");
             if (!live.isEmpty()) {
                 salted = new TreeSet<>();
@@ -846,6 +867,8 @@ public final class TagTransport {
 
         /** Per carrier the summed cracking {@code k} per node (T2), null where the carrier has none; null without any. */
         double[][] crackK;
+        /** Per carrier the passage share {@code X} per pipe (T3), null where the carrier has none; null without any. */
+        double[][] passX;
         /** The tag cracked's index where the island has a cracking term, else -1 (then nothing of T2 runs in the pass). */
         int crackTag = -1;
 
@@ -865,18 +888,46 @@ public final class TagTransport {
          * the records made of it as sources. At a closed node {@code cracked_end (1 + k dt) = cracked_start + made + k dt (m_c - S_c)}.
          * The self loss is no reaction: no record's {@code react} or {@code make}; the ledger books the net, source less loss,
          * as made (used where it is below 0).
+         *
+         * <p>T3, a passage with share {@code X} on the carrier: of the {@code cracked} a link carries it converts {@code X}
+         * (the rows' conversion, the self term of the passage) and its receiver gains {@code X max(0, m - S)}, {@code m} the
+         * carrier's mass the link moved and {@code S} what it carried of the spent tags, so the receiver gets
+         * {@code x (1 - X) + X (m - S)}: {@code X} of the carrier's reacting mass, its {@code cracked} included, ends as
+         * {@code cracked}. A fixed receiver books it as {@code EXCHANGE}, as a record's product at a fixed node is.</p>
          */
         void settleCracks(int c) {
-            var model = pass.model; int n = pass.n, t = crackTag;
+            var model = pass.model; int n = pass.n, t = crackTag, links = pass.donor.length;
             var system = pass.system(c, model.tags().get(t).tagClass());
-            var b = pass.rhs(t, c, system, null);
+            var x = passX == null ? null : passX[c];
+            double[] survive = null, conversion = null;
+            if (x != null) {
+                survive = new double[x.length]; conversion = new double[links];
+                for (int p = 0; p < x.length; p++) survive[p] = 1 - x[p];
+                for (int l = 0; l < links; l++) conversion[l] = x[l / 2];
+            }
+            double[] lost = {0};
+            var b = pass.rhs(t, c, system, survive, (amount, l) -> lost[0] += amount);
             boolean holds = b != null;
+            double source = 0;
+            if (x != null) {
+                double molar = model.molarMassAt(c);
+                for (int l = 0; l < links; l++) {
+                    double share = x[l / 2], moved = pass.moved[ALL][l][c];
+                    if (!(share > 0) || !(moved > 0)) continue;
+                    double reacting = moved * molar - pass.spentPassed[c][l];
+                    if (!(reacting > 0)) continue;
+                    double add = share * reacting; int j = pass.receiver[l];
+                    source += add;
+                    if (pass.fixed[j]) { pass.book(pass.nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += add; continue; }
+                    if (b == null) b = new double[n];
+                    b[j] += add; holds = true;
+                }
+            }
             if (sources[t] != null) {
                 if (b == null) b = new double[n];
                 for (int i = 0; i < n; i++) if (sources[t][i][c] > 0) { b[i] += sources[t][i][c]; holds = true; }
             }
-            var k = crackK[c];
-            double source = 0;
+            var k = crackK == null ? null : crackK[c];
             double[] loss = null;
             if (k != null) {
                 var spent = model.cracking().spent(); double molar = model.molarMassAt(c);
@@ -885,7 +936,7 @@ public final class TagTransport {
                     if (pass.fixed[i] || !(k[i] > 0)) continue;
                     loss[i] = k[i] * dt * system.held[i];
                     double s = 0;
-                    for (int x : spent) s += pass.end[i][x][c];
+                    for (int u : spent) s += pass.end[i][u][c];
                     double reacting = pass.held[ALL][i][c] * molar - s;
                     if (!(reacting > 0)) continue;
                     double add = k[i] * dt * reacting;
@@ -893,14 +944,17 @@ public final class TagTransport {
                     b[i] += add; source += add; holds = true;
                 }
             }
-            if (!holds) return;
+            // No node of the island holds or gains it (a passage between two fixed nodes): what the passage made and converted
+            // is booked at the fixed nodes already; the ledger still takes it.
+            if (!holds) { double net = source - lost[0]; if (net >= 0) made[t] += net; else used[t] -= net; return; }
             var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
-                    pass.movedTotal, pass.outgoing, loss, null);
+                    pass.movedTotal, pass.outgoing, loss, conversion);
             var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", cracking)", new boolean[]{false});
             if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
             pass.book(t, c, solved, 0);
-            double self = 0;
+            double self = lost[0];
             if (solved.reacted() != null) for (int i = 0; i < n; i++) self += solved.reacted()[0][i];
+            if (solved.converted() != null) for (int l = 0; l < links; l++) self += solved.converted()[0][l];
             double net = source - self;
             if (net >= 0) made[t] += net; else used[t] -= net;
         }

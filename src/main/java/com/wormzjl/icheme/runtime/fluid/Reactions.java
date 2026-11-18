@@ -583,13 +583,18 @@ public final class Reactions {
         var atOnce = new TreeMap<Long, List<Integer>>();
         var salts = new TreeMap<Long, List<TagPlan.Salt>>();
         var cracks = new TreeMap<Long, List<TagPlan.Crack>>();
+        var passages = new TreeMap<Long, List<TagPlan.Crack>>();
         for (var e : sites.entrySet()) {
             var site = e.getValue();
             if (site.island != island || !site.any()) continue;
-            if (site.kind == Integrity.Kind.VESSEL && crackingIndex >= 0) {
+            // T2: a vessel's cracking terms (k); T3: a heat side's (its passage share X), keyed by its pipe.
+            if (crackingIndex >= 0) {
                 var crack = new ArrayList<TagPlan.Crack>();
                 for (int c = 0; c < site.crack.length; c++) if (site.crack[c] > 0) crack.add(new TagPlan.Crack(crackingIndex, c, site.crack[c]));
-                if (!crack.isEmpty()) cracks.put(e.getKey(), crack);
+                if (!crack.isEmpty()) {
+                    if (site.kind == Integrity.Kind.VESSEL) cracks.put(e.getKey(), crack);
+                    else passages.put(PhysicalFluidTopology.sideIdentity(e.getKey()), crack);
+                }
             }
             var terms = new ArrayList<TagPlan.Term>();
             var listed = new ArrayList<Integer>();
@@ -609,7 +614,7 @@ public final class Reactions {
                 if (!salt.isEmpty()) salts.put(PhysicalFluidTopology.sideIdentity(e.getKey()), salt);
             }
         }
-        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks);
+        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages);
         SolverDiagnostics.count(SolverDiagnostics.reactionPlans);
         var before = plans.getOrDefault(island, TagPlan.EMPTY);
         if (plan.equals(before)) return;
@@ -644,7 +649,7 @@ public final class Reactions {
                 Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
                 // WPK-1: the clean wall's area, the one the coke's kilograms are per (never the compiled, narrowed passage's).
                 site.area = Integrity.cleanWall(topology.active().get(id));
-                if (e != null) side(g, g.pipes().get(e), site.area, view, next, parts, bar, rate);
+                if (e != null) side(g, g.pipes().get(e), site.area, view, next, parts, bar, rate, crack);
             }
         }
         boolean moved = dropped, deposits = false;
@@ -710,9 +715,9 @@ public final class Reactions {
         // (WPK-2), which the exchange at an interval's start settles; nor is a step of the combustion mechanism (CK-1), which
         // its own module runs.
         if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Account || record.law() instanceof Reaction.Kinetic || !record.sites().contains(at)) return false;
-        // T2: the thermal cracking law uses no tag; it serves a vessel alone until T3 gives a heat side and a column's bottom
-        // their terms (this is the one place that holds them back), on a model with the law's plan.
-        if (record.law() instanceof Reaction.Cracking) return at == Reaction.Site.VESSEL && view.model.tagModel().cracking() != null;
+        // T2: the thermal cracking law uses no tag; it serves a vessel (T2) and a heat side's passage (T3) on a model with the
+        // law's plan; a column's bottom takes it in its own cycle (BottomSite), not here.
+        if (record.law() instanceof Reaction.Cracking) return (at == Reaction.Site.VESSEL || at == Reaction.Site.HEAT_SIDE) && view.model.tagModel().cracking() != null;
         if (record.law() instanceof Reaction.Equilibrium) return view.gases[r];
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();
@@ -765,10 +770,11 @@ public final class Reactions {
     /**
      * A heat side on {@code pipe}: each first-order record's {@code X} over the passage, and the threshold record's
      * ({@link #coking}). Its window reads the hotter end; its residence time the oil liquid's volume flow
-     * ({@link #oilVolumeFlow}); no oil liquid moved, no term. Each {@code equilibrium} record's salt term ({@link #salt}),
-     * on the colder end, into {@code next} (its constant) and {@code bar} (its pressure).
+     * ({@link #volumeFlow}); no oil liquid moved, no term. Each {@code equilibrium} record's salt term ({@link #salt}),
+     * on the colder end, into {@code next} (its constant) and {@code bar} (its pressure). The cracking record's passage
+     * shares into {@code crack} ({@link #passage}, T3).
      */
-    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, double area, View view, double[] next, double[] parts, double[] bar, double[] rate) {
+    private void side(PassiveNetwork g, PassiveNetwork.Pipe pipe, double area, View view, double[] next, double[] parts, double[] bar, double[] rate, double[] crack) {
         var a = g.reservoirs().get(pipe.first());
         var b = g.reservoirs().get(pipe.second());
         if (a.empty() && b.empty()) return;
@@ -776,6 +782,7 @@ public final class Reactions {
         for (int r = 0; r < records.size(); r++)
             if (records.get(r).law() instanceof Reaction.Equilibrium law && applies(r, view, Reaction.Site.HEAT_SIDE)) salt(r, law, cold.state(), next, bar);
         var hot = a.empty() ? b : b.empty() ? a : b.state().temperature() > a.state().temperature() ? b : a;
+        if (crackingIndex >= 0 && applies(crackingIndex, view, Reaction.Site.HEAT_SIDE) && inside(crackingIndex, hot.state())) passage(pipe, a, b, view, crack);
         double tau = Double.NaN;
         for (int r = 0; r < records.size(); r++) {
             if (records.get(r).law() instanceof Reaction.ThresholdDeposit law) {
@@ -784,7 +791,7 @@ public final class Reactions {
             }
             if (!applies(r, view, Reaction.Site.HEAT_SIDE) || !(records.get(r).law() instanceof Reaction.FirstOrder first) || !inside(r, hot.state())) continue;
             if (Double.isNaN(tau)) {
-                double flow = oilVolumeFlow(view, pipe, a, b);
+                double flow = volumeFlow(view, pipe, a, b, false);
                 double volume = pipe.volume();
                 tau = flow > 0 && volume > 0 ? volume / flow : 0;
             }
@@ -792,6 +799,33 @@ public final class Reactions {
             double in = (a.empty() ? b : a).state().temperature(), out = (b.empty() ? a : b).state().temperature();
             SolverDiagnostics.count(SolverDiagnostics.reactionRates, 3);
             next[r] = Reaction.passage(first.k(in, (in + out) / 2, out), tau);
+        }
+    }
+
+    /**
+     * A heat side's cracking terms (T3, stage 1; plan 7.1): per carrier that cracks ({@code CrackingPlan.reactant}) and that
+     * the passage moved, {@code X_c = 1 - exp(-k_c tau)}, {@code k_c} Simpson's mean of {@code Table.rate} at the two ends'
+     * temperatures and their middle ({@link Reaction.FirstOrder#k(double, double, double)}'s form), {@code tau} the passage's
+     * volume over the whole stream's volume flow ({@link #volumeFlow}: a vapour cracks too), kept only at or above
+     * {@link #CRACK_SCREEN} of the carrier, into {@code crack}. Three {@code reactionRates} counts per carrier evaluated.
+     */
+    private void passage(PassiveNetwork.Pipe pipe, PassiveNetwork.Reservoir a, PassiveNetwork.Reservoir b, View view, double[] crack) {
+        var plan = view.model.tagModel().cracking();
+        var transfer = view.transfer(pipe.id());
+        if (transfer == null) return;
+        double flow = volumeFlow(view, pipe, a, b, true), volume = pipe.volume();
+        double tau = flow > 0 && volume > 0 ? volume / flow : 0;
+        if (!(tau > 0)) return;
+        double in = (a.empty() ? b : a).state().temperature(), out = (b.empty() ? a : b).state().temperature(), middle = (in + out) / 2;
+        var forward = transfer.forward().phaseMoles(); var reverse = transfer.reverse().phaseMoles();
+        for (int c = 0; c < crack.length && c < forward[0].length; c++) {
+            double moved = 0;
+            for (int p = 0; p < 3; p++) moved += forward[p][c] + reverse[p][c];
+            if (plan.reactant(c) < 0 || !(moved > 0)) continue;
+            SolverDiagnostics.count(SolverDiagnostics.reactionRates, 3);
+            double k = (plan.rate(c, in) + 4 * plan.rate(c, middle) + plan.rate(c, out)) / 6;
+            double x = Reaction.passage(k, tau);
+            if (x >= CRACK_SCREEN) crack[c] = x;
         }
     }
 
@@ -859,14 +893,22 @@ public final class Reactions {
     }
 
     /**
-     * The oil liquid's volume flow through {@code pipe} over the last interval, m³/s (D-r10): the oil-liquid moles it moved
-     * (both directions), as mass over each end's oil-liquid density, over the interval's seconds; the mean of the two ends,
-     * an end without oil liquid taking the other's. 0 when no oil liquid moved or neither end holds oil liquid.
+     * The volume flow through {@code pipe} over the last interval that a passage's residence time reads, m³/s; the record's
+     * kind chooses the form. {@code whole} (the cracking record, T3): the whole stream's, every phase's volume as the
+     * transfer states it at its donor (both directions) over the interval's seconds, as {@code Decoke.passage} reads it.
+     * Otherwise the oil liquid's (D-r10): the oil-liquid moles it moved (both directions), as mass over each end's oil-liquid
+     * density, over the interval's seconds; the mean of the two ends, an end without oil liquid taking the other's. 0 when
+     * nothing (no oil liquid) moved or neither end holds oil liquid.
      */
-    static double oilVolumeFlow(View view, PassiveNetwork.Pipe pipe, PassiveNetwork.Reservoir a, PassiveNetwork.Reservoir b) {
+    static double volumeFlow(View view, PassiveNetwork.Pipe pipe, PassiveNetwork.Reservoir a, PassiveNetwork.Reservoir b, boolean whole) {
         var transfer = view.transfer(pipe.id());
         double seconds = view.result.advancedSeconds();
         if (transfer == null || !(seconds > 0)) return 0;
+        if (whole) {
+            double volume = 0;
+            for (var stream : new PipeTransfer.Stream[]{transfer.forward(), transfer.reverse()}) for (double v : stream.phaseVolumes()) volume += v;
+            return volume / seconds;
+        }
         var mw = view.model.molecularWeights();
         double mass = 0;
         for (var stream : new PipeTransfer.Stream[]{transfer.forward(), transfer.reverse()}) {
