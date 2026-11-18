@@ -393,6 +393,11 @@ class StillRuntimeTest {
      * the default profile on its moles).
      */
     private static Rig crudeStill(boolean stated, double fill, double temperature) {
+        return crudeStill(stated, false, fill, temperature);
+    }
+
+    /** As {@link #crudeStill(boolean, double, double)}; {@code zero}: the pot's tags stated, every one 0 kg. */
+    private static Rig crudeStill(boolean stated, boolean zero, double fill, double temperature) {
         var model = FluidTestSupport.networkModel();
         var preset = mediumCrude();
         var x = preset.moleFractions();
@@ -403,7 +408,10 @@ class StillRuntimeTest {
                 outlet(VENT, 30), plain(302, 1, 30, Kind.PIPE), plain(4, 2, 30, Kind.VOID));
         var states = new HashMap<Long, PassiveNetwork.Reservoir>();
         var pot = contents(model, per(model, x, temperature, 150_000), fill, true);
-        if (stated) {
+        if (zero) {
+            var axis = model.tagModel();
+            pot = new PassiveNetwork.Reservoir(POT, 0, pot.state(), PassiveNetwork.NodeKind.RESERVOIR, pot.inventory().withTags(axis.set(new double[axis.tagCount()][model.componentCount()])));
+        } else if (stated) {
             var spec = new FluidDeviceSpec(1, temperature, 150_000, x).withContents(preset.contents());
             pot = new PassiveNetwork.Reservoir(POT, 0, pot.state(), PassiveNetwork.NodeKind.RESERVOIR, pot.inventory().withTags(spec.stated(model, pot.inventory().moles())));
         }
@@ -598,6 +606,45 @@ class StillRuntimeTest {
         held[0] = 1;
         rig.ledger.still(StillUnit.built(POT, WATER, DISTILLATE, VENT, 0, new BatchStill.Design(VOLUME, BatchStill.Heater.SOLID, true, 0), m).withAccounts(new Account(held, 0), Account.empty(m)));
         assertThrows(IllegalStateException.class, () -> rig.ledger.removeStill(POT));
+    }
+
+    /**
+     * WP7b-1: a pot of the medium crude's cuts whose tags are stated, every one 0 kg (so the tag pass runs), distils: the vent
+     * carries no tag, so no booking crosses, and the head and vent accounts hold 0 kg of every tag; each tag over the world
+     * stays constant. Before, a missing booking read as a skipped pass and the arrival took its moles' default profile.
+     */
+    @Test
+    void aPotStatedWithNoTagsGivesAHeadWithNoTags() {
+        var rig = crudeStill(false, true, .6, 300);
+        var axis = rig.model.tagModel();
+        var charge = axis.defaults(rig.potNode().inventory().moles());
+        var before = worldTags(rig);
+        rig.run(3000);
+        var after = worldTags(rig);
+        var u = rig.unit();
+        assertNotNull(u.headTags(), "the head's account is explicit");
+        var head = account(rig, u.headTags(), u.head());
+        var vent = account(rig, u.ventingTags(), u.venting());
+        var dGave = rig.tagged.getOrDefault(DISTILLATE, new double[axis.tagCount()]);
+        var vGave = rig.tagged.getOrDefault(VENT, new double[axis.tagCount()]);
+        var dMoles = rig.given.getOrDefault(DISTILLATE, new double[rig.model.componentCount()]);
+        var vMoles = rig.given.getOrDefault(VENT, new double[rig.model.componentCount()]);
+        var arrived = new double[dMoles.length];
+        for (int c = 0; c < arrived.length; c++) arrived[c] = dMoles[c] + vMoles[c] + u.head().moles()[c] + u.venting().moles()[c];
+        double arrivedKg = kg(rig, arrived);
+        assertTrue(arrivedKg > 1, "the pot boiled: " + arrivedKg + " kg");
+        double worst = 0, held = 0;
+        for (int t = 0; t < axis.tagCount(); t++) {
+            double scale = Math.max(charge.total(t), 1e-300);
+            worst = Math.max(worst, Math.abs(after[t] - before[t]) / scale);
+            assertEquals(before[t], after[t], 1e-12 * scale, axis.tags().get(t).id() + " is constant over the world");
+            held += Math.abs(head.total(t)) + Math.abs(vent.total(t)) + Math.abs(dGave[t]) + Math.abs(vGave[t]);
+        }
+        int sulfur = tag(rig, "sulfur");
+        double wouldBe = axis.defaults(arrived).total(sulfur);
+        System.out.printf(Locale.ROOT, "WP7B1_ZERO arrived %.4f kg; tags at the head (accounts and gifts) %.3e kg; world drift worst %.3e of the charge's default profile; the default profile's sulfur on what arrived %.6e kg (%.4f wt%%)%n",
+                arrivedKg, held, worst, wouldBe, 100 * wouldBe / arrivedKg);
+        assertEquals(0, held, 0, "no tag reaches the head");
     }
 
     private static void print(String what, Rig rig) {
