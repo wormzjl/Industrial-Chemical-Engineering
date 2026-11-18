@@ -78,8 +78,9 @@ outlets only. `SmallUnitRecordingTest` (holdGates) reruns both and holds the fil
 Records the card `contents`: `crude_contents.json`. `CrudeContentsRecorder` (test source) reads the medium crude's
 Contents as a generator of its preset shows them (`runtime.fluid.PresetContents`), runs the sample crude unit with that
 crude's contents (`CrudeContentsRecorder.sample`, also `SampleMaterialsTest`'s sample) and rates it
-(`SheetMetallurgy.rate`): T-101's top pH and carbon steel rate and its bottom's carbon steel rate, read from the column's
-parts in `CrudeContentsRecorder.column(Row)` (the one place to re-point when a column is rated by one worst spot); the
+(`SheetMetallurgy.rate`): T-101's top pH and carbon steel rate from the column's rating (the governing spot, the top with
+the crude) and its bottom's carbon steel rate from the bottom spot's digest (`SheetMetallurgy.spots`, `ColumnParts`),
+in `CrudeContentsRecorder.column(Row, spots)`, the one place the recording reads the column; the
 `thermal_cracking` record's lower temperature; the sulfur tag's `burns_to` as kg of sulfur dioxide per kg.
 `SampleMaterialsTest.theTutorialRecordingIsTheSample` (`test`) reruns it on that test's own sample run and holds the
 file equal within 1e-9.

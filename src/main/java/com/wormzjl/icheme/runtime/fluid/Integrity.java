@@ -865,9 +865,10 @@ public final class Integrity {
         double kw = waterIonisation == null ? Double.NaN : waterIonisation.constant(state.temperature());
         // The one function a sheet's Materials tab calls too (WP8d, StockDigest).
         var tags = node.inventory().tags();
-        if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, state, null, null, null, null, kw);
+        var phases = new com.wormzjl.icheme.science.integrity.StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
+        if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, null, null, null, null, kw);
         var held = contents(view);
-        return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, state, held.tags(), tags, node.inventory().moles(),
+        return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, held.tags(), tags, node.inventory().moles(),
                 new com.wormzjl.icheme.science.integrity.StockDigest.Indices(held.sulfur(), held.acid(), held.acidIon(), held.baseIon(), held.caustic()), kw);
     }
 

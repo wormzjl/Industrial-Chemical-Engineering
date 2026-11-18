@@ -252,10 +252,10 @@ final class SampleMaterialsTest {
         try (var in = SampleMaterialsTest.class.getResourceAsStream(com.wormzjl.icheme.science.tutorial.cards.CrudeContentsData.PATH)) {
             recorded = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(java.util.Objects.requireNonNull(in), java.nio.charset.StandardCharsets.UTF_8));
         }
-        var now = CrudeContentsRecorder.record(CrudeContentsRecorder.column(Sample.BASE.row("T-101")));
+        var now = CrudeContentsRecorder.record(CrudeContentsRecorder.column(Sample.BASE.row("T-101"), Sample.BASE.spots()));
         same("", recorded, com.google.gson.JsonParser.parseString(CrudeContentsRecorder.toJson(now)));
         var data = com.wormzjl.icheme.science.tutorial.cards.CrudeContentsData.load();
-        assertEquals(Sample.BASE.part(ColumnParts.Kind.TOP).ph(), data.column().topPh(), 1e-9, "the top's pH");
+        assertEquals(Sample.BASE.part(ColumnParts.Kind.TOP).digest().ph(), data.column().topPh(), 1e-9, "the top's pH");
         assertTrue(data.column().topPh() < 2 && data.column().topRate() > 1, "the top is acid water");
         assertTrue(data.column().bottomRate() > 0, "the bottom sulfides");
     }

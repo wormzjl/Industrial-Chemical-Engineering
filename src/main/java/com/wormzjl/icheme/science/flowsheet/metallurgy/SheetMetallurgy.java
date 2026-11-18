@@ -309,7 +309,7 @@ public final class SheetMetallurgy {
         CorrosionDigest digest(CorrosionStandard standard, FlowStream stream) {
             var state = java.util.Objects.requireNonNull(stream.state());
             if (stream.tags() == null) return SheetMetallurgy.digest(standard, state);
-            return StockDigest.of(standard, state, tags, stream.tags(), stream.amountsView(), indices, ions.kw(state.temperature()));
+            return StockDigest.of(standard, new StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure()), tags, stream.tags(), stream.amountsView(), indices, ions.kw(state.temperature()));
         }
     }
 

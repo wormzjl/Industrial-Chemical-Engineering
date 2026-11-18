@@ -58,17 +58,17 @@ public final class CrudeContentsRecorder {
     }
 
     /**
-     * The column's three readings, carbon steel: its top's pH and rate and its bottom's rate, from the rated column's parts.
-     * The one place the recording reads the column: when a column is rated by one worst spot (no parts), re-point this.
+     * The column's three readings, carbon steel (WP7g: the column is one wall): its row's rating, the governing spot's pH and
+     * rate (the top, with the crude's acid water), and the bottom spot's own rate from its digest ({@link ColumnParts}, the
+     * model's sulfidation at the sump). The one place the recording reads the column.
+     *
+     * @param spots the column's spots ({@link SheetMetallurgy#spots})
      */
-    public static CrudeContentsData.Column column(SheetMetallurgy.Row row) {
-        SheetMetallurgy.PartRow top = null, bottom = null;
-        for (var p : row.parts()) {
-            if (p.part().kind() == ColumnParts.Kind.TOP) top = p;
-            if (p.part().kind() == ColumnParts.Kind.BOTTOM) bottom = p;
-        }
-        if (top == null || bottom == null) throw new IllegalStateException("the column has no top or bottom part");
-        return new CrudeContentsData.Column(top.ph(), top.rated(Metallurgy.CARBON_STEEL).rate(), bottom.rated(Metallurgy.CARBON_STEEL).rate());
+    public static CrudeContentsData.Column column(SheetMetallurgy.Row row, java.util.List<ColumnParts.Read> spots) {
+        var rated = row.rated(Metallurgy.CARBON_STEEL);
+        var bottom = spots.stream().filter(s -> s.part().kind() == ColumnParts.Kind.BOTTOM).findFirst().orElseThrow(() -> new IllegalStateException("the column has no bottom spot"));
+        if (!rated.wet()) throw new IllegalStateException("the column's governing spot is dry: " + rated);
+        return new CrudeContentsData.Column(rated.ph(), rated.rate(), com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(Metallurgy.CARBON_STEEL, bottom.digest()).rate());
     }
 
     /** The sample run cold and rated, its column's readings. */
@@ -80,8 +80,9 @@ public final class CrudeContentsRecorder {
         var run = FlowsheetRuns.run(sheet, SheetFixture.CATALOG, () -> {
         });
         if (run.status() != FlowsheetRun.Status.STEADY) throw new IllegalStateException("the sample is " + run.status() + ": " + run.log());
-        var rows = MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> SheetMetallurgy.rate(sheet, run, thermo, null));
-        return column(rows.rows().get(COLUMN));
+        var unit = sheet.units().stream().filter(u -> u.id().equals(COLUMN)).findFirst().orElseThrow();
+        return MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> column(SheetMetallurgy.rate(sheet, run, thermo, null).rows().get(COLUMN),
+                SheetMetallurgy.spots(sheet, run, unit, thermo, SheetMetallurgy.standard(thermo))));
     }
 
     /** The whole recording, its column's readings {@code column}. */

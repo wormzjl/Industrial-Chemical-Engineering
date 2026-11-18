@@ -1170,18 +1170,20 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double fouling=settings.fouling()?com.wormzjl.icheme.science.integrity.ColumnWear.foul(u.trayFouling(),r.share,seconds,settings.asymptoteProcessHours()*3600):u.trayFouling();
         // WP7g: the column is one wall, lost at its worst spot's rate (ColumnParts.rating): the feed as it entered, the bottom, the
         // draws, the top and the condenser on the fluid each sees, read from this cycle's own feed, products and tags when it
-        // took feed; a cycle that took none keeps the last rating. The solids erode the bottom spot alone, added to it before the
-        // largest is taken. Without the network's standard the bottom's erosion alone.
+        // took feed; a cycle that took none keeps the last spots' corrosion. The solids erode the bottom spot alone, at this
+        // cycle's own share (none on a cycle that took no feed), added to it before the largest is taken, every cycle. Without
+        // the network's standard the bottom's erosion alone.
         if(step.feedMoles()>0) {
             double[][] feedKg=null;
             if(tagged()&&feedStation!=null&&feedStation.device()!=0&&feedAvailable.total()>0)feedKg=times(availableTags.get(feedStation.device()),step.feed().total()/feedAvailable.total()).kg();
             var feedDevice=feedStation==null||feedStation.device()==0?null:topology.active().get(feedStation.device());
             var spots=spots(r,t,step.feed(),feedDevice==null?Double.NaN:feedDevice.spec().pressure(),feedKg,products,tagShares==null?null:tagShares.products(),step.feedMoles());
-            double eroded=settings.erosion()?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0;
-            var rating=spots==null?new com.wormzjl.icheme.science.integrity.ColumnParts.Rating(null,eroded,eroded>0?com.wormzjl.icheme.science.integrity.Mechanism.EROSION:null,false,Double.NaN)
-                    :com.wormzjl.icheme.science.integrity.ColumnParts.rating(spots,u.material(),settings.corrosion(),p->p.kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM?eroded:0);
-            r.wallRate=rating.rate();r.wallMechanism=rating.mechanism();r.wallWet=rating.wet();r.wallPh=rating.ph();r.wallPart=rating.part();r.spots=spots==null?List.of():spots;
+            r.spots=spots==null?List.of():spots;
         }
+        double eroded=settings.erosion()&&step.feedMoles()>0?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0;
+        var rating=r.spots.isEmpty()?new com.wormzjl.icheme.science.integrity.ColumnParts.Rating(null,eroded,eroded>0?com.wormzjl.icheme.science.integrity.Mechanism.EROSION:null,false,Double.NaN)
+                :com.wormzjl.icheme.science.integrity.ColumnParts.rating(r.spots,u.material(),settings.corrosion(),p->p.kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM?eroded:0);
+        r.wallRate=rating.rate();r.wallMechanism=rating.mechanism();r.wallWet=rating.wet();r.wallPh=rating.ph();r.wallPart=rating.part();
         double loss=com.wormzjl.icheme.science.integrity.ColumnWear.lose(u.wallLoss(),r.wallRate,seconds,settings.yearProcessHours(),WorldTopologyLedger.IntegrityFacts.MAX_LOSS);
         topology.column(u.withStations(true,stations).withTotals(totals).withWear(fouling,loss));
         // The totals book every duty whole; each utility is owed its duty (W4), the condenser's water its share, the air the rest
