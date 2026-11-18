@@ -27,6 +27,17 @@ One replay of seed 4, alone, form C, 240 slices, 1 harness thread, with an uncom
 
 **Counters that would move.** The holds of seeds 4 and 15 (and probably 6) go. Seed 4's COKING kg rises from 0 to at least 7.1. `phaseSeeds` (0 on seed 4) gains 1 for each such start; `newtonSolves` gains 1 to 2. `solidExchanges` and `certifiedAfter` do not change (the bed still grows each interval). A tools follow-up: the harness's `COKING_TANKS` and `COKING_SEED` reads give the certified base, not the state at the hold.
 
+## Built: WPS-2 (option A, 2026-11-18)
+
+The owner chose "A, closure stage". `InventoryEquilibrium.passes` seeds a rigid vessel once per solve. The condition: its pass holds no gas, gas is not in the A85 record, its failed closure folds back to the same phases, and the last iterate's volume (fluid and solids, `State.volume`) is below the wall's. The seed is `gasSpace`: `equilibriumAtVolume` on the inventory's amounts, its energy less the solids' at the pass's temperature, and the wall's volume less the solids', warm-started at the pass's T and P. There is no TP test at the iterate. Where the seeded passes fail, the first failure is rethrown. The crystal refresh's joint closure proposes nothing (`Closure.gasSpace` defaults to null). D40 A is amended in `2026-09-24-coolprop-low-temperature/D40_SEEDS_PUMP_START_UV_STEP.md`, and the code guide states it in `fluid-interval.md`.
+
+Tests (`RigidGasSpaceTest`; `CertifiedReactionsTest.aRigidLiquidFullHotResidueCokesWithNoHoldAndOpensAGasSpace`):
+- The hold's kind: 890.6 kg of oil (99 % heavy cut, 1 % light) in 1 m³ at 753.15 K and 307 015 Pa, 230 kPa above its 77 015 Pa bubble pressure. 6.943 kg of coke makes the TP restate 2.15e-3 short of the wall. Closed: 751.88 K (−1.27 K), 76 871 Pa (37 Pa under the bubble pressure there), gas 1.80e-3 of the volume (0.022 mol), one seed. Volume, energy and amounts are the inventory's.
+- A shrink of 1e-4: liquid only, 279 626 Pa, no seed.
+- A bag: the wall goes slack at 101 325 Pa (bubble 77 kPa), with no gas and no stall.
+- Oil over free water, rigid, at 420 K and 667 kPa: closed at 418.52 K and 419 842 Pa with gas 1.58e-3, beside both liquids.
+- The engine case: rigid residue at 753.15 K and 230 767 Pa (bubble 767 Pa), 30 s slices. First coke at 1.0 min, gas space from 1.5 min, no hold. At 2.5 min: 732.23 K, 374 Pa (its bubble pressure), 138.1 kg of coke, gas 4.46e-2 of the volume. Mass closes to −1.3e-16 and energy to 1.1e-16 relative, against the start plus the booked transfers.
+
 ## The stack (where the `Nonconvergence` is built; it carries no phase hold, so `at(node)` keeps it)
 
 ```
