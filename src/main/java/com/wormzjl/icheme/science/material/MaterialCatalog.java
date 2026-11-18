@@ -1219,7 +1219,18 @@ public final class MaterialCatalog {
                 throw new IllegalArgumentException(m!=null&&m.startsWith("solid.")?m:"solid."+m,invalid);
             }
         }
-        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid,sumGroup,sumMaximum);
+        // WP9 P5: what burning makes of it, a component id and its moles per mole of the tag's unit; absent: nothing booked.
+        Optional<TagKind.BurnsTo> burnsTo=Optional.empty();
+        if(o.has("burns_to")) {
+            var b=object(o,"burns_to");
+            try {
+                burnsTo=Optional.of(new TagKind.BurnsTo(text(b,"compound"),positive(b,"moles_per_mole")));
+            } catch (RuntimeException invalid) {
+                String m=invalid.getMessage();
+                throw new IllegalArgumentException(m!=null&&m.startsWith("burns_to.")?m:"burns_to."+m,invalid);
+            }
+        }
+        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid,sumGroup,sumMaximum,burnsTo);
     }
     /**
      * A {@code reactions} record ({@link Reaction}, WP4a); a refusal names the field. Every tag it names is a record of

@@ -20,14 +20,15 @@ import java.util.Set;
  * {@code maximumPerKgCarrier}: the largest content a carrier holds, kg per kg. {@code hazard}: its channel and reference for
  * a release to the air. {@code solid}: the solid it becomes in a vessel (5.5). {@code sumGroup}: the group whose members'
  * contents on one carrier sum to at most {@code sumMaximum}, kg per kg (WP3b: the resins and asphaltenes of a cut), or null
- * with {@code sumMaximum} 0 for a tag in no group.</p>
+ * with {@code sumMaximum} 0 for a tag in no group. {@code burnsTo} (WP9 P5): the compound burning makes of it, moles per
+ * mole of the tag's unit (the sulfur tag's sulfur dioxide); empty for a tag that burns to nothing the air books.</p>
  *
  * <p>The catalog reads the records ({@code MaterialCatalog.readTag}) and refuses each invalid field by name; this record
  * checks the same invariants again so that no invalid tag can be built.</p>
  */
 public record TagKind(String id, String revision, String source, Set<Carrier> carriers, TagClass tagClass,
         Stranded stranded, double molarMass, boolean particulate, Ion ion, Distribution distribution,
-        double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid, String sumGroup, double sumMaximum) {
+        double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid, String sumGroup, double sumMaximum, Optional<BurnsTo> burnsTo) {
     /** A tag id: lower case, digits and underscores, at most 64 characters. */
     public static final String ID_PATTERN = "[a-z][a-z0-9_]{0,63}";
 
@@ -73,7 +74,28 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
         }
     }
 
+    /**
+     * What burning a tag makes (WP9 P5 of batch 2026-11-16-solute-reaction-system; JSON {@code burns_to}): {@code compound}, a
+     * component id, {@code molesPerMole} moles of it per mole of the tag's unit ({@code molar_mass_kg_per_mol}). The sulfur
+     * tag's: one sulfur dioxide per sulfur atom, 64.066 / 32.065 = 1.998 kg per kg.
+     */
+    public record BurnsTo(String compound, double molesPerMole) {
+        public BurnsTo {
+            Objects.requireNonNull(compound);
+            if (compound.isBlank()) throw new IllegalArgumentException("burns_to.compound: a component id");
+            if (!(molesPerMole > 0) || !Double.isFinite(molesPerMole)) throw new IllegalArgumentException("burns_to.moles_per_mole: must be finite and above 0");
+        }
+    }
+
+    /** A tag that burns to nothing the air books (before WP9 P5). */
+    public TagKind(String id, String revision, String source, Set<Carrier> carriers, TagClass tagClass,
+            Stranded stranded, double molarMass, boolean particulate, Ion ion, Distribution distribution,
+            double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid, String sumGroup, double sumMaximum) {
+        this(id, revision, source, carriers, tagClass, stranded, molarMass, particulate, ion, distribution, maximumPerKgCarrier, hazard, solid, sumGroup, sumMaximum, Optional.empty());
+    }
+
     public TagKind {
+        Objects.requireNonNull(burnsTo);
         Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source);
         Objects.requireNonNull(tagClass); Objects.requireNonNull(ion); Objects.requireNonNull(distribution);
         Objects.requireNonNull(hazard); Objects.requireNonNull(solid);
