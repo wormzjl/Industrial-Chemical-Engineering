@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
  * the contents shrank by 1.7e-3 of the tank, more than the liquid's compressibility takes up over its margin, and the
  * liquid-only closure stalled at the pressure floor. The vessel should fall to its bubble pressure and open a gas space.
  * Here a 1 m3 tank of the heavy cut with 1 % of a light one by mass, 890.6 kg, at 753.15 K: the same coke share, taken from
- * the heavy cut as the solid exchange takes it, the coking heat (0.5 MJ/kg) taken from the stock.
+ * the heavy cut as the solid exchange takes it, and 0.5 MJ/kg taken from the stock (the coking heat of the hold's time; none
+ * since T2, kept here as the closure's stimulus).
  */
 class RigidGasSpaceTest {
     private static final Runnable NOOP = () -> {};

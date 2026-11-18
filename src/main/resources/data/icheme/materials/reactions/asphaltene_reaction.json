@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "asphaltene_reaction",
-  "revision": "asphaltene_reaction-r1",
-  "source": "Asphaltenes react to asphaltene cores (plan 8.5, the owner's cores form D-r9 of batch 2026-11-16-solute-reaction-system, WP4a, after Wiehe's phase-separation model): k = rate * exp(-25258 K * (1/T - 1/673.15 K)) (210 kJ/mol, the usual value for residue cracking) with rate 4.333e-4 1/s (0.026 per minute at 400 C); 0.825 kg of cores per kg of asphaltenes, the rest to the oil.",
+  "revision": "asphaltene_reaction-r2",
+  "source": "Asphaltenes react to asphaltene cores (plan 8.5, the owner's cores form D-r9 of batch 2026-11-16-solute-reaction-system, WP4a, after Wiehe's phase-separation model): k = rate * exp(-25258 K * (1/T - 1/673.15 K)) (210 kJ/mol, the usual value for residue cracking) with rate 4.333e-4 1/s (0.026 per minute at 400 C); 0.825 kg of cores per kg of asphaltenes, the rest (0.175 kg) cracked mass of its cut that the thermal cracking law turns into its products (THERMAL_CRACKING_PLAN.md 5.2, T2).",
   "uses": [
     {
       "tag": "asphaltenes",
@@ -13,6 +13,11 @@
     {
       "tag": "asphaltene_cores",
       "ratio": 0.825,
+      "placement": "same"
+    },
+    {
+      "tag": "cracked",
+      "ratio": 0.175,
       "placement": "same"
     }
   ],

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "core_coking",
-  "revision": "core_coking-r2",
-  "source": "Asphaltene cores above their solubility limit, 1.3 kg per kg of the resins in the node (owner, 2026-11-17), leave solution at once and become coke (the owner's cores form D-r9 of batch 2026-11-16-solute-reaction-system, WP4a, after Wiehe's phase-separation model): 0.7 kg of coke fines per kg of the excess, the other 0.3 returns to the oil. Its heat (decision D-r11 of the same batch, WP4c, after audit F7): 0.5 MJ per kg of coke, endothermic, taken from the vessel's stock where the fines become the solid icheme:coke; inside the 0.3 to 0.8 MJ/kg of coking heats, recalled; a game value.",
+  "revision": "core_coking-r3",
+  "source": "Asphaltene cores above their solubility limit, 1.3 kg per kg of the resins in the node (owner, 2026-11-17), leave solution at once and become coke (the owner's cores form D-r9 of batch 2026-11-16-solute-reaction-system, WP4a, after Wiehe's phase-separation model): 0.7 kg of coke fines per kg of the excess, the other 0.3 returns to the oil. No heat of its own (owner's X4 of 2026-11-18, THERMAL_CRACKING_PLAN.md 5.5, T2): the thermal cracking law books the heat of the cracking that makes the cores; the 0.5 MJ per kg of coke of WP4c (decision D-r11) would count it twice.",
   "uses": [
     {
       "tag": "asphaltene_cores",
@@ -32,7 +32,5 @@
     "vessel",
     "column_bottom"
   ],
-  "enthalpy": {
-    "joule_per_kg_made": 500000
-  }
+  "enthalpy": "none"
 }

@@ -34,9 +34,15 @@ class MaterialReactionTest {
                         "chloride_hydrolysis","core_coking","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","methane_account","methane_partial_oxidation",
                         "methane_steam_reforming","oxygen_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
-        for(var r:CATALOG.reactions()){assertEquals(r.id()+(r.id().equals("surface_coking")||r.id().equals("core_coking")||r.id().equals("ammonium_chloride")?"-r2":"-r1"),r.revision(),"surface_coking at r2 since WP4s's law, core_coking since its heat (WP4c), ammonium_chloride since its solid (WP4d-4)");assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());}
-        // The heat (D-r11, WP4c): only the cores' coking states one, 0.5 MJ per kg of coke fines.
-        for(var r:CATALOG.reactions())assertEquals(r.id().equals("core_coking")?500_000:0,r.enthalpyJoulePerKg(),r.id());
+        // T2: core_coking at r3 (its heat none, owner's X4), asphaltene_reaction and resin_reaction at r2 (they make cracked too).
+        for(var r:CATALOG.reactions()){
+            String revision=r.id().equals("core_coking")?"-r3":r.id().equals("surface_coking")||r.id().equals("ammonium_chloride")||r.id().equals("asphaltene_reaction")||r.id().equals("resin_reaction")?"-r2":"-r1";
+            assertEquals(r.id()+revision,r.revision(),"surface_coking at r2 since WP4s's law, core_coking at r3 since T2 took its heat away, ammonium_chloride since its solid (WP4d-4), the asphaltenes' and resins' records since they make cracked (T2)");
+            assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());
+        }
+        // The heat: none states one per kg made since T2 (old: core_coking 0.5 MJ per kg of coke fines, D-r11 of WP4c): the
+        // thermal cracking law books the cracking heat, per mole made (owner's X4).
+        for(var r:CATALOG.reactions())assertEquals(0,r.enthalpyJoulePerKg(),r.id());
 
         var hydrolysis=record("chloride_hydrolysis");
         assertEquals(List.of(new Reaction.Use("hydrolysable_chloride",1)),hydrolysis.uses());
@@ -65,8 +71,12 @@ class MaterialReactionTest {
             double arrhenius=Math.exp(-25258*(1/t-1/673.15));
             assertEquals(4.333e-4*arrhenius,ka.k(t),1e-14*ka.k(t));assertEquals(2.167e-4*arrhenius,kr.k(t),1e-14*kr.k(t));
         }
-        assertEquals(List.of(new Reaction.Use("asphaltenes",1)),asphaltenes.uses());assertEquals(List.of(new Reaction.Make("asphaltene_cores",.825,Placement.SAME)),asphaltenes.makes());
-        assertEquals(List.of(new Reaction.Use("resins",1)),resins.uses());assertEquals(List.of(new Reaction.Make("asphaltene_cores",.55,Placement.SAME)),resins.makes());
+        // T2: the share that does not become cores is cracked mass of its cut (THERMAL_CRACKING_PLAN.md 5.2); the cores first
+        // (SolidPlan reads the first made tag).
+        assertEquals(List.of(new Reaction.Use("asphaltenes",1)),asphaltenes.uses());
+        assertEquals(List.of(new Reaction.Make("asphaltene_cores",.825,Placement.SAME),new Reaction.Make("cracked",.175,Placement.SAME)),asphaltenes.makes());
+        assertEquals(List.of(new Reaction.Use("resins",1)),resins.uses());
+        assertEquals(List.of(new Reaction.Make("asphaltene_cores",.55,Placement.SAME),new Reaction.Make("cracked",.45,Placement.SAME)),resins.makes());
         assertEquals(List.of(new Reaction.Use("asphaltene_cores",1)),coking.uses());assertEquals(List.of(new Reaction.Make("coke_fines",.7,Placement.SAME)),coking.makes());
         // The limit factor is the catalog's (owner: 1.3).
         var limit=((Reaction.Transfer)coking.law()).limit().orElseThrow();
@@ -103,7 +113,9 @@ class MaterialReactionTest {
         refused(changed(k,o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":0}"))),k,"enthalpy.joule_per_kg_made: ");
         refused(changed(k,o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":5e5,\"per_mole\":1}"))),k,"enthalpy.per_mole: unknown field");
         refused(changed(k,o->o.add("enthalpy",JsonParser.parseString("[1]"))),k,"enthalpy: expected none or an object");
-        refused(changed("reactions/surface_coking.json",o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":1000}"))),"reactions/surface_coking.json","enthalpy: core_coking already states the heat of coke_fines");
+        // T2: core_coking states none since X4; with a heat of its own again, a second record's heat of coke_fines is refused.
+        refused(MaterialCatalogTest.changed(changed(k,o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":5e5}"))),"reactions/surface_coking.json",
+                o->o.add("enthalpy",JsonParser.parseString("{\"joule_per_kg_made\":1000}"))),"reactions/surface_coking.json","enthalpy: core_coking already states the heat of coke_fines");
         refused(changed(h,o->o.getAsJsonObject("window").addProperty("oil","maybe")),h,"window.oil: ");
         refused(changed(h,o->o.add("sites",JsonParser.parseString("[\"pipe\"]"))),h,"sites: ");
         // A placement the made tag cannot take: coke fines ride only on the cuts, not on the water.

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Coke fines become a solid in a vessel (batch 2026-11-16-solute-reaction-system, plan 5.5, WP4c step 2): a closed residue's
- * fines become a 50 um population of icheme:coke at the interval's start, less the coking heat (D-r11); below the flag nothing
+ * fines become a 50 um population of icheme:coke at the interval's start, with no coking heat since T2 (D-r11, X4); below the flag nothing
  * moves; the reference term of the liquid's and the solid's energies; a vessel with both an acid and fines; and the existing
  * solids machinery on the population (a still drum keeps it, a filter catches it).
  */
@@ -29,7 +29,8 @@ class SolidExchangeTest {
             acid = MODEL.components().indexOf("HydrogenChloride"), water = MODEL.componentCount() - 1;
     private final double[] mw = MODEL.molecularWeights();
     private final int fines = tag("coke_fines");
-    private static final double HEAT = 500_000;
+    /** The coking heat: none since T2 (core_coking r3, X4: the cracking law carries the heat). */
+    private static final double HEAT = 0;
 
     @AfterEach void counters() { SolverDiagnostics.ENABLED = false; SolverDiagnostics.reset(); }
     private static void countFromHere() { SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true; }
@@ -95,12 +96,13 @@ class SolidExchangeTest {
         // 3: the reference term, the boundary's energy less the stated heat, per kg of coke.
         double reference = (b.totalEnergyJoule() + kg * HEAT) / kg;
         assertTrue(Double.isFinite(reference) && Math.abs(reference) < 1e6, "reference " + reference);
-        // After the interval start's refresh the vessel is colder by the stated heat over its heat capacity.
+        // After the interval start's refresh the vessel keeps its temperature: no coking heat (T2).
         var refreshed = InventoryEquilibrium.refresh(r.graph(), MODEL, NOOP).graph().reservoirs().getFirst();
         double c = heatCapacity(after), drop = 673.15 - refreshed.state().temperature(), expected = kg * HEAT / c;
         System.out.printf(Locale.ROOT, "WP4C_RESIDUE %.3f kg of fines on %.1f kg of cut at 673.15 K: reference term %.1f kJ per kg of coke, boundary %.4e J, heat %.4e J; C %.4e J/K, drop %.4f K, stated heat over C %.4f K%n",
                 kg, cut, reference / 1e3, b.totalEnergyJoule(), -kg * HEAT, c, drop, expected);
-        assertEquals(expected, drop, .05 * expected, "colder by fines x 0.5 MJ / C");
+        // What is left is the closure at the wall when the coke takes the place of its oil: 1.8e-5 K for 11.7 kg (3.3 K at 0.5 MJ/kg before T2).
+        assertEquals(expected, drop, 1e-4, "no coking heat: the refresh keeps the temperature");
     }
 
     // ---------------- 2: below the flag ----------------

@@ -505,7 +505,9 @@ public final class FluidThermodynamics {
                 // WPK-2: the compounds' accounts a vessel settles, their compounds on this model's list.
                 .withAccountPlan(com.wormzjl.icheme.science.solute.AccountPlan.of(whole.reactions(),components,tags))
                 // WP4d-4: the salts that are a solid in a vessel, their two compounds on this model's list.
-                .withSalts(com.wormzjl.icheme.science.solute.SaltPlan.of(whole.reactions(),components,tags));
+                .withSalts(com.wormzjl.icheme.science.solute.SaltPlan.of(whole.reactions(),components,tags))
+                // T2: the thermal cracking law's table of the whole package, on this model's list by compound id.
+                .withCracking(com.wormzjl.icheme.science.solute.CrackingPlan.of(whole.crackingTable(packageId).orElse(null),components,tags));
     }
     /** Conserved component basis: the compounds, followed by water. */
     public int componentCount() { return hydrocarbon.componentCount()+1; }

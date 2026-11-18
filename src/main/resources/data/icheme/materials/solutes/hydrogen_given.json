@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_given",
+  "revision": "hydrogen_given-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system (THERMAL_CRACKING_PLAN.md 6 and 12, the owner's X5 (b) of 2026-11-18, T2): its amount counts kg of hydrogen that the products of a cut's cracking took from it beyond the products' fixed formulas, so hydrogen by formula closes; it stays with the heavy liquid and follows the cores into the coke. Its molar mass is that of H2, nominal; no law reads it.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "stay",
+  "molar_mass_kg_per_mol": 0.002016,
+  "maximum_per_kg_carrier": 1
+}

@@ -240,6 +240,20 @@ public final class IslandSets {
         ions(n,model,into);
         salts(n,model,into);
         accounts(n,model,into);
+        cracking(n,model,into);
+    }
+    /**
+     * The thermal cracking law's products (batch 2026-11-16-solute-reaction-system, T2, choice 7 (a)): where node {@code n}'s
+     * tags hold {@code cracked} above 0, every species the law makes (its gas compounds, its lightest liquid and the cuts of
+     * its ladder) and hydrogen sulfide, where the package lists them, so one growth gives every carrier its whole row.
+     */
+    static void cracking(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+        var held=n.inventory().tags();if(held==null||held.zero())return;
+        var plan=model.tagModel().cracking();if(plan==null||!(held.total(plan.cracked())>0))return;
+        var whole=model.whole().compounds();var table=plan.table();var species=table.species();
+        for(int s:table.ladder())if(whole.contains(species.get(s).id()))into.add(species.get(s).id());
+        for(var gas:table.law().gas())if(whole.contains(gas.compound()))into.add(gas.compound());
+        if(plan.sulfur()>=0&&whole.contains(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE))into.add(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE);
     }
     /**
      * The compounds whose accounts node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, WPK-2): the compound
