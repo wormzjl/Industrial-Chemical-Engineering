@@ -128,15 +128,17 @@ public final class SheetTags {
      * A vessel's phase outlets carrying {@code held}'s tags by the network's rule per carrier ({@link PhaseSplit}): a bound tag
      * with its carrier's moles in every phase, a dissolved one with its carrier's liquid, an acid gas with the liquids where its
      * carrier has liquid; {@code liquid[k]} whether outlet {@code k} is a liquid. What no outlet holds goes to the first with
-     * flow, on its carrier. With no tags on {@code held} the outlets are returned as they are.
+     * flow, on its carrier. With no tags on {@code held} the outlets are returned as they are. {@code aqueous[k]} (null: none)
+     * whether outlet {@code k} is the free water: the water's ions go with it alone (WP6 P3a).
      */
-    public static List<FlowStream> phases(FlowThermo thermo, FlowStream held, List<FlowStream> outlets, boolean[] liquid) {
+    public static List<FlowStream> phases(FlowThermo thermo, FlowStream held, List<FlowStream> outlets, boolean[] liquid) { return phases(thermo, held, outlets, liquid, null); }
+    public static List<FlowStream> phases(FlowThermo thermo, FlowStream held, List<FlowStream> outlets, boolean[] liquid, boolean[] aqueous) {
         var tags = held.tags();
         if (tags == null) return outlets;
         int n = outlets.size();
         var moles = new double[n][];
         for (int k = 0; k < n; k++) moles[k] = outlets.get(k).amountsView();
-        var result = PhaseSplit.split(thermo.tagModel(), tags.kg(), moles, liquid);
+        var result = PhaseSplit.split(thermo.tagModel(), tags.kg(), moles, liquid, aqueous != null ? aqueous : new boolean[n]);
         return tagged(thermo, outlets, result.outlets(), result.kept(), -1);
     }
 

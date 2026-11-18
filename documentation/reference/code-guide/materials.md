@@ -56,7 +56,7 @@ model continues, value and slope continuous.
 | [`CoefficientTranslations`](../../../src/main/java/com/wormzjl/icheme/science/material/CoefficientTranslations.java) | The volume translations of a package without a spine (`of`) and `pureLiquidVolume` on the kernel's `Root.LIQUID` root (`pureKernel`) | 72 |
 | [`SpinePackageData`](../../../src/main/java/com/wormzjl/icheme/science/material/SpinePackageData.java) | A spine package's components, pairs, translations, ideal gas and formation datum as numbers (`formationEnthalpies`, `formationRevision`); read by the network's `HydrocarbonModel` and the engine's `PackageBinding` | 149 |
 | [`MaterialCoverage`](../../../src/main/java/com/wormzjl/icheme/science/material/MaterialCoverage.java) | A grade (`qualified`, `estimated_declared_error`, `research_only`, `unavailable`) and its evidence; required on spine and crystal records | 41 |
-| [`CrystalPhasesUnavailable`](../../../src/main/java/com/wormzjl/icheme/science/material/CrystalPhasesUnavailable.java), [`IdealGasFitUnavailable`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasFitUnavailable.java) | Typed refusals: a consumer without crystal equations given a package with crystals; a consumer of the fits given a spine package | 37, 29 |
+| [`CrystalPhasesUnavailable`](../../../src/main/java/com/wormzjl/icheme/science/material/CrystalPhasesUnavailable.java), [`IdealGasFitUnavailable`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasFitUnavailable.java) | Typed refusals: a projected neural inference view given a package with crystals; a consumer of the fits given a spine package | 39, 29 |
 | [`TrainedPhysics`](../../../src/main/java/com/wormzjl/icheme/science/material/TrainedPhysics.java) | The phase physics a neural model was trained on, as values (`read`); `compare`, `matches` on the request's active compounds (`RELATIVE_TOLERANCE`, `GRID_INTERVALS`, `PAIR_TOLERANCE`); nested `Water` | 269 |
 | [`JsonFields`](../../../src/main/java/com/wormzjl/icheme/science/material/JsonFields.java) | The one reader of typed JSON fields (`MAX_TEXT`); `revision`, `token`; every message starts with the field label | 93 |
 | [`MaterialAxis`](../../../src/main/java/com/wormzjl/icheme/science/material/MaterialAxis.java) | Ordered identity axis, `MAX_CONSERVED_COMPONENTS`; `project` refuses to drop nonzero material | 40 |
@@ -92,8 +92,8 @@ model continues, value and slope continuous.
    identities), presets, solids, fuels and the network record. It returns only a fully valid catalog.
 4. **`apply`** calls `MaterialRuntime.publish` (a volatile write). `IChemE.onServerStopped` calls `reset()`.
 5. **Consumers.**
-   - Column: `V3CatalogPropertyPackage` copies a `Package` into its components; it refuses a non-`pr78` package, a
-     package with crystals (`CrystalPhasesUnavailable`) and a spine package (`IdealGasFitUnavailable`)
+   - Column: `V3CatalogPropertyPackage` copies a `Package` into its components; it refuses a non-`pr78` package and a
+     spine package (`IdealGasFitUnavailable`); a package with crystals builds, and the crystal equilibrium of its products decides
      ([column-v3.md](column-v3.md)). Its kernel is derived like the network's.
    - Network: `FluidThermodynamics.on` runs each island on the network package restricted to its compounds
      (`restrict`), with water in the cubic (`withWater`) and pairs from `DerivedPairs`; a spine package takes
@@ -207,6 +207,9 @@ library added for other compounds moves no identity of a view without them. Assa
   water, for the pH) below 1e-9 of the stock's moles; a stock without tags reads its default contents (`stated` false).
   `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
   a column's parts.
+- A tag's burn product (WP9 P5): a `solutes` record's optional `burns_to` (`TagKind.BurnsTo`: a component id and its moles
+  per mole of the tag's unit); absent, the air books nothing of it. The sulfur tag's is one sulfur dioxide (`sulfur-r2`).
+  Solute revisions are in no fluid identity.
 - Speciation (plan 7.4 of batch 2026-11-16-solute-reaction-system): a `reactions` record whose law is
   `Reaction.Ionisation` (kind acid, base or water; the volatile compound and its ion tag; `constant(T) = K_ref exp(slope
   (1/T − 1/T_ref))`; `strong`; an acid's Bromley B) uses and makes no tag, so the tag pass and `Reactions` skip it;
@@ -258,7 +261,12 @@ library added for other compounds moves no identity of a view without them. Assa
   phase, in proportion to the carrier's whole flow) and carried by the water, the cuts and the carrier `compounds`
   (`TagKind.Carrier.COMPOUNDS`, every component that is neither a cut nor the water), so a dry gas carries one; no other
   tag rides on a compound. The class is read only by the tag pass (its scope, the stranding of dissolved tags, the
-  systems it shares, a made tag's placement): no digest, profile, release or view reads it. `AccountPlan` holds per record its tag, molar mass and
+  systems it shares, a made tag's placement): no digest, profile, release or view reads it. On the water carrier a
+  dissolved tag, and an acid gas where it is liquid, are ions and ride the free water (WP6 P3a, scope `TagTransport.FREE`):
+  a node whose end state holds water in an aqueous phase holds them on that water, and a link it sends moves them with the
+  stream's aqueous row only (an oil port's dissolved water carries none); a node without free water, and its links, use
+  the liquid water, so no ion strands where the only water is dissolved in the oil. Every other carrier's dissolved tag
+  rides its liquids. `AccountPlan` holds per record its tag, molar mass and
   compound index on the model (-1 where the island does not list it: the account stays); a vessel settles it at an
   interval's start (`SoluteExchange.account`) and `IslandSets.accounts` grows the compound for a stock holding one.
 - Salts (plan 7.5, WP4d-1): a `reactions` record whose law is `Reaction.Equilibrium` (`constant(T) = exp(intercept −
@@ -304,7 +312,9 @@ library added for other compounds moves no identity of a view without them. Assa
   kg per kg); an incomplete one leaves the slice warm. Counters `crackingPlugs`, `crackingPlugSteps`. The tag
   `cracked_paid` (bound, on the cuts, `cracked_paid-r1`) is what a hot coil cracked: `CrackingPlan.spent` and `due` count
   it, `apply` converts it by the same rows and takes the heat for `cracked` only, `StockContents`' cracked row is the sum.
-  The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md).
+  The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md). T3 stage 3 cracks a column's sump by the
+  same plan (`SiteReaction.crack`, called by `BottomSite`): ready cuts turn into their products at once through `apply`,
+  others keep `cracked`: [column-run.md](column-run.md).
 - The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
   constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
   and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the
@@ -323,7 +333,7 @@ library added for other compounds moves no identity of a view without them. Assa
   whose colder end holds free water and passes liquid water is wet (`Reactions.Site.wet`, with its clean wall's area, `Integrity.cleanWall`); at each
   dispatch `Reactions.plan(island)` adds to the stored plan, per wet side whose wall holds salt, a `TagPlan.Wash` (`load x
   area` kg at the record's solubility, 0.3 kg per kg of water); an island without a wet side gets the stored instance. The
-  tag pass (`Planned.settleWashes`, before every system) dissolves `x = min(offer, solubility x liquid water passed)`, split
+  tag pass (`Planned.settleWashes`, before every system) dissolves `x = min(offer, solubility x free water passed)`, split
   between the pipe's links by their water, the last taking the remainder, booked per account as a `DEPOSIT` entered and made,
   landing on the receiver's water as a source (a dry side further on reads the ions). A wash is never kept: a certificate's
   summary and the codec take `plan.steady()`; `Certificates.qualify` compares the dispatched plan with the plan read now, so
@@ -357,8 +367,8 @@ six light ends, the 12 cuts; the column presets' package), `tjl20_methane_nitrog
 package `refinery` (`refinery-tier1-r6`: the 24 Tier 1 compounds, CarbonDioxide, Ethanol, the rare gases Argon, Neon,
 Helium, Krypton and Xenon, HydrogenChloride, the CO2-I crystal; 52 compounds, the world list with water 53; the rare gases' pairs in
 `dwsim_refinery_pr78_rare_gases`). `FluidMaterialCatalog.NETWORK_PACKAGE` is `icheme:refinery`; the runtime
-reads the network record (`networkPackage(catalog)`). The column refuses `refinery` itself (its crystal) and runs on
-views without CO2. Record counts: components 53, properties 53 (`cubic_water` among them: water's record for the
+reads the network record (`networkPackage(catalog)`). The column runs on `refinery` and its views, CO2 among its
+components. Record counts: components 53, properties 53 (`cubic_water` among them: water's record for the
 cubic, critical constants, a Mathias-Copeman alpha, group counts), interactions 4, methods 1, group_interactions 2
 (`eppr78_2022`, `modified_unifac_dortmund`), crystals 2 (`crystal_carbon_dioxide_i`, `crystal_ice_ih`), water 1
 (`water-iapws95-shomate-r4`, with `datum_vaporization_enthalpy`), packages 3, assays 4 (the generated grades of

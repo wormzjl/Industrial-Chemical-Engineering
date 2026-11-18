@@ -132,8 +132,9 @@ bottoms, a `Credit` is logged, totals grow, each utility is owed its duty (`owed
 conditions, status and phase, and `save` writes the state. A trip asks a solve on the attempted take: STEAM_RATIO where
 rule B's steam is short, else the first band the state left, else CLOSURE. A state standing inside a refused state's
 bands passes (`ColumnCycle.step`'s `refused`), and a passing cycle asks its solve of the state it was given (feed and
-steam at its ratio), the closure's where no band was left; the air fans stand while it passes. A solve whose product holds a crystal
-(`ColumnSolve.Frozen`: a compound solidifies in the column) installs no table and raises `FROZEN` (`Run.frozen`, memory
+steam at its ratio), the closure's where no band was left; the air fans stand while it passes. A solve whose product holds a crystal, or whose coldest tray does where it is colder than every product (`ColumnSolve.coldestTray`, one
+equilibrium at most; CO2 is a column component like any other)
+(`ColumnSolve.Frozen`: the compound, the node, its temperature and the crystal) installs no table and raises `FROZEN` (`Run.frozen`, memory
 only): the cycle takes nothing and asks a solve of the attempted take, none inside the frozen state's bands, until a solve
 finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUSED`. An arriving crystal never trips.
 
@@ -190,9 +191,16 @@ order: the at-once ones on the starting amounts first (caustic takes its chlorid
 first-order ones by the passage form on what is left, then the at-once ones again (the cores made coke); a record acting
 in both passes sums its `converted` and `share`; there is no free water in the sump. Of a made tag that becomes a solid (the coke) 60 %
 stays in the oil and 40 % is the tray deposit (`BottomSite.DEPOSIT_SHARE`), which joins the trays' solid share
-(`ColumnWear.share`). The result is applied in one place: the tags' net consumption and the heat through
-`WorldTopologyLedger.converted` (no moles), the heat off the bottoms product's energy before it is credited. The hydrolysis's
-acid then leaves at the top in the same cycle. `Run.residence` and `Run.conversions` keep the last cycle's, memory only.
+(`ColumnWear.share`). After those records the thermal cracking record acts where the sump lies in its window (613 K, oil;
+T3 stage 3, `SiteReaction.crack`): `X_c = 1 - exp(-k_c(T) τ)` of each cut's bottoms-bound reacting mass (its bottoms moles'
+mass less the sump's spent tags and its `cracked`; the `cracked` the asphaltenes' and resins' records leave stays for a
+vessel downstream), a cut whose products the list holds turning at once into them by `CrackingPlan.apply`, any other
+keeping it as `cracked`; `BottomSite.Result.moles` is the bottoms' change of moles. The result is applied in one place:
+the cracking's moles move as `TopSplit`'s do, the law's gases and hydrogen sulfide to `OFF_GAS` where the table has one
+(else, like the liquids, to the bottoms), each at its product's price (`ColumnOperation.crackingGases`); the tags' net
+consumption, the moles made and their energy less the heat through `WorldTopologyLedger.converted`; the heat off the
+bottoms product's energy before it is credited. The hydrolysis's acid then leaves at the top in the same cycle.
+`Run.residence` and `Run.conversions` keep the last cycle's, memory only.
 
 The wall is read per part from the cycle's own products and tags after the top's split (WP7e, `ColumnParts`: the bottom,
 each side draw, the top at the probes' readings, the condenser at the sour water's): each part's rate, its loss in
@@ -322,7 +330,7 @@ stopped unit with no stations when its set points are applied. A DCS sends the s
 | Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`) |
 | Held devices, ports | `startColumn`, `PhysicalFluidTopology` | `ColumnSuspensionTest` |
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
-| The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the sump's residence | `BottomSite`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`) |
+| The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the cracking, the sump's residence | `BottomSite`, `SiteReaction.crack`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, `withoutAnOffGasTheCrackedGasStaysInTheBottoms`) |
 | The acid and base gases at the top: the sour water's ions and pH, the off gas, a total condenser, the ledger's conversion | `ColumnOperation`, `TopSplit`, `WorldTopologyLedger.converted` | `TopSplitTest`, `ColumnTagsTest` (`aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons`, `withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas`, `withoutASourWaterAllTheAcidIsItsGasInTheDistillate`) |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |

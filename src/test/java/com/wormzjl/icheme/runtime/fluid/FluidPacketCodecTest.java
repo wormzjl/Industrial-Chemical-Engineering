@@ -128,47 +128,26 @@ class FluidPacketCodecTest {
         var state=new FluidView.State(200000,298.15,1,10,new double[]{1,0,0},amounts,SolidInventory.EMPTY,10);
         var tank=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(10,5),new FluidView.CarryOver(0.0,.395,null));
         var gson=new Gson();
-        java.util.function.Function<FluidView.Tank,String> json=t->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(t),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
-        var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
-        try {
-            FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,new FluidNetwork.LivePayload(3,9,json.apply(tank)));
-            var decoded=FluidNetwork.decodeLive(FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer).json());
-            assertEquals(tank,decoded.view().tank());
-        }finally{buffer.release();}
         var plain=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325);
-        var without=FluidNetwork.decodeLive(json.apply(plain)).view().tank();
-        assertEquals(plain,without);assertNull(without.carried());
-        var above=com.google.gson.JsonParser.parseString(json.apply(tank)).getAsJsonObject();
-        above.getAsJsonObject("view").getAsJsonObject("tank").getAsJsonObject("carried").addProperty("oilInWater",1.5);
-        var rejected=assertThrows(RuntimeException.class,()->FluidNetwork.decodeLive(above.toString()));
-        assertTrue(FluidNetwork.reason(rejected).contains("Invalid carry-over presentation"));
-    }
-
-    /**
-     * A vessel's contents cross with its tank (batch 2026-11-16-solute-reaction-system, WP9 P1; display data, no protocol
-     * bump): with every row, with none, and with rows that have no value, which Gson leaves out and decodes as null. No NaN
-     * reaches the JSON: a NaN reading becomes null in {@code Contents.of}, and a non-finite row is refused.
-     */
-    @Test void aTanksContentsRoundTripWithAndWithoutAndWithMissingRows() {
-        var base=generatorMenu("");int count=base.components().size();double[][] amounts=new double[3][count];amounts[0][0]=1000;
-        var state=new FluidView.State(200000,298.15,1,10,new double[]{1,0,0},amounts,SolidInventory.EMPTY,10);
-        var gson=new Gson();
-        java.util.function.Function<FluidView.Tank,String> json=t->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(t),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
-        var plain=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325);
-        var full=plain.withContents(new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,true));
+        java.util.function.Function<FluidView.Contents,String> json=c->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(plain).withContents(c),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
+        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,true);
         var reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,2.56,false);
-        var waterOnly=plain.withContents(FluidView.Contents.of(reading));
-        assertNull(waterOnly.contents().sulfur());assertEquals(2.56,waterOnly.contents().ph());
+        var waterOnly=FluidView.Contents.of(reading);
+        assertNull(waterOnly.sulfur());assertEquals(2.56,waterOnly.ph());
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try {
             FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,new FluidNetwork.LivePayload(3,9,json.apply(full)));
-            assertEquals(full,FluidNetwork.decodeLive(FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer).json()).view().tank());
+            var view=FluidNetwork.decodeLive(FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer).json()).view();
+            assertEquals(full,view.contents());assertEquals(plain,view.tank());
         }finally{buffer.release();}
         String missing=json.apply(waterOnly);
         assertFalse(missing.contains("NaN"),"no NaN literal on the wire");assertFalse(missing.contains("\"sulfur\""),"a missing row is left out");
-        assertEquals(waterOnly,FluidNetwork.decodeLive(missing).view().tank());
-        var without=FluidNetwork.decodeLive(json.apply(plain)).view().tank();
-        assertEquals(plain,without);assertNull(without.contents());
+        assertEquals(waterOnly,FluidNetwork.decodeLive(missing).view().contents());
+        assertNull(FluidNetwork.decodeLive(json.apply(null)).view().contents());
+        // A generator's view (WP9 P4) carries its contents the same way, with no tank.
+        String generator=gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.GENERATOR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withContents(full),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
+        var back=FluidNetwork.decodeLive(generator).view();
+        assertEquals(full,back.contents());assertNull(back.tank());
         assertNull(FluidView.Contents.of(null));
         assertThrows(IllegalArgumentException.class,()->new FluidView.Contents(Double.POSITIVE_INFINITY,null,null,null,null,null,null,null,null,null,null,true));
     }

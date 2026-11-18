@@ -35,6 +35,8 @@ class ColumnTagsTest {
         final Map<Long,double[]> movedMoles=new HashMap<>();IslandCoordinator coordinator;List<String> worldList;double[] marks;
         /** WP7d: by node, the energy its boundaries moved, J (into the island positive), where {@link #coordinator} is set. */
         final Map<Long,Double> movedEnergy=new HashMap<>();double ledgerEnergy;double[] madeHcl=new double[2];
+        /** T3 stage 3: the ledger's net moles made over all compounds between the marks (tick 3000 to 9000). */
+        double madeMoles;
         Tally(IslandCoordinator.Ports inner,int tags){this.inner=inner;this.tags=tags;}
         public boolean ready(long island,PassiveNetwork graph,long start){return inner.ready(island,graph,start);}
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
@@ -248,9 +250,9 @@ class ColumnTagsTest {
         world.place(1,64,0,Kind.PIPE,Direction.EAST,.05);
         long feedValve=world.place(2,64,0,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),.05);
         int count=ports.length;var valves=new long[count];var voids=new long[count];
-        // The product lines list the crude's compounds and the two gases (a trace of each), as an island grows its list only
-        // through the engine's queued edits, which this world does not apply.
-        var line=z.clone();line[names.indexOf("HydrogenChloride")]+=1e-9;line[names.indexOf("Ammonia")]+=1e-9;
+        // The product lines list the crude's compounds, the two gases and the cracking's gases (T3 stage 3; a trace of each),
+        // as an island grows its list only through the engine's queued edits, which this world does not apply.
+        var line=z.clone();for(var id:List.of("HydrogenChloride","Ammonia","Ethylene","Propylene","HydrogenSulfide"))line[names.indexOf(id)]+=1e-9;
         var lineSpec=new FluidDeviceSpec(1,330,150000,line);
         for(int k=0;k<count;k++){int at=4*k+8;valves[k]=world.place(11,64,at,Kind.VALVE,Direction.EAST,lineSpec,.05);world.place(12,64,at,Kind.PIPE,Direction.EAST,lineSpec,.05);
             voids[k]=world.place(13,64,at,Kind.VOID,Direction.EAST,lineSpec,.05);}
@@ -318,20 +320,22 @@ class ColumnTagsTest {
     static double columnEnergy(Rig r){var t=r.world().ledger.column(r.unit()).totals();return t.produced().energy()-t.taken().energy()-t.reboiler()-t.condenser()-t.pumparounds();}
     /** The ledger's conversion energy: constructed less destroyed, J. */
     static double ledgerEnergy(Rig r){var l=r.world().ledger.snapshot();return l.constructed().totalEnergy()-l.destroyed().totalEnergy();}
+    /** The ledger's net moles made over every compound (T3 stage 3). */
+    static double ledgerMoles(Rig r){var l=r.world().ledger.snapshot();double s=0;for(double v:l.constructed().moles())s+=v;for(double v:l.destroyed().moles())s-=v;return s;}
     /** Rig {@code r} run to tick 9000 with the closures every form shares, {@code marker}'s figures kept at tick 3000. */
     private static Rig runTop(Rig r,String label,java.util.function.Function<Rig,double[]> marker) {
         var world=r.world();var axis=world.model.tagModel();var names=world.model.components();
         world.runTo(3000);
         if(marker!=null)r.tally().marks=marker.apply(r);
         int hclIndex=names.indexOf("HydrogenChloride");r.tally().madeHcl[0]=world.ledger.snapshot().constructed().moles()[hclIndex]-world.ledger.snapshot().destroyed().moles()[hclIndex];
-        var tags0=world(r);var moles0=worldMoles(r);var el0=elements(r);double column0=columnEnergy(r),ledger0=ledgerEnergy(r),taken0=r.world().ledger.column(r.unit()).totals().taken().energy();
+        var tags0=world(r);var moles0=worldMoles(r);var el0=elements(r);double column0=columnEnergy(r),ledger0=ledgerEnergy(r),ledgerMoles0=ledgerMoles(r),taken0=r.world().ledger.column(r.unit()).totals().taken().energy();
         world.runTo(9000);
         var tags1=world(r);var moles1=worldMoles(r);var el1=elements(r);
         r.tally().madeHcl[1]=world.ledger.snapshot().constructed().moles()[hclIndex]-world.ledger.snapshot().destroyed().moles()[hclIndex];
         // Energy: the ledger's conversions (WP7c's gases at their products' prices, WP7d's heat), checked by each test; the
         // column's own totals are printed beside them (their condenser total also holds the outlets' booking differences).
         double column=columnEnergy(r)-column0,ledger=ledgerEnergy(r)-ledger0,through=Math.abs(r.world().ledger.column(r.unit()).totals().taken().energy()-taken0);
-        r.tally().ledgerEnergy=ledger;
+        r.tally().ledgerEnergy=ledger;r.tally().madeMoles=ledgerMoles(r)-ledgerMoles0;
         var supplied=r.tally().at(r.source());
         double worstTag=0,worstMole=0;
         // The scale of each tag: what the source supplied, what the ledger converted of it (WP7c, WP7d), the totals.
@@ -433,7 +437,9 @@ class ColumnTagsTest {
     /**
      * WP7d: the medium crude with its stated contents (its hydrolysable chloride; no acid_chloride) through the five-product
      * column, its bottoms at 620 K in a sump of 810 s: the hydrolysable chloride hydrolyses and its acid leaves at the top in
-     * the sour water; the bottoms' asphaltenes and resins lose 1.397 % and 0.701 % to cores; nothing cokes.
+     * the sour water; the bottoms' asphaltenes and resins lose 1.397 % and 0.701 % to cores; nothing cokes. Since T3 stage 3
+     * the sump cracks (613 K window): the ledger books the moles it made (the gas to the off-gas, the rest in the bottoms)
+     * at their products' price, less the heat it took off the bottoms.
      */
     @Test void theBottomHydrolysesTheChlorideAndMakesCoresInTheSump() {
         var r=runTop(topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,620,810),"bottom620",ColumnTagsTest::bottoms);
@@ -453,26 +459,59 @@ class ColumnTagsTest {
         assertEquals(0,tags(r,Port.BOTTOMS).total(cl),0,"no acid chloride in the bottoms");
         assertTrue(sw[0]>0,"the sour water holds the acid");
         assertEquals(0,tags(r,Port.BOTTOMS).total(fines),0,"no coke at 620 K");
-        double gas=(r.tally().madeHcl[1]-r.tally().madeHcl[0])*rowEnergy(r);
-        assertEquals(gas,r.tally().ledgerEnergy,1e-9*Math.abs(gas),"the ledger's energy: the acid's gas at its price, no heat");
+        // The rig prices every compound of every product alike per mole, so the moles made cost their net count.
+        double hcl=r.tally().madeHcl[1]-r.tally().madeHcl[0],net=r.tally().madeMoles,heat=net*rowEnergy(r)-r.tally().ledgerEnergy;
+        System.out.printf(Locale.ROOT,"T3_BOTTOM620 moles made %.9e (acid gas %.9e, cracked %.9e), heat booked %.9e J%n",net,hcl,net-hcl,heat);
+        assertTrue(net-hcl>0,"the sump cracks: more moles");
+        int eth=world.model.components().indexOf("Ethylene");
+        assertTrue(gotMoles(r,TOP_PORTS,Port.OFF_GAS,eth)>0,"the cracked gas leaves with the off-gas");
+        assertEquals(0,gotMoles(r,TOP_PORTS,Port.BOTTOMS,eth),0,"none of it with the bottoms");
+        assertEquals(T3_HEAT620,heat,1e-6*T3_HEAT620,"the ledger's energy: the moles made at their price, less the cracking's heat (moved pin, was 0)");
     }
 
-    /** WP7d: the same at 700 K in a sump of 3 600 s: coke, 60 % fines in the bottoms, 40 % on the trays; the coke carries no heat since T2 (core_coking r3, X4). */
+    /**
+     * WP7d: the same at 700 K in a sump of 3 600 s: coke, 60 % fines in the bottoms, 40 % on the trays; the coke carries no
+     * heat since T2 (core_coking r3, X4). Since T3 stage 3 the sump cracks, and the heat it takes is the bottoms' one heat.
+     */
     @Test void aHotLongSumpCokesAndItsDepositFoulsTheTrays() {
         var r=runTop(topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,700,3600),"bottom700",ColumnTagsTest::bottoms);
         var world=r.world();var axis=world.model.tagModel();int n=axis.tagCount();var at=r.tally().marks;var now=bottoms(r);
         int fines=tag(axis,"coke_fines");
-        double gotF=now[n+fines]-at[n+fines],coke=gotF/.6,heat=0*coke;
+        double gotF=now[n+fines]-at[n+fines],coke=gotF/.6,heat=T3_HEAT700;
         double moles=now[2*n]-at[2*n],energy=now[2*n+1]-at[2*n+1];
         var table=world.ledger.column(r.unit());
         double share=r.ops().solidShare(r.unit()),asymptote=com.wormzjl.icheme.science.integrity.ColumnWear.asymptote(share);
         double perMole=(energy+heat)/moles;
-        double gas=(r.tally().madeHcl[1]-r.tally().madeHcl[0])*rowEnergy(r),booked=gas-r.tally().ledgerEnergy;
-        System.out.printf(Locale.ROOT,"WP7D_BOTTOM700 residence %.1f s; fines credited %.6e kg, coke %.6e kg, deposit %.6e kg, heat %.6e J; trays' share %.4e, asymptote 0 -> %.4e, fouling %.6e; heat the ledger booked %.6e J%n",
+        double gas=r.tally().madeMoles*rowEnergy(r),booked=gas-r.tally().ledgerEnergy;
+        System.out.printf(Locale.ROOT,"WP7D_BOTTOM700 residence %.1f s; fines credited %.6e kg, coke %.6e kg, deposit %.6e kg, heat %.6e J; trays' share %.4e, asymptote 0 -> %.4e, fouling %.6e; heat the ledger booked %.9e J%n",
                 r.ops().residence(r.unit()),gotF,coke,.4*coke,heat,share,asymptote,table.trayFouling(),booked);
         assertTrue(gotF>0,"coke fines in the bottoms");
         assertTrue(share>0&&table.trayFouling()>0,"the deposit fouls the trays");
-        assertEquals(heat,booked,1e-9*Math.abs(gas),"no heat taken off the bottoms: the record carries none (fines and deposit)");
+        assertEquals(heat,booked,1e-6*heat,"the heat taken off the bottoms: the cracking's alone, the coke carries none (moved pin, was 0)");
+    }
+    /** T3 stage 3's moved pins: the heat the sump's cracking took over ticks 3000 to 9000 in the 620 K and 700 K rigs, J. */
+    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700=1.033347164e6;
+
+    /**
+     * T3 stage 3: a column whose table has no off-gas (the light ends leave with the distillate) keeps the cracking's gas in
+     * the bottoms: the sump at 620 K for 810 s cracks, and its ethylene leaves with the bottoms alone.
+     */
+    @Test void withoutAnOffGasTheCrackedGasStaysInTheBottoms() {
+        var ports=new Port[]{Port.SOUR_WATER,Port.DISTILLATE,Port.DRAW,Port.BOTTOMS};
+        java.util.function.Function<String,Port> route=id->{var p=topProduct(id);return p==Port.OFF_GAS?Port.DISTILLATE:p;};
+        var r=topRig(ports,route,0,false,620,810);var world=r.world();int eth=world.model.components().indexOf("Ethylene");
+        world.runTo(3000);
+        var got=new double[ports.length];for(int k=0;k<ports.length;k++)got[k]=gotMoles(r,ports,ports[k],eth);
+        System.out.println("T3_NO_OFF_GAS ethylene by product "+Arrays.toString(got));
+        assertEquals(810,r.ops().residence(r.unit()),1e-6,"the sump runs");
+        assertTrue(got[3]>0,"the cracked gas leaves with the bottoms");
+        for(int k=0;k<3;k++)assertEquals(0,got[k],0,ports[k]+" holds no cracked gas");
+        assertTrue(world.held.isEmpty(),"no island held: "+world.held);
+    }
+    /** Moles of compound {@code c} product {@code p} of a rig of the products {@code ports} took: its station's account and what left by its port. */
+    private static double gotMoles(Rig r,Port[] ports,Port p,int c) {
+        int k=Arrays.asList(ports).indexOf(p);var moved=r.tally().movedMoles.get(r.products()[k]);
+        return station(r,p).account().moles()[c]+(moved==null?0:moved[c]);
     }
     /** The rig's price per mole of every product (topRig's rows): the wet feed's enthalpy per mole at 400 K, 1 MPa, less 1 kJ/mol. */
     private static double rowEnergy(Rig r) {

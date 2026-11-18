@@ -6,6 +6,8 @@ import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.pollution.Channel;
+import com.wormzjl.icheme.science.pollution.GroundField;
+
 import com.wormzjl.icheme.science.pollution.HazardStandard;
 import java.util.*;
 import java.util.function.LongFunction;
@@ -21,19 +23,35 @@ import java.util.function.Supplier;
  * <ul>
  * <li>An open vessel's {@code VENT}: its gas, at its roof. Not a closed vessel's (its gas blanketing valve's vent, owner:
  * not counted for now) and not a batch still's pot (its vent and spill go to the still's head).</li>
- * <li>An open vessel's {@code SPILL}: the volatile share of its liquid ({@link HazardStandard#volatileMoles}), at its foot.
- * The rest of the liquid and its solids stay on the ground; this package books them nowhere.</li>
+ * <li>An open vessel's {@code SPILL}: the spill law ({@link #spill}): the volatile share of its liquid
+ * ({@link HazardStandard#volatileMoles}) to the air at its foot; the rest of the liquid and its solids to the ground there
+ * (batch 2026-11-18-ground-pollution).</li>
  * <li>A chimney's tip (its void's {@code EXCHANGE}): its gas and, as particulate, the solids it carries, above its top cell.</li>
  * <li>A flare's tip: while its flame holds ({@link Flares}), the combustion products only: one SO2 per sulphur atom (corrosive,
  * at SO2's reference) and soot ({@link #SOOT_YIELD} of the carbon burnt, by the flame's soot index); while it is out, its gas
  * unburnt. Above the tip's cell: the registration carries no stack height.</li>
- * <li>A fired heater's burners and a prime mover's fuel void: the fuel burns there and its flue or exhaust is no stream of
+ * <li>A fired heater's burners, a liquid-fired still's burners (WP9 P5b: its fuel void, {@code Device.stillBurners}) and a
+ * prime mover's fuel void: the fuel burns there and its flue or exhaust is no stream of
  * the network ({@code Burners#flueFlow} and {@code ShaftPlan.Kind#EXHAUST} are presentation and a coil's heat), so its SO2,
  * at the unit's cell.</li>
  * <li>A one-time {@code FLUSH} of a node's trace components: its gas, at the node. A certificate is not issued on an interval
  * that flushed ({@code IslandCertificate}), so a replay never carries one and a flush is booked once.</li>
  * <li>A cooling tower's {@code ATMOSPHERE}: what its plume carries, at its top.</li>
+ * <li>A waste outfall's void ({@code EXCHANGE}, batch 2026-11-18-water-intake-outfall): the same spill law on all it
+ * discharged, at its own cube: a boundary transfer carries no phase, so a compound volatile at 25 C goes whole.</li>
  * </ul>
+ * What the spill law leaves on the ground is a deposit ({@link Sink#deposit}): its toxic and corrosive amounts, its
+ * solids as particulate (a liquid sets them down, unlike a chimney's gas), and each compound with a hazard under the
+ * channel of its larger term; never the air field. A device a blast destroys spills its liquid the same way.
+ * <ul>
+ * </ul>
+ * The solute tags that cross the same boundaries (batch 2026-11-16-solute-reaction-system, WP9 P5; the result's
+ * {@code tagBoundaries}) are no gas: what reaches the air is what burning makes of them. A tag whose record burns to sulfur
+ * dioxide ({@code TagKind.burnsTo}: the sulfur tag, one SO2 per sulfur atom, 1.998 kg per kg) adds its SO2 to the formula
+ * sulphur's wherever that burns: a burning flare's tip, a burner's and an engine's fuel ({@code Device.flare},
+ * {@code burner}, {@code engineFuel}). A particulate tag (coke fines) that leaves with a gas, at a chimney's tip or an open
+ * vessel's vent, is particulate by its mass. An ion tag stays with its water: a spill books no gas of it. A tag is a share of
+ * its carrier's mass, so these are bookings in the pollution store only: no stream gains or loses mass or energy.
  * Each amount is in air-mole equivalents of its channel. Nothing is saved; no fluid fact, state or reference changes. A
  * fault here is caught and logged ({@link #booked}): it never stops the bookings after it.
  */
@@ -42,6 +60,13 @@ public final class Releases {
     @FunctionalInterface
     public interface Sink {
         void release(PhysicalFluidTopology.Position position, Channel channel, double amount);
+
+        /**
+         * What the spill law left on the ground at {@code position} (batch 2026-11-18-ground-pollution): four channel
+         * amounts in air-mole equivalents (the air ledger books each, the ground takes their sum) and the compounds. Never
+         * the air. None by default.
+         */
+        default void deposit(PhysicalFluidTopology.Position position, double[] amounts, List<GroundField.Compound> compounds) {}
     }
 
     /** A flare tip's flame over the span just booked: whether it holds, and its soot index, 0 to 1 ({@code Flare#soot}). */
@@ -74,6 +99,9 @@ public final class Releases {
     private final double so2Reference;
     private final Flames flames;
     private final LongFunction<List<String>> islandAxis;
+    private final LongFunction<com.wormzjl.icheme.science.solute.TagModel> islandTags;
+    /** SO2's compound id on the world's axis (the S1 O2 compound, else {@code SulfurDioxide}): a tag that burns to it adds to the formula sulphur's SO2. */
+    private final String so2Compound;
     private final Supplier<SimulationTime> time;
     private final Sink sink;
     private long failures;
@@ -84,15 +112,22 @@ public final class Releases {
      * @param formulas     atoms of C, H, N, O, S per molecule on {@code axis}
      * @param so2Reference SO2's corrosive reference, a mole fraction ({@link #so2Reference(double[], double[][])})
      * @param islandAxis   island {@code id}'s own compound list (its model's components), on which its transfers are stated
+     * @param islandTags   island {@code id}'s tag axis (its model's), on which its tag transfers are stated; null for none
      * @param time         process time against online ticks (the coordinator's)
      */
     public Releases(WorldTopologyLedger topology, List<String> axis, HazardStandard standard, double[][] formulas, double so2Reference,
-                    Flares flares, LongFunction<List<String>> islandAxis, Supplier<SimulationTime> time, Sink sink) {
-        this(topology, axis, standard, formulas, so2Reference, flames(flares), islandAxis, time, sink);
+                    Flares flares, LongFunction<List<String>> islandAxis, LongFunction<com.wormzjl.icheme.science.solute.TagModel> islandTags, Supplier<SimulationTime> time, Sink sink) {
+        this(topology, axis, standard, formulas, so2Reference, flames(flares), islandAxis, islandTags, time, sink);
+    }
+
+    /** Releases that read no tags. */
+    Releases(WorldTopologyLedger topology, List<String> axis, HazardStandard standard, double[][] formulas, double so2Reference,
+             Flames flames, LongFunction<List<String>> islandAxis, Supplier<SimulationTime> time, Sink sink) {
+        this(topology, axis, standard, formulas, so2Reference, flames, islandAxis, id -> null, time, sink);
     }
 
     Releases(WorldTopologyLedger topology, List<String> axis, HazardStandard standard, double[][] formulas, double so2Reference,
-             Flames flames, LongFunction<List<String>> islandAxis, Supplier<SimulationTime> time, Sink sink) {
+             Flames flames, LongFunction<List<String>> islandAxis, LongFunction<com.wormzjl.icheme.science.solute.TagModel> islandTags, Supplier<SimulationTime> time, Sink sink) {
         this.topology = Objects.requireNonNull(topology);
         this.axis = List.copyOf(axis);
         this.standard = Objects.requireNonNull(standard);
@@ -103,6 +138,16 @@ public final class Releases {
         this.so2Reference = so2Reference;
         this.flames = Objects.requireNonNull(flames);
         this.islandAxis = Objects.requireNonNull(islandAxis);
+        this.islandTags = Objects.requireNonNull(islandTags);
+        String so2 = "SulfurDioxide";
+        for (int c = 0; c < formulas.length; c++) {
+            var f = formulas[c];
+            if (f[SULFUR] == 1 && f[OXYGEN] == 2 && f[CARBON] == 0 && f[1] == 0 && f[2] == 0) {
+                so2 = this.axis.get(c);
+                break;
+            }
+        }
+        this.so2Compound = so2;
         this.time = Objects.requireNonNull(time);
         this.sink = Objects.requireNonNull(sink);
     }
@@ -136,10 +181,13 @@ public final class Releases {
         }
     }
 
-    /** What one node let out over the span by one kind of transfer: per compound net (island axis, signed), solids out (kg). */
+    /**
+     * What one node let out over the span by one kind of transfer: per compound net (island axis, signed), solids out (kg);
+     * of its tags (WP9 P5), the SO2 their burning makes, mol, and the particulate tags' mass out, kg.
+     */
     private static final class Out {
         final double[] moles;
-        double solids;
+        double solids, so2, particulate;
         Out(int components) {
             moles = new double[components];
         }
@@ -155,59 +203,62 @@ public final class Releases {
     }
 
     private void book(long island, long start, long end, PassiveIntervalSolver.Result result) {
-        if (end <= start || result == null || !(result.advancedSeconds() > 0) || result.boundaries().isEmpty()) return;
+        if (end <= start || result == null || !(result.advancedSeconds() > 0) || result.boundaries().isEmpty() && result.tagBoundaries().isEmpty()) return;
         var registrations = topology.active();
         TreeMap<Key, Out> outs = null;
-        Map<Long, PassiveNetwork.Reservoir> nodes = null;
+        var nodes = nodes(result.graph());
+        var own = islandAxis.apply(island);
         for (var b : result.boundaries()) {
-            var kind = b.kind();
             var r = registrations.get(b.nodeId());
-            if (r == null) continue;
-            switch (kind) {
-                case VENT, SPILL -> {
-                    // An open vessel's only: a closed vessel's vent is its gas blanketing valve's; a still's pot's go to its head.
-                    if (r.device().stillPot()) continue;
-                    if (nodes == null) nodes = nodes(result.graph());
-                    var node = nodes.get(b.nodeId());
-                    if (node == null || node.kind() != PassiveNetwork.NodeKind.RESERVOIR || !node.inventory().open()) continue;
-                }
-                case FLUSH, ATMOSPHERE -> {
-                }
-                case EXCHANGE -> {
-                    var d = r.device();
-                    if (!(d.chimney() || d.flare() || d.burner() || d.engineFuel())) continue;
-                }
-                default -> {
-                    continue;
-                }
-            }
+            if (r == null || !source(b.kind(), r, nodes.get(b.nodeId()))) continue;
             if (outs == null) outs = new TreeMap<>();
             var moles = b.moles();
-            var out = outs.computeIfAbsent(new Key(b.nodeId(), kind), k -> new Out(moles.length));
+            var out = outs.computeIfAbsent(new Key(b.nodeId(), b.kind()), k -> new Out(moles.length));
             if (out.moles.length != moles.length) throw new IllegalStateException("Releases: transfers of " + moles.length + " and " + out.moles.length + " compounds at node " + b.nodeId());
             for (int c = 0; c < moles.length; c++) out.moles[c] += moles[c];
             if (!b.solids().empty()) out.solids -= b.solidDirection() * b.solids().massKg();
         }
+        // The tags that left by the same sources (WP9 P5): the SO2 a burnt tag makes, the particulate tags' mass. Read only.
+        var tags = result.tagBoundaries().isEmpty() ? null : islandTags.apply(island);
+        if (tags != null)
+            for (var b : result.tagBoundaries()) {
+                var r = registrations.get(b.nodeId());
+                if (b.direction() != -1 || r == null || !source(b.kind(), r, nodes.get(b.nodeId()))) continue;
+                double so2 = 0, particulate = 0;
+                for (int t = 0; t < Math.min(tags.tagCount(), b.kg().tags()); t++) {
+                    var kind = tags.tags().get(t);
+                    double kg = b.kg().total(t);
+                    if (!(kg > 0)) continue;
+                    var burns = kind.burnsTo();
+                    if (burns.isPresent() && burns.get().compound().equals(so2Compound)) so2 += kg / kind.molarMass() * burns.get().molesPerMole();
+                    if (kind.particulate()) particulate += kg;
+                }
+                if (!(so2 > 0) && !(particulate > 0)) continue;
+                if (outs == null) outs = new TreeMap<>();
+                var out = outs.computeIfAbsent(new Key(b.nodeId(), b.kind()), k -> new Out(own.size()));
+                out.so2 += so2;
+                out.particulate += particulate;
+            }
         if (outs == null) return;
         double scale = scale(time.get().seconds(end - start), result.advancedSeconds());
         if (!(scale > 0)) return;
-        var own = islandAxis.apply(island);
         for (var entry : outs.entrySet()) {
             var key = entry.getKey();
             var r = registrations.get(key.node());
             var out = entry.getValue();
             var gone = leaving(out.moles, scale);
-            double solids = Math.max(0, out.solids) * scale;
-            if (!any(gone) && !(solids > 0)) continue;
+            double solids = Math.max(0, out.solids) * scale, so2 = out.so2 * scale, fines = out.particulate * scale;
+            if (!any(gone) && !(solids > 0) && !(so2 > 0) && !(fines > 0)) continue;
             var world = PortAccounts.onWorld(island, own, axis, gone);
             var at = r.device().position();
             switch (key.kind()) {
                 case VENT -> {
-                    if (nodes == null) nodes = nodes(result.graph());
                     var node = nodes.get(key.node());
-                    gas(above(at, node == null ? 0 : node.inventory().levelHeight()), world);
+                    var roof = above(at, node == null ? 0 : node.inventory().levelHeight());
+                    gas(roof, world);
+                    emit(roof, Channel.PARTICULATE, HazardStandard.particulate(fines));
                 }
-                case SPILL -> gas(above(at, 0), standard.volatileMoles(world));
+                case SPILL -> spill(above(at, 0), world, solids);
                 case FLUSH -> gas(above(at, 0), world);
                 case ATMOSPHERE -> {
                     var tower = r.spec().tower();
@@ -219,21 +270,42 @@ public final class Releases {
                         // The tip is the stack's top cell (FluidWorldAuthority.placeChimney): the plume leaves above it.
                         var top = above(at, 1);
                         gas(top, world);
-                        emit(top, Channel.PARTICULATE, HazardStandard.particulate(solids));
+                        emit(top, Channel.PARTICULATE, HazardStandard.particulate(solids + fines));
                     } else if (d.flare()) {
                         var tip = above(at, 1);
                         var flame = flames.flame(key.node());
                         if (flame != null && flame.burns()) {
                             var products = flareProducts(world, formulas, flame.soot(), so2Reference);
-                            emit(tip, Channel.CORROSIVE, products[0]);
+                            emit(tip, Channel.CORROSIVE, products[0] + so2 / so2Reference);
                             emit(tip, Channel.PARTICULATE, products[1]);
                         } else gas(tip, world);
-                    } else emit(above(at, 0), Channel.CORROSIVE, sulfur(world, formulas) / so2Reference);
+                    } else if (FluidWorldAuthority.outfall(r)) {
+                        // A waste outfall (owner: "Ground only"): the spill law at its own cube.
+                        spill(above(at, 0), world, solids);
+                    } else emit(above(at, 0), Channel.CORROSIVE, (sulfur(world, formulas) + so2) / so2Reference);
                 }
                 default -> {
                 }
             }
         }
+    }
+
+    /**
+     * Whether a boundary of {@code kind} at registration {@code r} (its node {@code node}) lets into the air: an open vessel's
+     * vent and spill (a closed vessel's vent is its gas blanketing valve's; a still's pot's go to its head); a flush; a cooling
+     * tower's plume; the exchange at a chimney's, a flare's, a burner's, a still's burners' or an engine's fuel tip. A still's
+     * outlet (a generator) and its pot's vent and spill (its head's) are none.
+     */
+    private static boolean source(ConservativeTransport.BoundaryTransfer.Kind kind, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
+        return switch (kind) {
+            case VENT, SPILL -> !r.device().stillPot() && node != null && node.kind() == PassiveNetwork.NodeKind.RESERVOIR && node.inventory().open();
+            case FLUSH, ATMOSPHERE -> true;
+            case EXCHANGE -> {
+                var d = r.device();
+                yield d.chimney() || d.flare() || d.burner() || d.stillBurners() || d.engineFuel() || FluidWorldAuthority.outfall(r);
+            }
+            default -> false;
+        };
     }
 
     private static Map<Long, PassiveNetwork.Reservoir> nodes(PassiveNetwork graph) {
@@ -250,13 +322,46 @@ public final class Releases {
     /**
      * A device a blast destroyed (batch 2026-11-15-pollution-system, WP6a, S5): its gas {@code gasMoles} whole and the
      * volatile share of its liquid {@code liquidMoles} ({@link HazardStandard#volatileMoles}, as a spill), both on the world
-     * axis, at {@code at}. The rest of the liquid stays on the ground, as a spill's does.
+     * axis, at {@code at}. The rest of the liquid goes to the ground, as a spill's does ({@link #spill}).
      */
     public void contents(PhysicalFluidTopology.Position at, double[] gasMoles, double[] liquidMoles) {
         if (gasMoles.length != axis.size() || liquidMoles.length != axis.size())
             throw new IllegalArgumentException("Releases: contents of " + gasMoles.length + " and " + liquidMoles.length + " compounds on an axis of " + axis.size());
         gas(at, gasMoles);
-        gas(at, standard.volatileMoles(liquidMoles));
+        spill(at, liquidMoles, 0);
+    }
+
+    /**
+     * The spill law (batch 2026-11-18-ground-pollution: one law for an open vessel's spill, a waste outfall and a destroyed
+     * device's liquid): {@code moles} (world axis) split into what evaporates at 25 C ({@link #outfall}), to the air at
+     * {@code at}, and the rest, with {@code solids} kg, to the ground there ({@link #ground}).
+     */
+    private void spill(PhysicalFluidTopology.Position at, double[] moles, double solids) {
+        var split = outfall(standard, moles);
+        gas(at, split[0]);
+        ground(at, split[1], solids);
+    }
+
+    /**
+     * A deposit on the ground at {@code at}: the toxic and corrosive amounts of {@code rest} (world axis), {@code solids}
+     * kg as particulate (the ground adds them into its one amount), and each compound with a toxic or corrosive term (a
+     * compound with neither, water above all, is not kept: it carries no hazard).
+     */
+    private void ground(PhysicalFluidTopology.Position at, double[] rest, double solids) {
+        var amounts = new double[Channel.values().length];
+        amounts[Channel.TOXIC.ordinal()] = standard.toxic(rest);
+        amounts[Channel.CORROSIVE.ordinal()] = standard.corrosive(rest);
+        amounts[Channel.PARTICULATE.ordinal()] = solids > 0 && Double.isFinite(solids) ? HazardStandard.particulate(solids) : 0;
+        var compounds = new ArrayList<GroundField.Compound>();
+        for (int i = 0; i < rest.length; i++) {
+            if (!(rest[i] > 0) || !Double.isFinite(rest[i])) continue;
+            double toxic = standard.term(Channel.TOXIC, i, rest[i]), corrosive = standard.term(Channel.CORROSIVE, i, rest[i]);
+            if (!(toxic > 0) && !(corrosive > 0)) continue;
+            compounds.add(new GroundField.Compound(axis.get(i), rest[i]));
+        }
+        boolean any = !compounds.isEmpty();
+        for (double a : amounts) any |= a > 0 && Double.isFinite(a);
+        if (any) sink.deposit(at, amounts, compounds);
     }
 
     /** What liquid {@code liquidMoles} (world axis) gives the air as a spill ({@link HazardStandard#volatileMoles}): a new array. */
@@ -331,6 +436,21 @@ public final class Releases {
         }
         return SO2_REFERENCE;
     }
+
+    /**
+     * A waste outfall's discharge {@code moles} (world axis, all phases: a boundary transfer carries no phase) split by the
+     * spill law on the whole stream ({@link HazardStandard#volatileMoles}; batch 2026-11-18-water-intake-outfall, owner:
+     * "Ground only"): {vapour, rest}. The vapour goes to the air as a vent's gas: a compound volatile at 25 C (a gas, share 1)
+     * whole, of a liquid its volatile share; the rest is the liquid left on the ground, which the ledger books {@code GROUND}
+     * (toxic and corrosive) and the air never sees. Clean water books nothing anywhere: water has no reference.
+     */
+    static double[][] outfall(HazardStandard standard, double[] moles) {
+        var vapour = standard.volatileMoles(moles);
+        var rest = new double[moles.length];
+        for (int c = 0; c < moles.length; c++) rest[c] = Math.max(0, Math.abs(moles[c]) - Math.abs(vapour[c]));
+        return new double[][]{vapour, rest};
+    }
+
 
     /** {@code at} raised by {@code height} blocks, rounded up (a block column), on the block lane. */
     static PhysicalFluidTopology.Position above(PhysicalFluidTopology.Position at, double height) {

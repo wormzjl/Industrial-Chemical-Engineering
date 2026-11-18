@@ -676,14 +676,16 @@ class DeviceColumnTest {
     /**
      * WP9 P2: a vessel's Contents table on the glass at every width (DialogColumns.table): no name cut, the names wrapped or
      * the table stacked; a value and its unit in their columns; a default stock's note whole under the rows. The pH row's
-     * hover names the wall's acid-side pH.
+     * hover names the wall's acid-side pH. P4: the table is in three columns at every width where every name's widest word
+     * fits the name column the builder leaves (the case with the acid number, its unit shown as mg/g), and
+     * stacked only below that bound; the short names (Hydrol. Cl, Asphalt.) keep the full names in their hovers.
      */
     @Test
     void theContentsTableFitsTheGlassAtEveryWidth() {
         var texts = new HeatControlColumnTest.Recording();
         for (var c : contentsSamples()) {
             var meters = new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR, new com.wormzjl.icheme.runtime.fluid.FluidView(2, 1, 0, 0, "FULL", null, 0, List.of(), null, 1, List.of(), null, null, List.of(),
-                    new com.wormzjl.icheme.runtime.fluid.FluidView.Tank(2, false, 0, 0, 4.0, 101325.0, 120000.0).withContents(c)), List.of("Water"), List.of(0.018), true, null, false, List.of()),
+                    new com.wormzjl.icheme.runtime.fluid.FluidView.Tank(2, false, 0, 0, 4.0, 101325.0, 120000.0)).withContents(c), List.of("Water"), List.of(0.018), true, null, false, List.of()),
                     null, DeviceMeters.PhaseRatioBasis.VOLUME, com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
                     com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR, true, texts);
             var rows = meters.contents().stream().map(r -> List.of(texts.get(r.key()), r.value(), r.unit())).toList();
@@ -692,7 +694,10 @@ class DeviceColumnTest {
                 int w = glassWidth(width) - 1;
                 var glass = DialogColumns.table(List.of(texts.get("phase.contents"), texts.get("contents_value"), texts.get("contents_unit")), rows,
                         meters.contentsStated() ? null : texts.get("contents.default_hint"), w, M);
-                int name = glass.stacked() ? w - 6 : w - 10 - glass.port() - glass.side();
+                int column = w - 10 - glass.port() - glass.side();
+                boolean fits = rows.stream().flatMap(r -> java.util.Arrays.stream(r.getFirst().split(" "))).allMatch(word -> M.width(word) <= column);
+                assertEquals(!fits, glass.stacked(), width + ": three columns wherever the names fit theirs, stacked only below");
+                int name = glass.stacked() ? w - 6 : column;
                 int entries = 0;
                 for (var line : glass.lines()) {
                     if (line.cells().size() == 1) assertTrue(M.width(line.cells().getFirst()) <= w - 6, width + ": a note cut: " + line.cells());
@@ -706,6 +711,9 @@ class DeviceColumnTest {
                 assertEquals(meters.contentsStated(), glass.lines().getLast().cells().size() == 3, width + ": the default stock's note last");
             }
         }
+        assertTrue(texts.get("contents_hydrolysable.hint").startsWith("Hydrolysable chloride, as Cl"));
+        assertTrue(texts.get("contents_asphaltenes.hint").startsWith("Asphaltenes"));
+        assertTrue(texts.get("contents_acid.hint").startsWith("Acid number") && texts.get("contents_acid.hint").contains("mg KOH per g of oil"));
         String hint = texts.get("contents_ph.hint");
         assertTrue(hint.contains("acid side") && hint.contains("wall"), hint);
         assertEquals(Set.of(), texts.missing);

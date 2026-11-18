@@ -23,7 +23,13 @@ import java.util.List;
  *
  * <p>A made tag that the tag model turns into a solid ({@link TagModel#solids}: the coke) is split at the column: 60 % stays
  * in the oil on its carrier, 40 % is the tray deposit (plan 8.5's game rule, {@link #DEPOSIT_SHARE}). The record's heat per
- * kg made counts the deposit's kilograms. Tags only: no mole changes and no energy here; the cycle books the result.</p>
+ * kg made counts the deposit's kilograms. No energy here; the cycle books the result.</p>
+ *
+ * <p>T3 stage 3: the thermal cracking record, where it is among {@code records} and the sump lies in its window (613 K, oil),
+ * cracks the sump after the other records ({@link SiteReaction#crack}): {@code X_c = 1 - exp(-k_c(T) tau)} of each cut's
+ * bottoms-bound reacting mass (its bottoms moles' mass less the sump's spent tags and {@code cracked} on it), its products
+ * by the law's yields where the list holds them all, else its {@code cracked}. The bottoms' moles change
+ * ({@link Result#moles}) and the heat it took joins {@code heat}. A sheet passes no cracking record (it holds it back).</p>
  */
 public final class BottomSite {
     private BottomSite() {}
@@ -38,9 +44,10 @@ public final class BottomSite {
      * here). {@code deposit}: kg of the tray deposit, per tag. {@code heat}: J the records
      * took (positive: taken from the bottoms). {@code converted}: per record the kg of its first used tag it used.
      * {@code share}: per record its passage share {@code X} (a first-order record), its used share of the sump's first used
-     * tag (an at-once record), 0 where it did not act.
+     * tag (an at-once record), the cracked mass's share of the reacting mass (the cracking record), 0 where it did not act.
+     * {@code moles}: the change of the bottoms' moles per carrier by the cracking (T3 stage 3), signed; all 0 without it.
      */
-    public record Result(double[][] pooled, double[] consumed, double[] deposit, double heat, double[] converted, double[] share) {
+    public record Result(double[][] pooled, double[] consumed, double[] deposit, double heat, double[] converted, double[] share, double[] moles) {
         /** The deposit over every tag, kg. */
         public double depositKg() { double s = 0; for (double d : deposit) s += d; return s; }
     }
@@ -71,7 +78,7 @@ public final class BottomSite {
                 sump[t][c] = dissolved ? a : pooledMoles[c] > 0 ? a * (bottoms[c] / pooledMoles[c]) : 0;
             }
         }
-        if (!(tau > 0) || !oil) return new Result(copy(pooled), new double[tags], deposit, 0, converted, share);
+        if (!(tau > 0) || !oil) return new Result(copy(pooled), new double[tags], deposit, 0, converted, share, new double[carriers]);
         var used = new int[n][]; var made = new int[n][]; var acts = new boolean[n];
         for (int r = 0; r < n; r++) {
             var record = records.get(r);
@@ -89,6 +96,20 @@ public final class BottomSite {
         var delta = outcome.delta();
         deposit = outcome.deposit(); converted = outcome.converted(); share = outcome.share();
         double heat = outcome.heat();
+        // T3 stage 3: the cracking, on the sump as the other records left it and the bottoms' moles.
+        var moles = new double[carriers];
+        var plan = model.cracking();
+        for (int r = 0; r < n && plan != null; r++) {
+            var record = records.get(r);
+            if (!(record.law() instanceof Reaction.Cracking) || !(kelvin >= record.window().minimumKelvin()) || record.window().freeWater() || record.window().gas()) continue;
+            var now = new double[tags][carriers];
+            for (int t = 0; t < tags; t++) for (int c = 0; c < carriers; c++) now[t][c] = sump[t][c] + delta[t][c];
+            var cracked = SiteReaction.crack(plan, model, bottoms, now, model.molarMass(), kelvin, tau);
+            for (int t = 0; t < tags; t++) for (int c = 0; c < carriers; c++) delta[t][c] += cracked.delta()[t][c];
+            moles = cracked.moles(); heat += cracked.heat();
+            converted[r] = cracked.crackedKg(); share[r] = cracked.reactingKg() > 0 ? cracked.crackedKg() / cracked.reactingKg() : 0;
+            break;
+        }
         var out = new double[tags][];
         var consumed = new double[tags];
         for (int t = 0; t < tags; t++) {
@@ -100,7 +121,7 @@ public final class BottomSite {
             for (int c = 0; c < carriers; c++) { out[t][c] = pooled[t][c] + delta[t][c]; before += pooled[t][c]; after += out[t][c]; }
             consumed[t] = before - after;
         }
-        return new Result(out, consumed, deposit, heat, converted, share);
+        return new Result(out, consumed, deposit, heat, converted, share, moles);
     }
 
     private static double[][] copy(double[][] a) {
