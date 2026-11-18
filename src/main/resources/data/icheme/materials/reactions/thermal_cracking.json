@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "thermal_cracking",
+  "revision": "thermal_cracking-r1",
+  "source": "Thermal cracking of the petroleum cuts (batch 2026-11-16-solute-reaction-system, THERMAL_CRACKING_PLAN.md section 5, owner's X1, X4, X5 (b) and X7 of 2026-11-18, T1): first order in the cut's oil, k = scale * k_ref(n) * kept * exp(-activation_kelvin * (1/T - 1/reference_kelvin)), k_ref(n) = max(0, (n - 1)(linear * n + offset)) 1/s at 500 C, n the cut's carbon number from its formula. The size law is H. H. Voge and G. M. Good, J. Am. Chem. Soc. 71 (1949) 593: its form confirmed by a secondary source, the temperature and the unit recalled. activation_kelvin: 210 kJ/mol, the batch's value for residue. scale: fitted with this record's own kernel (the kept share in the rate) so that the medium crude's residue (pc10 to pc12), its oil that is neither resins nor asphaltenes, cracks at a mass-mean 0.013 per minute at 400 C (fit 0.5026), I. A. Wiehe, Ind. Eng. Chem. Res. 32 (1993) 2447 (recalled). One kg cracked makes gas_share kg of the gas compounds by their shares and the rest over the carbon numbers 5 to n - 1 with weight j^size_exponent, each on the two products that bracket it by the lever rule on carbon number; what lands on the reactant or above is no reaction. gas_share and size_exponent: game values fitted to Gary and Handwerk's delayed-coker yields at 21 wt% coke (gas 9.7, naphtha 15.8, gas oils 53.5 wt%), tools/cracking-law/. Heat: 85 kJ per mole of molecules made, recalled from bond energies, checked on the package's own formation enthalpies of real compounds.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "cracking",
+    "size_rate": {
+      "linear": 1.57e-5,
+      "offset": -3.9e-5
+    },
+    "reference_kelvin": 773.15,
+    "activation_kelvin": 25258,
+    "scale": 0.503,
+    "gas_share": 0.07,
+    "size_exponent": 0,
+    "gas": [
+      {
+        "compound": "Methane",
+        "share": 0.30
+      },
+      {
+        "compound": "Ethylene",
+        "share": 0.27
+      },
+      {
+        "compound": "Propylene",
+        "share": 0.25
+      },
+      {
+        "compound": "N-butane",
+        "share": 0.18
+      }
+    ],
+    "lightest_liquid": "N-pentane",
+    "heat_joule_per_mole_made": 85000
+  },
+  "window": {
+    "minimum_kelvin": 613
+  },
+  "sites": [
+    "vessel",
+    "heat_side",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}
