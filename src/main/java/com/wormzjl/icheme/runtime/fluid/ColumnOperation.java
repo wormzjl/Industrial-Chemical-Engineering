@@ -528,8 +528,27 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double life=(u.material(p.part()).allowance()-u.loss(p.part()))/at;
             if(life<shortest){shortest=life;part=p.part();rate=at;}
         }
-        var material=u.material(part);double allowance=material.allowance(),left=allowance>0?Math.clamp(1-u.loss(part)/allowance,0,1):0;
-        return new com.wormzjl.icheme.science.plant.column.OperationView.Wear(u.trayFouling(),left,Double.isFinite(rate)&&rate>0?rate:0,material);
+        var material=u.material(part);
+        return new com.wormzjl.icheme.science.plant.column.OperationView.Wear(u.trayFouling(),left(u,part),Double.isFinite(rate)&&rate>0?rate:0,material,wearParts(u,r));
+    }
+    /** {@code part}'s wall left, a share of its material's allowance, 0 to 1. */
+    private static double left(ColumnUnit u,com.wormzjl.icheme.science.integrity.ColumnParts.Part part){double allowance=u.material(part).allowance();return allowance>0?Math.clamp(1-u.loss(part)/allowance,0,1):0;}
+    /**
+     * Every part of {@code u}'s wall as its page lists it (WP7f): a running column's as its last cycle that took feed read them
+     * (the bottom's rate with the solids' erosion, another's its corrosion where corrosion is on), in the order bottom, draws,
+     * top, condenser; a part its facts hold that no cycle has read (a stopped column, {@code r} null) at no rate.
+     */
+    private List<com.wormzjl.icheme.science.plant.column.OperationView.Wear.Part> wearParts(ColumnUnit u,Run r) {
+        var held=new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Part>();held.add(com.wormzjl.icheme.science.integrity.ColumnParts.Part.BOTTOM);for(var p:u.parts())held.add(p.part());
+        var rated=new java.util.HashMap<com.wormzjl.icheme.science.integrity.ColumnParts.Part,PartRate>();
+        if(r!=null)for(var p:r.parts){rated.put(p.part(),p);if(!held.contains(p.part()))held.add(p.part());}
+        held.sort(java.util.Comparator.comparing((com.wormzjl.icheme.science.integrity.ColumnParts.Part p)->p.kind()).thenComparingInt(com.wormzjl.icheme.science.integrity.ColumnParts.Part::index));
+        var settings=integrity.get();var out=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Wear.Part>();
+        for(var part:held){var p=rated.get(part);
+            double rate=p==null?0:part.kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM?r.wallRate:settings.corrosion()?p.corrosion():0;
+            out.add(new com.wormzjl.icheme.science.plant.column.OperationView.Wear.Part(part.kind(),part.index(),left(u,part),Double.isFinite(rate)&&rate>0?rate:0,
+                    p==null?null:p.mechanism(),p!=null&&p.wet(),p==null?Double.NaN:p.ph(),u.material(part)));}
+        return out;
     }
     /** The role of a column's pressure drop channel, {@code differential_pressure} (W3.3). */
     public static final String DIFFERENTIAL="COLUMN:differential";

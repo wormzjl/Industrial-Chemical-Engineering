@@ -182,6 +182,20 @@ public final class AssemblyNetwork {
             b.writeDouble(o.wear().wallLeft());
             b.writeDouble(o.wear().rate());
             b.writeEnum(o.wear().material());
+            // The wall's parts (WP7f of batch 2026-11-16-solute-reaction-system): a count, then each part's kind, index, wall
+            // left, rate, mechanism (a flag, then the enum), wet flag, pH and material.
+            b.writeVarInt(o.wear().parts().size());
+            for (var p : o.wear().parts()) {
+                b.writeEnum(p.kind());
+                b.writeVarInt(p.index());
+                b.writeDouble(p.wallLeft());
+                b.writeDouble(p.rate());
+                b.writeBoolean(p.mechanism() != null);
+                if (p.mechanism() != null) b.writeEnum(p.mechanism());
+                b.writeBoolean(p.wet());
+                b.writeDouble(p.ph());
+                b.writeEnum(p.material());
+            }
         }
         var solve = o.solve();
         b.writeBoolean(solve != null);
@@ -212,7 +226,22 @@ public final class AssemblyNetwork {
             for (int i = 0, n = Wire.count(b, MAX_STREAMS, 18, "assembly duty"); i < n; i++)
                 duties.add(new OperationView.Duty(b.readEnum(OperationView.DutyKind.class), b.readVarInt(), b.readDouble(), b.readDouble()));
             var trays = new OperationView.Trays(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readVarInt());
-            var wear = b.readBoolean() ? new OperationView.Wear(b.readDouble(), b.readDouble(), b.readDouble(), b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class)) : null;
+            OperationView.Wear wear = null;
+            if (b.readBoolean()) {
+                double fouling = b.readDouble(), left = b.readDouble(), rate = b.readDouble();
+                var material = b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class);
+                var parts = new ArrayList<OperationView.Wear.Part>();
+                for (int i = 0, n = Wire.count(b, OperationView.Wear.MAX_PARTS, 29, "wall part"); i < n; i++) {
+                    var kind = b.readEnum(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.class);
+                    int index = b.readVarInt();
+                    double partLeft = b.readDouble(), partRate = b.readDouble();
+                    var mechanism = b.readBoolean() ? b.readEnum(com.wormzjl.icheme.science.integrity.Mechanism.class) : null;
+                    boolean wet = b.readBoolean();
+                    double ph = b.readDouble();
+                    parts.add(new OperationView.Wear.Part(kind, index, partLeft, partRate, mechanism, wet, ph, b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class)));
+                }
+                wear = new OperationView.Wear(fouling, left, rate, material, parts);
+            }
             OperationView.Solve solve = null;
             if (b.readBoolean()) {
                 var trigger = b.readBoolean() ? b.readEnum(DriftBands.Trigger.class) : null;
