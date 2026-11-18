@@ -922,14 +922,19 @@ class TagLedgerTest {
      * oil and 20 % oil in its water ({@link Separation.Carried}). Salt, 1 g per kg, on its water; sulfur, 1 % of its oil's
      * mass, on its oil; none of either on the other carrier.
      */
-    private PassiveNetwork carryingDrum() {
+    private PassiveNetwork carryingDrum(){return drum(new Separation.Carried(.05,.2,0),true);}
+    /**
+     * The same drum carrying {@code carried}; {@code wet}: its 2 % of free water, else only a trace of water (1e-4 mol per mol
+     * of oil), all of it dissolved in the oil (WP6 P3a).
+     */
+    private PassiveNetwork drum(Separation.Carried carried,boolean wet) {
         var w=SEP.molecularWeights();int n2=SEP.components().indexOf("Nitrogen"),oil=SEP.components().indexOf("crude_pc05"),water=SEP.componentCount()-1;
         var g=VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM,2,6,2.0/3,.7);double t=298.15,p=250000;
-        var n=new double[w.length];n[oil]=.4*g.capacity()*700/w[oil];n[water]=.02*g.capacity()*997/w[water];n[n2]=p*.58*g.capacity()/(FluidThermodynamics.R*t);
+        var n=new double[w.length];n[oil]=.4*g.capacity()*700/w[oil];n[water]=wet?.02*g.capacity()*997/w[water]:1e-4*n[oil];n[n2]=p*.58*g.capacity()/(FluidThermodynamics.R*t);
         var state=SEP.flashTP(t,p,n,NOOP);
         for(int i=0;i<10;i++) {
             n[oil]*=.4*g.capacity()/FluidThermodynamics.phaseVolume(state,FluidThermodynamics.OIL);
-            n[water]*=.02*g.capacity()/FluidThermodynamics.phaseVolume(state,FluidThermodynamics.AQUEOUS);
+            if(wet)n[water]*=.02*g.capacity()/FluidThermodynamics.phaseVolume(state,FluidThermodynamics.AQUEOUS);else n[water]=1e-4*n[oil];
             n[n2]*=.58*g.capacity()/FluidThermodynamics.phaseVolume(state,FluidThermodynamics.GAS);
             state=SEP.flashTP(t,p,n,NOOP);
         }
@@ -937,7 +942,7 @@ class TagLedgerTest {
         var kg=new double[axis.tagCount()][axis.carrierCount()];
         kg[sepTag("salt")][water]=1e-3*moles[water]*w[water];kg[sepTag("sulfur")][oil]=1e-2*moles[oil]*w[oil];
         var inventory=new PassiveNetwork.Inventory(g.capacity(),moles,state.internalEnergy(),state.solids(),g.height(),false,g)
-                .withCarried(new Separation.Carried(.05,.2,0)).withTags(TagSet.of(kg,axis.carrierCount()));
+                .withCarried(carried).withTags(TagSet.of(kg,axis.carrierCount()));
         var air=new double[w.length];air[n2]=1;
         var nodes=new ArrayList<PassiveNetwork.Reservoir>();nodes.add(new PassiveNetwork.Reservoir(1,0,state,NodeKind.RESERVOIR,inventory));
         for(long id:new long[]{OIL_VOID,BOOT_VOID,GAS_VOID})nodes.add(new PassiveNetwork.Reservoir(id,0,SEP.flashTP(t,101325,air,NOOP),NodeKind.VOID));
@@ -952,9 +957,10 @@ class TagLedgerTest {
     /**
      * Tags through a vessel that carries over: the oil line takes 5 % water with the oil, the boot 20 % oil with the water,
      * and each tag goes with its carrier's mass. Over 20 slices of 1 s every tag closes over the world (the drum and what
-     * the voids received) to 1e-12 relative, and the water the oil line carried took salt in proportion to its mass: per
-     * slice, the salt into the oil line's void over the liquid water it received is the drum's salt per kg of liquid water
-     * at the slice's start (salt is dissolved: it rides with its carrier's liquids, never its vapour). The salt's wash or deposit is never coupled to the carry-over (owner, separator batch): nothing reads it.
+     * the voids received) to 1e-12 relative, and the free water the oil line carried took salt in proportion to its mass: per
+     * slice, the salt into the oil line's void over the free water it received is the drum's salt per kg of free water at the
+     * slice's start (salt is an ion: it rides the free water, never the water dissolved in the oil nor the vapour; WP6 P3a).
+     * The salt's wash or deposit is never coupled to the carry-over (owner, separator batch): nothing reads it.
      */
     @Test void aVesselThatCarriesOverMovesEachTagWithItsCarrier() {
         var axis=SEP.tagModel();int salt=sepTag("salt"),sulfur=sepTag("sulfur"),water=SEP.componentCount()-1;double mw=SEP.molecularWeights()[water];
@@ -963,14 +969,14 @@ class TagLedgerTest {
         for(int k=0;k<20;k++) {
             var drum=graph.reservoirs().getFirst().inventory();
             var held=graph.reservoirs().getFirst().state();
-            double ratio=drum.tags().get(salt,water)/((held.liquidAmountsView()[water]+held.aqueousAmountsView()[water])*mw);
+            double ratio=drum.tags().get(salt,water)/(held.aqueousAmountsView()[water]*mw);
             var result=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);
             assertEquals(new Separation.Carried(.05,.2,0),result.graph().reservoirs().getFirst().inventory().carried(),"the slice input stands");
             double saltIn=0;
             for(var b:result.tagBoundaries()){for(int t=0;t<left.length;t++)left[t]-=b.direction()*b.kg().total(t);if(b.nodeId()==OIL_VOID)saltIn-=b.direction()*b.kg().total(salt);}
-            // Salt is a dissolved tag: it rides with its carrier's liquids, so the water the oil line carried is its oil
-            // phase's and its aqueous phase's (stream phases 0 and 1).
-            double waterIn=0;for(var transfer:result.pipeTransfers())if(transfer.pipeId()==OIL_LINE)for(int p=0;p<2;p++)waterIn+=(transfer.forward().phaseMoles()[p][water]-transfer.reverse().phaseMoles()[p][water])*mw;
+            // Salt is an ion: it rides the free water, so the water the oil line carried it with is its aqueous phase's (stream
+            // phase 1, the carried water), not the oil's dissolved water (phase 0; moved pin, WP6 P3a: phases 0 and 1 before).
+            double waterIn=0;for(var transfer:result.pipeTransfers())if(transfer.pipeId()==OIL_LINE)waterIn+=(transfer.forward().phaseMoles()[1][water]-transfer.reverse().phaseMoles()[1][water])*mw;
             assertTrue(waterIn>0,"slice "+k+": the oil line carried water");
             double share=saltIn/waterIn;worst=Math.max(worst,Math.abs(share/ratio-1));
             carriedWater+=waterIn;carriedSalt+=saltIn;
@@ -986,6 +992,55 @@ class TagLedgerTest {
         // Against the drum at the slice's start: inside the slice its gas line takes vapour without salt, so its liquid water's
         // salt per kg rises a little over the substeps (1.7e-6 at most here).
         assertEquals(0,worst,1e-5,"the carried water's salt per kg is the drum's");
+    }
+    /**
+     * WP6 P3a, the network twin of WP8b's cold drum: the same drum carrying nothing over. Its oil line takes the oil phase
+     * with the water dissolved in it and none of the salt (the old rule sent the salt with all the liquid water: the share
+     * of it in the oil, printed); the boot takes the salt with the free water; salt closes over the world to 1e-12.
+     */
+    @Test void ionsRideTheFreeWaterAndNoneLeavesWithTheOil() {
+        var axis=SEP.tagModel();int salt=sepTag("salt"),water=SEP.componentCount()-1;double mw=SEP.molecularWeights()[water];
+        var start=drum(new Separation.Carried(0,0,0),true);var solver=new PassiveIntervalSolver(SEP);var graph=start;
+        double left=0,oilSalt=0,bootSalt=0,dissolved=0,oldShare=0;
+        for(int k=0;k<20;k++) {
+            var drum=graph.reservoirs().getFirst();var held=drum.state();
+            double perLiquid=drum.inventory().tags().get(salt,water)/((held.liquidAmountsView()[water]+held.aqueousAmountsView()[water])*mw);
+            var result=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            for(var b:result.tagBoundaries()){left-=b.direction()*b.kg().total(salt);if(b.nodeId()==OIL_VOID)oilSalt-=b.direction()*b.kg().total(salt);if(b.nodeId()==BOOT_VOID)bootSalt-=b.direction()*b.kg().total(salt);}
+            for(var transfer:result.pipeTransfers())if(transfer.pipeId()==OIL_LINE){double d=(transfer.forward().phaseMoles()[0][water]-transfer.reverse().phaseMoles()[0][water])*mw;dissolved+=d;oldShare+=d*perLiquid;}
+            balanced(SEP,graph,result,"slice "+k);
+            graph=result.graph();
+        }
+        var s=stock(start,axis);var e=stock(graph,axis);
+        System.out.printf(java.util.Locale.ROOT,"WP6P3A_DRUM salt %.12e -> %.12e kg + %.12e left; by the oil %.3e kg, by the boot %.6e kg; the oil's dissolved water %.6e kg (the old rule's salt with it %.6e kg, %.4f %% of what left)%n",
+                s[salt],e[salt],left,oilSalt,bootSalt,dissolved,oldShare,100*oldShare/left);
+        assertTrue(dissolved>0,"the oil line carried dissolved water");
+        assertEquals(0,oilSalt,0,"no salt with the oil");
+        assertTrue(bootSalt>0,"the salt leaves with the free water");
+        assertEquals(s[salt],e[salt]+left,1e-12*s[salt],"salt closes over the world");
+    }
+
+    /**
+     * WP6 P3a: a drum whose only water is a trace dissolved in its oil (no aqueous phase) keeps the salt on that water: the oil
+     * line takes it with the water it carries, nothing strands, and salt closes over the world to 1e-12.
+     */
+    @Test void withOnlyDissolvedWaterTheSaltRidesThatWater() {
+        var axis=SEP.tagModel();int salt=sepTag("salt"),water=SEP.componentCount()-1;
+        var start=drum(new Separation.Carried(0,0,0),false);
+        var first=start.reservoirs().getFirst().state();
+        assertTrue(first.slot(FluidThermodynamics.AQUEOUS)<0||first.aqueousAmountsView()[water]==0,"no free water");
+        var solver=new PassiveIntervalSolver(SEP);var graph=start;double left=0,oilSalt=0;
+        for(int k=0;k<10;k++) {
+            var result=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);
+            for(var b:result.tagBoundaries()){left-=b.direction()*b.kg().total(salt);if(b.nodeId()==OIL_VOID)oilSalt-=b.direction()*b.kg().total(salt);}
+            balanced(SEP,graph,result,"slice "+k);
+            graph=result.graph();
+        }
+        var s=stock(start,axis);var e=stock(graph,axis);var end=graph.reservoirs().getFirst().inventory().tags();
+        System.out.printf(java.util.Locale.ROOT,"WP6P3A_DRY salt %.12e -> %.12e kg + %.12e left, by the oil %.6e kg%n",s[salt],e[salt],left,oilSalt);
+        assertTrue(oilSalt>0,"the salt rides the dissolved water out");
+        for(int c=0;c<axis.carrierCount();c++)if(c!=water)assertEquals(0,end.get(salt,c),0,"the salt stays on the water");
+        assertEquals(s[salt],e[salt]+left,1e-12*s[salt],"salt closes over the world");
     }
     /** Per tag {@code end - start = entered - left} over one result, on {@code model}'s axis. */
     private static void balanced(FluidThermodynamics model,PassiveNetwork start,PassiveIntervalSolver.Result result,String what) {

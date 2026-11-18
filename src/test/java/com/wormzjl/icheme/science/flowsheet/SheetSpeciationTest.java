@@ -228,11 +228,15 @@ final class SheetSpeciationTest {
                 run.streams().get("gas").amountsView()[WATER], run.streams().get("oil").amountsView()[WATER], water.amountsView()[WATER], run.streams().get("gas").amountsView()[k],
                 run.streams().get("oil").amountsView()[k], water.amountsView()[k], run.streams().get("feed").amountsView()[k]);
         assertEquals(water.tags().total(chloride), water.tags().get(chloride, WATER), 0, "the ions on the water carrier");
-        // The network's rule (PhaseSplit, WP8a): an acid gas's ions go with their carrier's liquid moles, so the water the oil
-        // phase holds dissolved takes its share.
+        // The network's rule (PhaseSplit, WP6 P3a): the ions ride the free water, so the water outlet takes all of them and the
+        // water the oil phase holds dissolved none. Moved pin: before WP6 P3a they went with all the liquid water, and the
+        // oil's dissolved water took its share (printed: the old rule's share with the oil).
         var oil = run.streams().get("oil");
         double share = water.amountsView()[WATER] / (water.amountsView()[WATER] + oil.amountsView()[WATER]);
-        assertEquals(share * all, water.tags().get(chloride, WATER), CLOSE * all, "the chloride with the free water's share of the liquid water");
+        System.out.printf(Locale.ROOT, "WP6P3A sheet drum: chloride by the oil %.6f (the old rule's %.6f), by the water %.6f%n",
+                tagTotal(oil, chloride) / all, 1 - share, water.tags().get(chloride, WATER) / all);
+        assertEquals(0, tagTotal(oil, chloride), 0, "no chloride with the oil");
+        assertEquals(all, water.tags().get(chloride, WATER), CLOSE * all, "the chloride all with the free water");
         assertEquals(0, tagTotal(run.streams().get("gas"), chloride), "no ion in the vapour");
         double fed = entryTotal(run, hcl, List.of("feed"));
         assertEquals(fed, entryTotal(run, hcl, DRUM_OUT), CLOSE * fed, "the entry closes");

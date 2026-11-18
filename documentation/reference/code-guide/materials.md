@@ -258,7 +258,12 @@ library added for other compounds moves no identity of a view without them. Assa
   phase, in proportion to the carrier's whole flow) and carried by the water, the cuts and the carrier `compounds`
   (`TagKind.Carrier.COMPOUNDS`, every component that is neither a cut nor the water), so a dry gas carries one; no other
   tag rides on a compound. The class is read only by the tag pass (its scope, the stranding of dissolved tags, the
-  systems it shares, a made tag's placement): no digest, profile, release or view reads it. `AccountPlan` holds per record its tag, molar mass and
+  systems it shares, a made tag's placement): no digest, profile, release or view reads it. On the water carrier a
+  dissolved tag, and an acid gas where it is liquid, are ions and ride the free water (WP6 P3a, scope `TagTransport.FREE`):
+  a node whose end state holds water in an aqueous phase holds them on that water, and a link it sends moves them with the
+  stream's aqueous row only (an oil port's dissolved water carries none); a node without free water, and its links, use
+  the liquid water, so no ion strands where the only water is dissolved in the oil. Every other carrier's dissolved tag
+  rides its liquids. `AccountPlan` holds per record its tag, molar mass and
   compound index on the model (-1 where the island does not list it: the account stays); a vessel settles it at an
   interval's start (`SoluteExchange.account`) and `IslandSets.accounts` grows the compound for a stock holding one.
 - Salts (plan 7.5, WP4d-1): a `reactions` record whose law is `Reaction.Equilibrium` (`constant(T) = exp(intercept −
@@ -325,7 +330,7 @@ library added for other compounds moves no identity of a view without them. Assa
   whose colder end holds free water and passes liquid water is wet (`Reactions.Site.wet`, with its clean wall's area, `Integrity.cleanWall`); at each
   dispatch `Reactions.plan(island)` adds to the stored plan, per wet side whose wall holds salt, a `TagPlan.Wash` (`load x
   area` kg at the record's solubility, 0.3 kg per kg of water); an island without a wet side gets the stored instance. The
-  tag pass (`Planned.settleWashes`, before every system) dissolves `x = min(offer, solubility x liquid water passed)`, split
+  tag pass (`Planned.settleWashes`, before every system) dissolves `x = min(offer, solubility x free water passed)`, split
   between the pipe's links by their water, the last taking the remainder, booked per account as a `DEPOSIT` entered and made,
   landing on the receiver's water as a source (a dry side further on reads the ions). A wash is never kept: a certificate's
   summary and the codec take `plan.steady()`; `Certificates.qualify` compares the dispatched plan with the plan read now, so

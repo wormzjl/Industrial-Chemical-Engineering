@@ -76,7 +76,7 @@ public final class VesselUnit implements UnitModel {
         }
         // The tags (WP8a) into the phases by the network's rule per carrier (PhaseSplit).
         var outlets = com.wormzjl.icheme.science.flowsheet.SheetTags.phases(u.thermo(), held, List.of(u.thermo().phase(held, FluidThermodynamics.GAS),
-                u.thermo().phase(held, FluidThermodynamics.OIL), u.thermo().phase(held, FluidThermodynamics.AQUEOUS)), new boolean[]{false, true, true});
+                u.thermo().phase(held, FluidThermodynamics.OIL), u.thermo().phase(held, FluidThermodynamics.AQUEOUS)), new boolean[]{false, true, true}, new boolean[]{false, false, true});
         u.write(board, report, GAS, outlets.get(0));
         u.write(board, report, OIL, outlets.get(1));
         u.write(board, report, WATER, outlets.get(2));

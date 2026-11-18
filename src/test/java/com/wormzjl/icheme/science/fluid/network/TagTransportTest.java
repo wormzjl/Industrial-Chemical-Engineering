@@ -174,8 +174,10 @@ class TagTransportTest {
         assertBalanced(tags, graph, result);
         var transfer = result.pipeTransfers().getFirst().forward().phaseMoles();
         var donorEnd = result.graph().reservoirs().get(0);
-        double o = transfer[0][water] + transfer[1][water];
-        double n = donorEnd.inventory().moles()[water] * (1 - donorEnd.state().vaporAmountsView()[water] / donorEnd.state().totals()[water]);
+        // WP6 P3a: the salt is an ion and rides the free water: O the aqueous row moved, N the donor's aqueous water at the end
+        // (moved pin: both were the liquid water, oil and aqueous, before; 0.5959494 of 5 then, 0.5960508 now).
+        double o = transfer[1][water];
+        double n = freeWater(donorEnd);
         var arrived = result.graph().reservoirs().get(1).inventory().tags();
         assertTrue(o > 0);
         assertEquals(5 * o / (n + o), arrived.get(salt, water), 1e-9 * 5, "the water's salt leaves in the ratio of the water moved");
@@ -640,8 +642,44 @@ class TagTransportTest {
         assertTrue(result.graph().reservoirs().get(3).inventory().tags().total(t) < 0, "through the junction to the last vessel");
     }
 
+    /**
+     * WP6 P3a, the donor that ends dry: a vessel with a little free water whose boot drains it within the interval, so its
+     * link drew aqueous water but its end state holds none. The donor's end state decides: it holds its salt on its liquid
+     * water (the oil's dissolved water), and its link moves the salt with all the liquid water it carried, aqueous and
+     * dissolved. The salt's mass is exact, nothing strands (the salt stays on the water), and the shares are printed.
+     */
+    @Test void aDonorThatEndsWithoutFreeWaterSendsItsIonsWithAllTheLiquidWater() {
+        var donor = vessel(330, 3e5, .3, 2e-4);
+        assertTrue(FluidThermodynamics.holdsPhase(donor, FluidThermodynamics.AQUEOUS), "free water at the start");
+        var first = new PassiveNetwork.Reservoir(1, 0, donor);
+        var kg = tags.defaults(first.inventory().moles()).kg(); int salt = tag("salt");
+        java.util.Arrays.fill(kg[salt], 0); kg[salt][water] = 5;
+        var graph = new PassiveNetwork(List.of(tank(1, donor, TagSet.of(kg, mw.length)), tank(2, MODEL.initialNitrogenCharge(1, 330, 101325, NOOP), null)),
+                List.of(new PassiveNetwork.Pipe(3, 0, 1, List.of(LINE), new FlowControl.Passive(), 0, null, PhasePort.BOOT_WATER, PhasePort.BULK)));
+        var result = solve(graph, 4);
+        assertBalanced(tags, graph, result);
+        var transfer = result.pipeTransfers().getFirst().forward().phaseMoles();
+        var donorEnd = result.graph().reservoirs().get(0);
+        double aqueous = transfer[1][water], dissolved = transfer[0][water];
+        assertTrue(aqueous > 0, "the link drew free water");
+        assertTrue(donorEnd.state().slot(FluidThermodynamics.AQUEOUS) < 0 || donorEnd.state().aqueousAmountsView()[water] == 0, "the donor ends without free water");
+        var arrived = result.graph().reservoirs().get(1).inventory().tags(); var kept = donorEnd.inventory().tags();
+        double liquid = donorEnd.inventory().moles()[water] * (1 - donorEnd.state().vaporAmountsView()[water] / donorEnd.state().totals()[water]);
+        System.out.printf(java.util.Locale.ROOT, "WP6P3A_DRAINED salt arrived %.9f of 5 kg (the link's water: %.6e mol aqueous, %.6e dissolved), kept %.9f on the donor's %.6e mol of liquid water%n",
+                arrived.get(salt, water), aqueous, dissolved, kept.get(salt, water), liquid);
+        assertEquals(5 * (aqueous + dissolved) / (liquid + aqueous + dissolved), arrived.get(salt, water), 1e-9 * 5, "the salt with all the liquid water moved");
+        assertEquals(5, arrived.get(salt, water) + kept.get(salt, water), 1e-12 * 5, "the salt's mass exact");
+        for (int c = 0; c < mw.length; c++) if (c != water) { assertEquals(0, arrived.get(salt, c), 0); assertEquals(0, kept.get(salt, c), 0, "nothing strands off the water"); }
+    }
+
+    /** A node's free water at its end, mol: its water's moles times the aqueous phase's share of them (WP6 P3a). */
+    private double freeWater(PassiveNetwork.Reservoir node) {
+        return node.inventory().moles()[water] * (node.state().aqueousAmountsView()[water] / node.state().totals()[water]);
+    }
+
     @Test void anAmmoniumDebtFollowsTheWatersLiquidOnATwoPhaseStream() {
-        // As the aqueous port's salt: what arrives is the donor's debt times O / (N + O) of the water liquid moved.
+        // As the aqueous port's salt: what arrives is the donor's debt times O / (N + O) of the free water moved (WP6 P3a: the
+        // liquid water before; moved pin -0.5959494 -> -0.5960508).
         var donor = vessel(330, 3e5, .3, .3);
         var first = new PassiveNetwork.Reservoir(1, 0, donor);
         double d = -5;
@@ -652,8 +690,8 @@ class TagTransportTest {
         assertFalse(flushed(result, "ammonium"));
         var transfer = result.pipeTransfers().getFirst().forward().phaseMoles();
         var donorEnd = result.graph().reservoirs().get(0);
-        double o = transfer[0][water] + transfer[1][water];
-        double n = donorEnd.inventory().moles()[water] * (1 - donorEnd.state().vaporAmountsView()[water] / donorEnd.state().totals()[water]);
+        double o = transfer[1][water];
+        double n = freeWater(donorEnd);
         double arrived = result.graph().reservoirs().get(1).inventory().tags().get(tag("ammonium"), water);
         assertTrue(o > 0);
         assertEquals(d * o / (n + o), arrived, 1e-9 * Math.abs(d), "the water's debt leaves in the ratio of the water moved");
