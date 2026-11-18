@@ -249,7 +249,7 @@ What stays expensive: an island with a vessel that cracks fast is solved every s
 | T1 | `science/reaction`: the law type, the rate by carbon number, the kernel, the heat by molecules made; pure tests on this plan's table; `γ` and `p` fitted to the coker target; the script as a tool | The table of section 6 from the code, to 1e-12 against the script |
 | T2 | The tag `cracked`, the records, the term in `Reactions`, the exchange's cracking part, island growth for products, the ledger across cuts, tags and compounds | A closed hot tank makes gas and coke; mass and energy exact; its pressure rises; certificates end at the flag |
 | T3 | Heat sides and the column's bottom (with WP7d); the references of section 9 | A furnace pass at 460 °C makes the coil's yields in its receiver; every moved pin stated |
-| T4 | The light real compounds' records (after T0) | Ethane and propane at 800 to 850 °C reach the paper's conversions |
+| T4 | The light real compounds' records (after T0) | Ethane and propane at 800 to 850 °C reach the paper's conversions. **Built 2026-11-18**: ethane, propane, n-butane and isobutane, nine primary steps in the hot coil's plug, eight accounts |
 | T5 | The coking campaign again, form C and form H, with the law on | Counters against WPC-3; new holds reported |
 | Later | The coke drum’s cycle, a cracker’s quench, the secondary reactions of olefins and aromatics | Their own plan |
 

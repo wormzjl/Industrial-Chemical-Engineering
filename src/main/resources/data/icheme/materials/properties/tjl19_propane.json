@@ -103,6 +103,43 @@
     "source": "Critical volume 0.2 m3/kmol of ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Propane\" (ChemSep index 3, CAS 74-98-6). Read by the dense-fluid residual viscosity. Written by tools/compound-import/critical-volume.mjs.",
     "revision": "chemsep-8.3-vc-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work, redistributable), nine-coefficient form, as distributed with the CEA program: page https://github.com/nasa/cea/blob/main/data/thermo.inp, read 2026-11-18, nothing downloaded; the data its comment line names: Hf:TRC(10/85) w1350. Chao,1973. Copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 270.3133201,
+    "ranges": [
+      {
+        "from_kelvin": 300,
+        "to_kelvin": 1000,
+        "coefficients": [
+          -243314.4337,
+          4656.27081,
+          -29.39466091,
+          0.1188952745,
+          -0.0001376308269,
+          8.81482391e-8,
+          -2.342987994e-11,
+          -35403.3527,
+          184.1749277
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          6420731.68,
+          -26597.91134,
+          45.3435684,
+          -0.00502066392,
+          9.47121694e-7,
+          -9.57540523e-11,
+          4.00967288e-15,
+          145558.2459,
+          -281.8374734
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "log_table",

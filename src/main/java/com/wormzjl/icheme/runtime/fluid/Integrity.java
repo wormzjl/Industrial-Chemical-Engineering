@@ -288,7 +288,7 @@ public final class Integrity {
         }
         // CK-2b: the compounds the combustion mechanism names; their account records' tags book a burn at a heat side.
         burnSpecies.clear(); burnRecords = List.copyOf(records); burnTags.clear();
-        for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Kinetic law) for (var branch : law.branches()) for (var s : branch) burnSpecies.add(s.compound());
+        for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Kinetic law && law.combustion()) for (var branch : law.branches()) for (var s : branch) burnSpecies.add(s.compound());
         contents.clear();
     }
     /** The strong acid's and the base's ion tags and water's own product (WP5), null before {@link #salts} or without such records. */

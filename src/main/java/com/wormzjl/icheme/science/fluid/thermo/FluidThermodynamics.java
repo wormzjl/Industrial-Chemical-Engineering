@@ -507,7 +507,15 @@ public final class FluidThermodynamics {
                 // WP4d-4: the salts that are a solid in a vessel, their two compounds on this model's list.
                 .withSalts(com.wormzjl.icheme.science.solute.SaltPlan.of(whole.reactions(),components,tags))
                 // T2: the thermal cracking law's table of the whole package, on this model's list by compound id.
-                .withCracking(com.wormzjl.icheme.science.solute.CrackingPlan.of(whole.crackingTable(packageId).orElse(null),components,tags));
+                .withCracking(com.wormzjl.icheme.science.solute.CrackingPlan.withLight(com.wormzjl.icheme.science.solute.CrackingPlan.of(whole.crackingTable(packageId).orElse(null),components,tags),
+                        // T4: the light compounds' cracking steps (the kinetic records of the set cracking), on this model's list.
+                        com.wormzjl.icheme.science.solute.LightCrackingPlan.of(lightMechanism(whole),components,tags,whole.reactions())));
+    }
+    /** The catalog's cracking set of kinetic steps (T4), null without one. */
+    private static com.wormzjl.icheme.science.combustion.Mechanism lightMechanism(MaterialCatalog catalog) {
+        for(var r:catalog.reactions())if(r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Kinetic k&&k.mechanism()==com.wormzjl.icheme.science.reaction.Reaction.Kinetic.Mechanism.CRACKING)
+            return com.wormzjl.icheme.science.combustion.Mechanism.of(catalog,com.wormzjl.icheme.science.reaction.Reaction.Kinetic.Mechanism.CRACKING);
+        return null;
     }
     /** Conserved component basis: the compounds, followed by water. */
     public int componentCount() { return hydrocarbon.componentCount()+1; }

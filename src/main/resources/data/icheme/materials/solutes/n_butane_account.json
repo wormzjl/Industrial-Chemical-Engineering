@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "n_butane_account",
+  "revision": "n_butane_account-r1",
+  "source": "An account of batch 2026-11-16-solute-reaction-system (T4): its signed amount counts kg of n-butane that a hot coil's thermal cracking booked (a debt below 0 where the coil cracked it, a gain above 0 where the coil made it), at the compound's molar mass (its dataset tjl19_n_butane); a vessel settles it into the compound at an interval's start. As the other accounts: it rides on whatever flows (the water, a cut or any other compound) in proportion to the mass that carries it; class bound; maximum as acid_chloride's.",
+  "carriers": [
+    "water",
+    "pseudocomponents",
+    "compounds"
+  ],
+  "class": "bound",
+  "molar_mass_kg_per_mol": 0.0581222,
+  "maximum_per_kg_carrier": 0.5
+}

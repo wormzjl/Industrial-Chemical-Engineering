@@ -34,15 +34,27 @@ import java.util.TreeMap;
  * its mean {@code cp}. A fired coil's demand is {@code D = h(T_set) - h_in} and its cap the duty at its limit over the mass
  * flow ({@link CrackingPlug#hold}); an exchanger side gives each cell's heat of its march without reaction, even over its
  * share of the residence time; another heat law its heat, even.</p>
+ *
+ * <p>T4: on a model whose plan holds the light compounds' steps ({@code CrackingPlan.light}), the same march takes their gas
+ * steps ({@link CrackingPlug.Gas}): the species' gas moles per kg of the stream from the transfer's gas row (both directions,
+ * the whole mass moved), the other gas inert, the donor's pressure, and the moles each cut's cracking makes of them. The moles
+ * the steps change leave as the species' accounts ({@link TagPlan.Burn}: kg per kg of what passes, a gain or a debt, summed
+ * with a decoking burn on the same pipe), settled into the compounds at the receiver at 0 J: the pipe takes the steps'
+ * standard heat. A passage with the light compounds and no cut runs the gas steps alone.</p>
  */
 public final class CrackingCoil {
     private CrackingCoil() {
     }
 
-    /** A hot passage's pass: its reaction heat (J/kg), its wall heat (J/kg), its outlet (K), its paid kg per kg by carrier, its largest share. */
-    public record Term(double joulePerKg, double wall, double outlet, double[] kgPerKg, double largest) {
-        public Term { kgPerKg = kgPerKg.clone(); }
+    /**
+     * A hot passage's pass: its reaction heat (J/kg), its wall heat (J/kg), its outlet (K), its paid kg per kg by carrier, its
+     * largest share, and (T4) the light compounds' accounts it books (null for none) with the steps' extents (mol/kg).
+     */
+    public record Term(double joulePerKg, double wall, double outlet, double[] kgPerKg, double largest, TagPlan.Burn accounts, double[] extents) {
+        public Term(double joulePerKg, double wall, double outlet, double[] kgPerKg, double largest) { this(joulePerKg, wall, outlet, kgPerKg, largest, null, new double[0]); }
+        public Term { kgPerKg = kgPerKg.clone(); extents = extents.clone(); }
         @Override public double[] kgPerKg() { return kgPerKg.clone(); }
+        @Override public double[] extents() { return extents.clone(); }
     }
 
     /** What a job solves with: its snapshot, its plan (with the paid cracking) and the terms by pipe id. */
@@ -55,15 +67,18 @@ public final class CrackingCoil {
         var cracking = model.tagModel().cracking();
         var terms = new TreeMap<Long, Term>();
         var paid = new TreeMap<Long, List<TagPlan.Crack>>();
+        var burns = new TreeMap<Long, TagPlan.Burn>();
         if (cracking != null && committed != null && !plan.hotIds().isEmpty()) {
             for (long id : plan.hotIds()) {
                 var warm = plan.passages(id);
-                if (warm.isEmpty()) continue;
+                if (warm.isEmpty() && cracking.light() == null) continue;
                 var law = lawOf(snapshot, id);
                 if (law == null) continue;
                 var term = pass(model, committed, id, law, cracking, checkpoint);
                 if (term == null) continue;
                 terms.put(id, term);
+                if (term.accounts() != null) burns.put(id, term.accounts());
+                if (warm.isEmpty()) continue;
                 var list = new ArrayList<TagPlan.Crack>();
                 int record = warm.getFirst().reaction();
                 for (int c = 0; c < term.kgPerKg().length; c++) if (term.kgPerKg()[c] > 0) list.add(new TagPlan.Crack(record, c, Math.min(1, term.kgPerKg()[c])));
@@ -82,7 +97,23 @@ public final class CrackingCoil {
             pipes.set(e, next);
         }
         var solved = pipes == null ? snapshot : new PassiveNetwork(snapshot.reservoirs(), pipes, snapshot.scheduledTransfers());
-        return new Applied(solved, plan.withPaid(paid), terms);
+        var next = plan.withPaid(paid);
+        if (!burns.isEmpty()) next = next.withBurns(merged(plan, burns));
+        return new Applied(solved, next, terms);
+    }
+
+    /** The plan's burns with the coils' accounts {@code burns} added by pipe, a tag on both summed (T4: a decoking burn and a coil's accounts on one pipe). */
+    static Map<Long, TagPlan.Burn> merged(TagPlan plan, Map<Long, TagPlan.Burn> burns) {
+        var out = new TreeMap<Long, TagPlan.Burn>();
+        for (long id : plan.burnIds()) out.put(id, plan.burn(id));
+        for (var e : burns.entrySet()) {
+            var old = out.get(e.getKey());
+            if (old == null) { out.put(e.getKey(), e.getValue()); continue; }
+            var sum = new TreeMap<Integer, Double>();
+            for (var b : new TagPlan.Burn[]{old, e.getValue()}) { var t = b.tags(); var k = b.kgPerKg(); for (int i = 0; i < t.length; i++) sum.merge(t[i], k[i], Double::sum); }
+            out.put(e.getKey(), new TagPlan.Burn(sum.keySet().stream().mapToInt(Integer::intValue).toArray(), sum.values().stream().mapToDouble(Double::doubleValue).toArray()));
+        }
+        return out;
     }
 
     private static HeatLaw lawOf(PassiveNetwork graph, long id) {
@@ -143,8 +174,9 @@ public final class CrackingCoil {
             if (!(w > 0)) continue;
             reactants.add(r); shares.add(w); at.add(c);
         }
-        if (reactants.isEmpty()) return null;
-        var feed = new CrackingPlug.Feed(cracking.table(), reactants.stream().mapToInt(Integer::intValue).toArray(), shares.stream().mapToDouble(Double::doubleValue).toArray());
+        var gas = gas(cracking, transfer, mass, mw, at, state.pressure());
+        if (reactants.isEmpty() && gas == null) return null;
+        var feed = new CrackingPlug.Feed(cracking.table(), reactants.stream().mapToInt(Integer::intValue).toArray(), shares.stream().mapToDouble(Double::doubleValue).toArray(), gas);
         // The donor stream's heat curve, as the step solver samples a side's.
         var port = pipe.portAt(donorIndex);
         double[] amounts = PortStreams.endMoles(model, state, port, pipe.volume());
@@ -184,7 +216,59 @@ public final class CrackingCoil {
         if (!r.complete()) return null;
         var kg = new double[mw.length];
         for (int i = 0; i < at.size(); i++) kg[at.get(i)] = feed.w()[i] * r.x()[i];
-        return new Term(r.heat(), wall, r.outlet(), kg, r.largest());
+        return new Term(r.heat(), wall, r.outlet(), kg, r.largest(), accounts(cracking.light(), r.extents()), r.extents());
+    }
+
+    /**
+     * The light compounds' gas steps of a pass (T4), or null where the plan has none or the stream carries none of their
+     * species and no cut makes one: per kg of the whole mass moved {@code mass}, the species' gas moles (the transfer's gas row,
+     * both directions), the other gas's moles, the moles each feed term's cut makes per kg cracked, the pressure {@code pascal}.
+     */
+    static CrackingPlug.Gas gas(com.wormzjl.icheme.science.solute.CrackingPlan cracking, PipeTransfer transfer, double mass, double[] mw, List<Integer> at, double pascal) {
+        var light = cracking.light();
+        if (light == null) return null;
+        int species = light.species().size();
+        var amounts = new double[species];
+        double inert = 0;
+        var index = new int[mw.length];
+        java.util.Arrays.fill(index, -1);
+        for (int i = 0; i < species; i++) if (light.component(i) >= 0 && light.component(i) < mw.length) index[light.component(i)] = i;
+        for (var s : new PipeTransfer.Stream[]{transfer.forward(), transfer.reverse()}) {
+            var row = s.phaseMoles()[2];
+            for (int c = 0; c < Math.min(row.length, mw.length); c++) {
+                double v = Math.max(0, row[c]) / mass;
+                if (index[c] >= 0) amounts[index[c]] += v; else inert += v;
+            }
+        }
+        var made = new double[at.size()][species];
+        boolean any = false;
+        for (double v : amounts) any |= v > 0;
+        for (int t = 0; t < at.size(); t++) {
+            int c = at.get(t);
+            var products = cracking.products(c); var yields = cracking.yields(c);
+            for (int p = 0; p < products.length; p++) if (products[p] < mw.length && index[products[p]] >= 0 && mw[products[p]] > 0) {
+                made[t][index[products[p]]] += yields[p] / mw[products[p]];
+                any = true;
+            }
+        }
+        if (!any) return null;
+        return new CrackingPlug.Gas(light::rates, light.nu(), light.heats(), amounts, inert, pascal, made, light.reversible(), light.atoms());
+    }
+
+    /** The accounts the extents {@code xi} book (T4): per species {@code sum_j nu_ij xi_j} moles as kg of its account per kg; null for none. */
+    static TagPlan.Burn accounts(com.wormzjl.icheme.science.solute.LightCrackingPlan light, double[] xi) {
+        if (light == null || xi.length == 0) return null;
+        int species = light.species().size();
+        var tags = new ArrayList<Integer>(); var kg = new ArrayList<Double>();
+        boolean any = false;
+        for (int i = 0; i < species; i++) {
+            double n = 0;
+            for (int j = 0; j < xi.length; j++) n += light.nu(j)[i] * xi[j];
+            tags.add(light.account(i)); kg.add(n * light.accountMolarMass(i));
+            any |= n != 0;
+        }
+        if (!any) return null;
+        return new TagPlan.Burn(tags.stream().mapToInt(Integer::intValue).toArray(), kg.stream().mapToDouble(Double::doubleValue).toArray());
     }
 
     /** The curve's slope at {@code kelvin}, J/kg K, over a 1 K step: the heat capacity where the pass's own span gives none. */

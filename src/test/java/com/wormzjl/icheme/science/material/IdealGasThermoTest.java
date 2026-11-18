@@ -57,7 +57,7 @@ class IdealGasThermoTest {
             System.out.printf(Locale.ROOT, "CK0_SPECIES %s: %s; Hf %.1f J/mol; S298 %.4f J/mol K; ranges %s%n", e.getKey(), e.getValue(), hf,
                     thermo.block().standardEntropy(), thermo.block().ranges().stream().map(r -> r.from() + "-" + r.to()).toList());
         }
-        assertTrue(CATALOG.idealGasThermo("Ethane").isEmpty(), "no other species carries one");
+        assertTrue(CATALOG.idealGasThermo("N-pentane").isEmpty(), "no other species carries one (T4 gave the light compounds theirs)");
     }
 
     @Test void theHeatCapacitiesAt2000KAreTheSources() {

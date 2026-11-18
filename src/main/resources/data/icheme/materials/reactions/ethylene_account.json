@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "ethylene_account",
+  "revision": "ethylene_account-r1",
+  "source": "The account of ethylene (batch 2026-11-16-solute-reaction-system, T4): what its tag ethylene_account holds, kg at the compound's molar mass, a vessel settles into Ethylene at an interval's start; a debt larger than the compound held stays the account's. No heat: the settlement keeps the stock's internal energy (a hot coil's cracking books its standard heat on the coil).",
+  "uses": [
+    {
+      "tag": "ethylene_account",
+      "ratio": 1
+    }
+  ],
+  "makes": [],
+  "law": {
+    "type": "account",
+    "compound": "Ethylene"
+  },
+  "window": {},
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

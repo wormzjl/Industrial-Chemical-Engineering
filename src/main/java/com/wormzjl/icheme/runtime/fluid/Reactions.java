@@ -90,11 +90,16 @@ public final class Reactions {
          * never saved; a reloaded side starts warm and its first evaluation sets it again ({@link #HOT}, {@link #WARM}).
          */
         boolean hot;
+        /**
+         * T4: the heat side's largest share of the light compounds' gas steps (per reactant, {@code 1 - exp(-sum_j k_j tau)}),
+         * 0 for none: it turns the side hot as a cut's share does ({@link #HOT}, {@link #WARM}). Engine state, never saved.
+         */
+        double gas;
 
         boolean any() {
             for (int r = 0; r < coefficient.length; r++) if (coefficient[r] > 0 || atOnce[r]) return true;
             for (double k : crack) if (k > 0) return true;
-            return false;
+            return gas > 0;
         }
     }
 
@@ -191,7 +196,7 @@ public final class Reactions {
     public void combustion(com.wormzjl.icheme.science.material.MaterialCatalog catalog) {
         this.catalog = Objects.requireNonNull(catalog);
         boolean kinetic = false;
-        for (var r : catalog.reactions()) kinetic |= r.law() instanceof Reaction.Kinetic;
+        for (var r : catalog.reactions()) kinetic |= r.law() instanceof Reaction.Kinetic k && k.combustion();
         mechanism = kinetic ? com.wormzjl.icheme.science.combustion.Mechanism.of(catalog) : null;
         setups.clear();
     }
@@ -327,6 +332,8 @@ public final class Reactions {
         final Map<Long, Integer> nodes = new HashMap<>(), pipes = new HashMap<>();
         final boolean[] holds;
         final boolean any;
+        /** T4: a node holds a reactant of the light compounds' gas steps (a heat side's gas share is read; nothing else). */
+        final boolean light;
         /** Per record (WP4d-2): an {@code equilibrium} record's two gases may both be on the island; false for any other. */
         final boolean[] gases;
         Map<Long, PipeTransfer> transfers;
@@ -388,6 +395,16 @@ public final class Reactions {
                     found |= both;
                 }
             }
+            // T4: the light compounds' gas steps may run where a node holds one of their reactants, tagged or not ({@link #light}).
+            var cracking = tags.cracking();
+            var light = cracking == null ? null : cracking.light();
+            boolean reactant = false;
+            if (light != null) for (var node : g.reservoirs()) {
+                var moles = node.inventory().moles();
+                for (int j = 0; j < light.steps() && !reactant; j++) { int c = light.component(light.reactant(j)); reactant = c >= 0 && c < moles.length && moles[c] > 0; }
+                if (reactant) break;
+            }
+            this.light = reactant;
             any = found;
         }
 
@@ -427,6 +444,7 @@ public final class Reactions {
                 Arrays.fill(site.pressure, 0);
                 Arrays.fill(site.atOnce, false);
                 site.crack = new double[0]; site.crackList = List.of();
+                site.gas = 0;
                 site.depositRate = 0;
                 site.arrived = false;
                 site.island = Long.MIN_VALUE;
@@ -603,12 +621,11 @@ public final class Reactions {
                 for (int c = 0; c < site.crack.length; c++) if (site.crack[c] > 0) crack.add(new TagPlan.Crack(crackingIndex, c, site.crack[c]));
                 if (!crack.isEmpty()) {
                     if (site.kind == Integrity.Kind.VESSEL) cracks.put(e.getKey(), crack);
-                    else {
-                        passages.put(PhysicalFluidTopology.sideIdentity(e.getKey()), crack);
-                        if (site.hot) hot.add(PhysicalFluidTopology.sideIdentity(e.getKey()));
-                    }
+                    else passages.put(PhysicalFluidTopology.sideIdentity(e.getKey()), crack);
                 }
             }
+            // T3 stage 2 and T4: a hot heat side's plug runs in the job, on its cuts or its light compounds' gas steps.
+            if (site.kind == Integrity.Kind.HEAT_SIDE && site.hot) hot.add(PhysicalFluidTopology.sideIdentity(e.getKey()));
             var terms = new ArrayList<TagPlan.Term>();
             var listed = new ArrayList<Integer>();
             var salt = new ArrayList<TagPlan.Salt>();
@@ -646,6 +663,7 @@ public final class Reactions {
         // T2: the cracking terms are on the island's list; a site whose list changed starts again from none.
         var list = view.model.components();
         var crack = new double[list.size()];
+        double gas = 0;
         boolean relisted = !site.crackList.equals(list);
         boolean dropped = false;
         if (relisted) { for (double k : site.crack) dropped |= k > 0; site.crack = new double[list.size()]; site.crackList = List.copyOf(list); }
@@ -662,14 +680,24 @@ public final class Reactions {
                 Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
                 // WPK-1: the clean wall's area, the one the coke's kilograms are per (never the compiled, narrowed passage's).
                 site.area = Integrity.cleanWall(topology.active().get(id));
-                if (e != null) side(g, g.pipes().get(e), site.area, view, next, parts, bar, rate, crack);
+                if (e != null) {
+                    side(g, g.pipes().get(e), site.area, view, next, parts, bar, rate, crack);
+                    gas = gasPassage(g, g.pipes().get(e), view);
+                }
             }
+        } else if (view.light && site.kind == Integrity.Kind.HEAT_SIDE) {
+            // T4: an island that holds no tag: only its heat sides' gas share.
+            var g = view.result.graph();
+            Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
+            if (e != null) gas = gasPassage(g, g.pipes().get(e), view);
         }
         boolean moved = dropped, deposits = false;
         for (int c = 0; c < crack.length; c++) if (moves(site.crack[c], crack[c])) { site.crack[c] = crack[c]; moved = true; }
-        // T3 stage 2: a heat side's switch, on its warm form's largest share: hot from HOT, warm again below WARM.
+        if (moves(site.gas, gas)) { site.gas = gas; moved = true; }
+        // T3 stage 2: a heat side's switch, on its warm form's largest share: hot from HOT, warm again below WARM. T4: the
+        // light compounds' gas share counts as a cut's.
         if (site.kind == Integrity.Kind.HEAT_SIDE) {
-            double largest = 0;
+            double largest = gas;
             for (double x : crack) largest = Math.max(largest, x);
             boolean hot = site.hot ? largest >= WARM : largest >= HOT;
             if (hot != site.hot) { site.hot = hot; moved = true; }
@@ -829,6 +857,38 @@ public final class Reactions {
      * volume over the whole stream's volume flow ({@link #volumeFlow}: a vapour cracks too), kept only at or above
      * {@link #CRACK_SCREEN} of the carrier, into {@code crack}. Three {@code reactionRates} counts per carrier evaluated.
      */
+    /**
+     * T4: a heat side's largest share of the light compounds' gas steps ({@code CrackingPlan.light}), 0 for none: per reactant
+     * the passage's gas row moved, {@code X = 1 - exp(-tau sum_j k_j)} over its steps, {@code k_j} Simpson's mean of the forward
+     * constant at the two ends' temperatures and their middle, {@code tau} as {@link #passage}'s; kept only at or above
+     * {@link #CRACK_SCREEN}. Three {@code reactionRates} counts per step evaluated.
+     */
+    private double gasPassage(PassiveNetwork g, PassiveNetwork.Pipe pipe, View view) {
+        var cracking = view.model.tagModel().cracking();
+        var light = cracking == null ? null : cracking.light();
+        if (light == null) return 0;
+        var a = g.reservoirs().get(pipe.first()); var b = g.reservoirs().get(pipe.second());
+        if (a.empty() && b.empty()) return 0;
+        var transfer = view.transfer(pipe.id());
+        if (transfer == null) return 0;
+        double flow = volumeFlow(view, pipe, a, b, true), volume = pipe.volume();
+        double tau = flow > 0 && volume > 0 ? volume / flow : 0;
+        if (!(tau > 0)) return 0;
+        double in = (a.empty() ? b : a).state().temperature(), out = (b.empty() ? a : b).state().temperature(), middle = (in + out) / 2;
+        var forward = transfer.forward().phaseMoles()[2]; var reverse = transfer.reverse().phaseMoles()[2];
+        int species = light.species().size();
+        var k = new double[species];
+        for (int j = 0; j < light.steps(); j++) {
+            int i = light.reactant(j), c = light.component(i);
+            if (c < 0 || c >= forward.length || !(forward[c] + reverse[c] > 0)) continue;
+            SolverDiagnostics.count(SolverDiagnostics.reactionRates, 3);
+            k[i] += (light.forward(j, in) + 4 * light.forward(j, middle) + light.forward(j, out)) / 6;
+        }
+        double largest = 0;
+        for (double v : k) if (v > 0) largest = Math.max(largest, Reaction.passage(v, tau));
+        return largest >= CRACK_SCREEN ? largest : 0;
+    }
+
     private void passage(PassiveNetwork.Pipe pipe, PassiveNetwork.Reservoir a, PassiveNetwork.Reservoir b, View view, double[] crack) {
         var plan = view.model.tagModel().cracking();
         var transfer = view.transfer(pipe.id());

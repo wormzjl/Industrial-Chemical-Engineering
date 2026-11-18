@@ -44,12 +44,27 @@ public final class CrackingPlan {
     private final double[][] yields;
     private final boolean[] ready;
     private final double[] heat, hydrogen;
+    /** T4: the light compounds' gas steps on the same model, null without them. */
+    private final LightCrackingPlan light;
 
     private CrackingPlan(Cracking.Table table, int cracked, int paid, int given, int sulfur, int hydrogenSulfide, int[] spent, int[] reactant, int[][] products, double[][] yields,
                          boolean[] ready, double[] heat, double[] hydrogen) {
-        this.table = table; this.cracked = cracked; this.paid = paid; this.given = given; this.sulfur = sulfur; this.hydrogenSulfide = hydrogenSulfide; this.spent = spent; this.reactant = reactant;
-        this.products = products; this.yields = yields; this.ready = ready; this.heat = heat; this.hydrogen = hydrogen;
+        this(table, cracked, paid, given, sulfur, hydrogenSulfide, spent, reactant, products, yields, ready, heat, hydrogen, null);
     }
+    private CrackingPlan(Cracking.Table table, int cracked, int paid, int given, int sulfur, int hydrogenSulfide, int[] spent, int[] reactant, int[][] products, double[][] yields,
+                         boolean[] ready, double[] heat, double[] hydrogen, LightCrackingPlan light) {
+        this.table = table; this.cracked = cracked; this.paid = paid; this.given = given; this.sulfur = sulfur; this.hydrogenSulfide = hydrogenSulfide; this.spent = spent; this.reactant = reactant;
+        this.products = products; this.yields = yields; this.ready = ready; this.heat = heat; this.hydrogen = hydrogen; this.light = light;
+    }
+
+    /** T4: {@code plan} with the light compounds' steps {@code light}; null where {@code plan} is null. */
+    public static CrackingPlan withLight(CrackingPlan plan, LightCrackingPlan light) {
+        if (plan == null) return null;
+        return new CrackingPlan(plan.table, plan.cracked, plan.paid, plan.given, plan.sulfur, plan.hydrogenSulfide, plan.spent, plan.reactant, plan.products, plan.yields,
+                plan.ready, plan.heat, plan.hydrogen, light);
+    }
+    /** T4: the light compounds' gas steps on this model ({@link LightCrackingPlan}), null without them. */
+    public LightCrackingPlan light() { return light; }
 
     /**
      * The plan of {@code table} on a model's list {@code components} (its compounds, then the water) and tag axis {@code tags}:
