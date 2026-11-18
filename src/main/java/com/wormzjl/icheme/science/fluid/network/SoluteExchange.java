@@ -244,7 +244,34 @@ public final class SoluteExchange {
 
     /** One vessel's exchange, or null where it keeps every bit. */
     static Exchanged vessel(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, SpeciationPlan plan, Runnable checkpoint) {
-        var inventory = node.inventory(); var moles = inventory.moles(); var held = inventory.tags();
+        var inventory = node.inventory(); var moles = inventory.moles();
+        var state = node.state();
+        var speciated = speciate(model, tags, plan, moles, inventory.tags(), state, amounts -> restate(model, state, amounts, checkpoint));
+        if (speciated == null) return null;
+        var amounts = speciated.amounts(); var restated = speciated.restated();
+        // Step 8: the change of the fluid and of its internal energy at the vessel's temperature and pressure.
+        var before = restate(model, state, moles, checkpoint);
+        double energy = restated.internalEnergy() - before.internalEnergy();
+        var change = new double[moles.length];
+        for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), restated, node.kind(),
+                inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(speciated.kg())));
+        return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy,
+                com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), speciated.solved());
+    }
+
+    /** What the speciation law did to a holdup: its new amounts, its tags (kg), its state restated on them and the law's result. */
+    public record Speciated(double[] amounts, double[][] kg, FluidThermodynamics.State restated, Speciation.Result solved) {}
+
+    /**
+     * The speciation law on one holdup (plan 7.4, D15; steps 1 to 7 of a vessel's exchange), without the network: {@code moles}
+     * and {@code held} (kg {@code [tag][carrier]}, null: the default contents of the moles) on {@code state}, which is restated
+     * on new amounts by {@code restate} (the world's TP flash at the vessel's temperature and pressure, a sheet's stream thermo
+     * at its own). The world's vessel ({@link #vessel}) and a sheet's vessel both call it. Null where nothing moves: no strong
+     * record, no debt beside its compound, no caustic and no acid with a base, or a solve that moves no compound.
+     */
+    public static Speciated speciate(FluidThermodynamics model, TagModel tags, SpeciationPlan plan, double[] moles, TagSet held,
+                                     FluidThermodynamics.State state, java.util.function.Function<double[], FluidThermodynamics.State> restate) {
         int water = tags.water(), count = plan.entries().size();
         // Step 1: the totals, the ions on every carrier (a stock without tags at its defaults). The ion tag is an account
         // (WP4d-1): a debt (its signed kg below 0) lowers the total, which falls below 0 where the debt is larger than the
@@ -267,12 +294,11 @@ public final class SoluteExchange {
         // Step 2: whether to solve.
         if (!(strong || settle || caustic > 0 && any || acid && base)) return null;
         SolverDiagnostics.count(SolverDiagnostics.speciations);
-        var state = node.state(); double t = state.temperature(), p = state.pressure();
         var solved = solve(model, plan, state, total, caustic);
         var amounts = set(plan, moles, total, solved.ions());
         // Step 7 on the first solve, before any flash: a steady vessel solved again keeps every bit and costs no restate.
         if (!moved(plan, moles, amounts, total)) return null;
-        var restated = restate(model, state, amounts, checkpoint);
+        var restated = restate.apply(amounts);
         boolean again = false;
         for (int e = 0; e < count; e++) {
             var entry = plan.entries().get(e);
@@ -282,7 +308,7 @@ public final class SoluteExchange {
             SolverDiagnostics.count(SolverDiagnostics.speciations);
             solved = solve(model, plan, restated, total, caustic);
             amounts = set(plan, moles, total, solved.ions());
-            restated = restate(model, state, amounts, checkpoint);
+            restated = restate.apply(amounts);
         }
         // Step 7 again on the final amounts.
         if (!moved(plan, moles, amounts, total)) return null;
@@ -303,15 +329,7 @@ public final class SoluteExchange {
             java.util.Arrays.fill(row, 0);
             if (w > 0) row[water] = ions[e] * entry.molarMass();
         }
-        // Step 8: the change of the fluid and of its internal energy at the vessel's temperature and pressure.
-        var before = restate(model, state, moles, checkpoint);
-        double energy = restated.internalEnergy() - before.internalEnergy();
-        var change = new double[moles.length];
-        for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
-        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), restated, node.kind(),
-                inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(kg)));
-        return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy,
-                com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), solved);
+        return new Speciated(amounts, kg, restated, solved);
     }
 
     /**

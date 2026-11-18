@@ -3631,7 +3631,7 @@
   "gui.icheme.flowsheet.unit.pressure": "This unit's pressure falls to nothing.",
   "gui.icheme.flowsheet.unit.removed": "this version has no such equipment. Replace it to solve what lies downstream.",
   "gui.icheme.flowsheet.unit.setting": "The setting %s does not read.",
-  "gui.icheme.flowsheet.crude.tag": "The feed's crude gives a factor for %s, which the data has no record of.",
+  "gui.icheme.flowsheet.crude.tag": "The feed's crude names the tag %s, which the data has no record of, or gives a target to a tag that takes a factor.",
   "gui.icheme.flowsheet.valve.outlet": "The valve's outlet lies above its inlet.",
   "gui.icheme.pipeline_tool.mode": "Line",
   "gui.icheme.pipeline_tool.mode.pipe": "Pipe",

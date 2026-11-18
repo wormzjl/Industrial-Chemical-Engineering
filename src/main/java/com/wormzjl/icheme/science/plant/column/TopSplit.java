@@ -30,6 +30,16 @@ public final class TopSplit {
     }
 
     /**
+     * Where a compound goes when the top has no overhead product (WP8b of batch 2026-11-16-solute-reaction-system): its rows per
+     * product, {@code [product][carrier]}, for {@code alone} (mol, the one compound). The world answers with its table's
+     * {@link SplitTable#split}; a sheet, which has no table, with its products' own shares of that compound.
+     */
+    @FunctionalInterface
+    public interface Lone {
+        double[][] split(double[] alone);
+    }
+
+    /**
      * One cycle's result. {@code after}: per product, per entry, the compound the product holds now, mol; {@code change}: that
      * less the cycle's product (signed). {@code tags}: per product the entries' tag rows, kg {@code [product][tag][carrier]}. {@code kept}: what stays at
      * the feed, kg {@code [tag][carrier]}. {@code made}: per entry the compound made, {@code N - ions - C} (mol, signed; the
@@ -53,6 +63,12 @@ public final class TopSplit {
      * @param waterMolarMass water's molar mass, kg/mol
      */
     public static Result split(SpeciationPlan plan, double[][] pooled, double[] pooledMoles, double[][] productMoles, SplitTable table,
+                               int offGas, int distillate, int sourWater, double kelvin, Fugacity fugacity, double waterMolarMass) {
+        return splitWith(plan, pooled, pooledMoles, productMoles, alone -> table.split(alone), offGas, distillate, sourWater, kelvin, fugacity, waterMolarMass);
+    }
+
+    /** {@link #split(SpeciationPlan, double[][], double[], double[][], SplitTable, int, int, int, double, Fugacity, double)} with {@code lone} for a compound with no overhead product. */
+    public static Result splitWith(SpeciationPlan plan, double[][] pooled, double[] pooledMoles, double[][] productMoles, Lone lone,
                                int offGas, int distillate, int sourWater, double kelvin, Fugacity fugacity, double waterMolarMass) {
         int entries = plan.entries().size(), products = productMoles.length, carriers = pooledMoles.length, tagCount = pooled.length;
         int water = plan.waterComponent();
@@ -122,7 +138,7 @@ public final class TopSplit {
                 else {
                     var alone = new double[carriers];
                     alone[compound] = molecular;
-                    var rows = table.split(alone);
+                    var rows = lone.split(alone);
                     for (int k = 0; k < products; k++) after[k][e] = rows[k][compound];
                 }
             }
