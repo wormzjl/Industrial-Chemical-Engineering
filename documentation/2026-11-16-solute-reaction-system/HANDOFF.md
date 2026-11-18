@@ -86,3 +86,10 @@ State of the batch tip at the end of the wrap-up: every finished package merged;
 ## 8. After the wrap-up: the desalter works reopened
 
 The owner asked whether the desalter was complete (it settles water and draws power, and removes no salt), then said "proceed with desalter works" (2026-11-18). Only the three desalter packages of section 4 run: WP6 P3b, P4 stage 2 and P5. The rest of section 4 and WP8e stage 2 stay stopped. Order of merges: P3b first; then the main thread sends the salt law's reader names to the device pages thread (part 2b) and the desalter thread (part B). The main thread wakes itself every 50 minutes while a thread works.
+
+Second wrap-up (the owner: "wrapup now", 2026-11-18), state of the three desalter packages:
+
+- WP6 P4 part 2a: done, e28175fe2, merged into the batch (16ef1c411); the merged tree compiles. Part 2b (the four salt readings from `SaltEntry.reading`) is not started; it needs P3b merged.
+- WP6 P3b (the salt law at entry): the thermal cracking thread was told to commit and stop. Names fixed in its code: `science.solute.Desalting.removal(speed, area, oilFlow, wash)` giving `Desalting.Removal(number, wash, meeting, salt, hydrolysable)`; `TagPlan.entry(vessel)` (plan kind 7 in state format 54); the reader `science.fluid.network.SaltEntry.reading(model, last, plan, vessel)` giving `SaltEntry.Reading(saltIn, saltRemoved, hydrolysableIn, hydrolysableRemoved, wash)`. Its commit is listed below when reported.
+- WP6 P5 part A (the simulator unit): the desalter thread was told to commit and stop. Main thread's choice, open to the owner's veto: on a sheet the oil fills the vessel (the world's steady state, the water layer thin), so the sheet's N equals the world's vessel; one N for the sizing row, the door and the salt split. Part B (the salt split) is not started. Its commit is listed below when reported.
+- The names are also in `tmp/solute-build/rec/p3b-names.md`. No wake-up is left once both threads have reported.
