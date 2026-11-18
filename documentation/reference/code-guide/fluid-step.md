@@ -61,6 +61,7 @@ The slice planners run before the step, called by `PassiveIntervalSolver`: `port
 - **The Newton only finds flows, heads and modes.** Amounts and energy come from the booking; the gate checks the booked point against the pass's own equations.
 - **A pass states fixed equations.** Modes, closures, phase sets, port segments and static column ends are fixed for one Newton. Everything that decides which equations a pass states is in `PassKey`: the structure with its mode codes, closures and frozen junction donors, the phase-port segments (`StepEquations.segmentCodes`), the static column ends (`columnCodes`), the folded record, the pending proposal and the allowed-restart count. The columns are a finite record, so the sequence of passes stays finite.
 - **One active-set change per pass.** A flow valve that a pass moves into `VALVE_REGULATING` restarts the pass on the balance's law flows with the node seeds kept (`PassStart.lawFlowsFromBalance`): its law flow on the old mode can stand on the saturated plateau with a slope near zero, and a junction still holding its old charge is laid out on that, not on the mixture the balance sends it. Only a converged balance (`Start.converged`) starts it; otherwise the pass starts from the converged pass's own flows, like every other change.
+- **A trace bounds no step.** `maximumStep`'s `.99 x / -d` rule skips every amount at or below its clamp floor, and `project` keeps `TRACE_RETENTION` of such a trace per trial. A fluid amount's floor is `TRACE_CLAMP_FRACTION × max(BULK_DIFFERENCE_FLOOR, difference floor)`: at least 1e-10 of its node's amount scale in every layout. The unknown is the component's amount over the node's summed amounts (`PhaseLayout.encode`), so the floor is a share of the node. A layout that resolves traces (a liquid-full node) differences a trace against its own value, and a floor read from that alone left every trace above it. A solid moment's floor is `SOLID_CLAMP_FRACTION` of its difference floor.
 - **The balance is a pure function** of the step's input graph, start modes and closures; it moves no inventory.
 - **Each helper reads the solver, never the reverse order.** The helpers read the solve's constants (`SolveConstants`, one per solve), the carried point and the laws through `solver`; `StepEquations` reads `rateOnly`, `constants`, `emptyings`, `suctions`, `seeding`, `sideCurve`, `lawResidual` and `moverPower`.
 - **Evaluation scratch.** `StepEquations` fills pooled buffers that are written before they are read within one evaluation and never leave it (`targets`, `incoming`, `energy`, the edge pre-pass `edgeFlow`, `edgeDonor`, `edgeSuction`, a priority mixture's `donorMoles`, `suctionMoles`, `capMoles`, `carriedMoments`, `mixedMoments`, `solidMix`, `heldScratch`, and `startMoments` once per pass). The decode cache (`cachedStates`, `cachedTransport`) is not scratch: it outlives an evaluation and observers read it. A pass is evaluated by one thread at a time.
@@ -111,6 +112,7 @@ A round that moves no junction pressure by more than 1e-6 of itself ends the rou
 | `NEWTON_TOLERANCE` | the pass Newton's tolerance (a tenth with a small taut headspace); also the still-pipe bound | `PassiveStepSolver` |
 | `CHORD_CONTRACTION` | chord reuse while the linearisation holds | `PassiveStepSolver` |
 | `TRACE_CLAMP_FRACTION`, `TRACE_RETENTION`, `SOLID_CLAMP_FRACTION` | the Newton's projection of traces and solids | `PassiveStepSolver` |
+| `BULK_DIFFERENCE_FLOOR` | an amount's coarsest difference floor, a share of its node; the trace floor reads it in every layout | `PhaseLayout` |
 | `FILTER_CAPACITY_MARGIN` | a filter's cake room | `PassiveStepSolver` |
 | `CAP_EXPONENT` | the cap law's exponent | `PassiveStepSolver` |
 | `HOLDS_NOTHING` | a vessel's fluid at or below this share of its capacity holds nothing | `PassiveStepSolver` |
@@ -132,6 +134,7 @@ The step writes no format. `FlowControl.Mode` ordinals are saved in the island u
 | A step's rows, the boundary and phase cases | `PassiveStepSolverTest`, `BackwardEulerStepTest`, `NetworkRegimeTest` |
 | The block Jacobian against differences | `BlockJacobianEquivalenceTest` |
 | The cap law | `VelocityClampTest`, `HydraulicReferenceQualificationTest` |
+| A trace bounds no step | `TraceStepFloorTest` |
 | A line's static column | runtime `HoldClassWorldsTest.aLiquidTraceAtATanksBottomPortLeavesItsDropLineAGasColumn` |
 | Pumps and compressors, suction floor, vapour lock | `FlowControlTest`, `PumpRiseScalingTest`, `CompressorTest`, `MachineMoverTest`, `TwoPhaseMoverTest`, `SuctionZoneEdgeTest`, `ReleasePressureTest`, runtime `PumpCavitationTest` |
 | A pressure valve at its setpoint keeps regulating | `PressureValveContinuationTest` |

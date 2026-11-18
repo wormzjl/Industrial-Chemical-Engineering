@@ -173,3 +173,14 @@ WPD1 CAP #1 [island 45 ticks 7428-7528] pass 0 newton iter 0 residual 1.04635440
   NODE 2 id=11 JUNCTION state T=753.0109 P=187512.2 L: HCl 6.873374423e-24 of 5.8591 mol
 SEED77_FIXTURE step failed at dt 4: Newton line search stalled at residual 0.10463544023700783; active-set pass=0
 ```
+
+## WPD-2 fix 1: a fluid trace's step floor is relative to its node (built)
+
+- **The change.** `StepEquations` (the clamp floors): a fluid amount's floor is `TRACE_CLAMP_FRACTION × max(PhaseLayout.BULK_DIFFERENCE_FLOOR, differenceFloors[column])`. `BULK_DIFFERENCE_FLOOR` (1e-4) names the bulk floor `PhaseLayout` already put under an unresolved layout's amounts (its two uses read the constant now).
+  - The unit: the total amount unknown is the component's amount over the node's summed amounts (`PhaseLayout.encode`, `amountScale`), so the floor is at least 1e-10 of the node in every layout. `componentScales` scale rows, not unknowns.
+  - Unchanged: the difference floors, `project` and `maximumStep`.
+- **Regression** (`TraceStepFloorTest`; the island from the probe's dump as a test resource):
+  - With the line at −3.1e-10 kg/s the step is accepted at dt = 4 s in 4 Newton iterations, residual 4.3e-10. With the line exactly at rest it takes 5, residual 5.6e-12. The smallest alpha over the step's Newtons was 4.2e-5 and 1.4e-2 (temporary print, not committed).
+  - The junction's HCl stands below its floor of 1e-10 (it was 2.2e-21 bounding the step before). Crude enters the tank at 0.034 kg/s, 0.13 kg in the step.
+- **Picked set.** `affected.mjs select --since HEAD`: 330 test classes (2 094 tests), 5 hold-gate classes (87 tests) and `FluidSolverRegressionTest`: 0 failures, 0 errors. The three-tank pumped fill the constant names, on the lane's left-out list, passes alone: steady, certified at tick 6700. chain-100: 3 accepted, 0 rejected, 19 Newton iterations.
+  - No pin failed its bound. No stored results of this branch existed to diff the printed references against.

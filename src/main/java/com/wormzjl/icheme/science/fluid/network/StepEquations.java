@@ -317,7 +317,9 @@ final class StepEquations implements SparseNewton.Equations {
             if(amountVariables[column])seedDifferenceScales[column]=layout[node].seedDifferenceScale(local);
             solidVariables[column]=layout[node].solidVariable(local);
             if(solidVariables[column])clampFloors[column]=SOLID_CLAMP_FRACTION*differenceFloors[column];
-            else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*differenceFloors[column];
+            // On the node's scale in every layout: a layout that resolves traces differences a trace against its own value,
+            // and a floor read from that would let a 1e-24 trace bound the step (WPD-2).
+            else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*Math.max(PhaseLayout.BULK_DIFFERENCE_FLOOR,differenceFloors[column]);
         }
         int components=oldAmounts[0].length;
         targets=new double[count][components];incoming=new double[count][components];fractions=new double[components];

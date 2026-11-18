@@ -129,8 +129,8 @@ public final class PhaseLayout {
         for(int c=0;c<n;c++)componentScales[c]=!resolveTraces||conservedReference!=null&&conservedReference[c]==0?amountScale:Math.max(1e-30,totals[c]);
         differenceScales=encode(seed);seedValues=differenceScales.clone();
         if(solidIndex>=0)for(int i=0;i<3;i++)differenceScales[solidIndex+i]=Math.max(1e-6,differenceScales[solidIndex+i]);
-        if(!resolveTraces)for(int local=0;local<size;local++)if(totalAmountVariable(local))differenceScales[local]=Math.max(1e-4,differenceScales[local]);
-        if(conservedReference!=null)for(int c:components)if(conservedReference[c]==0){int at=amountIndex[c];differenceScales[at]=Math.max(1e-4,differenceScales[at]);}
+        if(!resolveTraces)for(int local=0;local<size;local++)if(totalAmountVariable(local))differenceScales[local]=Math.max(BULK_DIFFERENCE_FLOOR,differenceScales[local]);
+        if(conservedReference!=null)for(int c:components)if(conservedReference[c]==0){int at=amountIndex[c];differenceScales[at]=Math.max(BULK_DIFFERENCE_FLOOR,differenceScales[at]);}
     }
     /** The slot bits ({@link #LIQUID}, {@link #VAPOR}, {@link #AQUEOUS}) of the phases {@code state} holds. */
     public static int activeBits(FluidThermodynamics.State state) {
@@ -154,6 +154,13 @@ public final class PhaseLayout {
      * through a logarithm ({@code VesselCrystals}), every crystal alike.
      */
     public static final double LOG_READ_SPAN=1e4;
+    /**
+     * The bulk difference floor of a total amount unknown, as a share of its node's amount scale (the unknown is the
+     * component's amount over the node's summed amounts, {@link #encode}): a layout that does not resolve traces
+     * differences every amount at least this coarsely, and the step's trace floor ({@code StepEquations}'s clamp
+     * floors) is read against it in every layout.
+     */
+    public static final double BULK_DIFFERENCE_FLOOR=1e-4;
     /** {@link #differenceStepScale} of amount column {@code local} where a row reads it through a logarithm: the floor
      * capped at {@link #LOG_READ_SPAN} of the seed's own amount. */
     public double logReadScale(int local,double value) {
