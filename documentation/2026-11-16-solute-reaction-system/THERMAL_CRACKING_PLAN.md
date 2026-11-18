@@ -101,7 +101,24 @@ Explicit records of the same law type, atoms exact, heats by Hess's law from the
 | Pentanes, n-hexane | Olefin + paraffin pairs, by the kernel's rule on real compounds | about +85 |
 | Olefins, aromatics | Not cracked in this design (their secondary reactions make acetylene, benzene and coke: a cracker unit's detail) | |
 
-The constants are Sundaram and Froment's overall first-order steps. They are not read yet (the survey found two reproductions that disagree on two frequency factors): the light end waits for the paper (section 14). Until then the light compounds have no record and do not crack, which is right below about 650 °C.
+The constants are Sundaram and Froment's. The paper was read on 2026-11-18 (the owner fetched it); the values below are its Tables 3, 6 and 7 and its equilibrium constants. `k = A exp(-E / RT)`, E in kcal/mol, A in 1/s for a first-order step and in L/(mol s) for a second-order one. Check: ethane's step 1 gives 2.44 1/s at 800 °C against the paper's fitted 2.416, propane's step 1 gives 2.32 against 2.341.
+
+| Feed | Step | A | E, kcal/mol |
+|---|---|---|---|
+| Ethane | ethane ⇌ ethylene + hydrogen | 4.652e13 | 65.20 |
+| Ethane | 2 ethane → propane + methane | 3.850e11 | 65.25 |
+| Ethane | propylene ⇌ acetylene + methane | 9.814e8 | 36.92 |
+| Ethane | acetylene + ethylene → butadiene | 1.026e12 (second order) | 41.26 |
+| Ethane | ethylene + ethane → propylene + methane | 7.083e13 (second order) | 60.43 |
+| Propane | propane → ethylene + methane | 4.692e10 | 50.60 |
+| Propane | propane ⇌ propylene + hydrogen | 5.888e10 | 51.29 |
+| Propane | propane + ethylene → ethane + propylene | 2.536e13 (second order) | 59.06 |
+| Propane | 2 propylene → 3 ethylene | 1.514e11 | 55.80 |
+| Propane | 2 propylene → 0.5 C6 + 3 methane | 1.423e9 | 45.50 |
+| Propane | propylene ⇌ acetylene + methane | 3.794e11 | 59.39 |
+| Propane | propylene + ethane → butene + methane | 5.553e14 (second order; 1.0e14 in the mixture scheme) | 60.01 |
+
+Equilibrium constants in concentration units, mol/L, at 775, 800 and 825 °C: ethane to ethylene and hydrogen 8.895e-3, 1.276e-2, 1.800e-2; propylene to acetylene and methane 9.847e-3, 1.375e-2, 1.890e-2; propane to propylene and hydrogen 0.074, 0.102, 0.138. The paper's data: 775 to 850 °C, 1.2 to 2.3 atm, 0.3 to 1.0 kg of steam per kg. This paper (part I) has no butane: the butanes' constants are in its part II (Chem. Eng. Sci. 32 (1977) 609), not read. Until T4 is built the light compounds have no record and do not crack, which is right below about 650 °C.
 
 ### 5.5 Heat
 
@@ -258,7 +275,7 @@ Owner, 2026-11-18, asked whether the law is built in this batch with the options
 | Krishna and others, Fuel 67 (1988), visbreaking of Aghajari long residue | First order, 224.8 kJ/mol | Seen in a search result, not read; the copy found asks for a login (2026-11-18), so it is on the owner's list |
 | Penn State FSC 432, visbreaking ([course text](https://courses.ems.psu.edu/fsc432/node/638), CC BY-NC-SA) | 50 kcal/mol as the convention for thermal cracking; visbreaking converts 10 to 25 % of the heavy ends | Read 2026-11-18 |
 | Gary and Handwerk's coker correlations (in the survey: read, checked on a worked example) | Calibration target | Read by the survey |
-| Sundaram and Froment, Chem. Eng. Sci. 32 (1977) 601, doi 10.1016/0009-2509(77)80225-X | Light compounds | Not read; two reproductions disagree (survey 7.5) |
+| Sundaram and Froment, Chem. Eng. Sci. 32 (1977) 601, doi 10.1016/0009-2509(77)80225-X | Light compounds | Read 2026-11-18 (section 5.4: ethane and propane; the butanes are in part II, not read) |
 | Kataria and others, Ind. Eng. Chem. Res. 43 (2004) 1373, doi 10.1021/ie0305723 | Visbreaking cross-check | Not read |
 | Volk, Wisecarver and Sheppard, Fundamentals of Delayed Coking ([OSTI](https://www.osti.gov/servlets/purl/807578)) | Coker yields against pressure | Open, not mined |
 | The package's `thermochemistry` records | Hess's law at the light end | In the repository |
