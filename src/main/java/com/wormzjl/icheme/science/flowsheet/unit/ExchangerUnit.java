@@ -76,7 +76,7 @@ public final class ExchangerUnit implements UnitModel {
         calculations.add(new Calculation(u.part(onTube ? TUBE : SHELL), u.id(), List.of(onTube ? tube : shell), outlets(u, onTube), List.of(), both ? List.of(link) : List.of(), Calculation.Kind.STEP, (board, report) -> {
             var in = board.stream(onTube ? tube : shell);
             var out = set(u, target, onTube, in, !both, report);
-            write(u, board, report, onTube, out);
+            write(u, board, report, onTube, in, out, Double.NaN);
             double heat = in.empty() ? 0 : out.enthalpy() - in.enthalpy();
             if (both) board.link(link, heat);
             else report.duty(heat);
@@ -85,7 +85,7 @@ public final class ExchangerUnit implements UnitModel {
         if (both) {
             calculations.add(new Calculation(u.part(onTube ? SHELL : TUBE), u.id(), List.of(onTube ? shell : tube), outlets(u, !onTube), List.of(link), List.of(), Calculation.Kind.STEP, (board, report) -> {
                 var in = board.stream(onTube ? shell : tube);
-                write(u, board, report, !onTube, in.empty() ? in : u.thermo().heated(in, -board.link(link), pressure(u, !onTube, in, report)));
+                write(u, board, report, !onTube, in, in.empty() ? in : u.thermo().heated(in, -board.link(link), pressure(u, !onTube, in, report)), Double.NaN);
             }));
             calculations.add(rating(u, tube, shell, onTube, link));
         }
@@ -117,7 +117,16 @@ public final class ExchangerUnit implements UnitModel {
         return cooled.stream();
     }
 
-    private void write(WiredUnit u, Board board, Report report, boolean tube, FlowStream out) {
+    /**
+     * A side's outlet from {@code in}, with the heat side's records over it (WP8c): its sized passage's volume, else
+     * {@code auto} (an Auto size where both sides are solved in one calculation), else none, which its readings say. A
+     * kettle's shell is its pool, with no law: no record there.
+     */
+    private void write(WiredUnit u, Board board, Report report, boolean tube, FlowStream in, FlowStream out, double auto) {
+        if (!in.empty() && out.tags() != null && (tube || !kettle)) {
+            double volume = u.passages().volume(tube ? "tube_drop" : "shell_drop");
+            out = com.wormzjl.icheme.science.flowsheet.SheetReactions.side(u.thermo(), in, out, () -> volume > 0 ? volume : auto, report, tube ? "tube/" : "shell/");
+        }
         if (tube) u.write(board, report, TUBE_OUT, out);
         else if (!kettle) u.write(board, report, "shell_out", out);
         else if (out.empty()) {
@@ -140,8 +149,14 @@ public final class ExchangerUnit implements UnitModel {
             var t = board.stream(tube);
             var s = board.stream(shell);
             double into = t.empty() || s.empty() || t.temperature() == s.temperature() ? 0 : passed(u, t, s, u.params().number("area"), report);
-            write(u, board, report, true, t.empty() ? t : u.thermo().heated(t, into, pressure(u, true, t, report)));
-            write(u, board, report, false, s.empty() ? s : u.thermo().heated(s, -into, pressure(u, false, s, report)));
+            var tOut = t.empty() ? t : u.thermo().heated(t, into, pressure(u, true, t, report));
+            var sOut = s.empty() ? s : u.thermo().heated(s, -into, pressure(u, false, s, report));
+            // Both sides solved here: an unsized exchanger's Auto size gives its sides' volumes (WP8c), where a side has tags.
+            double[] auto = null;
+            if ((t.tags() != null || s.tags() != null) && !(u.passages().volume("tube_drop") > 0))
+                auto = com.wormzjl.icheme.science.flowsheet.SheetReactions.autoExchanger(kettle, t, tOut, s, sOut, u.passages().designFlow(), u.thermo());
+            write(u, board, report, true, t, tOut, auto == null ? Double.NaN : auto[0]);
+            write(u, board, report, false, s, sOut, auto == null ? Double.NaN : auto[1]);
         });
     }
 
