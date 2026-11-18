@@ -160,7 +160,7 @@ The devices' controls, valve sources and heat laws are written by the runtime's 
 - **"100 m/s" is a default, not the cap.** A line's cap is the donor stream's velocity limit ([fluid-thermo-port.md](fluid-thermo-port.md)).
 - **An open vessel's `volume` is not its shell.** It is the volume to the fill height; the shell's is `OpenVessel.topVolume`. Code that reads the wall uses `wallCapacity()`.
 - **`PhasePort` vs `NodeKind.PORT`.** A tank outlet face and a rate-solve copy of a vessel are unrelated.
-- **`ScheduledTransfer` has no runtime producer**; see [fluid-interval.md](fluid-interval.md).
+- **`ScheduledTransfer`'s one runtime producer is a desalter's field**; see [fluid-interval.md](fluid-interval.md).
 - **`InlineMovers`' fixed duty** (liquid at 2 m/s and 25 m, gas at 10 m/s and ratio 1.5 at 300 K, in `InlineMachines`) is a game design value, not a universal rating.
 
 **Snapshot:** `c004a4c57`, 2026-11-16.

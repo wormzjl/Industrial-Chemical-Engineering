@@ -66,6 +66,11 @@ public final class PassiveIntervalSolver {
         public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);averageMassFlows=averageMassFlows.clone();boundaries=List.copyOf(boundaries);rejectionReasons=Collections.unmodifiableMap(new LinkedHashMap<>(rejectionReasons));endpointModes=List.copyOf(endpointModes);endpointHeads=endpointHeads.clone();endpointFlows=endpointFlows.clone();pipeTransfers=List.copyOf(pipeTransfers);tagBoundaries=List.copyOf(tagBoundaries);}
         @Override public double[] averageMassFlows(){return averageMassFlows.clone();}
         @Override public double[] endpointHeads(){return endpointHeads.clone();}
+        /** This interval with its request-scoped transfers resolved: its graph without them, what they moved kept in its boundaries. */
+        public Result resolved() {
+            if(graph.scheduledTransfers().isEmpty())return this;
+            return new Result(new PassiveNetwork(graph.reservoirs(),graph.pipes(),List.of()),advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries);
+        }
         /** The mass flows (kg/s) of the interval's last accepted step: the flows at its end state, which the next job's first
          * step starts from ({@link #replayStart}). The mass the interval transported is {@link #averageMassFlows}. */
         @Override public double[] endpointFlows(){return endpointFlows.clone();}

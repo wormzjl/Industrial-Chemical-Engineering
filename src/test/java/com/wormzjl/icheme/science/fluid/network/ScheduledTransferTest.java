@@ -79,4 +79,17 @@ class ScheduledTransferTest {
         int width=model.componentCount();
         var result=new HashMap<Long,double[]>();for(var transfer:transfers){var sum=result.computeIfAbsent(transfer.nodeId(),id->new double[width+1]);var n=transfer.moles();for(int c=0;c<width;c++)sum[c]+=n[c];sum[width]+=transfer.totalEnergyJoule();}return result;
     }
+    /** Heat alone (a desalter's field, batch 2026-11-16-solute-reaction-system WP6 P2): energy with no material, booked as its boundary; negative heat refused. */
+    @Test void anEnergyOnlyInjectionHeatsItsNodeByWhatItBooks() {
+        var tank=gas(1,150000,0);double[] none=new double[tank.inventory().moles().length];
+        var graph=new PassiveNetwork(List.of(tank),List.of(),List.of(new ScheduledTransfer.Injection(-1,0,none,500)));
+        var result=new PassiveIntervalSolver(model).solve(graph,4,PassiveIntervalSolver.Settings.defaults(),()->{});
+        double booked=0;for(var b:result.boundaries())if(b.nodeId()==-1){booked+=b.totalEnergyJoule();for(double n:b.moles())assertEquals(0,n);}
+        assertEquals(2000,booked,1e-9);
+        assertEquals(energy(graph)+booked,energy(result.graph()),1e-6);
+        assertArrayEquals(tank.inventory().moles(),result.graph().reservoirs().getFirst().inventory().moles());
+        assertTrue(result.graph().reservoirs().getFirst().state().temperature()>298.15);
+        assertThrows(IllegalArgumentException.class,()->new ScheduledTransfer.Injection(-1,0,none,-1));
+        assertDoesNotThrow(()->new ScheduledTransfer.Injection(-1,0,none,0));
+    }
 }

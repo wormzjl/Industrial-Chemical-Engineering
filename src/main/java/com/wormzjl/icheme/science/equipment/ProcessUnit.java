@@ -669,6 +669,9 @@ public final class ProcessUnit {
         return terminal == null ? null : terminal.clone();
     }
 
+    /** Further terminal cells' centres in the frame, each a port of the same store as {@link #terminal} (a desalter's second transformer, WP6 P2). */
+    final List<double[]> moreTerminals = new ArrayList<>();
+
     /** A heater's decks and ladders, for the access gates. */
     List<Deck> decks() {
         return List.copyOf(decks);
