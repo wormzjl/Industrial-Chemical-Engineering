@@ -184,3 +184,20 @@ SEED77_FIXTURE step failed at dt 4: Newton line search stalled at residual 0.104
   - The junction's HCl stands below its floor of 1e-10 (it was 2.2e-21 bounding the step before). Crude enters the tank at 0.034 kg/s, 0.13 kg in the step.
 - **Picked set.** `affected.mjs select --since HEAD`: 330 test classes (2 094 tests), 5 hold-gate classes (87 tests) and `FluidSolverRegressionTest`: 0 failures, 0 errors. The three-tank pumped fill the constant names, on the lane's left-out list, passes alone: steady, certified at tick 6700. chain-100: 3 accepted, 0 rejected, 19 Newton iterations.
   - No pin failed its bound. No stored results of this branch existed to diff the printed references against.
+
+## WPD-2 fix 2: a vanishing phase leaves the closure before its Newton (built, option a)
+
+- **The share test.** `FluidThermodynamics.belowShare` takes `open` beside `rigid`: an open vessel's gas (`inventory.open()`, a wall with no capacity limit) is judged by its moles alone. D38 C's volume test exists because folding a gas moves a liquid node's pressure. An open wall fixes the pressure, so a fold cannot move it. Everywhere else D38 C and E5 stand.
+  - One test for every reader. The closure's fold (`InventoryEquilibrium`), `vanishing`, `nothing` and `collapsing`, the outer phase check and its D39 B refusal (`StepPhaseRules`), the active set (`PhaseActiveSet.open`) and the collapse proposal (`PassiveStepSolver`) all pass `open`; a junction is never open.
+  - A closed slack bag (`wallCapacity` = +volume, not open) is left as it is: the code gives no reason to treat it as open.
+- **The closure.** `InventoryEquilibrium.close` folds every fluid phase of its starting state below the share (`nothing`) by D34's rule before the layout. Nothing leaves the vessel. The phase comes back only through the outer phase check, whose D39 B refusal is the hysteresis.
+  - D38 C's "a phase that does not shrink keeps the trace share alone" now holds everywhere but the closure's start (the `VANISHING_SHARE` javadoc and `fluid-interval.md` say so).
+  - The fold's effect in the converter world's tank: 1.7 J of 1.29e8 J, about 2e-6 K, and no pressure change.
+- **Regression** (`VanishingPhaseClosureTest`, live crude at its bubble point, 1 905 mol):
+  - An open tank's bubble of 4.4e-8 by moles (4.1e-6 by volume) folds and the tank closes: no vapour, every amount exact, energy row −1.3e-15, at its ambient.
+  - An open tank's vapour at 1e-5 stays. An open tank heated 2 kJ boils on (share 1e-3, rising).
+  - A closed tank pressed taut to 316 kPa with a 3.8 mL bubble (2.6e-7 by moles) keeps it, bit for bit against the run before the fix.
+  - The first form of the closed case sat at 101.30 kPa, below its 101 325 Pa ambient with V at capacity: on the slack/taut switch of the closure. It stalled at residual 1.95e-4 before the fix as after. A tank exactly at that switch may stall in play too; not followed here.
+- **Picked set** (`affected.mjs select --since HEAD`, before at HEAD and after, same picks): test 461 classes, 2 875 tests; holdGates 13 classes, 96; equipmentGates 23; `FluidSolverRegressionTest`. Failures: `LanguageFilesTest` alone, both times (the translation commit). No hold.
+  - One pin moved: `PhasePortPriorityTest` drain-5.0, a closed nitrogen tank drained of its water. At slice 28 its 7.6e-8 water folds at the closure's start: end pressure 101 325.042894 → 101 325.042910 Pa (+1.6e-5), T +1.3e-8 K, the gas vented in the slice 6.9977247e-4 → 6.9977234e-4 (−1.9e-7 relative). Dry at slice 28 as before; the test's bounds hold.
+  - Otherwise every printed reference is unchanged; only timings and allocation counters move (S1 bytes a step 146 492 → 146 609 and 143 280 → 143 184).

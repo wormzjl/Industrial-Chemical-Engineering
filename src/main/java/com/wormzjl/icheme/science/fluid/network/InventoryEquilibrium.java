@@ -234,7 +234,7 @@ public final class InventoryEquilibrium {
                 // empties are folded, and it proposes nothing. Laid out again with the solids of the pass's state (the vessel's
                 // own closure: its inventory's).
                 var iterate=closure.iterate(state,failure.lastVariables());
-                var checked=model.folded(iterate,false,closure.rigid(),from);
+                var checked=model.folded(iterate,false,closure.rigid(),closure.open(),from);
                 if(regime(checked).equals(regime(state))) {
                     // WPS-2 (D40 A amended): a rigid vessel's liquid that no longer fills its wall opens its gas space, once.
                     var space=first[0]==null&&closure.rigid()&&(FluidThermodynamics.phaseBits(state)&GAS)==0&&(excluded[0]&GAS)==0?closure.gasSpace(state,iterate):null;
@@ -289,6 +289,13 @@ public final class InventoryEquilibrium {
             double temperature=com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial.REFERENCE_TEMPERATURE+energy/inventory.solids().moments().heatCapacity();
             return model.solidState(temperature,state.pressure(),inventory.solids());
         }
+        // A fluid phase of the start below the vanishing share of its vessel ({@code FluidThermodynamics.nothing}) is below what
+        // this closure resolves: its size would be decided by rows at rounding (an open tank's 2 mL bubble at its bubble
+        // point, 4e-8 of its moles, left the Newton without descent). It folds by D34's rule before the layout, nothing
+        // leaving the vessel, and comes back only through the outer phase check, whose refusal of a phase under the share
+        // (D39 B) is the hysteresis (batch 2026-11-16-solute-reaction-system, WPD-2).
+        int below=FluidThermodynamics.nothing(state,inventory.rigid(),inventory.open());
+        if(below!=0)state=model.folded(state,inventory.rigid(),below);
         var layout=layout(model,state,support).atAmbient(inventory.ambient());var x=layout.encode(state);
         double[] residual=new double[layout.size()];layout.residual(state,n,energy,volume,workFrom,residual,0,x);
         if(norm(residual)<=CLOSURE)return state;
