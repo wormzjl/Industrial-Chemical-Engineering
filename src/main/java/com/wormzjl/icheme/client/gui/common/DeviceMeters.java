@@ -313,7 +313,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     }
     /**
      * A vessel's Contents table on the glass (batch 2026-11-16-solute-reaction-system, WP9 P2, owner's pick B), from {@link
-     * FluidView.Tank#contents()}: sulfur, nickel, vanadium, asphaltenes and salt where it holds an oil; the free water's pH
+     * FluidView#contents()}, a vessel's or a generator's: sulfur, nickel, vanadium, asphaltenes and salt where it holds an oil; the free water's pH
      * where it holds free water; resins, the acid number, hydrolysable chloride, coke fines and {@code cracked} only above 0.
      * Each row is its key under {@code contents_}, its value, its fixed unit (the pH none) and its hover. None where the
      * vessel shows no contents ({@link #contentsOff()}).
@@ -324,22 +324,24 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         contentsRow(rows,"sulfur",c.sulfur(),"wt%",2,true);contentsRow(rows,"nickel",c.nickel(),"mg/kg",1,true);
         contentsRow(rows,"vanadium",c.vanadium(),"mg/kg",1,true);contentsRow(rows,"asphaltenes",c.asphaltenes(),"wt%",2,true);
         contentsRow(rows,"salt",c.salt(),"PTB",1,true);contentsRow(rows,"ph",c.ph(),"",2,true);
-        contentsRow(rows,"resins",c.resins(),"wt%",2,false);contentsRow(rows,"acid",c.acidNumber(),"mg KOH/g",2,false);
+        contentsRow(rows,"resins",c.resins(),"wt%",2,false);contentsRow(rows,"acid",c.acidNumber(),ACID_UNIT,2,false);
         contentsRow(rows,"hydrolysable",c.hydrolysableChloride(),"mg/kg",1,false);contentsRow(rows,"fines",c.cokeFines(),"mg/kg",1,false);
         contentsRow(rows,"cracked",c.cracked(),"wt%",2,false);
         return List.copyOf(rows);
     }
+    /** The acid number's shown unit, mg of KOH per g of oil: "mg/g" keeps the table in three columns at the smallest window (WP9 P4); its hover names the KOH. */
+    public static final String ACID_UNIT="mg/g";
     /** Whether the shown contents are the stock's own (false: its default contents were read). */
     public boolean contentsStated(){var c=shownContents();return c==null||c.stated();}
-    /** Whether this device has a Contents key over its glass: a vessel's Overview. */
-    public boolean contentsKey(){return data.view().tank()!=null&&converter()==null;}
+    /** Whether this device has a Contents key over its glass: a vessel's Overview, a generator's (WP9 P4). */
+    public boolean contentsKey(){return data.view().tank()!=null&&converter()==null||data.kind()==TopologyCompiler.Kind.GENERATOR;}
     /** Why the Contents key is off, or null where it is on: a port's stream is shown, or the vessel is empty or holds gas alone. */
     public @Nullable String contentsOff(){
         if(port!=null)return tr("contents.off_port");
         return shownContents()==null?tr("contents.off"):null;
     }
     private FluidView.@Nullable Contents shownContents(){
-        var tank=data.view().tank();return port!=null||tank==null?null:tank.contents();
+        return port!=null||!contentsKey()?null:data.view().contents();
     }
     private void contentsRow(List<DeviceColumn.Meter> rows,String key,@Nullable Double value,String unit,int decimals,boolean core){
         if(value==null||!core&&!(value>0))return;
