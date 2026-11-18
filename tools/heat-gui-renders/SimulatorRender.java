@@ -1014,6 +1014,29 @@ public final class SimulatorRender {
      * reduced density 0.7, sized by Size all (Auto proposes a plunger pump: its suction is lighter than the centrifugal pump's
      * density row), and the same pump kept a centrifugal pump (its Suction density row yellow); the pump's door.
      */
+    /** The electric desalter (WP6 P5a): the medium crude with 5 % wash water at 120 °C and 10 bar, its door's tabs and its Sizing tab after Size all. */
+    private static void desalter(Path out) throws Exception {
+        var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
+        var thermo = new FlowThermo(model, CATALOG, NETWORK, () -> {
+        });
+        var feed = crude(393.15, 10e5);
+        double oil = 0;
+        for (var e : feed.amounts().entrySet()) oil += e.getValue() * thermo.molarMass(model.components().indexOf(e.getKey()));
+        var amounts = new LinkedHashMap<>(feed.amounts());
+        amounts.merge("Water", .05 * oil / thermo.waterMass(), Double::sum);
+        var sheet = new Sheet().unit("V-101", "desalter", 220, 90, SheetEditor.defaults("desalter", () -> null))
+                .feed("CRUDE", "V-101", "in", new Flowsheet.Feed(393.15, 10e5, amounts, List.of()), 100, 100).product("OIL", "V-101", "oil", 360, 60).product("BRINE", "V-101", "brine", 360, 140).build();
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
+        var unit = all.sized().units().get("V-101");
+        System.out.printf("desalter: run %s, readings %s, size %s, %s%n", run.status(), run.reports().get("V-101").readings(), unit == null ? "unsized" : unit.size(), unit == null ? "" : unit.rating().readings());
+        var finished = new SimulatorHost.Finished(all.sheet(), all.run(), 1);
+        var host = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true), null);
+        sheet(out, "desalter-door", DW, DH, List.of("The desalter's Design tab", "Its Streams tab"), List.of(unit(sheet, run, "V-101", 0), unit(sheet, run, "V-101", 1)));
+        sheet(out, "desalter-sizing", W, H, List.of("Size all: Auto proposes the desalter"), List.of(sized(host, s -> s.sizing.unit = "V-101")));
+    }
+
     private static void plunger(Path out) throws Exception {
         var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
         var thermo = new FlowThermo(model, CATALOG, NETWORK, () -> {
@@ -1408,6 +1431,11 @@ public final class SimulatorRender {
         // -Donly=dense: a pump on dense carbon dioxide (batch 2026-11-15-supercritical-fluids, S5).
         if ("dense".equals(System.getProperty("only"))) {
             dense(out);
+            return;
+        }
+        // -Donly=desalter: the electric desalter's door and sizing (batch 2026-11-16-solute-reaction-system, WP6 P5a).
+        if ("desalter".equals(System.getProperty("only"))) {
+            desalter(out);
             return;
         }
         // -Donly=plunger: the Pump tile's plunger pump on dense carbon dioxide (batch 2026-11-15-supercritical-fluids, S8).
