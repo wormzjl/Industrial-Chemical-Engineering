@@ -101,3 +101,75 @@ WPP1 [island 11 ticks 4628-4728] STALLED (closure) residual 8.499689e-10 toleran
   - The island's own compound list (20 compounds) and its compressor, filters and junction holdups (junction 11: 6.28e-3 m³).
   - The contents (tags) are not among them: `StepEquations` reads no tags.
 - **Still unknown.** The seeds' capping column. A probe line in the harness run (the tank's per-component amounts at the hold) would let the fixture carry them; without it, the fixture cannot reach the seed's composition.
+
+## The converter world's closure: a vanishing bubble, not a held trace (WPP-1, option A)
+
+One more run of `ConvertersTest`, alone. At each failing `wallClosure` of node 1, the probe printed the four largest equilibrium rows: their components and slots, the decoded amounts, the share of each slot against the trace cutoff, the Jacobian entry of each row on its own unknown three ways (the build's tangent column, a forward difference on the equation of state, a central difference), and the full and 1/16 trial steps. 362 failures were printed. Same hold.
+
+- **The expectation is refuted: nothing is held at a floor.**
+  - The failing rows are the vapour/liquid rows of crude_pc02 to crude_pc05 (row 32 = crude_pc05; 320 failures) and of methane to isobutane (row 21 = methane; 42 failures).
+  - Every one of the 1 448 amounts read stands above the trace cutoff, 1e-6 of its slot. The smallest share is crude_pc05 at 5.5e-6, with 4.6e-10 mol of vapour against 207.8 mol of liquid.
+  - The decode is exact: v = n / (1 + e^(−r)), no floor. The closure has no `project` (`SparseNewton.Equations` default), so `TRACE_RETENTION` does not act in it.
+  - The Jacobian is right: on each row's own unknown, the tangent, forward and central entries agree to six digits (−0.99999249 for crude_pc05, −0.52450 for methane).
+  - So the amount does follow its unknown, and the row is a live equation.
+- **What fails: the bubble's size is nearly singular.**
+  - The tank is open, at 298.13 K and 101 301.8 Pa, with 1 905 mol of liquid and 5.9e-5 to 8.6e-5 mol of vapour: a vapour fraction of about 4e-8, some 2 mL of gas.
+  - The rows want own-unknown changes of 1e-11 to 1e-9. The Newton direction instead moves every vapour log-ratio by one common amount: 5.7e-5 to 96, median 1.2e-2, the same for every row of a solve. That common shift is the bubble's size.
+  - At fixed pressure (the open wall) and fixed energy, only the energy row decides the size, through the bubble's latent heat. At a vapour fraction of 4e-8 that row hardly feels the size. Its own value is at rounding: median 3.9e-14, up to 1.7e-11, of U = −1.29e8 J. Divided by a near-zero sensitivity, it becomes a large common shift.
+  - The full step therefore raises the norm: by a median 2 200 times, from 3.1 to 1.5e11 times. The fugacity rows take the shift's second-order part, and the line search finds no descent below about 1e-10.
+- **Why this world.** The open tank holds live crude: the dry medium crude with its dissolved methane to butanes, fed at 200 kPa. At ambient the oil sits at its bubble point. The open wall vents what the oil gives off, so the tank stays at that point with a vapour of near zero size. Nothing in the closure reads the converter; from the code, any open vessel of live crude at its bubble point meets this. The D34 fold acts only below `FluidThermodynamics.PHASE_TRACE_FRACTION` = 1e-9 of the vessel, and 4e-8 is above it. The closure, its 1e-11 and the 1e-9 fold are older than this batch.
+- **Fix proposals** (place: the closure's own stage, `InventoryEquilibrium.close` and its layout's support; the owner chooses):
+  - **A: fold a vanishing phase in the closure's support.** A phase below a share of its vessel's amount (for example the trace cutoff, 1e-6) leaves the support before the Newton, not only after it as D34 does. The 8e-5 mol fold into the liquid.
+    - Exactness: the equilibrium stays exact for every component in the phases kept, and conservation is exact (folded, not dropped).
+    - Pins: vessels that today keep a phase between 1e-9 and 1e-6 of their amount.
+    - Failure modes: a vessel crossing that share alternates unless the fold has the reactivation's hysteresis; a just-forming phase appears later, one share later.
+  - **B: the bubble's size as the closure's unknown.** Take the vapour fraction as one unknown, scaled by the slot's own amount, so the energy row's sensitivity is not divided by a near-zero total.
+    - Exactness: unchanged.
+    - Pins: every two-phase vessel's iterates; the converged states agree to tolerance.
+    - Failure mode: a larger rework of `PhaseLayout`.
+  - **C: an open vessel's vapour is not held** (design): the open wall vents every vapour at once. Physically right for an open tank, but it changes what open vessels hold; owner design.
+
+Probe lines (option A run, the first failure; `tmp/wpp1/run-a.txt`):
+```
+WPP1 [island 11 ticks 4628-4728] STALLED residual 5.837733e-10 tol 1e-11: wallClosure <- InventoryEquilibrium.close:295 <- ConservativeTransport.reconstruct:163; node id 1 RESERVOIR; T 298.1347 P 101301.76 L 1.904606e+03 mol V 5.852325e-05 mol
+  row 21 Methane vapour: f 5.838e-10; vapour 2.772830e-05 mol (share 0.474); J own tangent -0.524501523 forward -0.524501538 central -0.524503024; d own -3.697643e-04 (wanted 1.1e-09); at x+d: f 1.799e-09
+WPP1 ... ITERATION LIMIT residual 9.918512e-11: row 32 crude_pc05 vapour: f -9.919e-11; vapour 4.722533e-10 mol (share 5.501e-06, cutoff 1e-6: above); J own -0.999992489 (all three); d own 5.266979e-04 (wanted -9.9e-11); at x+d: f -2.594e-09
+```
+
+## Seed 77's cap named: hydrogen chloride in junction 11 (the owner's one further run)
+
+Seed 77 alone, form C, 240 slices, 1 harness thread, with the probe uncommitted: `maximumStep`'s argmin and its next three bounds wherever alpha < 1e-12, and at the hold every node, pipe and start flow at full precision. The hold was the same: island 45, tick 7528, residual 0.10463544023700783. The run's only bounds below 1e-12 are the hold's 20 step sizes, every one on the same column.
+
+- **The capping unknown.** Junction 11's hydrogen chloride, liquid slot (the total; local column 19, column 88).
+  - The junction holds 6.87e-24 mol of it (encoded 1.17e-24 of its 5.86 mol amount scale). Its clamp floor is 1.17e-30, which is 1e-6 of its own value: a resolved fluid trace's floor follows its seed (`differenceFloors`, `resolveTraces`), so every trace stands above its floor at a pass's start.
+  - Its direction is −5.35e-4 encoded (−3.1e-3 mol), 4.6e20 times what the junction holds, so alpha = 2.17e-21. The next three bounds (methane, ethane, n-pentane at the same junction) are about 30.
+- **Why the direction is negative.**
+  - Tank 2 holds 3.11 mol of HCl in its liquid (about 3.3e-3 mol per kg of oil), from the crude's chloride. Of its 2.94e-3 mol of gas, 1.40e-3 mol is HCl.
+  - Pipe 3 runs from the tank to junction 11. Its start flow is −3.08e-10 kg/s: at rest, slightly toward the tank. Junction 11 is fed HCl-free crude from junction 1 (3.47 kg/s) and drains to void 13.
+  - The junction's stock rows read the line's stream on the live upwind (`StepEquations` line 1282, `donorAt`: `flow>=0` picks the first end, the tank). The Jacobian's column for pipe 3 is a one-sided difference of 1e-6 kg/s, which crosses the start flow's zero. So it samples the tank as the donor and states that each kg/s on that line moves the tank's HCl concentration through the junction.
+  - Newton asks for −0.9 kg/s on the line into the tank. Through that column it takes the tank's concentration out of the junction: of the order of dt × 0.9 kg/s × 3.3e-3 mol/kg, about 1e-2 mol at dt = 4 s. Found −3.1e-3 mol.
+  - The physics: the opened flow leaves the junction for the tank, carrying the junction's own HCl. The HCl-free feed flushes the rest, so the amount falls by at most its 6.9e-24 mol.
+  - The frozen donor of the junction mixture (`junctionDonorFirst`, lines 196–203, the same defect class at zero flow) does not reach these rows. At a start flow of exactly 0 the tank is the donor outright.
+- **Seed 15.** Its printed state has the same signature: rigid coked tank 6 at balance with its line, the line law out by the whole 33.9 kPa drop, the iterate unmoved at all 20 step sizes. That run printed neither the line's start flow, nor junction 8's HCl, nor alpha0, so the same column is likely but not shown.
+- **Regression fixture without the seed** (`tmp/wpd1/seed77-r2/Seed77HoldFixtureTest.java`, not committed). It rebuilds the island from the DUMP alone: six nodes, six pipes, and the start flows as the solver's carried point (`PassiveStepSolver.carry`), on the island's own 22 compounds. It caps on the same column at 2.17e-21, and the step stalls at residual 0.10463544023700783, the seed's to the bit. With the tank line's start flow at exactly 0 it caps the same way.
+- **Fix proposals** (place: `StepEquations`' trace rule, `maximumStep` and `project`; the owner chooses):
+  - **A: a fluid trace's floor relative to its node.** As for a solid moment, set the clamp floor to `TRACE_CLAMP_FRACTION` of the node's amount scale, not of the trace's own value. 1.17e-24 is then far below its floor; it no longer caps, and `project` keeps `TRACE_RETENTION` of it.
+    - Exactness: the converged point and conservation are unchanged; the booking states the amounts.
+    - Pins: paths where a fluid amount below 1e-6 of its node bounds a step today.
+    - Failure mode: a small real amount drained in one step is projected, not approached by the `.99` rule.
+  - **B: a bound below 1e-12 does not bound.** An amount whose `.99 x / −d` falls under 1e-12 leaves `maximumStep` for that iteration and is projected as a trace. A numerical guard then rejects or reshapes a trial step instead of holding, as `rules/physics.md` asks.
+    - Exactness: unchanged.
+    - Pins: none moves on a path that converges today. This run's only bounds below 1e-12 were the hold's.
+    - Failure mode: an amount that really empties within 1e-12 of a step is clipped by `project`, not approached.
+  - **C: the derivative at the switch** (outside the trace rule; named for the record). The stock rows read the frozen donor of the pass as the mixture does, or the edge column's difference stays on the start flow's side. It removes the false direction itself.
+    - Pins: every step whose line starts within 1e-6 kg/s of rest, which is many settled islands.
+    - Failure mode: an active-set change for every line that reverses.
+
+Probe lines (`tmp/wpd1/seed77-r2/gradle.txt`):
+```
+WPD1 CAP #1 [island 45 ticks 7428-7528] pass 0 newton iter 0 residual 1.046354402e-01 dt 4: ARGMIN column 88 node id 11 JUNCTION local 19 = HydrogenChloride liquid (total) value 1.173112070e-24 clampFloor 1.173112070e-30 differenceFloor 1.173112070e-24 direction -5.402772305e-04 bound 2.149601878e-21; next column 69 Methane liquid value 1.707655090e-05 direction -5.697656435e-07 bound 2.967147209e+01; ...
+  PIPE 3 id=1868221486761268157 1->2 x0=-3.0783413686403360e-10 (tank 2 -> junction 11)
+  NODE 1 id=2 RESERVOIR state T=714.2432 P=185352.9 G: HCl 1.3966975e-03 of 2.9406e-03 mol | L: HCl 3.1145252 of 809.82 mol
+  NODE 2 id=11 JUNCTION state T=753.0109 P=187512.2 L: HCl 6.873374423e-24 of 5.8591 mol
+SEED77_FIXTURE step failed at dt 4: Newton line search stalled at residual 0.10463544023700783; active-set pass=0
+```
