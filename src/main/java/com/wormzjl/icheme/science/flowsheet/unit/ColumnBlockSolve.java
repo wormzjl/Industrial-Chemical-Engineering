@@ -397,11 +397,12 @@ final class ColumnBlockSolve implements Calculation.Law {
             ports.add(drawPort(draw));
             streams.add(product(String.format(Locale.ROOT, "side_liquid_tray_%02d", draw.tray()), result));
         }
-        // The tags (WP8a): what the feed, the steam and an ejector's motive steam brought, into the products by the running
-        // column's rule (TagSplit), a dissolved tag to the bottoms. The top's acid split and the bottom site are WP8b and WP8c.
+        // The tags: what the feed, the steam and an ejector's motive steam brought. The acid and base gases split on the sour
+        // water at the top (WP8b, TopSplit), the rest into the products by the running column's rule (TagSplit, WP8a), a
+        // dissolved tag to the bottoms. The bottom site is WP8c.
         var took = new ArrayList<>(inlets);
         if (ejected != null) took.add(ejected.steam());
-        var tagged = com.wormzjl.icheme.science.flowsheet.SheetTags.split(u.thermo(), com.wormzjl.icheme.science.flowsheet.SheetTags.mix(u.thermo(), took), streams, 3);
+        var tagged = com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), com.wormzjl.icheme.science.flowsheet.SheetTags.mix(u.thermo(), took), streams, report);
         for (int k = 0; k < 4; k++) u.write(board, report, ports.get(k), tagged.get(k));
         var bottoms = tagged.get(3);
         if (u.wire(REBOILER_IN) != null) board.link(reboilerHeat(), -(door.reboilerDuty() + sensible));

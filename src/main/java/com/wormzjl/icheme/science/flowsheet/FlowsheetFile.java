@@ -139,7 +139,10 @@ public final class FlowsheetFile {
         var factors = new LinkedHashMap<String, Double>();
         var given = fields.optionalObject("factors");
         if (given != null) for (var tag : new ArrayList<>(given.rest.keySet())) factors.put(tag, given.amount(tag));
-        return new Flowsheet.Crude(label, factors, fields.rest);
+        var targets = new LinkedHashMap<String, Double>();
+        var placed = fields.optionalObject("targets");
+        if (placed != null) for (var tag : new ArrayList<>(placed.rest.keySet())) targets.put(tag, placed.amount(tag));
+        return new Flowsheet.Crude(label, factors, fields.rest, targets);
     }
 
     private static Flowsheet.Solid solid(JsonFields fields) {
@@ -251,6 +254,11 @@ public final class FlowsheetFile {
                 var factors = new JsonObject();
                 feed.crude().factors().forEach(factors::addProperty);
                 crude.add("factors", factors);
+            }
+            if (!feed.crude().targets().isEmpty()) {
+                var targets = new JsonObject();
+                feed.crude().targets().forEach(targets::addProperty);
+                crude.add("targets", targets);
             }
             json.add("crude", JsonFields.beside(crude, feed.crude().unknown()));
         }

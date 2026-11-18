@@ -209,7 +209,10 @@ library added for other compounds moves no identity of a view without them. Assa
   on the ion tag mole for mole (`TagTransport`: all on the water carrier where the vessel holds free water, from every
   carrier in proportion where not). `IslandCertificate.rate` replays `SOLUTE` as a rate. A unit on accounts solves the
   law too: a running column's receiver splits the gases of each cycle on its sour water (`TopSplit`,
-  [column-run.md](column-run.md)), its `F` from `SoluteExchange.fugacityPerMole` over given phase amounts.
+  [column-run.md](column-run.md)), its `F` from `SoluteExchange.fugacityPerMole` over given phase amounts. The law on
+  one holdup, steps 1 to 7 without the network, is `SoluteExchange.speciate` (a restate function in, null where nothing
+  moves); the world's vessel and a sheet's drum or kettle (`SheetTags.speciate`, [process-simulator.md](process-simulator.md))
+  both call it. A sheet's column calls `TopSplit.splitWith` with a `Lone` (the products' own shares) for the table.
 - Solids from tags (plan 5.5, WP4c): a tag's `solid` block (material, size in µm, `flag_mass_fraction`) and the heat
   of the record whose first made tag it is (`enthalpy`: `"none"` or `{"joule_per_kg_made": q}`, q finite and not 0, at
   most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`; `core_coking-r3` states

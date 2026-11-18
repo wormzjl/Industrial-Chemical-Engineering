@@ -1,6 +1,9 @@
 package com.wormzjl.icheme.science.flowsheet;
 
+import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
+import com.wormzjl.icheme.science.fluid.network.SoluteExchange.Speciated;
 import com.wormzjl.icheme.science.plant.column.TagSplit;
+import com.wormzjl.icheme.science.plant.column.TopSplit;
 import com.wormzjl.icheme.science.solute.ContentProfile;
 import com.wormzjl.icheme.science.solute.PhaseSplit;
 import com.wormzjl.icheme.science.solute.TagSet;
@@ -22,7 +25,11 @@ public final class SheetTags {
     /**
      * A feed's tags from its crude (D13), kg/s on the sheet's axis: {@link ContentProfile#contents} of the tag model's default
      * profile with the crude's factors (absent: 1) and each tag's cap, times each carrier's mass flow of {@code moles} (mol/s).
-     * A factor for a tag the data has no record of refuses the feed with the tag's name.
+     * A tag placed on the heaviest cut ({@code HEAVIEST_CUT}: salt, hydrolysable chloride) has no profile and takes no factor:
+     * its target (kg per kg of the feed's oil, the water left out; WP8b) stands on the feed's heaviest cut
+     * ({@link ContentProfile#heaviest} on the oil's own mass shares) at {@code min(cap, target / w_heaviest)} per kg of that cut,
+     * as an assay's target does ({@code MaterialCatalog.assayContent}); nothing where the feed holds no cut. A factor or a target
+     * for a tag the data has no record of, or a target for a tag with a profile, refuses the feed with the tag's name.
      */
     public static TagSet crude(FlowThermo thermo, Flowsheet.Crude crude, double[] moles) {
         var model = thermo.tagModel();
@@ -39,6 +46,19 @@ public final class SheetTags {
             factors[t] = entry.getValue();
         }
         var contents = ContentProfile.contents(model.profile(), factors, caps);
+        int water = model.water();
+        double oil = 0;
+        for (int c = 0; c < carriers; c++) if (c != water) oil += moles[c] * model.molarMassAt(c);
+        var shares = new double[carriers];
+        if (oil > 0) for (int c = 0; c < carriers; c++) if (c != water) shares[c] = moles[c] * model.molarMassAt(c) / oil;
+        int heaviest = ContentProfile.heaviest(shares, model.cutLowerKelvin());
+        for (int t = 0; t < tags; t++) if (model.tags().get(t).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HEAVIEST_CUT) Arrays.fill(contents[t], 0);
+        for (var entry : crude.targets().entrySet()) {
+            int t = -1;
+            for (int i = 0; i < tags && t < 0; i++) if (model.tags().get(i).id().equals(entry.getKey())) t = i;
+            if (t < 0 || model.tags().get(t).distribution() != com.wormzjl.icheme.science.solute.TagKind.Distribution.HEAVIEST_CUT) throw new FlowsheetFailure("crude.tag", entry.getKey());
+            if (heaviest >= 0 && entry.getValue() > 0) contents[t][heaviest] = Math.min(caps[t], entry.getValue() / shares[heaviest]);
+        }
         var kg = new double[tags][carriers];
         for (int t = 0; t < tags; t++) for (int c = 0; c < carriers; c++) kg[t][c] = contents[t][c] * moles[c] * model.molarMassAt(c);
         return model.set(kg);
@@ -71,6 +91,40 @@ public final class SheetTags {
     }
 
     /**
+     * A sheet vessel's speciation (WP8b, plan 7.4, D15): the world's law ({@link SoluteExchange#speciate}, steps 1 to 7) on the
+     * held stream, where it states tags and holds free water, before its phases split. The temperature and the pressure stay;
+     * the fluid is restated on the new amounts with the same solids. A compound that became ions is mass on a tag now, which no
+     * stream's {@code mass} counts, so the fluid's mass and enthalpy it lost are booked on {@code report} as leaving the sheet
+     * there ({@link Report#leaves}; a gain, as with a debt settled, is a negative leaving): the run's mass and energy balances
+     * close over the unit. The pH of the free water is the reading {@code ph} (NaN where nothing was solved). A stream with no
+     * tags is returned as it is, with no reading.
+     */
+    public static FlowStream speciate(FlowThermo thermo, FlowStream held, Report report) {
+        var tags = held.tags();
+        if (tags == null || held.empty()) return held;
+        var model = thermo.model();
+        var tagModel = thermo.tagModel();
+        var plan = tagModel.speciation();
+        var state = held.state();
+        Speciated speciated = null;
+        if (plan != null && state != null && SoluteExchange.freeWater(model, state) > 0)
+            speciated = SoluteExchange.speciate(model, tagModel, plan, held.amounts(), tags, state,
+                    amounts -> model.flashTP(state.temperature(), state.pressure(), amounts, thermo.checkpoint()).withSolids(state.solids()));
+        if (speciated == null) {
+            report.reading(PH, Double.NaN);
+            return held;
+        }
+        var restated = speciated.restated();
+        var out = new FlowStream(restated.temperature(), restated.pressure(), speciated.amounts(), restated.enthalpy(), restated.mass(), restated, tagModel.set(speciated.kg()));
+        report.leaves(held.mass() - out.mass(), held.enthalpy() - out.enthalpy());
+        report.reading(PH, speciated.solved().pH());
+        return out;
+    }
+
+    /** The reading of a unit's free-water pH (WP8b): a vessel's, a kettle's or a column's sour water. */
+    public static final String PH = "ph";
+
+    /**
      * A vessel's phase outlets carrying {@code held}'s tags by the network's rule per carrier ({@link PhaseSplit}): a bound tag
      * with its carrier's moles in every phase, a dissolved one with its carrier's liquid, an acid gas with the liquids where its
      * carrier has liquid; {@code liquid[k]} whether outlet {@code k} is a liquid. What no outlet holds goes to the first with
@@ -96,6 +150,125 @@ public final class SheetTags {
         var out = new ArrayList<FlowStream>(n);
         for (int k = 0; k < n; k++) out.add(outlets.get(k).empty() ? outlets.get(k) : outlets.get(k).withTags(thermo.tagModel().set(products[k])));
         return out;
+    }
+
+    /**
+     * A column unit's products after its top (WP8b, plan 7.4 and 8.3, the world's {@code ColumnOperation} cycle): the acid and
+     * base gases of {@code pooled} (what the feed, the steam rows and an ejector's motive steam brought) split on the sour water
+     * by {@link TopSplit#split}, then the rest by {@link #split} (TagSplit) with the bottoms as the liquid. {@code products} are
+     * the column's in the order off gas, distillate, sour water, bottoms, then its draws, each at its own temperature and
+     * pressure. The receiver stands at the sour water's temperature and pressure (the distillate's where no water leaves, and
+     * then nothing is solved). Where no overhead product has flow, a compound's molecular part goes by the products' own shares
+     * of it (the bottoms where none holds it). Each product whose entry compounds moved is restated at its own temperature and
+     * pressure; the fluid mass and enthalpy the top turned into ions (or gained from a settled debt) are booked on
+     * {@code report} as leaving there ({@link Report#leaves}), so the unit's balances close. The entries' ion rows go on the
+     * sour water's water; a kept debt (D15) leaves on the sour water's water where it has flow, else on the bottoms on its
+     * carriers as pooled, so each entry closes over the unit. The sour water's pH is the reading {@link #PH}. With
+     * {@code pooled} null, or no speciation in the model, this is {@link #split}.
+     */
+    public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report) {
+        var plan = pooled == null ? null : thermo.tagModel().speciation();
+        if (plan == null) return split(thermo, pooled, products, BOTTOMS);
+        var model = thermo.tagModel();
+        int n = products.size(), carriers = pooled.carriers();
+        var moles = new double[n][];
+        var pooledMoles = new double[carriers];
+        for (int k = 0; k < n; k++) {
+            moles[k] = products.get(k).amounts();
+            for (int c = 0; c < carriers; c++) pooledMoles[c] += moles[k][c];
+        }
+        int gas = flows(products, OFF_GAS), liquid = flows(products, DISTILLATE), sour = flows(products, SOUR_WATER);
+        var receiver = sour >= 0 ? products.get(sour) : liquid >= 0 ? products.get(liquid) : null;
+        double kelvin = receiver == null ? Double.NaN : receiver.temperature(), pascal = receiver == null ? Double.NaN : receiver.pressure();
+        var phases = new double[][]{gas < 0 ? null : moles[gas], liquid < 0 ? null : moles[liquid], sour < 0 ? null : moles[sour]};
+        var vapour = new boolean[]{true, false, false};
+        var result = TopSplit.splitWith(plan, pooled.kg(), pooledMoles, moles, alone -> lone(moles, alone), gas, liquid, sour, kelvin,
+                compound -> SoluteExchange.fugacityPerMole(thermo.model(), kelvin, pascal, compound, phases, vapour), thermo.molarMass(plan.waterComponent()));
+        var moved = new ArrayList<FlowStream>(n);
+        double mass = 0, enthalpy = 0;
+        for (int k = 0; k < n; k++) {
+            var product = products.get(k);
+            boolean changed = false;
+            var amounts = moles[k].clone();
+            for (int e = 0; e < plan.entries().size(); e++) {
+                if (result.change()[k][e] == 0) continue;
+                amounts[plan.entries().get(e).compound()] = result.after()[k][e];
+                changed = true;
+            }
+            if (!changed) { moved.add(product); continue; }
+            var restated = thermo.atTemperature(product.temperature(), product.pressure(), amounts, product.solids());
+            mass += product.mass() - restated.mass();
+            enthalpy += product.enthalpy() - restated.enthalpy();
+            moved.add(restated);
+        }
+        report.leaves(mass, enthalpy);
+        report.reading(PH, result.pH());
+        var out = new ArrayList<>(split(thermo, model.set(result.rest()), moved, BOTTOMS));
+        var rows = result.tags();
+        var kept = result.kept();
+        int debtor = sour >= 0 && !moved.get(sour).empty() ? sour : !moved.get(BOTTOMS).empty() ? BOTTOMS : -1;
+        for (int k = 0; k < n && debtor < 0; k++) if (!moved.get(k).empty()) debtor = k;
+        int water = model.water();
+        for (int t = 0; t < kept.length; t++) {
+            double sum = 0;
+            for (int c = 0; c < carriers; c++) sum += kept[t][c];
+            if (sum == 0 || debtor < 0) continue;
+            if (debtor == sour) rows[sour][t][water] += sum;
+            else for (int c = 0; c < carriers; c++) rows[debtor][t][c] += kept[t][c];
+        }
+        for (int k = 0; k < n; k++) {
+            var stream = out.get(k);
+            if (stream.empty() || zero(rows[k])) continue;
+            var held = stream.tags();
+            var add = model.set(rows[k]);
+            out.set(k, stream.withTags(held == null ? add : held.plus(add)));
+        }
+        return out;
+    }
+
+    /** The column's products in {@link #top}'s order. */
+    public static final int OFF_GAS = 0, DISTILLATE = 1, SOUR_WATER = 2, BOTTOMS = 3;
+
+    /** {@code products}' index {@code k} where it has flow, else -1. */
+    private static int flows(List<FlowStream> products, int k) {
+        return products.get(k).empty() ? -1 : k;
+    }
+
+    /**
+     * {@link TopSplit.Lone} on a sheet: {@code alone} by each product's own share of each compound; where no product holds it,
+     * to the bottoms, or the first product with flow where the bottoms have none.
+     */
+    private static double[][] lone(double[][] moles, double[] alone) {
+        int n = moles.length, carriers = alone.length;
+        var rows = new double[n][carriers];
+        int fallback = -1;
+        for (int k = BOTTOMS; k < BOTTOMS + n && fallback < 0; k++) {
+            double sum = 0;
+            for (double v : moles[k % n]) sum += v;
+            if (sum > 0) fallback = k % n;
+        }
+        if (fallback < 0) fallback = BOTTOMS;
+        for (int c = 0; c < carriers; c++) {
+            if (alone[c] == 0) continue;
+            double total = 0;
+            int last = -1;
+            for (int k = 0; k < n; k++) if (moles[k][c] > 0) { total += moles[k][c]; last = k; }
+            if (last < 0) { rows[fallback][c] = alone[c]; continue; }
+            double rest = alone[c];
+            for (int k = 0; k < last; k++) {
+                if (!(moles[k][c] > 0)) continue;
+                double share = alone[c] * (moles[k][c] / total);
+                rows[k][c] = share;
+                rest -= share;
+            }
+            rows[last][c] = rest;
+        }
+        return rows;
+    }
+
+    private static boolean zero(double[][] rows) {
+        for (var row : rows) for (double v : row) if (v != 0) return false;
+        return true;
     }
 
     /**

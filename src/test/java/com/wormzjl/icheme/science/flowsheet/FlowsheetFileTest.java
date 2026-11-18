@@ -128,6 +128,7 @@ final class FlowsheetFileTest {
         var crude = sheet.streams().getFirst().feed().crude();
         assertEquals("medium_crude", crude.label());
         assertEquals(java.util.Map.of("sulfur", 2.0, "salt", .5), crude.factors());
+        assertEquals(java.util.Map.of("salt", 1.2e-5, "hydrolysable_chloride", 2.0e-6), crude.targets(), "the targets (WP8b)");
         assertTrue(crude.unknown().has("later"), "a later field stays");
         assertEquals(new Flowsheet.Crude("my own", java.util.Map.of()), sheet.streams().get(2).feed().crude(), "a label alone: every factor 1");
         assertEquals(tree(bytes), tree(FlowsheetFile.write(sheet)));

@@ -140,15 +140,25 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
      * are the default profile of the feed's cuts times one factor per tag ({@code ContentProfile.contents}); no grade is named.
      *
      * @param label   an assay's id or the player's own name for the crude: a label only, never a key
-     * @param factors one factor per tag id, not negative (absent: 1)
+     * @param factors one factor per tag id, not negative (absent: 1); a factor on a tag placed on the heaviest cut
+     *                ({@code HEAVIEST_CUT}, salt and hydrolysable chloride) has no effect: such a tag has no profile
+     * @param targets per tag placed on the heaviest cut, kg of tag per kg of the feed's oil (its hydrocarbons, the water left
+     *                out), not negative (WP8b); placed as an assay's targets are; absent: none of the tag
      */
-    public record Crude(String label, Map<String, Double> factors, JsonObject unknown) {
+    public record Crude(String label, Map<String, Double> factors, JsonObject unknown, Map<String, Double> targets) {
         public Crude {
             Objects.requireNonNull(label, "label");
             factors = Collections.unmodifiableMap(new LinkedHashMap<>(factors));
+            targets = Collections.unmodifiableMap(new LinkedHashMap<>(targets));
             for (var entry : factors.entrySet())
                 if (!(entry.getValue() >= 0) || !Double.isFinite(entry.getValue())) throw new IllegalArgumentException("Invalid crude factor " + entry.getKey());
+            for (var entry : targets.entrySet())
+                if (!(entry.getValue() >= 0) || !Double.isFinite(entry.getValue())) throw new IllegalArgumentException("Invalid crude target " + entry.getKey());
             Objects.requireNonNull(unknown, "unknown");
+        }
+
+        public Crude(String label, Map<String, Double> factors, JsonObject unknown) {
+            this(label, factors, unknown, Map.of());
         }
 
         public Crude(String label, Map<String, Double> factors) {
@@ -211,6 +221,6 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
 
     private static @Nullable Feed copy(@Nullable Feed feed) {
         return feed == null ? null : new Feed(feed.temperature(), feed.pressure(), feed.amounts(), feed.solids().stream().map(s -> new Solid(s.material(), s.micrometres(), s.massFlow(), s.unknown().deepCopy())).toList(), feed.unknown().deepCopy(),
-                feed.crude() == null ? null : new Crude(feed.crude().label(), feed.crude().factors(), feed.crude().unknown().deepCopy()));
+                feed.crude() == null ? null : new Crude(feed.crude().label(), feed.crude().factors(), feed.crude().unknown().deepCopy(), feed.crude().targets()));
     }
 }
