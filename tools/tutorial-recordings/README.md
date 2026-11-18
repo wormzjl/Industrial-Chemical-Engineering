@@ -73,6 +73,22 @@ outlets only. `SmallUnitRecordingTest` (holdGates) reruns both and holds the fil
 ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordSmallUnit -Pwrite   # and write
 ```
 
+## CrudeContents (batch 2026-11-16-solute-reaction-system, WP9 P6)
+
+Records the card `contents`: `crude_contents.json`. `CrudeContentsRecorder` (test source) reads the medium crude's
+Contents as a generator of its preset shows them (`runtime.fluid.PresetContents`), runs the sample crude unit with that
+crude's contents (`CrudeContentsRecorder.sample`, also `SampleMaterialsTest`'s sample) and rates it
+(`SheetMetallurgy.rate`): T-101's top pH and carbon steel rate and its bottom's carbon steel rate, read from the column's
+parts in `CrudeContentsRecorder.column(Row)` (the one place to re-point when a column is rated by one worst spot); the
+`thermal_cracking` record's lower temperature; the sulfur tag's `burns_to` as kg of sulfur dioxide per kg.
+`SampleMaterialsTest.theTutorialRecordingIsTheSample` (`test`) reruns it on that test's own sample run and holds the
+file equal within 1e-9.
+
+```
+./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordCrudeContents           # print only
+./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordCrudeContents -Pwrite   # and write
+```
+
 ## History
 
 - 2026-11-12, P2a: CrudeBarrel and `crude_barrel.json` (3450240c6).
@@ -82,3 +98,4 @@ outlets only. `SmallUnitRecordingTest` (holdGates) reruns both and holds the fil
 - 2026-11-13, P5 stage B: `small_unit.json` with the steam heater H-102 (e5b1c6ac9); main 0.29.0 merged in, no
   recording moved (1cfca0ab0).
 - 2026-11-13, merge preparation: entry points and this history.
+- 2026-11-18, batch 2026-11-16-solute-reaction-system (WP9 P6): CrudeContents and `crude_contents.json`.

@@ -38,6 +38,10 @@ public final class CorrosionLaw {
     /** M1: its onset, K; its reference temperature, K, and rate, mm/y, at 0.6 wt%; its activation, K; the sulfur cap, wt%; H2S as sulfur, wt% per bar. */
     static final double SULFIDATION_ONSET = 503, SULFIDATION_REFERENCE = 643, SULFIDATION_RATE = 1.3, SULFIDATION_ACTIVATION = 8698,
             SULFUR_CAP = 5, SULFUR_REFERENCE = .6, H2S_AS_SULFUR = 60;
+    /** M1's onset, K: below it hot oil's sulfur does not attack steel (the tutorial card {@code contents} names it, WP9 P6). */
+    public static double sulfidationOnset() {
+        return SULFIDATION_ONSET;
+    }
     /** M2: the acid number onset and cap; the temperature window, K. */
     static final double ACID_ONSET = .5, ACID_CAP = 6, ACID_FROM = 493, ACID_RAMP = 130, ACID_TO = 673;
     /** M3: the top temperature, K. */
