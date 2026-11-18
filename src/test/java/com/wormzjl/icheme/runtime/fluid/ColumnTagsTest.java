@@ -31,6 +31,8 @@ class ColumnTagsTest {
     /** What every booked interval moved per tag, by node: {@code direction * kg} (into the island positive), on the catalog's tag axis. */
     static final class Tally implements IslandCoordinator.Ports {
         final IslandCoordinator.Ports inner;final int tags;final Map<Long,double[]> moved=new HashMap<>();
+        /** WP7c: by node, the moles its boundaries moved on the world list (into the island positive), where {@link #coordinator} is set. */
+        final Map<Long,double[]> movedMoles=new HashMap<>();IslandCoordinator coordinator;List<String> worldList;double[] marks;
         Tally(IslandCoordinator.Ports inner,int tags){this.inner=inner;this.tags=tags;}
         public boolean ready(long island,PassiveNetwork graph,long start){return inner.ready(island,graph,start);}
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
@@ -54,6 +56,8 @@ class ColumnTagsTest {
         public com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read heatRead(long side,long partner,long start,double seconds,double transit){return inner.heatRead(side,partner,start,seconds,transit);}
         public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
             for(var b:result.tagBoundaries()){var sum=moved.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
+            if(coordinator!=null){var own=coordinator.model(island).components();
+                for(var b:result.boundaries()){if(b.moles()==null)continue;var n=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(island,own,worldList,b.moles());var sum=movedMoles.computeIfAbsent(b.nodeId(),id->new double[worldList.size()]);for(int c=0;c<n.length;c++)sum[c]+=n[c];}}
             if(fresh!=null)for(var b:result.tagBoundaries()){var sum=fresh.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
             inner.booked(island,graph,start,end,result);
         }
@@ -198,6 +202,190 @@ class ColumnTagsTest {
         // only once they settle (measured: 2e-4 per slice at tick 9000, below 1e-12 by tick 30000); reported, not asserted.
         assertEquals(0,r.ops().overdrawnTags,"no tag overdrawn");
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
+    }
+
+    // ---------------- WP7c: the acid and base gases at the top ----------------
+
+    private static final double CL_MG_PER_KG=15.16,WATER_PER_KG=.03738,RECEIVER_K=332.15,RECEIVER_PA=250000;
+    static final Port[] TOP_PORTS={Port.OFF_GAS,Port.SOUR_WATER,Port.DISTILLATE,Port.DRAW,Port.BOTTOMS};
+    /** The five-product table: water to the sour water, the compounds lighter than the first cut to the off gas, pc01-04 distilled, pc05-08 drawn, pc09-12 to the bottoms. */
+    private static Port topProduct(String id) {
+        if(id.equals(SplitTable.WATER))return Port.SOUR_WATER;
+        if(!id.startsWith("crude_pc"))return Port.OFF_GAS;
+        int n=Integer.parseInt(id.substring("crude_pc".length()));
+        return n<=4?Port.DISTILLATE:n<=8?Port.DRAW:Port.BOTTOMS;
+    }
+    /** Today's three-product table: the overhead takes the water and the light ends too. */
+    private static Port plainProduct(String id){int k=product(id);return PORTS[k];}
+
+    /**
+     * The medium crude with 0.03738 kg of water per kg (the preset's steam ratio) and its contents stated, plus
+     * {@code acid_chloride} of 15.16 mg of Cl per kg of crude on its cuts and {@code ammonium} at {@code ammonia} mol per mol of
+     * that acid on its water, through a pump and the feed valve into a column of the products {@code ports}.
+     */
+    static Rig topRig(Port[] ports,java.util.function.Function<String,Port> route,double ammonia) {
+        var world=new EventPathWorld();var model=world.model;int m=model.componentCount();var mw=model.molecularWeights();var names=model.components();
+        var preset=FluidPresetCatalog.resolve(world.catalog).stream().filter(p->p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
+        var z=preset.moleFractions().clone();int water=m-1;
+        double dry=0,cuts=0;for(int c=0;c<m;c++){dry+=z[c]*mw[c];if(names.get(c).startsWith("crude_pc"))cuts+=z[c]*mw[c];}
+        z[water]+=WATER_PER_KG*dry/mw[water];
+        var contents=new TreeMap<String,Map<String,Double>>(preset.contents());
+        var acid=new TreeMap<String,Double>();for(var id:names)if(id.startsWith("crude_pc"))acid.put(id,CL_MG_PER_KG*1e-6*dry/cuts);
+        contents.put("acid_chloride",acid);
+        if(ammonia>0){double molAcidPerKg=CL_MG_PER_KG*1e-6/.035453;contents.put("ammonium",Map.of(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER,ammonia*molAcidPerKg*.014007/WATER_PER_KG));}
+        var feedSpec=new FluidDeviceSpec(1,400,1000000,z).withContents(contents);
+        var n2=EventPathWorld.nitrogen().composition();
+        long source=world.place(0,64,0,Kind.GENERATOR,Direction.EAST,new FlowControl.Passive(),feedSpec,.05);
+        world.place(1,64,0,Kind.PIPE,Direction.EAST,.05);
+        long feedValve=world.place(2,64,0,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),.05);
+        int count=ports.length;var valves=new long[count];var voids=new long[count];
+        // The product lines list the crude's compounds and the two gases (a trace of each), as an island grows its list only
+        // through the engine's queued edits, which this world does not apply.
+        var line=z.clone();line[names.indexOf("HydrogenChloride")]+=1e-9;line[names.indexOf("Ammonia")]+=1e-9;
+        var lineSpec=new FluidDeviceSpec(1,330,150000,line);
+        for(int k=0;k<count;k++){int at=4*k+8;valves[k]=world.place(11,64,at,Kind.VALVE,Direction.EAST,lineSpec,.05);world.place(12,64,at,Kind.PIPE,Direction.EAST,lineSpec,.05);
+            voids[k]=world.place(13,64,at,Kind.VOID,Direction.EAST,lineSpec,.05);}
+        var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model);var tally=new Tally(ops,model.tagModel().tagCount());tally.coordinator=world.coordinator;tally.worldList=names;world.coordinator.ports(tally);
+        world.runTo(40);
+        long unit=world.ledger.reserve(1);long feed=world.ledger.nextIdentity();var products=new long[count];for(int k=0;k<count;k++)products[k]=feed+1+k;
+        var g=world.registry.registrations().get(feedValve).device().geometry();
+        var setpoints=new Setpoints(FEED_RATE,FEED_RATE,330,1,0,new double[0],new double[0],new double[0]);
+        var stations=new ArrayList<>(List.of(new ColumnUnit.Station(Port.FEED,0,feed,feedValve,Account.empty(m))));
+        var edits=new ArrayList<>(List.of(new WorldTopologyLedger.Edit(feed,new WorldTopologyLedger.Registration(port(feed,3,0,Kind.VOID,Direction.WEST,g),new FluidDeviceSpec(1,330,150000,n2),0))));
+        for(int k=0;k<count;k++){stations.add(new ColumnUnit.Station(ports[k],0,products[k],valves[k],Account.empty(m)));
+            edits.add(new WorldTopologyLedger.Edit(products[k],new WorldTopologyLedger.Registration(port(products[k],10,4*k+8,Kind.GENERATOR,Direction.EAST,g),new FluidDeviceSpec(1,330,250000,line),0)));}
+        world.ledger.column(new ColumnUnit(unit,new PhysicalFluidTopology.Position(EventPathWorld.DIM,6,70,0),true,setpoints,stations,ColumnUnit.Totals.empty(m)));
+        world.registry.submit(edits,products[count-1]+1,null);
+        ops.refresh();world.columns=ops;
+        double sum=0;for(double v:z)sum+=v;var zn=new double[m];for(int c=0;c<m;c++)zn[c]=z[c]/sum;
+        double h=model.flashTP(400,1000000,zn.clone(),()->{}).enthalpy();
+        var list=new ArrayList<SplitTable.Product>();var rows=new double[count][m];
+        for(int k=0;k<count;k++){var rec=new double[m];for(int c=0;c<m;c++)rec[c]=route.apply(names.get(c))==ports[k]?1:0;
+            boolean top=ports[k]==Port.OFF_GAS||ports[k]==Port.SOUR_WATER||ports[k]==Port.DISTILLATE;
+            list.add(new SplitTable.Product(ports[k],0,rec,top?RECEIVER_K:330,RECEIVER_PA));Arrays.fill(rows[k],h-1000);}
+        var held=new boolean[m];Arrays.fill(held,true);
+        var table=new SplitTable(names,list,0,new double[0],-1000,new SplitTable.Reference(zn,h,30,new double[0],1,setpoints,400,new double[0]),held);
+        ops.table(unit,table,new ColumnSolve.Solved(table,rows,null,-1000,"test","").enthalpy());
+        return new Rig(world,ops,tally,unit,feed,products,source,voids,new double[model.tagModel().tagCount()]);
+    }
+    /** Each world compound's moles over the world: the islands' stock, the column's accounts, less what crossed at a node that is no port, plus destroyed less constructed. */
+    static double[] worldMoles(Rig r) {
+        var world=r.world();var names=world.model.components();var out=new double[names.size()];var coordinator=world.coordinator;
+        for(var s:coordinator.snapshots()){var island=coordinator.snapshot(s.id());var own=coordinator.model(s.id()).components();
+            for(var n:island.graph().reservoirs())if(!n.fixed()){var x=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(s.id(),own,names,n.inventory().moles());for(int c=0;c<out.length;c++)out[c]+=x[c];}}
+        for(var st:world.ledger.column(r.unit()).stations()){var x=st.account().moles();for(int c=0;c<out.length;c++)out[c]+=x[c];}
+        var ports=new HashSet<Long>();ports.add(r.feed());for(long p:r.products())ports.add(p);
+        for(var e:r.tally().movedMoles.entrySet())if(!ports.contains(e.getKey()))for(int c=0;c<out.length;c++)out[c]-=e.getValue()[c];
+        var ledger=world.ledger.snapshot();var d=ledger.destroyed().moles();var b=ledger.constructed().moles();
+        for(int c=0;c<out.length;c++)out[c]+=d[c]-b[c];
+        return out;
+    }
+    /** Chlorine (the tag's kg plus the compound's moles times 0.035453) and nitrogen of the ammonium and ammonia over the world, kg. */
+    static double[] elements(Rig r) {
+        var axis=r.world().model.tagModel();var tags=world(r);var moles=worldMoles(r);var names=r.world().model.components();
+        return new double[]{tags[tag(axis,"acid_chloride")]+moles[names.indexOf("HydrogenChloride")]*.035453,tags[tag(axis,"ammonium")]+moles[names.indexOf("Ammonia")]*.014007};
+    }
+
+    /** One run of a top rig: its numbers and the assertions every form shares (closures, no acid in the oil products). */
+    private static Rig runTop(Port[] ports,java.util.function.Function<String,Port> route,double ammonia,String label){return runTop(ports,route,ammonia,label,-1);}
+    /** The sour water's acid_chloride (kg) and water (kg) credited so far: its account plus what it gave. */
+    static double[] sourWater(Rig r) {
+        var model=r.world().model;var axis=model.tagModel();int cl=tag(axis,"acid_chloride"),water=model.componentCount()-1;var mw=model.molecularWeights();
+        long device=r.products()[java.util.Arrays.asList(TOP_PORTS).indexOf(Port.SOUR_WATER)];var gave=r.tally().at(device);var gaveMoles=r.tally().movedMoles.getOrDefault(device,new double[mw.length]);
+        // And what the column took of the feed: its arrivals at the feed port less its feed account, acid and water.
+        var u=r.world().ledger.column(r.unit());
+        return new double[]{tags(r,Port.SOUR_WATER).total(cl)+gave[cl],(station(r,Port.SOUR_WATER).account().moles()[water]+gaveMoles[water])*mw[water],
+                -r.tally().at(r.feed())[cl]-tags(r,Port.FEED).total(cl),u.totals().taken().moles()[water]*mw[water]};
+    }
+    private static Rig runTop(Port[] ports,java.util.function.Function<String,Port> route,double ammonia,String label,long mark) {
+        var r=topRig(ports,route,ammonia);var world=r.world();var axis=world.model.tagModel();var names=world.model.components();
+        world.runTo(3000);
+        if(mark>0)r.tally().marks=sourWater(r);
+        var tags0=world(r);var moles0=worldMoles(r);var el0=elements(r);
+        world.runTo(9000);
+        var tags1=world(r);var moles1=worldMoles(r);var el1=elements(r);
+        var supplied=r.tally().at(r.source());
+        double worstTag=0,worstMole=0;
+        for(int t=0;t<tags0.length;t++){double scale=Math.max(1e-300,Math.max(Math.abs(supplied[t]),Math.max(Math.abs(tags0[t]),Math.abs(tags1[t]))));worstTag=Math.max(worstTag,Math.abs(tags1[t]-tags0[t])/scale);
+            assertEquals(tags0[t],tags1[t],1e-12*scale,label+": tag "+axis.tags().get(t).id()+" closes over the world");}
+        // The scale of each compound: what the source supplied, what the ledger converted, the totals.
+        var suppliedMoles=r.tally().movedMoles.getOrDefault(r.source(),new double[names.size()]);var ledger=world.ledger.snapshot();var made=ledger.constructed().moles();var taken=ledger.destroyed().moles();
+        for(int c=0;c<moles0.length;c++){double scale=Math.max(1e-300,Math.max(Math.max(Math.abs(suppliedMoles[c]),Math.max(made[c],taken[c])),Math.max(Math.abs(moles0[c]),Math.abs(moles1[c]))));worstMole=Math.max(worstMole,Math.abs(moles1[c]-moles0[c])/scale);
+            assertEquals(moles0[c],moles1[c],1e-12*scale,label+": "+names.get(c)+"'s moles close over the world");}
+        double clScale=Math.max(Math.abs(supplied[tag(axis,"acid_chloride")]),Math.abs(el0[0]));
+        assertEquals(el0[0],el1[0],1e-12*clScale,label+": chlorine closes");
+        double nScale=Math.max(1e-300,Math.max(Math.abs(supplied[tag(axis,"ammonium")]),Math.abs(el0[1])));
+        assertEquals(el0[1],el1[1],1e-12*nScale,label+": nitrogen closes");
+        int cl=tag(axis,"acid_chloride");
+        for(var p:new Port[]{Port.BOTTOMS,Port.DRAW})assertEquals(0,tags(r,p).total(cl),label+": no acid_chloride in "+p);
+        System.out.printf(Locale.ROOT,"WP7C_CLOSURE %s tags worst %.3e, moles worst %.3e, chlorine %.3e, nitrogen %.3e; overdrawn %d%n",label,worstTag,worstMole,
+                Math.abs(el1[0]-el0[0])/clScale,Math.abs(el1[1]-el0[1])/nScale,r.ops().overdrawnTags);
+        assertTrue(world.held.isEmpty(),label+": no island held: "+world.held);
+        return r;
+    }
+
+    /**
+     * WP7c: a wet crude whose acid_chloride is stated on its cuts runs through a column with an off gas and a sour water: the
+     * acid leaves at the top and the sour water holds it as ions, 11.44 mmol/kg at pH 1.94 (the check script's, with Henry's
+     * constants; here the kernel's fugacity coefficients); no acid in the oil products; chlorine closes across tag and compound.
+     */
+    @Test void aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons() {
+        var r=runTop(TOP_PORTS,ColumnTagsTest::topProduct,0,"acid",3000);var world=r.world();var model=world.model;var axis=model.tagModel();var names=model.components();var mw=model.molecularWeights();
+        int cl=tag(axis,"acid_chloride"),hcl=names.indexOf("HydrogenChloride"),water=names.size()-1;
+        // The sour water's acid per kg of water over the window (from tick 3000: the start-up's water came before the acid):
+        // its account's gain plus what it gave, over the same of its water.
+        var now=sourWater(r);var at=r.tally().marks;
+        double clTotal=now[0]-at[0],waterTotal=now[1]-at[1];
+        // The feed the column took over the window: the line delivers water and oil in other shares than the source holds them.
+        double fed=1e3*(now[2]-at[2])/.035453/(now[3]-at[3]);
+        double mmol=1e3*clTotal/.035453/waterTotal;
+        double pH=r.ops().sourPh(r.unit());
+        // The two fugacities per mole at the receiver, from the last cycle's products.
+        var og=station(r,Port.OFF_GAS);double ogHcl=og.account().moles()[hcl]+r.tally().movedMoles.getOrDefault(r.products()[0],new double[names.size()])[hcl];
+        double totalHcl=ogHcl+clTotal/.035453;
+        for(var p:new Port[]{Port.DISTILLATE})assertEquals(0,tags(r,p).total(cl),"no acid_chloride in "+p);
+        // The last cycle's receiver: the off gas as vapour, the distillate and the sour water as liquids; Henry's form beside it.
+        var last=r.ops().lastStep(r.unit());var t=world.ledger.column(r.unit());
+        var phases=new double[3][];var portsAt=new Port[]{Port.OFF_GAS,Port.DISTILLATE,Port.SOUR_WATER};
+        for(int i=0;i<3;i++)phases[i]=last.products().get(java.util.Arrays.asList(TOP_PORTS).indexOf(portsAt[i])).moles();
+        double kernel=com.wormzjl.icheme.science.fluid.network.SoluteExchange.fugacityPerMole(model,RECEIVER_K,RECEIVER_PA,hcl,phases,new boolean[]{true,false,false});
+        double nGas=0;for(double v:phases[0])nGas+=v;double hHcl=.1*Math.pow(100,(RECEIVER_K-298.15)/75);
+        double henry=RECEIVER_PA/(nGas+phases[2][water]*(RECEIVER_PA/101325)/hHcl);
+        double[] f={kernel,henry};
+        System.out.printf(Locale.ROOT,"WP7C_ACID sour water %.4f mmol/kg of water (%.6e kg Cl on %.4f kg water; the feed taken %.4f, the source 11.4396), pH %.4f; HCl in the off gas %.4e of the acid; fugacity per mole kernel %.4e Pa/mol, Henry %.4e Pa/mol; largest product move %.3e%n",
+                mmol,clTotal,waterTotal,fed,pH,ogHcl/totalHcl,f[0],f[1],r.ops().largestMove);
+        // Less the molecular share that leaves in the off gas (below 1e-5) and the credits' lag at the window's ends.
+        assertEquals(fed,mmol,2e-5*fed,"the sour water holds the acid the column took, per kg of the water it took");
+        assertEquals(11.44,mmol,.15,"near the source's 11.44 mmol/kg");
+        assertEquals(1.94,pH,.05,"the sour water's pH");
+        assertTrue(ogHcl<=1e-5*totalHcl,"the off gas takes 1e-5 of the acid or less: "+ogHcl/totalHcl);
+    }
+
+    /** WP7c: with ammonium at 2 mol per mol of acid on the feed's water the sour water stands near pH 8.2 and about half the ammonia leaves in the off gas. */
+    @Test void withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas() {
+        var r=runTop(TOP_PORTS,ColumnTagsTest::topProduct,2,"ammonia");var world=r.world();var model=world.model;var axis=model.tagModel();var names=model.components();
+        int nh4=tag(axis,"ammonium"),nh3=names.indexOf("Ammonia");
+        long og=r.products()[0],sw=r.products()[1];
+        double gas=station(r,Port.OFF_GAS).account().moles()[nh3]+r.tally().movedMoles.getOrDefault(og,new double[names.size()])[nh3];
+        double ions=(tags(r,Port.SOUR_WATER).total(nh4)+r.tally().at(sw)[nh4])/.014007;
+        double pH=r.ops().sourPh(r.unit());
+        System.out.printf(Locale.ROOT,"WP7C_AMMONIA pH %.4f; ammonia in the off gas %.4f of the total%n",pH,gas/(gas+ions));
+        assertEquals(8.2,pH,.3,"the sour water's pH");
+        assertEquals(.5,gas/(gas+ions),.1,"about half the ammonia as its gas");
+    }
+
+    /** WP7c: today's three-product column (no sour water, no off gas) with the same feed: all the chlorine leaves as hydrogen chloride in the distillate. */
+    @Test void withoutASourWaterAllTheAcidIsItsGasInTheDistillate() {
+        var r=runTop(PORTS,ColumnTagsTest::plainProduct,0,"three");var world=r.world();var model=world.model;var axis=model.tagModel();var names=model.components();
+        int cl=tag(axis,"acid_chloride"),hcl=names.indexOf("HydrogenChloride");
+        for(var p:PORTS)assertEquals(0,tags(r,p).total(cl),"no acid_chloride in "+p);
+        var ledger=world.ledger.snapshot();double made=ledger.constructed().moles()[hcl],consumed=ledger.destroyed().tagMasses().getOrDefault("acid_chloride",0.);
+        double held=station(r,Port.DISTILLATE).account().moles()[hcl];
+        System.out.printf(Locale.ROOT,"WP7C_THREE HCl made %.6e mol (%.6e kg Cl), tag consumed %.6e kg; in the distillate account %.6e mol; pH %s%n",made,made*.035453,consumed,held,r.ops().sourPh(r.unit()));
+        assertTrue(made>0,"the ledger books the compound made");
+        assertEquals(made*.035453,consumed,1e-12*consumed,"and the tag consumed");
+        assertTrue(Double.isNaN(r.ops().sourPh(r.unit())),"no sour water: no pH");
+        for(var p:new Port[]{Port.DRAW,Port.BOTTOMS})assertEquals(0,station(r,p).account().moles()[hcl],"no HCl in "+p);
     }
 
     // ---------------- 3. default contents ----------------

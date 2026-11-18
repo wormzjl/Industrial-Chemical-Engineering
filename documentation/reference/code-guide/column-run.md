@@ -166,6 +166,20 @@ every account follow their carrier's split (rule A, closed to the bit); a dissol
 where the bottoms hold it, else on the bottoms' heaviest cut that carries it (`TagModel.heaviestCut`). A credit carries
 the tags and solids it gave.
 
+Before `TagSplit`, on a world model whose tag axis has a speciation plan (`TagModel.speciation`), the acid and base gases
+take the top (WP7c, `TopSplit`): inside the column there is no free water, so each entry's total `N` (the compound the
+cycle took plus its ion tag's kg over its molar mass, signed) leaves at the top, and in the receiver the law of plan 7.4
+(`Speciation.solve`, no caustic) splits it on the cycle's `SOUR_WATER` water at that product's temperature: the ions on
+the sour water's water carrier, the molecular part whole to `OFF_GAS`, else `DISTILLATE`, else the compound's own row.
+`F` is `SoluteExchange.fugacityPerMole` over the cycle's off gas (as a vapour), distillate and sour water (as liquids).
+`N ≤ 0` (a debt, D15) leaves the compound at 0 and the debt at the feed. The entries' rows never reach `TagSplit`. The
+products are the step's with the compounds moved, priced at each product's own row of `r.enthalpy` (its enthalpy per mass
+times the molar mass); `step` is not run again (the move is parts per billion of a product in `ColumnTagsTest`). The
+conversion is booked in the ledger (`WorldTopologyLedger.converted`): the compound made on the constructed side
+(negative moles on the destroyed side), its energy signed on the constructed side, the tag consumed signed on the
+destroyed side; so the totals' `taken` and `produced` differ by it. `Run.sourPh` keeps the last cycle's pH (NaN where
+none was solved), memory only, for the Operation table (WP7d) and WP9.
+
 **Solves** (`request`, `applied`, `done`):
 
 - One solve pends at a time. SETPOINT and START are urgent; others wait `SOLVE_SPACING` from the last. None is asked
@@ -290,6 +304,7 @@ stopped unit with no stations when its set points are applied. A DCS sends the s
 | Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`) |
 | Held devices, ports | `startColumn`, `PhysicalFluidTopology` | `ColumnSuspensionTest` |
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
+| The acid and base gases at the top: the sour water's ions and pH, the off gas, a total condenser, the ledger's conversion | `ColumnOperation`, `TopSplit`, `WorldTopologyLedger.converted` | `TopSplitTest`, `ColumnTagsTest` (`aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons`, `withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas`, `withoutASourWaterAllTheAcidIsItsGasInTheDistillate`) |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |
 | Facts, shapes, the wire, the page | `ColumnFacts`, `ColumnUnit`, `OperationView`, `OperationColumn` | `FluidFactsCompatTest`, `EquipmentShapeCompatTest` (`equipmentGates`), `AssemblyNetworkCodecTest`, `AssemblyPresentationTest`, `OperationColumnTest` |

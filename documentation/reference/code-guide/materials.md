@@ -207,7 +207,9 @@ library added for other compounds moves no identity of a view without them. Assa
   bases whose volatile it lists, their ion tags and molar masses, water's product and `caustic`; the interval's start calls
   the law through `SoluteExchange` ([fluid-interval.md](fluid-interval.md)), and the tag pass books its `SOLUTE` transfer
   on the ion tag mole for mole (`TagTransport`: all on the water carrier where the vessel holds free water, from every
-  carrier in proportion where not). `IslandCertificate.rate` replays `SOLUTE` as a rate.
+  carrier in proportion where not). `IslandCertificate.rate` replays `SOLUTE` as a rate. A unit on accounts solves the
+  law too: a running column's receiver splits the gases of each cycle on its sour water (`TopSplit`,
+  [column-run.md](column-run.md)), its `F` from `SoluteExchange.fugacityPerMole` over given phase amounts.
 - Solids from tags (plan 5.5, WP4c): a tag's `solid` block (material, size in µm, `flag_mass_fraction`) and the heat
   of the record whose first made tag it is (`enthalpy`: `"none"` or `{"joule_per_kg_made": q}`, q finite and not 0, at
   most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`, `core_coking` 0.5 MJ/kg at

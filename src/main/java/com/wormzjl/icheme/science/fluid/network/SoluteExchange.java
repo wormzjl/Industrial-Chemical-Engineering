@@ -485,18 +485,45 @@ public final class SoluteExchange {
 
     /** {@link #fugacityPerMole(FluidThermodynamics, FluidThermodynamics.State, int)}; {@code pending} counts each phase evaluated again. */
     static double fugacityPerMole(FluidThermodynamics model, FluidThermodynamics.State state, int k, boolean pending) {
-        double sum = 0, t = state.temperature(), p = state.pressure();
+        double t = state.temperature(), p = state.pressure();
+        var n = new double[3]; var lnPhi = new double[3];
         for (int slot = 0; slot < 3; slot++) {
             var phase = state.phase(slot);
             if (phase == null || !(state.slotVolume(slot) > 0)) continue;
-            var x = state.amountsView(slot); double n = 0;
-            for (double v : x) n += v;
-            if (!(n > 0)) continue;
+            var x = state.amountsView(slot); double held = 0;
+            for (double v : x) held += v;
+            if (!(held > 0)) continue;
             if (pending && !phase.carries(k)) SolverDiagnostics.count(SolverDiagnostics.saltPendingPhases);
-            double lnPhi = phase.carries(k) ? phase.logFugacityView()[k]
+            n[slot] = held;
+            lnPhi[slot] = phase.carries(k) ? phase.logFugacityView()[k]
                     : model.hydrocarbon.phase(t, p, x, slot == FluidThermodynamics.State.VAPOR ? PengRobinsonKernel.Root.VAPOR : PengRobinsonKernel.Root.LIQUID).logFugacityView()[k];
-            sum += n / DeterministicMath.exp(lnPhi);
         }
+        return perMole(p, n, lnPhi);
+    }
+
+    /**
+     * Compound {@code k}'s fugacity per mole over given phases at {@code t} and {@code p} (WP7c, a column's receiver): each
+     * {@code amounts[i]} (mol on the model's list; a phase of none is skipped) evaluated as a vapour where {@code vapour[i]},
+     * else as a liquid, whether or not it holds the compound (at infinite dilution where it holds none). Pa/mol; 0 where no
+     * phase holds moles.
+     */
+    public static double fugacityPerMole(FluidThermodynamics model, double t, double p, int k, double[][] amounts, boolean[] vapour) {
+        var n = new double[amounts.length]; var lnPhi = new double[amounts.length];
+        for (int i = 0; i < amounts.length; i++) {
+            var x = amounts[i]; if (x == null) continue;
+            double held = 0;
+            for (double v : x) held += v;
+            if (!(held > 0)) continue;
+            n[i] = held;
+            lnPhi[i] = model.hydrocarbon.phase(t, p, x, vapour[i] ? PengRobinsonKernel.Root.VAPOR : PengRobinsonKernel.Root.LIQUID).logFugacityView()[k];
+        }
+        return perMole(p, n, lnPhi);
+    }
+
+    /** Plan 7.4 step 2's sum: {@code P / sum_i (n_i / phi_i)} over the phases that hold moles ({@code n_i > 0}); 0 where none does. */
+    private static double perMole(double p, double[] n, double[] lnPhi) {
+        double sum = 0;
+        for (int i = 0; i < n.length; i++) if (n[i] > 0) sum += n[i] / DeterministicMath.exp(lnPhi[i]);
         return sum > 0 ? p / sum : 0;
     }
 

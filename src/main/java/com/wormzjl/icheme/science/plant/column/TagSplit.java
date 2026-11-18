@@ -11,7 +11,9 @@ import com.wormzjl.icheme.science.solute.TagModel;
  * <li><b>Rule A</b>, by carrier: product {@code k} takes {@code tag[t][c] * productMoles[k][c] / pooledMoles[c]}, and the last
  * product that holds moles of {@code c} takes the remainder, so each (tag, carrier) closes to the bit as
  * {@link SplitTable#split} closes the moles. A sign is kept (an account's debt). {@code BOUND} and {@code ACID_GAS} tags and
- * every account follow it: they are in the molecules of their carrier, or in its vapour.</li>
+ * every account follow it: they are in the molecules of their carrier, or in its vapour. A column's speciation entries (an
+ * acid or base gas and its ion tag, WP7c) do not reach this split: {@link TopSplit} gives them to the top and the sour water
+ * first, so {@code ACID_GAS} by rule A stays for a tag with no ionisation record.</li>
  * <li>A {@code DISSOLVED} tag does not distil: it goes to the bottoms. An amount on a cut that holds moles in the bottoms
  * stays on that cut; one on the water, on a compound that is no cut, or on a cut absent from the bottoms moves to the
  * bottoms' heaviest cut that carries the tag and holds moles ({@link TagModel#heaviestCut}): the salt of the evaporated

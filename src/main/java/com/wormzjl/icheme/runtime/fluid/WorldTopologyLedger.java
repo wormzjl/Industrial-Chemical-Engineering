@@ -526,6 +526,23 @@ public final class WorldTopologyLedger {
         owned();if(!Double.isFinite(joule))throw new IllegalArgumentException("Invalid removed heat");if(joule==0)return;
         destroyed=new MaterialTotal(destroyed.moles(),destroyed.totalEnergy()+joule,destroyed.solidMasses(),destroyed.tagMasses());version++;
     }
+    /**
+     * A unit's conversion between a tag and a compound (WP7c: a column's receiver turns an ion tag into its gas or back):
+     * {@code made} the compound made per world component, mol, signed; {@code joule} the energy it brought, signed; and
+     * {@code consumed} the tag consumed, kg by id, signed. Positive moles add to the constructed totals, negative ones to the
+     * destroyed (a total holds no negative moles); the energy is signed on the constructed side and the tag kilograms on the
+     * destroyed side, so a closure of stock, accounts and destroyed less constructed holds for moles, energy and each tag.
+     */
+    public void converted(double[] made,double joule,Map<String,Double> consumed) {
+        owned();if(made.length!=constructed.moles().length||!Double.isFinite(joule))throw new IllegalArgumentException("Invalid conversion");
+        var plus=constructed.moles();var minus=destroyed.moles();boolean any=joule!=0;
+        for(int c=0;c<made.length;c++){double n=made[c];if(!Double.isFinite(n))throw new IllegalArgumentException("Invalid conversion");if(n>0)plus[c]+=n;else if(n<0)minus[c]-=n;any|=n!=0;}
+        var tags=new TreeMap<>(destroyed.tagMasses());
+        for(var e:consumed.entrySet()){if(!Double.isFinite(e.getValue()))throw new IllegalArgumentException("Invalid conversion");if(e.getValue()!=0){tags.merge(e.getKey(),e.getValue(),Double::sum);any=true;}}
+        if(!any)return;
+        constructed=new MaterialTotal(plus,constructed.totalEnergy()+joule,constructed.solidMasses(),constructed.tagMasses());
+        destroyed=new MaterialTotal(minus,destroyed.totalEnergy(),destroyed.solidMasses(),tags);version++;
+    }
     /** The column units (batch 2026-10-28-column-operation): a copy, by identity. */
     public Map<Long,ColumnUnit> columns(){owned();return Map.copyOf(columns);}
     /** The column unit {@code id}, or null. */
