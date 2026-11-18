@@ -135,6 +135,15 @@ moles. The flood check's F-factor is per watt of the condenser's duty.
   the pot at an answer's apply tick and at a fire lit or put out, the outlets at an arrival, an answer or a share change,
   the burners at an answer or a cut change. A certified still island is materialised only at its wakes, its horizon, a
   fence or a save.
+- **Tags** (WP7b). The head and vent accounts carry tags by id (`StillUnit.headTags`, `ventingTags`, `AccountTags`; null:
+  the moles at the default profile, made explicit at the first arrival or gift and before removal, `Stills.explicit`). An
+  arrival takes the pot's VENT and SPILL tag bookings (an island whose tag pass was skipped, its moles' defaults): a vent
+  carries a bound tag and an acid gas with their carrier's vapour, no dissolved tag; a spill carries its liquid's tags.
+  `TagSplit` divides them with the moles of `StillHead.divide`, the distillate as the liquid product: bound tags, acid gas and
+  accounts by carrier, a dissolved tag to the distillate; what has no product stays in the vent account. The arrivals log
+  holds the tags; an outlet plans its account's tags as of the fence (`PortPlan.tags`) and is debited what its generator gave
+  (beyond the account: OVERDRAWN, the excess in `Stills.overdrawn`). `WorldTopologyLedger.removeStill` books the tags as
+  destroyed by id and refuses an account of none stated; `accountTags(axis)` is the live total of the columns' and stills'.
 - **Fuel.** Solid fuel burns from the slot (`SolidFuelCatalog`), liquid fuel through the burners of the FUEL void, power
   from the terminal's store (`electricPerTick`). The fuel's heating value is on no energy account: the pot's HEAT
   boundary books what it took, the burners' void the fuel's mass and fluid energy.
@@ -153,7 +162,10 @@ moles. The flood check's F-factor is per watt of the condenser's duty.
 ## Formats
 
 A still's settings and accounts are facts (`StillUnit` in `StillFacts`, [runtime-saves.md](runtime-saves.md); numbers in
-[FORMATS.md](../FORMATS.md#saves)); the logs, the answers and the wakes are state and not saved. A refresh moves a still's devices in place, keeping identities, facts and contents
+[FORMATS.md](../FORMATS.md#saves)); from facts schema 31 each account's tags by id after `condensed`, absent = none stated,
+mapped by `FluidFacts.Axis.tagsById` on a basis change. The logs, the answers and the wakes are state and not saved: after a
+load an outlet's first plans inside the fence offer the whole account, the arrivals after the fence included (moles and
+tags alike). A refresh moves a still's devices in place, keeping identities, facts and contents
 (`StructureRegistration`).
 
 ## Tests and gates
@@ -162,6 +174,7 @@ A still's settings and accounts are facts (`StillUnit` in `StillFacts`, [runtime
 |---|---|---|
 | The law, the condenser, the statuses; a crude pot still to its limit | `BatchStill`, `StillColumn` | `BatchStillTest` (with `aMediumCrudePotStillRunsToItsLimit`) |
 | The head's job and division | `StillHead` | `StillHeadTest` |
+| The accounts' tags: a stated crude's bound and dissolved tags, a spill, removal | `Stills`, `TagSplit` | `StillRuntimeTest` (`aStatedCrudesBoundTagsDistilWithTheirCarriersAndItsDissolvedOnesStayInThePot`, `aSpillCarriesItsDissolvedTagsToTheDistillate`, `aDismantledStillBooksItsAccountsTagsAsDestroyed`) |
 | The reads, fire and jobs by ticks | `Stills` | `StillRuntimeTest` (`aStillsWaterDoesNotDependOnWhenItsIslandsJobsComplete`, `aLiquidStillsFireAndJobsDoNotDependOnWhenItsIslandsJobsAndSolvesComplete`, `aLiquidStillThatIsLightingShowsNoFuelAlarm`, `aCertifiedStillIslandIsMaterialisedAtTicksThatDoNotDependOnWhenItsIslandsJobsComplete`, `aColumnJobTheSolveServiceRefusesIsAskedAgainForTheSameSlice`) |
 | The still on the sheet | `BatchStillUnit`, `StillBatch` | `BatchStillUnitTest`, `StillSizingTest` |
 

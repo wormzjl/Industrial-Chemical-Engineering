@@ -575,7 +575,7 @@ final class FluidFacts {
             // WP7a: its solids and tags (a state written before them: none, and the default profile on its moles).
             var solids=inventory(solids(q),s->new com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null));var tags=tags(q);
             if(product==null)return null;
-            try{return new ColumnUnit.State.Credit(device,tick,product,solids,tags==null?null:new ColumnUnit.Tags(new TreeMap<>(tags)));}catch(IllegalArgumentException invalid){return null;}});
+            try{return new ColumnUnit.State.Credit(device,tick,product,solids,tags==null?null:new AccountTags(new TreeMap<>(tags)));}catch(IllegalArgumentException invalid){return null;}});
         // The water's share of the condenser duty (COOLER_MODEL_PLAN.md section 6): a state written before it, the whole duty.
         double water=f.f64(condenser);
         // Where a booking difference goes (C1b): a state written before it follows the water's share.
@@ -874,7 +874,8 @@ final class FluidFacts {
                     double left=held.total()>0?held.energy()*Arrays.stream(moles).sum()/held.total():held.energy();
                     energy+=left-held.energy();kept.add(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,left));
                 }
-                u=u.withAccounts(kept.get(0),kept.get(1));
+                // WP7b: the accounts' tags by the same map, an amount on a dropped compound to the removed tags.
+                u=u.withAccounts(kept.get(0),kept.get(1)).withTags(axis.tagsById(u.headTags(),removed),axis.tagsById(u.ventingTags(),removed));
             }
             stills.put(u.id(),u);
         }
@@ -1033,16 +1034,16 @@ final class FluidFacts {
             for(int c=0;c<to.length;c++){if(to[c]>=0)result[to[c]]+=amounts[c];else if(removed!=null)removed.component(saved.get(c),amounts[c]);}
             return result;
         }
-        /** A column account's tags by id (WP7a) on the current axis: each array by this axis's map; an amount on a compound it lacks goes to {@code removed} under its id; every id is kept. */
-        ColumnUnit.Tags tagsById(ColumnUnit.Tags saved,Removed removed) {
+        /** An account's tags by id (a column station's, WP7a; a still's, WP7b) on the current axis: each array by this axis's map; an amount on a compound it lacks goes to {@code removed} under its id; every id is kept. */
+        AccountTags tagsById(AccountTags saved,Removed removed) {
             if(saved==null)return null;
             var out=new TreeMap<String,double[]>();
             for(var e:saved.byId().entrySet()) {
-                var a=e.getValue();if(a.length!=to.length)throw new IllegalArgumentException("Saved column tag "+e.getKey()+" of "+a.length+" components on an axis of "+to.length);
+                var a=e.getValue();if(a.length!=to.length)throw new IllegalArgumentException("Saved account tag "+e.getKey()+" of "+a.length+" components on an axis of "+to.length);
                 var b=new double[size];for(int c=0;c<to.length;c++){if(to[c]>=0)b[to[c]]+=a[c];else removed.tag(e.getKey(),a[c]);}
                 out.put(e.getKey(),b);
             }
-            return new ColumnUnit.Tags(out);
+            return new AccountTags(out);
         }
         WorldTopologyLedger.MaterialTotal total(WorldTopologyLedger.MaterialTotal t){return identity()?t:new WorldTopologyLedger.MaterialTotal(map(t.moles(),null),t.totalEnergy(),t.solidMasses(),t.tagMasses());}
         /**

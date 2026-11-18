@@ -556,15 +556,22 @@ public final class WorldTopologyLedger {
         destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
     }
     /**
-     * The column units' account tags by tag id, kg (WP7a), for the world's closure: the stations with tags stated. A station of
-     * none stated holds its moles' default profile, which needs the world's tag axis: {@code ColumnOperation} adds those.
+     * The live total of the units' account tags by tag id, kg, for the world's closure: the column stations' (WP7a) and the
+     * batch stills' head and vent accounts (WP7b); an account of none stated counts its moles' default profile on {@code axis}.
      */
-    public Map<String,Double> columnTags() {
+    public Map<String,Double> accountTags(com.wormzjl.icheme.science.solute.TagModel axis) {
         owned();var out=new TreeMap<String,Double>();
-        for(var u:columns.values())for(var s:u.stations())bookTags(out,s.tags());
+        for(var u:columns.values())for(var s:u.stations())account(out,s.tags(),s.account(),axis);
+        for(var u:stills.values()){account(out,u.headTags(),u.head(),axis);account(out,u.ventingTags(),u.venting(),axis);}
         return out;
     }
-    private static void bookTags(Map<String,Double> into,ColumnUnit.Tags tags) {
+    private static void account(Map<String,Double> into,AccountTags tags,com.wormzjl.icheme.science.plant.column.ColumnCycle.Account account,com.wormzjl.icheme.science.solute.TagModel axis) {
+        if(tags!=null){bookTags(into,tags);return;}
+        if(axis.tagCount()==0)return;
+        var kg=axis.defaults(account.moles()).kg();
+        for(int q=0;q<kg.length;q++){double sum=0;for(double x:kg[q])sum+=x;if(sum!=0)into.merge(axis.tags().get(q).id(),sum,Double::sum);}
+    }
+    private static void bookTags(Map<String,Double> into,AccountTags tags) {
         if(tags==null)return;
         for(var e:tags.byId().entrySet()){double kg=0;for(double x:e.getValue())kg+=x;if(kg!=0)into.merge(e.getKey(),kg,Double::sum);}
     }
@@ -612,18 +619,25 @@ public final class WorldTopologyLedger {
     /** Installs or replaces a batch still's facts; its pot is a registered device. */
     public void still(StillUnit unit) {
         owned();if(!latest.containsKey(unit.id())&&!active.containsKey(unit.id()))throw new IllegalArgumentException("A batch still's pot is a registered device");
-        if(unit.head().moles().length!=basis.components().size()||unit.venting().moles().length!=basis.components().size())throw new IllegalArgumentException("Batch still account axis mismatch");
+        int count=basis.components().size();
+        if(unit.head().moles().length!=count||unit.venting().moles().length!=count
+                ||unit.headTags()!=null&&!unit.headTags().on(count)||unit.ventingTags()!=null&&!unit.ventingTags().on(count))throw new IllegalArgumentException("Batch still account axis mismatch");
         var old=stills.put(unit.id(),unit);if(!unit.equals(old))version++;
     }
     /**
      * A batch still dismantled: what its head held leaves the world, booked as destroyed material, as a removed vessel's
-     * contents are; the heat left in its burning item goes with it, booked nowhere (it never entered the fluid world).
+     * contents are, the accounts' tags by tag id (WP7b); the heat left in its burning item goes with it, booked nowhere (it
+     * never entered the fluid world). An account that holds moles with no tags stated is refused: its owner states them
+     * first ({@code Stills.explicit}), so no default profile is dropped.
      */
     public StillUnit removeStill(long id) {
-        owned();var unit=stills.remove(id);if(unit==null)return null;
-        var moles=destroyed.moles();double energy=destroyed.totalEnergy();
+        owned();var unit=stills.get(id);if(unit==null)return null;
+        if(unit.implicitTags())throw new IllegalStateException("Batch still "+id+" leaves with an account of no tags stated on moles held");
+        stills.remove(id);
+        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var tags=new TreeMap<>(destroyed.tagMasses());
         for(var a:new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account[]{unit.head(),unit.venting()}){var n=a.moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=a.energy();}
-        destroyed=new MaterialTotal(moles,energy,destroyed.solidMasses(),destroyed.tagMasses());version++;return unit;
+        bookTags(tags,unit.headTags());bookTags(tags,unit.ventingTags());
+        destroyed=new MaterialTotal(moles,energy,destroyed.solidMasses(),tags);version++;return unit;
     }
     /** The fluid converters (batch 2026-11-12-fluid-conversion): a copy, by their vessels' identities. */
     public Map<Long,ConverterUnit> converters(){owned();return Map.copyOf(converters);}

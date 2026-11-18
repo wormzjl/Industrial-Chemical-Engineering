@@ -183,7 +183,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The prime movers (batch 2026-11-10-prime-movers): their fuel's heat; a gas turbine's coil at its structure's FEEDWATER cell.
         shafts.primeMovers(new PrimeMovers(heatingValues(catalog,model),model.molecularWeights()),this::coilOf);
         // The batch stills (batch 2026-11-09-batch-distiller): their pots, heads and outlets share the port hooks with the columns.
-        stills=new Stills(topology,registry::owner,runtime.coordinator(),runtime.coordinator()::model,electric,model.components(),model.molecularWeights(),heatingValues(catalog,model));
+        stills=new Stills(topology,registry::owner,runtime.coordinator(),runtime.coordinator()::model,electric,model.components(),model.tagModel(),model.molecularWeights(),heatingValues(catalog,model));
         ejectors=new Ejectors(runtime.coordinator()::model);
         converters=new Converters(topology,runtime.coordinator()::model,model.time(),topology::onlineTick,
                 id->{var island=registry.owner(id);if(island!=null)runtime.coordinator().portsMoved(island);},com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime::active);
@@ -2160,7 +2160,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             unboundBindings.removeAll(removed);publishedMenuData.keySet().removeAll(removed);for(long device:removed)displays.removed(device);
             columns.committed();
             // A batch still whose pot left takes its head's accounts along, booked as destroyed (batch 2026-11-09-batch-distiller).
-            for(long device:removed)if(topology.still(device)!=null){topology.removeStill(device);stills.removed(device);}
+            // Its accounts' tags by id (WP7b): an account of none stated is made explicit first.
+            for(long device:removed)if(topology.still(device)!=null){topology.still(Stills.explicit(topology.still(device),model.tagModel()));topology.removeStill(device);stills.removed(device);}
             // A converter whose vessel left leaves with it (W3); its Forge tank goes with the block. Swept against the registry,
             // not the batch's removals: a converter placed and broken before its registration applied never had an active vessel.
             if(!topology.converters().isEmpty())for(long id:List.copyOf(topology.converters().keySet()))if(!registrations().containsKey(id))converters.remove(id);

@@ -99,6 +99,36 @@ class ConvertersTest {
         return new Rig(world,converters,counting,vessel);
     }
 
+    /**
+     * WP7b: a bottom nozzle draws the liquid at the bottom. A tank of the medium crude without water holds only oil, and its
+     * oil is drawn (before, the empty aqueous slot read as the heavier liquid and the reverse conversion stood at SOURCE_EMPTY);
+     * with a water layer above the converter's least volume (its heel and {@code LEAST_LITRES}) the water, as before.
+     */
+    @Test void aBottomDrawTakesTheOilOfATankWithoutWaterAndAWaterLayerFirst() {
+        var model=new EventPathWorld().model;int m=model.componentCount();
+        var preset=FluidPresetCatalog.resolve(EventPathWorld.CATALOG).stream().filter(p->p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
+        // 1 m3 of the preset's liquid at 298.15 K and 1 atm: its moles per m3 of the flash, scaled to the liquid's volume.
+        var x=preset.moleFractions();var probe=model.flashTP(298.15,101325,x.clone(),()->{});
+        double liquid=com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.liquidStreamVolume(probe);
+        var n=x.clone();for(int c=0;c<m;c++)n[c]/=liquid;
+        var wet=model.flashTP(298.15,101325,n.clone(),()->{});
+        double waterLitres=com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.phaseVolume(wet,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS)*1000;
+        double least=Math.max(Converters.LEAST_LITRES,Converters.HEEL*1000)+Converters.LEAST_LITRES;
+        var dryMoles=n.clone();dryMoles[m-1]=0;
+        var dry=model.flashTP(298.15,101325,dryMoles,()->{});
+        assertEquals(0,model.phaseMass(dry,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS),0,"the dry crude holds no water");
+        assertEquals(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL,Converters.bottomLiquid(dry,model),"a tank of oil alone draws its oil");
+        // A water layer of 100 L under the same oil.
+        var layered=n.clone();layered[m-1]+=100/18.015e-3;
+        var withWater=model.flashTP(298.15,101325,layered,()->{});
+        double layer=com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.phaseVolume(withWater,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS)*1000;
+        assertTrue(layer>least,"the layer is above the least volume: "+layer+" L");
+        assertEquals(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS,Converters.bottomLiquid(withWater,model),"a water layer is drawn first");
+        System.out.printf(Locale.ROOT,"WP7B_DRAW 1 m3 of the medium crude at 298.15 K: water layer %.4f L against heel + LEAST_LITRES = %.1f L; water %.6f mol/m3 (%.4f wt%%)%n",
+                waterLitres,least,n[m-1],100*n[m-1]*model.molecularWeight(m-1)/mass(model,n));
+    }
+    private static double mass(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,double[] n){double kg=0;for(int c=0;c<n.length;c++)kg+=n[c]*model.molecularWeight(c);return kg;}
+
     /** Converter {@code id}'s mode, rate (L per process second) and deadband, its thresholds kept, applied at once. */
     static void set(Converters c,long id,ConverterUnit.Mode mode,double rate,double deadband){c.settings(id,new Converters.Settings(mode,rate,deadband,c.unit(id).thresholds()));}
 
