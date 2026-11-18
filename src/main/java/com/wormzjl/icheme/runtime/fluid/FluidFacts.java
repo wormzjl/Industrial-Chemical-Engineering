@@ -553,7 +553,9 @@ final class FluidFacts {
                 .f64(t.condenserWaterPerFeed()).f64(t.waterBelow()).doubles(t.airArea())
                 .record(q->{var p=s.probes();if(p!=null)q.f64(p.topPressure()).f64(p.topTemperature()).f64(p.bottomPressure()).f64(p.bottomTemperature()).f64(p.refluxPressure()).f64(p.refluxTemperature()).f64(p.refluxPerFeed()).f64(p.vapourPerFeed());})
                 .record(q->{var h=t.flood();q.f64(h.perFeed()).count(h.tray()).bool(h.vapourLimited()).f64(h.dryPascal()).f64(h.liquidPascal());})
-                .doubles(t.pumparoundDraw());
+                .doubles(t.pumparoundDraw())
+                // WP7d (state format 54): the sump, its volume and the bottoms' molar volume (both 0: no site).
+                .record(q->q.f64(t.sump().volume()).f64(t.sump().molarVolume()));
     }
     /** A column unit's engine state as saved, or null where it does not validate. */
     private static ColumnUnit.State columnState(Record f) {
@@ -588,13 +590,15 @@ final class FluidFacts {
             try{return new com.wormzjl.icheme.science.plant.column.SplitTable.Flood(per,Math.toIntExact(tray),vapour,dry,liquid);}catch(RuntimeException invalid){return null;}});
         // The pumparounds' draw temperatures (W4): a state written before them has none, and its coolers' utilities read the hottest product.
         var draws=f.doubles(new double[0]);
-        if(flood==null)return null;
+        // The sump (WP7d): a state written before it is dropped, and that unit solves again (rules/saves.md: state).
+        var sump=f.record(null,q->{try{return new com.wormzjl.icheme.science.plant.column.SplitTable.Sump(q.f64(-1),q.f64(-1));}catch(RuntimeException invalid){return null;}});
+        if(flood==null||sump==null)return null;
         try {
             var kept=new boolean[held.length];for(int i=0;i<kept.length;i++)kept[i]=held[i]!=0;
             if(products.contains(null)||credits.contains(null))return null;
             var table=Double.isNaN(below)?new com.wormzjl.icheme.science.plant.column.SplitTable(axis,products,reboiler,pa,condenser,reference,kept,water)
                     :new com.wormzjl.icheme.science.plant.column.SplitTable(axis,products,reboiler,pa,condenser,reference,kept,water,below,air);
-            return new ColumnUnit.State(table.withFlood(flood).withPumparoundDraw(draws),enthalpy,tableTick,applied,solved,levels,credits,probes);
+            return new ColumnUnit.State(table.withFlood(flood).withPumparoundDraw(draws).withSump(sump),enthalpy,tableTick,applied,solved,levels,credits,probes);
         }catch(RuntimeException invalid){return null;}
     }
 

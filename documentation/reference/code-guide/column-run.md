@@ -180,6 +180,19 @@ conversion is booked in the ledger (`WorldTopologyLedger.converted`): the compou
 destroyed side; so the totals' `taken` and `produced` differ by it. `Run.sourPh` keeps the last cycle's pH (NaN where
 none was solved), memory only, for the Operation table (WP7d) and WP9.
 
+Before `TopSplit`, the column's bottom is a reaction site (WP7d, `BottomSite`; plan 7.2, 8.2, 8.5): what the cycle sends
+to the bottoms (the whole row of a dissolved tag that is no account, else each carrier's bottoms share of its pooled tag)
+stands in the sump for `τ = Sump.volume / (bottoms moles × Sump.molarVolume / cycle seconds)` at the bottoms product's
+temperature. `SplitTable.Sump` is built by the solve: the normal level (`ColumnTrays.sumpVolume`: the low level plus half
+the span, over the solve's cross-section) and the bottoms' liquid volume per mole from the solve's own flash of that
+product; `Sump.NONE` at a prescribed drop or a hand table (no site). The catalog's `column_bottom` records act in their
+order, the first-order ones by the passage form on the starting amounts, the at-once ones after them (as the tag pass
+settles them after its transport); there is no free water in the sump. Of a made tag that becomes a solid (the coke) 60 %
+stays in the oil and 40 % is the tray deposit (`BottomSite.DEPOSIT_SHARE`), which joins the trays' solid share
+(`ColumnWear.share`). The result is applied in one place: the tags' net consumption and the heat through
+`WorldTopologyLedger.converted` (no moles), the heat off the bottoms product's energy before it is credited. The hydrolysis's
+acid then leaves at the top in the same cycle. `Run.residence` and `Run.conversions` keep the last cycle's, memory only.
+
 **Solves** (`request`, `applied`, `done`):
 
 - One solve pends at a time. SETPOINT and START are urgent; others wait `SOLVE_SPACING` from the last. None is asked
@@ -304,6 +317,7 @@ stopped unit with no stations when its set points are applied. A DCS sends the s
 | Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`) |
 | Held devices, ports | `startColumn`, `PhysicalFluidTopology` | `ColumnSuspensionTest` |
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
+| The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the sump's residence | `BottomSite`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`) |
 | The acid and base gases at the top: the sour water's ions and pH, the off gas, a total condenser, the ledger's conversion | `ColumnOperation`, `TopSplit`, `WorldTopologyLedger.converted` | `TopSplitTest`, `ColumnTagsTest` (`aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons`, `withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas`, `withoutASourWaterAllTheAcidIsItsGasInTheDistillate`) |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |

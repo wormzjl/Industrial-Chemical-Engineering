@@ -22,6 +22,7 @@ import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.plant.column.TagSplit;
 import com.wormzjl.icheme.science.plant.column.TopSplit;
+import com.wormzjl.icheme.science.plant.column.BottomSite;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
@@ -174,6 +175,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
          * by the Operation table (WP7d) and the pH line of WP9, published nowhere yet.
          */
         double sourPh=Double.NaN;
+        /**
+         * The bottom's reaction site at the last cycle (WP7d): its residence time, s (0: no site ran), and each bottom record's
+         * share (BottomSite.Result.share, in the order of the catalog's bottom records; null: none). Memory only, for WP7e.
+         */
+        double residence;double[] conversions;
         /** The fan sides that had no power at the last cycle (W5): their fans stood. Memory only. */
         final Set<Long> unpoweredFans=new HashSet<>();
         final Map<Long,ArrayDeque<Span>> spans=new HashMap<>();
@@ -215,6 +221,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private final TagModel tags;
     /** The world model (WP7c): the receiver's fugacity coefficients; null on a bare list, where the acid and base gases split as tags. */
     private final FluidThermodynamics thermo;
+    /** The catalog's records whose sites hold the column's bottom (WP7d), in the catalog's order; none on a bare list. */
+    private final List<com.wormzjl.icheme.science.reaction.Reaction> bottomRecords;
     /** The tag amounts an outlet gave beyond what its account held, each logged {@code OVERDRAWN} (WP7a): a count the tests read. */
     int overdrawnTags;
     /** The largest relative change of a product's moles by the acid and base gases' split (WP7c), over every cycle: a figure the tests read. */
@@ -223,6 +231,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     double sourPh(long unit){var r=runs.get(unit);return r==null?Double.NaN:r.sourPh;}
     /** Unit {@code unit}'s last cycle as {@code ColumnCycle.step} gave it (before the gases' split), or null. */
     ColumnCycle.Step lastStep(long unit){var r=runs.get(unit);return r==null?null:r.last;}
+    /** Unit {@code unit}'s bottom site at its last cycle (WP7d): its residence time, s, 0 where none ran. */
+    double residence(long unit){var r=runs.get(unit);return r==null?0:r.residence;}
+    /** Unit {@code unit}'s trays' solid share at its last cycle (WP8; with WP7d's deposit). */
+    double solidShare(long unit){var r=runs.get(unit);return r==null?0:r.share;}
     private final Map<Long,Run> runs=new TreeMap<>();
     /** Each port device's unit and station, from the ledger's running units. */
     private final Map<Long,Long> portUnits=new HashMap<>();
@@ -287,6 +299,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     private ColumnOperation(WorldTopologyLedger topology,PhysicalRegistry registry,IslandCoordinator coordinator,List<String> axis,double[] weights,TagModel tags,FluidThermodynamics thermo) {
         this.thermo=thermo;
+        this.bottomRecords=thermo==null||thermo.catalog()==null?List.of():thermo.catalog().reactions().stream().filter(x->x.sites().contains(com.wormzjl.icheme.science.reaction.Reaction.Site.COLUMN_BOTTOM)).toList();
         this.topology=Objects.requireNonNull(topology);this.registry=Objects.requireNonNull(registry);this.coordinator=Objects.requireNonNull(coordinator);this.weights=weights.clone();this.axis=List.copyOf(axis);if(axis.size()!=weights.length)throw new IllegalArgumentException("One weight per component");
         this.tags=Objects.requireNonNull(tags);if(tags.carrierCount()!=axis.size())throw new IllegalArgumentException("A tag axis on the column's list");
         refresh();
@@ -998,7 +1011,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // WP7a: the tags the cycle took, by the same uniform share of each inlet as its moles (Account.part), split into the
         // products by plan 5.4's rule (TagSplit); what has no product to go to stays at the feed.
         TagSplit.Result tagShares=null;
-        var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;
+        var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;r.residence=0;r.conversions=null;double deposit=0;
         if(tagged()) {
             var pooled=new double[tags.tagCount()][axis.size()];var pooledMoles=new double[axis.size()];
             for(int j=-1;j<steam.size();j++) {
@@ -1011,6 +1024,24 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int i=stations.indexOf(s);stations.set(i,s.withTags(AccountTags.of(less(tagsOf(s),taken),s.tags(),tags)));
             }
             var productMoles=new double[t.products().size()][];for(int k=0;k<productMoles.length;k++)productMoles[k]=step.products().get(k).moles();
+            // WP7d (plan 7.2, 8.2, 8.5): what the cycle sends to the bottoms stands in the sump for its residence time, the
+            // normal level's volume over the bottoms' volume flow, and the bottom's records act on it (BottomSite) before
+            // TopSplit reads the acid it made and TagSplit the cores and fines. The site's result is applied here, in one
+            // place: its tags' net consumption and its heat through the ledger (no moles), the heat off the bottoms' energy,
+            // the deposit into the trays' solid share below. T3's cracking joins it here with a change of moles per product.
+            int bottom=t.product(Port.BOTTOMS,0);
+            if(bottom>=0&&!step.passing()&&t.sump().known()&&!bottomRecords.isEmpty()) {
+                var bm=productMoles[bottom];double n=0;for(double v:bm)n+=v;
+                double tau=t.sump().residence(n,cycleSeconds());
+                if(tau>0) {
+                    var site=BottomSite.apply(tags,bottomRecords,pooled,pooledMoles,bm,t.products().get(bottom).temperature(),tau);
+                    pooled=site.pooled();r.residence=tau;r.conversions=site.share();deposit=site.depositKg();
+                    var consumed=new TreeMap<String,Double>();
+                    for(int q=0;q<site.consumed().length;q++)if(site.consumed()[q]!=0)consumed.merge(tags.tags().get(q).id(),site.consumed()[q],Double::sum);
+                    if(site.heat()!=0){var a=products.get(bottom);products.set(bottom,new Account(a.moles(),a.energy()-site.heat()));}
+                    topology.converted(new double[axis.size()],-site.heat(),consumed);
+                }
+            }
             // WP7c (plan 7.4, 8.3): the acid and base gases leave at the top and split on the sour water in the receiver; their
             // rows do not reach TagSplit. The products below are the step's with the compounds moved (energy at each product's
             // own price); the conversion is booked in the ledger.
@@ -1066,7 +1097,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The trays foul and the wall is lost with the solid share of what the cycle took (WP8, plan section 13.1), booked in
         // the same update as the totals.
         var settings=integrity.get();double seconds=cycleSeconds();
-        r.share=com.wormzjl.icheme.science.integrity.ColumnWear.share(solids.massKg(),mass(step.feed().moles()));
+        // The bottom's tray deposit (WP7d, plan 8.5) counts as solid the cycle took.
+        r.share=com.wormzjl.icheme.science.integrity.ColumnWear.share(solids.massKg()+deposit,mass(step.feed().moles()));
         double fouling=settings.fouling()?com.wormzjl.icheme.science.integrity.ColumnWear.foul(u.trayFouling(),r.share,seconds,settings.asymptoteProcessHours()*3600):u.trayFouling();
         r.wallRate=(settings.corrosion()?corrosion(r,u):0)+(settings.erosion()?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0);
         double loss=com.wormzjl.icheme.science.integrity.ColumnWear.lose(u.wallLoss(),r.wallRate,seconds,settings.yearProcessHours(),WorldTopologyLedger.IntegrityFacts.MAX_LOSS);
