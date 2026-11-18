@@ -443,7 +443,8 @@ public final class Stills implements IslandCoordinator.Ports {
         }
         // WP7b: the tags the pot's vent and spill gave the head (direction -1 at the pot) and those each outlet gave (+1), on
         // the world axis. An island whose every stock is at its defaults skips the tag pass (TagTransport.run): what crossed is
-        // its moles at the default profile.
+        // its moles at the default profile. Where the pass ran, a pot with no booking gave no tags (TagTransport leaves out a
+        // boundary of 0 kg): zeros, as the column's credit.
         Map<Long,TagSet> potTags=new HashMap<>(),giftTags=new HashMap<>();
         if(tagged()&&(arrived!=null||gifts!=null)) {
             var own=models.apply(island).components();
@@ -458,7 +459,7 @@ public final class Stills implements IslandCoordinator.Ports {
             if(defaults) {
                 if(arrived!=null)for(var e:arrived.entrySet())potTags.put(e.getKey(),tags.defaults(e.getValue()));
                 if(gifts!=null)for(var e:gifts.entrySet())giftTags.put(e.getKey(),tags.defaults(e.getValue()));
-            }
+            } else if(arrived!=null)for(var id:arrived.keySet())potTags.putIfAbsent(id,tags.set(new double[tags.tagCount()][axis.size()]));
         }
         // The pots: their heat (the fire, the burners or the power) and what reached their heads.
         var flows=result.averageMassFlows();
@@ -523,7 +524,7 @@ public final class Stills implements IslandCoordinator.Ports {
     }
     /**
      * What reached the head over a committed span: into the accounts, divided by the condenser; energy alone is the condenser's.
-     * Its tags ({@code came}, WP7b; null on an axis of none) divide as the moles by plan 5.4's rule ({@link TagSplit}): the
+     * Its tags ({@code came}, WP7b; zeros where none crossed, null only on an axis of none) divide as the moles by plan 5.4's rule ({@link TagSplit}): the
      * distillate is the liquid product, so a bound tag, an acid gas and an account follow their carrier's moles into each and a
      * dissolved tag (a spill's) goes to the distillate; what has no product to go to stays in the vent account.
      */
@@ -540,7 +541,7 @@ public final class Stills implements IslandCoordinator.Ports {
         TagSet toHead=null,toVent=null;
         if(tagged()) {
             u=explicit(u,tags);
-            var split=TagSplit.split(tags,(came==null?tags.defaults(moles):came).kg(),moles,new double[][]{division.distillate(),division.vent()},0);
+            var split=TagSplit.split(tags,came.kg(),moles,new double[][]{division.distillate(),division.vent()},0);
             toHead=tags.set(split.products()[0]);toVent=tags.set(split.products()[1]).plus(tags.set(split.kept()));
         }
         r.arrivals.addLast(new Arrival(end,division.distillate(),division.vent(),toHead,toVent));
