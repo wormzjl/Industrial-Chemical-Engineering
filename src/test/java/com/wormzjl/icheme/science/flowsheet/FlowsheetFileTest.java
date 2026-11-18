@@ -118,6 +118,28 @@ final class FlowsheetFileTest {
         }
     }
 
+    /**
+     * WP8a of batch 2026-11-16-solute-reaction-system (D13): a feed's crude, its label and its factors, reads and writes back with
+     * what a later version put in it; a file without the field reads no crude and writes none back; a negative factor is damage.
+     */
+    @Test void aFeedKeepsItsCrude() throws IOException {
+        byte[] bytes = Files.readAllBytes(CORPUS.resolve("format-2-crude.json"));
+        var sheet = FlowsheetFile.read(bytes);
+        var crude = sheet.streams().getFirst().feed().crude();
+        assertEquals("medium_crude", crude.label());
+        assertEquals(java.util.Map.of("sulfur", 2.0, "salt", .5), crude.factors());
+        assertTrue(crude.unknown().has("later"), "a later field stays");
+        assertEquals(new Flowsheet.Crude("my own", java.util.Map.of()), sheet.streams().get(2).feed().crude(), "a label alone: every factor 1");
+        assertEquals(tree(bytes), tree(FlowsheetFile.write(sheet)));
+        byte[] plain = imageBytes();
+        var before = FlowsheetFile.read(plain);
+        for (var stream : before.streams()) if (stream.feed() != null) assertEquals(null, stream.feed().crude(), "a file before the field states no crude");
+        assertEquals(0, count(FlowsheetFile.write(before), "\"crude\""), "and writes none back");
+        var json = tree(bytes);
+        json.getAsJsonArray("streams").get(0).getAsJsonObject().getAsJsonObject("feed").getAsJsonObject("crude").getAsJsonObject("factors").addProperty("sulfur", -1);
+        assertThrows(FlowsheetFailure.class, () -> FlowsheetFile.read(bytes(json)), "a negative factor is damage");
+    }
+
     @Test void aSheetRoundTrips() {
         var sheet = FlowsheetFile.read(imageBytes());
         byte[] written = FlowsheetFile.write(sheet);

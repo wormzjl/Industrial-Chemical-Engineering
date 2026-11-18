@@ -14,10 +14,17 @@ import org.jetbrains.annotations.Nullable;
  * and a sheet may stand on different packages, and names what it could not place. Minecraft-free.
  */
 public final class SheetClipboard {
-    /** What it holds: words for where it came from, parts by component id in any unit, temperature (K) and pressure (Pa). */
-    public record Held(String source, Map<String, Double> amounts, double temperature, double pressure) {
+    /**
+     * What it holds: words for where it came from, parts by component id in any unit, temperature (K) and pressure (Pa), and a
+     * feed's crude (WP8a of batch 2026-11-16-solute-reaction-system; null for none), which travels with the parts.
+     */
+    public record Held(String source, Map<String, Double> amounts, double temperature, double pressure, Flowsheet.@Nullable Crude crude) {
         public Held {
             amounts = Map.copyOf(new LinkedHashMap<>(amounts));
+        }
+
+        public Held(String source, Map<String, Double> amounts, double temperature, double pressure) {
+            this(source, amounts, temperature, pressure, null);
         }
     }
 
@@ -60,7 +67,7 @@ public final class SheetClipboard {
 
     /** A feed as set on the sheet. */
     public static Held feed(String source, Flowsheet.Feed feed) {
-        return new Held(source, feed.amounts(), feed.temperature(), feed.pressure());
+        return new Held(source, feed.amounts(), feed.temperature(), feed.pressure(), feed.crude());
     }
 
     /**
@@ -95,7 +102,8 @@ public final class SheetClipboard {
             count++;
         }
         double temperature = conditions && !Double.isNaN(held.temperature()) ? held.temperature() : feed.temperature(), pressure = conditions && !Double.isNaN(held.pressure()) ? held.pressure() : feed.pressure();
-        var next = placed > 0 ? new Flowsheet.Feed(temperature, pressure, amounts, feed.solids(), feed.unknown()) : feed;
+        // The held crude comes with its parts: a paste of parts that held none states none.
+        var next = placed > 0 ? new Flowsheet.Feed(temperature, pressure, amounts, feed.solids(), feed.unknown(), held.crude()) : feed;
         return new Pasted(next, count, left);
     }
 }

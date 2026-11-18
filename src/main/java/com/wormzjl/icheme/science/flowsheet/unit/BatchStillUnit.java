@@ -184,21 +184,27 @@ public final class BatchStillUnit implements UnitModel {
         if (batch.finish() == StillBatch.Finish.UNFINISHED) throw new FlowsheetFailure("still.unfinished", String.valueOf(batch.steps()), hours(batch.seconds()));
         // Each outlet over the cycle, at the pot's pressure, holding the law's enthalpy.
         double out = 0;
+        var ports = new ArrayList<String>();
+        var streams = new ArrayList<FlowStream>();
         for (var taken : batch.cuts()) {
-            var stream = outlet(u, taken.moles(), taken.enthalpy(), cycle, axis, tb);
-            u.write(board, report, CUT + taken.id(), stream);
-            out += stream.enthalpy();
+            ports.add(CUT + taken.id());
+            streams.add(outlet(u, taken.moles(), taken.enthalpy(), cycle, axis, tb));
         }
         if (design.condenser()) {
-            var vent = outlet(u, batch.vent(), batch.ventEnthalpy(), cycle, axis, tb);
-            u.write(board, report, VENT, vent);
-            out += vent.enthalpy();
+            ports.add(VENT);
+            streams.add(outlet(u, batch.vent(), batch.ventEnthalpy(), cycle, axis, tb));
         }
         var end = batch.end();
         double residueEnthalpy = end.total() > 0 ? end.total() * column.liquidEnthalpy(end.temperature(), end.moles()) : 0;
-        var residue = outlet(u, end.moles(), residueEnthalpy, cycle, axis, end.temperature());
-        u.write(board, report, RESIDUE, residue);
-        out += residue.enthalpy();
+        ports.add(RESIDUE);
+        streams.add(outlet(u, end.moles(), residueEnthalpy, cycle, axis, end.temperature()));
+        // The charge's tags (WP8a) into the outlets by the column's rule, a dissolved tag staying in the pot's residue.
+        var tagged = com.wormzjl.icheme.science.flowsheet.SheetTags.split(thermo, in.tags(), streams, streams.size() - 1);
+        for (int k = 0; k < ports.size(); k++) {
+            u.write(board, report, ports.get(k), tagged.get(k));
+            out += tagged.get(k).enthalpy();
+        }
+        var residue = tagged.getLast();
         // The boundary: the heat into the pot, the condenser's duty to its water and the charge's own let-down; their sum closes the unit.
         report.duty(out - in.enthalpy());
         double charged = (potStart - in.enthalpy() * cycle) / cycle;

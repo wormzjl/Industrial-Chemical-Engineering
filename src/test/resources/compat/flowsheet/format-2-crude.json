@@ -1,0 +1,19 @@
+{
+  "format": 2,
+  "basis": {
+    "package": "icheme:refinery",
+    "revision": "refinery-tier1-r6",
+    "components": ["Methane", "crude_pc03", "crude_pc08", "crude_pc12", "Water"]
+  },
+  "units": [
+    {"id": "H-1", "type": "fired_heater", "name": "H-101", "x": 120, "y": 80, "params": {"target": "temperature", "temperature": 620.0}}
+  ],
+  "streams": [
+    {"id": "F", "name": "CRUDE", "to": {"unit": "H-1", "port": "in"}, "feed": {"temperature": 300.0, "pressure": 400000.0,
+      "amounts": {"Methane": 0.5, "crude_pc03": 10.0, "crude_pc08": 6.0, "crude_pc12": 2.0, "Water": 0.2},
+      "crude": {"label": "medium_crude", "factors": {"sulfur": 2.0, "salt": 0.5}, "later": "a crude field of a later version"}}},
+    {"id": "P", "name": "P", "from": {"unit": "H-1", "port": "out"}},
+    {"id": "G", "name": "PLAIN", "feed": {"temperature": 300.0, "pressure": 200000.0, "amounts": {"Water": 1.0}, "crude": {"label": "my own"}}}
+  ],
+  "settings": {"flow_tolerance": 0.0001, "temperature_tolerance": 0.01, "max_passes": 30, "lowest_factor": -5.0, "highest_factor": 0.0}
+}

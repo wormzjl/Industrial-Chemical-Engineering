@@ -61,9 +61,11 @@ public final class FlowsheetCompiler {
         return amounts[water] > 0 && parked(feed, thermo).isEmpty();
     }
 
-    /** A feed as it was typed: the first guess of a side that sets its flow. */
+    /** A feed as it was typed: the first guess of a side that sets its flow; with a crude (WP8a, D13) carrying its tags. */
     public static FlowStream typed(Flowsheet.Feed feed, FlowThermo thermo) {
-        return thermo.atTemperature(feed.temperature(), feed.pressure(), amounts(feed, thermo), solids(feed, thermo));
+        double[] amounts = amounts(feed, thermo);
+        var tags = feed.crude() == null ? null : SheetTags.crude(thermo, feed.crude(), amounts);
+        return thermo.atTemperature(feed.temperature(), feed.pressure(), amounts, solids(feed, thermo), tags);
     }
 
     /**

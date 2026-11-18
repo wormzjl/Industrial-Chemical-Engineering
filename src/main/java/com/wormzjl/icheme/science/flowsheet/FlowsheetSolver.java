@@ -27,6 +27,8 @@ public final class FlowsheetSolver {
     /** Share of a step that counts as the same step on the next pass. */
     private static final double SAME_STEP = .01;
     private static final int SAME_STEPS = 3;
+    /** A tear's tag amount below this share of its carrier's mass flow is not judged (WP8a). */
+    private static final double TAG_FLOOR = 1e-12;
 
     /**
      * A run's numbers, all in the flowsheet file.
@@ -340,7 +342,32 @@ public final class FlowsheetSolver {
         double flow = settings.flowTolerance() * Math.max(guess.total(), result.total());
         for (int i = 0; i < components; i++) if (Math.abs(result.amountsView()[i] - guess.amountsView()[i]) > flow) return false;
         return Math.abs(result.temperature() - guess.temperature()) <= settings.temperatureTolerance()
-                && Math.abs(result.pressure() - guess.pressure()) <= settings.flowTolerance() * Math.max(result.pressure(), guess.pressure());
+                && Math.abs(result.pressure() - guess.pressure()) <= settings.flowTolerance() * Math.max(result.pressure(), guess.pressure())
+                && tagsClosed(guess, result);
+    }
+
+    /**
+     * Whether a tear's tags closed with its moles (WP8a, choice 3 (a)): each (tag, carrier) moved by at most the flow tolerance
+     * of the tag's own flow, its largest of the two passes summed over the carriers. An amount below {@link #TAG_FLOOR} of its
+     * carrier's mass flow is not judged. Two streams that state no contents close; one that states contents and one that does
+     * not do not.
+     */
+    private boolean tagsClosed(FlowStream guess, FlowStream result) {
+        var a = guess.tags();
+        var b = result.tags();
+        if (a == null || b == null) return a == b;
+        for (int t = 0; t < b.tags(); t++) {
+            double flow = Math.max(Math.abs(a.total(t)), Math.abs(b.total(t))), most = 0;
+            for (int c = 0; c < b.carriers(); c++) most = Math.max(most, Math.max(Math.abs(a.get(t, c)), Math.abs(b.get(t, c))));
+            if (most == 0) continue;
+            for (int c = 0; c < b.carriers(); c++) {
+                double size = Math.max(Math.abs(a.get(t, c)), Math.abs(b.get(t, c)));
+                double carrier = Math.max(guess.amountsView()[c], result.amountsView()[c]) * thermo.molarMass(c);
+                if (size < TAG_FLOOR * carrier) continue;
+                if (Math.abs(b.get(t, c) - a.get(t, c)) > settings.flowTolerance() * flow) return false;
+            }
+        }
+        return true;
     }
 
     /** Wegstein's q from the variable of the tear that moved most, in tolerances; 0 without a slope to read. */
@@ -426,8 +453,23 @@ public final class FlowsheetSolver {
                 total += amounts[i];
             }
             double molar = q * guess.molarEnthalpy() + (1 - q) * result.molarEnthalpy();
+            // The tags take the same step (WP8a), held at 0 as the moles are, except an account's debt (a negative amount in
+            // either pass); a guess that stated none takes the pass's.
+            var tags = result.tags();
+            if (tags != null && guess.tags() != null) {
+                var kg = tags.kg();
+                var signed = new boolean[kg.length];
+                for (int t = 0; t < kg.length; t++)
+                    for (int c = 0; c < kg[t].length; c++) {
+                        double was = guess.tags().get(t, c), is = kg[t][c], step = q * was + (1 - q) * is;
+                        boolean debt = was < 0 || is < 0;
+                        kg[t][c] = debt ? step : Math.max(0, step);
+                        signed[t] |= kg[t][c] < 0;
+                    }
+                tags = com.wormzjl.icheme.science.solute.TagSet.of(kg, tags.carriers(), signed);
+            }
             try {
-                return thermo.atEnthalpy(result.pressure(), molar * total, amounts, result.temperature(), result.solids());
+                return thermo.atEnthalpy(result.pressure(), molar * total, amounts, result.temperature(), result.solids()).withTags(tags);
             } catch (CancellationException stop) {
                 throw stop;
             } catch (RuntimeException noState) {

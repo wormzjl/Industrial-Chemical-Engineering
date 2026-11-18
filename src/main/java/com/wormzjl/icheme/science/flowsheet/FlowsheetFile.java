@@ -129,7 +129,17 @@ public final class FlowsheetFile {
         for (var component : new ArrayList<>(given.rest.keySet())) amounts.put(component, given.amount(component));
         var solids = new ArrayList<Flowsheet.Solid>();
         for (var row : fields.optionalRows("solids")) solids.add(solid(row));
-        return new Flowsheet.Feed(temperature, pressure, amounts, solids, fields.rest);
+        var crude = fields.optionalObject("crude");
+        return new Flowsheet.Feed(temperature, pressure, amounts, solids, fields.rest, crude == null ? null : crude(crude));
+    }
+
+    /** A feed's crude (WP8a, D13): its label and its factors by tag id, each not negative; absent from a file before it: none. */
+    private static Flowsheet.Crude crude(JsonFields fields) {
+        String label = fields.text("label");
+        var factors = new LinkedHashMap<String, Double>();
+        var given = fields.optionalObject("factors");
+        if (given != null) for (var tag : new ArrayList<>(given.rest.keySet())) factors.put(tag, given.amount(tag));
+        return new Flowsheet.Crude(label, factors, fields.rest);
     }
 
     private static Flowsheet.Solid solid(JsonFields fields) {
@@ -233,6 +243,16 @@ public final class FlowsheetFile {
                 solids.add(JsonFields.beside(row, solid.unknown()));
             }
             json.add("solids", solids);
+        }
+        if (feed.crude() != null) {
+            var crude = new JsonObject();
+            crude.addProperty("label", feed.crude().label());
+            if (!feed.crude().factors().isEmpty()) {
+                var factors = new JsonObject();
+                feed.crude().factors().forEach(factors::addProperty);
+                crude.add("factors", factors);
+            }
+            json.add("crude", JsonFields.beside(crude, feed.crude().unknown()));
         }
         return JsonFields.beside(json, feed.unknown());
     }

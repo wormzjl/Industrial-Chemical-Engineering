@@ -45,7 +45,7 @@ public final class VesselUnit implements UnitModel {
             if (!(pressure > 0)) throw new FlowsheetFailure("unit.pressure");
             var held = switch (u.params().text("heat", "none")) {
                 case "none" -> u.thermo().heated(in, 0, pressure);
-                case "temperature" -> u.thermo().atTemperature(u.params().number("temperature"), pressure, in.amounts(), in.solids());
+                case "temperature" -> u.thermo().atTemperature(in, u.params().number("temperature"), pressure);
                 case "duty" -> u.thermo().heated(in, u.params().number("duty"), pressure);
                 default -> throw new FlowsheetFailure("unit.setting", "heat");
             };
@@ -73,8 +73,11 @@ public final class VesselUnit implements UnitModel {
             for (var port : List.of(GAS, OIL, WATER)) u.write(board, report, port, held);
             return;
         }
-        u.write(board, report, GAS, u.thermo().phase(held, FluidThermodynamics.GAS));
-        u.write(board, report, OIL, u.thermo().phase(held, FluidThermodynamics.OIL));
-        u.write(board, report, WATER, u.thermo().phase(held, FluidThermodynamics.AQUEOUS));
+        // The tags (WP8a) into the phases by the network's rule per carrier (PhaseSplit).
+        var outlets = com.wormzjl.icheme.science.flowsheet.SheetTags.phases(u.thermo(), held, List.of(u.thermo().phase(held, FluidThermodynamics.GAS),
+                u.thermo().phase(held, FluidThermodynamics.OIL), u.thermo().phase(held, FluidThermodynamics.AQUEOUS)), new boolean[]{false, true, true});
+        u.write(board, report, GAS, outlets.get(0));
+        u.write(board, report, OIL, outlets.get(1));
+        u.write(board, report, WATER, outlets.get(2));
     }
 }
