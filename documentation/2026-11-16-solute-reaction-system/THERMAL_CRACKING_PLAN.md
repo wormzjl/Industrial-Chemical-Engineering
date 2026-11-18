@@ -118,7 +118,19 @@ The constants are Sundaram and Froment's. The paper was read on 2026-11-18 (the 
 | Propane | propylene ⇌ acetylene + methane | 3.794e11 | 59.39 |
 | Propane | propylene + ethane → butene + methane | 5.553e14 (second order; 1.0e14 in the mixture scheme) | 60.01 |
 
-Equilibrium constants in concentration units, mol/L, at 775, 800 and 825 °C: ethane to ethylene and hydrogen 8.895e-3, 1.276e-2, 1.800e-2; propylene to acetylene and methane 9.847e-3, 1.375e-2, 1.890e-2; propane to propylene and hydrogen 0.074, 0.102, 0.138. The paper's data: 775 to 850 °C, 1.2 to 2.3 atm, 0.3 to 1.0 kg of steam per kg. This paper (part I) has no butane: the butanes' constants are in its part II (Chem. Eng. Sci. 32 (1977) 609), not read. Until T4 is built the light compounds have no record and do not crack, which is right below about 650 °C.
+Equilibrium constants in concentration units, mol/L, at 775, 800 and 825 °C: ethane to ethylene and hydrogen 8.895e-3, 1.276e-2, 1.800e-2; propylene to acetylene and methane 9.847e-3, 1.375e-2, 1.890e-2; propane to propylene and hydrogen 0.074, 0.102, 0.138. The paper's data: 775 to 850 °C, 1.2 to 2.3 atm, 0.3 to 1.0 kg of steam per kg. This paper (part I) has no butane. Part II (Chem. Eng. Sci. 32 (1977) 609, read on 2026-11-18, the owner fetched it) gives the butanes; the values below are its Tables 3 and 5 (model II of each feed) and its equilibrium constants, `K_c = a exp(-b / RT)` in mol/L with b in kcal/mol. Check: isobutane's two primary steps give 1.38 and 1.90 1/s at 775 °C against the paper's fitted 1.399 and 1.920; the ethane constant's form gives 1.27e-2 mol/L at 800 °C against part I's 1.276e-2.
+
+| Feed | Step | A | E, kcal/mol |
+|---|---|---|---|
+| n-Butane | n-butane → propylene + methane | 5.822e12 | 59.64 |
+| n-Butane | n-butane → ethylene + ethane | 4.099e12 | 61.31 |
+| n-Butane | n-butane → 2 ethylene + hydrogen | 4.459e14 | 70.68 |
+| n-Butane | n-butane ⇌ 1-butene + hydrogen | 1.637e12 | 62.36 |
+| Isobutane | isobutane ⇌ isobutene + hydrogen | 3.046e11 | 54.40 |
+| Isobutane | isobutane → propylene + methane | 4.245e11 | 54.43 |
+| Isobutane | isobutane + ethylene → 2-butene + ethane | 7.320e8 (second order) | 30.24 |
+
+Equilibrium constants: n-butane to 1-butene and hydrogen 9.19e4 exp(-30.06/RT); isobutane to isobutene and hydrogen 1.11e5 exp(-27.51/RT); ethane to ethylene and hydrogen 5.48e4 exp(-32.58/RT); propylene to acetylene and methane 1.91e4 exp(-30.16/RT). The data: 650 to 850 °C (n-butane), 575 to 850 °C (isobutane), 1.2 to 2.3 atm, 0.4 to 3.0 kg of steam per kg. In the paper's mixture scheme the frequency factors of n-butane's first and third steps are 7.0e12 and 7.0e14, and isobutane's second is 5.0e11. Until T4 is built the light compounds have no record and do not crack, which is right below about 650 °C.
 
 ### 5.5 Heat
 
@@ -275,7 +287,7 @@ Owner, 2026-11-18, asked whether the law is built in this batch with the options
 | Krishna and others, Fuel 67 (1988), visbreaking of Aghajari long residue | First order, 224.8 kJ/mol | Seen in a search result, not read; the copy found asks for a login (2026-11-18), so it is on the owner's list |
 | Penn State FSC 432, visbreaking ([course text](https://courses.ems.psu.edu/fsc432/node/638), CC BY-NC-SA) | 50 kcal/mol as the convention for thermal cracking; visbreaking converts 10 to 25 % of the heavy ends | Read 2026-11-18 |
 | Gary and Handwerk's coker correlations (in the survey: read, checked on a worked example) | Calibration target | Read by the survey |
-| Sundaram and Froment, Chem. Eng. Sci. 32 (1977) 601, doi 10.1016/0009-2509(77)80225-X | Light compounds | Read 2026-11-18 (section 5.4: ethane and propane; the butanes are in part II, not read) |
+| Sundaram and Froment, Chem. Eng. Sci. 32 (1977) 601, doi 10.1016/0009-2509(77)80225-X | Light compounds | Read 2026-11-18 (section 5.4: part I for ethane and propane, part II, Chem. Eng. Sci. 32, 609, for the butanes) |
 | Kataria and others, Ind. Eng. Chem. Res. 43 (2004) 1373, doi 10.1021/ie0305723 | Visbreaking cross-check | Not read |
 | Volk, Wisecarver and Sheppard, Fundamentals of Delayed Coking ([OSTI](https://www.osti.gov/servlets/purl/807578)) | Coker yields against pressure | Open, not mined |
 | The package's `thermochemistry` records | Hess's law at the light end | In the repository |
