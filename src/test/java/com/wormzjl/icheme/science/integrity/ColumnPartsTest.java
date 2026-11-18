@@ -1,0 +1,127 @@
+package com.wormzjl.icheme.science.integrity;
+
+import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.function.DoubleUnaryOperator;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The parts of a column's wall and the fluid each sees (batch 2026-11-16-solute-reaction-system, WP7e). WP7c's rig: 5.958 kg
+ * of sour water and 0.06768 mol of acid on it per second, nitrogen in the off gas, a decane-like oil in the distillate, at
+ * 250 kPa; the rates are {@link CorrosionLaw#inside} on the four materials.
+ */
+class ColumnPartsTest {
+    // Hydrogen chloride, ammonia, nitrogen, an oil, water last (formulas C, H, N, O, S, Cl).
+    private static final double[] MOLAR = {36.461e-3, 17.031e-3, 28.014e-3, 142.28e-3, 18.015e-3};
+    private static final double[][] FORMULAS = {{0, 1, 0, 0, 0, 1}, {0, 3, 1, 0, 0, 0}, {0, 0, 2, 0, 0, 0}, {10, 22, 0, 0, 0, 0}, {0, 2, 0, 1, 0, 0}};
+    private static final CorrosionStandard STANDARD = new CorrosionStandard(MOLAR, FORMULAS, new double[]{0, 0, 0, .5, 0}, new double[]{0, 0, 0, .1, 0}, new double[5]);
+    private static final int OIL = 3, WATER = 4;
+    private static final double P = 250e3, SOUR_KG = 5.958, ACID = .06768, KW = 1e-14;
+    private static final DoubleUnaryOperator KW_OF_T = t -> KW, DEW = V3WaterProperties::saturationTemperatureKelvin;
+    private static final Metallurgy[] MATERIALS = {Metallurgy.CARBON_STEEL, Metallurgy.CHROME_STEEL, Metallurgy.STAINLESS_STEEL, Metallurgy.NICKEL_ALLOY};
+
+    private static double[] moles(int c, double n) { var m = new double[5]; m[c] = n; return m; }
+
+    /** The rig's three top products, the sour water at {@code sourKelvin}; {@code base} mol of ammonium per mol of acid. */
+    private static List<ColumnParts.Product> overhead(double sourKelvin, double base, double nitrogen) {
+        return List.of(new ColumnParts.Product(ColumnParts.Stream.OFF_GAS, 0, moles(2, nitrogen), sourKelvin, P),
+                new ColumnParts.Product(ColumnParts.Stream.DISTILLATE, 0, moles(OIL, 10), sourKelvin, P),
+                new ColumnParts.Product(ColumnParts.Stream.SOUR_WATER, 0, moles(WATER, SOUR_KG / MOLAR[WATER]), sourKelvin, P, null, null, ACID, base * ACID, 0));
+    }
+
+    private static CorrosionDigest part(List<ColumnParts.Read> parts, ColumnParts.Kind kind) {
+        return parts.stream().filter(r -> r.part().kind() == kind).findFirst().map(ColumnParts.Read::digest).orElse(null);
+    }
+
+    private static void rates(String label, CorrosionDigest d, double ph, double... expected) {
+        if (Double.isNaN(ph)) assertTrue(Double.isNaN(d.ph()), label + ": no pH");
+        else if (ph > 5.5) assertTrue(d.ph() > 5.5, label + ": pH " + d.ph());
+        else assertEquals(ph, d.ph(), 5e-5, label + ": pH");
+        var line = new StringBuilder(String.format(Locale.ROOT, "WP7E_PART %s pH %.4f", label, d.ph()));
+        for (int i = 0; i < MATERIALS.length; i++) {
+            var in = CorrosionLaw.inside(MATERIALS[i], d);
+            line.append(String.format(Locale.ROOT, ", %s %.4f", MATERIALS[i], in.rate()));
+            double e = expected[i];
+            // To the digits the table gives: half its last place.
+            double place = e == 0 ? 1e-12 : e >= 1 ? 5e-4 : 5e-5;
+            assertEquals(e, in.rate(), place + 1e-12, label + " on " + MATERIALS[i]);
+            if (e > 0) assertEquals(Mechanism.ACID_CHLORIDE, in.mechanism(), label);
+        }
+        System.out.println(line);
+    }
+
+    @Test
+    void theTableOfTheBriefOnTheFourMaterials() {
+        var top = new ColumnParts.Top(370, P, 5);
+        var parts = ColumnParts.read(STANDARD, overhead(332.15, 0, 1), MOLAR, top, Double.NaN, KW_OF_T, DEW);
+        assertEquals(List.of(ColumnParts.Kind.TOP, ColumnParts.Kind.CONDENSER), parts.stream().map(r -> r.part().kind()).toList(), "no bottoms: no bottom");
+        rates("condenser at 332.15 K", part(parts, ColumnParts.Kind.CONDENSER), 1.9446, 4.174, 4.174, 1.252, .0835);
+        rates("wet top at 370 K", part(parts, ColumnParts.Kind.TOP), .9446, 14.317, 14.317, 4.295, .2863);
+        var at366 = ColumnParts.read(STANDARD, overhead(332.15, 0, 1), MOLAR, new ColumnParts.Top(366, P, 5), Double.NaN, KW_OF_T, DEW);
+        rates("wet top at 366 K", part(at366, ColumnParts.Kind.TOP), .9446, 14.317, 14.317, 4.295, .2863);
+        var at350 = ColumnParts.read(STANDARD, overhead(332.15, 0, 1), MOLAR, new ColumnParts.Top(350, P, 5), Double.NaN, KW_OF_T, DEW);
+        // The brief's 11.703 by hand; 2.5 · 10^(0.35 · 1.3053) · 2^(39/55) = 11.7024.
+        rates("wet top at 350 K", part(at350, ColumnParts.Kind.TOP), .9446, 11.7024, 11.7024, 3.5107, .23405);
+        var base = ColumnParts.read(STANDARD, overhead(332.15, 2, 1), MOLAR, top, Double.NaN, KW_OF_T, DEW);
+        rates("condenser, 2 mol of ammonia per mol of acid", part(base, ColumnParts.Kind.CONDENSER), 6, 0, 0, 0, 0);
+        rates("wet top, 2 mol of ammonia per mol of acid", part(base, ColumnParts.Kind.TOP), 6, 0, 0, 0, 0);
+        // Without water's product: no pH, and no acid chloride rate.
+        var noKw = ColumnParts.read(STANDARD, overhead(332.15, 0, 1), MOLAR, top, Double.NaN, null, DEW);
+        rates("condenser without Kw", part(noKw, ColumnParts.Kind.CONDENSER), Double.NaN, 0, 0, 0, 0);
+    }
+
+    @Test
+    void theTopIsWetBelowFifteenKelvinOverTheDewPointOfItsVapour() {
+        for (double[] at : new double[][]{{.2, 354.5}, {.3, 365.0}, {.4, 372.8}}) {
+            double dew = DEW.applyAsDouble(at[0] * P);
+            System.out.printf(Locale.ROOT, "WP7E_DEW y_w %.1f at 250 kPa: %.2f K%n", at[0], dew);
+            assertEquals(at[1], dew, .3, "the brief's dew point by hand");
+        }
+        // y_w = 0.3 with no reflux: the water against nitrogen and the distillate's oil.
+        double water = SOUR_KG / MOLAR[WATER], nitrogen = water / .3 - water - 10, dew = DEW.applyAsDouble(.3 * P);
+        for (double side : new double[]{-1, 1}) {
+            double t = dew + ColumnParts.DEW_MARGIN + side;
+            var parts = ColumnParts.read(STANDARD, overhead(332.15, 0, nitrogen), MOLAR, new ColumnParts.Top(t, P, 0), Double.NaN, KW_OF_T, DEW);
+            var d = part(parts, ColumnParts.Kind.TOP);
+            if (side < 0) {
+                assertTrue(d.wet(), "1 K below dew + 15: wet");
+                assertEquals(.9446, d.ph(), 5e-5, "a tenth of the water holds the acid");
+                assertTrue(CorrosionLaw.inside(Metallurgy.CARBON_STEEL, d).rate() > 0);
+            } else {
+                assertFalse(d.wet(), "1 K above dew + 15: dry");
+                assertTrue(Double.isNaN(d.ph()), "dry: no pH");
+                rates("dry top", d, Double.NaN, 0, 0, 0, 0);
+            }
+        }
+    }
+
+    @Test
+    void withoutTheTopsReadingsThereIsNoTop() {
+        var parts = ColumnParts.read(STANDARD, overhead(332.15, 0, 1), MOLAR, null, Double.NaN, KW_OF_T, DEW);
+        assertEquals(List.of(ColumnParts.Kind.CONDENSER), parts.stream().map(r -> r.part().kind()).toList());
+        assertEquals("the condenser", parts.getFirst().part().label());
+    }
+
+    @Test
+    void theBottomWithTheDefaultContentsIsTodaysStaticDigestAndItsSulfurFollowsItsContent() {
+        double[] bottoms = {0, 0, 0, 5, .1};
+        var oil = bottoms.clone(); oil[WATER] = 0; var aqueous = moles(WATER, .1);
+        var products = List.of(new ColumnParts.Product(ColumnParts.Stream.BOTTOMS, 0, bottoms, 600, 3e5),
+                new ColumnParts.Product(ColumnParts.Stream.DRAW, 1, moles(OIL, 2), 500, 2.8e5), new ColumnParts.Product(ColumnParts.Stream.DRAW, 0, moles(OIL, 3), 450, 2.6e5));
+        var parts = ColumnParts.read(STANDARD, products, MOLAR, null, Double.NaN, null, DEW);
+        assertEquals(List.of(ColumnParts.Part.BOTTOM, new ColumnParts.Part(ColumnParts.Kind.DRAW, 0), new ColumnParts.Part(ColumnParts.Kind.DRAW, 1)),
+                parts.stream().map(ColumnParts.Read::part).toList(), "the bottom, then the draws in order; no top products: no top or condenser");
+        assertEquals(STANDARD.digest(bottoms, 600, 3e5, oil, aqueous), parts.getFirst().digest(), "today's static digest, field by field");
+        assertEquals(STANDARD.digest(bottoms, 600, 3.3e5, oil, aqueous), ColumnParts.read(STANDARD, products, MOLAR, null, 3.3e5, null, DEW).getFirst().digest(), "at the bottom's pressure");
+        double[] content = new double[5]; content[OIL] = .01;
+        double[] twice = new double[5]; twice[OIL] = .02;
+        var one = ColumnParts.read(STANDARD, List.of(new ColumnParts.Product(ColumnParts.Stream.BOTTOMS, 0, bottoms, 600, 3e5, content, null, 0, 0, 0)), MOLAR, null, Double.NaN, null, DEW).getFirst().digest();
+        var two = ColumnParts.read(STANDARD, List.of(new ColumnParts.Product(ColumnParts.Stream.BOTTOMS, 0, bottoms, 600, 3e5, twice, null, 0, 0, 0)), MOLAR, null, Double.NaN, null, DEW).getFirst().digest();
+        assertEquals(1, one.sulfur(), 1e-12, "1 wt%");
+        assertEquals(2 * one.sulfur(), two.sulfur(), 1e-12, "doubled sulfur content, doubled sulfur");
+    }
+}

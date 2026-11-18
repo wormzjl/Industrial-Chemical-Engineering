@@ -95,6 +95,9 @@ public final class CorrosionStandard {
     /** Compound {@code i}'s sulfur, wt%: from its formula when that holds sulfur, else from its sub-record. */
     public double sulfur(int i) { return sulfur[i]; }
 
+    /** Compound {@code i}'s static acid number, mg KOH/g (WP7e: a part of several products weighs it with its tagged ones). */
+    public double acidNumber(int i) { return acid[i]; }
+
     /**
      * The digest of a state (plan section 6.1): {@code p_i = y_i P} in bar on the overall {@code moles}; {@code oil} and
      * {@code wet} when {@code oilMoles} and {@code aqueousMoles} (either may be null: none) sum above {@link #TRACE} of

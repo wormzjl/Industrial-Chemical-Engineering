@@ -186,12 +186,17 @@ stands in the sump for `τ = Sump.volume / (bottoms moles × Sump.molarVolume / 
 temperature. `SplitTable.Sump` is built by the solve: the normal level (`ColumnTrays.sumpVolume`: the low level plus half
 the span, over the solve's cross-section) and the bottoms' liquid volume per mole from the solve's own flash of that
 product; `Sump.NONE` at a prescribed drop or a hand table (no site). The catalog's `column_bottom` records act in their
-order, the first-order ones by the passage form on the starting amounts, the at-once ones after them (as the tag pass
-settles them after its transport); there is no free water in the sump. Of a made tag that becomes a solid (the coke) 60 %
+order: the at-once ones on the starting amounts first (caustic takes its chloride before any of it hydrolyses, WP7e), the
+first-order ones by the passage form on what is left, then the at-once ones again (the cores made coke); a record acting
+in both passes sums its `converted` and `share`; there is no free water in the sump. Of a made tag that becomes a solid (the coke) 60 %
 stays in the oil and 40 % is the tray deposit (`BottomSite.DEPOSIT_SHARE`), which joins the trays' solid share
 (`ColumnWear.share`). The result is applied in one place: the tags' net consumption and the heat through
 `WorldTopologyLedger.converted` (no moles), the heat off the bottoms product's energy before it is credited. The hydrolysis's
 acid then leaves at the top in the same cycle. `Run.residence` and `Run.conversions` keep the last cycle's, memory only.
+
+The wall is read per part from the cycle's own products and tags after the top's split (WP7e, `ColumnParts`: the bottom,
+each side draw, the top at the probes' readings, the condenser at the sour water's): each part's rate, its loss in
+`ColumnUnit.parts` (the bottom's in `wallLoss`), and the trip and notices naming the part: [integrity.md](integrity.md#columns).
 
 **Solves** (`request`, `applied`, `done`):
 

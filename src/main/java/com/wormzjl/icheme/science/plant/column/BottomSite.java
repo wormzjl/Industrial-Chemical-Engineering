@@ -13,10 +13,11 @@ import java.util.List;
  * volume flow) at the bottoms' temperature. Of each (tag, carrier) of what the cycle took, the part bound for the bottoms is
  * in the sump: the whole row of a dissolved tag that is no account (as {@link TagSplit} sends it), the share {@code bottoms
  * moles / pooled moles} of its carrier otherwise. Each record whose sites hold {@code COLUMN_BOTTOM} and whose window the
- * sump meets acts there, in the catalog's order: the first-order records on the starting amounts by the passage form
- * {@code X = 1 - exp(-k τ)} (records that use the same tag share {@code X} of their summed {@code k} by their {@code k}, as
- * {@code TagTransport.react} does in a vessel), then the at-once records on the result, as the tag pass settles them after
- * its transport. The window: the temperature at or above its minimum; oil is there when the bottoms hold a cut; there is no
+ * sump meets acts there, in the catalog's order: the at-once records settle first on the sump's starting amounts (caustic
+ * takes its chloride before any of it hydrolyses, WP7e); then the first-order records act on what is left by the passage
+ * form {@code X = 1 - exp(-k τ)} (records that use the same tag share {@code X} of their summed {@code k} by their {@code k},
+ * as {@code TagTransport.react} does in a vessel); then the at-once records settle again on the result (the cores made in the
+ * sump coke there). A record that acts in both passes sums its {@code converted} and its {@code share}. The window: the temperature at or above its minimum; oil is there when the bottoms hold a cut; there is no
  * free water and no gas in a column's sump (a record that requires either does not act, one that forbids free water may).</p>
  *
  * <p>A made tag that the tag model turns into a solid ({@link TagModel#solids}: the coke) is split at the column: 60 % stays
@@ -81,7 +82,9 @@ public final class BottomSite {
             acts[r] = used[r] != null && made[r] != null && kelvin >= w.minimumKelvin() && (!w.oil() || oil) && !w.freeWater() && !w.gas()
                     && (record.law() instanceof Reaction.FirstOrder || record.law() instanceof Reaction.Transfer);
         }
-        // The first-order records on the starting amounts: X of the summed k of the records on one used tag, split by k.
+        // WP7e: the at-once records on the starting amounts first, in order.
+        heat = settle(model, records, used, made, acts, sump, delta, pooledMoles, deposit, converted, share, heat);
+        // The first-order records on what is left: X of the summed k of the records on one used tag, split by k.
         var sumK = new double[tags];
         var k = new double[n];
         for (int r = 0; r < n; r++) if (acts[r] && records.get(r).law() instanceof Reaction.FirstOrder first) { k[r] = first.k(kelvin); sumK[used[r][0]] += k[r]; }
@@ -91,14 +94,36 @@ public final class BottomSite {
             double x = Reaction.passage(sumK[u], tau), part = k[r] / sumK[u];
             share[r] = x * part;
             for (int c = 0; c < carriers; c++) {
-                double a = sump[u][c];
+                double a = sump[u][c] + delta[u][c];
                 if (!(a > 0)) continue;
                 double taken = a * x * part;
                 delta[u][c] -= taken; converted[r] += taken;
                 heat += make(model, records.get(r), made[r], taken, c, pooledMoles, delta, deposit);
             }
         }
-        // The at-once records on the sump after them, in order.
+        // The at-once records again on the sump after them, in order.
+        heat = settle(model, records, used, made, acts, sump, delta, pooledMoles, deposit, converted, share, heat);
+        var out = new double[tags][];
+        var consumed = new double[tags];
+        for (int t = 0; t < tags; t++) {
+            boolean moved = false;
+            for (int c = 0; c < carriers; c++) if (delta[t][c] != 0) { moved = true; break; }
+            if (!moved) { out[t] = pooled[t].clone(); continue; }
+            out[t] = new double[carriers];
+            double before = 0, after = 0;
+            for (int c = 0; c < carriers; c++) { out[t][c] = pooled[t][c] + delta[t][c]; before += pooled[t][c]; after += out[t][c]; }
+            consumed[t] = before - after;
+        }
+        return new Result(out, consumed, deposit, heat, converted, share);
+    }
+
+    /**
+     * One pass of the at-once records whose window the sump meets, in order, on the sump's amounts plus {@code delta}: each
+     * changes {@code delta} and adds to its {@code converted} and {@code share}; {@code heat} plus the heat they took, J.
+     */
+    private static double settle(TagModel model, List<Reaction> records, int[][] used, int[][] made, boolean[] acts, double[][] sump, double[][] delta,
+                                 double[] pooledMoles, double[] deposit, double[] converted, double[] share, double heat) {
+        int carriers = pooledMoles.length, n = records.size();
         for (int r = 0; r < n; r++) {
             if (!acts[r] || !(records.get(r).law() instanceof Reaction.Transfer transfer)) continue;
             var record = records.get(r);
@@ -110,7 +135,7 @@ public final class BottomSite {
                 double e = Reaction.excess(held, limit, transfer.limit().get().factor());
                 if (!(e > 0) || !(held > 0)) continue;
                 double f = Math.min(1, e / held);
-                share[r] = f;
+                share[r] += f;
                 for (int c = 0; c < carriers; c++) {
                     double here = sump[u][c] + delta[u][c];
                     if (here == 0) continue;
@@ -130,7 +155,7 @@ public final class BottomSite {
             // x kg of the first used tag with x * ratio of the second, each from its carriers above 0 in proportion (a debt is
             // carried, never used: TagTransport's settleNet; with no debt the same shares as its settleAtOnce).
             double x = Math.min(a, b / ratio), y = x * ratio;
-            share[r] = x / a;
+            share[r] += x / a;
             for (int c = 0; c < carriers; c++) {
                 double x1 = sump[u1][c] + delta[u1][c], x2 = sump[u2][c] + delta[u2][c];
                 double used1 = x1 > 0 ? x1 * (x / p1) : 0, used2 = x2 > 0 ? x2 * (y / p2) : 0;
@@ -138,18 +163,7 @@ public final class BottomSite {
                 heat += make(model, record, made[r], used1, c, pooledMoles, delta, deposit);
             }
         }
-        var out = new double[tags][];
-        var consumed = new double[tags];
-        for (int t = 0; t < tags; t++) {
-            boolean moved = false;
-            for (int c = 0; c < carriers; c++) if (delta[t][c] != 0) { moved = true; break; }
-            if (!moved) { out[t] = pooled[t].clone(); continue; }
-            out[t] = new double[carriers];
-            double before = 0, after = 0;
-            for (int c = 0; c < carriers; c++) { out[t][c] = pooled[t][c] + delta[t][c]; before += pooled[t][c]; after += out[t][c]; }
-            consumed[t] = before - after;
-        }
-        return new Result(out, consumed, deposit, heat, converted, share);
+        return heat;
     }
 
     /** What {@code record} makes of {@code amount} kg of its first used tag that sat on carrier {@code c}; its heat, J. */
