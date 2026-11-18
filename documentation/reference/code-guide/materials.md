@@ -304,7 +304,9 @@ library added for other compounds moves no identity of a view without them. Assa
   kg per kg); an incomplete one leaves the slice warm. Counters `crackingPlugs`, `crackingPlugSteps`. The tag
   `cracked_paid` (bound, on the cuts, `cracked_paid-r1`) is what a hot coil cracked: `CrackingPlan.spent` and `due` count
   it, `apply` converts it by the same rows and takes the heat for `cracked` only, `StockContents`' cracked row is the sum.
-  The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md).
+  The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md). T3 stage 3 cracks a column's sump by the
+  same plan (`SiteReaction.crack`, called by `BottomSite`): ready cuts turn into their products at once through `apply`,
+  others keep `cracked`: [column-run.md](column-run.md).
 - The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
   constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
   and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the

@@ -58,7 +58,10 @@ class BottomSiteTest {
         assertEquals(.00701, xr, 5e-6, "resins to cores");
         assertEquals(1, xh, 1e-12, "the hydrolysis is complete");
         assertEquals(3.24e-3, cores, 5e-6, "cores per kg of residue");
-        assertEquals(0, sum(r.pooled()[FINES]), 0); assertEquals(0, r.depositKg(), 0); assertEquals(0, r.heat(), 0);
+        assertEquals(0, sum(r.pooled()[FINES]), 0); assertEquals(0, r.depositKg(), 0);
+        // T3 stage 3: the residue cracks at 620 K (moved pin: the heat was 0, the cores carry none); the heat is the cracking's.
+        assertEquals(crackHeat(c, r, 620, 810), r.heat(), 1e-12 * r.heat(), "the cracking's heat alone");
+        assertEquals(4404.85, r.heat(), .01, "the heat, J per kg of residue (moved pin, was 0)");
         assertEquals(15.17e-6, r.pooled()[ACID][WATER], 1e-17, "the acid on the water the cycle took");
         assertEquals(0, sum(r.pooled()[HCL]), 1e-19, "no hydrolysable chloride left");
         closes(c, r);
@@ -83,7 +86,9 @@ class BottomSiteTest {
         assertEquals(.2829, excess, 5e-5); assertEquals(.1188, fines, 5e-5); assertEquals(.0792, deposit, 5e-5);
         assertEquals(.6 * .7 * excess, fines, 1e-15 * fines, "60 % of the coke in the oil");
         assertEquals(.4 * .7 * excess, deposit, 1e-15 * deposit, "40 % on the trays");
-        assertEquals(RECORDS.get(record("core_coking")).enthalpyJoulePerKg() * .7 * excess, r.heat(), 1e-9 * r.heat(), "the record's heat per kg of coke, the deposit counted");
+        // T3 stage 3: the coke's heat is 0 since T2; the heat is the cracking's (moved pin, was the coke's alone).
+        assertEquals(RECORDS.get(record("core_coking")).enthalpyJoulePerKg() * .7 * excess + crackHeat(c, r, 700, 3600), r.heat(), 1e-9 * r.heat(), "the coke's heat and the cracking's");
+        assertEquals(2.964374e5, r.heat(), 1, "the heat, J per kg of residue (moved pin)");
         assertEquals(formed - excess, sum(r.pooled()[CORES]), 1e-15, "the cores left");
         closes(c, r);
     }
@@ -131,6 +136,93 @@ class BottomSiteTest {
             assertEquals((1 - part) * cl, r.converted()[record("chloride_hydrolysis")], 1e-12 * cl);
             for (int t = 0; t < AXIS.tagCount(); t++) assertEquals(sum(c.pooled()[t]) - sum(r.pooled()[t]), r.consumed()[t], 0, AXIS.tags().get(t).id());
         }
+    }
+
+    // ---------------- T3 stage 3: the cracking ----------------
+
+    private static final int CRACK = record("thermal_cracking");
+    private static final com.wormzjl.icheme.science.solute.CrackingPlan PLAN = AXIS.cracking();
+
+    /**
+     * The cracking's heat on {@code c}'s bottoms (1 kg on pc12) after the other records: {@code X(T, tau)} of the reacting
+     * mass (the kg less the spent tags the other records leave in the oil) at the plan's heat per kg.
+     */
+    private static double crackHeat(Case c, BottomSite.Result r, double kelvin, double tau) {
+        var without = RECORDS.stream().filter(x -> !(x.law() instanceof Reaction.Cracking)).toList();
+        var w = BottomSite.apply(AXIS, without, c.pooled(), c.pooledMoles(), c.bottoms(), kelvin, tau);
+        double reacting = 1;
+        for (int t : PLAN.spent()) reacting -= w.pooled()[t][PC12];
+        // The asphaltenes' and resins' records leave their part that is no core as cracked: already cracked, not reacting.
+        reacting -= w.pooled()[PLAN.cracked()][PC12];
+        assertEquals(w.pooled()[PLAN.cracked()][PC12], r.pooled()[PLAN.cracked()][PC12], 0, "the records' cracked stays for a vessel downstream");
+        System.out.printf(Locale.ROOT, "T3_REACTING %.1f K: %.9f kg (cracked by the records %.6e kg); cracked %.9e kg%n", kelvin, reacting, w.pooled()[PLAN.cracked()][PC12], r.converted()[CRACK]);
+        double x = Reaction.passage(PLAN.rate(PC12, kelvin), tau);
+        assertEquals(x, r.share()[CRACK], 1e-15, "the cracking's share");
+        return x * reacting * PLAN.heatPerKg(PC12);
+    }
+
+    /** One kg of the medium crude's residue: pc10-12 by the assay's mass shares (assays/medium_crude.json), their default contents. */
+    private static Case assayResidue() {
+        String[] ids = {"crude_pc10", "crude_pc11", "crude_pc12"};
+        double[] x = {0.0892052942723466, 0.060017683174603605, 0.05300905201189427};
+        double s = 0; for (double v : x) s += v;
+        var moles = new double[M];
+        for (int i = 0; i < 3; i++) { int c = MODEL.components().indexOf(ids[i]); moles[c] = x[i] / s / MODEL.molecularWeight(c); }
+        var held = AXIS.defaults(moles);
+        var pooled = new double[AXIS.tagCount()][M];
+        for (int t = 0; t < AXIS.tagCount(); t++) for (int c = 0; c < M; c++) pooled[t][c] = held.get(t, c);
+        return new Case(pooled, moles, moles.clone());
+    }
+    private static double massChange(double[] moles) { double s = 0; for (int c = 0; c < M; c++) s += moles[c] * MODEL.molecularWeight(c); return s; }
+
+    /**
+     * T3 stage 3 (the brief's numbers, tmp plug.mjs to full digits): the residue at 633.15 K for 300 s, by the cracking
+     * record alone, cracks 0.334287 % of the bottoms and takes 1.471266 kJ/kg; the products by the plan's yields keep the
+     * mass to the bit's rounding.
+     */
+    @Test
+    void theResidueCracksAThirdOfAPercentAt633KIn300s() {
+        var c = assayResidue();
+        var r = BottomSite.apply(AXIS, List.of(RECORDS.get(CRACK)), c.pooled(), c.pooledMoles(), c.bottoms(), 633.15, 300);
+        double cracked = r.converted()[0], gas = 0, h2s = 0;
+        for (var g : PLAN.table().law().gas()) { int i = MODEL.components().indexOf(g.compound()); gas += r.moles()[i] * MODEL.molecularWeight(i); }
+        int hs = MODEL.components().indexOf(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE);
+        if (hs >= 0) h2s = r.moles()[hs] * MODEL.molecularWeight(hs);
+        System.out.printf(Locale.ROOT, "T3_BOTTOM633 cracked %.6f %% of the bottoms (share %.6f %% of the reacting mass), gas %.4f %%, hydrogen sulfide %.3e kg/kg, heat %.6f kJ/kg, mass change %.3e kg%n",
+                100 * cracked, 100 * r.share()[0], 100 * gas, h2s, r.heat() / 1000, massChange(r.moles()));
+        assertEquals(.00334287, cracked, .005 * .00334287, "cracked, of the bottoms");
+        assertEquals(1471.266, r.heat(), .01 * 1471.266, "the heat, J/kg");
+        assertTrue(gas > 0, "gas made");
+        assertEquals(0, massChange(r.moles()), 1e-12, "the moles' mass closes");
+        for (int t = 0; t < AXIS.tagCount(); t++) assertEquals(sum(c.pooled()[t]) - sum(r.pooled()[t]), r.consumed()[t], 0, AXIS.tags().get(t).id());
+        assertEquals(0, sum(r.pooled()[PLAN.cracked()]), 0, "every cut ready: nothing left as cracked");
+    }
+
+    /** The medium crude preset's bottoms (574.73 K) lie below the 613 K window: the full records give what they give without the cracking, to the bit. */
+    @Test
+    void thePresetsBottomsAt574KCrackNothing() {
+        var c = residue(true);
+        var without = RECORDS.stream().filter(x -> !(x.law() instanceof Reaction.Cracking)).toList();
+        var r = BottomSite.apply(AXIS, RECORDS, c.pooled(), c.pooledMoles(), c.bottoms(), 574.73, 453);
+        var w = BottomSite.apply(AXIS, without, c.pooled(), c.pooledMoles(), c.bottoms(), 574.73, 453);
+        for (int t = 0; t < AXIS.tagCount(); t++) assertArrayEquals(w.pooled()[t], r.pooled()[t], AXIS.tags().get(t).id());
+        assertArrayEquals(w.consumed(), r.consumed());
+        assertEquals(w.heat(), r.heat(), 0);
+        assertArrayEquals(new double[M], r.moles());
+        assertEquals(0, r.share()[CRACK], 0);
+    }
+
+    /** A list that lacks a cut's products keeps that cut's cracked mass as {@code cracked} on it: no mole change, no heat. */
+    @Test
+    void aListWithoutTheProductsKeepsTheMassAsCracked() {
+        var lean = com.wormzjl.icheme.science.solute.CrackingPlan.of(PLAN.table(), List.of("crude_pc12"), AXIS.tags());
+        assertFalse(lean.ready(0), "pc12 alone lists none of its products");
+        var moles = new double[]{1 / MODEL.molecularWeight(PC12)};
+        var amounts = new double[AXIS.tagCount()][1];
+        var out = com.wormzjl.icheme.science.reaction.SiteReaction.crack(lean, AXIS, moles, amounts, new double[]{MODEL.molecularWeight(PC12)}, 633.15, 300);
+        double x = Reaction.passage(lean.rate(0, 633.15), 300);
+        assertEquals(x, out.delta()[lean.cracked()][0], 1e-15, "the cracked mass stays as cracked on pc12");
+        assertEquals(0, out.moles()[0], 0); assertEquals(0, out.heat(), 0);
     }
 
     /** Each tag's net consumption is the difference of the pooled sums to the bit; the made tags are ratio times used. */

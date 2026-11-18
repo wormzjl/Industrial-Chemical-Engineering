@@ -313,6 +313,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         refresh();
     }
     private static double[] nan(int n){var out=new double[n];Arrays.fill(out,Double.NaN);return out;}
+    /**
+     * Per compound of the list whether the thermal cracking law's products leave a column's bottom with the off-gas (T3
+     * stage 3): the law's gas compounds and hydrogen sulfide; none without a cracking plan.
+     */
+    private boolean[] crackingGases() {
+        var out=new boolean[axis.size()];var plan=tags.cracking();if(plan==null)return out;
+        for(var g:plan.table().law().gas()){int i=axis.indexOf(g.compound());if(i>=0)out[i]=true;}
+        int h=axis.indexOf(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE);if(h>=0)out[h]=true;
+        return out;
+    }
     /** Whether this operation carries tags (WP7a): its axis has tag records. */
     private boolean tagged(){return tags.tagCount()>0;}
     /** {@code a} less {@code b} on the world tag axis: an account's row keeps its sign, every other row is never below 0. */
@@ -1109,7 +1119,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // normal level's volume over the bottoms' volume flow, and the bottom's records act on it (BottomSite) before
             // TopSplit reads the acid it made and TagSplit the cores and fines. The site's result is applied here, in one
             // place: its tags' net consumption and its heat through the ledger (no moles), the heat off the bottoms' energy,
-            // the deposit into the trays' solid share below. T3's cracking joins it here with a change of moles per product.
+            // the deposit into the trays' solid share below. T3 stage 3: the cracking's change of moles joins it here, as
+            // TopSplit's block moves its compounds: the law's gases (and hydrogen sulfide) to the off-gas where the table has
+            // one, the rest in the bottoms, each at its product's price; the ledger books the moles made and their energy less
+            // the heat the cracking took.
             int bottom=t.product(Port.BOTTOMS,0);
             if(bottom>=0&&!step.passing()&&t.sump().known()&&!bottomRecords.isEmpty()) {
                 var bm=productMoles[bottom];double n=0;for(double v:bm)n+=v;
@@ -1119,8 +1132,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     pooled=site.pooled();r.residence=tau;r.conversions=site.share();deposit=site.depositKg();
                     var consumed=new TreeMap<String,Double>();
                     for(int q=0;q<site.consumed().length;q++)if(site.consumed()[q]!=0)consumed.merge(tags.tags().get(q).id(),site.consumed()[q],Double::sum);
+                    var made=new double[axis.size()];double joule=-site.heat();
+                    int offGas=t.product(Port.OFF_GAS,0);var gases=crackingGases();
+                    for(int c=0;c<made.length;c++) {
+                        double d=site.moles()[c];if(d==0)continue;
+                        int k=offGas>=0&&gases[c]?offGas:bottom;var a=products.get(k);var m=a.moles();m[c]+=d;
+                        products.set(k,new Account(m,a.energy()+d*r.enthalpy[k][c]));joule+=d*r.enthalpy[k][c];made[c]+=d;productMoles[k][c]+=d;pooledMoles[c]+=d;
+                    }
                     if(site.heat()!=0){var a=products.get(bottom);products.set(bottom,new Account(a.moles(),a.energy()-site.heat()));}
-                    topology.converted(new double[axis.size()],-site.heat(),consumed);
+                    topology.converted(made,joule,consumed);
                 }
             }
             // WP7c (plan 7.4, 8.3): the acid and base gases leave at the top and split on the sour water in the receiver; their
