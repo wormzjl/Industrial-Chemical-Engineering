@@ -72,3 +72,32 @@ WPP1 [island 11 ticks 4628-4728] STALLED (closure) residual 5.837733e-10 toleran
 WPP1 [island 11 ticks 4628-4728] ITERATION LIMIT (closure) residual 1.196920e-10 tolerance 1.000e-11: alpha0 1, accepted 3.125e-02, residual 3.4e-10..1.2e-10 alternating
 WPP1 [island 11 ticks 4628-4728] STALLED (closure) residual 8.499689e-10 tolerance 1.000e-11 steps 1: 1/0/8.499689e-10; caps so far 0
 ```
+
+## The converter world's stall named, and seed 77's island on its own crude (WPP-1, follow-ups)
+
+**Option C: one more run of `ConvertersTest`, alone.** The hold was the same: island 11, committed 4654, 5.0128e-10. The probe stopped at its 400-line limit, at ticks 4653–4703.
+
+- **Which closure.** 362 of the 400 failures are `PhaseLayout.wallClosure`, reached from `InventoryEquilibrium.close:295` ← `ConservativeTransport.reconstruct:163` ← `PassiveStepSolver.solvePasses:746`: the restate after each step pass. The vessel is node 1, the converter's tank. It is open (capacity infinite), 428.4 kg, 298.13 K, 101 301.8 Pa, 0.4953 m³, liquid and vapour. The tolerance is `InventoryEquilibrium.CLOSURE` = 1e-11 (line 266), already there at the 2026-10-21 rename, so older than this batch. The other 38 failures are the step passes (`StepEquations`, tolerance 1e-9).
+- **Correction: not a rounding floor.** WPP-1 read the stall as a residual at its rounding floor. The rows show otherwise.
+  - The balance rows are at rounding. The amount rows' largest term is 1.0 of its scale, with values near 1e-16. The energy row: U = −1.291e8 J against an energy scale of 1.291e8, value 4e-14 to 2e-12. The wall row is 0. Nothing large stands against the 1e-11.
+  - The residual sits in the equilibrium rows. Row 32 is the largest in 320 of the 362 failures (row 21 in 42), with rows 28–32 rising from −5.5e-11 to −9.9e-11 in one sample. These are the last five equilibrium rows, which by the row order are the vapour/liquid fugacity rows of the heaviest components that keep a vapour slot in the open tank (component names not printed). Over the failures the residual runs from 1.0e-11 to 9.7e-10, median 4.7e-11.
+  - Their spread under 4-ulp nudges of the iterate is 2.0e-14 to 4.4e-14. So the residual is 400 to 40 000 times above rounding, and a full Newton step should remove it (each row is linear in its own log-ratio unknown, slope −1). Yet the line search accepts 1/16 to 1/4096 of a step, the residual alternates, or it accepts none.
+  - So the Newton direction does not lower these rows. The likely cause, inferred: these components' vapour is a trace (at 298 K, a heavy cut's vapour mole fraction is far below 1e-15), and the decode or the trace rule does not follow the unknown there. Not proven.
+- **What brings it.** Nothing in the closure reads the converter. Its generator and void only keep the island flowing, so the tank is restated after every pass. From the code, any open vessel of a heavy crude at ambient with a vapour slot meets the same rows. The converter world is the first test that restates such a tank for thousands of ticks.
+- **Fix proposals** (the owner chooses):
+  - **A: name it first.** At a failing closure, print the failing rows' components, their decoded vapour amounts, and the Jacobian column of each row's own unknown against a central difference. One more run of `ConvertersTest`.
+  - **B: a vapour trace leaves the closure's layout.** A component whose vapour mole fraction is below the trace cutoff (`TraceTruncationPolicy`) loses its vapour slot in the closure, as `reactivate` and the frozen support already allow for a step's layout. Failure modes: a slot that returns at once (hysteresis). Pins: paths with heavy vapour traces move.
+  - **C: the balance rows decide the closure.** Accept a closure whose amount, energy and wall rows are within 1e-11 and whose equilibrium rows are within 1e-8. A trace's vapour carries about 1e-20 mol, and an ln-fugacity error of 1e-8 moves no mass. Failure mode: a component that is not a trace is left 1e-8 off its equilibrium. Pins: none on paths that converge today.
+
+**Seed 77's island on the harness's crude, with no seed run.** A test fixture (`tmp/wpp1/seed77/Seed77CapTest.java`):
+
+- **What it holds.** The network model; the Tia Juana feed (`TiaJuanaTestCatalog`, `tjl20_methane_nitrogen`); its 753 K, 1 atm equilibrium liquid, as the harness's hot generator gives it. The tank is rigid, 1 m³, with 221.96 kg of coke, at 714.2432 K and 185 352.9 Pa, at the printed state.
+- **The tank's nitrogen.** On the hot liquid alone the tank has no gas at that pressure (776.2 mol of liquid). The harness places every tank holding N₂ at 1 atm (about 40 mol in 1 m³). With 1.81 mol of N₂ added, the tank fills the wall with 9.3405e-5 m³ of gas holding 2.926e-3 mol (the seed: 9.3405e-5 m³ and 2.941e-3 mol), mostly N₂ (1.67e-3 mol) with light cuts.
+- **The island.** The generator at 244 kPa, junctions 15, 1 and 11 at their printed pressures (11 with its 4.8e-22 kg of dust), the tank on a 0.02 m line from junction 11, and two voids.
+- **Result: no cap.** The first step converges at dt = 4 s. In its first two Newton iterations, no amount's `.99 x / −d` falls below 1.
+- **What it still lacks against the seed's island.**
+  - The liquid: 777.6 mol against the seed's 809.8 mol in the same volume. The seed's oil is about 4 % lighter per mole after 5 000 ticks of coking and mixing; its per-component amounts, the traces included, were not printed.
+  - The carried edge flows: the seed's first Newton starts at 3.47 kg/s through the line, the fixture at the pipes' own start.
+  - The island's own compound list (20 compounds) and its compressor, filters and junction holdups (junction 11: 6.28e-3 m³).
+  - The contents (tags) are not among them: `StepEquations` reads no tags.
+- **Still unknown.** The seeds' capping column. A probe line in the harness run (the tank's per-component amounts at the hold) would let the fixture carry them; without it, the fixture cannot reach the seed's composition.
