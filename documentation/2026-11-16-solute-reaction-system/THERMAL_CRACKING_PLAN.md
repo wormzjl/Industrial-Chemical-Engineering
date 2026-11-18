@@ -1,0 +1,252 @@
+# Thermal cracking: one law for the light and the heavy compounds
+
+Status: design, 2026-11-18. Nothing is built. Owner's options are in section 12; the sources and what was read are in section 14.
+
+## 1. The request (owner, 2026-11-18)
+
+- "The coking may need to evolve into a full thermal cracking model, only coke formation is not sufficient".
+- "possible to put cracking of lighter compounds together with heavy compounds?"
+- "how to make this performance friendly"
+- "yes write a detailed design and justify your model selection"
+
+## 2. What exists today, and where it departs from the physics
+
+Bulk coking (plan 8.5) is Wiehe's phase-separation model on tags: `asphaltenes` → 0.825 `asphaltene_cores`, `resins` → 0.55 cores, cores above 1.3 × resins → 0.7 `coke_fines`, and the fines become the solid `icheme:coke` in a vessel. Wiehe's model also makes volatile products: every share that does not become cores (0.175 of the asphaltenes, 0.45 of the resins) is cracked oil and gas. The plan left that share in the oil as the same cut, and the rest of the heavy oil does not react at all.
+
+At the coking campaign's 753 K (480 °C) this shows:
+
+| | Today's law | A real hot residue |
+|---|---|---|
+| Coke | 15 to 26 wt% of the tank in minutes | The same order |
+| Gas and lighter cuts | None | Most of what reacts (a delayed coker: about 10 wt% gas, 16 wt% naphtha, 53 wt% gas oils at 21 wt% coke) |
+| Pressure of a closed tank | Falls to the bubble point: the contents shrink (WPS-1: 403 kPa to 173 kPa) | Rises: 10 wt% of 890 kg as gas is about 3 000 mol in 1 m³ |
+| Heat | 0.5 MJ per kg of coke | Endothermic by the bonds broken, several hundred kJ per kg of feed |
+
+Plan 8.6 books no heat for bulk coking because 1.9 % per hour at 370 °C is below 1e-4 of the duty. That holds for a crude unit and not for a drum at 480 °C.
+
+## 3. The physics, in numbers
+
+Thermal cracking is a chain of radical steps whose net effect is first order in the molecule that breaks: one carbon–carbon bond is cut, one molecule becomes two (a paraffin and an olefin), and the heat taken is that of the bond less the double bond formed.
+
+1. **Rate rises with size.** For n-paraffins at 500 °C Voge and Good give `k = (n − 1)(1.57 n − 3.9) × 10⁻⁵ s⁻¹`, `n` the carbon number. Hexadecane: 3.2e-3 s⁻¹. Butane: 7e-5 s⁻¹. Extended to the carbon numbers of the residue cuts (50 to 110) it gives 0.037 to 0.18 s⁻¹.
+2. **The same form reaches the residue.** Wiehe's measured rate for the heptane-soluble part of a vacuum residue at 400 °C is 0.013 per minute. The correlation on the bundled residue's own cuts, at 400 °C with 210 kJ/mol, gives a mass-mean 0.0229 per minute: 1.8 times Wiehe's. Two independent measurements, on molecules 4 to 16 carbons long and on residue, agree within a factor of two through one formula. A residue is more aromatic than a paraffin and its rings do not crack, which is the direction of the difference.
+3. **Activation energy.** 210 kJ/mol is the batch's value for residue (plan 8.5). A first-order fit of a long residue's visbreaking gives 224.8 kJ/mol (Krishna and others 1988); a course text states 50 kcal/mol (209 kJ/mol). Light paraffins need more: ethane about 270 kJ/mol. So the light compounds get their own constants (section 5.4).
+4. **Heat.** A scission makes one more molecule and takes about 85 kJ per mole of it. From the package's own formation enthalpies of real compounds: propane → ethylene + methane +82.7 kJ/mol, butane → ethylene + ethane +94.5, butane → propylene + methane +71.5; hexadecane → octane + 1-octene +84.9 (recalled values). Ethane → ethylene + hydrogen is a dehydrogenation, +136.3 kJ/mol, and is stated by Hess's law.
+5. **Temperature sorts the regimes.** Half-lives at 480 °C by the law of section 5 on the bundled cuts: the heaviest cut 16 s, the vacuum gas oil cuts 3 to 5 min, kerosene 30 min, light naphtha 3.4 h. At a coker's temperature only the heavy end reacts in the time it has; the same law at 850 °C cracks naphtha and propane in a fraction of a second.
+
+## 4. Model selection
+
+The batch's survey (`REACTION_MODELS_REVIEW.md`, section 7) weighed the families for each unit. This design needs one law that acts wherever hot hydrocarbon is held, on every crude the game can make. The criteria are the survey's, with the owner's rules:
+
+| Criterion | Why |
+|---|---|
+| Reads cut amounts and tags only, never a grade | Randomized crudes (plan 5.6, D13) |
+| Covers C2 to residue in one form | The owner's question |
+| Mass exact on the package's compounds | `rules/physics.md` |
+| Constants open and few | Redistributable sources; laws run before a build |
+| Cheap: no stiff solve, nothing in the flow Newton | The owner's question on performance |
+| Chemical-engineer depth, not a mechanism | The owner's rule for machine models |
+
+| Family | Examples | For | Against | Verdict |
+|---|---|---|---|---|
+| Coke only | Wiehe (today) | Induction time, built | No gas, no lighter cuts, wrong pressure sign | Kept as the coke path inside the new law |
+| Yield correlations | Gary and Handwerk, Maples, Volk | Robust, one input (carbon residue) | No time and no temperature: cannot say what a tank at 480 °C holds after 2 min, nor a furnace at 410 °C; coker only | The calibration target (section 6); stays the survey's choice for the delayed coker unit's table |
+| Discrete lumps | Del Bianco, Singh, Kataria, Köseoglu (4 to 7 lumps) | Time and temperature | Lumps are the fitted feed's boiling ranges, not the 12 cuts; constants per feed; no light end; no size rule to extend | Not chosen; Kataria is a cross-check if read |
+| **Rate by size with a product distribution, on the package's own species** | Stangeland 1974 and continuous lumping (the survey's choice for hydrocracking); Voge and Good's size law | Runs on the 12 cuts and the real light compounds as they are; two rate constants and two kernel constants; triangular, so closed form; any crude and any blend | The kernel is a model, calibrated to yields, not a mechanism; no feed-type effect until the type tags exist | **Chosen** |
+| Small molecular schemes | Sundaram and Froment (ethane, propane, butane) | Atoms exact, heats by Hess | 5 to 10 reactions per feed; cannot reach a cut | **Chosen for the light real compounds only**, as explicit records in the same law type |
+| Radical mechanisms, structure-oriented lumping, single-event | SPYRO, COILSIM1D, SOL | The truth for a cracker | Closed constants; thousands of species; inputs the mod lacks | Not chosen |
+
+So the law is one record type with two ways to state its products: a kernel for the cuts (generated from the package's list, so every package and every crude has it) and explicit stoichiometry for the light real compounds. It is the thermal counterpart of the form the survey already chose for hydrocracking, which keeps one mechanism in the code for both.
+
+## 5. The law
+
+### 5.1 Species and progress
+
+The reactants are the conserved compounds of the network package: the petroleum cuts and the hydrocarbons from ethane up. Methane, hydrogen and the non-hydrocarbons do not crack. A reactant's reacting mass in a stock is its own mass less the tags that have their own law or are already spent: `asphaltenes`, `resins`, `asphaltene_cores`, `coke_fines` and the new tag `cracked`.
+
+`cracked` (kg on its carrier; carried by every cut and every cracking compound; class `bound`) is the mass of the carrier that has cracked and has not yet been turned into products. It is the law's progress variable: the kinetics move mass into it, cheaply and under a certificate, and an exchange turns it into moles when it passes a flag (section 7).
+
+### 5.2 Rate
+
+`k_c(T) = φ · k500(n_c) · exp(−E/R · (1/T − 1/773.15 K))` for a cut `c`, with
+
+- `k500(n) = (n − 1)(1.57 n − 3.9) × 10⁻⁵ s⁻¹`, `n_c` the cut's carbon number from its formula in `thermochemistry.elements` (5.7 for `crude_pc01` to 110 for `crude_pc12`);
+- `E` = 210 kJ/mol (25 258 K), the batch's value;
+- `φ` = 0.567, set so that the mass-mean rate of the non-resin, non-asphaltene oil of the medium crude's residue (cuts `pc10` to `pc12`) is Wiehe's 0.013 per minute at 400 °C.
+
+Rates at 500 °C before `φ`, s⁻¹: `pc01` 2.4e-4, `pc04` 1.5e-3, `pc08` 9.4e-3, `pc10` 3.7e-2, `pc12` 1.85e-1. The catalog computes one rate per cut at load; a datapack cut gets its own from its formula.
+
+The asphaltenes and the resins keep Wiehe's rates (4.333e-4 and 2.167e-4 s⁻¹ at 400 °C). Their shares that do not become cores go to `cracked`: `asphaltene_reaction` makes 0.825 cores and 0.175 `cracked`; `resin_reaction` 0.55 and 0.45. `core_coking` is unchanged (0.7 of the excess to fines, 0.3 back to the oil).
+
+### 5.3 Products of a cut: the kernel
+
+One kilogram of cracked mass of a cut of carbon number `n` becomes:
+
+- `γ` kg of gas, by a fixed slate over C1 to C4 (methane 0.30, C2 0.27, C3 0.25, C4 0.18 by mass; C2 to C4 half paraffin, half olefin);
+- `1 − γ` kg spread over the carbon numbers 5 to `n − 1` with weight `j^p`, each carbon number placed on the two species that bracket it by the lever rule on carbon number (pentane, then the cuts).
+
+`p = 1` is a random cut of the chain (each bond equally likely). The measured yields ask for more light product than that: `p = 0` and `γ` = 0.05 to 0.07 fit both targets of section 6. What a kernel puts back on the reactant itself is no reaction; it is taken out and the rate is scaled by what is left (0.82 to 0.91 for the heavy cuts at `p` = 0), so the matrix is strictly triangular: products are always lighter.
+
+Constants to settle in the first package, by the two targets: `γ` (gas of a coker), `p` (naphtha of a coker). They are game values in the sense of the batch: fitted to open yields, not read from a kinetic paper.
+
+### 5.4 Products of a light real compound
+
+Explicit records of the same law type, atoms exact, heats by Hess's law from the `thermochemistry` records, each with its own rate and activation energy:
+
+| Reactant | Products (primary) | Heat, kJ/mol |
+|---|---|---|
+| Ethane | ethylene + hydrogen | +136.3 |
+| Propane | propylene + hydrogen; ethylene + methane | +124.9; +82.7 |
+| n-Butane, isobutane | propylene + methane; ethylene + ethane; butene + hydrogen | +71.5; +94.5; about +125 |
+| Pentanes, n-hexane | Olefin + paraffin pairs, by the kernel's rule on real compounds | about +85 |
+| Olefins, aromatics | Not cracked in this design (their secondary reactions make acetylene, benzene and coke: a cracker unit's detail) | |
+
+The constants are Sundaram and Froment's overall first-order steps. They are not read yet (the survey found two reproductions that disagree on two frequency factors): the light end waits for the paper (section 14). Until then the light compounds have no record and do not crack, which is right below about 650 °C.
+
+### 5.5 Heat
+
+- Cuts: `+85 kJ` per mole of molecules made: `85 kJ/mol × (Σ_j y_j / M_j − 1 / M_c)` per kg cracked, computed at load from the kernel and the package's molar masses. It needs no formation enthalpy of a cut. The catalog's estimated ones give the wrong sign (−6 to −200 kJ per kg cracked for `pc12`, `pc10`, `pc08`), which confirms the survey's finding (4.1) that they are too rough for a difference.
+- Real compounds: Hess's law.
+- The heat is taken from the stock where the exchange turns `cracked` into moles, as the coke's heat is today.
+- `core_coking`'s 0.5 MJ per kg of coke stood in for all coking heat. With the cracking heat booked, it would count the heat twice: option X4.
+
+### 5.6 What the tags of a cracked mass do
+
+| Tag class | Rule at the exchange |
+|---|---|
+| `bound` on the cut (sulfur, nitrogen, acid) | Goes with the mass onto the product cuts that carry the tag, in proportion to the mass each gets. The share of the gas products has no carrier: sulfur becomes hydrogen sulfide, taking its mass from the gas share (plan 14: a tag that becomes a compound); nitrogen and acid stay on the reactant |
+| `dissolved` (asphaltenes, resins, cores, fines, metals, salt) | Stay on the reactant: they are not part of the reacting mass. If the reactant's moles run out, the vessel's stranding rule moves them to the heaviest cut (plan 5.4) |
+| Accounts | Untouched |
+
+## 6. The law run on the bundled medium crude
+
+Script: `tmp/cracking-law/law.mjs` on `src/main/resources/data/icheme/materials` (it moves to a tool folder with the first package). Feed: the residue `pc10` to `pc12` (20.2 wt% of the crude) unless stated. `φ` 0.567, `γ` 0.05, `p` 0; 85 kJ per mole made. Mass closes to 1e-14 in every case.
+
+| Case | Gas | Naphtha (C5 to `pc03`) | Distillate (`pc04` to `pc07`) | Gas oil (`pc08`, `pc09`) | Residue left | Coke | First coke | Heat, kJ per kg of feed |
+|---|---|---|---|---|---|---|---|---|
+| Coke drum, 450 °C, 4 h, vapours below `pc09` leave | 7.0 | 16.6 | 35.9 | 19.4 | 0 | 21.0 | 3.5 min | 449 |
+| Visbreaker coil, 460 °C, 120 s | 2.0 | 3.9 | 8.1 | 10.7 | 75.4 | 0 | none | 126 |
+| Soaker, 430 °C, 20 min | 3.6 | 7.8 | 15.5 | 17.7 | 44.3 | 11.3 | 9.4 min | 224 |
+| Closed tank, 480 °C, 150 s (the campaign) | 4.4 | 9.9 | 19.1 | 19.9 | 31.7 | 15.1 | 0.9 min | 273 |
+| Column bottom, 360 °C, 5 min | 0.03 | 0.05 | 0.11 | 0.16 | 99.65 | 0 | none | 2 |
+| Vacuum heater, 410 °C, 30 s | 0.05 | 0.09 | 0.20 | 0.29 | 99.36 | 0 | none | 3 |
+| Crude heater, 370 °C, 60 s, whole crude | 0.00 | | | | | 0 | none | 0 |
+| Hot storage, 350 °C, 24 h | 2.9 | 5.9 | 12.0 | 14.7 | 58.1 | 6.4 | 15.8 h | 178 |
+
+All in wt% of the feed.
+
+Against open yields:
+
+- **Delayed coker.** Gary and Handwerk at the same coke (21.0 wt%, a carbon residue of 13.1): gas 9.7, naphtha 15.8, gas oils 53.5. The law gives 7.0, 16.6 and 55.3. With `γ` = 0.08 and `p` = 0.5 it gives gas 12.7 and naphtha 10.2, so the two constants bracket the target; the fit is the first package's.
+- **Visbreaker.** Coils run at 450 to 485 °C; gas plus gasoline of a few percent and a residue conversion of about a fifth are the textbook order (recalled). The law gives 5.9 wt% and 24.6 %.
+- **Heat.** 449 kJ per kg of feed for the coker is inside the 0.3 to 0.8 MJ/kg of coking heats that the batch recalled for `core_coking`.
+- **A crude unit is not moved.** A column bottom at 360 °C for 5 min converts 0.35 % and makes 0.03 wt% of gas; a vacuum heater 0.05 wt%. On the 573 900 kg/h preset that is about 35 kg/h of cracked gas from the atmospheric bottoms: real (crude and vacuum units make cracked gas), and below 1e-4 of the stream, so the references move by less than their tolerances. Section 9 says how they are kept exact.
+- **The soaker cokes at 9.4 min.** That is the existing coke law (plan 8.5's table: 9.5 min at 430 °C for the medium residue), not the cracking. A real soaker runs 15 to 25 min at this temperature at the edge of its stability; the game's residue is a little less stable. Not changed here.
+
+Two things the run shows that the build must handle:
+
+1. **Hydrogen.** By the species' formulas the products hold 7 % more hydrogen than the feed in the coker case (2 to 6 % in the others): the cuts have one fixed hydrogen content each, and a cracked product is poorer in hydrogen than a straight-run cut of the same boiling range. Mass is exact; hydrogen by formula is not. Option X5.
+2. **The kernel's light end decides the pressure.** Gas of 5 wt% of a tank is the difference between a tank that sags to its bubble point and one that pressurises its line. The gas share is the constant to fit first.
+
+## 7. How it runs in the engine
+
+### 7.1 Sites and passes
+
+The sites are today's: a vessel of constructed equipment, a heat side's passage, a column's bottom (plan 7.2, D4). Nothing new is evaluated on the tick loop.
+
+1. **Kinetics, on tags, in the tag pass.** `Reactions.evaluate` gives a site one first-order term per reacting carrier: `carrier mass less its spent tags → cracked`, with the coefficient `k_c(T)` (the 1 % rule recomputes it). The tag pass applies it as it applies every first-order term, in a vessel over the interval and in a passage by its residence time. A term exists only where `k_c · τ` is at or above a screen (1e-9 of the carrier per interval, the decoking screen's kind), so a site below about 330 °C has no term and an island without one runs bit for bit as today.
+2. **Exchange, at an interval's start.** `SoluteExchange` gains a cracking part after the solid part: a vessel whose `cracked` over all carriers passes the flag (X3: 1e-3 of its liquid's mass; with no liquid, above 0) turns it into products: each carrier loses `cracked_c / M_c` moles, each product gains `cracked_c · y_cj / M_j`, the tags move by 5.6, the heat of 5.5 is taken from the vessel's energy, and one `SOLUTE` transfer books it. The vessel is then closed by the existing refresh, with the gas space rule of WPS-2 and a liquid-full vessel's pressure rise.
+3. **A passage** posts its `cracked` to the stock it flows into, as hydrolysis posts its acid chloride (plan 8.2). The heat is therefore taken in the receiving vessel, not along the coil: option X6.
+4. **Compounds the island lacks** (a gas product on an island of oil only): the island grows its list on the engine's schedule, as it does for hydrogen chloride (WP4b); the `cracked` tag waits until then.
+5. **A column** takes `cracked` through its accounts as a bound tag (WP7a) and exchanges at its bottom's site with WP7d.
+
+### 7.2 The triangular solve
+
+Inside one exchange, products that are themselves heavy cuts do not react again: they do in the next intervals through their own terms. So an exchange is one multiplication by the yield matrix, `O(species²)` with about 20 species, and the kinetics are the tag pass's linear solve. There is no stiff integration and no new unknown in the flow Newton.
+
+### 7.3 Certificates
+
+- A tag term replays under a certificate (WP4c). The certificate's horizon ends at the interval where an exchange becomes due (WPX-1's `exchangeDue`, which gains the cracking part).
+- A warm tank that cracks slowly stays certified for many intervals and exchanges once per flag: at 350 °C the residue reaches the flag about every 2.6 min of process time (1e-3 at 6.4e-4 per minute).
+- A hot vessel exchanges every interval and is solved every slice, as a coking tank is today (0 of 3 429 island-slices certified in the campaign).
+
+### 7.4 Steady crackers are units
+
+A coil, a soaker drum or a cracking furnace that runs steadily is a reactor unit on the `Ports` hook with a yield table (plan 14): the same law, integrated once per operating point as a plug (as `Plug.run` integrates the combustion), reused until a drift band is left. Its heat is booked on its duty, along the coil. The delayed coker and the steam cracker of the survey become these units; they are the next design task, and this law is their kinetic model. The in-network law is for what happens where the player did not build a reactor: a hot tank, a furnace pass that runs too hot, a column bottom.
+
+## 8. Performance
+
+| Measure | What it saves |
+|---|---|
+| The screen on `k · τ` | A world below about 330 °C has no term: no cost, bit for bit |
+| Rates and yield matrix built once per package at load | No per-site model work |
+| Kinetics on a tag, moles at a flag | No closure and no flash until 0.1 % has reacted; certificates hold between exchanges |
+| Triangular, closed form | No stiff solver, no Newton unknown |
+| Few gas compounds, added only to islands that crack past the flag | Flash cost grows with the compound count: X7 |
+| Steady crackers as units with a table | One integration per operating point, not per slice |
+
+What stays expensive: an island with a vessel that cracks fast is solved every slice until its reactants run out. Judged by counters on the coking campaign against today's (WPC-3: Newton iterations 8.59 and Newton solves 1.96 per accepted step, 978 phase seeds, 3 871 solid exchanges): the same worlds with the cracking law, the cold worlds bit for bit, and the count of exchanges and island growths. No times.
+
+## 9. Results that move, and how they are kept
+
+- An island with no site at or above the screen: nothing moves.
+- A crude unit's heaters and column bottom at 360 to 410 °C sit above the screen and would make 0.03 to 0.05 wt% of gas. To keep every reference exact, the first build keeps the bulk coking window (613 K) for the cracking term in a vessel and a column bottom, and gives a heat side the same window; each reference fixture is then checked for a site above 613 K. Those that have one (the vacuum heater's fixtures, the coking tests) are stated old and new in their package's report.
+- The coking tests (`CertifiedReactionsTest`, `DecokeEngineTest`'s feeds, `RigidGasSpaceTest`'s engine case) move: a tank that cokes now also makes gas. Their pins are measured again in the package that turns the law on.
+
+## 10. Formats
+
+- One solute record `cracked` and the cracking reaction records: catalog files with their revisions. Tags are saved by id, so facts schema 31 holds them with no new field.
+- `Reaction`'s law types gain `cracking` (saved by name). A reaction's `enthalpy` gains the form "joule per mole made".
+- No wire change. No state field: a term is a `TagPlan.Term` as today.
+- New compounds in a save's island lists come by island growth, as hydrogen chloride does.
+
+## 11. Work packages
+
+| WP | Content | Done when |
+|---|---|---|
+| T0 | Sources read (section 14): Voge and Good's temperature and units, Wiehe's constants, Sundaram and Froment's first-order steps, one visbreaking set. The owner fetches the paywalled ones | The plan's "recalled" marks are replaced or the numbers corrected |
+| T1 | `science/reaction`: the law type, the rate by carbon number, the kernel, the heat by molecules made; pure tests on this plan's table; `γ` and `p` fitted to the coker target; the script as a tool | The table of section 6 from the code, to 1e-12 against the script |
+| T2 | The tag `cracked`, the records, the term in `Reactions`, the exchange's cracking part, island growth for products, the ledger across cuts, tags and compounds | A closed hot tank makes gas and coke; mass and energy exact; its pressure rises; certificates end at the flag |
+| T3 | Heat sides and the column's bottom (with WP7d); the references of section 9 | A furnace pass at 460 °C makes the coil's yields in its receiver; every moved pin stated |
+| T4 | The light real compounds' records (after T0) | Ethane and propane at 800 to 850 °C reach the paper's conversions |
+| T5 | The coking campaign again, form C and form H, with the law on | Counters against WPC-3; new holds reported |
+| Later | The reactor units of plan 14 on this law: visbreaker and soaker, delayed coker, steam cracker | Their own plan |
+
+T1 can start beside WP7c. T2 changes `Reactions` and `SoluteExchange`, the files of WPT-1 and WP7d, so it follows them.
+
+## 12. Owner's options
+
+| | Question | Options | Recommended |
+|---|---|---|---|
+| X1 | The model | The law of section 5; or coke only with the reactor units later | Section 5 |
+| X2 | When | In this batch after WP7 and before WP8 and WP9; or the next batch | This batch: WP8 and WP9 show the law |
+| X3 | The flag that turns progress into moles | 1e-3 of the vessel's liquid (the pressure lags by at most that share reacted); 1e-4; none (every interval) | 1e-3 |
+| X4 | The coke's own heat (0.5 MJ/kg) once cracking books its heat | Set to 0; keep both | 0 |
+| X5 | Hydrogen by formula (+2 to +7 % in the products) | Accept and state it; carry the deficit as an `olefins` tag for later units (plan 14 names the tag); close it by more coke | The tag |
+| X6 | Heat of a passage's cracking | In the receiving vessel (simple; a coil outlet reads up to 40 K hot for a visbreaker's severity); along the passage as a reaction heat (the certificate refuses such a graph today) | The receiver; the coil's own heat with the reactor unit |
+| X7 | Gas products | Seven compounds (methane, ethane, ethylene, propane, propylene, n-butane, 1-butene); four (methane, ethylene, propylene, n-butane) | Four in the network, seven in a cracker unit |
+| X8 | Sulfur of the gas share | To hydrogen sulfide; stays on the reactant | Hydrogen sulfide |
+
+## 13. Risks
+
+- The size law is used far beyond its measured range (C4 to C16, to carbon number 110). The check against Wiehe is one point at 400 °C; a second, on a visbreaking set, is T0's.
+- The kernel is fitted to two coker yields. A crude with other chemistry cracks the same way until the type tags exist (plan 14).
+- A liquid-full rigid vessel that makes gas pressurises fast. That is the physics, and it will meet relief devices and the holds of WPT-1's kind more often: T5 measures it.
+- The soaker's early coke (section 6) limits how far a visbreaker can run in the game; it is Wiehe's limit with the bundled resins and may need the owner's eye when the unit is designed.
+- Island growth with gas compounds raises the flash cost of every island that cracks.
+
+## 14. Sources
+
+| Source | Used for | Status |
+|---|---|---|
+| H. H. Voge and G. M. Good, "Thermal Cracking of Higher Paraffins", J. Am. Chem. Soc. 71 (1949) 593 | The size law | Form confirmed by a secondary source (a 2007 Ind. Eng. Chem. Res. paper quotes it and notes the authors did not hold it true for all paraffins); 500 °C and s⁻¹ recalled, not read |
+| I. A. Wiehe, Ind. Eng. Chem. Res. 32 (1993) 2447, doi 10.1021/ie00023a001 | Residue rate, coke path | Recalled (plan O5) |
+| Krishna and others, Fuel 67 (1988), visbreaking of Aghajari long residue ([open copy](https://krishnapdf.cocosimulator.org/krishna_Fuel_1988.pdf)) | First order, 224.8 kJ/mol | Seen in a search result, not read |
+| Penn State FSC 432, thermal cracking ([course text](https://courses.ems.psu.edu/fsc432/node/638)) | 50 kcal/mol | Seen, not read |
+| Gary and Handwerk's coker correlations (in the survey: read, checked on a worked example) | Calibration target | Read by the survey |
+| Sundaram and Froment, Chem. Eng. Sci. 32 (1977) 601, doi 10.1016/0009-2509(77)80225-X | Light compounds | Not read; two reproductions disagree (survey 7.5) |
+| Kataria and others, Ind. Eng. Chem. Res. 43 (2004) 1373, doi 10.1021/ie0305723 | Visbreaking cross-check | Not read |
+| Volk, Wisecarver and Sheppard, Fundamentals of Delayed Coking ([OSTI](https://www.osti.gov/servlets/purl/807578)) | Coker yields against pressure | Open, not mined |
+| The package's `thermochemistry` records | Hess's law at the light end | In the repository |
+
+Papers for the owner to fetch, in order of need: Voge and Good 1949; Sundaram and Froment 1977; Wiehe 1993; Kataria 2004.
