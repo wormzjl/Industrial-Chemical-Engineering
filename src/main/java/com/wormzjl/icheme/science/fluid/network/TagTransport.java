@@ -460,6 +460,8 @@ public final class TagTransport {
         if (plan_ != null && !plan.washIds().isEmpty()) plan_.settleWashes(pipeIndex);
         // CK-2: what a coked side's burn gives to and takes from the six accounts, as their sources and debts, before any system.
         if (plan_ != null && !plan.burnIds().isEmpty()) plan_.settleBurns(pipeIndex);
+        // T3 stage 2: what a hot coil's plug cracked, as cracked_paid's sources at each link's receiver, before any system.
+        if (plan_ != null && !plan.paidIds().isEmpty()) plan_.settlePaid(pipeIndex);
         // The tags with a term, each alone in the records' order (D-r3, D-r4); their products become the made tags' sources.
         if (plan_ != null) for (int t : plan_.order) if (plan_.term(t)) for (int c = 0; c < carriers; c++) plan_.solveAlone(t, c);
         // The kinds of system: BOUND every phase, DISSOLVED the liquids, ACID_GAS row by row the liquids where held, else the gas.
@@ -823,10 +825,11 @@ public final class TagTransport {
                     crackK[crack.carrier()][i] += crack.coefficient();
                 }
             }
-            // T3: the passage shares by carrier and pipe; a pipe's two directions share its X.
+            // T3: the passage shares by carrier and pipe; a pipe's two directions share its X. A paid passage's warm terms are
+            // not applied: its plug's cracking is posted as cracked_paid (settlePaid, T3 stage 2).
             for (long id : plan.passageIds()) {
                 Integer p = pipeIndex.get(id);
-                if (p == null) continue;
+                if (p == null || !plan.paid(id).isEmpty()) continue;
                 for (var crack : plan.passages(id)) {
                     if (!(crack.coefficient() > 0)) continue;
                     if (cracking == null) throw new IllegalStateException("Tag transport: a cracking term on pipe " + id + " on a model without a cracking plan");
@@ -1049,6 +1052,39 @@ public final class TagTransport {
          * to the mass each moved on that link (an account rides on whatever flows, WPK-2b); a fixed receiver gets them as
          * delivered (more or less). Each tag must be an account. One {@code decokeBurns} count per pipe that burnt.
          */
+        /**
+         * The paid cracking (T3 stage 2): on each link of a pipe with paid terms, per carrier its plug's kg per kg of the
+         * stream times the mass the link moved, at most the carrier's own mass moved, made as {@code cracked_paid} at the
+         * link's receiver (its source; a fixed receiver books it as {@code EXCHANGE}). The pipe's reaction heat is the same
+         * per kg times the same mass, so the heat paid and the mass it was paid for are one product. The tag is then solved
+         * with the other bound tags.
+         */
+        void settlePaid(Map<Long, Integer> pipeIndex) {
+            var model = pass.model; var cracking = model.cracking();
+            if (cracking == null || cracking.paid() < 0) throw new IllegalStateException("Tag transport: paid cracking on a model without the tag cracked_paid");
+            int t = cracking.paid(); var mw = model.molarMass();
+            for (long id : plan.paidIds()) {
+                Integer p = pipeIndex.get(id);
+                if (p == null) continue;
+                for (int d = 0; d < 2; d++) {
+                    int l = 2 * p + d, j = pass.receiver[l];
+                    double mass = 0;
+                    for (int c = 0; c < pass.carriers; c++) mass += pass.moved[ALL][l][c] * mw[c];
+                    if (!(mass > 0)) continue;
+                    for (var crack : plan.paid(id)) {
+                        int c = crack.carrier();
+                        if (c >= pass.carriers) throw new IllegalStateException("Tag transport: paid cracking on pipe " + id + " names carrier " + c + ", not on the island's list");
+                        double kg = Math.min(crack.coefficient() * mass, pass.moved[ALL][l][c] * mw[c]);
+                        if (!(kg > 0)) continue;
+                        made[t] += kg;
+                        if (pass.fixed[j]) { pass.book(pass.nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += kg; continue; }
+                        if (sources[t] == null) sources[t] = new double[pass.n][pass.carriers];
+                        sources[t][j][c] += kg;
+                    }
+                }
+            }
+        }
+
         void settleBurns(Map<Long, Integer> pipeIndex) {
             var model = pass.model; var mw = model.molarMass();
             for (long id : plan.burnIds()) {

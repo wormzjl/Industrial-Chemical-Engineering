@@ -56,7 +56,7 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
 
 ## The integrator
 
-`StiffMarch` is the one integrator.
+`StiffMarch` (`science/math`, shared with the cracking plug) is the one integrator.
 
 - **Step:** backward Euler with step doubling (one full step and two half steps), and Richardson extrapolation when no
   entry goes negative.

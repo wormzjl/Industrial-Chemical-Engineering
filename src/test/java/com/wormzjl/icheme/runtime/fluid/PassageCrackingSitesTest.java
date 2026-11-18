@@ -136,6 +136,35 @@ class PassageCrackingSitesTest {
         for (var term : plan.pipe(PhysicalFluidTopology.sideIdentity(SIDE))) assertInstanceOf(Reaction.ThresholdDeposit.class, RECORDS.get(term.reaction()).law(), "no first-order term: " + plan);
     }
 
+    /**
+     * T3 stage 2: the switch does not chatter. One side booked again and again with both ends at a temperature that gives its
+     * largest share {@code X} (crude_pc12's) of 0.7 %, 1.2 %, 0.7 %, 0.4 % and 0.7 %: warm, hot, still hot inside the band,
+     * warm below 0.5 %, still warm inside the band.
+     */
+    @Test void theSwitchHoldsItsStateInsideTheBand() {
+        var crackingPlan = tags.cracking(); int c = index("crude_pc12"); double tau = 30;
+        double[] targets = {.007, .012, .007, .004, .007};
+        boolean[] hot = {false, true, true, false, false};
+        PassiveNetwork first = null; Rig rig = null;
+        for (int k = 0; k < targets.length; k++) {
+            // Both ends at the temperature whose rate gives the target share over tau.
+            double want = -Math.log1p(-targets[k]) / tau, lo = 613.5, hi = 800;
+            for (int i = 0; i < 80; i++) { double mid = (lo + hi) / 2; if (crackingPlan.rate(c, mid) < want) lo = mid; else hi = mid; }
+            double t = (lo + hi) / 2;
+            var graph = new PassiveNetwork(List.of(node(SUPPLY, residue(t), NodeKind.GENERATOR), node(DRAIN, residue(t), NodeKind.VOID)),
+                    List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 0, 1, PASSAGE)));
+            if (rig == null) { rig = new Rig(graph); first = graph; }
+            double volume = first.pipes().getFirst().volume();
+            rig.book(result(graph, List.of(stream(100, volume / tau * 5, 0))));
+            var plan = rig.plan();
+            double largest = 0;
+            for (var term : plan.passages(PhysicalFluidTopology.sideIdentity(SIDE))) largest = Math.max(largest, term.coefficient());
+            System.out.printf(Locale.ROOT, "T3_SWITCH %.2f K: largest X %.4f %%, hot %s%n", t, 100 * largest, plan.hotIds().contains(PhysicalFluidTopology.sideIdentity(SIDE)));
+            assertEquals(targets[k], largest, .02 * targets[k], "the largest share");
+            assertEquals(hot[k], plan.hotIds().contains(PhysicalFluidTopology.sideIdentity(SIDE)), "step " + k + " at X " + largest);
+        }
+    }
+
     /** The same side with the residue moving as a vapour (its volume in the gas row): it has its passage terms too. */
     @Test void aVapourSideHasItsTerms() {
         var plan = plan(613.15, 683.15, 2, 30);
