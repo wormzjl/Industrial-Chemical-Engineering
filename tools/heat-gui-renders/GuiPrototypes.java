@@ -95,6 +95,7 @@ public final class GuiPrototypes {
         out.addAll(List.of(pipelineTool(), gauge(), thermometer(), vessel(), unit()));
         out.addAll(alarmBeacons());
         out.addAll(OperationPrototypes.operation());
+        out.addAll(OperationPrototypes.wall());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
@@ -861,7 +862,8 @@ public final class GuiPrototypes {
     }
 
     static CalculatorColumn.PumpDuty sampleDuty(String name, double flow, double head, double density) {
-        var duty = com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing.duty(new com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing.Load(flow, head, 0, null, density));
+        var duty = com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing.duty(new com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing.Load(flow, head, 0, null, density),
+                new com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing.Size(.1)); // a 100 mm discharge: the sample's NPSH (0.35.1 sizes the pump)
         return new CalculatorColumn.PumpDuty(name, duty.flow(), duty.head(), duty.shaft(), duty.npsh(), duty.motor());
     }
 

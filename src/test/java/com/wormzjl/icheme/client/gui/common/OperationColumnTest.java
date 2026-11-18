@@ -190,13 +190,10 @@ public class OperationColumnTest {
                 for (var in : inputs()) tables.addAll(OperationColumn.tables(in.view(), in.units(), t));
                 for (var material : com.wormzjl.icheme.science.integrity.Metallurgy.values())
                     tables.add(OperationColumn.wear(stopped(designs().get(1), new OperationView.Wear(.4, .07, 12.34, material)), t));
-                for (var table : tables) {
-                        for (int room : new int[]{inside, inside - ScrollView.BAR - 2}) {
-                            int[] widths = OperationColumn.widths(table, room, M);
-                            assertEquals(room, java.util.Arrays.stream(widths).sum(), at + ": the table across the glass");
-                            for (var row : table) for (int i = 0; i < row.length; i++) assertTrue(M.width(row[i]) + OperationColumn.PAD <= widths[i], at + ": a cell cut: " + row[i]);
-                        }
-                    }
+                // The wall per part (WP7f): every mechanism with a two-digit pH on a wall of sixteen parts, running and stopped.
+                for (var wear : List.of(longestParts(true), longestParts(false))) tables.add(OperationColumn.wear(stopped(designs().get(1), wear), t));
+                for (var table : tables)
+                    for (int room : new int[]{inside, inside - ScrollView.BAR - 2}) assertTableFits(table, room, at);
                 var status = AssemblyColumn.display(width);
                 for (var in : inputs()) assertTrue(M.width(OperationColumn.status(in.view(), t).text()) <= status.w(), at + ": the status cut: " + OperationColumn.status(in.view(), t).text());
                 // Every limit naming a two-digit member, with rule A's note: the longest status lines.
@@ -230,6 +227,54 @@ public class OperationColumnTest {
         // The integrity table (layout B, 2026-11-16) comes fourth, under the last solve, where the glass scrolls: the usual
         // column's first four tables take 272 px of a 231 px glass (measured 2026-11-16; the three take 214).
         assertEquals("Integrity", OperationColumn.tables(usual.view(), UNITS.getFirst(), t).get(3).getFirst()[0]);
+    }
+
+    /** A wall of {@link OperationView.Wear#MAX_PARTS} parts with the longest texts: a draw 10 and over, every mechanism, wet at pH 12.3; rated where {@code running}. */
+    static OperationView.Wear longestParts(boolean running) {
+        var mechanisms = com.wormzjl.icheme.science.integrity.Mechanism.values();
+        var parts = new ArrayList<OperationView.Wear.Part>();
+        for (int i = 0; i < OperationView.Wear.MAX_PARTS; i++) {
+            var kind = i == 0 ? com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM : i == 14 ? com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP
+                    : i == 15 ? com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER : com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW;
+            parts.add(new OperationView.Wear.Part(kind, kind == com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW ? i - 1 : 0, .38, running ? 14.36 : 0,
+                    running ? mechanisms[i % mechanisms.length] : null, true, running ? 12.25 : Double.NaN, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL));
+        }
+        return new OperationView.Wear(.4, .38, running ? 14.36 : 0, com.wormzjl.icheme.science.integrity.Metallurgy.STAINLESS_STEEL, parts);
+    }
+
+    /**
+     * A table on a glass {@code room} wide: across it where it fits, every cell its text and its pad; stacked where it does
+     * not (WP7f), its header's name and last cell on one line, each entry's name on its line, its other cells in columns on
+     * the next, and its last cell on a third line where the stack gives it one: nothing cut, units whole.
+     */
+    private static void assertTableFits(List<String[]> table, int room, String at) {
+        int n = table.getFirst().length;
+        if (OperationColumn.fits(table, room, M)) {
+            int[] widths = OperationColumn.widths(table, room, M);
+            assertEquals(room, java.util.Arrays.stream(widths).sum(), at + ": the table across the glass");
+            for (var row : table) for (int i = 0; i < n; i++) assertTrue(M.width(row[i]) + OperationColumn.PAD <= widths[i], at + ": a cell cut: " + row[i]);
+            return;
+        }
+        boolean third = OperationColumn.third(table, room, M);
+        var header = table.getFirst();
+        String last = OperationColumn.headerLast(table);
+        if (OperationColumn.header(table, room, M)) assertTrue(M.width(header[0]) + M.width(last) + 6 <= room, at + ": a stacked header cut: " + header[0]);
+        else assertTrue(M.width(header[0]) + 3 <= room && M.width(last) + 6 <= room, at + ": a stacked header line cut: " + header[0] + ", " + last);
+        var rest = new ArrayList<String[]>();
+        for (var row : table) {
+            var cut = row.clone();
+            cut[0] = "";
+            if (third) cut[n - 1] = "";
+            rest.add(cut);
+        }
+        int[] widths = OperationColumn.widths(rest, room, M);
+        assertEquals(room, java.util.Arrays.stream(widths).sum(), at + ": the stacked cells across the glass");
+        for (int r = 1; r < table.size(); r++) {
+            var row = table.get(r);
+            assertTrue(M.width(row[0]) + 3 <= room, at + ": a stacked name cut: " + row[0]);
+            for (int i = 1; i < n; i++) assertTrue(M.width(rest.get(r)[i]) + OperationColumn.PAD <= widths[i], at + ": a stacked cell cut: " + row[i]);
+            if (third) assertTrue(M.width(row[n - 1]) + 9 <= room, at + ": a stacked last cell cut: " + row[n - 1]);
+        }
     }
 
     private static Map<String, Column.Button> buttons(List<Column.Row> rows) {
@@ -420,10 +465,10 @@ public class OperationColumnTest {
         var s = designs().get(1);
         var running = new OperationColumn.Input(running(s, Phase.RUNNING), false, u);
         var wear = OperationColumn.wear(running.view(), t);
-        assertArrayEquals(new String[]{"Integrity", "Carbon steel"}, wear.get(0));
-        assertArrayEquals(new String[]{"Tray capacity", "86 %"}, wear.get(1));
-        assertArrayEquals(new String[]{"Wall left", "72 %"}, wear.get(2));
-        assertArrayEquals(new String[]{"Wall rate", "0.42 mm/y"}, wear.get(3));
+        assertArrayEquals(new String[]{"Integrity", "", "", "Carbon steel"}, wear.get(0));
+        assertArrayEquals(new String[]{"Tray capacity", "86 %", "", ""}, wear.get(1));
+        assertArrayEquals(new String[]{"Wall", "72 %", "0.42 mm/y", ""}, wear.get(2), "a wear without its parts shows its one wall");
+        assertEquals(3, wear.size());
         assertSame(wear.getFirst()[0], OperationColumn.tables(running.view(), u, t).get(3).getFirst()[0], "the integrity fourth, after the last solve");
         assertArrayEquals(wear.get(1), OperationColumn.tables(running.view(), u, t).get(3).get(1));
         var idle = new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", s, true), false, u);
@@ -442,6 +487,51 @@ public class OperationColumnTest {
         assertEquals("Trays fouled", conditions.get(1)[0]);
         assertEquals("60 %", conditions.get(1)[1], "the trays' capacity left");
         assertEquals("Weeping", conditions.get(2)[0]);
+        assertEquals(Set.of(), t.missing);
+    }
+
+    /**
+     * The wall per part (WP7f, option C, the owner's pick of 2026-11-18): a row per part that has lost wall or has a rate,
+     * its rate empty where it has none and its cause empty where no mechanism governs it, the pH where it is wet and has one;
+     * the parts with neither in one "Other parts" row; a stopped column's worn parts keep their rows with no rate. On a
+     * glass 190 px wide the table stacks, its causes on lines of their own, with nothing cut in this test's 6 px font (the
+     * longest cause, "Under-salt corrosion, pH 12.3", takes 174 px in it; the 320 by 240 render, a 143 px glass, holds it in the game's font).
+     */
+    @Test
+    void theIntegrityTableListsThePartsThatLoseWall() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var s = designs().get(1);
+        var acid = com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE;
+        var steel = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
+        var parts = List.of(new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, 1, .40, com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION, false, Double.NaN, steel),
+                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, 0, null, false, Double.NaN, steel),
+                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 1, .9, 0, null, false, Double.NaN, steel),
+                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, 1, 14.36, acid, true, .94, steel),
+                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER, 0, .82, 4.2, acid, true, Double.NaN, steel));
+        var wear = OperationColumn.wear(stopped(s, new OperationView.Wear(0, .82, 14.36, steel, parts)), t);
+        assertEquals(List.of(List.of("Integrity", "", "", "Carbon steel"), List.of("Tray capacity", "100 %", "", ""),
+                List.of("Bottom", "100 %", "0.40 mm/y", "Sulfidation"), List.of("Side draw 2", "90 %", "", ""),
+                List.of("Top", "100 %", "14.36 mm/y", "Acid chloride, pH 0.9"), List.of("Condenser", "82 %", "4.20 mm/y", "Acid chloride"),
+                List.of("Other parts", "100 %", "", "no loss")), wear.stream().map(List::of).toList());
+        // Stopped: no rates; the worn parts keep their rows, the whole ones share the last.
+        var stoppedParts = List.of(new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, .97, 0, null, false, Double.NaN, steel),
+                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, 0, null, false, Double.NaN, steel),
+                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, .38, 0, null, false, Double.NaN, steel));
+        var still = OperationColumn.wear(stopped(s, new OperationView.Wear(.175, .38, 0, steel, stoppedParts)), t);
+        assertEquals(List.of(List.of("Bottom", "97 %", "", ""), List.of("Top", "38 %", "", ""), List.of("Other parts", "100 %", "", "no loss")),
+                still.subList(2, still.size()).stream().map(List::of).toList());
+        // A wall with every part whole and no rate: only the last row.
+        var whole = OperationColumn.wear(stopped(s, new OperationView.Wear(0, 1, 0, steel, List.of(new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, 1, 0, null, false, Double.NaN, steel)))), t);
+        assertEquals(3, whole.size());
+        assertArrayEquals(new String[]{"Other parts", "100 %", "", "no loss"}, whole.get(2));
+        // A narrow glass: the longest table stacks, its causes on lines of their own, nothing cut.
+        for (boolean running : new boolean[]{true, false}) {
+            var table = OperationColumn.wear(stopped(s, longestParts(running)), t);
+            assertFalse(OperationColumn.fits(table, 190, M), "stacked on the 190 px glass");
+            assertEquals(running, OperationColumn.third(table, 190, M), "the causes on lines of their own where there are causes");
+            assertTrue(OperationColumn.lines(table, 190, M) >= 2 * table.size() - 1, "a name line and a cells line an entry");
+            assertTableFits(table, 190, "the 190 px glass" + (running ? " running" : " stopped"));
+        }
         assertEquals(Set.of(), t.missing);
     }
 

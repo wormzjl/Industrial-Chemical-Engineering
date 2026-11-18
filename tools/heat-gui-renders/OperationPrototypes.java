@@ -95,6 +95,11 @@ final class OperationPrototypes {
 
     /** The Operation page as AssemblyScreen draws it, through the shipped OperationColumn. */
     static void door(GuiPrototypes.Door d, OperationView view) {
+        door(d, view, false);
+    }
+
+    /** {@link #door(GuiPrototypes.Door, OperationView)}, the glass scrolled to the integrity table where {@code integrity} (WP7f). */
+    static void door(GuiPrototypes.Door d, OperationView view, boolean integrity) {
         var t = GuiPrototypes.DIALOG;
         d.title(t.get(AssemblyColumn.KEY + "title"));
         var tabs = AssemblyColumn.tabs(true, true, t);
@@ -108,13 +113,16 @@ final class OperationPrototypes {
         d.skin.hDivider(d.c, 8, d.w - 8, d.h - AssemblyColumn.DIVIDER);
         var box = d.well(AssemblyColumn.glass(d.w, d.h, true));
         // The tables, scrolled with the door to their end where they are taller than the glass.
-        int need = OperationColumn.height(view, UNITS, t);
+        int need = OperationColumn.height(view, UNITS, t, box.w() - ScrollView.BAR - 2, d.m);
         var glassView = new ScrollView();
         glassView.layout(box, box.right() - ScrollView.BAR, need);
         while (d.end && glassView.offset() < glassView.max()) glassView.wheel(box.x() + 2, box.y() + 2, -1);
         var lines = need > box.h() ? new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h()) : box;
+        int target = integrity ? toIntegrity(view, lines.w(), d.m) : 0;
+        while (integrity && glassView.offset() + 12 < target && glassView.offset() < glassView.max()) glassView.wheel(box.x() + 2, box.y() + 2, -1);
+        int offset = integrity ? Math.min(target, Math.max(0, need - box.h())) : glassView.offset();
         d.c.clip(box);
-        OperationColumn.glass(d.c, lines, glassView.offset(), view, UNITS, t, d.m);
+        OperationColumn.glass(d.c, lines, offset, view, UNITS, t, d.m);
         d.c.unclip();
         glassView.drawBar(d.c, d.skin);
         // The door column in its view, narrowed for its bar where it is taller than its area (KitDoor).
@@ -146,6 +154,69 @@ final class OperationPrototypes {
             d.skin.button(d.c, footer.get(i), keys.get(i).text(), !keys.get(i).active() ? Skin.Press.OFF : keys.get(i).key().equals("apply") ? Skin.Press.PRIMARY : Skin.Press.REST, false);
         if (!d.end && d.skin == PanelSkin.LIGHT)
             System.out.printf(java.util.Locale.ROOT, "%-24s %d by %d: door column %d px wide, %d px tall in a %d px view; tables %d px on a %d px glass; %d keys%n", "operation",
-                    d.w, d.h, area.w(), tall, area.h(), OperationColumn.height(view, UNITS, t), box.h(), ConstructorColumn.buttons(rows).size());
+                    d.w, d.h, area.w(), tall, area.h(), need, box.h(), ConstructorColumn.buttons(rows).size());
+        if (integrity && d.skin == PanelSkin.LIGHT) {
+            var wear = OperationColumn.wear(view, t);
+            System.out.printf(java.util.Locale.ROOT, "WP7F %s %d by %d: glass %d by %d; the integrity table %d lines%s%n", view.running() ? "running" : "stopped", d.w, d.h, lines.w(), box.h(),
+                    OperationColumn.lines(wear, lines.w(), d.m), OperationColumn.fits(wear, lines.w(), d.m) ? "" : " (stacked)");
+        }
+    }
+
+    // ---- WP7f (batch 2026-11-16-solute-reaction-system): the wall per part, option C as shipped; -Donly=operation-wall ----
+
+    /** The running and the stopped sample at the design size and the smallest window, the glass scrolled to the integrity table. */
+    static List<GuiPrototypes.Prototype> wall() {
+        var out = new ArrayList<GuiPrototypes.Prototype>();
+        for (int[] size : new int[][]{{464, 254}, {320, 240}})
+            for (boolean running : new boolean[]{true, false}) {
+                boolean r = running;
+                out.add(new GuiPrototypes.Prototype("operation-wall-" + (r ? "running" : "stopped") + "-" + size[0] + "x" + size[1], size[0], size[1],
+                        (d, s) -> door(d, r ? wallRunning() : wallStopped(), true)));
+            }
+        return out;
+    }
+
+    private static OperationView.Wear.Part part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind kind, int index, double left, double rate,
+                                                com.wormzjl.icheme.science.integrity.Mechanism mechanism, double ph) {
+        return new OperationView.Wear.Part(kind, index, left, rate, mechanism, !Double.isNaN(ph), ph, Metallurgy.CARBON_STEEL);
+    }
+
+    /** Sample 1: the medium crude preset new on carbon steel, its rates from the code (WP7e). */
+    static OperationView wallRunning() {
+        var sulfidation = com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION;
+        var acid = com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE;
+        var parts = List.of(part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, 1, .40, sulfidation, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, .04, sulfidation, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 1, 1, .01, sulfidation, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 2, 1, 0, null, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, 1, 14.36, acid, .94),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER, 0, 1, 4.20, acid, 1.94));
+        var base = crude(1, 3, 2);
+        return new OperationView(base.phase(), base.conditions(), base.alpha(), null, base.engine(), true, true, base.setpoints(), null, base.streams(), base.duties(),
+                base.solve(), base.trays(), new OperationView.Wear(0, 1, 14.36, Metallurgy.CARBON_STEEL, parts));
+    }
+
+    /** Sample 2: the same column worn and stopped: no rates. */
+    static OperationView wallStopped() {
+        var parts = List.of(part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, .97, 0, null, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, 0, null, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 1, 1, 0, null, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 2, 1, 0, null, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, .38, 0, null, Double.NaN),
+                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER, 0, .82, 0, null, Double.NaN));
+        var base = crude(1, 3, 2);
+        return new OperationView(OperationView.Phase.STOPPED, List.of(), 0, null, "STOPPED", false, true, base.setpoints(), null, List.of(), List.of(), null,
+                OperationView.Trays.NONE, new OperationView.Wear(.175, .38, 0, Metallurgy.CARBON_STEEL, parts));
+    }
+
+    /** The glass's offset that puts the integrity table at its top: the tables before it, their lines on a glass {@code w} wide and their gaps. */
+    static int toIntegrity(OperationView view, int w, com.wormzjl.icheme.client.gui.common.kit.Measure m) {
+        var t = GuiPrototypes.DIALOG;
+        int y = 0;
+        for (var table : OperationColumn.tables(view, UNITS, t)) {
+            if (table.getFirst()[0].equals(t.get(OperationColumn.KEY + "group.integrity"))) return y;
+            y += OperationColumn.PITCH * OperationColumn.lines(table, w, m) + 2 + OperationColumn.TABLE_GAP;
+        }
+        return 0;
     }
 }
