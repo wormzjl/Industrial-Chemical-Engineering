@@ -69,7 +69,7 @@ public final class TagPlan {
     public record Crack(int reaction, int carrier, double coefficient) {}
 
     /** The plan with no term: the tag pass is the one of WP2, bit for bit. */
-    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
     private final List<Reaction> reactions;
     private final Map<Long, List<Term>> nodes, pipes;
@@ -78,11 +78,14 @@ public final class TagPlan {
     private final Map<Long, List<Wash>> washes;
     private final Map<Long, Burn> burns;
     private final Map<Long, List<Crack>> cracks;
+    /** T3: the cracking terms of a passage by pipe id, each a {@link Crack} whose coefficient is the share {@code X} in [0, 1]. */
+    private final Map<Long, List<Crack>> passages;
     private final double largestNodeCoefficient;
 
     private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes, Map<Long, Burn> burns,
-                    Map<Long, List<Crack>> cracks) {
+                    Map<Long, List<Crack>> cracks, Map<Long, List<Crack>> passages) {
         this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce; this.salts = salts; this.washes = washes; this.burns = burns; this.cracks = cracks;
+        this.passages = passages;
         double k = 0;
         for (var terms : nodes.values()) for (var term : terms) k = Math.max(k, term.coefficient());
         // T2: a cracking term is a node's first-order loss too (of the reacting mass into cracked): it counts in a span's parts.
@@ -128,6 +131,16 @@ public final class TagPlan {
      */
     public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes, Map<Long, Burn> burns,
                              Map<Long, List<Crack>> cracks) {
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, Map.of());
+    }
+
+    /**
+     * A plan with the cracking terms of passages {@code passages} by pipe id (T3, stage 1): each a {@link Crack} whose
+     * coefficient is the passage share {@code X} of the carrier's reacting mass that flows through, in [0, 1]; refused as a
+     * node's cracking term is, and besides for an {@code X} outside [0, 1].
+     */
+    public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes, Map<Long, Burn> burns,
+                             Map<Long, List<Crack>> cracks, Map<Long, List<Crack>> passages) {
         var records = List.copyOf(reactions);
         var n = terms(records, nodes, false); var p = terms(records, pipes, true);
         var a = new TreeMap<Long, List<Integer>>();
@@ -173,43 +186,50 @@ public final class TagPlan {
         }
         var u = new TreeMap<Long, Burn>();
         for (var entry : burns.entrySet()) u.put(entry.getKey(), Objects.requireNonNull(entry.getValue(), "burn on pipe " + entry.getKey()));
+        var x = cracks(records, cracks, false); var y = cracks(records, passages, true);
+        if (n.isEmpty() && p.isEmpty() && a.isEmpty() && s.isEmpty() && w.isEmpty() && u.isEmpty() && x.isEmpty() && y.isEmpty()) return EMPTY;
+        return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a), Collections.unmodifiableMap(s), Collections.unmodifiableMap(w),
+                Collections.unmodifiableMap(u), Collections.unmodifiableMap(x), Collections.unmodifiableMap(y));
+    }
+
+    /** The cracking terms {@code terms} checked: at a node ({@code share} false) a {@code k}, on a pipe a share {@code X} in [0, 1]. */
+    private static TreeMap<Long, List<Crack>> cracks(List<Reaction> records, Map<Long, List<Crack>> terms, boolean share) {
         var x = new TreeMap<Long, List<Crack>>();
-        for (var entry : cracks.entrySet()) {
+        for (var entry : terms.entrySet()) {
             var list = List.copyOf(entry.getValue());
             var seen = new HashSet<Integer>();
             for (var crack : list) {
-                String where = "cracking at node " + entry.getKey();
+                String where = "cracking " + (share ? "on pipe " : "at node ") + entry.getKey();
                 if (crack.reaction() < 0 || crack.reaction() >= records.size()) throw new IllegalArgumentException(where + ": no record " + crack.reaction());
                 var record = records.get(crack.reaction());
                 if (!(record.law() instanceof Reaction.Cracking)) throw new IllegalArgumentException(where + ": " + record.id() + " is no cracking record");
                 if (crack.carrier() < 0) throw new IllegalArgumentException(where + ": carrier " + crack.carrier() + " is not on a list");
                 double v = crack.coefficient();
-                if (!(v >= 0) || Double.isInfinite(v)) throw new IllegalArgumentException(where + ": carrier " + crack.carrier() + " has k " + v + ", negative or not finite");
+                if (share ? !(v >= 0 && v <= 1) : !(v >= 0) || Double.isInfinite(v))
+                    throw new IllegalArgumentException(where + ": carrier " + crack.carrier() + (share ? " converts " + v + ", outside [0, 1]" : " has k " + v + ", negative or not finite"));
                 if (!seen.add(crack.carrier())) throw new IllegalArgumentException(where + ": carrier " + crack.carrier() + " twice");
             }
             if (!list.isEmpty()) x.put(entry.getKey(), list);
         }
-        if (n.isEmpty() && p.isEmpty() && a.isEmpty() && s.isEmpty() && w.isEmpty() && u.isEmpty() && x.isEmpty()) return EMPTY;
-        return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a), Collections.unmodifiableMap(s), Collections.unmodifiableMap(w),
-                Collections.unmodifiableMap(u), Collections.unmodifiableMap(x));
+        return x;
     }
 
     /** This plan with washes {@code washes} by pipe id in place of its own (WP4d-3), on its records; the empty plan has none to name them. */
     public TagPlan withWashes(Map<Long, List<Wash>> washes) {
         if (washes.isEmpty() && this.washes.isEmpty()) return this;
         if (this == EMPTY && !washes.isEmpty()) throw new IllegalArgumentException("the empty plan names no record: build the plan with its records");
-        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks);
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages);
     }
 
     /** This plan with burns {@code burns} by pipe id in place of its own (CK-2), on its records. */
     public TagPlan withBurns(Map<Long, Burn> burns) {
         if (burns.isEmpty() && this.burns.isEmpty()) return this;
-        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks);
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages);
     }
 
     /** This plan without washes (WP4d-3) and burns (CK-2): the plan a certificate keeps and saves; the same instance when it has none. */
     public TagPlan steady() {
-        return washes.isEmpty() && burns.isEmpty() ? this : of(reactions, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks);
+        return washes.isEmpty() && burns.isEmpty() ? this : of(reactions, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages);
     }
 
     private static TreeMap<Long, List<Term>> terms(List<Reaction> records, Map<Long, List<Term>> terms, boolean share) {
@@ -265,6 +285,10 @@ public final class TagPlan {
     public List<Crack> cracks(long id) { return cracks.getOrDefault(id, List.of()); }
     /** Every node id with a cracking term, ascending. */
     public Set<Long> crackIds() { return cracks.keySet(); }
+    /** The cracking terms of the passage on pipe {@code id} (T3), each coefficient a share {@code X}; empty when none. */
+    public List<Crack> passages(long id) { return passages.getOrDefault(id, List.of()); }
+    /** Every pipe id with a passage's cracking term, ascending. */
+    public Set<Long> passageIds() { return passages.keySet(); }
     /** The largest {@code k} of the node terms and the cracking terms, 1/s; 0 for none (WP4r-2: a resting span's parts). */
     public double largestNodeCoefficient() { return largestNodeCoefficient; }
 
@@ -273,9 +297,9 @@ public final class TagPlan {
         if (this == other) return true;
         if (!(other instanceof TagPlan p)) return false;
         return reactions.equals(p.reactions) && nodes.equals(p.nodes) && pipes.equals(p.pipes) && atOnce.equals(p.atOnce) && salts.equals(p.salts) && washes.equals(p.washes) && burns.equals(p.burns)
-                && cracks.equals(p.cracks);
+                && cracks.equals(p.cracks) && passages.equals(p.passages);
     }
-    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks); }
+    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages); }
     @Override public String toString() { return "TagPlan" + (empty() ? "[empty]" : "[nodes " + nodes + ", pipes " + pipes + ", at once " + atOnce + (salts.isEmpty() ? "" : ", salts " + salts) + (washes.isEmpty() ? "" : ", washes " + washes) + (burns.isEmpty() ? "" : ", burns " + burns)
-            + (cracks.isEmpty() ? "" : ", cracks " + cracks) + "]"); }
+            + (cracks.isEmpty() ? "" : ", cracks " + cracks) + (passages.isEmpty() ? "" : ", passages " + passages) + "]"); }
 }

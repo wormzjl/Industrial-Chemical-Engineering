@@ -285,7 +285,12 @@ library added for other compounds moves no identity of a view without them. Assa
   hydrogen sulfide, where the axis has sulfur) is listed; `apply` is the one expression the exchange and the tag pass share.
   `Reactions` gives a vessel a `TagPlan.Crack` per ready cut (`k = rate(c, T)` where `k × interval ≥ 1e-9`, the 1 % rule)
   and asks one growth per island for a cut holding `cracked` that is not ready (`IslandSets.held` lists the ladder, the
-  gases and hydrogen sulfide); the tag pass and the exchange are in [fluid-interval.md](fluid-interval.md).
+  gases and hydrogen sulfide). A heat side gets a passage share per cut (T3, `Reactions.passage`): `X_c = 1 - exp(-k_c tau)`,
+  `k_c` the 3-point Simpson mean of `rate` at the ends and the middle (the first-order records' form; on an Arrhenius rate
+  that rises 68-fold along the pass it is 1.0481 times the exact mean, 4.8 % high, which stands because the warm form only
+  holds below 1 % per pass), `tau` the passage's volume over the whole stream's volume flow (`Reactions.volumeFlow`, the
+  record's kind choosing it over the oil liquid's), the window on the hotter end, kept at or above the screen; saved as
+  plan kind 6. The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md).
 - The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
   constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
   and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the

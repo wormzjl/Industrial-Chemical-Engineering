@@ -403,9 +403,10 @@ public final class FluidCheckpointCodec {
      * with a deposit part, written after its coefficient; a save of WP4r-2 has no entry of that kind, so its terms read 0.
      * WP4d-2: a heat side's salt term, its constant (bar²) and its pressure (bar) after its record (state format 54, the
      * batch's own: no older save holds one). T2: a node's cracking term, its coefficient (f64, 1/s) after its record and then
-     * its carrier's index on the island's list (varint), in the same format (54, unreleased: no older save holds one).
+     * its carrier's index on the island's list (varint), in the same format (54, unreleased: no older save holds one). T3: a
+     * passage's cracking term (kind 6), its share X (f64) after its record and then its carrier (varint), the same format.
      */
-    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5;
+    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5,PLAN_PASSAGE=6;
     /**
      * A certificate's plan (WP4r-2): its entry count, then per entry its kind, its site (a node id or a heat side's
      * identity), its record's id and revision (never its index in the catalog) and, for a term, its coefficient.
@@ -423,29 +424,32 @@ public final class FluidCheckpointCodec {
         for(long id:plan.atOnceIds())for(int r:plan.atOnce(id)){var record=records.get(r);w.u8(PLAN_AT_ONCE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));}
         for(long id:plan.saltIds())for(var salt:plan.salts(id)){var record=records.get(salt.reaction());w.u8(PLAN_SALT);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(salt.constant());w.f64(salt.pressureBar());}
         for(long id:plan.crackIds())for(var crack:plan.cracks(id)){var record=records.get(crack.reaction());w.u8(PLAN_CRACK);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
+        // T3: a passage's cracking term, as a node's (kind 6): its pipe id, its record, its share X and its carrier.
+        for(long id:plan.passageIds())for(var crack:plan.passages(id)){var record=records.get(crack.reaction());w.u8(PLAN_PASSAGE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
     }
     /** A saved plan read against {@code records}: the plan, or null with {@code dropped[0]} naming the record that no longer holds. */
     private static com.wormzjl.icheme.science.reaction.TagPlan plan(Reader r,Strings strings,List<com.wormzjl.icheme.science.reaction.Reaction> records,String[] dropped,long island) {
         int count=r.varint(MAXIMUM_BOUNDARIES);if(count==0)throw r.invalid("an empty saved plan");
         var nodes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var pipes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var atOnce=new TreeMap<Long,List<Integer>>();
         var salts=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Salt>>();
-        var cracks=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();
+        var cracks=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();var passages=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();
         for(int k=0;k<count;k++) {
-            int kind=r.u8();if(kind>PLAN_CRACK)throw r.invalid("unknown plan entry kind "+kind);
+            int kind=r.u8();if(kind>PLAN_PASSAGE)throw r.invalid("unknown plan entry kind "+kind);
             long site=r.i64();String id=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island),revision=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island);
             double coefficient=kind==PLAN_AT_ONCE?0:r.f64(),deposit=kind==PLAN_PIPE_DEPOSIT||kind==PLAN_SALT?r.f64():0;
-            int carrier=kind==PLAN_CRACK?r.varint(Integer.MAX_VALUE):-1;
+            int carrier=kind==PLAN_CRACK||kind==PLAN_PASSAGE?r.varint(Integer.MAX_VALUE):-1;
             if(kind==PLAN_PIPE_DEPOSIT)kind=PLAN_PIPE;
             int index=-1;for(int i=0;i<records.size();i++)if(records.get(i).id().equals(id)){index=i;break;}
             if(index<0){if(dropped[0]==null)dropped[0]="names "+id+", which the catalog no longer holds";continue;}
             if(!records.get(index).revision().equals(revision)){if(dropped[0]==null)dropped[0]="names "+id+" at revision "+revision+", now "+records.get(index).revision();continue;}
-            if(kind==PLAN_CRACK)cracks.computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Crack(index,carrier,coefficient));
+            if(kind==PLAN_PASSAGE)passages.computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Crack(index,carrier,coefficient));
+            else if(kind==PLAN_CRACK)cracks.computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Crack(index,carrier,coefficient));
             else if(kind==PLAN_SALT)salts.computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Salt(index,coefficient,deposit));
             else if(kind==PLAN_AT_ONCE)atOnce.computeIfAbsent(site,x->new ArrayList<>()).add(index);
             else (kind==PLAN_NODE?nodes:pipes).computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Term(index,coefficient,deposit));
         }
         if(dropped[0]!=null)return null;
-        try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce,salts,Map.of(),Map.of(),cracks);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}
+        try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce,salts,Map.of(),Map.of(),cracks,passages);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}
     }
     /** The length of a certificate's replay field, the 32 bytes an older save filled with its graph digest. */
     static final int REPLAY_FIELD=32;
