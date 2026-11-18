@@ -146,6 +146,9 @@ Against open yields:
 Two things the run shows that the build must handle:
 
 1. **Hydrogen.** By the species' formulas the products hold 7 % more hydrogen than the feed in the coker case (2 to 6 % in the others): the cuts have one fixed hydrogen content each, and a cracked product is poorer in hydrogen than a straight-run cut of the same boiling range. Mass is exact; hydrogen by formula is not. Option X5.
+   - Followed with its cut through the coker case: before the coke is counted the products hold 2.20 kg of hydrogen per 100 kg of feed more than cracking gave them (20 % of the feed’s 10.9 kg). The coke at 4 wt% hydrogen gives 1.42 kg back; 0.78 kg (7 %) is left. In the visbreaker case, with no coke, 0.63 kg is left.
+   - Where it sits, coker: gas 26 % of it, pentane 7 %, naphtha cuts 22 %, distillate cuts 33 %, `pc08` 11 %. Per kg of product it falls with size: methane 142 g/kg, C2 to C5 49 to 64, `pc01` 43 (28 % of its formula hydrogen), `pc04` 26, `pc08` 13, the residue cuts under 1.
+   - So the hydrogen of the light products is real hydrogen that the heavy end gave up: side chains leave, aromatic cores stay. A tag on the products would have to say that a naphtha lacks 28 % of its hydrogen, which no cracked naphtha does (5 to 8 % against straight-run, recalled). The deficit belongs on the heavy cut that cracked.
 2. **The kernel's light end decides the pressure.** Gas of 5 wt% of a tank is the difference between a tank that sags to its bubble point and one that pressurises its line. The gas share is the constant to fit first.
 
 ## 7. How it runs in the engine
@@ -222,7 +225,7 @@ T1 can start beside WP7c. T2 changes `Reactions` and `SoluteExchange`, the files
 | X2 | When | In this batch after WP7 and before WP8 and WP9; or the next batch | This batch: WP8 and WP9 show the law |
 | X3 | The flag that turns progress into moles | 1e-3 of the vessel's liquid (the pressure lags by at most that share reacted); 1e-4; none (every interval) | 1e-3 |
 | X4 | The coke's own heat (0.5 MJ/kg) once cracking books its heat | Set to 0; keep both | 0 |
-| X5 | Hydrogen by formula (+2 to +7 % in the products) | Accept and state it; carry the deficit as an `olefins` tag for later units (plan 14 names the tag); close it by more coke | The tag |
+| X5 | Hydrogen by formula (+2 to +7 % in the products after the coke’s credit; 20 % before it) | (a) Accept and state it. (b) Carry what the products took as a tag on the heavy cut that cracked (`hydrogen_given`, kg, dissolved, it stays with the cut and follows the cores into the coke): hydrogen then closes exactly, and the tag is the residue’s loss of quality, which later laws can read. (c) An `olefins` tag on the products: withdrawn, section 6 shows it would carry up to 28 % of a naphtha’s hydrogen | (b); revised 2026-11-18 after the owner’s question |
 | X6 | Heat of a passage's cracking | In the receiving vessel (simple; a coil outlet reads up to 40 K hot for a visbreaker's severity); along the passage as a reaction heat (the certificate refuses such a graph today) | The receiver; the coil's own heat with the reactor unit |
 | X7 | Gas products | Seven compounds (methane, ethane, ethylene, propane, propylene, n-butane, 1-butene); four (methane, ethylene, propylene, n-butane) | Four in the network, seven in a cracker unit |
 | X8 | Sulfur of the gas share | To hydrogen sulfide; stays on the reactant | Hydrogen sulfide |
