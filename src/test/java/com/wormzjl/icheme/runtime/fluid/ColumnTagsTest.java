@@ -561,6 +561,12 @@ class ColumnTagsTest {
         assertTrue(ops.status(unit).startsWith("UPSET: the condenser's wall is through"),ops.status(unit));
         var view=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN);
         assertEquals(0,view.wear().wallLeft(),0,"the page shows the part with no wall left");
+        // WP7f: the view lists every part, bottom first, condenser last, each with its own wall left and its last rate.
+        var listed=view.wear().parts();
+        assertEquals(List.of(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER),listed.stream().map(p->p.kind()).toList());
+        assertEquals(0,listed.getLast().wallLeft(),0,"the condenser through");
+        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,listed.getLast().mechanism());
+        assertTrue(listed.getLast().wet()&&listed.getLast().ph()<2,"wet at its pH");
         // Stopped and repaired: every part is new.
         ops.stop(unit,false,edits->world.registry.submit(edits,world.ledger.nextIdentity(),null));
         tick+=20*ColumnOperation.CYCLE_TICKS;world.runTo(tick);
@@ -571,6 +577,9 @@ class ColumnTagsTest {
         assertEquals(0,repaired.wallLoss(),0);
         for(var p:repaired.parts())assertEquals(0,p.loss(),0,p.part().label()+" repaired");
         assertEquals(3,repaired.parts().size(),"the parts keep their entries");
+        var stoppedView=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear();
+        assertEquals(4,stoppedView.parts().size(),"a stopped column lists the parts its facts hold");
+        assertTrue(stoppedView.parts().stream().allMatch(p->p.rate()==0&&p.wallLeft()==1),"repaired, at no rate");
     }
 
     /** WP7e: ammonium at 2 mol per mol of acid stops the condenser's acid attack and leaves the bottom's rate as it was. */

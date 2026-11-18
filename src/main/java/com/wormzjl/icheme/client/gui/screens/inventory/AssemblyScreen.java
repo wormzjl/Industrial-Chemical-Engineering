@@ -484,7 +484,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             drawingBox = split.drawing();
         } else if (operating != null) {
             // The tables on the glass; where they are taller than it (a large design in a short window), it scrolls.
-            int need = OperationColumn.height(operating, ClientConfig.operationUnits(), AssemblyScreen::lang);
+            // Measured on the glass narrowed for its bar: a table too wide for it stacks (WP7f).
+            int need = OperationColumn.height(operating, ClientConfig.operationUnits(), AssemblyScreen::lang, box.w() - ScrollView.BAR - 2, GuiCanvas.measure(font));
             glassView.layout(box, box.right() - ScrollView.BAR, need);
             var lines = need > box.h() ? new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h()) : box;
             canvas.clip(box);

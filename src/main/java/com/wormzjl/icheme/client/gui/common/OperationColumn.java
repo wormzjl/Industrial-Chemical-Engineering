@@ -389,17 +389,53 @@ public final class OperationColumn {
     }
 
     /**
-     * The column's integrity (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1, layout B): the material in the
-     * heading; the trays' capacity left and the wall left, %; the wall's rate, mm per corrosion year. Empty where the
-     * column has no unit. Its words (TRAYS FOULED, THIN WALL, WEEPING, LEAKING) stay with the status and the conditions.
+     * The column's integrity (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1; WP7f of batch
+     * 2026-11-16-solute-reaction-system, option C, the owner's pick of 2026-11-18): the material in the heading; the trays'
+     * capacity left, %; then a row per part of the wall that has lost wall or has a rate: its name, its wall left, %, its
+     * rate, mm per corrosion year (empty for none), and what thins it (the mechanism's name, with the pH where the part is
+     * wet; empty for none); the parts with neither share one last row, "Other parts", 100 %, no loss. Four cells a row.
+     * Empty where the column has no unit. Its words (TRAYS FOULED, THIN WALL, WEEPING, LEAKING) stay with the status and
+     * the conditions. A wear without its parts (before WP7f) shows its one wall.
      */
     public static List<String[]> wear(OperationView v, HeatControlColumn.Texts t) {
         var w = v.wear();
         if (w == null) return List.of();
-        return List.<String[]>of(new String[]{t.get(KEY + "group.integrity"), t.get("metallurgy." + w.material().name().toLowerCase(Locale.ROOT))},
-                new String[]{t.get(KEY + "trays_left"), fixed(100 * w.capacity(), 0) + " %"},
-                new String[]{t.get(KEY + "wall_left"), fixed(100 * w.wallLeft(), 0) + " %"},
-                new String[]{t.get(KEY + "wall_rate"), fixed(w.rate(), 2) + " mm/y"});
+        var rows = new ArrayList<String[]>();
+        rows.add(new String[]{t.get(KEY + "group.integrity"), "", "", t.get("metallurgy." + w.material().name().toLowerCase(Locale.ROOT))});
+        rows.add(new String[]{t.get(KEY + "trays_left"), fixed(100 * w.capacity(), 0) + " %", "", ""});
+        if (w.parts().isEmpty()) {
+            rows.add(new String[]{t.get(KEY + "group.wall"), fixed(100 * w.wallLeft(), 0) + " %", rate(w.rate()), ""});
+            return rows;
+        }
+        boolean others = false;
+        for (var p : w.parts()) {
+            if (p.wallLeft() >= 1 && !(p.rate() > 0)) { others = true; continue; }
+            rows.add(new String[]{part(p, t), fixed(100 * p.wallLeft(), 0) + " %", rate(p.rate()), cause(p, t)});
+        }
+        if (others) rows.add(new String[]{t.get(KEY + "part.others"), "100 %", "", t.get(KEY + "part.no_loss")});
+        return rows;
+    }
+
+    /** A part's name: Bottom, Side draw 2, Top, Condenser. */
+    static String part(OperationView.Wear.Part p, HeatControlColumn.Texts t) {
+        return switch (p.kind()) {
+            case BOTTOM -> t.get(KEY + "part.bottom");
+            case DRAW -> t.get(KEY + "part.draw", p.index() + 1);
+            case TOP -> t.get(KEY + "part.top");
+            case CONDENSER -> t.get(KEY + "part.condenser");
+        };
+    }
+
+    /** What thins a part: its mechanism's name, with its pH (one decimal) where it is wet and has one; empty for none. */
+    static String cause(OperationView.Wear.Part p, HeatControlColumn.Texts t) {
+        if (p.mechanism() == null) return "";
+        String name = t.get("mechanism." + p.mechanism().name().toLowerCase(Locale.ROOT));
+        return p.wet() && Double.isFinite(p.ph()) ? t.get(KEY + "part.cause_ph", name, fixed(p.ph(), 1)) : name;
+    }
+
+    /** A wall's rate, mm per corrosion year to 0.01; empty for none. */
+    static String rate(double mmPerYear) {
+        return mmPerYear > 0 && Double.isFinite(mmPerYear) ? fixed(mmPerYear, 2) + " mm/y" : "";
     }
 
     /** A table's cell pad (the text's room in its cell is its width less this), and the widest a number cell grows. */
@@ -435,7 +471,7 @@ public final class OperationColumn {
         return out;
     }
 
-    /** The glass's height the tables take for {@code v}: their lines, the gaps between. */
+    /** The glass's height the tables take for {@code v} where none stacks: their lines, the gaps between. */
     public static int height(OperationView v, Units u, HeatControlColumn.Texts t) {
         var tables = tables(v, u, t);
         int lines = 0;
@@ -443,17 +479,115 @@ public final class OperationColumn {
         return PITCH * lines + TABLE_GAP * (tables.size() - 1) + 2 * tables.size();
     }
 
+    /** The glass's height the tables take for {@code v} on a glass {@code w} wide: a table that does not fit across it stacks ({@link #lines}). */
+    public static int height(OperationView v, Units u, HeatControlColumn.Texts t, int w, Measure m) {
+        var tables = tables(v, u, t);
+        int lines = 0;
+        for (var table : tables) lines += lines(table, w, m);
+        return PITCH * lines + TABLE_GAP * (tables.size() - 1) + 2 * tables.size();
+    }
+
+    /** Whether {@code rows} fit across {@code w}: every cell its widest text and its pad. */
+    public static boolean fits(List<String[]> rows, int w, Measure m) {
+        return need(rows, 0, w, m) <= w;
+    }
+
+    /** The width the cells from {@code from} take, each its widest text and its pad (an empty cell column nothing). */
+    private static int need(List<String[]> rows, int from, int w, Measure m) {
+        int need = 0;
+        for (int i = from; i < rows.getFirst().length; i++) {
+            int most = 0;
+            for (int r = from == 0 ? 0 : 1; r < rows.size(); r++) most = Math.max(most, m.width(rows.get(r)[i]));
+            if (most > 0 || from == 0) need += most + PAD;
+        }
+        return need;
+    }
+
+    /**
+     * Whether a stacked table's last cell, a text, takes a line of its own under the other cells: they do not fit on one line
+     * with it (the skill's rule: no cut text, units whole).
+     */
+    static boolean third(List<String[]> rows, int w, Measure m) {
+        return need(rows, 1, w, m) > w;
+    }
+
+    /** A table's header's last text, empty where it has none. */
+    static String headerLast(List<String[]> rows) {
+        var header = rows.getFirst();
+        for (int i = header.length - 1; i > 0; i--) if (!header[i].isEmpty()) return header[i];
+        return "";
+    }
+
+    /** Whether a stacked table's header holds its name and its last text on one line {@code w} wide; else the text takes the next line, right. */
+    static boolean header(List<String[]> rows, int w, Measure m) {
+        return m.width(rows.getFirst()[0]) + m.width(headerLast(rows)) + 6 + PAD <= w;
+    }
+
+    /**
+     * The lines a table takes on a glass {@code w} wide: one a row where it fits; stacked, its header one and each entry its
+     * name's line, its cells' line, and its last cell's line where that does not fit beside them and is not empty.
+     */
+    public static int lines(List<String[]> rows, int w, Measure m) {
+        if (fits(rows, w, m)) return rows.size();
+        boolean third = third(rows, w, m);
+        int lines = header(rows, w, m) ? 1 : 2;
+        for (int r = 1; r < rows.size(); r++) lines += 2 + (third && !rows.get(r)[rows.get(r).length - 1].isEmpty() ? 1 : 0);
+        return lines;
+    }
+
     /** The tables on the glass's inside {@code box}, one under the other, scrolled up by {@code offset} (a glass shorter than {@link #height}: the screen clips it and scrolls it). */
     public static void glass(Canvas c, Rect box, int offset, OperationView v, Units u, HeatControlColumn.Texts t, Measure m) {
-        box = new Rect(box.x(), box.y() - offset, box.w(), Math.max(box.h(), height(v, u, t)));
+        box = new Rect(box.x(), box.y() - offset, box.w(), Math.max(box.h(), height(v, u, t, box.w(), m)));
         // The conditions' words in their ranks' colours (W7); every other table's names in the text colour.
         int[] colours = new int[v.conditions().size() + 1];
         for (int r = 1; r < colours.length; r++) colours[r] = colour(v.conditions().get(r - 1).condition().rank);
         int y = box.y() - TABLE_GAP;
         var tables = tables(v, u, t);
-        for (int k = 0; k < tables.size(); k++)
-            y = table(c, new Rect(box.x(), y + TABLE_GAP, box.w(), box.bottom() - y - TABLE_GAP), widths(tables.get(k), box.w(), m), tables.get(k), m,
-                    tables.get(k).getFirst()[0].equals(t.get(KEY + "column.condition")) ? colours : null);
+        String integrity = t.get(KEY + "group.integrity");
+        for (int k = 0; k < tables.size(); k++) {
+            var rows = tables.get(k);
+            var at = new Rect(box.x(), y + TABLE_GAP, box.w(), Math.max(0, box.bottom() - y - TABLE_GAP));
+            boolean text = rows.getFirst()[0].equals(integrity);
+            y = fits(rows, box.w(), m) ? table(c, at, widths(rows, box.w(), m), rows, m, rows.getFirst()[0].equals(t.get(KEY + "column.condition")) ? colours : null, text)
+                    : stacked(c, at, rows, m, text);
+        }
+    }
+
+    /**
+     * A table that does not fit across its glass, stacked (the skill's rule): the header's name left and its last cell right;
+     * each entry its name across the glass, its other cells on the line under it, in columns of their own, and its last cell
+     * (a text, {@code text}: left) on a third line where it does not fit beside them; every second entry on a band. Returns
+     * the top of the line after its last.
+     */
+    public static int stacked(Canvas c, Rect box, List<String[]> rows, Measure m, boolean text) {
+        int y = box.y() + 2, x0 = box.x() + 3, n = rows.getFirst().length;
+        boolean third = third(rows, box.w(), m);
+        var rest = new ArrayList<String[]>();
+        for (var row : rows) { var cut = row.clone(); cut[0] = ""; if (third) cut[n - 1] = ""; rest.add(cut); }
+        int[] widths = widths(rest, box.w(), m);
+        String last = headerLast(rows);
+        c.text(rows.getFirst()[0], x0, y, Palette.MUTED);
+        if (!header(rows, box.w(), m)) y += PITCH;
+        c.text(last, box.right() - 3 - m.width(last), y, Palette.MUTED);
+        c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
+        y += PITCH;
+        for (int r = 1; r < rows.size() && y + 10 <= box.bottom(); r++) {
+            var row = rows.get(r);
+            boolean own = third && !row[n - 1].isEmpty();
+            int lines = 2 + (own ? 1 : 0);
+            if (r % 2 == 0) c.fill(box.x(), y - 2, box.right(), y + lines * PITCH - 2, DialogColumns.BAND);
+            c.text(row[0], x0, y, Palette.TEXT);
+            int x = x0;
+            for (int i = 1; i < n; i++) {
+                x += widths[i - 1];
+                if (row[i].isEmpty() || own && i == n - 1) continue;
+                boolean left = text && i == n - 1;
+                c.text(row[i], left ? x : x + widths[i] - PAD - m.width(row[i]), y + PITCH, left ? Palette.TEXT : Palette.ACCENT);
+            }
+            if (own) c.text(row[n - 1], x0 + 6, y + 2 * PITCH, Palette.TEXT);
+            y += lines * PITCH;
+        }
+        return y;
     }
 
     /** {@link #table(Canvas, Rect, int[], List, Measure, int[])} with every name in the text colour. */
@@ -467,14 +601,20 @@ public final class OperationColumn {
      * the line after its last.
      */
     public static int table(Canvas c, Rect box, int[] widths, List<String[]> rows, Measure m, int @Nullable [] names) {
+        return table(c, box, widths, rows, m, names, false);
+    }
+
+    /** {@link #table(Canvas, Rect, int[], List, Measure, int[])} with its last cell a text, left in its cell, where {@code text}. */
+    public static int table(Canvas c, Rect box, int[] widths, List<String[]> rows, Measure m, int @Nullable [] names, boolean textCell) {
         int y = box.y() + 2;
         for (int r = 0; r < rows.size() && y + 10 <= box.bottom(); r++, y += PITCH) {
             if (r > 0 && r % 2 == 0) c.fill(box.x(), y - 2, box.right(), y + PITCH - 2, DialogColumns.BAND);
             int x = box.x() + 3;
             for (int i = 0; i < widths.length; i++) {
                 String text = rows.get(r)[i];
-                int colour = r == 0 ? Palette.MUTED : i == 0 ? names != null && r < names.length ? names[r] : Palette.TEXT : Palette.ACCENT;
-                c.text(text, i == 0 ? x : x + widths[i] - PAD - m.width(text), y, colour);
+                boolean left = i == 0 || textCell && i == widths.length - 1 && r > 0;
+                int colour = r == 0 ? Palette.MUTED : i == 0 ? names != null && r < names.length ? names[r] : Palette.TEXT : left ? Palette.TEXT : Palette.ACCENT;
+                c.text(text, left ? x : x + widths[i] - PAD - m.width(text), y, colour);
                 x += widths[i];
             }
             if (r == 0) c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
