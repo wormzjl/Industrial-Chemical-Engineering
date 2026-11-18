@@ -427,9 +427,10 @@ class HoldFuzzTest {
          * its tag boundaries (a stock without tags at its defaults), as TagLedgerTest reads them; the largest relative difference.
          * Both on the island's own model {@code on}: its components and its tag axis, not the world's.
          * The mass sum holds every non-fixed node, vessels and junction buffers alike, fluid and solids, and the boundaries'
-         * moles and solids; a filter's captured cake is not in it. Where an interval sets a new worst value, {@link #closureAt}
-         * keeps where it came from (WPC-3): the slice's ticks, the island, the residual and the parts by kind, the cakes' change
-         * as well, outside the sum, so that a diagnosis reads at once which part moved.
+         * moles and solids, and each filter's captured cake at the start and the end (WPT-1: the engine books a capture from the
+     * stream to the connection's cake with no boundary). Where an interval sets a new worst value, {@link #closureAt}
+         * keeps where it came from (WPC-3): the slice's ticks, the island, the residual and the parts by kind, the cakes among
+         * them, so that a diagnosis reads at once which part moved.
          */
         void closure(FluidThermodynamics on,PassiveNetwork start,PassiveIntervalSolver.Result result,long island,IslandClock.Slice slice) {
             var mw=on.molecularWeights();var end=result.graph();
@@ -446,7 +447,7 @@ class HoldFuzzTest {
                     for(var p:node.inventory().solids().populations())solidsHeld.computeIfAbsent(p.material().id(),id->new double[2])[k]+=p.massKg();
                     if(k==0)s+=fluid+node.inventory().solids().massKg();else e+=fluid+node.inventory().solids().massKg();
                 }
-                for(var pipe:graphs[k].pipes())if(pipe.filter()!=null)cakes[k]+=pipe.filter().captured().massKg();
+                for(var pipe:graphs[k].pipes())if(pipe.filter()!=null){double kg=pipe.filter().captured().massKg();cakes[k]+=kg;if(k==0)s+=kg;else e+=kg;}
             }
             for(var b:result.boundaries()){var n=b.moles();double kg=0;for(int c=0;c<n.length&&c<mw.length;c++)kg+=n[c]*mw[c];in+=kg+b.solidDirection()*b.solids().massKg();scale+=Math.abs(kg)+b.solids().massKg();
                 fluidIn+=kg;for(var p:b.solids().populations())solidsIn.merge(p.material().id(),b.solidDirection()*p.massKg(),Double::sum);}
@@ -458,7 +459,7 @@ class HoldFuzzTest {
                             slice.startTick(),slice.endTick(),island,(e-s)-in,denominator,vessels[0],vessels[1],junctions[0],junctions[1],fluidIn));
                     var ids=new TreeSet<String>(solidsHeld.keySet());ids.addAll(solidsIn.keySet());
                     for(var id:ids){var h=solidsHeld.getOrDefault(id,new double[2]);at.append(String.format(Locale.ROOT," %s %.9e->%.9e in %.9e",id,h[0],h[1],solidsIn.getOrDefault(id,0.0)));}
-                    at.append(String.format(Locale.ROOT,"; cakes (not summed) %.9e->%.9e",cakes[0],cakes[1]));
+                    at.append(String.format(Locale.ROOT,"; cakes %.9e->%.9e",cakes[0],cakes[1]));
                     closureAt=at.toString();
                 }
                 massClosure=Math.max(massClosure,relative);
