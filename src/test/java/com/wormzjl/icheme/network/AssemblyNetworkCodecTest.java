@@ -117,20 +117,17 @@ class AssemblyNetworkCodecTest {
     }
 
     /**
-     * WP7f (batch 2026-11-16-solute-reaction-system): the wall's parts cross whole after the material, a null mechanism and a
-     * NaN pH among them; a view without wear crosses with none, and one whose wear lists no parts with an empty list.
+     * WP7g (batch 2026-11-16-solute-reaction-system): the wall's attack crosses whole after the material, its mechanism, wet
+     * flag and pH, a null mechanism and a NaN pH among them; a view without wear crosses with none.
      */
     @Test
-    void theWallsPartsCrossWithTheWear() {
+    void theWallsAttackCrossesWithTheWear() {
         var report = new AssemblyReport(List.of(new SlotReport(ColumnBlueprint.COLUMN, State.OK, COLUMN, AssemblyReport.NONE, "")), List.of(), Set.of(), List.of(COLUMN));
         var complete = new AssemblyView(AssemblyView.Status.COMPLETE, report, AssemblyReport.NONE);
         var loaded = com.wormzjl.icheme.client.gui.common.OperationColumnTest.loaded(com.wormzjl.icheme.client.gui.common.OperationColumnTest.setpoints(2, 4, 4, true));
         var steel = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
-        var parts = List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, .97, .40, com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION, false, Double.NaN, steel),
-                new com.wormzjl.icheme.science.plant.column.OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 2, 1, 0, null, false, Double.NaN, com.wormzjl.icheme.science.integrity.Metallurgy.STAINLESS_STEEL),
-                new com.wormzjl.icheme.science.plant.column.OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, .38, 14.36, com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE, true, .94, steel),
-                new com.wormzjl.icheme.science.plant.column.OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER, 0, .82, 4.2, com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE, true, 1.94, steel));
-        for (var wear : java.util.Arrays.asList(new com.wormzjl.icheme.science.plant.column.OperationView.Wear(.175, .38, 14.36, steel, parts),
+        for (var wear : java.util.Arrays.asList(new com.wormzjl.icheme.science.plant.column.OperationView.Wear(.175, .38, 14.36, steel, com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE, true, .94),
+                new com.wormzjl.icheme.science.plant.column.OperationView.Wear(.1, .9, .4, steel, com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION, false, Double.NaN),
                 new com.wormzjl.icheme.science.plant.column.OperationView.Wear(0, 1, 0, steel), null)) {
             var view = new com.wormzjl.icheme.science.plant.column.OperationView(loaded.phase(), loaded.conditions(), loaded.alpha(), loaded.resolving(), loaded.engine(), loaded.running(),
                     loaded.editable(), loaded.setpoints(), loaded.accepted(), loaded.streams(), loaded.duties(), loaded.solve(), loaded.trays(), wear);

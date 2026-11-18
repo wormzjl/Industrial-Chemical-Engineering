@@ -157,12 +157,12 @@ final class OperationPrototypes {
                     d.w, d.h, area.w(), tall, area.h(), need, box.h(), ConstructorColumn.buttons(rows).size());
         if (integrity && d.skin == PanelSkin.LIGHT) {
             var wear = OperationColumn.wear(view, t);
-            System.out.printf(java.util.Locale.ROOT, "WP7F %s %d by %d: glass %d by %d; the integrity table %d lines%s%n", view.running() ? "running" : "stopped", d.w, d.h, lines.w(), box.h(),
+            System.out.printf(java.util.Locale.ROOT, "WP7G %s %d by %d: glass %d by %d; the integrity table %d lines%s%n", view.running() ? "running" : "stopped", d.w, d.h, lines.w(), box.h(),
                     OperationColumn.lines(wear, lines.w(), d.m), OperationColumn.fits(wear, lines.w(), d.m) ? "" : " (stacked)");
         }
     }
 
-    // ---- WP7f (batch 2026-11-16-solute-reaction-system): the wall per part, option C as shipped; -Donly=operation-wall ----
+    // ---- WP7g (batch 2026-11-16-solute-reaction-system): the column one wall, its attack named; -Donly=operation-wall ----
 
     /** The running and the stopped sample at the design size and the smallest window, the glass scrolled to the integrity table. */
     static List<GuiPrototypes.Prototype> wall() {
@@ -176,37 +176,18 @@ final class OperationPrototypes {
         return out;
     }
 
-    private static OperationView.Wear.Part part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind kind, int index, double left, double rate,
-                                                com.wormzjl.icheme.science.integrity.Mechanism mechanism, double ph) {
-        return new OperationView.Wear.Part(kind, index, left, rate, mechanism, !Double.isNaN(ph), ph, Metallurgy.CARBON_STEEL);
-    }
-
-    /** Sample 1: the medium crude preset new on carbon steel, its rates from the code (WP7e). */
+    /** Sample 1: the medium crude preset new on carbon steel: its worst spot the wet top, 14.36 mm/y by acid chloride at pH 0.94 (WP7g). */
     static OperationView wallRunning() {
-        var sulfidation = com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION;
-        var acid = com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE;
-        var parts = List.of(part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, 1, .40, sulfidation, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, .04, sulfidation, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 1, 1, .01, sulfidation, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 2, 1, 0, null, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, 1, 14.36, acid, .94),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER, 0, 1, 4.20, acid, 1.94));
         var base = crude(1, 3, 2);
         return new OperationView(base.phase(), base.conditions(), base.alpha(), null, base.engine(), true, true, base.setpoints(), null, base.streams(), base.duties(),
-                base.solve(), base.trays(), new OperationView.Wear(0, 1, 14.36, Metallurgy.CARBON_STEEL, parts));
+                base.solve(), base.trays(), new OperationView.Wear(0, 1, 14.36, Metallurgy.CARBON_STEEL, com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE, true, .941));
     }
 
-    /** Sample 2: the same column worn and stopped: no rates. */
+    /** Sample 2: the same column worn and stopped: no rate, no attack. */
     static OperationView wallStopped() {
-        var parts = List.of(part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, .97, 0, null, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, 0, null, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 1, 1, 0, null, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 2, 1, 0, null, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, .38, 0, null, Double.NaN),
-                part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER, 0, .82, 0, null, Double.NaN));
         var base = crude(1, 3, 2);
         return new OperationView(OperationView.Phase.STOPPED, List.of(), 0, null, "STOPPED", false, true, base.setpoints(), null, List.of(), List.of(), null,
-                OperationView.Trays.NONE, new OperationView.Wear(.175, .38, 0, Metallurgy.CARBON_STEEL, parts));
+                OperationView.Trays.NONE, new OperationView.Wear(.175, .38, 0, Metallurgy.CARBON_STEEL));
     }
 
     /** The glass's offset that puts the integrity table at its top: the tables before it, their lines on a glass {@code w} wide and their gaps. */

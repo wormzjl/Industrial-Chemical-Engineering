@@ -363,7 +363,7 @@ class FluidFactsCompatTest {
         }
         var older=load(read(CORPUS.resolve("schema-27")),key->key.on(model),CATALOG).world().orElseThrow();
         assertFalse(older.columns().isEmpty());
-        for(var u:older.columns().values()){assertEquals(0,u.trayFouling(),0);assertEquals(0,u.wallLoss(),0);assertEquals(Metallurgy.CARBON_STEEL,u.material());assertEquals(List.of(),u.parts(),"WP7e: written without the parts' list, one wall");}
+        for(var u:older.columns().values()){assertEquals(0,u.trayFouling(),0);assertEquals(0,u.wallLoss(),0);assertEquals(Metallurgy.CARBON_STEEL,u.material());}
         // The section alone: the unit reads back; its material renamed to one this build does not know refuses it.
         var good=FluidFacts.section(f->new ColumnFacts().write(f,world.ledger.snapshot()));
         var builder=FluidFacts.World.builder();FluidFacts.read(good,0,good.length,"columns",r->{new ColumnFacts().read(r,builder);return null;});
@@ -1589,7 +1589,6 @@ class FluidFactsCompatTest {
             // steel column, as an older image reads one.
             if(u.trayFouling()!=0||u.wallLoss()!=0||u.material()!=Metallurgy.CARBON_STEEL)text.append(":fouling=").append(u.trayFouling()).append(":loss=").append(u.wallLoss()).append(":material=").append(u.material());
             // Inside schema 31 (WP7e): the further parts of the wall, written only where there are some, as an older image has none.
-            if(!u.parts().isEmpty())text.append(":parts=").append(u.parts());
             for(var s:u.stations()) {
                 text.append(":").append(s.port()).append(s.index()).append("=").append(s.device()).append("/").append(s.valve()).append("/").append(s.account().total()).append("/").append(s.account().energy()).append("/").append(s.solids().massKg());
                 // Schema 31 (WP7a): the account's tags by id, kg summed over its compounds, written only where stated, as an older image has none.

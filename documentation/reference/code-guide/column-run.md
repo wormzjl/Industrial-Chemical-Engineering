@@ -202,9 +202,10 @@ consumption, the moles made and their energy less the heat through `WorldTopolog
 bottoms product's energy before it is credited. The hydrolysis's acid then leaves at the top in the same cycle.
 `Run.residence` and `Run.conversions` keep the last cycle's, memory only.
 
-The wall is read per part from the cycle's own products and tags after the top's split (WP7e, `ColumnParts`: the bottom,
-each side draw, the top at the probes' readings, the condenser at the sour water's): each part's rate, its loss in
-`ColumnUnit.parts` (the bottom's in `wallLoss`), and the trip and notices naming the part: [integrity.md](integrity.md#columns).
+The column is one wall (WP7g), read at its spots from the cycle's own feed, products and tags after the top's split
+(`ColumnParts`: the feed as it entered, the bottom, each side draw, the top at the probes' readings, the condenser at the
+sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; the trip and notices name no spot:
+[integrity.md](integrity.md#columns).
 
 **Solves** (`request`, `applied`, `done`):
 

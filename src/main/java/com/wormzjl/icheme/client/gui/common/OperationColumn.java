@@ -415,13 +415,12 @@ public final class OperationColumn {
     }
 
     /**
-     * The column's integrity (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1; WP7f of batch
-     * 2026-11-16-solute-reaction-system, option C, the owner's pick of 2026-11-18): the material in the heading; the trays'
-     * capacity left, %; then a row per part of the wall that has lost wall or has a rate: its name, its wall left, %, its
-     * rate, mm per corrosion year (empty for none), and what thins it (the mechanism's name, with the pH where the part is
-     * wet; empty for none); the parts with neither share one last row, "Other parts", 100 %, no loss. Four cells a row.
-     * Empty where the column has no unit. Its words (TRAYS FOULED, THIN WALL, WEEPING, LEAKING) stay with the status and
-     * the conditions. A wear without its parts (before WP7f) shows its one wall.
+     * The column's integrity (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1; WP7g of batch
+     * 2026-11-16-solute-reaction-system, the owner's decision of 2026-11-18: the column is one wall): the material in the
+     * heading; the trays' capacity left, %; the wall: its wall left, %, its rate, mm per corrosion year (empty for none), and
+     * its attack (the mechanism's name, with the pH where its worst spot is wet; empty for none). No spot is named. Four cells
+     * a row. Empty where the column has no unit. Its words (TRAYS FOULED, THIN WALL, WEEPING, LEAKING) stay with the status
+     * and the conditions.
      */
     public static List<String[]> wear(OperationView v, HeatControlColumn.Texts t) {
         var w = v.wear();
@@ -429,34 +428,15 @@ public final class OperationColumn {
         var rows = new ArrayList<String[]>();
         rows.add(new String[]{t.get(KEY + "group.integrity"), "", "", t.get("metallurgy." + w.material().name().toLowerCase(Locale.ROOT))});
         rows.add(new String[]{t.get(KEY + "trays_left"), fixed(100 * w.capacity(), 0) + " %", "", ""});
-        if (w.parts().isEmpty()) {
-            rows.add(new String[]{t.get(KEY + "group.wall"), fixed(100 * w.wallLeft(), 0) + " %", rate(w.rate()), ""});
-            return rows;
-        }
-        boolean others = false;
-        for (var p : w.parts()) {
-            if (p.wallLeft() >= 1 && !(p.rate() > 0)) { others = true; continue; }
-            rows.add(new String[]{part(p, t), fixed(100 * p.wallLeft(), 0) + " %", rate(p.rate()), cause(p, t)});
-        }
-        if (others) rows.add(new String[]{t.get(KEY + "part.others"), "100 %", "", t.get(KEY + "part.no_loss")});
+        rows.add(new String[]{t.get(KEY + "group.wall"), fixed(100 * w.wallLeft(), 0) + " %", rate(w.rate()), cause(w, t)});
         return rows;
     }
 
-    /** A part's name: Bottom, Side draw 2, Top, Condenser. */
-    static String part(OperationView.Wear.Part p, HeatControlColumn.Texts t) {
-        return switch (p.kind()) {
-            case BOTTOM -> t.get(KEY + "part.bottom");
-            case DRAW -> t.get(KEY + "part.draw", p.index() + 1);
-            case TOP -> t.get(KEY + "part.top");
-            case CONDENSER -> t.get(KEY + "part.condenser");
-        };
-    }
-
-    /** What thins a part: its mechanism's name, with its pH (one decimal) where it is wet and has one; empty for none. */
-    static String cause(OperationView.Wear.Part p, HeatControlColumn.Texts t) {
-        if (p.mechanism() == null) return "";
-        String name = t.get("mechanism." + p.mechanism().name().toLowerCase(Locale.ROOT));
-        return p.wet() && Double.isFinite(p.ph()) ? t.get(KEY + "part.cause_ph", name, fixed(p.ph(), 1)) : name;
+    /** What thins the wall: its mechanism's name, with its pH (one decimal) where its worst spot is wet and has one; empty for none. */
+    static String cause(OperationView.Wear w, HeatControlColumn.Texts t) {
+        if (w.mechanism() == null) return "";
+        String name = t.get("mechanism." + w.mechanism().name().toLowerCase(Locale.ROOT));
+        return w.wet() && Double.isFinite(w.ph()) ? t.get(KEY + "cause_ph", name, fixed(w.ph(), 1)) : name;
     }
 
     /** A wall's rate, mm per corrosion year to 0.01; empty for none. */

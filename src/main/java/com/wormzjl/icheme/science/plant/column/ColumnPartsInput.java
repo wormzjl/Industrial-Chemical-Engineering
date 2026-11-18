@@ -68,6 +68,27 @@ public final class ColumnPartsInput {
     }
 
     /**
+     * A feed as it enters (WP7g): its moles {@code n} at {@code kelvin} and {@code pascal}, its flash there ({@code oil} the
+     * liquid oil's moles, {@code aqueous} the free water's, null for none), and its tags {@code kg} on the liquid's carriers
+     * alone: each carrier's kg times its liquid share, so a tag on a carrier wholly vapour is not on the wall.
+     */
+    public static ColumnParts.Product feed(TagModel tags, Tags at, int index, double[] n, double kelvin, double pascal, double @Nullable [] oil,
+                                           double @Nullable [] aqueous, double @Nullable [][] kg) {
+        var liquid = new double[n.length];
+        for (int c = 0; c < n.length; c++) liquid[c] = (oil == null ? 0 : Math.max(0, oil[c])) + (aqueous == null ? 0 : Math.max(0, aqueous[c]));
+        double[][] wetted = null;
+        if (kg != null) {
+            wetted = new double[kg.length][];
+            for (int t = 0; t < kg.length; t++) {
+                wetted[t] = new double[kg[t].length];
+                for (int c = 0; c < kg[t].length; c++) wetted[t][c] = n[c] > 0 ? kg[t][c] * Math.min(1, liquid[c] / n[c]) : 0;
+            }
+        }
+        return new ColumnParts.Product(ColumnParts.Stream.FEED, index, n, kelvin, pascal, tags.perKg(wetted, at.sulfur(), liquid), tags.perKg(wetted, at.acid(), liquid),
+                tags.mol(wetted, at.acidIon()), tags.mol(wetted, at.baseIon()), tags.mol(wetted, at.caustic()), oil, aqueous);
+    }
+
+    /**
      * The top's readings with the reflux in moles: {@code refluxMass} (kg over the same span as {@code distillate}'s moles) over
      * the molar mass of the distillate's oil (its compounds less {@code water}); 0 without a distillate oil.
      */

@@ -32,14 +32,11 @@ import java.util.Objects;
  * {@code trayFouling}, {@code wallLoss} and {@code material} (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1,
  * facts schema 29): the trays' fouling by the particles the column carried, 0 to 1; the wall lost, mm; the material of
  * construction, its structure's as its Start found it. A save before the fields reads a clean, new carbon steel column, which
- * keeps carbon steel until its next Start. All three survive a Stop.
- * {@code parts} (WP7e of batch 2026-11-16-solute-reaction-system, inside facts schema 31): the further parts of its wall
- * ({@link com.wormzjl.icheme.science.integrity.ColumnParts}), each with its loss, mm, and its own material (null: the column's);
- * {@code wallLoss} stays the bottom's. A save before the list reads none: one wall. A part first rated starts at 0; a part the
- * table no longer has keeps its entry.</p>
+ * keeps carbon steel until its next Start. All three survive a Stop. The column is one wall (WP7g of batch
+ * 2026-11-16-solute-reaction-system): {@code wallLoss} grows at the rate of its worst spot.</p>
  */
 public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members,
-                         double trayFouling,double wallLoss,Metallurgy material,List<PartWall> parts) {
+                         double trayFouling,double wallLoss,Metallurgy material) {
     /** The most stations a saved unit may hold. A column has at most eleven today (ColumnTrays): a feed, two steams, an off-gas, a sour water, a distillate, four draws, a bottoms. */
     public static final int MAXIMUM_STATIONS=16;
     /** The most condenser water sides: one a shell, as many as a design's condenser count allows. */
@@ -58,22 +55,6 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
     public ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities){this(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,Members.NONE);}
     /** A clean, new carbon steel column (WP8): no tray fouling, no wall loss. */
     public ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members){this(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,0,0,Metallurgy.CARBON_STEEL);}
-    /** One wall (before WP7e): no further parts. */
-    public ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members,
-                      double trayFouling,double wallLoss,Metallurgy material){this(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,List.of());}
-    /**
-     * A further part of the wall (WP7e): its kind (never the bottom, whose loss is {@code wallLoss}) and index, its loss, mm,
-     * and its own material, null for the column's.
-     */
-    public record PartWall(com.wormzjl.icheme.science.integrity.ColumnParts.Kind kind,int index,double loss,Metallurgy material) {
-        public PartWall {
-            Objects.requireNonNull(kind);
-            if(kind==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM||index<0||index>=MAXIMUM_STATIONS)throw new IllegalArgumentException("Invalid wall part "+kind+" "+index);
-            if(!(loss>=0&&loss<=WorldTopologyLedger.IntegrityFacts.MAX_LOSS))throw new IllegalArgumentException("Invalid wall part loss "+loss);
-        }
-        public com.wormzjl.icheme.science.integrity.ColumnParts.Part part(){return new com.wormzjl.icheme.science.integrity.ColumnParts.Part(kind,index);}
-        public PartWall withLoss(double value){return new PartWall(kind,index,value,material);}
-    }
     public ColumnUnit {
         Objects.requireNonNull(master);Objects.requireNonNull(setpoints);Objects.requireNonNull(totals);stations=List.copyOf(stations);
         if(id<=0||master.lane()!=0||stations.size()>MAXIMUM_STATIONS)throw new IllegalArgumentException("Invalid column unit");
@@ -95,23 +76,7 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
         Objects.requireNonNull(material);
         if(!(trayFouling>=0&&trayFouling<=1))throw new IllegalArgumentException("Invalid tray fouling "+trayFouling);
         if(!(wallLoss>=0&&wallLoss<=WorldTopologyLedger.IntegrityFacts.MAX_LOSS))throw new IllegalArgumentException("Invalid column wall loss "+wallLoss);
-        parts=List.copyOf(parts);
-        var named=new HashSet<String>();for(var p:parts)if(!named.add(p.kind()+"#"+p.index()))throw new IllegalArgumentException("Duplicate wall part "+p.kind()+" "+p.index());
-        if(parts.size()>MAXIMUM_STATIONS)throw new IllegalArgumentException("Too many wall parts");
     }
-    /** The loss of {@code part}'s wall, mm: {@code wallLoss} for the bottom, 0 for a part not yet rated. */
-    public double loss(com.wormzjl.icheme.science.integrity.ColumnParts.Part part) {
-        if(part.kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM)return wallLoss;
-        for(var p:parts)if(p.kind()==part.kind()&&p.index()==part.index())return p.loss();
-        return 0;
-    }
-    /** The material of {@code part}'s wall: its own, else the column's. */
-    public Metallurgy material(com.wormzjl.icheme.science.integrity.ColumnParts.Part part) {
-        for(var p:parts)if(p.kind()==part.kind()&&p.index()==part.index()&&p.material()!=null)return p.material();
-        return material;
-    }
-    /** Whether any part of the wall has lost any (the bottom included). */
-    public boolean wallLost(){if(wallLoss>0)return true;for(var p:parts)if(p.loss()>0)return true;return false;}
 
     /** The first condenser water side, or 0 for none. */
     public long condenser(){return condensers.isEmpty()?0:condensers.getFirst();}
@@ -211,17 +176,15 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
         return kept;
     }
     /** These stations, running or not; a stopped column forgets its engine state. */
-    public ColumnUnit withStations(boolean value,List<Station> next){return new ColumnUnit(id,master,value,setpoints,next,totals,condensers,value?state:null,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,parts);}
-    public ColumnUnit withSetpoints(Setpoints value){return new ColumnUnit(id,master,running,value,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,parts);}
-    public ColumnUnit withTotals(Totals value){return new ColumnUnit(id,master,running,setpoints,stations,value,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,parts);}
-    public ColumnUnit withState(State value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,value,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,parts);}
-    public ColumnUnit leave(){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,true,airSurface,utilities,members,trayFouling,wallLoss,material,parts);}
+    public ColumnUnit withStations(boolean value,List<Station> next){return new ColumnUnit(id,master,value,setpoints,next,totals,condensers,value?state:null,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
+    public ColumnUnit withSetpoints(Setpoints value){return new ColumnUnit(id,master,running,value,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
+    public ColumnUnit withTotals(Totals value){return new ColumnUnit(id,master,running,setpoints,stations,value,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
+    public ColumnUnit withState(State value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,value,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
+    public ColumnUnit leave(){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,true,airSurface,utilities,members,trayFouling,wallLoss,material);}
     /** This unit with its trays fouled to {@code fouling} and its wall lost by {@code loss} mm (WP8). */
-    public ColumnUnit withWear(double fouling,double loss){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,fouling,loss,material,parts);}
-    /** This unit with its further wall parts {@code value} (WP7e). */
-    public ColumnUnit withParts(List<PartWall> value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,value);}
+    public ColumnUnit withWear(double fouling,double loss){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,fouling,loss,material);}
     /** This unit built of {@code value} (WP8: its structure's material, taken at Start). */
-    public ColumnUnit withMaterial(Metallurgy value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,value,parts);}
+    public ColumnUnit withMaterial(Metallurgy value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,value);}
 
     /**
      * A running unit's engine state (plan section 12): its split table and the products' partial molar enthalpies (J/mol), the

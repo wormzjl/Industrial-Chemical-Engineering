@@ -30,8 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Materials tab reads a stream's contents, and a column per part (batch 2026-11-16-solute-reaction-system, WP8d): the
- * sample crude unit with the medium crude's contents rated as the world's walls read a stock and its running column's parts.
+ * The Materials tab reads a stream's contents (batch 2026-11-16-solute-reaction-system, WP8d), and a column as one wall at
+ * its worst spot (WP7g): the sample crude unit with the medium crude's contents rated as the world's walls read a stock and
+ * its running column's spots.
  */
 final class SampleMaterialsTest {
     private static final FluidThermodynamics MODEL = MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> FluidThermodynamics.forNetwork(SheetFixture.CATALOG, SheetFixture.NETWORK));
@@ -63,34 +64,65 @@ final class SampleMaterialsTest {
         return new Flowsheet(sheet.basis(), units, streams, sheet.settings(), sheet.sizing(), sheet.unknown());
     }
 
-    private record Rated(Flowsheet sheet, FlowsheetRun run, SheetMetallurgy.Rows rows) {
+    private record Rated(Flowsheet sheet, FlowsheetRun run, SheetMetallurgy.Rows rows, List<ColumnParts.Read> spots) {
         SheetMetallurgy.Row row(String unit) {
             return rows.rows().get(unit);
         }
 
-        SheetMetallurgy.PartRow part(ColumnParts.Kind kind) {
-            for (var p : row("T-101").parts()) if (p.part().kind() == kind) return p;
-            throw new AssertionError("no part " + kind);
+        /** The column's spot of {@code kind} (the first). */
+        ColumnParts.Read part(ColumnParts.Kind kind) {
+            for (var p : spots) if (p.part().kind() == kind) return p;
+            throw new AssertionError("no spot " + kind);
         }
+    }
+
+    /** {@code p}'s rate on {@code m}, mm/y, and what governs it. */
+    private static CorrosionLaw.Inside rated(ColumnParts.Read p, Metallurgy m) {
+        return CorrosionLaw.inside(m, p.digest());
     }
 
     private static Rated rated(Flowsheet sheet) {
         var run = FlowsheetRuns.run(sheet, SheetFixture.CATALOG, () -> {
         });
         assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
-        return new Rated(sheet, run, MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> SheetMetallurgy.rate(sheet, run, THERMO, null)));
+        var unit = sheet.units().stream().filter(u -> u.id().equals("T-101")).findFirst().orElseThrow();
+        return MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> new Rated(sheet, run, SheetMetallurgy.rate(sheet, run, THERMO, null),
+                SheetMetallurgy.spots(sheet, run, unit, THERMO, SheetMetallurgy.standard(THERMO))));
     }
 
     private static final class Sample {
         static final Rated BASE = rated(sample(Map.of(), Map.of()));
+        static final Rated PLAIN = rated(SheetFixture.sample());
     }
 
-    private static String table(SheetMetallurgy.Row row) {
-        var out = new StringBuilder(String.format(Locale.ROOT, "%-10s %-5s %-6s %9s %9s %9s %9s  %s%n", "part", "wet", "pH", "CS", "Cr", "SS", "Ni", "mechanism (CS)"));
-        for (var p : row.parts())
-            out.append(String.format(Locale.ROOT, "%-10s %-5s %-6.3f %9.4f %9.4f %9.4f %9.4f  %s%n", p.part().kind() + (p.part().kind() == ColumnParts.Kind.DRAW ? " " + p.part().index() : ""), p.wet(), p.ph(),
-                    p.rated(Metallurgy.CARBON_STEEL).rate(), p.rated(Metallurgy.CHROME_STEEL).rate(), p.rated(Metallurgy.STAINLESS_STEEL).rate(), p.rated(Metallurgy.NICKEL_ALLOY).rate(), p.rated(Metallurgy.CARBON_STEEL).mechanism()));
+    private static String table(Rated r) {
+        var out = new StringBuilder(String.format(Locale.ROOT, "%-10s %-5s %-6s %9s %9s %9s %9s  %s%n", "spot", "wet", "pH", "CS", "Cr", "SS", "Ni", "mechanism (CS)"));
+        for (var p : r.spots())
+            out.append(String.format(Locale.ROOT, "%-10s %-5s %-6.3f %9.4f %9.4f %9.4f %9.4f  %s%n", p.part().kind() + (p.part().kind() == ColumnParts.Kind.DRAW ? " " + p.part().index() : ""), p.digest().wet(), p.digest().ph(),
+                    rated(p, Metallurgy.CARBON_STEEL).rate(), rated(p, Metallurgy.CHROME_STEEL).rate(), rated(p, Metallurgy.STAINLESS_STEEL).rate(), rated(p, Metallurgy.NICKEL_ALLOY).rate(), rated(p, Metallurgy.CARBON_STEEL).mechanism()));
+        var row = r.row("T-101");
+        out.append(String.format(Locale.ROOT, "%-10s %-5s %-6.3f %9.4f %9.4f %9.4f %9.4f  %s; Auto %s%n", "row", row.rated(Metallurgy.CARBON_STEEL).wet(), row.rated(Metallurgy.CARBON_STEEL).ph(),
+                row.rated(Metallurgy.CARBON_STEEL).rate(), row.rated(Metallurgy.CHROME_STEEL).rate(), row.rated(Metallurgy.STAINLESS_STEEL).rate(), row.rated(Metallurgy.NICKEL_ALLOY).rate(), row.rated(Metallurgy.CARBON_STEEL).mechanism(), row.auto()));
         return out.toString();
+    }
+
+    /** The row's rating of each material is its worst spot's, the first on a tie, with that spot's water. */
+    private static void oneWall(Rated r) {
+        var row = r.row("T-101");
+        assertEquals(Metallurgy.values().length, row.ratings().size());
+        for (var m : Metallurgy.values()) {
+            var expected = ColumnParts.rating(r.spots(), m);
+            var got = row.rated(m);
+            assertEquals(Math.min(CorrosionLaw.MAX_RATE, expected.rate()), got.rate(), 0, m + ": the worst spot's rate");
+            assertEquals(expected.mechanism(), got.mechanism(), m.toString());
+            assertEquals(expected.wet(), got.wet(), m.toString());
+            assertEquals(expected.ph(), got.ph(), 0, m.toString());
+        }
+    }
+
+    private static void rates(SheetMetallurgy.Row row, double... expected) {
+        for (int i = 0; i < expected.length; i++)
+            assertEquals(expected[i], row.rated(Metallurgy.values()[i]).rate(), 1e-4, Metallurgy.values()[i].toString());
     }
 
     /** Test 1: a stream without tags is read on the standard's static contents, to the bit. */
@@ -111,35 +143,59 @@ final class SampleMaterialsTest {
         });
     }
 
-    /** Test 2: the sample with the crude's contents, its column per part as the world's. */
-    @Test void theSampleColumnIsRatedPerPart() {
+    /** Test 2: the sample with the crude's contents, its column one wall at its worst spot as the world's (WP7g: the top governs). */
+    @Test void theSampleColumnIsOneWallAtItsWorstSpot() {
         var r = Sample.BASE;
         var row = r.row("T-101");
         assertNotNull(row);
-        System.out.printf(Locale.ROOT, "WP8d sample column parts:%n%s", table(row));
+        System.out.printf(Locale.ROOT, "WP7g crude sample column spots:%n%s", table(r));
+        assertEquals(ColumnParts.Kind.FEED, r.spots().getFirst().part().kind(), "the feed first");
+        oneWall(r);
+        assertEquals(ColumnParts.Kind.TOP, ColumnParts.rating(r.spots(), Metallurgy.CARBON_STEEL).part().kind(), "the top governs");
+        rates(row, 14.3564, 14.3564, 4.3069, .2871);
+        assertTrue(row.rated(Metallurgy.CARBON_STEEL).wet());
+        assertEquals(.941, row.rated(Metallurgy.CARBON_STEEL).ph(), 5e-4);
+        assertEquals(Mechanism.ACID_CHLORIDE, row.rated(Metallurgy.CARBON_STEEL).mechanism());
+        assertEquals(Metallurgy.NICKEL_ALLOY, row.auto());
         var top = r.part(ColumnParts.Kind.TOP);
         var condenser = r.part(ColumnParts.Kind.CONDENSER);
         var bottom = r.part(ColumnParts.Kind.BOTTOM);
-        assertEquals(3, row.parts().stream().filter(p -> p.part().kind() == ColumnParts.Kind.DRAW).count(), "three draws");
+        assertEquals(3, r.spots().stream().filter(p -> p.part().kind() == ColumnParts.Kind.DRAW).count(), "three draws");
         var inspection = r.run().reports().get("T-101").display().inspection().orElseThrow();
         var axis = THERMO.axis();
         var read = ColumnPartsInput.inspected(inspection, axis, MODEL.molecularWeights(), axis.get(SheetMetallurgy.standard(THERMO).water()));
         assertNotNull(read);
-        System.out.printf(Locale.ROOT, "WP8d sample top: %.2f K at %.1f kPa, reflux %.4f kg/s; wet %s%n", read.topTemperature(), read.topPressure() / 1e3, read.refluxMass(), top.wet());
-        assertTrue(top.wet(), "the top is wet");
-        double cs = top.rated(Metallurgy.CARBON_STEEL).rate();
+        System.out.printf(Locale.ROOT, "WP8d sample top: %.2f K at %.1f kPa, reflux %.4f kg/s; wet %s%n", read.topTemperature(), read.topPressure() / 1e3, read.refluxMass(), top.digest().wet());
+        assertTrue(top.digest().wet(), "the top is wet");
+        double cs = rated(top, Metallurgy.CARBON_STEEL).rate();
         System.out.printf(Locale.ROOT, "WP8d top carbon steel %.3f mm/y against the world's 14.36 (%.1f %%)%n", cs, 100 * (cs / 14.36 - 1));
         double ph = r.run().reports().get("T-101").readings().get(SheetTags.PH);
-        assertEquals(ph, condenser.ph(), .01, "the condenser's pH is the unit's");
-        assertTrue(bottom.rated(Metallurgy.CARBON_STEEL).rate() > 0, "the bottom sulfides");
-        var auto = row.auto();
-        var governing = row.governing(auto);
-        System.out.printf(Locale.ROOT, "WP8d Auto %s, governed by %s at %.4f mm/y (%s)%n", auto, governing.part().label(), governing.rated(auto).rate(), governing.rated(auto).mechanism());
-        for (var m : Metallurgy.values()) {
-            double worst = 0;
-            for (var p : row.parts()) worst = Math.max(worst, p.rated(m).rate());
-            assertEquals(worst, row.rated(m).rate(), 0, m + ": the row's rating is its worst part's");
-        }
+        assertEquals(ph, condenser.digest().ph(), .01, "the condenser's pH is the unit's");
+        assertTrue(rated(bottom, Metallurgy.CARBON_STEEL).rate() > 0, "the bottom sulfides");
+    }
+
+    /** Test 2b (WP7g): the plain sample, no crude's contents: the feed governs the column's wall. */
+    @Test void thePlainSamplesFeedGovernsItsColumn() {
+        var r = Sample.PLAIN;
+        var row = r.row("T-101");
+        System.out.printf(Locale.ROOT, "WP7g plain sample column spots:%n%s", table(r));
+        oneWall(r);
+        assertEquals(ColumnParts.Kind.FEED, ColumnParts.rating(r.spots(), Metallurgy.CARBON_STEEL).part().kind(), "the feed governs carbon steel");
+        // The feed spot against the stream's own digest (the stream on the feed port as the Materials tab rates any unit's).
+        var feed = r.sheet().streams().stream().filter(s -> s.to() != null && s.to().unit().equals("T-101") && s.to().port().equals(com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit.FEED)).findFirst().orElseThrow();
+        MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {
+            var stream = SheetMetallurgy.digest(SheetMetallurgy.standard(THERMO), r.run().streams().get(feed.id()), THERMO);
+            System.out.printf(Locale.ROOT, "WP7g plain feed %s: spot %s%n   stream %s; carbon steel spot %.4f, stream %.4f mm/y%n", feed.id(), r.part(ColumnParts.Kind.FEED).digest(), stream,
+                    rated(r.part(ColumnParts.Kind.FEED), Metallurgy.CARBON_STEEL).rate(), CorrosionLaw.inside(Metallurgy.CARBON_STEEL, stream).rate());
+            return null;
+        });
+        // B (the orchestrator's decision of 2026-11-18): the feed's liquid oil, the stream's own flash: its digest is the stream's.
+        MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {
+            assertEquals(SheetMetallurgy.digest(SheetMetallurgy.standard(THERMO), r.run().streams().get(feed.id()), THERMO), r.part(ColumnParts.Kind.FEED).digest(), "the feed spot is the stream's digest");
+            return null;
+        });
+        rates(row, 1.6747, .2798, .0167, .0167);
+        assertEquals(Metallurgy.STAINLESS_STEEL, row.auto());
     }
 
     /** Test 3: the crude's sulfur at factor 2 raises the bottom's sulfidation as the law's 0.4 power, and moves no stream. */
@@ -159,7 +215,7 @@ final class SampleMaterialsTest {
         System.out.printf(Locale.ROOT, "WP8d bottom sulfidation: sulfur %.5f -> %.5f, carbon steel %.4f -> %.4f mm/y (x%.4f)%n", old.digest().sulfur(), now.digest().sulfur(), r0, r1, r1 / r0);
         assertTrue(now.digest().sulfur() > old.digest().sulfur());
         assertEquals(Math.pow(now.digest().sulfur() / old.digest().sulfur(), .4), r1 / r0, 1e-9, "the law's 0.4 power");
-        assertEquals(r1, now.rated(Metallurgy.CARBON_STEEL).rate(), 1e-12, "sulfidation governs the bottom");
+        assertEquals(r1, rated(now, Metallurgy.CARBON_STEEL).rate(), 1e-12, "sulfidation governs the bottom");
     }
 
     /** Test 4: ammonia typed at 2:1 over the acid stops the acid water's attack at the top and the condenser. */
@@ -179,13 +235,16 @@ final class SampleMaterialsTest {
         for (var kind : List.of(ColumnParts.Kind.TOP, ColumnParts.Kind.CONDENSER)) {
             var was = base.part(kind);
             var now = dosed.part(kind);
-            System.out.printf(Locale.ROOT, "WP8d %s with ammonia %.6g mol/s (2:1 over %.6g): pH %.3f -> %.3f, carbon steel %.4f (%s) -> %.4f (%s) mm/y%n", kind, 2 * acid, acid, was.ph(), now.ph(),
-                    was.rated(Metallurgy.CARBON_STEEL).rate(), was.rated(Metallurgy.CARBON_STEEL).mechanism(), now.rated(Metallurgy.CARBON_STEEL).rate(), now.rated(Metallurgy.CARBON_STEEL).mechanism());
-            assertEquals(Mechanism.ACID_CHLORIDE, was.rated(Metallurgy.CARBON_STEEL).mechanism(), kind + ": the acid water governs without ammonia");
+            System.out.printf(Locale.ROOT, "WP8d %s with ammonia %.6g mol/s (2:1 over %.6g): pH %.3f -> %.3f, carbon steel %.4f (%s) -> %.4f (%s) mm/y%n", kind, 2 * acid, acid, was.digest().ph(), now.digest().ph(),
+                    rated(was, Metallurgy.CARBON_STEEL).rate(), rated(was, Metallurgy.CARBON_STEEL).mechanism(), rated(now, Metallurgy.CARBON_STEEL).rate(), rated(now, Metallurgy.CARBON_STEEL).mechanism());
+            assertEquals(Mechanism.ACID_CHLORIDE, rated(was, Metallurgy.CARBON_STEEL).mechanism(), kind + ": the acid water governs without ammonia");
             assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, now.digest()), 0, kind + ": no acid water attack");
-            assertNotEquals(Mechanism.ACID_CHLORIDE, now.rated(Metallurgy.CARBON_STEEL).mechanism());
-            assertEquals(CorrosionLaw.inside(Metallurgy.CARBON_STEEL, now.digest()).rate(), now.rated(Metallurgy.CARBON_STEEL).rate(), 1e-12, kind + ": the neutral rate");
+            assertNotEquals(Mechanism.ACID_CHLORIDE, rated(now, Metallurgy.CARBON_STEEL).mechanism());
         }
+        // WP7g: the top's acid gone, the feed or the bottom governs the column.
+        var governs = ColumnParts.rating(dosed.spots(), Metallurgy.CARBON_STEEL);
+        System.out.printf(Locale.ROOT, "WP7g dosed column: %s governs at %.4f mm/y (%s); Auto %s%n", governs.part().label(), governs.rate(), governs.mechanism(), dosed.row("T-101").auto());
+        oneWall(dosed);
     }
 
     /** Test 5: a drum fed the sour water reads its pH from the stream's tags. */
@@ -201,7 +260,7 @@ final class SampleMaterialsTest {
             System.out.printf(Locale.ROOT, "WP8d drum on the sour water: pH %.3f in, %.3f drained at %.2f K; carbon steel %.4f mm/y (%s); the row %.4f%n", in.ph(), out.ph(), out.temperature(), cs,
                     CorrosionLaw.inside(Metallurgy.CARBON_STEEL, out).mechanism(), r.row("D-201").rated(Metallurgy.CARBON_STEEL).rate());
             assertEquals(in.ph(), out.ph(), 1e-6, "the drum's water has the stream's pH");
-            assertEquals(r.part(ColumnParts.Kind.CONDENSER).ph(), in.ph(), .01, "the column's sour water");
+            assertEquals(r.part(ColumnParts.Kind.CONDENSER).digest().ph(), in.ph(), .01, "the column's sour water");
             assertEquals(Mechanism.ACID_CHLORIDE, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, out).mechanism());
             assertTrue(r.row("D-201").rated(Metallurgy.CARBON_STEEL).rate() >= cs, "the drum's row is its worst stream's");
             return null;

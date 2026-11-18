@@ -124,4 +124,66 @@ class ColumnPartsTest {
         assertEquals(1, one.sulfur(), 1e-12, "1 wt%");
         assertEquals(2 * one.sulfur(), two.sulfur(), 1e-12, "doubled sulfur content, doubled sulfur");
     }
+
+    // ---------------- WP7g: the feed spot and the one rating ----------------
+
+    /** The rig's sour water with its acid as a feed at {@code kelvin} and 250 kPa, its flash's free water {@code wet} of it (WP7g, B), no oil. */
+    private static ColumnParts.Product feed(double kelvin, double wet) {
+        var n = moles(WATER, SOUR_KG / MOLAR[WATER]);
+        return new ColumnParts.Product(ColumnParts.Stream.FEED, 0, n, kelvin, P, null, null, ACID, 0, 0, null, wet > 0 ? moles(WATER, wet * n[WATER]) : null);
+    }
+
+    @Test
+    void aFeedIsReadOnItsFlashAndComesFirst() {
+        var vapour = ColumnParts.read(STANDARD, List.of(new ColumnParts.Product(ColumnParts.Stream.BOTTOMS, 0, moles(OIL, 5), 600, 3e5), feed(410, 0)), MOLAR, null, Double.NaN, KW_OF_T, DEW);
+        assertEquals(List.of(new ColumnParts.Part(ColumnParts.Kind.FEED, 0), ColumnParts.Part.BOTTOM), vapour.stream().map(ColumnParts.Read::part).toList(), "the feed first");
+        assertEquals("the feed", vapour.getFirst().part().label());
+        assertFalse(vapour.getFirst().digest().wet(), "all vapour: dry");
+        assertFalse(vapour.getFirst().digest().oil(), "all vapour: no oil");
+        assertEquals(0, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, vapour.getFirst().digest()).rate(), 0, "a feed all vapour does not attack");
+        var water = ColumnParts.read(STANDARD, List.of(feed(390, 1)), MOLAR, null, Double.NaN, KW_OF_T, DEW).getFirst().digest();
+        assertTrue(water.wet(), "free water in the flash: wet");
+        assertTrue(water.ph() < 2, "the acid's pH: " + water.ph());
+        var rate = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, water);
+        assertEquals(Mechanism.ACID_CHLORIDE, rate.mechanism());
+        assertTrue(rate.rate() > 1, "the wet acid feed on carbon steel: " + rate.rate());
+        // The oil the wall sees is the flash's liquid oil: half the oil liquid, the same sulfur per kg, the same digest.
+        double[] n = {0, 0, 0, 10, 0}, half = {0, 0, 0, 5, 0};
+        var liquid = ColumnParts.read(STANDARD, List.of(new ColumnParts.Product(ColumnParts.Stream.FEED, 0, n, 600, P, null, null, 0, 0, 0, half, null)), MOLAR, null, Double.NaN, KW_OF_T, DEW).getFirst().digest();
+        assertTrue(liquid.oil());
+        assertEquals(STANDARD.digest(n, 600, P, half, new double[5]), liquid, "the static digest on the liquid oil");
+        System.out.printf(Locale.ROOT, "WP7G_FEED wet at pH %.4f, %.4f mm/y on carbon steel%n", water.ph(), rate.rate());
+    }
+
+    @Test
+    void theRatingIsTheLargestSpotsTheFirstOnATieAndNoneWhereNothingAttacks() {
+        var same = ColumnParts.read(STANDARD, List.of(feed(330, 1), new ColumnParts.Product(ColumnParts.Stream.SOUR_WATER, 0, moles(WATER, SOUR_KG / MOLAR[WATER]), 330, P, null, null, ACID, 0, 0)), MOLAR, null, Double.NaN, KW_OF_T, DEW);
+        assertEquals(CorrosionLaw.inside(Metallurgy.CARBON_STEEL, same.get(0).digest()).rate(), CorrosionLaw.inside(Metallurgy.CARBON_STEEL, same.get(1).digest()).rate(), 0, "a tie");
+        var tie = ColumnParts.rating(same, Metallurgy.CARBON_STEEL);
+        assertEquals(new ColumnParts.Part(ColumnParts.Kind.FEED, 0), tie.part(), "the first in the order");
+        assertTrue(tie.wet());
+        assertEquals(same.getFirst().digest().ph(), tie.ph(), 0);
+        var top = ColumnParts.read(STANDARD, overhead(332.15, 0, 1), MOLAR, null, Double.NaN, KW_OF_T, DEW);
+        var worst = ColumnParts.rating(top, Metallurgy.CARBON_STEEL);
+        double largest = 0;
+        for (var s : top) largest = Math.max(largest, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, s.digest()).rate());
+        assertEquals(largest, worst.rate(), 0, "the largest spot's rate");
+        assertEquals(4.174, worst.rate(), 5e-4);
+        assertEquals(ColumnParts.Kind.CONDENSER, worst.part().kind());
+        assertEquals(Mechanism.ACID_CHLORIDE, worst.mechanism());
+        // Erosion at the bottom: smaller than the condenser's acid, the condenser governs with no erosion; larger, erosion governs.
+        var spots = new java.util.ArrayList<>(top);
+        spots.addAll(ColumnParts.read(STANDARD, List.of(new ColumnParts.Product(ColumnParts.Stream.BOTTOMS, 0, moles(OIL, 5), 400, 3e5)), MOLAR, null, Double.NaN, KW_OF_T, DEW));
+        var small = ColumnParts.rating(spots, Metallurgy.CARBON_STEEL, true, p -> p.kind() == ColumnParts.Kind.BOTTOM ? 1 : 0);
+        assertEquals(worst.rate(), small.rate(), 0, "the condenser governs: the bottom's erosion adds nothing");
+        assertEquals(Mechanism.ACID_CHLORIDE, small.mechanism());
+        var large = ColumnParts.rating(spots, Metallurgy.CARBON_STEEL, true, p -> p.kind() == ColumnParts.Kind.BOTTOM ? 20 : 0);
+        assertEquals(ColumnParts.Kind.BOTTOM, large.part().kind());
+        assertEquals(Mechanism.EROSION, large.mechanism());
+        assertEquals(20 + CorrosionLaw.inside(Metallurgy.CARBON_STEEL, spots.getLast().digest()).rate(), large.rate(), 1e-12);
+        // Nothing attacks: no part, rate 0, no mechanism; corrosion off: the erosion alone.
+        var base = ColumnParts.read(STANDARD, overhead(332.15, 2, 1), MOLAR, null, Double.NaN, KW_OF_T, DEW);
+        assertEquals(ColumnParts.Rating.NONE, ColumnParts.rating(base, Metallurgy.CARBON_STEEL));
+        assertEquals(ColumnParts.Rating.NONE, ColumnParts.rating(top, Metallurgy.CARBON_STEEL, false, p -> 0));
+    }
 }

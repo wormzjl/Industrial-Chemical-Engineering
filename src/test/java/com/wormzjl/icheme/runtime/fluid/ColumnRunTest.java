@@ -1697,7 +1697,7 @@ class ColumnRunTest {
         double perCycle=expected.rate()*5/(Integrity.Settings.DEFAULT.yearProcessHours()*3600);double cycles=u.wallLoss()/perCycle;
         assertTrue(cycles>=1,"the wall thins: "+u.wallLoss());
         assertEquals(Math.rint(cycles),cycles,1e-6,"booked a whole number of cycles");
-        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.OXYGEN_FIRE,ops.parts(unit).getFirst().mechanism(),"the bottom's (WP7e: the first part)");
+        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.OXYGEN_FIRE,run.wallMechanism,"the bottom's (WP7g: the worst spot)");
     }
 
     /**
@@ -1711,7 +1711,7 @@ class ColumnRunTest {
         var u=world.ledger.column(unit);world.ledger.column(u.withWear(.7,u.material().allowance()));
         world.runTo(1700);
         assertEquals(Condition.LEAKING,Condition.binding(ops.conditions(unit)).condition(),ops.status(unit));
-        assertTrue(ops.status(unit).startsWith("UPSET: the bottom's wall is through"),ops.status(unit));
+        assertTrue(ops.status(unit).startsWith("UPSET: the wall is through"),ops.status(unit));
         assertTrue(EquipmentAlarm.column(ops.conditions(unit)).contains(EquipmentAlarm.UPSET));
         assertNotNull(Condition.find(ops.conditions(unit),Condition.TRAYS_FOULED));
         double taken=sum(world.ledger.column(unit).totals().taken().moles());

@@ -119,41 +119,21 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
     /**
      * A column's trays and wall (WP8, plan section 13.1), read from its unit's facts: the trays' fouling, 0 to 1 (their capacity
      * left is {@code ColumnWear.capacity}); the wall left, a share of its corrosion allowance, 0 to 1; the rate it is lost at by
-     * the last cycle, mm per corrosion year (0 while stopped); the material of construction. These four are the governing
-     * part's (WP7e of batch 2026-11-16-solute-reaction-system: the shortest remaining life, the bottom where none has a rate).
-     * {@code parts} (WP7f): every part of the wall in the order bottom, draws, top, condenser.
+     * the last cycle, mm per corrosion year (0 while stopped), its worst spot's (WP7g of batch
+     * 2026-11-16-solute-reaction-system: the column is one wall); the material of construction; and that spot's attack: what
+     * governs it ({@code mechanism}, null for none), whether it is wet and its pH (NaN for none). No spot is named.
      */
-    public record Wear(double fouling, double wallLeft, double rate, com.wormzjl.icheme.science.integrity.Metallurgy material, List<Part> parts) {
-        /** The most parts a wall lists: a bottom, the draws a column may hold, a top and a condenser. */
-        public static final int MAX_PARTS = 16;
-
-        /** A wall without its parts (before WP7f). */
+    public record Wear(double fouling, double wallLeft, double rate, com.wormzjl.icheme.science.integrity.Metallurgy material,
+                       com.wormzjl.icheme.science.integrity.@org.jetbrains.annotations.Nullable Mechanism mechanism, boolean wet, double ph) {
+        /** A wall with no attack named. */
         public Wear(double fouling, double wallLeft, double rate, com.wormzjl.icheme.science.integrity.Metallurgy material) {
-            this(fouling, wallLeft, rate, material, List.of());
+            this(fouling, wallLeft, rate, material, null, false, Double.NaN);
         }
 
         public Wear {
             Objects.requireNonNull(material, "material");
             if (!(fouling >= 0 && fouling <= 1) || !(wallLeft >= 0 && wallLeft <= 1) || !(rate >= 0) || !Double.isFinite(rate))
                 throw new IllegalArgumentException("Invalid column wear");
-            parts = List.copyOf(parts);
-            if (parts.size() > MAX_PARTS) throw new IllegalArgumentException("Too many wall parts");
-        }
-
-        /**
-         * A part of the wall (WP7f): its kind and index; the wall left, a share of its allowance, 0 to 1; its rate, mm per
-         * corrosion year (the bottom's with the solids' erosion; 0 while stopped or with corrosion off); what governs it, null
-         * for none; whether its fluid is wet; its pH, NaN for none; its material.
-         */
-        public record Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind kind, int index, double wallLeft, double rate,
-                           com.wormzjl.icheme.science.integrity.@org.jetbrains.annotations.Nullable Mechanism mechanism, boolean wet, double ph,
-                           com.wormzjl.icheme.science.integrity.Metallurgy material) {
-            public Part {
-                Objects.requireNonNull(kind, "kind");
-                Objects.requireNonNull(material, "material");
-                if (index < 0 || !(wallLeft >= 0 && wallLeft <= 1) || !(rate >= 0) || !Double.isFinite(rate))
-                    throw new IllegalArgumentException("Invalid wall part");
-            }
         }
 
         /** The trays' capacity left, 0.6 to 1. */

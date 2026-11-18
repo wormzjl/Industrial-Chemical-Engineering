@@ -190,8 +190,8 @@ public class OperationColumnTest {
                 for (var in : inputs()) tables.addAll(OperationColumn.tables(in.view(), in.units(), t));
                 for (var material : com.wormzjl.icheme.science.integrity.Metallurgy.values())
                     tables.add(OperationColumn.wear(stopped(designs().get(1), new OperationView.Wear(.4, .07, 12.34, material)), t));
-                // The wall per part (WP7f): every mechanism with a two-digit pH on a wall of sixteen parts, running and stopped.
-                for (var wear : List.of(longestParts(true), longestParts(false))) tables.add(OperationColumn.wear(stopped(designs().get(1), wear), t));
+                // The one wall (WP7g): every mechanism with a two-digit pH, running, and a stopped wall.
+                for (var wear : walls()) tables.add(OperationColumn.wear(stopped(designs().get(1), wear), t));
                 // The reactions (WP9 P3): a two-digit pH, a sump of hours, every bottom record whole.
                 tables.add(OperationColumn.reactions(stopped(designs().get(1)).withReactions(12.25, longestBottom()), t));
                 for (var table : tables)
@@ -231,17 +231,13 @@ public class OperationColumnTest {
         assertEquals("Integrity", OperationColumn.tables(usual.view(), UNITS.getFirst(), t).get(3).getFirst()[0]);
     }
 
-    /** A wall of {@link OperationView.Wear#MAX_PARTS} parts with the longest texts: a draw 10 and over, every mechanism, wet at pH 12.3; rated where {@code running}. */
-    static OperationView.Wear longestParts(boolean running) {
-        var mechanisms = com.wormzjl.icheme.science.integrity.Mechanism.values();
-        var parts = new ArrayList<OperationView.Wear.Part>();
-        for (int i = 0; i < OperationView.Wear.MAX_PARTS; i++) {
-            var kind = i == 0 ? com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM : i == 14 ? com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP
-                    : i == 15 ? com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER : com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW;
-            parts.add(new OperationView.Wear.Part(kind, kind == com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW ? i - 1 : 0, .38, running ? 14.36 : 0,
-                    running ? mechanisms[i % mechanisms.length] : null, true, running ? 12.25 : Double.NaN, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL));
-        }
-        return new OperationView.Wear(.4, .38, running ? 14.36 : 0, com.wormzjl.icheme.science.integrity.Metallurgy.STAINLESS_STEEL, parts);
+    /** The one wall (WP7g) under every mechanism, wet at pH 12.3, running; then stopped, with no attack. */
+    static List<OperationView.Wear> walls() {
+        var out = new ArrayList<OperationView.Wear>();
+        for (var m : com.wormzjl.icheme.science.integrity.Mechanism.values())
+            out.add(new OperationView.Wear(.4, .38, 14.36, com.wormzjl.icheme.science.integrity.Metallurgy.STAINLESS_STEEL, m, true, 12.25));
+        out.add(new OperationView.Wear(.4, .38, 0, com.wormzjl.icheme.science.integrity.Metallurgy.STAINLESS_STEEL));
+        return out;
     }
 
     /**
@@ -493,47 +489,29 @@ public class OperationColumnTest {
     }
 
     /**
-     * The wall per part (WP7f, option C, the owner's pick of 2026-11-18): a row per part that has lost wall or has a rate,
-     * its rate empty where it has none and its cause empty where no mechanism governs it, the pH where it is wet and has one;
-     * the parts with neither in one "Other parts" row; a stopped column's worn parts keep their rows with no rate. On a
-     * glass 190 px wide the table stacks, its causes on lines of their own, with nothing cut in this test's 6 px font (the
-     * longest cause, "Under-salt corrosion, pH 12.3", takes 174 px in it; the 320 by 240 render, a 143 px glass, holds it in the game's font).
+     * The one wall (WP7g, the owner's decision of 2026-11-18): under the trays one Wall row, its wall left, its rate (empty for
+     * none) and its attack (the mechanism's name, with the pH where its worst spot is wet and has one; empty for none). No
+     * spot is named. On a glass 190 px wide nothing is cut in this test's 6 px font.
      */
     @Test
-    void theIntegrityTableListsThePartsThatLoseWall() {
+    void theIntegrityTableShowsOneWall() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var s = designs().get(1);
         var acid = com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE;
         var steel = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
-        var parts = List.of(new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, 1, .40, com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION, false, Double.NaN, steel),
-                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, 0, null, false, Double.NaN, steel),
-                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 1, .9, 0, null, false, Double.NaN, steel),
-                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, 1, 14.36, acid, true, .94, steel),
-                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER, 0, .82, 4.2, acid, true, Double.NaN, steel));
-        var wear = OperationColumn.wear(stopped(s, new OperationView.Wear(0, .82, 14.36, steel, parts)), t);
+        var wear = OperationColumn.wear(stopped(s, new OperationView.Wear(0, .82, 14.36, steel, acid, true, .94)), t);
         assertEquals(List.of(List.of("Integrity", "", "", "Carbon steel"), List.of("Tray capacity", "100 %", "", ""),
-                List.of("Bottom", "100 %", "0.40 mm/y", "Sulfidation"), List.of("Side draw 2", "90 %", "", ""),
-                List.of("Top", "100 %", "14.36 mm/y", "Acid chloride, pH 0.9"), List.of("Condenser", "82 %", "4.20 mm/y", "Acid chloride"),
-                List.of("Other parts", "100 %", "", "no loss")), wear.stream().map(List::of).toList());
-        // Stopped: no rates; the worn parts keep their rows, the whole ones share the last.
-        var stoppedParts = List.of(new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, .97, 0, null, false, Double.NaN, steel),
-                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW, 0, 1, 0, null, false, Double.NaN, steel),
-                new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, 0, .38, 0, null, false, Double.NaN, steel));
-        var still = OperationColumn.wear(stopped(s, new OperationView.Wear(.175, .38, 0, steel, stoppedParts)), t);
-        assertEquals(List.of(List.of("Bottom", "97 %", "", ""), List.of("Top", "38 %", "", ""), List.of("Other parts", "100 %", "", "no loss")),
-                still.subList(2, still.size()).stream().map(List::of).toList());
-        // A wall with every part whole and no rate: only the last row.
-        var whole = OperationColumn.wear(stopped(s, new OperationView.Wear(0, 1, 0, steel, List.of(new OperationView.Wear.Part(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM, 0, 1, 0, null, false, Double.NaN, steel)))), t);
-        assertEquals(3, whole.size());
-        assertArrayEquals(new String[]{"Other parts", "100 %", "", "no loss"}, whole.get(2));
-        // A narrow glass: the longest table stacks, its causes on lines of their own, nothing cut.
-        for (boolean running : new boolean[]{true, false}) {
-            var table = OperationColumn.wear(stopped(s, longestParts(running)), t);
-            assertFalse(OperationColumn.fits(table, 190, M), "stacked on the 190 px glass");
-            assertEquals(running, OperationColumn.third(table, 190, M), "the causes on lines of their own where there are causes");
-            assertTrue(OperationColumn.lines(table, 190, M) >= 2 * table.size() - 1, "a name line and a cells line an entry");
-            assertTableFits(table, 190, "the 190 px glass" + (running ? " running" : " stopped"));
-        }
+                List.of("Wall", "82 %", "14.36 mm/y", "Acid chloride, pH 0.9")), wear.stream().map(List::of).toList());
+        // Dry: the mechanism alone; wet with no pH: the mechanism alone.
+        assertArrayEquals(new String[]{"Wall", "100 %", "0.40 mm/y", "Sulfidation"},
+                OperationColumn.wear(stopped(s, new OperationView.Wear(0, 1, .40, steel, com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION, false, Double.NaN)), t).get(2));
+        assertArrayEquals(new String[]{"Wall", "100 %", "4.20 mm/y", "Acid chloride"},
+                OperationColumn.wear(stopped(s, new OperationView.Wear(0, 1, 4.2, steel, acid, true, Double.NaN)), t).get(2));
+        // Stopped: no rate, no attack.
+        var still = OperationColumn.wear(stopped(s, new OperationView.Wear(.175, .38, 0, steel)), t);
+        assertEquals(3, still.size());
+        assertArrayEquals(new String[]{"Wall", "38 %", "", ""}, still.get(2));
+        for (var w : walls()) assertTableFits(OperationColumn.wear(stopped(s, w), t), 190, "the 190 px glass " + w.mechanism());
         assertEquals(Set.of(), t.missing);
     }
 
