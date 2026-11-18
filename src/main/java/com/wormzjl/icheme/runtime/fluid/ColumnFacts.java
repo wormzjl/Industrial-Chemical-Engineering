@@ -32,7 +32,9 @@ final class ColumnFacts implements FactsSection {
      * A column unit (schema 6, batch 2026-10-28-column-operation): its identity, origin, run switch, setpoints, stations
      * (each a port by name, which one, its port device, its valve, its account and its solids; its tags by id, schema 31) and totals; its further
      * condenser water sides (schema 8), its air condenser surface (schema 9), its utility sides and members (schema 21), its
-     * tray fouling, wall loss and material of construction (schema 29, WP8).
+     * tray fouling, wall loss and material of construction (schema 29, WP8); the further parts of its wall, each its kind by
+     * name, which one, its loss (mm) and its own material by name, empty for the column's (inside schema 31, WP7e of batch
+     * 2026-11-16-solute-reaction-system).
      */
     private static void column(Fields f,ColumnUnit u) {
         var s=u.setpoints();var t=u.totals();
@@ -51,7 +53,9 @@ final class ColumnFacts implements FactsSection {
                 // Schema 21 (W5): the powered members, the fan sides, the reflux pump's movers and each pumparound pump's.
                 .record(q->q.list(u.members().fans(),(p,m)->p.count(m)).list(u.members().reflux(),(p,m)->p.count(m)).list(u.members().pumparounds(),(p,ms)->p.list(ms,(e,m)->e.count(m))))
                 // Schema 29 (WP8): the trays' fouling (0 to 1), the wall lost (mm) and the material of construction, by name.
-                .f64(u.trayFouling()).f64(u.wallLoss()).name(u.material());
+                .f64(u.trayFouling()).f64(u.wallLoss()).name(u.material())
+                // Schema 31 (WP7e): the further parts of the wall; the bottom's loss is the wall loss above.
+                .list(u.parts(),(q,p)->q.name(p.kind()).count(p.index()).f64(p.loss()).text(p.material()==null?"":p.material().name()));
     }
     private static ColumnUnit column(Record f) {
         long id=f.count(0);var master=position(f);boolean running=f.bool(false);
@@ -83,7 +87,13 @@ final class ColumnFacts implements FactsSection {
         if(named!=null&&com.wormzjl.icheme.science.integrity.Metallurgy.named(named)==null)throw f.invalid("unknown Metallurgy "+named);
         if(!(fouling>=0&&fouling<=1))throw f.invalid("column tray fouling "+fouling);
         if(!(loss>=0&&loss<=WorldTopologyLedger.IntegrityFacts.MAX_LOSS))throw f.invalid("column wall loss "+loss);
+        // A unit written without the parts' list (before WP7e) has one wall, the bottom's.
+        var parts=f.list(List.<ColumnUnit.PartWall>of(),q->{var kind=q.name(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.class,null);long index=q.count(0);double lost=q.f64(0);String own=q.text("");
+            required(kind,q,"wall part kind");
+            if(!own.isEmpty()&&com.wormzjl.icheme.science.integrity.Metallurgy.named(own)==null)throw q.invalid("unknown Metallurgy "+own);
+            if(index>=ColumnUnit.MAXIMUM_STATIONS)throw q.invalid("wall part index "+index);
+            return valid(q,"wall part",()->new ColumnUnit.PartWall(kind,(int)index,lost,own.isEmpty()?null:com.wormzjl.icheme.science.integrity.Metallurgy.byName(own)));});
         required(master,f,"column origin");required(setpoints,f,"column setpoints");required(totals,f,"column totals");
-        return valid(f,"column unit "+id,()->new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,null,leaving,air,utilities,members,fouling,loss,material));
+        return valid(f,"column unit "+id,()->new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,null,leaving,air,utilities,members,fouling,loss,material,parts));
     }
 }

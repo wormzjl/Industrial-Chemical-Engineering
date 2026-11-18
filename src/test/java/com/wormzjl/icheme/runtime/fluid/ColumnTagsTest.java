@@ -503,6 +503,92 @@ class ColumnTagsTest {
         return out.toString();
     }
 
+    // ---------------- WP7e: the wall per part ----------------
+
+    /** The top's readings the parts' rig stands at: a top at 390 K and 260 kPa, the bottom at 280 kPa, 0.05 kg of reflux per mol of feed. */
+    static final ColumnUnit.Probes TOP_PROBES=new ColumnUnit.Probes(260000,390,280000,560,250000,330,.05,.08);
+    /** The five-product top rig, its bottoms at 600 K (the sulfur oil attacks there), with the network's corrosion standard, the default walls' settings and {@link #TOP_PROBES}. */
+    static Rig partsRig(double ammonia) {
+        var r=topRig(TOP_PORTS,ColumnTagsTest::topProduct,ammonia,true,600,0);
+        r.ops().wear(()->Integrity.Settings.DEFAULT,FluidWorldAuthority.corrosionStandards(r.world().catalog,r.world().model));
+        r.ops().run(r.unit()).probes=TOP_PROBES;
+        return r;
+    }
+    private static ColumnOperation.PartRate rate(Rig r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind kind){return r.ops().parts(r.unit()).stream().filter(p->p.part().kind()==kind).findFirst().orElse(null);}
+
+    /**
+     * WP7e: each part of the wall loses its own rate over each cycle's time; the condenser's sour water is wet at its pH and
+     * corrodes by the acid; a condenser wall through on carbon steel trips LEAKING with its name; the constructor's repair
+     * zeroes every part; the parts' losses survive the facts.
+     */
+    @Test void eachPartOfTheWallLosesItsRateAndTheCondenserThroughTripsTheColumn() {
+        var r=partsRig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
+        world.runTo(3000);
+        var parts=ops.parts(unit);
+        assertEquals(List.of(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER),parts.stream().map(p->p.part().kind()).toList(),"the parts of the five products");
+        var settings=Integrity.Settings.DEFAULT;double seconds=world.coordinator.time().seconds(ColumnOperation.CYCLE_TICKS),year=settings.yearProcessHours()*3600;
+        long tick=world.ledger.onlineTick();int cycles=0;
+        for(int i=0;i<6;i++) {
+            var before=world.ledger.column(unit);tick+=ColumnOperation.CYCLE_TICKS;world.runTo(tick);var after=world.ledger.column(unit);
+            if(after.totals().taken().total()==before.totals().taken().total())continue;
+            cycles++;
+            for(var p:ops.parts(unit)) {
+                double rate=p.part().kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM?ops.run(unit).wallRate:p.corrosion();
+                assertEquals(before.loss(p.part())+rate*seconds/year,after.loss(p.part()),1e-15*Math.max(after.loss(p.part()),1e-12),p.part().label()+": its rate over the cycle's time");
+            }
+        }
+        assertTrue(cycles>=3,"cycles that took feed: "+cycles);
+        var condenser=rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER);var top=rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP);var bottom=rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM);
+        var u=world.ledger.column(unit);
+        System.out.printf(Locale.ROOT,"WP7E_RIG condenser %.4f mm/y (%s, pH %.4f, the sour water's %.4f); top %.4f mm/y (wet %s, pH %.4f); bottom %.4e mm/y (%s); draw %.4e; losses %s%n",
+                condenser.corrosion(),condenser.mechanism(),condenser.ph(),ops.sourPh(unit),top.corrosion(),top.wet(),top.ph(),bottom.corrosion(),bottom.mechanism(),rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW).corrosion(),u.parts());
+        assertTrue(condenser.wet(),"the condenser's sour water");
+        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,condenser.mechanism());
+        assertEquals(ops.sourPh(unit),condenser.ph(),.02,"the condenser's pH is the sour water's");
+        assertTrue(condenser.corrosion()>1,"the acid's rate on carbon steel: "+condenser.corrosion());
+        // The facts: the parts' losses round trip; the bottom's is the wall loss.
+        var bytes=FluidFacts.section(f->new ColumnFacts().write(f,world.ledger.snapshot()));
+        var builder=FluidFacts.World.builder();FluidFacts.read(bytes,0,bytes.length,"columns",q->{new ColumnFacts().read(q,builder);return null;});
+        var back=builder.build().columns().stream().filter(c->c.id()==unit).findFirst().orElseThrow();
+        assertEquals(u.parts(),back.parts(),"the parts' losses read back");assertEquals(u.wallLoss(),back.wallLoss(),0);
+        assertEquals(3,u.parts().size(),"the draw, the top and the condenser beside the bottom");
+        assertTrue(u.parts().stream().allMatch(p->p.material()==null),"written with no material of their own");
+        // The condenser through on carbon steel: LEAKING, named.
+        var walls=new ArrayList<ColumnUnit.PartWall>();for(var p:u.parts())walls.add(p.kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER?p.withLoss(u.material().allowance()):p);
+        world.ledger.column(u.withParts(walls));
+        tick+=3*ColumnOperation.CYCLE_TICKS;world.runTo(tick);
+        assertEquals(com.wormzjl.icheme.science.plant.column.Condition.LEAKING,com.wormzjl.icheme.science.plant.column.Condition.binding(ops.conditions(unit)).condition(),ops.status(unit));
+        assertTrue(ops.status(unit).startsWith("UPSET: the condenser's wall is through"),ops.status(unit));
+        var view=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN);
+        assertEquals(0,view.wear().wallLeft(),0,"the page shows the part with no wall left");
+        // Stopped and repaired: every part is new.
+        ops.stop(unit,false,edits->world.registry.submit(edits,world.ledger.nextIdentity(),null));
+        tick+=20*ColumnOperation.CYCLE_TICKS;world.runTo(tick);
+        assertFalse(world.ledger.column(unit).running(),ops.status(unit));
+        var answers=new ArrayList<Integrity.Outcome>();ops.queueRepair(unit,answers::add);ops.apply();
+        assertEquals(List.of(Integrity.Outcome.REPAIRED),answers);
+        var repaired=world.ledger.column(unit);
+        assertEquals(0,repaired.wallLoss(),0);
+        for(var p:repaired.parts())assertEquals(0,p.loss(),0,p.part().label()+" repaired");
+        assertEquals(3,repaired.parts().size(),"the parts keep their entries");
+    }
+
+    /** WP7e: ammonium at 2 mol per mol of acid stops the condenser's acid attack and leaves the bottom's rate as it was. */
+    @Test void ammoniaAtTwicePerAcidStopsTheCondensersAcidAttackAndLeavesTheBottom() {
+        var acid=partsRig(0);acid.world().runTo(3000);
+        var base=partsRig(2);base.world().runTo(3000);
+        var a=rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER);var b=rate(base,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER);
+        System.out.printf(Locale.ROOT,"WP7E_AMMONIA condenser pH %.4f -> %.4f, %.4f -> %.4f mm/y (%s); bottom %.6e -> %.6e mm/y%n",a.ph(),b.ph(),a.corrosion(),b.corrosion(),b.mechanism(),
+                rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion(),rate(base,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion());
+        assertTrue(b.ph()>5.5,"basic: "+b.ph());
+        assertNotEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,b.mechanism());
+        assertTrue(b.corrosion()<1e-3*a.corrosion(),"the acid's rate gone: "+b.corrosion());
+        double ab=rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion(),bb=rate(base,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion();
+        assertTrue(ab>0,"the hot sulfur oil attacks the bottom: "+ab);
+        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION,rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).mechanism());
+        assertEquals(ab,bb,1e-9*ab,"the bottom's rate");
+    }
+
     // ---------------- 5. save and load ----------------
 
     /**

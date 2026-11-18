@@ -197,11 +197,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** The draw curves in force with the table at {@code tick}. */
         List<com.wormzjl.icheme.science.fluid.network.HeatCurve> curvesAt(long tick){return before!=null&&tick<applied?curvesBefore:curves;}
         /**
-         * The wall's corrosion on the bottoms liquid of {@link #corroded} (WP8, plan section 13.1): its rate on the unit's material,
-         * mm/y, and what governs it (null for none). State, computed once per installed table; a reload computes it again.
+         * Each part of the wall as the last cycle that took feed read it (WP7e): its corrosion rate on its material, mm/y, what
+         * governs it, whether it is wet and its pH. A cycle that takes no feed keeps them (the column stands full). Memory only:
+         * after a load none until feed comes.
          */
-        SplitTable corroded;double corrosion;com.wormzjl.icheme.science.integrity.Mechanism corroding;
-        /** The last cycle's solid mass share and the wall's whole rate there, mm/y (WP8). Memory only. */
+        List<PartRate> parts=List.of();
+        /** The last cycle's solid mass share and the bottom's whole rate there (its corrosion and the solids' erosion), mm/y (WP8). Memory only. */
         double share,wallRate;
         Run(long unit,long nextCycle){this.unit=unit;this.nextCycle=nextCycle;}
         /** The table in force at {@code tick}. */
@@ -233,6 +234,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     ColumnCycle.Step lastStep(long unit){var r=runs.get(unit);return r==null?null:r.last;}
     /** Unit {@code unit}'s bottom site at its last cycle (WP7d): its residence time, s, 0 where none ran. */
     double residence(long unit){var r=runs.get(unit);return r==null?0:r.residence;}
+    /**
+     * A part of the wall as a cycle read it (WP7e): its corrosion rate on its material, mm/y (the solids' erosion is the
+     * bottom's, added to its loss apart), what governs it (null for none), whether it is wet, and its pH (NaN for none).
+     */
+    record PartRate(com.wormzjl.icheme.science.integrity.ColumnParts.Part part,double corrosion,com.wormzjl.icheme.science.integrity.Mechanism mechanism,boolean wet,double ph) {}
+    /** The parts of unit {@code unit}'s wall as its last cycle that took feed read them (WP7e); none where it does not run. */
+    List<PartRate> parts(long unit){var r=runs.get(unit);return r==null?List.of():r.parts;}
     /** Unit {@code unit}'s trays' solid share at its last cycle (WP8; with WP7d's deposit). */
     double solidShare(long unit){var r=runs.get(unit);return r==null?0:r.share;}
     private final Map<Long,Run> runs=new TreeMap<>();
@@ -352,7 +360,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(u==null)outcome=Integrity.Outcome.NOTHING_TO_REPAIR;
             else if(u.running())outcome=Integrity.Outcome.NOT_IDLE;
             else if(q.clean()){if(u.trayFouling()>0){topology.column(u.withWear(0,u.wallLoss()));outcome=Integrity.Outcome.CLEANED;}else outcome=Integrity.Outcome.NOTHING_TO_REPAIR;}
-            else if(u.wallLoss()>0){topology.column(u.withWear(u.trayFouling(),0));outcome=Integrity.Outcome.REPAIRED;}
+            else if(u.wallLost()){topology.column(u.withWear(u.trayFouling(),0).withParts(u.parts().stream().map(p->p.withLoss(0)).toList()));outcome=Integrity.Outcome.REPAIRED;}
             else outcome=Integrity.Outcome.NOTHING_TO_REPAIR;
             if(u!=null&&(outcome==Integrity.Outcome.CLEANED||outcome==Integrity.Outcome.REPAIRED))
                 com.wormzjl.icheme.IChemE.LOGGER.info("column status={} master={},{},{} unit={}",outcome,u.master().x(),u.master().y(),u.master().z(),u.id());
@@ -456,7 +464,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var u=topology.column(unit);if(u==null)return null;
         var r=u.running()?runs.get(unit):null;var set=u.setpoints();
         if(r==null)return new com.wormzjl.icheme.science.plant.column.OperationView(com.wormzjl.icheme.science.plant.column.OperationView.Phase.STOPPED,List.of(),0,null,
-                "STOPPED",false,true,set,null,List.of(),List.of(),null,com.wormzjl.icheme.science.plant.column.OperationView.Trays.NONE,wear(u,0));
+                "STOPPED",false,true,set,null,List.of(),List.of(),null,com.wormzjl.icheme.science.plant.column.OperationView.Trays.NONE,wear(u,(Run)null));
         var t=r.table;var step=r.last!=null&&!r.last.tripped()?r.last:null;double seconds=cycleSeconds();
         // The cycle demands its inlets at the accepted set points (W2); the view shows the requested ones beside them where they differ.
         var demanded=running(u,t);var accepted=t!=null&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
@@ -501,12 +509,27 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var trays=com.wormzjl.icheme.science.plant.column.OperationView.Trays.NONE;
         if(t!=null&&t.flood().known()){double taken=step==null?0:step.feedMoles()/seconds;trays=new com.wormzjl.icheme.science.plant.column.OperationView.Trays(drop(t,taken),t.flood().fraction(taken),drop(t,set.feedRate()),t.flood().fraction(set.feedRate()),t.flood().tray()+1);}
         return new com.wormzjl.icheme.science.plant.column.OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
-                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r.wallRate));
+                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r));
     }
-    /** {@code u}'s trays and wall as its page shows them (WP8): its facts, the wall's rate {@code rate} mm/y. */
-    private static com.wormzjl.icheme.science.plant.column.OperationView.Wear wear(ColumnUnit u,double rate) {
-        double allowance=u.material().allowance(),left=allowance>0?Math.clamp(1-u.wallLoss()/allowance,0,1):0;
-        return new com.wormzjl.icheme.science.plant.column.OperationView.Wear(u.trayFouling(),left,Double.isFinite(rate)&&rate>0?rate:0,u.material());
+    /**
+     * {@code u}'s trays and wall as its page shows them (WP8): its facts, and the governing part of its wall (WP7e): the one
+     * with the shortest remaining life, its wall left over its rate; the bottom where none has a rate. The bottom's rate is
+     * {@code r}'s whole one, its corrosion and the solids'; another part's its corrosion. A stopped column ({@code r} null)
+     * shows the part with the least wall left, at no rate.
+     */
+    private com.wormzjl.icheme.science.plant.column.OperationView.Wear wear(ColumnUnit u,Run r) {
+        var part=com.wormzjl.icheme.science.integrity.ColumnParts.Part.BOTTOM;
+        if(r==null){double most=used(u,part);for(var p:u.parts()){double v=used(u,p.part());if(v>most){most=v;part=p.part();}}}
+        double rate=r==null?0:r.wallRate,shortest=Double.POSITIVE_INFINITY;
+        var settings=integrity.get();
+        for(var p:r==null?List.<PartRate>of():r.parts){
+            double at=p.part().kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM?r.wallRate:settings.corrosion()?p.corrosion():0;
+            if(!(at>0)||!Double.isFinite(at))continue;
+            double life=(u.material(p.part()).allowance()-u.loss(p.part()))/at;
+            if(life<shortest){shortest=life;part=p.part();rate=at;}
+        }
+        var material=u.material(part);double allowance=material.allowance(),left=allowance>0?Math.clamp(1-u.loss(part)/allowance,0,1):0;
+        return new com.wormzjl.icheme.science.plant.column.OperationView.Wear(u.trayFouling(),left,Double.isFinite(rate)&&rate>0?rate:0,material);
     }
     /** The role of a column's pressure drop channel, {@code differential_pressure} (W3.3). */
     public static final String DIFFERENTIAL="COLUMN:differential";
@@ -596,43 +619,94 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(u==null)return;
         if(com.wormzjl.icheme.science.integrity.ColumnWear.fouled(u.trayFouling())){double c=com.wormzjl.icheme.science.integrity.ColumnWear.capacity(u.trayFouling());
             list.add(new Condition.Active(Condition.TRAYS_FOULED,c,-1,String.format(Locale.ROOT,"trays fouled: %.0f %% of their clean capacity left",100*c)));}
-        double allowance=u.material().allowance(),used=allowance>0?u.wallLoss()/allowance:1;
-        switch(com.wormzjl.icheme.science.integrity.WallState.stage(u.wallLoss(),allowance)) {
-            case THIN->list.add(new Condition.Active(Condition.THIN_WALL,used,-1,String.format(Locale.ROOT,"thin wall: %.0f %% of the corrosion allowance used",100*used)));
-            case WEEPING->list.add(new Condition.Active(Condition.WEEPING,used,-1,String.format(Locale.ROOT,"weeping: %.0f %% of the corrosion allowance used",100*used)));
+        // WP7e: the part with the most of its allowance used, named.
+        var part=com.wormzjl.icheme.science.integrity.ColumnParts.Part.BOTTOM;double used=used(u,part);
+        for(var p:u.parts()){double v=used(u,p.part());if(v>used){used=v;part=p.part();}}
+        switch(com.wormzjl.icheme.science.integrity.WallState.stage(u.loss(part),u.material(part).allowance())) {
+            case THIN->list.add(new Condition.Active(Condition.THIN_WALL,used,-1,String.format(Locale.ROOT,"thin wall at %s: %.0f %% of the corrosion allowance used",part.label(),100*used)));
+            case WEEPING->list.add(new Condition.Active(Condition.WEEPING,used,-1,String.format(Locale.ROOT,"weeping at %s: %.0f %% of the corrosion allowance used",part.label(),100*used)));
             default->{}
         }
     }
-    /**
-     * Whether {@code u}'s wall is through and holds the column (WP8): the saved loss at its material's allowance, while
-     * corrosion or erosion is on (with both off nothing fails from a wall, as {@link Integrity} does).
-     */
-    private boolean leaking(ColumnUnit u) {
-        var s=integrity.get();
-        return (s.corrosion()||s.erosion())&&com.wormzjl.icheme.science.integrity.WallState.stage(u.wallLoss(),u.material().allowance())==com.wormzjl.icheme.science.integrity.WallState.Stage.THROUGH;
+    /** The share of {@code part}'s allowance its wall has used: 1 for a lost wall of no allowance, 0 for none lost. */
+    private static double used(ColumnUnit u,com.wormzjl.icheme.science.integrity.ColumnParts.Part part) {
+        double loss=u.loss(part),allowance=u.material(part).allowance();
+        return allowance>0?loss/allowance:loss>0?1:0;
     }
-    /** The LEAKING trip (WP8): the wall is through; the column takes nothing until the constructor repairs it, stopped. */
-    static final Condition.Active LEAKING=new Condition.Active(Condition.LEAKING,1,-1,"the wall is through: stop the column and repair it with the Equipment Constructor");
     /**
-     * The corrosion rate of {@code u}'s wall on the bottoms liquid of the table in force, mm/y (WP8, plan section 13.1): its
-     * composition (the bottoms' recoveries of the table's feed), its solved temperature and the column's bottom pressure,
-     * the matrix of plan section 6 on its material ({@code CorrosionLaw.inside}). The bottoms is a liquid: its water is its
-     * aqueous part, the rest its oil. Computed once per installed table; 0 where the table has no bottoms or the network's list
-     * has no standard. A column without solids corrodes as a vessel holding its bottoms would.
+     * The part of {@code u}'s wall that is through and holds the column (WP8; WP7e: any part, on its material's allowance),
+     * the bottom first, or null: the saved loss at the allowance, while corrosion or erosion is on (with both off nothing
+     * fails from a wall, as {@link Integrity} does).
      */
-    private double corrosion(Run r,ColumnUnit u) {
-        var t=r.table;if(t==null)return 0;
-        if(r.corroded==t)return r.corrosion;
-        r.corroded=t;r.corrosion=0;r.corroding=null;
-        int k=t.product(Port.BOTTOMS,0);var standard=standards.apply(axis);
-        if(k<0||standard==null||standard.size()!=axis.size())return 0;
-        var p=t.products().get(k);double[] moles=t.split(t.reference().feedFractions())[k];
-        int water=axis.indexOf(SplitTable.WATER);var oil=moles.clone();var aqueous=new double[moles.length];
-        if(water>=0){aqueous[water]=moles[water];oil[water]=0;}
-        double pressure=r.probes!=null?r.probes.bottomPressure():p.pressure();
-        var inside=com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(u.material(),standard.digest(moles,p.temperature(),pressure,oil,aqueous));
-        r.corrosion=Double.isFinite(inside.rate())&&inside.rate()>0?inside.rate():0;r.corroding=inside.mechanism();
-        return r.corrosion;
+    private com.wormzjl.icheme.science.integrity.ColumnParts.Part leaking(ColumnUnit u) {
+        var s=integrity.get();
+        if(!(s.corrosion()||s.erosion()))return null;
+        var through=com.wormzjl.icheme.science.integrity.WallState.Stage.THROUGH;
+        if(com.wormzjl.icheme.science.integrity.WallState.stage(u.wallLoss(),u.material().allowance())==through)return com.wormzjl.icheme.science.integrity.ColumnParts.Part.BOTTOM;
+        for(var p:u.parts())if(com.wormzjl.icheme.science.integrity.WallState.stage(p.loss(),u.material(p.part()).allowance())==through)return p.part();
+        return null;
+    }
+    /** The LEAKING trip (WP8): {@code part}'s wall is through; the column takes nothing until the constructor repairs it, stopped. */
+    static Condition.Active leaking(com.wormzjl.icheme.science.integrity.ColumnParts.Part part) {
+        return new Condition.Active(Condition.LEAKING,1,-1,part.label()+"'s wall is through: stop the column and repair it with the Equipment Constructor");
+    }
+    /**
+     * The parts of {@code u}'s wall as the cycle's own products read them (WP7e, {@link com.wormzjl.icheme.science.integrity.ColumnParts}): each product of table {@code t}
+     * with its moles after the top's split ({@code products}), its solved temperature and pressure, and its tags
+     * ({@code shares}, kg {@code [product][tag][carrier]}; null: the standard's static contents and no accounts) read as
+     * {@link Integrity} reads a stock's: the sulfur and acid tags per kg of each compound, the strong acid's and the base's
+     * ions and the caustic in mol; the top at the probes' readings with the reflux, their kg per mol of feed over the
+     * distillate oil's molar mass; the bottom at the probes' bottom pressure. Each part is rated on its material by the matrix
+     * of plan section 6 ({@code CorrosionLaw.inside}). Without the network's standard the bottom alone, with no rate.
+     */
+    private List<PartRate> parts(Run r,ColumnUnit u,SplitTable t,List<Account> products,double[][][] shares,double feedMoles) {
+        var standard=standards.apply(axis);
+        if(standard==null||standard.size()!=axis.size())return t.product(Port.BOTTOMS,0)>=0?List.of(new PartRate(com.wormzjl.icheme.science.integrity.ColumnParts.Part.BOTTOM,0,null,false,Double.NaN)):List.of();
+        var plan=tags.speciation();int acidIon=-1,baseIon=-1,caustic=-1;
+        if(plan!=null){
+            for(var e:plan.entries()){var kind=e.law().kind();
+                if(kind==com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.ACID&&e.law().strong()&&acidIon<0)acidIon=e.tag();
+                else if(kind==com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.BASE&&baseIon<0)baseIon=e.tag();}
+            caustic=plan.caustic();
+        }
+        int sulfur=tag("sulfur"),acid=tag("acid");
+        var list=new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Product>();
+        for(int k=0;k<t.products().size();k++) {
+            var p=t.products().get(k);var n=products.get(k).moles();var kg=shares==null?null:shares[k];
+            if(p.port().inlet())continue;
+            list.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()),p.index(),n,p.temperature(),p.pressure(),perKg(kg,sulfur,n),perKg(kg,acid,n),mol(kg,acidIon),mol(kg,baseIon),mol(kg,caustic)));
+        }
+        com.wormzjl.icheme.science.integrity.ColumnParts.Top top=null;
+        if(r.probes!=null) {
+            int d=t.product(Port.DISTILLATE,0),water=axis.indexOf(SplitTable.WATER);double mass=0,moles=0;
+            if(d>=0){var n=products.get(d).moles();for(int c=0;c<n.length;c++)if(c!=water&&n[c]>0){mass+=n[c]*weights[c];moles+=n[c];}}
+            double reflux=mass>0?r.probes.refluxPerFeed()*feedMoles/(mass/moles):0;
+            top=new com.wormzjl.icheme.science.integrity.ColumnParts.Top(r.probes.topTemperature(),r.probes.topPressure(),reflux);
+        }
+        java.util.function.DoubleUnaryOperator kw=plan==null?null:plan.water()::constant;
+        java.util.function.DoubleUnaryOperator dew=pa->{try{return com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties.saturationTemperatureKelvin(pa);}catch(RuntimeException outside){return Double.NaN;}};
+        var out=new ArrayList<PartRate>();
+        for(var read:com.wormzjl.icheme.science.integrity.ColumnParts.read(standard,list,weights,top,r.probes!=null?r.probes.bottomPressure():Double.NaN,kw,dew)) {
+            var inside=com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(u.material(read.part()),read.digest());
+            double rate=Double.isFinite(inside.rate())&&inside.rate()>0?inside.rate():0;
+            out.add(new PartRate(read.part(),rate,rate>0?inside.mechanism():null,read.digest().wet(),read.digest().ph()));
+        }
+        return List.copyOf(out);
+    }
+    /** The world tag axis' index of tag {@code id}, -1 for none. */
+    private int tag(String id){for(int q=0;q<tags.tagCount();q++)if(tags.tags().get(q).id().equals(id))return q;return -1;}
+    /** Tag {@code q}'s kg per kg of each compound of {@code moles} in {@code kg} ({@code [tag][carrier]}), as {@link Integrity}'s; null for no such tag or no tags. */
+    private double[] perKg(double[][] kg,int q,double[] moles) {
+        if(kg==null||q<0)return null;
+        var out=new double[moles.length];
+        for(int c=0;c<out.length;c++)out[c]=moles[c]>0?kg[q][c]/(moles[c]*tags.molarMassAt(c)):0;
+        return out;
+    }
+    /** Tag {@code q}'s mol in {@code kg}, signed; 0 for no such tag or no tags. */
+    private double mol(double[][] kg,int q) {
+        if(kg==null||q<0)return 0;
+        double s=0;for(double v:kg[q])s+=v;
+        double m=s/tags.tags().get(q).molarMass();return Double.isFinite(m)?m:0;
     }
     /** The set points the cycle runs on: the accepted ones (W2) at the feed rate it takes, the set one or a control loop's plan below it (W6.3). */
     private Setpoints running(ColumnUnit u,SplitTable table){double rate=feedRate(u);return table==null?u.setpoints().withFeedRate(rate):table.reference().setpoints().withFeedRate(rate);}
@@ -937,11 +1011,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             availableTags.put(s.device(),s.tags()==null?tags.defaults(held.moles()):less(tagsOf(s),laterTags));
         }
         var totals=u.totals();
-        if(leaking(u)) {
-            // The wall is through (LEAKING, WP8): the inlets close, as on a trip, and no solve is asked; only the constructor's
-            // repair of the stopped column lifts it. Derived from the saved loss, so a reload holds it too.
+        var through=leaking(u);
+        if(through!=null) {
+            // A part of the wall is through (LEAKING, WP8; WP7e names it): the inlets close, as on a trip, and no solve is asked;
+            // only the constructor's repair of the stopped column lifts it. Derived from the saved losses, so a reload holds it too.
             r.last=null;r.share=0;r.wallRate=0;
-            publish(r,List.of(LEAKING),levels(r,u,running(u,r.table),available,tick,false));return;
+            publish(r,List.of(leaking(through)),levels(r,u,running(u,r.table),available,tick,false));return;
         }
         if(r.table==null) {
             request(r,u,tick,DriftBands.Trigger.START,null);
@@ -1100,9 +1175,22 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The bottom's tray deposit (WP7d, plan 8.5) counts as solid the cycle took.
         r.share=com.wormzjl.icheme.science.integrity.ColumnWear.share(solids.massKg()+deposit,mass(step.feed().moles()));
         double fouling=settings.fouling()?com.wormzjl.icheme.science.integrity.ColumnWear.foul(u.trayFouling(),r.share,seconds,settings.asymptoteProcessHours()*3600):u.trayFouling();
-        r.wallRate=(settings.corrosion()?corrosion(r,u):0)+(settings.erosion()?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0);
+        // WP7e: each part of the wall on the fluid it sees, read from this cycle's own products and tags when it took feed; a
+        // cycle that took none keeps the last rates. The solids erode the bottom alone; a part first rated starts at 0, one the
+        // table no longer has keeps its loss.
+        if(step.feedMoles()>0)r.parts=parts(r,u,t,products,tagShares==null?null:tagShares.products(),step.feedMoles());
+        double bottom=0;var walls=new ArrayList<>(u.parts());
+        for(var p:r.parts) {
+            double rate=settings.corrosion()?p.corrosion():0;
+            if(p.part().kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM){bottom=rate;continue;}
+            int i=0;while(i<walls.size()&&!(walls.get(i).kind()==p.part().kind()&&walls.get(i).index()==p.part().index()))i++;
+            if(i==walls.size())walls.add(new ColumnUnit.PartWall(p.part().kind(),p.part().index(),0,null));
+            var w=walls.get(i);
+            walls.set(i,w.withLoss(com.wormzjl.icheme.science.integrity.ColumnWear.lose(w.loss(),rate,seconds,settings.yearProcessHours(),WorldTopologyLedger.IntegrityFacts.MAX_LOSS)));
+        }
+        r.wallRate=bottom+(settings.erosion()?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0);
         double loss=com.wormzjl.icheme.science.integrity.ColumnWear.lose(u.wallLoss(),r.wallRate,seconds,settings.yearProcessHours(),WorldTopologyLedger.IntegrityFacts.MAX_LOSS);
-        topology.column(u.withStations(true,stations).withTotals(totals).withWear(fouling,loss));
+        topology.column(u.withStations(true,stations).withTotals(totals).withWear(fouling,loss).withParts(walls));
         // The totals book every duty whole; each utility is owed its duty (W4), the condenser's water its share, the air the rest
         // (COOLER_MODEL_PLAN.md section 6). A duty with no utility side is the column's own, in the totals alone.
         owed(r,u,tick,Utility.CONDENSER,-step.condenser()*t.waterShare());

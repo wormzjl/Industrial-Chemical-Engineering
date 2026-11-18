@@ -32,7 +32,7 @@ class BottomSiteTest {
         throw new AssertionError(id);
     }
     private static final int RESINS = tag("resins"), ASPH = tag("asphaltenes"), CORES = tag("asphaltene_cores"), FINES = tag("coke_fines"),
-            HCL = tag("hydrolysable_chloride"), ACID = tag("acid_chloride");
+            HCL = tag("hydrolysable_chloride"), ACID = tag("acid_chloride"), CAUSTIC = tag("caustic"), SALT = tag("salt");
 
     /** The residue's tags, kg per kg of residue on pc12; {@code withWater}: the cycle also took water (to the top). */
     private record Case(double[][] pooled, double[] pooledMoles, double[] bottoms) {}
@@ -104,6 +104,33 @@ class BottomSiteTest {
         var noBottoms = BottomSite.apply(AXIS, RECORDS, c.pooled(), c.pooledMoles(), new double[M], 700, 3600);
         for (int t = 0; t < AXIS.tagCount(); t++) assertArrayEquals(c.pooled()[t], noBottoms.pooled()[t], "no bottoms: no oil in the sump");
         closes(c, warm);
+    }
+
+    /**
+     * WP7e: the at-once records settle on the sump's starting amounts before the first-order ones act. Caustic at 1.1282 kg per
+     * kg of Cl takes all the hydrolysable chloride as salt before any of it hydrolyses: no acid is made. Half that caustic
+     * takes half; the other half hydrolyses to acid.
+     */
+    @Test
+    void causticInTheFeedTakesTheChlorideBeforeItHydrolyses() {
+        double ratio = RECORDS.get(record("caustic_on_oil")).uses().get(1).ratio(), cl = 15.17e-6;
+        assertEquals(1.1282, ratio, 5e-5);
+        for (double part : new double[]{1, .5}) {
+            var c = residue(true);
+            c.pooled()[CAUSTIC][PC12] = part * ratio * cl;
+            var r = BottomSite.apply(AXIS, RECORDS, c.pooled(), c.pooledMoles(), c.bottoms(), 620, 810);
+            double salt = sum(r.pooled()[SALT]), acid = sum(r.pooled()[ACID]);
+            System.out.printf(Locale.ROOT, "WP7E_CAUSTIC %.2f: salt %.6e, acid %.6e kg, caustic left %.3e, caustic_on_oil share %.6f, hydrolysis share %.6f%n",
+                    part, salt, acid, sum(r.pooled()[CAUSTIC]), r.share()[record("caustic_on_oil")], r.share()[record("chloride_hydrolysis")]);
+            assertEquals(part * cl, salt, 1e-12 * cl, "the salt's chlorine");
+            assertEquals((1 - part) * cl, acid, 1e-12 * cl, "the acid made from what caustic left");
+            assertEquals(0, sum(r.pooled()[CAUSTIC]), 1e-12 * cl, "the caustic used whole");
+            assertEquals(0, sum(r.pooled()[HCL]), 1e-19, "no hydrolysable chloride left");
+            assertEquals(part, r.share()[record("caustic_on_oil")], 1e-12);
+            assertEquals(part * cl, r.converted()[record("caustic_on_oil")], 1e-12 * cl);
+            assertEquals((1 - part) * cl, r.converted()[record("chloride_hydrolysis")], 1e-12 * cl);
+            for (int t = 0; t < AXIS.tagCount(); t++) assertEquals(sum(c.pooled()[t]) - sum(r.pooled()[t]), r.consumed()[t], 0, AXIS.tags().get(t).id());
+        }
     }
 
     /** Each tag's net consumption is the difference of the pooled sums to the bit; the made tags are ratio times used. */

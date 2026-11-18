@@ -134,7 +134,8 @@ class ColumnSolveTest {
         var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
         var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.START, design, setpoints, new ColumnSolve.Taken(feed, Double.NaN, steam), null),
                 model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
-        var table = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString).table();
+        var solved = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
+        var table = solved.table();
         int b = table.product(Port.BOTTOMS, 0);
         double[] pooled = feed.clone();
         int water = table.axis().indexOf(SplitTable.WATER);
@@ -146,6 +147,41 @@ class ColumnSolveTest {
                 design.columnDiameterMetres(), sump.volume(), bottoms, table.products().get(b).temperature(), sump.molarVolume(), bottoms * sump.molarVolume(), tau);
         assertEquals(com.wormzjl.icheme.science.equipment.ColumnTrays.sumpVolume(design.columnDiameterMetres()), sump.volume(), 0, "the normal level over the cross-section");
         assertTrue(tau > 60 && tau < 3600, "minutes of bottoms: " + tau + " s");
+        // WP7e: the preset's top and condenser as the parts read them, its 15.17 mg of hydrolysable Cl per kg of crude all
+        // reaching the sour water as acid (the sump hydrolyses it whole), the reflux the solve's top liquid.
+        // The table's axis is the network's list (the column model's with water last): its molar masses by id.
+        var axis = table.axis();
+        var mw = new double[axis.size()];
+        for (int c = 0; c < mw.length; c++) { int i = model.components().indexOf(axis.get(c)); mw[c] = i >= 0 ? model.molecularWeight(i) : .018015268; }
+        var standard = com.wormzjl.icheme.science.integrity.CorrosionStandards.of(catalog, com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog),
+                axis, mw).apply(axis);
+        double crude = 0;
+        for (int c = 0; c < feed.length; c++) if (c != water) crude += feed[c] * mw[c];
+        double acid = 15.17e-6 * crude / .035453;
+        int sour = table.product(Port.SOUR_WATER, 0);
+        var split = table.split(pooled);
+        var products = new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Product>();
+        for (int k = 0; k < table.products().size(); k++) {
+            var p = table.products().get(k);
+            products.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()), p.index(), split[k], p.temperature(), p.pressure(), null, null, k == sour ? acid : 0, 0, 0));
+        }
+        var inspection = solved.inspection();
+        var topNode = inspection.nodes().get(1);
+        double reflux = inspection.nodes().getFirst().liquidMolPerSecond();
+        var kwLaw = catalog.reactions().stream().map(com.wormzjl.icheme.science.reaction.Reaction::law).filter(l -> l instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation i && i.kind() == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
+                .map(l -> (com.wormzjl.icheme.science.reaction.Reaction.Ionisation) l).findFirst().orElseThrow();
+        var parts = com.wormzjl.icheme.science.integrity.ColumnParts.read(standard, products, mw, new com.wormzjl.icheme.science.integrity.ColumnParts.Top(topNode.temperatureKelvin(), topNode.pressurePascal(), reflux),
+                Double.NaN, kwLaw::constant, com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties::saturationTemperatureKelvin);
+        double overhead = 0, overheadWater = 0, distillateOil = 0;
+        for (var p : products) if (p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.OFF_GAS || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.DISTILLATE || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.SOUR_WATER) for (int c = 0; c < p.moles().length; c++) { overhead += p.moles()[c]; if (c == water) overheadWater += p.moles()[c]; }
+        double yw = overheadWater / (overhead + reflux), dew = com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties.saturationTemperatureKelvin(yw * topNode.pressurePascal());
+        for (var read : parts) {
+            var in = com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, read.digest());
+            System.out.printf(java.util.Locale.ROOT, "WP7E_PRESET %s at %.2f K: wet %s, pH %.4f, carbon steel %.4f mm/y (%s)%n", read.part().label(), read.digest().temperature(), read.digest().wet(), read.digest().ph(), in.rate(), in.mechanism());
+        }
+        System.out.printf(java.util.Locale.ROOT, "WP7E_PRESET top %.2f K at %.0f Pa; y_w %.4f (water %.3f of %.3f mol/s with %.3f of reflux); dew %.2f K, dew + 15 %.2f K; acid %.5f mol/s on %.4f kg/s of sour water%n",
+                topNode.temperatureKelvin(), topNode.pressurePascal(), yw, overheadWater, overhead, reflux, dew, dew + 15, acid, sour < 0 ? 0 : split[sour][water] * mw[water]);
+        assertTrue(parts.stream().anyMatch(p -> p.part().kind() == com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP), "the preset's top");
     }
 
     @Test void aDryColumnsFeedTwoKelvinWarmerSolvesWarmFromItsSeed() {

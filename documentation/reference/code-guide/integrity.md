@@ -43,6 +43,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `science/integrity/FoulingLaw` | `Rf∞` from the digest (`PLACEHOLDER_SHARE`, half the TEMA anchor; an oil's base 0), the exact exponential step, levels of 5e-5, thickness, `DEPOSIT_DENSITY` |
 | `science/reaction/Reaction.ThresholdDeposit`, `science/fluid/network/SurfaceCoking` | An oil side's coke: the threshold law `dRf/dt = s p max(0, F − R)` of the record `surface_coking` (Re, Pr and wall shear on a 20 mm bore; `s` = 500 h / `fouling.asymptoteProcessHours`; `p` from asphaltenes and cores); the oil liquid's properties and precursors at the hotter end |
 | `runtime/fluid/Reactions.depositRate`, `Integrity.deposits` | The rate each heat side's last evaluation gives (m²K/W per process second); the walls read it at each booking |
+| `science/integrity/ColumnParts` | The parts of a running column's wall (WP7e): `Kind` (`BOTTOM`, `DRAW`, `TOP`, `CONDENSER`, saved by name), `Part` and its `label`, `Stream` (the outlet ports by name), `Product`, `Top`; `read` gives each part its digest through `CorrosionStandard.digest`'s eleven-argument form: see [Columns](#columns) |
 | `science/integrity/WallState` | `SOUND`, `THIN`, `WEEPING`, `THROUGH` at u = 0.5, 0.9, 1; the life in process seconds |
 | `science/machine/Wear.Fault.SOLIDS` | The pump's erosion-class fault; its intensity is `ErosionLaw.solidsIntensity` |
 | `science/material/MaterialCatalog.Corrosion` | The `corrosion` sub-record; `corrosion(...)`, `sulfurShares`, `acidNumbers`, `foulingNumbers` |
@@ -135,25 +136,38 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 ## Columns
 
 A distillation column is no fluid device: its `ColumnUnit` carries its own wear as facts (`trayFouling` 0 to 1,
-`wallLoss` mm, `material`, taken from its shape at Start by `ColumnStarts`), and `ColumnOperation` books them in the
-cycle's own ledger update, beside the totals (plan section 13.1; numbers in `ColumnWear`).
+`wallLoss` mm, the bottom's, `material`, taken from its shape at Start by `ColumnStarts`, and `parts`, the further parts of
+its wall, each a `PartWall` of kind, index, loss and its own material, null for the column's), and `ColumnOperation` books
+them in the cycle's own ledger update, beside the totals (plan section 13.1; numbers in `ColumnWear`).
 
 1. `φ` = the inert solids the cycle moved to the bottoms over the feed mass it took plus those solids.
 2. Fouling: `f` approaches `min(1, φ/0.02)` with `fouling.asymptoteProcessHours`; it never falls by itself. The cycle's
    `Rooms.trays` is `1 − 0.4 f`: `ColumnCycle.step` divides both flood fractions (the FLOODING share and HIGH LOAD) by it;
    1 leaves the cycle as before, bit for bit. `TRAYS_FOULED` (notice) from `f` ≥ 0.5.
-3. Wall: rate = corrosion part (`CorrosionLaw.inside` on the bottoms of the installed table: the bottoms' recoveries of the
-   table's feed, its temperature, the bottom pressure; water in the aqueous slot, the rest oil; computed once per installed
-   table, `Run.corroded`) + solids part (`min(5, 0.5 φ/0.01)` × the erosion factor). Booked as `rate × dt / year` for
-   each cycle that ran. Stages by `WallState`: `THIN_WALL`, `WEEPING` (notices); through, `LEAKING` (TRIP, derived
-   from the saved loss at every cycle while corrosion or erosion is on): the inlets close and no solve is asked.
+3. Wall, per part (WP7e, `ColumnParts.read` on the cycle's own products after `TopSplit` and their tags, read as
+   `Integrity` reads a stock's: the sulfur and acid tags per kg of each compound, the acid and base ions and the caustic in
+   mol, water's product from the speciation plan): `BOTTOM` the bottoms product at the probes' bottom pressure (its water
+   aqueous, the rest oil); `DRAW` j each side draw, alike; `TOP` the off gas, distillate and sour water with the reflux
+   (the probes' kg per mol of feed over the distillate oil's molar mass) at the probes' top temperature and pressure, wet
+   below 15 K over the water dew point of that vapour (`V3WaterProperties.saturationTemperatureKelvin` at `y_w P`), then a
+   tenth of its water liquid and holding all the acid; `CONDENSER` the same three at the sour water's temperature and
+   pressure, all the sour water aqueous. Without probes no `TOP`. Each part is rated by `CorrosionLaw.inside` on its
+   material; the solids part (`min(5, 0.5 φ/0.01)` × the erosion factor) adds to the bottom alone. A cycle that took no
+   feed keeps the last rates (`Run.parts`, memory only: rate, mechanism, wet flag and pH); after a load none until feed
+   comes. Booked as `rate × dt / year` per part for each cycle that ran; a part first rated starts at 0, one the table no
+   longer has keeps its loss. Stages by `WallState` on the part with the most allowance used, named: `THIN_WALL`,
+   `WEEPING` (notices); any part through, `LEAKING` (TRIP, "the condenser's wall is through", derived from the saved
+   losses at every cycle while corrosion or erosion is on): the inlets close and no solve is asked.
 4. Repair (the constructor) and Clean (the Operation page's footer key, `AssemblyNetwork.Action.CLEAN`) are queued on
    `ColumnOperation` (`queueRepair`, `queueClean`, `apply` at the tick drain): `NOT_IDLE` while the unit runs, else
-   wall 0 (`REPAIRED`) or fouling 0 (`CLEANED`), or `NOTHING_TO_REPAIR`. A stopped unit keeps its record, so the facts
-   survive a Stop. The view (`OperationView.Wear`) carries the wear; `OperationColumn.wear` draws it as a table on the
+   every part's wall 0 (`REPAIRED`) or fouling 0 (`CLEANED`), or `NOTHING_TO_REPAIR`. A stopped unit keeps its record, so
+   the facts survive a Stop. The view (`OperationView.Wear`) carries the wear of the governing part (the shortest life, its
+   wall left over its rate; the bottom where none has a rate); `OperationColumn.wear` draws it as a table on the
    glass, and `OperationColumn.footerButtons` places Clean on the footer.
 
-Tests: `ColumnWearTest` (the numbers), `ColumnCycleTest` (capacity 1 exact, 0.8 floods at 80 %), `ColumnRunTest`
+Tests: `ColumnWearTest` (the numbers), `ColumnPartsTest` (the parts' table on the four materials, the dew point's two
+sides, no probes no top, the bottom as the static digest), `ColumnTagsTest` (each part's loss per cycle, the condenser's
+LEAKING, the repair of every part, the parts' facts, ammonia against the acid), `ColumnCycleTest` (capacity 1 exact, 0.8 floods at 80 %), `ColumnRunTest`
 (solids foul and limit the feed; corrosion alone without solids; LEAKING, repair and clean refused running, accepted
 stopped, the column runs again), `FluidFactsCompatTest` (the facts, older images, an unknown material refused),
 `OperationColumnTest`, `ConstructorColumnTest`. Not built: a leaking column's release to the air; blasts on columns.
