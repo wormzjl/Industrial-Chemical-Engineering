@@ -32,7 +32,7 @@ Each thread was told to bring its work to a commit and stop. Section 6 is filled
 | WP7g, a column is one wall | Build | Committed as 780fea3fa, not merged. A follow-up commit is owed: re-point `CrudeContentsRecorder.column` (it reads `Row.parts`, which WP7g removes: without it the merged tree does not compile) and record `crude_contents.json` again; the bottom's erosion recomputed on a cycle without feed; `LayeringTest` on `StockDigest`; three failures the thread attributes to `main` to be confirmed | `WP7G.md` |
 | WP8e, the simulator's pages | Build | Stage 1 done; owner: "A for all four". Stage 2 not started, or a WIP commit | `WP8E.md` |
 | T4, ethane, propane and the butanes crack in a fired coil | Thermal cracking | In work. Decided: NASA Glenn blocks for eight compounds; the mod's own equilibrium for every reverse step | `T4.md` and the README's lines of 2026-11-18 |
-| WP6 P2 hum, candidate C | Desalter | One commit owed (the sound file); its selection was not run | none |
+| WP6 P2 hum, candidate C | Desalter | Done: b9e1c963d, merged into the batch. Its 108-class selection was not run (a replaced sound file and a README line) | none |
 
 ## 4. Released or approved, not started
 
@@ -75,4 +75,6 @@ Before a merge to `main` (only on the owner's word; the `merge-prep` skill): the
 
 ## 7. Last reports
 
-Filled in at the end of the wrap-up.
+Filled in as the reports arrive.
+
+- Desalter thread: the hum, candidate C, committed as b9e1c963d and merged; selection not run; the thread stopped. Nothing else is on its branch.
