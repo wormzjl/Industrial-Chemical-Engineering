@@ -68,3 +68,81 @@ The briefed probe was not run: its materialising reads would themselves book the
 **Direct test for the fix:** the engine of `DecokeEngineTest` or `CertifiedReactionsTest`, with a coordinator and `Reactions` wired. One closed tank of residue at 753 K at exact rest, certified, run 10 process minutes with no snapshot read. Today: `observe` stays at the base, `exchangeWakes` is 0, coke is 0. After the fix: it wakes by itself and makes coke.
 
 The 200-seed runs of forms C and H wait for the fix.
+
+# Part 3, WPC-3: forms C and H on 200 seeds
+
+**Harness** (tools only, on 67e68e278): the mid-run `COKING_TANKS` lines and the per-slice coke count read each island through `IslandCoordinator.presentation`: a certified island at its certificate's state for the tick it reads as, a read that changes nothing. Before, they read `observe`, a certified island at its certificate's base: WPS-1 found 7.117 kg of fines where the line printed 0.008. The seed's end reads the materialised islands after its last tick. The interval closure keeps where its worst value came from and prints it on the `COKING_SEED` line (`worstMassAt`): the slice's ticks, the island, the residual and its scale, the fluid of vessels and of junctions at the start and end, the boundaries' fluid, per solid material the nodes' start and end and what the boundaries brought, and the filter cakes' captured mass (outside the sum). Added after the runs, compiled, not run. The COUNTERS lines add the engine's certificate counters (`certificatesIssued`, `certificatesRenewed`, `certificateWakes`, `couplingWakes`, `materialisations`). The WPC-3 `reactionProbe` switch is removed.
+
+**Runs** (seeds 1 to 200, 240 slices, 8 threads, each alone; the WPC-1 command):
+- Form C (hot, coking): SUMMARY seeds=200 clean=194; refused=0 on every seed; COKING seeds=18 kg=3837.4; worst closure 2.344e-15 (seed 47).
+- Form H (hot only): SUMMARY seeds=200 clean=197; refused=0 on every seed.
+- Holds, all class `e:new`:
+  - in both forms: seed 6 (`wall deadline`), seed 116 (`Phase/device active-set cycle`) and seed 118 (`wall deadline`);
+  - in C alone: seed 15 (`wall deadline`), seed 26 (`wall deadline`) and seed 77 (`Newton line search stalled at residual 0.1046`);
+  - none in H alone.
+- **The world's own limit.** 19 of the 200 seeds have a tank of hot oil. The other 181: 82 place no tank; 57 have only ambient dry tanks (288 to 306 K: no hot crude reaches them); 42 have warm tanks that hold vapour only (at most 508 K). Of the 19, 18 coke; the 19th, seed 118, holds at tick 2383 before its first fines (tank 17: 753.1 K, 890.8 kg of oil, cores 0.0676 kg/kg). WPC-1's precondition of 20 seeds is out of reach in this layout; the main thread took 18 of 19 as met.
+- **Replay** of the wall-deadline seeds that hold in C alone (15 and 26, once, one thread, alone):
+  - Seed 26 runs clean: 465.0 kg of coke, closure 6.0e-16. Its hold in C was the deadline under 8 threads.
+  - Seed 15 passes its deadline and runs to tick 13637 (slice 122). There it holds: `Newton line search stalled at residual 0.127; active-set pass=0`, the class of seed 77. Coke 471.8 kg (tanks 2 and 6: 238.5 and 233.3 kg, 710.7 and 712.9 K).
+  - **Seed 15's mass closure is 8.589e-07, above 1e-9** (tags 4.0e-16): an exception. What the closure sums today (`HoldFuzzTest.World.closure`, per accepted interval on the island's model): the fluid mass (moles times molar mass) and the solids of every non-fixed node, vessels and junction buffers alike, at the interval's end less its start, against what the boundaries moved (fluid, and solids by their direction). A junction's buffer is in it; a filter's captured cake is not: a cake that grows by what the fluid leaves would show as a loss, as 106 refusals of "a closure or filter cake changed" in this seed make a candidate. Its world: crude at 753 K and 328 kPa into tank 2, tank 6 behind a 200 kPa valve, two filters, a pump and a void. Its refusals after the first coke: "a closure or filter cake changed" 106, "a solid transport transition or a phase-hold rejection" 9, "node solids changed" 1. The interval of the worst closure is not printed. Not traced (the brief: no tracing in this package).
+- **Seed 77** (from the report line only): tank 2, first coke at tick 2500; 221.5 kg of coke at the hold; tick 7528, island 45; `HELD: Substep refinement exhausted: Newton line search stalled at residual 0.10463544023700783; active-set pass=0`; tank at 714.3 K with 953.9 kg of oil, cores 0.0194, fines 0.0005 kg/kg. Refusals after the first coke: "node solids changed" 43, "a solid transport transition or a phase-hold rejection" 4, "a closure or filter cake changed" 3. Its diagnosis is a package of its own.
+- **Seeds 4, 15 and 6:** seed 4 runs clean and cokes (243.1 kg). Seeds 15 and 6 hold on the wall deadline under 8 threads; alone, seed 15 runs on to the Newton stall above. No hold message names the closure; the one closure failure is seed 15's exception, in the replay.
+- **Smallest worlds among the holds:** seed 15 (13 blocks), then seeds 6 and 77 (24 blocks each).
+
+**Counters, C against H** (totals; per accepted step: 29 022 in C, 24 133 in H):
+
+| Counter | C | H | C per step | H per step |
+|---|---|---|---|---|
+| stepAttempts | 31 830 | 25 968 | 1.097 | 1.076 |
+| newtonSolves | 56 843 | 39 500 | 1.959 | 1.637 |
+| newtonIterations | 249 234 | 157 955 | 8.588 | 6.545 |
+| phaseSeeds | 978 | 82 | 0.0337 | 0.0034 |
+| phaseRefusals | 15 | 26 | 0.0005 | 0.0011 |
+| restStops | 1 990 | 28 | 0.0686 | 0.0012 |
+| tagPasses / tagSolves | 8 324 / 129 915 | 0 / 0 | 0.287 / 4.476 | 0 |
+| reactionEvaluations / reactionPlans | 13 209 / 1 347 | 0 / 0 | 0.455 / 0.046 | 0 |
+| speciationExchanges / solidExchanges | 3 682 / 3 871 | 0 / 0 | 0.127 / 0.133 | 0 |
+| certificatesIssued / certificateWakes | 975 / 131 | 997 / 136 | 0.034 / 0.0045 | 0.041 / 0.0056 |
+| materialisations | 935 | 562 | 0.032 | 0.023 |
+
+`certificatesRenewed` and `couplingWakes` are 0 in both. `phaseSeeds` counts the step's phase seeds (`StepPhaseRules`) and the closure's gas spaces of WPS-2 (`InventoryEquilibrium.passes`) on one counter, so the report cannot tell how many of the 978 are gas spaces.
+
+**Certificates after the first coke.** Over the 16 coking seeds that saw their first coke mid-run, 0 of 3 429 island-slices are certified after it. (Seeds 6 and 26 show their coke only at the end's materialised read: their holds came before a mid-run read saw it.) What ends a certificate there, by the islands' refusal words: "node solids changed" in 3 289 of the 3 429, the bed growing at each interval's start. Next are "a solid transport transition or a phase-hold rejection" (114, seeds 23 and 156 most), "a closure or filter cake changed" (14) and "interval lengths differ" (12). The same slices in H are not counted: form H runs no coke count, and its worlds make none.
+
+Per coking seed (form C; first coke tick; slices solved after it; island-slices after it; certified):
+
+| Seed | Blocks | End | Coke kg | First | Solved | Island-slices | Certified |
+|---|---|---|---|---|---|---|---|
+| 4 | 19 | clean | 243.1 | 2400 | 235 | 234 | 0 |
+| 6 | 24 | held | 4.4 | none mid-run | 0 | 0 | 0 |
+| 12 | 27 | clean | 486.1 | 2700 | 234 | 233 | 0 |
+| 15 | 13 | held | 42.8 | 2000 | 2 | 1 | 0 |
+| 19 | 30 | clean | 114.6 | 2300 | 313 | 246 | 0 |
+| 23 | 16 | clean | 243.1 | 1800 | 235 | 234 | 0 |
+| 26 | 22 | held | 9.2 | none mid-run | 0 | 0 | 0 |
+| 47 | 27 | clean | 31.3 | 17000 | 85 | 84 | 0 |
+| 48 | 19 | clean | 243.1 | 2300 | 238 | 236 | 0 |
+| 59 | 18 | clean | 243.1 | 2000 | 235 | 234 | 0 |
+| 77 | 24 | held | 221.5 | 2500 | 51 | 50 | 0 |
+| 85 | 26 | clean | 212.4 | 1900 | 240 | 239 | 0 |
+| 100 | 14 | clean | 243.0 | 1700 | 233 | 232 | 0 |
+| 109 | 3 | clean | 210.8 | 1200 | 233 | 232 | 0 |
+| 156 | 10 | clean | 471.7 | 1800 | 234 | 234 | 0 |
+| 157 | 24 | clean | 232.5 | 1000 | 256 | 240 | 0 |
+| 170 | 19 | clean | 186.3 | 1900 | 233 | 233 | 0 |
+| 179 | 6 | clean | 398.5 | 1200 | 468 | 467 | 0 |
+
+**Lane.** `tools/merge-lane/lane.sh` runs `campaign-coking` after the bundled call (`random`, `-PholdFuzzHot=true -PholdFuzzCoking=true -PholdFuzzSlices=240`); `campaign-seeds.txt` gains `coking-random 15,77`: the two C-only holds that remain after the replay (26 was load; 6, 116 and 118 hold in H too). The three lines hold 29 seeds.
+
+**Premises that did not hold:** 20 coking seeds (the layout gives 19 hot-oil tanks); the wall-deadline holds as one class (seed 26 was load, seed 15 a Newton stall behind its deadline); a phase-seed count that separates WPS-2's gas spaces.
+
+**Findings**
+
+| # | Finding | Seed | Next |
+|---|---|---|---|
+| 1 | Mass closure 8.589e-07 over an interval, above 1e-9; tags close; filter cakes are outside the sum | 15 (replay, alone) | Diagnosis package of its own; `worstMassAt` answers which part |
+| 2 | Seed 15's later hold: `Newton line search stalled at residual 0.127` at tick 13637 with 471.8 kg of coke | 15 (replay) | Package of its own |
+| 2b | Seed 77's stall: `Newton line search stalled at residual 0.1046` at tick 7528, island 45, 221.5 kg of coke | 77 | Package of its own |
+| 3 | No certificate while a bed grows: 0 of 3 429 island-slices; "node solids changed" 3 289 | 16 coking seeds | WP4c's finding, measured |
+| 4 | A hold on the wall deadline under 8 threads that is load | 26 | None |
+| 5 | Phase seeds ten times H's per step (0.0337 against 0.0034); gas spaces not counted apart | form C | A counter of its own if wanted |

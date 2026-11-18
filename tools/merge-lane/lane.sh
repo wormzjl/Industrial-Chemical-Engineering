@@ -91,6 +91,7 @@ for s in $steps; do
     campaign) if step_due campaign || [ -n "${LANE_SEEDS:-}" ]; then ok=true
           fuzz campaign-cold "$FORMS/hold-fuzz-cold" random -PholdFuzzCold=true || ok=false
           fuzz campaign-bundled "$FORMS/hold-fuzz-bundled" "random defaults" "" || ok=false
+          fuzz campaign-coking "$FORMS/hold-fuzz-bundled" random "-PholdFuzzHot=true -PholdFuzzCoking=true -PholdFuzzSlices=240" || ok=false
           grep -E '^NOTE the campaign' "$SEL"
           # Only a run of the watch list or more is the campaign's last run: a replay of a few seeds is not.
           if $ok && [ -z "${LANE_SEEDS:-}" -o "${LANE_SEEDS:-}" = 1-1000 ]; then node "$LANE/affected.mjs" stamp campaign "$OUT"; fi

@@ -29,6 +29,7 @@ bash tools/merge-lane/lane.sh head
 ## The campaign's watch seeds
 
 - `campaign-seeds.txt` holds the seeds with a tendency to hold: every seed that held in at least one of the 15 archived 1000-seed campaigns at the game's time factor. 14 cold seeds and 13 bundled random seeds; the bundled defaults never held in 23 campaigns and do not run (owner, 2026-11-16: "remove all which have no tendency to fail at all and keep it below 200").
+- `coking-random` (batch 2026-11-16-solute-reaction-system, WPC-3): the bundled harness with hot crude and its reactions (`-PholdFuzzHot=true -PholdFuzzCoking=true -PholdFuzzSlices=240`), run as `campaign-coking` after the bundled call; its 2 seeds held in a 200-seed form C and not in form H (`COKING_WORLD_REVIEW.md`, part 3).
 - A seed that holds in any run joins its line. The file stays under 200 seeds.
 - `compare.mjs` compares a head of watch seeds with a baseline of 1000 on the head's seeds. The counters of a report total all its seeds, so they compare only between two runs of the same seeds.
 
