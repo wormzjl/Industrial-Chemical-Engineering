@@ -72,6 +72,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final Reactions reactions;
     /** The pollution releases (batch 2026-11-15-pollution-system, WP4); null when their hazard standard could not be built. */
     private Releases releases;
+    /** The stock readings' axis on the world list (batch 2026-11-16-solute-reaction-system, WP9 P1): a vessel's view reads its contents with it; null when it could not be built. */
+    final com.wormzjl.icheme.science.solute.StockContents.Axis contentsAxis;
     /**
      * Queued topology events apply as one batch at the next tick's hook, or earlier when something reads what they
      * change (a view, a capture, a filter recovery). A run of events inside one tick (a command placing thousands of
@@ -170,6 +172,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         burners=new FiredHeaters(topology,runtime.coordinator(),electric,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.burners(burners);electric.moved(burners::powerMoved);
         flares=new Flares(topology,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.flares(flares);
         chimneys=new Chimneys(topology,model.molecularWeights());shafts.chimneys(chimneys);
+        contentsAxis=contentsAxis(catalog,model);
         // The pollution releases (batch 2026-11-15-pollution-system, WP4): the hazard standard in the network's conserved order;
         // each island's transfers on its own list are mapped onto it by name. A standard that cannot be built leaves them off.
         try {
@@ -961,6 +964,31 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var out=new double[model.componentCount()][];var components=model.components();
         for(int c=0;c<out.length;c++){int i=names.indexOf(components.get(c));out[c]=i<0?new double[MaterialCatalog.FORMULA_ELEMENTS.size()]:values[i];}
         return out;
+    }
+    /**
+     * The stock readings' axis of {@code model} (WP9 P1): its tag model, the package's formulas and standard liquid densities
+     * in its conserved order, by component name; null where the catalog cannot give them.
+     */
+    /**
+     * Package {@code packageId}'s standard liquid densities, kg/m³, in its conserved order: each property record's
+     * {@code standard_liquid_density_kg_per_m3} (at its standard temperature, 60 °F for the cuts), NaN for the water.
+     */
+    static double[] standardLiquidDensities(MaterialCatalog catalog,String packageId) {
+        var p=catalog.requirePackage(packageId);var names=catalog.conservedComponents(packageId);var out=new double[names.size()];
+        for(int k=0;k<names.size()-1;k++)out[k]=p.properties().get(p.components().indexOf(names.get(k))).density();
+        out[out.length-1]=Double.NaN;
+        return out;
+    }
+    static com.wormzjl.icheme.science.solute.StockContents.Axis contentsAxis(MaterialCatalog catalog,FluidThermodynamics model) {
+        try {
+            String id=com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog);
+            var names=catalog.conservedComponents(id);var components=model.components();
+            var densities=onModel(standardLiquidDensities(catalog,id),names,components,Double.NaN);
+            return com.wormzjl.icheme.science.solute.StockContents.Axis.of(model.tagModel(),formulas(catalog,model),densities);
+        } catch(RuntimeException failure) {
+            IChemE.LOGGER.error("contents status=AXIS_OFF detail={}",String.valueOf(failure));
+            return null;
+        }
     }
     /** The network package's lower heating values (J/mol) in {@code model}'s conserved order, by component name. */
     static double[] heatingValues(MaterialCatalog catalog,FluidThermodynamics model) {

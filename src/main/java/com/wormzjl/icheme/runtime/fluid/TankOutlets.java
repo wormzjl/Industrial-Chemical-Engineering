@@ -62,6 +62,24 @@ public final class TankOutlets {
         var carried=new FluidView.CarryOver(acts.liquids()?c.waterInOil():null,acts.liquids()?c.oilInWater():null,acts.gas()?c.liquidInGas():null);
         return new FluidView.Tank(base.levelHeight(),base.open(),base.ventKgPerSecond(),base.spillKgPerSecond(),base.capacity(),base.topPressure(),base.bottomPressure(),base.geometry(),carried);
     }
+    /**
+     * What vessel {@code node} holds ({@link FluidView.Contents}, WP9 P1), from its committed stock: its tags (null: its default
+     * contents), its moles, its state's oil liquid and aqueous liquid, water's product at its temperature. Read at the island's
+     * bucket, as {@code carried} is: no flash, no solve. Null for an empty vessel, one with neither an oil liquid nor free water,
+     * and where {@code axis} is null.
+     */
+    public static FluidView.Contents contents(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Axis axis,PassiveNetwork.Reservoir node) {
+        if(axis==null||node.empty())return null;
+        var inventory=node.inventory();var state=node.state();
+        if(inventory.moles().length!=axis.tags().carrierCount()||state.componentCount()!=axis.tags().carrierCount())return null;
+        double oil=0,aqueous=0;
+        for(double n:state.liquidAmountsView())oil+=n;
+        var a=state.aqueousAmountsView();for(double n:a)aqueous+=n;
+        int water=axis.tags().water();
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),inventory.moles(),oil,state.labelVolume(FluidThermodynamics.OIL),
+                aqueous,Math.max(0,a[water])*axis.tags().molarMassAt(water),axis.kw(state.temperature()));
+        return FluidView.Contents.of(com.wormzjl.icheme.science.solute.StockContents.of(axis,stock));
+    }
     /** The same condensed head used by bottom/overflow hydraulic ports; no flash or process advancement. */
     private static double bottomHead(FluidThermodynamics model,PassiveNetwork.Reservoir tank){
         return tank.empty()?0:PortStreams.portHead(model,tank,PassiveNetwork.PhasePort.LIQUID,tank.state());

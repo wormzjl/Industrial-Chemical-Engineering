@@ -58,6 +58,43 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
     public boolean carriesAt(int t, int c) { return carries[t][c]; }
     /** Compound {@code c}'s cut lower bound, read without a copy. */
     public double cutLowerKelvinAt(int c) { return cutLowerKelvin[c]; }
+    /** The index of tag {@code id} on this axis, -1 for none. */
+    public int indexOf(String id) {
+        for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(id)) return t;
+        return -1;
+    }
+    /**
+     * Tag {@code t}'s kg per kg of each carrier of {@code moles} in {@code held}: {@code held[t][c] / (moles[c] M_c)}, 0 where
+     * {@code moles[c]} is not above 0; null for no such tag ({@code t} below 0) or no tags (WP9 P1: the one home of the stock's,
+     * the wall's and the column's readings).
+     */
+    public double[] perKg(@org.jetbrains.annotations.Nullable TagSet held, int t, double[] moles) {
+        if (held == null || t < 0) return null;
+        var out = new double[moles.length];
+        for (int c = 0; c < out.length; c++) out[c] = moles[c] > 0 ? held.get(t, c) / (moles[c] * molarMass[c]) : 0;
+        return out;
+    }
+    /** {@link #perKg(TagSet, int, double[])} on raw amounts {@code kg[tag][carrier]}. */
+    public double[] perKg(@org.jetbrains.annotations.Nullable double[][] kg, int t, double[] moles) {
+        if (kg == null || t < 0) return null;
+        var out = new double[moles.length];
+        for (int c = 0; c < out.length; c++) out[c] = moles[c] > 0 ? kg[t][c] / (moles[c] * molarMass[c]) : 0;
+        return out;
+    }
+    /** Tag {@code t}'s mol in {@code held}, signed (a debt below 0): its total over the tag's molar mass; 0 for no such tag, no tags or a value that is not finite. */
+    public double mol(@org.jetbrains.annotations.Nullable TagSet held, int t) {
+        if (held == null || t < 0) return 0;
+        double m = held.total(t) / tags.get(t).molarMass();
+        return Double.isFinite(m) ? m : 0;
+    }
+    /** {@link #mol(TagSet, int)} on raw amounts {@code kg[tag][carrier]}, summed in index order. */
+    public double mol(@org.jetbrains.annotations.Nullable double[][] kg, int t) {
+        if (kg == null || t < 0) return 0;
+        double s = 0;
+        for (double v : kg[t]) s += v;
+        double m = s / tags.get(t).molarMass();
+        return Double.isFinite(m) ? m : 0;
+    }
 
     @Override public double[][] profile() { var out = new double[profile.length][]; for (int t = 0; t < out.length; t++) out[t] = profile[t].clone(); return out; }
     @Override public double[] molarMass() { return molarMass.clone(); }
