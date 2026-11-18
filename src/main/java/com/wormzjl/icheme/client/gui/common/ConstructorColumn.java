@@ -106,7 +106,9 @@ public final class ConstructorColumn {
         // The fluid converters (batch 2026-11-12-fluid-conversion).
         FLUID_CONVERTER(Category.VESSELS), GAS_CONVERTER(Category.VESSELS),
         // The plunger pump (batch 2026-11-15-supercritical-fluids, S8): a pump on a shaft, beside the centrifugal pump.
-        PLUNGER_PUMP(Category.MACHINES);
+        PLUNGER_PUMP(Category.MACHINES),
+        // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): a vessel.
+        DESALTER(Category.VESSELS);
 
         public final Category category;
 

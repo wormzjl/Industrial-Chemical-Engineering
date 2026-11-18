@@ -53,7 +53,7 @@ public final class PageFilms {
                 {"FEEDWATER", "water_in"}, {"BLOWDOWN", "water_bleed"}, {"DRAIN", "drain"}, {"VENT", "vent"}, {"EXHAUST", "exhaust"}, {"FLUE_GAS", "burnt_gas"},
                 {"RELIEF", "relief"}, {"SYNGAS", "burnable_gas"}, {"HOT_WATER_INLET", "warm_water_in"}, {"COLD_WATER_OUTLET", "cold_water_out"},
                 {"FLARE_GAS", "gas_in"}, {"STACK_GAS", "burnt_gas_in"}, {"WATER_INLET", "cooling_water_in"}, {"WATER_OUTLET", "cooling_water_out"},
-                {"DISTILLATE", "boiled_off"}, {"OVERFLOW", "overflow"}};
+                {"DISTILLATE", "boiled_off"}, {"OVERFLOW", "overflow"}, {"BOOT_DRAIN", "water_out"}};
         for (var o : own) m.put(Role.valueOf(o[0]), PART + o[1]);
         return Collections.unmodifiableMap(m);
     }
