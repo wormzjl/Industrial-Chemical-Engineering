@@ -29,10 +29,10 @@ Plan 8.6 books no heat for bulk coking because 1.9 % per hour at 370 °C is belo
 Thermal cracking is a chain of radical steps whose net effect is first order in the molecule that breaks: one carbon–carbon bond is cut, one molecule becomes two (a paraffin and an olefin), and the heat taken is that of the bond less the double bond formed.
 
 1. **Rate rises with size.** For n-paraffins at 500 °C Voge and Good give `k = (n − 1)(1.57 n − 3.9) × 10⁻⁵ s⁻¹`, `n` the carbon number. Hexadecane: 3.2e-3 s⁻¹. Butane: 7e-5 s⁻¹. Extended to the carbon numbers of the residue cuts (50 to 110) it gives 0.037 to 0.18 s⁻¹.
-2. **The same form reaches the residue.** Wiehe's measured rate for the heptane-soluble part of a vacuum residue at 400 °C is 0.013 per minute. The correlation on the bundled residue's own cuts, at 400 °C with 210 kJ/mol, gives a mass-mean 0.0229 per minute: 1.8 times Wiehe's. Two independent measurements, on molecules 4 to 16 carbons long and on residue, agree within a factor of two through one formula. A residue is more aromatic than a paraffin and its rings do not crack, which is the direction of the difference.
+2. **The same form reaches the residue.** Wiehe's measured rate for the heptane-soluble part of a vacuum residue at 400 °C is 0.013 per minute. The correlation on the bundled residue's own cuts, at 400 °C with 210 kJ/mol, gives a mass-mean 0.0306 per minute: 2.4 times Wiehe's (corrected 2026-11-18: an earlier 0.0229 held a stale kernel factor of the planning script, found by the T1 thread). Two independent measurements, on molecules 4 to 16 carbons long and on residue, agree within a factor of two and a half through one formula. A residue is more aromatic than a paraffin and its rings do not crack, which is the direction of the difference.
 3. **Activation energy.** 210 kJ/mol is the batch's value for residue (plan 8.5). A first-order fit of a long residue's visbreaking gives 224.8 kJ/mol (Krishna and others 1988); a course text states 50 kcal/mol (209 kJ/mol). Light paraffins need more: ethane about 270 kJ/mol. So the light compounds get their own constants (section 5.4).
 4. **Heat.** A scission makes one more molecule and takes about 85 kJ per mole of it. From the package's own formation enthalpies of real compounds: propane → ethylene + methane +82.7 kJ/mol, butane → ethylene + ethane +94.5, butane → propylene + methane +71.5; hexadecane → octane + 1-octene +84.9 (recalled values). Ethane → ethylene + hydrogen is a dehydrogenation, +136.3 kJ/mol, and is stated by Hess's law.
-5. **Temperature sorts the regimes.** Half-lives at 480 °C by the law of section 5 on the bundled cuts: the heaviest cut 16 s, the vacuum gas oil cuts 3 to 5 min, kerosene 30 min, light naphtha 3.4 h. At a coker's temperature only the heavy end reacts in the time it has; the same law at 850 °C cracks naphtha and propane in a fraction of a second.
+5. **Temperature sorts the regimes.** Half-lives at 480 °C by the law of section 5 on the bundled cuts: the heaviest cut 18 s, the vacuum gas oil cuts 3 to 6 min, kerosene 36 min, light naphtha 3.8 h. At a coker's temperature only the heavy end reacts in the time it has; the same law at 850 °C cracks naphtha and propane in a fraction of a second.
 
 ## 4. Model selection
 
@@ -72,7 +72,7 @@ The reactants are the conserved compounds of the network package: the petroleum 
 
 - `k500(n) = (n − 1)(1.57 n − 3.9) × 10⁻⁵ s⁻¹`, `n_c` the cut's carbon number from its formula in `thermochemistry.elements` (5.7 for `crude_pc01` to 110 for `crude_pc12`);
 - `E` = 210 kJ/mol (25 258 K), the batch's value;
-- `φ` = 0.567, set so that the mass-mean rate of the non-resin, non-asphaltene oil of the medium crude's residue (cuts `pc10` to `pc12`) is Wiehe's 0.013 per minute at 400 °C.
+- `φ` = 0.503 (the fit gives 0.5026 with the kernel of 5.3; an earlier 0.567 was fitted with a stale kernel), set so that the mass-mean rate of the non-resin, non-asphaltene oil of the medium crude's residue (cuts `pc10` to `pc12`) is Wiehe's 0.013 per minute at 400 °C.
 
 Rates at 500 °C before `φ`, s⁻¹: `pc01` 2.4e-4, `pc04` 1.5e-3, `pc08` 9.4e-3, `pc10` 3.7e-2, `pc12` 1.85e-1. The catalog computes one rate per cut at load; a datapack cut gets its own from its formula.
 
@@ -120,33 +120,33 @@ The constants are Sundaram and Froment's overall first-order steps. They are not
 
 ## 6. The law run on the bundled medium crude
 
-Script: `tmp/cracking-law/law.mjs` on `src/main/resources/data/icheme/materials` (it moves to a tool folder with the first package). Feed: the residue `pc10` to `pc12` (20.2 wt% of the crude) unless stated. `φ` 0.567, `γ` 0.07, `p` 0, the gas share as methane, ethylene, propylene and n-butane; 85 kJ per mole made. Mass closes to 1e-14 in every case.
+Script: `tmp/cracking-law/law.mjs` on `src/main/resources/data/icheme/materials` (it moves to a tool folder with the first package). Feed: the residue `pc10` to `pc12` (20.2 wt% of the crude) unless stated. `φ` 0.503, `γ` 0.07, `p` 0, the gas share as methane, ethylene, propylene and n-butane; 85 kJ per mole made. Mass closes to 1e-14 in every case.
 
 | Case | Gas | Naphtha (C5 to `pc03`) | Distillate (`pc04` to `pc07`) | Gas oil (`pc08`, `pc09`) | Residue left | Coke | First coke | Heat, kJ per kg of feed |
 |---|---|---|---|---|---|---|---|---|
 | Coke drum, 450 °C, 4 h, vapours below `pc09` leave | 9.7 | 16.0 | 34.6 | 18.7 | 0 | 21.0 | 3.5 min | 524 |
-| Visbreaker coil, 460 °C, 120 s | 2.8 | 3.8 | 7.9 | 10.4 | 75.2 | 0 | none | 149 |
-| Soaker, 430 °C, 20 min | 5.0 | 7.5 | 15.0 | 17.2 | 44.0 | 11.3 | 9.4 min | 265 |
-| Closed tank, 480 °C, 150 s (the campaign) | 6.1 | 9.5 | 18.5 | 19.4 | 31.5 | 15.1 | 0.9 min | 323 |
-| Column bottom, 360 °C, 5 min | 0.04 | 0.05 | 0.11 | 0.16 | 99.65 | 0 | none | 2 |
-| Vacuum heater, 410 °C, 30 s | 0.07 | 0.09 | 0.20 | 0.29 | 99.35 | 0 | none | 4 |
+| Visbreaker coil, 460 °C, 120 s | 2.6 | 3.5 | 7.3 | 9.7 | 76.9 | 0 | none | 139 |
+| Soaker, 430 °C, 20 min | 4.7 | 7.0 | 14.0 | 16.5 | 46.5 | 11.3 | 9.4 min | 249 |
+| Closed tank, 480 °C, 150 s (the campaign) | 5.8 | 8.9 | 17.4 | 18.9 | 34.1 | 15.1 | 0.9 min | 304 |
+| Column bottom, 360 °C, 5 min | 0.04 | 0.05 | 0.10 | 0.14 | 99.68 | 0 | none | 2 |
+| Vacuum heater, 410 °C, 30 s | 0.07 | 0.08 | 0.18 | 0.26 | 99.41 | 0 | none | 4 |
 | Crude heater, 370 °C, 60 s, whole crude | 0.00 | | | | | 0 | none | 0 |
-| Hot storage, 350 °C, 24 h | 4.0 | 5.7 | 11.7 | 14.4 | 57.9 | 6.4 | 15.8 h | 211 |
+| Hot storage, 350 °C, 24 h | 3.7 | 5.3 | 10.9 | 13.6 | 60.1 | 6.4 | 15.8 h | 197 |
 
 All in wt% of the feed.
 
 Against open yields:
 
 - **Delayed coker.** Gary and Handwerk at the same coke (21.0 wt%, a carbon residue of 13.1): gas 9.7, naphtha 15.8, gas oils 53.5. The law gives 9.7, 16.0 and 53.3 with the two kernel constants fitted to this target (`γ` 0.05 gave gas 7.0; `p` 0.2 gave naphtha 13.6).
-- **Visbreaker.** Coils run at 450 to 485 °C; gas plus gasoline of a few percent and a residue conversion of about a fifth are the textbook order (recalled). The law gives 6.6 wt% and 24.8 %; the course text read on 2026-11-18 states 10 to 25 % conversion of the heavy ends.
+- **Visbreaker.** Coils run at 450 to 485 °C; gas plus gasoline of a few percent and a residue conversion of about a fifth are the textbook order (recalled). The law gives 6.1 wt% and 23.1 %; the course text read on 2026-11-18 states 10 to 25 % conversion of the heavy ends.
 - **Heat.** 524 kJ per kg of feed for the coker is inside the 0.3 to 0.8 MJ/kg of coking heats that the batch recalled for `core_coking`.
-- **A crude unit is not moved.** A column bottom at 360 °C for 5 min converts 0.35 % and makes 0.04 wt% of gas; a vacuum heater 0.07 wt%. On the 573 900 kg/h preset that is about 45 kg/h of cracked gas from the atmospheric bottoms: real (crude and vacuum units make cracked gas), and below 1e-4 of the stream, so the references move by less than their tolerances. Section 9 says how they are kept exact.
+- **A crude unit is not moved.** A column bottom at 360 °C for 5 min converts 0.32 % and makes 0.04 wt% of gas; a vacuum heater 0.07 wt%. On the 573 900 kg/h preset that is about 45 kg/h of cracked gas from the atmospheric bottoms: real (crude and vacuum units make cracked gas), and below 1e-4 of the stream, so the references move by less than their tolerances. Section 9 says how they are kept exact.
 - **The soaker cokes at 9.4 min.** That is the existing coke law (plan 8.5's table: 9.5 min at 430 °C for the medium residue), not the cracking. A real soaker runs 15 to 25 min at this temperature at the edge of its stability; the game's residue is a little less stable. Not changed here.
 
 Two things the run shows that the build must handle:
 
 1. **Hydrogen.** By the species' formulas the products hold 7.6 % more hydrogen than the feed in the coker case (2 to 6 % in the others): the cuts have one fixed hydrogen content each, and a cracked product is poorer in hydrogen than a straight-run cut of the same boiling range. Mass is exact; hydrogen by formula is not. Option X5.
-   - Followed with its cut through the coker case: before the coke is counted the products hold 2.25 kg of hydrogen per 100 kg of feed more than cracking gave them (21 % of the feed’s 10.9 kg). The coke at 4 wt% hydrogen gives 1.42 kg back; 0.83 kg (7.6 %) is left. In the visbreaker case, with no coke, 0.66 kg is left.
+   - Followed with its cut through the coker case: before the coke is counted the products hold 2.25 kg of hydrogen per 100 kg of feed more than cracking gave them (21 % of the feed’s 10.9 kg). The coke at 4 wt% hydrogen gives 1.42 kg back; 0.83 kg (7.6 %) is left. In the visbreaker case, with no coke, 0.61 kg is left.
    - Where it sits, coker: gas 31 % of it, pentane 7 %, naphtha cuts 21 %, distillate cuts 31 %, `pc08` 10 %. Per kg of product it falls with size: methane 142 g/kg, ethylene and propylene 34, n-butane 64, pentane 57, `pc01` 43 (28 % of its formula hydrogen), `pc04` 26, `pc08` 13, the residue cuts under 1.
    - So the hydrogen of the light products is real hydrogen that the heavy end gave up: side chains leave, aromatic cores stay. A tag on the products would have to say that a naphtha lacks 28 % of its hydrogen, which no cracked naphtha does (5 to 8 % against straight-run, recalled). The deficit belongs on the heavy cut that cracked.
 2. **The kernel's light end decides the pressure.** Gas of 5 wt% of a tank is the difference between a tank that sags to its bubble point and one that pressurises its line. The gas share is the constant to fit first.
