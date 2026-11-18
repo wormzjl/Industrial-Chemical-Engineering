@@ -197,6 +197,18 @@ public final class AssemblyNetwork {
                 b.writeEnum(p.material());
             }
         }
+        // The reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system), display only: the sour water's pH, then the
+        // bottom's site (a flag, its residence time, a count, each record's id and share).
+        b.writeDouble(o.sourPh());
+        b.writeBoolean(o.bottom() != null);
+        if (o.bottom() != null) {
+            b.writeDouble(o.bottom().residence());
+            b.writeVarInt(o.bottom().conversions().size());
+            for (var c : o.bottom().conversions()) {
+                b.writeUtf(c.id(), MAX_TEXT);
+                b.writeDouble(c.share());
+            }
+        }
         var solve = o.solve();
         b.writeBoolean(solve != null);
         if (solve == null) return;
@@ -242,12 +254,21 @@ public final class AssemblyNetwork {
                 }
                 wear = new OperationView.Wear(fouling, left, rate, material, parts);
             }
+            double sourPh = b.readDouble();
+            OperationView.Bottom bottom = null;
+            if (b.readBoolean()) {
+                double residence = b.readDouble();
+                var conversions = new ArrayList<OperationView.Conversion>();
+                for (int i = 0, n = Wire.count(b, OperationView.Bottom.MAX_RECORDS, 9, "bottom record"); i < n; i++)
+                    conversions.add(new OperationView.Conversion(b.readUtf(MAX_TEXT), b.readDouble()));
+                bottom = new OperationView.Bottom(residence, conversions);
+            }
             OperationView.Solve solve = null;
             if (b.readBoolean()) {
                 var trigger = b.readBoolean() ? b.readEnum(DriftBands.Trigger.class) : null;
                 solve = new OperationView.Solve(trigger, b.readBoolean(), b.readDouble());
             }
-            return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear);
+            return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, sourPh, bottom);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }

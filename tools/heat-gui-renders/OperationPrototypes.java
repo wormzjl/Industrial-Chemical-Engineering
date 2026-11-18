@@ -214,9 +214,36 @@ final class OperationPrototypes {
         var t = GuiPrototypes.DIALOG;
         int y = 0;
         for (var table : OperationColumn.tables(view, UNITS, t)) {
-            if (table.getFirst()[0].equals(t.get(OperationColumn.KEY + "group.integrity"))) return y;
+            if (table.getFirst()[0].equals(t.get(OperationColumn.KEY + (target != null ? target : "group.integrity")))) return y;
             y += OperationColumn.PITCH * OperationColumn.lines(table, w, m) + 2 + OperationColumn.TABLE_GAP;
         }
         return 0;
+    }
+
+    // ---- WP9 P3 (batch 2026-11-16-solute-reaction-system, option A): the column's Reactions table; -Donly=operation-reactions ----
+
+    /** The table group key a sheet scrolls its glass to (null: the integrity table). */
+    static String target;
+
+    /**
+     * The shipped Reactions table after Integrity, the glass scrolled to it: the medium crude preset (sour water pH 1.94 from
+     * WP7c's test, a 453 s sump, hydrolysis complete, no cores), the column without sour water, and the bottom whose site did
+     * not run ("none active").
+     */
+    static List<GuiPrototypes.Prototype> reactions() {
+        var preset = new OperationView.Bottom(453, List.of(new OperationView.Conversion("chloride_hydrolysis", 1), new OperationView.Conversion("asphaltene_reaction", .021),
+                new OperationView.Conversion("resin_reaction", .01), new OperationView.Conversion("thermal_cracking", .003), new OperationView.Conversion("core_coking", 0)));
+        record Sample(String name, double sourPh, OperationView.Bottom bottom) {
+        }
+        var out = new ArrayList<GuiPrototypes.Prototype>();
+        for (var s : List.of(new Sample("preset", 1.94, preset), new Sample("no-sour-water", Double.NaN, preset), new Sample("none-active", 1.94, null)))
+            for (int[] size : new int[][]{{464, 254}, {320, 240}}) {
+                if (!s.name().equals("preset") && size[0] == 320) continue;
+                out.add(new GuiPrototypes.Prototype("operation-reactions-" + s.name() + "-" + size[0] + "x" + size[1], size[0], size[1], (d, k) -> {
+                    target = "group.reactions";
+                    try { door(d, wallRunning().withReactions(s.sourPh(), s.bottom()), true); } finally { target = null; }
+                }, true));
+            }
+        return out;
     }
 }
