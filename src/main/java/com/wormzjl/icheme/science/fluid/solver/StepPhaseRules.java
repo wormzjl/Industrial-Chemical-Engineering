@@ -53,7 +53,7 @@ public final class StepPhaseRules {
      * at any pressure; {@code open}: an open vessel's, whose wall is never taut, so its crossing is at its pressure (its ambient).
      */
     public static State phaseCheck(FluidThermodynamics model,State state,boolean junction,State from,int[] record,int at,Prepared prepared,UnaryOperator<State> vesselSplit,boolean rigid,boolean open,Runnable checkpoint) {
-        int shrinking=from==null?0:vanishing(from,state,rigid);
+        int shrinking=from==null?0:vanishing(from,state,rigid,open&&!junction);
         var kept=model.folded(state,rigid&&!junction,shrinking);var checked=kept;
         int excluded=(record==null?0:record[at])|shrinking&phaseBits(state)&~phaseBits(kept),refused=0;
         double[] totals=kept.totals();
@@ -75,7 +75,7 @@ public final class StepPhaseRules {
                 if(split!=null) {
                     SolverDiagnostics.count(SolverDiagnostics.phaseSeeds);
                     var seed=model.folded(split.withSolidState(kept.solids(),kept.solidMoments()),junction,rigid);
-                    refused=proposed&(~lacking(model,kept,seed)|nothing(split,rigid));
+                    refused=proposed&(~lacking(model,kept,seed)|nothing(split,rigid,open&&!junction));
                     int added=lacking(model,kept,seed)&~excluded;
                     if(added!=0&&(added&refused)==0)checked=seed;
                 }

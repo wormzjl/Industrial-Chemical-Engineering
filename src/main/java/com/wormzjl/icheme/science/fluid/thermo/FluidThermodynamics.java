@@ -833,9 +833,11 @@ public final class FluidThermodynamics {
      * The share under which a phase that is shrinking is vanishing ({@link #vanishing}), in any node: a phase holding
      * less than this share of its node's fluid, and a smaller share than where the solve that judges it started, leaves,
      * at a converged point as at a failed iterate (owner decision D38 C). A closure's 30 iterations end at a residual near
-     * 1e-6 of the node's amount. A phase that does not shrink keeps the trace share ({@link #PHASE_TRACE_FRACTION})
-     * alone; a proposal the next pass drives under this share is refused (owner decision D39 B). The share is taken by
-     * volume, and for the gas by moles too ({@link #belowShare}).
+     * 1e-6 of the node's amount. Outside a closure's start, a phase that does not shrink keeps the trace share
+     * ({@link #PHASE_TRACE_FRACTION}) alone; a vessel's closure folds every phase of its start under this share before
+     * its Newton ({@code InventoryEquilibrium.close}, WPD-2). A proposal the next pass drives under this share is refused
+     * (owner decision D39 B). The share is taken by volume, and for the gas by moles too; an open vessel's gas by moles
+     * alone ({@link #belowShare}).
      */
     public static final double VANISHING_SHARE=1e-6;
     /**
@@ -907,7 +909,9 @@ public final class FluidThermodynamics {
      */
     public State folded(State state,boolean junction,State from){return folded(state,junction,false,from);}
     /** {@link #folded(State,boolean,State)} for a vessel whose wall is rigid ({@code rigid}, {@link #rigidGas}). */
-    public State folded(State state,boolean junction,boolean rigid,State from){return folded(state,rigid&&!junction,from==null?0:collapsing(from,state,rigid));}
+    public State folded(State state,boolean junction,boolean rigid,State from){return folded(state,junction,rigid,false,from);}
+    /** {@link #folded(State,boolean,boolean,State)} for a vessel that may be open ({@code open}): its gas judged by moles alone ({@link #belowShare}). */
+    public State folded(State state,boolean junction,boolean rigid,boolean open,State from){return folded(state,rigid&&!junction,from==null?0:collapsing(from,state,rigid,open&&!junction));}
     /** {@link #folded(State)} with the phases {@code vanishing} ({@link #phaseBits}) folded as traces too, a rigid vessel's gas
      * judged by its volume where {@code rigid} ({@link #rigidGas}): the outer phase check's fold ({@code StepPhaseRules.phaseCheck}). */
     public State folded(State state,boolean rigid,int vanishing) {
@@ -948,16 +952,20 @@ public final class FluidThermodynamics {
      */
     public static int vanishing(State start,State end){return vanishing(start,end,false);}
     /** {@link #vanishing(State,State)} in a vessel whose wall is rigid ({@code rigid}): its gas judged by volume ({@link #belowShare}). */
-    public static int vanishing(State start,State end,boolean rigid) {
+    public static int vanishing(State start,State end,boolean rigid){return vanishing(start,end,rigid,false);}
+    /** {@link #vanishing(State,State,boolean)} in a vessel that may be open ({@code open}): its gas judged by moles alone ({@link #belowShare}). */
+    public static int vanishing(State start,State end,boolean rigid,boolean open) {
         double[] s=phaseAmounts(start),e=phaseAmounts(end),ev=phaseVolumes(end);double ts=sum(s),te=sum(e),tv=sum(ev);int bits=0;
-        for(int k=0;k<3;k++)if(belowShare(k,e,te,ev,tv,rigid)&&e[k]*ts<s[k]*te)bits|=1<<k;
+        for(int k=0;k<3;k++)if(belowShare(k,e,te,ev,tv,rigid,open)&&e[k]*ts<s[k]*te)bits|=1<<k;
         return bits;
     }
     /** The phases ({@link #phaseBits}) {@code state} holds below the vanishing share of its fluid ({@link #belowShare}),
      * whatever their direction (owner decision of 2026-10-19). */
-    public static int nothing(State state,boolean rigid) {
+    public static int nothing(State state,boolean rigid){return nothing(state,rigid,false);}
+    /** {@link #nothing(State,boolean)} in a vessel that may be open ({@code open}): its gas judged by moles alone ({@link #belowShare}). */
+    public static int nothing(State state,boolean rigid,boolean open) {
         double[] e=phaseAmounts(state),ev=phaseVolumes(state);double te=sum(e),tv=sum(ev);int bits=0;
-        for(int k=0;k<3;k++)if(e[k]>0&&belowShare(k,e,te,ev,tv,rigid))bits|=1<<k;
+        for(int k=0;k<3;k++)if(e[k]>0&&belowShare(k,e,te,ev,tv,rigid,open))bits|=1<<k;
         return bits;
     }
     /**
@@ -970,8 +978,16 @@ public final class FluidThermodynamics {
      * (owner decision of 2026-11-10). Judged by volume alone, the condensate of a cooling humid headspace and a slow water
      * feed into a gas tank stood as supersaturated vapour until they filled a millionth of the vessel, then condensed at once
      * (1.2 g in a 1 m3 tank at 1.5 bar, 2 K warmer in one 0.1 s slice; W3b stage A).
+     *
+     * <p>In an open vessel ({@code open}: a wall with no capacity limit, at its ambient) the gas is judged by its moles alone
+     * (batch 2026-11-16-solute-reaction-system, WPD-2). The volume test exists because folding a gas moves a liquid
+     * node's pressure (D38 C: a 21 mL bubble, 2.6e-7 of a closed tank's moles, moved it by 16 %); an open wall fixes the
+     * pressure, so a fold cannot move it, and the bubble's volume constrains nothing. Live crude at its bubble point in an
+     * open tank held 8.4e-5 mol of gas over 1 905 mol (2 mL, 4.2e-6 of the volume): its size, decided only by the energy
+     * row at rounding, left the closure's Newton without descent below 1e-10.</p>
      */
-    private static boolean belowShare(int k,double[] e,double te,double[] ev,double tv,boolean rigid) {
+    private static boolean belowShare(int k,double[] e,double te,double[] ev,double tv,boolean rigid,boolean open) {
+        if(k==1&&open)return e[k]<VANISHING_SHARE*te;
         return ev[k]<VANISHING_SHARE*tv&&(k==0||k==1&&rigid||e[k]<VANISHING_SHARE*te);
     }
     /** A state's fluid volume by phase, in {@link #phaseBits} order. */
@@ -983,8 +999,10 @@ public final class FluidThermodynamics {
      */
     public static int collapsing(State start,State end){return collapsing(start,end,false);}
     /** {@link #collapsing(State,State)} in a vessel whose wall is rigid ({@code rigid}, {@link #vanishing(State,State,boolean)}). */
-    public static int collapsing(State start,State end,boolean rigid) {
-        double[] s=phaseAmounts(start),e=phaseAmounts(end);double ts=sum(s),te=sum(e);int bits=vanishing(start,end,rigid);
+    public static int collapsing(State start,State end,boolean rigid){return collapsing(start,end,rigid,false);}
+    /** {@link #collapsing(State,State,boolean)} in a vessel that may be open ({@code open}, {@link #vanishing(State,State,boolean,boolean)}). */
+    public static int collapsing(State start,State end,boolean rigid,boolean open) {
+        double[] s=phaseAmounts(start),e=phaseAmounts(end);double ts=sum(s),te=sum(e);int bits=vanishing(start,end,rigid,open);
         for(int k=0;k<3;k++)if(e[k]*ts<VANISHING_COLLAPSE*s[k]*te)bits|=1<<k;
         return bits;
     }
