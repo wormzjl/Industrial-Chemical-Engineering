@@ -27,7 +27,7 @@ public final class FilterUnit implements UnitModel {
             double cake = moments.enthalpy(in.temperature(), in.pressure());
             report.leaves(moments.mass(), cake);
             report.reading("solids", moments.mass());
-            u.write(board, report, "out", in.solids().empty() ? in : u.thermo().atEnthalpy(in.pressure(), in.enthalpy() - cake, in.amounts(), in.temperature(), SolidInventory.EMPTY));
+            u.write(board, report, "out", in.solids().empty() ? in : u.thermo().atEnthalpy(in.pressure(), in.enthalpy() - cake, in.amounts(), in.temperature(), SolidInventory.EMPTY, in.tags()));
         }));
     }
 }

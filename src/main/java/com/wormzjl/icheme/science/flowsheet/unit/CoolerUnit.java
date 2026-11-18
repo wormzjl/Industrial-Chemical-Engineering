@@ -41,7 +41,7 @@ public final class CoolerUnit implements UnitModel {
             boolean duty = u.params().text("target", "outlet").equals("duty");
             var thermo = u.thermo();
             java.util.function.DoubleFunction<Cooled> asked = pressure -> duty ? removing(thermo, in, u.params().number("duty"), pressure)
-                    : coolant(thermo, in, thermo.atTemperature(u.params().number("temperature"), pressure, in.amounts(), in.solids()));
+                    : coolant(thermo, in, thermo.atTemperature(in, u.params().number("temperature"), pressure));
             var out = u.leaving(DROP, in, u.params().number(DROP, 0), pressure -> asked.apply(pressure).stream(), report);
             if (asked.apply(out.pressure()).capped()) report.note(Note.warning(u.id(), "cooler.coolant"));
             double removed = in.enthalpy() - out.enthalpy();
@@ -83,6 +83,6 @@ public final class CoolerUnit implements UnitModel {
 
     /** The coldest a coolant leaves {@code in} at {@code pressure}: at the coolant, or at the inlet's own temperature where that is the coolant's or below. */
     private static FlowStream floor(FlowThermo thermo, FlowStream in, double pressure) {
-        return in.temperature() > COOLANT ? thermo.atTemperature(COOLANT, pressure, in.amounts(), in.solids()) : thermo.heated(in, 0, pressure);
+        return in.temperature() > COOLANT ? thermo.atTemperature(in, COOLANT, pressure) : thermo.heated(in, 0, pressure);
     }
 }

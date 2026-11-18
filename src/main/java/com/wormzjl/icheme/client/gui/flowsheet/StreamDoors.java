@@ -206,15 +206,15 @@ public final class StreamDoors {
         var u = x.units();
         Flowsheet.Feed next;
         switch (key) {
-            case "pressure" -> next = new Flowsheet.Feed(feed.temperature(), u.pressure().si(value), feed.amounts(), feed.solids(), feed.unknown());
-            case "temperature" -> next = new Flowsheet.Feed(u.temperature().si(value), feed.pressure(), feed.amounts(), feed.solids(), feed.unknown());
+            case "pressure" -> next = new Flowsheet.Feed(feed.temperature(), u.pressure().si(value), feed.amounts(), feed.solids(), feed.unknown(), feed.crude());
+            case "temperature" -> next = new Flowsheet.Feed(u.temperature().si(value), feed.pressure(), feed.amounts(), feed.solids(), feed.unknown(), feed.crude());
             case "flow" -> {
                 double wanted = x.feedMoles(stream, value);
                 if (!(wanted >= 0)) return;
                 double scale = wanted / total(feed);
                 var amounts = new LinkedHashMap<String, Double>();
                 for (var e : feed.amounts().entrySet()) amounts.put(e.getKey(), e.getValue() * scale);
-                next = new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown());
+                next = new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude());
             }
             default -> {
                 if (!key.startsWith("part/") || value < 0) return;
@@ -235,7 +235,7 @@ public final class StreamDoors {
             for (var e : feed.amounts().entrySet()) amounts.put(e.getKey(), e.getValue() * scale);
             amounts.put(component, share * total);
         }
-        return new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown());
+        return new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude());
     }
 
     /** Adds the one component the text names, as the player types it. */
@@ -252,14 +252,14 @@ public final class StreamDoors {
         if (found == null) return;
         var amounts = new LinkedHashMap<>(feed.amounts());
         amounts.put(found, 0.0);
-        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown()), null);
+        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude()), null);
     }
 
     private static void removePart(SheetContext x, String id, String component) {
         var feed = x.editor().stream(id).feed();
         var amounts = new LinkedHashMap<>(feed.amounts());
         amounts.remove(component);
-        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown()), null);
+        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude()), null);
     }
 
     /**

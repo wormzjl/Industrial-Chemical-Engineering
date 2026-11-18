@@ -111,16 +111,48 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
      * @param pressure    Pa
      * @param amounts     mol/s by component id, in the order the file holds them, so a sheet survives a change of the axis
      * @param solids      what it carries as a slurry
+     * @param crude       its crude stated by value (batch 2026-11-16-solute-reaction-system, WP8a, D13), null for none: the
+     *                    feed then states no contents
      */
-    public record Feed(double temperature, double pressure, Map<String, Double> amounts, List<Solid> solids, JsonObject unknown) {
+    public record Feed(double temperature, double pressure, Map<String, Double> amounts, List<Solid> solids, JsonObject unknown, @Nullable Crude crude) {
         public Feed {
             amounts = Collections.unmodifiableMap(new LinkedHashMap<>(amounts));
             solids = List.copyOf(solids);
             Objects.requireNonNull(unknown, "unknown");
         }
 
+        public Feed(double temperature, double pressure, Map<String, Double> amounts, List<Solid> solids, JsonObject unknown) {
+            this(temperature, pressure, amounts, solids, unknown, null);
+        }
+
         public Feed(double temperature, double pressure, Map<String, Double> amounts, List<Solid> solids) {
             this(temperature, pressure, amounts, solids, new JsonObject());
+        }
+
+        /** This feed with {@code value} as its crude (null: none). */
+        public Feed withCrude(@Nullable Crude value) {
+            return new Feed(temperature, pressure, amounts, solids, unknown, value);
+        }
+    }
+
+    /**
+     * A feed's crude stated by value (batch 2026-11-16-solute-reaction-system, WP8a, D13): what the player typed. Its contents
+     * are the default profile of the feed's cuts times one factor per tag ({@code ContentProfile.contents}); no grade is named.
+     *
+     * @param label   an assay's id or the player's own name for the crude: a label only, never a key
+     * @param factors one factor per tag id, not negative (absent: 1)
+     */
+    public record Crude(String label, Map<String, Double> factors, JsonObject unknown) {
+        public Crude {
+            Objects.requireNonNull(label, "label");
+            factors = Collections.unmodifiableMap(new LinkedHashMap<>(factors));
+            for (var entry : factors.entrySet())
+                if (!(entry.getValue() >= 0) || !Double.isFinite(entry.getValue())) throw new IllegalArgumentException("Invalid crude factor " + entry.getKey());
+            Objects.requireNonNull(unknown, "unknown");
+        }
+
+        public Crude(String label, Map<String, Double> factors) {
+            this(label, factors, new JsonObject());
         }
     }
 
@@ -178,6 +210,7 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
     }
 
     private static @Nullable Feed copy(@Nullable Feed feed) {
-        return feed == null ? null : new Feed(feed.temperature(), feed.pressure(), feed.amounts(), feed.solids().stream().map(s -> new Solid(s.material(), s.micrometres(), s.massFlow(), s.unknown().deepCopy())).toList(), feed.unknown().deepCopy());
+        return feed == null ? null : new Feed(feed.temperature(), feed.pressure(), feed.amounts(), feed.solids().stream().map(s -> new Solid(s.material(), s.micrometres(), s.massFlow(), s.unknown().deepCopy())).toList(), feed.unknown().deepCopy(),
+                feed.crude() == null ? null : new Crude(feed.crude().label(), feed.crude().factors(), feed.crude().unknown().deepCopy()));
     }
 }

@@ -34,8 +34,10 @@ public final class MixerUnit implements UnitModel {
             double[] amounts = new double[components];
             double enthalpy = 0, weighted = 0, total = 0, lowest = Double.POSITIVE_INFINITY, highest = 0;
             var solids = SolidInventory.EMPTY;
+            var inlets = new ArrayList<FlowStream>();
             for (var read : reads) {
                 var in = board.stream(read);
+                inlets.add(in);
                 if (in.empty()) continue;
                 for (int i = 0; i < components; i++) amounts[i] += in.amountsView()[i];
                 enthalpy += in.enthalpy();
@@ -50,7 +52,8 @@ public final class MixerUnit implements UnitModel {
                 return;
             }
             if (highest - lowest > SAME_PRESSURE * highest) report.note(Note.warning(u.id(), "mixer.pressures", String.valueOf(lowest), String.valueOf(highest)));
-            u.write(board, report, "out", u.thermo().atEnthalpy(lowest, enthalpy, amounts, weighted / total, solids));
+            // The tags (WP8a): the inlets' sum, the default contents of an inlet that states none beside one that does.
+            u.write(board, report, "out", u.thermo().atEnthalpy(lowest, enthalpy, amounts, weighted / total, solids, com.wormzjl.icheme.science.flowsheet.SheetTags.mix(u.thermo(), inlets)));
         }));
     }
 }

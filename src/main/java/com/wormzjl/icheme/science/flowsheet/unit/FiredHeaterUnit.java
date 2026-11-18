@@ -93,7 +93,7 @@ public final class FiredHeaterUnit implements UnitModel {
     }
 
     private static FlowStream fired(WiredUnit u, FlowStream in, String target, String temperature, String duty, double pressure) {
-        return target.equals("duty") ? u.thermo().heated(in, u.params().number(duty), pressure) : u.thermo().atTemperature(u.params().number(temperature), pressure, in.amounts(), in.solids());
+        return target.equals("duty") ? u.thermo().heated(in, u.params().number(duty), pressure) : u.thermo().atTemperature(in, u.params().number(temperature), pressure);
     }
 
     /** {@code out} as the fire can give it: none below the inlet, at most {@code limit}. */

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.flowsheet;
 
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.solute.TagSet;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -12,16 +13,33 @@ import java.util.Arrays;
  * stream thermo found, which a stub law leaves null. Solids ride in those phases, per second, and the enthalpy and the mass
  * count them. A stream holds its own array. Minecraft-free.
  *
+ * <p>{@code tags} (batch 2026-11-16-solute-reaction-system, WP8a, plan section 11): what the stream carries of each tag, kg/s
+ * per tag and carrier on the sheet's axis (the water last); a stock's {@link TagSet} holds kg, a stream's the same record as
+ * a rate. Null means no contents stated: the default contents (D8), which every reader treats as before the field existed
+ * (the static digest). A null is never replaced by a computed default set: the default profile is not the static standard.
+ *
  * <p>An {@linkplain #empty empty} stream is what a loop's first pass reads from a tear it does not know yet. No flow in means
  * no flow out, so every law passes it on, and an exchanger with an empty side moves no heat.
  */
-public record FlowStream(double temperature, double pressure, double[] amounts, double enthalpy, double mass, FluidThermodynamics.@Nullable State state) {
+public record FlowStream(double temperature, double pressure, double[] amounts, double enthalpy, double mass, FluidThermodynamics.@Nullable State state,
+                         @Nullable TagSet tags) {
     private static final double REFERENCE_TEMPERATURE = 298.15, REFERENCE_PRESSURE = 101325;
 
     public FlowStream {
         amounts = amounts.clone();
         for (double amount : amounts) if (!(amount >= 0) || !Double.isFinite(amount)) throw new IllegalArgumentException("Invalid stream amounts");
         if (!(temperature > 0) || !(pressure > 0) || !Double.isFinite(temperature + pressure + enthalpy + mass)) throw new IllegalArgumentException("Invalid stream state");
+        if (tags != null && tags.carriers() != amounts.length) throw new IllegalArgumentException("Stream tags on " + tags.carriers() + " carriers, amounts on " + amounts.length);
+    }
+
+    /** A stream with no contents stated. */
+    public FlowStream(double temperature, double pressure, double[] amounts, double enthalpy, double mass, FluidThermodynamics.@Nullable State state) {
+        this(temperature, pressure, amounts, enthalpy, mass, state, null);
+    }
+
+    /** This stream carrying {@code value} (null: no contents stated). */
+    public FlowStream withTags(@Nullable TagSet value) {
+        return value == tags ? this : new FlowStream(temperature, pressure, amounts, enthalpy, mass, state, value);
     }
 
     /** No flow, on an axis of {@code components}. */
@@ -58,6 +76,6 @@ public record FlowStream(double temperature, double pressure, double[] amounts, 
     }
 
     @Override public String toString() {
-        return "FlowStream[T=" + temperature + ", P=" + pressure + ", amounts=" + Arrays.toString(amounts) + ", H=" + enthalpy + ", m=" + mass + "]";
+        return "FlowStream[T=" + temperature + ", P=" + pressure + ", amounts=" + Arrays.toString(amounts) + ", H=" + enthalpy + ", m=" + mass + (tags == null ? "" : ", tags=" + tags) + "]";
     }
 }

@@ -110,8 +110,8 @@ public final class ExchangerUnit implements UnitModel {
         if (in.empty()) return in;
         double pressure = pressure(u, tube, in, report);
         var thermo = u.thermo();
-        if (!free) return target.equals("outlet") ? thermo.atTemperature(u.params().number("temperature"), pressure, in.amounts(), in.solids()) : thermo.heated(in, u.params().number("duty"), pressure);
-        var cooled = target.equals("outlet") ? CoolerUnit.coolant(thermo, in, thermo.atTemperature(u.params().number("temperature"), pressure, in.amounts(), in.solids()))
+        if (!free) return target.equals("outlet") ? thermo.atTemperature(in, u.params().number("temperature"), pressure) : thermo.heated(in, u.params().number("duty"), pressure);
+        var cooled = target.equals("outlet") ? CoolerUnit.coolant(thermo, in, thermo.atTemperature(in, u.params().number("temperature"), pressure))
                 : CoolerUnit.removing(thermo, in, -u.params().number("duty"), pressure);
         if (cooled.capped()) report.note(Note.warning(u.id(), "cooler.coolant"));
         return cooled.stream();
@@ -124,8 +124,10 @@ public final class ExchangerUnit implements UnitModel {
             u.write(board, report, "gas", out);
             u.write(board, report, "liquid", out);
         } else {
-            u.write(board, report, "gas", u.thermo().phase(out, FluidThermodynamics.GAS));
-            u.write(board, report, "liquid", u.thermo().liquid(out));
+            // The tags (WP8a) into the vapour and the liquid over the weir by the network's rule per carrier (PhaseSplit).
+            var outlets = com.wormzjl.icheme.science.flowsheet.SheetTags.phases(u.thermo(), out, List.of(u.thermo().phase(out, FluidThermodynamics.GAS), u.thermo().liquid(out)), new boolean[]{false, true});
+            u.write(board, report, "gas", outlets.get(0));
+            u.write(board, report, "liquid", outlets.get(1));
         }
     }
 
