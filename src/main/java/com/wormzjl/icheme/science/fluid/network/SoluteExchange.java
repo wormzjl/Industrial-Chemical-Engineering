@@ -56,13 +56,13 @@ public final class SoluteExchange {
      * model has no plan or no vessel was set.
      */
     public static InventoryEquilibrium.Refreshed exchange(PassiveNetwork graph, FluidThermodynamics model, Runnable checkpoint) {
-        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan();
-        if (plan == null && solids == null && salts == null && accounts == null) return InventoryEquilibrium.Refreshed.as(graph);
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan(); var cracking = tags.cracking();
+        if (plan == null && solids == null && salts == null && accounts == null && cracking == null) return InventoryEquilibrium.Refreshed.as(graph);
         List<PassiveNetwork.Reservoir> nodes = null; List<ConservativeTransport.BoundaryTransfer> booked = null;
         for (int i = 0; i < graph.reservoirs().size(); i++) {
             var node = graph.reservoirs().get(i);
             if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
-            Exchanged settled = null, wetSalt = null, done = null, drySalt = null, solid = null;
+            Exchanged settled = null, wetSalt = null, done = null, drySalt = null, solid = null, cracked = null;
             try {
                 var at = node;
                 // WPK-2: the compounds' accounts settle first; every part after reads the vessel they left.
@@ -74,17 +74,19 @@ public final class SoluteExchange {
                 if (plan != null) { done = vessel(at, model, tags, plan, checkpoint); if (done != null) at = done.node(); }
                 if (salts != null && !wet) { drySalt = salt(at, model, tags, salts, checkpoint); if (drySalt != null) at = drySalt.node(); }
                 // WP4c: the solid part on the same pass, after the speciation part, on what it left.
-                if (solids != null) solid = solid(at, model, tags, solids, checkpoint);
+                if (solids != null) { solid = solid(at, model, tags, solids, checkpoint); if (solid != null) at = solid.node(); }
+                // T2 (choice 6 (a)): the cracking part last, on what the solid part left.
+                if (cracking != null) cracked = crack(at, model, tags, cracking, checkpoint);
             }
             catch (ThermoHold hold) { throw hold.at(node.id()); }
             catch (SparseNewton.Nonconvergence failure) { throw failure.at(node.id()); }
-            if (settled == null && wetSalt == null && done == null && drySalt == null && solid == null) continue;
+            if (settled == null && wetSalt == null && done == null && drySalt == null && solid == null && cracked == null) continue;
             if (nodes == null) { nodes = new ArrayList<>(graph.reservoirs()); booked = new ArrayList<>(); }
-            for (var part : new Exchanged[]{settled, wetSalt, done, drySalt, solid}) {
+            for (var part : new Exchanged[]{settled, wetSalt, done, drySalt, solid, cracked}) {
                 if (part == null) continue;
                 nodes.set(i, part.node()); booked.add(part.boundary());
                 SolverDiagnostics.count(part == settled ? SolverDiagnostics.accountExchanges : part == done ? SolverDiagnostics.speciationExchanges
-                        : part == solid ? SolverDiagnostics.solidExchanges : SolverDiagnostics.saltExchanges);
+                        : part == solid ? SolverDiagnostics.solidExchanges : part == cracked ? SolverDiagnostics.crackingExchanges : SolverDiagnostics.saltExchanges);
             }
         }
         return nodes == null ? InventoryEquilibrium.Refreshed.as(graph)
@@ -96,10 +98,12 @@ public final class SoluteExchange {
      * solid part (WP4d-4: also a vessel whose salt part would make a transfer); {@code speciation}, the speciation part. Ids
      * in the graph's node order.
      */
-    public record Pending(List<Long> solid, List<Long> speciation) {
-        public static final Pending NONE = new Pending(List.of(), List.of());
-        public Pending { solid = List.copyOf(solid); speciation = List.copyOf(speciation); }
-        public boolean none() { return solid.isEmpty() && speciation.isEmpty(); }
+    public record Pending(List<Long> solid, List<Long> speciation, List<Long> cracking) {
+        public static final Pending NONE = new Pending(List.of(), List.of(), List.of());
+        public Pending { solid = List.copyOf(solid); speciation = List.copyOf(speciation); cracking = List.copyOf(cracking); }
+        /** Without the cracking part (T2): pending in the solid and speciation parts only. */
+        public Pending(List<Long> solid, List<Long> speciation) { this(solid, speciation, List.of()); }
+        public boolean none() { return solid.isEmpty() && speciation.isEmpty() && cracking.isEmpty(); }
     }
 
     /**
@@ -111,13 +115,14 @@ public final class SoluteExchange {
      * certificate's replay runs no exchange beyond the {@code SOLUTE} transfers its interval holds, so a certificate ends at
      * the first interval start of its replay where a vessel's part is pending that its certified interval does not book
      * ({@code IslandCertificate.exchangeDue}, WPX-1). WPK-2: a vessel whose account part would make a transfer ({@link #settles})
-     * is pending in its speciation part.
+     * is pending in its speciation part. T2: a vessel whose cracked mass on its ready carriers
+     * ({@link com.wormzjl.icheme.science.solute.CrackingPlan#due}) passes the cracking part's flag is pending in its cracking part.
      */
     public static Pending pending(PassiveNetwork graph, FluidThermodynamics model) {
-        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan();
-        if (plan == null && solids == null && salts == null && accounts == null) return Pending.NONE;
+        var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan(); var cracking = tags.cracking();
+        if (plan == null && solids == null && salts == null && accounts == null && cracking == null) return Pending.NONE;
         int water = tags.water();
-        List<Long> solid = null, speciation = null;
+        List<Long> solid = null, speciation = null, cracks = null;
         for (var node : graph.reservoirs()) {
             if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
             // WP4d-4: a vessel that holds the salt's solid or both its compounds, whose salt part would move (no flash).
@@ -147,8 +152,72 @@ public final class SoluteExchange {
                     found = held.get(entry.tag(), c) != 0 && (!wet || c != water);
             }
             if (found) { if (speciation == null) speciation = new ArrayList<>(); speciation.add(node.id()); }
+            if (cracking != null && crackingDue(node, model, tags, cracking)) { if (cracks == null) cracks = new ArrayList<>(); cracks.add(node.id()); }
         }
-        return solid == null && speciation == null ? Pending.NONE : new Pending(solid == null ? List.of() : solid, speciation == null ? List.of() : speciation);
+        return solid == null && speciation == null && cracks == null ? Pending.NONE
+                : new Pending(solid == null ? List.of() : solid, speciation == null ? List.of() : speciation, cracks == null ? List.of() : cracks);
+    }
+
+    /**
+     * Whether vessel {@code node}'s cracking part is due (T2, owner's X3): its cracked mass on its ready carriers
+     * ({@link com.wormzjl.icheme.science.solute.CrackingPlan#due}) is above {@link com.wormzjl.icheme.science.solute.CrackingPlan#FLAG}
+     * of its liquid's mass, or above 0 with no liquid. No flash.
+     */
+    static boolean crackingDue(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.CrackingPlan plan) {
+        var held = node.inventory().tags();
+        if (held == null) return false;
+        double due = plan.due(node.inventory().moles(), tags.molarMass(), held);
+        if (!(due > 0)) return false;
+        double liquid = liquidMass(model, node.state());
+        return !(liquid > 0) || due > com.wormzjl.icheme.science.solute.CrackingPlan.FLAG * liquid;
+    }
+
+    /**
+     * Whether {@code boundary} is a vessel's cracking part (T2): a {@code SOLUTE} transfer without solids that moves a cut's
+     * moles on a model with a cracking plan. No other part moves a cut without solids (the speciation and account parts move
+     * their compounds, the salt part its two gases, the solid part a cut with solids).
+     */
+    public static boolean cracks(TagModel tags, ConservativeTransport.BoundaryTransfer boundary) {
+        if (tags.cracking() == null || boundary.kind() != ConservativeTransport.BoundaryTransfer.Kind.SOLUTE || !boundary.solids().empty()) return false;
+        var moles = boundary.moles();
+        for (int c = 0; c < moles.length && c < tags.carrierCount(); c++) if (moles[c] != 0 && !Double.isNaN(tags.cutLowerKelvinAt(c))) return true;
+        return false;
+    }
+
+    /**
+     * The {@code hydrogen_given} that leaves a carrier with the mass {@code taken} kg that becomes coke (T2, choice 4 (a)): its
+     * share {@code given taken / mass} of the carrier's {@code mass}, all of it where the coke takes the whole carrier.
+     */
+    public static double givenToCoke(double given, double taken, double mass) {
+        if (!(given > 0) || !(taken > 0)) return 0;
+        return !(mass > taken) ? given : given * (taken / mass);
+    }
+
+    /**
+     * The cracking part of a vessel's exchange (T2, plan 7.1 step 2, owner's X3): where its cracked mass passes the flag
+     * ({@link #crackingDue}), the plan turns it into products ({@link com.wormzjl.icheme.science.solute.CrackingPlan#apply}) and
+     * the vessel takes the energy {@code H(after) - H(before) - heat}, both TP flashes at its temperature and pressure: the heat
+     * is an enthalpy of reaction, so against a conversion at constant temperature and pressure the vessel's internal energy is
+     * short by {@code dH - P dV} (with internal energies the gas made would be charged {@code dn R T} too little). One
+     * {@code SOLUTE} transfer with the moles' change and that energy, no solids; the tag pass books the tags' change from the
+     * same expression ({@code TagTransport}). The interval start's refresh then closes the vessel to its volume and energy.
+     * Null where nothing is due.
+     */
+    static Exchanged crack(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.CrackingPlan plan, Runnable checkpoint) {
+        if (!crackingDue(node, model, tags, plan)) return null;
+        var inventory = node.inventory(); var moles = inventory.moles();
+        var applied = plan.apply(moles, inventory.tags().kg(), tags.molarMass(), tags);
+        if (applied == null) return null;
+        var state = node.state(); double t = state.temperature(), p = state.pressure();
+        var before = model.flashTP(t, p, moles, checkpoint).withSolids(inventory.solids());
+        var after = model.flashTP(t, p, applied.moles(), checkpoint).withSolids(inventory.solids());
+        double energy = after.enthalpy() - before.enthalpy() - applied.heat();
+        var change = new double[moles.length];
+        for (int c = 0; c < moles.length; c++) change[c] = applied.moles()[c] - moles[c];
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
+                inventory.with(applied.moles(), inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(applied.kg())));
+        return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0,
+                ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
     }
 
     /** The mass of {@code state}'s liquid slots (oil and aqueous), kg: the base of a solid's flag. */
@@ -335,6 +404,8 @@ public final class SoluteExchange {
         double liquid = liquidMass(model, state);
         double[] amounts = null; double[][] kg = null; double heat = 0;
         var gained = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        // T2 (choice 4 (a)): the hydrogen the products took from a carrier follows its mass into the coke, as a share.
+        int given = tags.cracking() == null ? -1 : tags.cracking().given();
         for (var entry : plan.entries()) {
             double fines = held.total(entry.tag());
             if (!(fines > 0) || liquid > 0 && !(fines > entry.flagMassFraction() * liquid)) continue;
@@ -347,6 +418,7 @@ public final class SoluteExchange {
                 if (!(taken > 0)) continue;
                 amounts[c] = taken == moles[c] * tags.molarMassAt(c) ? 0 : moles[c] - taken / tags.molarMassAt(c);
                 kg[entry.tag()][c] = on - taken;
+                if (given >= 0) kg[given][c] -= givenToCoke(kg[given][c], taken, moles[c] * tags.molarMassAt(c));
                 mass += taken;
             }
             if (!(mass > 0)) continue;

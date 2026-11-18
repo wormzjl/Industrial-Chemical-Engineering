@@ -428,21 +428,28 @@ public final class TagTransport {
 
         var pass = new Pass(model, nodes, n, carriers, tagCount, fixed, junction, start, held, donor, receiver, outgoing, moved, removed, added,
                 heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>());
-        // WP4b-2: the interval's speciation exchanges on the start amounts of their vessels, before every system.
+        // WP4b-2: the interval's speciation exchanges on the start amounts of their vessels, before every system. T2: each part
+        // reads the vessel's moles as the parts before it left them (the cracking part reads what the solid part left).
+        var exchanged = new HashMap<Integer, double[]>();
         for (var boundary : result.boundaries()) if (boundary.kind() == BoundaryTransfer.Kind.SOLUTE) {
             var at = index.get(boundary.nodeId());
             if (at == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + boundary.nodeId() + ", which is no node");
             if (fixed[at]) continue;
+            var moles = exchanged.computeIfAbsent(at, i -> initial.reservoirs().get(i).inventory().moles());
+            var dn = boundary.moles();
             // WP4c: a transfer that carries solids is a tag become its solid; any other is a speciation exchange. WP4d-4: a salt's
-            // solid (the salt plan's material) is its two compounds exchanged with the solid, and moves no tag.
-            if (!boundary.solids().empty() && salt(model, boundary)) continue;
-            if (!boundary.solids().empty()) pass.solidify(at, boundary, initial.reservoirs().get(at).inventory().moles());
+            // solid (the salt plan's material) is its two compounds exchanged with the solid, and moves no tag. T2: one that moves
+            // a cut's moles is the cracking part's (no other part moves a cut without solids).
+            if (!boundary.solids().empty() && salt(model, boundary)) { for (int c = 0; c < carriers; c++) moles[c] += dn[c]; continue; }
+            if (!boundary.solids().empty()) pass.solidify(at, boundary, moles.clone());
+            else if (SoluteExchange.cracks(model, boundary)) pass.crack(at, moles.clone());
             else {
                 // WPK-2: the account part's transfer moves only the accounts' compounds, the speciation part's only its acids
                 // and bases (the two lists share none): each reads the compounds of its own plan and finds the other's none.
                 boolean settled = pass.account(at, boundary.moles(), initial.reservoirs().get(at).inventory().moles());
                 if (!settled || model.speciation() != null) pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
             }
+            for (int c = 0; c < carriers; c++) moles[c] += dn[c];
         }
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
         // WP4d-3: what a wet side's wall gives back, as sources of the accounts, before any system is solved.
@@ -456,7 +463,7 @@ public final class TagTransport {
         for (int c = 0; c < carriers; c++) {
             for (var tagClass : classes) {
                 var members = new ArrayList<Integer>();
-                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass && (plan_ == null || !plan_.term(t) && !plan_.salted(t))) members.add(t);
+                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass && (plan_ == null || !plan_.term(t) && !plan_.salted(t) && !plan_.cracking(t))) members.add(t);
                 if (members.isEmpty()) continue;
                 var system = pass.system(c, tagClass);
                 // Right-hand sides: the start amount, what a boundary added at the default contents, what a fixed node supplied.
@@ -484,6 +491,9 @@ public final class TagTransport {
         // WP4d-2: the salt at the dry heat sides, before the at-once records read the accounts' end amounts.
         if (plan_ != null && plan_.salted != null) plan_.settleSalts();
         if (plan_ != null) plan_.settleAtOnce();
+        // T2: cracked, alone per carrier, after every tag whose mass does not crack holds its end amount (the at-once records'
+        // fines and the oil they give back included).
+        if (plan_ != null && plan_.crackTag >= 0) for (int c = 0; c < carriers; c++) plan_.settleCracks(c);
         var rebuilt = new ArrayList<PassiveNetwork.Reservoir>(n);
         for (int i = 0; i < n; i++) {
             var node = nodes.get(i);
@@ -620,6 +630,8 @@ public final class TagTransport {
             if (entry == null) throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " gains " + material + ", which no tag of the axis becomes");
             int t = entry.tag(); var moles = boundary.moles(); var s = start[i][t];
             var next = s.clone();
+            // T2 (choice 4 (a)): the hydrogen the products took from a carrier follows its mass into the coke, as a share.
+            var cracking = model.cracking(); int g = cracking == null ? -1 : cracking.given();
             for (int c = 0; c < carriers; c++) {
                 double dn = moles[c];
                 if (dn > 0) throw new IllegalStateException("Tag transport: a solid exchange at " + nodes.get(i).id() + " adds carrier " + c);
@@ -629,8 +641,33 @@ public final class TagTransport {
                 double d = s[c] - next[c];
                 if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] += d;
                 else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] -= d;
+                if (g >= 0 && start[i][g][c] > 0) {
+                    double lost = SoluteExchange.givenToCoke(start[i][g][c], taken, startMoles[c] * model.molarMassAt(c));
+                    start[i][g][c] -= lost;
+                    if (lost > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[g][c] += lost;
+                }
             }
             start[i][t] = next;
+        }
+
+        /**
+         * Node {@code i}'s cracking part (T2, plan 7.2): the vessel's tags on its start amounts become what
+         * {@link com.wormzjl.icheme.science.solute.CrackingPlan#apply} gives on {@code moles}, the vessel's moles as the parts
+         * before the cracking part left them, the exchange's own expression: {@code cracked} to 0, {@code hydrogen_given} up, the
+         * bound tags on the products, the sulfur of the gas share gone into hydrogen sulfide. Booked as {@code SOLUTE}, +1 where a
+         * carrier's amount rose and -1 where it fell.
+         */
+        void crack(int i, double[] moles) {
+            var plan = model.cracking();
+            if (plan == null) throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " moves a cut on a model without a cracking plan");
+            var applied = plan.apply(moles, start[i], model.molarMass(), model);
+            if (applied == null) throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " moves a cut, and its vessel holds nothing to crack");
+            for (int t = 0; t < tagCount; t++) for (int c = 0; c < carriers; c++) {
+                double d = applied.kg()[t][c] - start[i][t][c];
+                if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] += d;
+                else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] -= d;
+            }
+            for (int t = 0; t < tagCount; t++) start[i][t] = applied.kg()[t];
         }
 
         /**
@@ -765,6 +802,22 @@ public final class TagTransport {
                     }
                 }
             }
+            // T2: the cracking terms by carrier and node; cracked is then solved alone, after the tags whose mass does not crack.
+            var cracking = model.cracking();
+            for (long id : plan.crackIds()) {
+                Integer i = index.get(id);
+                if (i == null || pass.fixed[i]) continue;
+                for (var crack : plan.cracks(id)) {
+                    if (!(crack.coefficient() > 0)) continue;
+                    if (cracking == null) throw new IllegalStateException("Tag transport: a cracking term at node " + id + " on a model without a cracking plan");
+                    if (crack.carrier() >= pass.carriers) throw new IllegalStateException("Tag transport: a cracking term at node " + id + " names carrier " + crack.carrier() + ", not on the island's list");
+                    if (crackK == null) crackK = new double[pass.carriers][];
+                    if (crackK[crack.carrier()] == null) crackK[crack.carrier()] = new double[pass.n];
+                    crackK[crack.carrier()][i] += crack.coefficient();
+                }
+            }
+            crackTag = crackK == null ? -1 : cracking.cracked();
+            if (crackTag >= 0 && (term(crackTag) || used(crackTag))) throw new IllegalStateException("Tag transport: cracked has a term of its own or a record uses it");
             if (!live.isEmpty()) {
                 salted = new TreeSet<>();
                 for (var s : live) for (int t : new int[]{s.a, s.b}) {
@@ -790,6 +843,67 @@ public final class TagTransport {
 
         /** Whether tag {@code t} is an account of a live salt term (solved alone, by {@link #settleSalts}). */
         boolean salted(int t) { return salted != null && salted.contains(t); }
+
+        /** Per carrier the summed cracking {@code k} per node (T2), null where the carrier has none; null without any. */
+        double[][] crackK;
+        /** The tag cracked's index where the island has a cracking term, else -1 (then nothing of T2 runs in the pass). */
+        int crackTag = -1;
+
+        /** Whether tag {@code t} is cracked on an island with a cracking term (solved alone, by {@link #settleCracks}). */
+        boolean cracking(int t) { return t == crackTag; }
+
+        /** Whether a record of the plan uses tag {@code t}. */
+        private boolean used(int t) {
+            for (var u : used_) for (int x : u) if (x == t) return true;
+            return false;
+        }
+
+        /**
+         * Cracked on carrier {@code c}, alone (T2, plan 7.1): per node with a term the self loss {@code k dt N_i} on its row and the
+         * source {@code k dt max(0, m_c - S_c)} in its right-hand side, {@code m_c} the carrier's mass the pass holds at the
+         * node (its moles over every phase times its molar mass) and {@code S_c} the end amounts of the spent tags; with what
+         * the records made of it as sources. At a closed node {@code cracked_end (1 + k dt) = cracked_start + made + k dt (m_c - S_c)}.
+         * The self loss is no reaction: no record's {@code react} or {@code make}; the ledger books the net, source less loss,
+         * as made (used where it is below 0).
+         */
+        void settleCracks(int c) {
+            var model = pass.model; int n = pass.n, t = crackTag;
+            var system = pass.system(c, model.tags().get(t).tagClass());
+            var b = pass.rhs(t, c, system, null);
+            boolean holds = b != null;
+            if (sources[t] != null) {
+                if (b == null) b = new double[n];
+                for (int i = 0; i < n; i++) if (sources[t][i][c] > 0) { b[i] += sources[t][i][c]; holds = true; }
+            }
+            var k = crackK[c];
+            double source = 0;
+            double[] loss = null;
+            if (k != null) {
+                var spent = model.cracking().spent(); double molar = model.molarMassAt(c);
+                loss = new double[n];
+                for (int i = 0; i < n; i++) {
+                    if (pass.fixed[i] || !(k[i] > 0)) continue;
+                    loss[i] = k[i] * dt * system.held[i];
+                    double s = 0;
+                    for (int x : spent) s += pass.end[i][x][c];
+                    double reacting = pass.held[ALL][i][c] * molar - s;
+                    if (!(reacting > 0)) continue;
+                    double add = k[i] * dt * reacting;
+                    if (b == null) b = new double[n];
+                    b[i] += add; source += add; holds = true;
+                }
+            }
+            if (!holds) return;
+            var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
+                    pass.movedTotal, pass.outgoing, loss, null);
+            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", cracking)", new boolean[]{false});
+            if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
+            pass.book(t, c, solved, 0);
+            double self = 0;
+            if (solved.reacted() != null) for (int i = 0; i < n; i++) self += solved.reacted()[0][i];
+            double net = source - self;
+            if (net >= 0) made[t] += net; else used[t] -= net;
+        }
 
         /**
          * The live links in flow order (WP4d-2): a link {@code s'} is after {@code s} when its donor is {@code s}'s receiver or

@@ -123,6 +123,38 @@ const SIX = [
 ];
 const p15 = x => Number(x.toPrecision(15));
 
+// The engine's form (T2): CrackingEngineTest's reference for the closed tank. Steps of dt with implicit factors 1/(1 + k dt) (the tag
+// pass), the cracked made in a step converted only at the next step's start (the exchange), what the last step made left
+// on its cut; the coke fines a tag on the carrier until the next start. `lag` false converts at the step's end instead.
+function runEngine({ T, seconds, feed, phi, gamma, dt, implicit, lag }) {
+  const m = new Array(S).fill(0), R = new Array(S).fill(0), A = new Array(S).fill(0), C = new Array(S).fill(0), X = new Array(S).fill(0);
+  let coke = 0, feedMass = 0;
+  for (let i = 0; i < 12; i++) { const s = FIRST_CUT + i, kg = feed[i]; feedMass += kg; R[s] = kg * cut[i].resins; A[s] = kg * cut[i].asph; m[s] = kg - R[s] - A[s]; }
+  const kr = kR(T), ka = kA(T);
+  const K = species.map((s, i) => i < FIRST_CUT ? null : kernel(s.n, i, gamma));
+  const km = species.map((s, i) => i < FIRST_CUT ? 0 : phi * kVG(s.n) * arr(T) * K[i].kept);
+  const f = k => implicit ? 1 / (1 + k * dt) : Math.exp(-k * dt);
+  const exchange = () => { const add = new Array(S).fill(0); for (let s = FIRST_CUT; s < S; s++) if (X[s] > 0) { m[s] -= X[s]; for (let j = 0; j < S; j++) add[j] += X[s] * K[s].y[j]; X[s] = 0; } for (let j = 0; j < S; j++) m[j] += add[j]; };
+  for (let t = 0; t < seconds - 1e-9; t += dt) {
+    if (lag) exchange();
+    const made = new Array(S).fill(0);
+    for (let s = FIRST_CUT; s < S; s++) {
+      const dR = R[s] * (1 - f(kr)), dA = A[s] * (1 - f(ka));
+      R[s] -= dR; A[s] -= dA; C[s] += coresR * dR + coresA * dA; made[s] = (1 - coresR) * dR + (1 - coresA) * dA; m[s] += made[s];
+    }
+    const cores = C.reduce((a, b) => a + b, 0), resins = R.reduce((a, b) => a + b, 0), excess = cores - limit * resins;
+    if (excess > 0) for (let s = FIRST_CUT; s < S; s++) { const part = C[s] / cores * excess; C[s] -= part; m[s] += (1 - cokeShare) * part; coke += cokeShare * part; }
+    // cracked: X_end = X_start + made + (1 - f) (m - X_start - made), m the maltenes with what the step made.
+    for (let s = FIRST_CUT; s < S; s++) { const free = m[s] - X[s] - made[s]; X[s] = X[s] + made[s] + (1 - f(km[s])) * Math.max(0, free); }
+    if (!lag) exchange();
+  }
+  const tot = j => m[j] + R[j] + A[j] + C[j];
+  const group = (lo, hi) => { let x = 0; for (let j = lo; j < hi; j++) x += tot(j); return 100 * x / feedMass; };
+  let waiting = 0; for (let s = 0; s < S; s++) waiting += X[s];
+  return { label: `dt ${dt} s, ${implicit ? 'implicit' : 'exact'}, ${lag ? 'converted at the next start' : 'converted at once'}`, gas: group(0, GAS), naphtha: group(GAS, FIRST_CUT + 3), distillate: group(FIRST_CUT + 3, FIRST_CUT + 7),
+    gasoil: group(FIRST_CUT + 7, FIRST_CUT + 9), residue: group(FIRST_CUT + 9, S), coke: 100 * coke / feedMass, waiting: 100 * waiting / feedMass };
+}
+const row = o => `${o.label.padEnd(48)} gas ${o.gas.toFixed(2)} naphtha ${o.naphtha.toFixed(2)} distillate ${o.distillate.toFixed(2)} gas oil ${o.gasoil.toFixed(2)} residue ${o.residue.toFixed(2)} coke ${o.coke.toFixed(2)}` + (o.waiting != null ? ` (cracked waiting ${o.waiting.toFixed(2)})` : '');
 if (json) {
   const out = { command: 'node tools/cracking-law/law.mjs src/main/resources/data/icheme/materials --json', revision: read('reactions/thermal_cracking.json').revision,
     species: species.map(s => s.id), feed: 'the medium crude residue, crude_pc10 to crude_pc12, by the assay medium_crude',
@@ -150,4 +182,7 @@ if (json) {
   console.log(fmt(run({ label: 'gas oil cracking 550 C 30 s, whole crude', T: 823.15, seconds: 30, feed: whole, phi, gamma, dt: 0.05 })));
   console.log('half-life at 480 C:', cut.map(c => c.id.slice(-4) + ' ' + (Math.log(2) / (phi * kVG(c.n) * arr(753.15))).toFixed(0) + ' s').join('  '));
   for (const c of [SIX[0], SIX[1]]) console.log(c.label, ': hydrogen given, kg per 100 kg feed', (100 * run({ ...c, phi, gamma }).given).toFixed(3));
+  const tank = { T: 753.15, seconds: 150, feed: residue, phi, gamma };
+  console.log('closed tank 480 C 150 s in the engine form (CrackingEngineTest):');
+  for (const [dt, implicit, lag] of [[5, false, false], [5, true, false], [5, false, true], [5, true, true]]) console.log(row(runEngine({ ...tank, dt, implicit, lag })));
 }

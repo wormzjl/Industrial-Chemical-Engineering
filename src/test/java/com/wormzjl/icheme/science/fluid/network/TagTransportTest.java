@@ -479,13 +479,16 @@ class TagTransportTest {
         var planned = counted(() -> out[0] = TagTransport.run(tags, graph, solved, plan));
         assertArrayEquals(none, empty, "the empty plan costs nothing more");
         assertEquals(none[1] + 1, planned[1], "one more factorization: the resins alone on crude_pc11");
-        // The resins left the shared system of crude_pc11 and the cores they make joined it: one back-substitution more.
-        assertEquals(none[2] + 1, planned[2], "one back-substitution more: the cores on crude_pc11");
+        // The resins left the shared system of crude_pc11 and the cores and the cracked mass they make joined it (T2: cracked
+        // too, old count none + 1): two back-substitutions more.
+        assertEquals(none[2] + 2, planned[2], "two back-substitutions more: the cores and cracked on crude_pc11");
         assertBalanced(tags, graph, out[0]);
         int cores = tag("asphaltene_cores");
         assertTrue(out[0].used()[resins] > 0);
         assertEquals(.55 * out[0].used()[resins], out[0].made()[cores], 1e-15 * out[0].used()[resins], "0.55 kg of cores per kg of resins");
-        for (int t = 0; t < tags.tagCount(); t++) if (t != cores) assertEquals(0, out[0].made()[t], tags.tags().get(t).id());
+        int cracked = tag("cracked");
+        assertEquals(.45 * out[0].used()[resins], out[0].made()[cracked], 1e-15 * out[0].used()[resins], "T2: 0.45 kg of cracked per kg of resins");
+        for (int t = 0; t < tags.tagCount(); t++) if (t != cores && t != cracked) assertEquals(0, out[0].made()[t], tags.tags().get(t).id());
         System.out.println("TAG_COUNTERS case17 empty " + Arrays.toString(none) + " planned " + Arrays.toString(planned));
     }
 
@@ -511,6 +514,96 @@ class TagTransportTest {
             assertEquals(start.total(resins), end.total(resins), "the resins stay");
             if (e == 0) assertEquals(0, applied.used()[cores], "below the limit nothing");
         }
+    }
+
+    // ---------------- the thermal cracking term (T2) ----------------
+
+    /** A plan with the first-order terms {@code nodes}, the at-once records {@code atOnce} and the cracking terms {@code cracks} (T2). */
+    private static com.wormzjl.icheme.science.reaction.TagPlan cracking(Map<Long, List<com.wormzjl.icheme.science.reaction.TagPlan.Term>> nodes, Map<Long, List<Integer>> atOnce,
+                                                                         Map<Long, List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>> cracks) {
+        return com.wormzjl.icheme.science.reaction.TagPlan.of(RECORDS, nodes, Map.of(), atOnce, Map.of(), Map.of(), Map.of(), cracks);
+    }
+    private static com.wormzjl.icheme.science.reaction.TagPlan.Crack crack(int carrier, double k) {
+        return new com.wormzjl.icheme.science.reaction.TagPlan.Crack(record("thermal_cracking"), carrier, k);
+    }
+    /** The spent tags of carrier {@code c} in {@code held} (plan 5.1), kg. */
+    private double spent(TagSet held, int c) {
+        double s = 0;
+        for (String id : com.wormzjl.icheme.science.solute.CrackingPlan.SPENT) s += held.get(tag(id), c);
+        return s;
+    }
+
+    /**
+     * T2 test 2 (a): one closed vessel, a cracking term on the heavy cut alone, a fixed k: over three intervals cracked follows
+     * {@code cracked_end (1 + k dt) = cracked_start + k dt (m_c - S_c)} to 1e-14, {@code S_c} the four spent tags; the other
+     * cut's cracked stays; no record reacts (no use, no product), and the ledger books the net as made.
+     */
+    @Test void aCrackingTermMovesKDtOfTheReactingMassIntoCrackedByItsClosedForm() {
+        double k = .0321, dt = 5;
+        int cracked = tag("cracked");
+        var state = vessel(700, 30e5, .5, 0);
+        var graph = new PassiveNetwork(List.of(tank(1, state, stock(state, "cracked", pc11, 1.5, "cracked", pc05, .25))), List.of());
+        var plan = cracking(Map.of(), Map.of(), Map.of(1L, List.of(crack(pc11, k))));
+        assertEquals(k, plan.largestNodeCoefficient(), "a cracking term counts in a span's parts");
+        double mass = graph.reservoirs().getFirst().inventory().moles()[pc11] * mw[pc11];
+        var held0 = graph.reservoirs().getFirst().inventory().tags();
+        double s = spent(held0, pc11), expected = held0.get(cracked, pc11), other = held0.get(cracked, pc05);
+        for (int interval = 1; interval <= 3; interval++) {
+            var solved = solve(graph, dt);
+            var applied = TagTransport.run(tags, graph, solved, plan);
+            assertBalanced(tags, graph, applied);
+            graph = applied.result().graph();
+            var end = graph.reservoirs().getFirst().inventory().tags();
+            expected = (expected + k * dt * (mass - s)) / (1 + k * dt);
+            assertEquals(expected, end.get(cracked, pc11), 1e-14 * expected, "interval " + interval + ": the closed form");
+            assertEquals(other, end.get(cracked, pc05), 1e-14 * other, "no term on the light cut: its cracked stays");
+            assertEquals(s, spent(end, pc11), 1e-14 * s, "the spent tags stay");
+            for (int t = 0; t < tags.tagCount(); t++) if (t != cracked) { assertEquals(0, applied.made()[t], tags.tags().get(t).id()); assertEquals(0, applied.used()[t], tags.tags().get(t).id()); }
+        }
+        System.out.printf(Locale.ROOT, "T2_TERM k %.4f 1/s, dt %.0f s: cracked %.6f kg of %.3f kg of pc11 after three intervals (reacting %.3f kg)%n", k, dt, expected, mass, mass - s);
+    }
+
+    /**
+     * T2 test 2 (b, d): with the asphaltenes' and resins' terms and the cores' coking at once, the source reads the four spent
+     * tags' end amounts; the asphaltenes at Wiehe's rate make 0.825 cores and 0.175 cracked, the resins 0.55 and 0.45; (c) a
+     * carrier whose spent tags exceed its mass has no source: cracked only keeps {@code 1 / (1 + k dt)} of what it had.
+     */
+    @Test void theSourceReadsTheSpentTagsEndAmountsAndTheRecordsMakeCracked() {
+        double t = 673.15, dt = 30, k = .004;
+        int cracked = tag("cracked"), asphaltenes = tag("asphaltenes"), resins = tag("resins"), cores = tag("asphaltene_cores"), coke = tag("coke_fines");
+        double ka = ((com.wormzjl.icheme.science.reaction.Reaction.FirstOrder) RECORDS.get(record("asphaltene_reaction")).law()).k(t);
+        double kr = ((com.wormzjl.icheme.science.reaction.Reaction.FirstOrder) RECORDS.get(record("resin_reaction")).law()).k(t);
+        assertEquals(4.333e-4, ka, 1e-15, "Wiehe's rate at 400 C");
+        var state = vessel(t, 30e5, .5, 0);
+        double mass = new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()[pc11] * mw[pc11];
+        double a0 = .25 * mass, r0 = .2 * mass, c0 = .3 * mass, f0 = 0, x0 = .02 * mass;
+        var graph = new PassiveNetwork(List.of(tank(1, state, stock(state, "asphaltenes", pc11, a0, "resins", pc11, r0, "asphaltene_cores", pc11, c0, "coke_fines", pc11, f0, "cracked", pc11, x0,
+                "asphaltenes", pc05, 0.0, "resins", pc05, 0.0, "cracked", pc05, 0.0))), List.of());
+        var plan = cracking(Map.of(1L, List.of(term("asphaltene_reaction", ka), term("resin_reaction", kr))), Map.of(1L, List.of(record("core_coking"))), Map.of(1L, List.of(crack(pc11, k))));
+        var applied = TagTransport.run(tags, graph, solve(graph, dt), plan);
+        assertBalanced(tags, graph, applied);
+        var end = applied.result().graph().reservoirs().getFirst().inventory().tags();
+        double a = a0 / (1 + ka * dt), r = r0 / (1 + kr * dt);
+        double made = .175 * (a0 - a) + .45 * (r0 - r), heldCores = c0 + .825 * (a0 - a) + .55 * (r0 - r);
+        double excess = Math.max(0, heldCores - 1.3 * r), fines = f0 + .7 * excess;
+        assertTrue(excess > 0, "the cores coke in the pass");
+        assertEquals(a, end.get(asphaltenes, pc11), 1e-14 * a0); assertEquals(r, end.get(resins, pc11), 1e-14 * r0);
+        assertEquals(heldCores - excess, end.get(cores, pc11), 1e-13 * c0, "the cores after the coking"); assertEquals(fines, end.get(coke, pc11), 1e-13 * c0);
+        double s = a + r + (heldCores - excess) + fines;
+        assertEquals(s, spent(end, pc11), 1e-13 * s);
+        double expected = (x0 + made + k * dt * (mass - s)) / (1 + k * dt);
+        assertEquals(expected, end.get(cracked, pc11), 1e-14 * expected, "cracked from the spent tags' end amounts");
+        // (d) Without the cracking term the records still make cracked: 0.175 of the asphaltenes, 0.45 of the resins.
+        var plain = TagTransport.run(tags, graph, solve(graph, dt), cracking(Map.of(1L, List.of(term("asphaltene_reaction", ka))), Map.of(), Map.of()));
+        assertBalanced(tags, graph, plain);
+        var only = plain.result().graph().reservoirs().getFirst().inventory().tags();
+        assertEquals(.175 * (a0 - a), only.get(cracked, pc11) - x0, 1e-13 * a0, "0.175 of the asphaltenes become cracked");
+        assertEquals(.825 * (a0 - a), only.get(cores, pc11) - c0, 1e-13 * a0, "0.825 become cores");
+        // (c) Spent tags above the carrier's mass: no source.
+        var over = new PassiveNetwork(List.of(tank(1, state, stock(state, "resins", pc11, 1.1 * mass, "cracked", pc11, x0, "asphaltenes", pc11, 0.0, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0))), List.of());
+        var none = TagTransport.run(tags, over, solve(over, dt), cracking(Map.of(), Map.of(), Map.of(1L, List.of(crack(pc11, k)))));
+        assertBalanced(tags, over, none);
+        assertEquals(x0 / (1 + k * dt), none.result().graph().reservoirs().getFirst().inventory().tags().get(cracked, pc11), 1e-14 * x0, "no reacting mass: no source");
     }
 
     // ---------------- accounts with a sign (WP4d-1) ----------------

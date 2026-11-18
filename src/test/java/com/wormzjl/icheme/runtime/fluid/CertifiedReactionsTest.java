@@ -441,6 +441,68 @@ class CertifiedReactionsTest {
         } finally { FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
     }
 
+    /** T2: the refinery package on nitrogen, hydrogen sulfide, the heavy cut and every product of its cracking row. */
+    private static final FluidThermodynamics CRACKING = FluidTestSupport.model(CATALOG, "icheme:refinery").on(crackingList());
+    private static List<String> crackingList() {
+        var table = CATALOG.crackingTable("icheme:refinery").orElseThrow();
+        var out = new ArrayList<String>(List.of("Nitrogen", "HydrogenSulfide", "crude_pc11"));
+        int r = table.reactantOf("crude_pc11");
+        for (int j = 0; j < table.species().size(); j++) if (table.yield(r, j) > 0) out.add(table.species().get(j).id());
+        return out;
+    }
+
+    /**
+     * T2 test 4 (c): a closed tank of the heavy cut at 623 K, every product of its row on the island's list, in a world that
+     * reads nothing. Its cracking terms replay under a certificate; the horizon ends at the first interval start whose
+     * replayed vessel holds its cracked above the flag (1e-3 of its liquid); the island wakes there, its next slice makes the
+     * cracking exchange, and a new certificate follows it (an interval that books the exchange certifies nothing).
+     */
+    @Test void aWarmTankIsCertifiedBetweenItsCrackingExchangesAndItsHorizonEndsWhereTheFlagIsDue() {
+        double t = 623.15;
+        var names = CRACKING.components(); var w = CRACKING.molecularWeights();
+        var n = new double[w.length];
+        n[names.indexOf("crude_pc11")] = .6 * 900 / w[names.indexOf("crude_pc11")];
+        n[names.indexOf("Nitrogen")] = 10e5 * .4 / (FluidThermodynamics.R * t);
+        var once = CRACKING.flashTP(t, 10e5, n, NOOP);
+        for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        var state = CRACKING.flashTP(t, 10e5, n, NOOP);
+        var plain = new PassiveNetwork.Reservoir(VESSEL, 0, state);
+        var start = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, state, NodeKind.RESERVOIR, plain.inventory().withTags(CRACKING.tagModel().defaults(plain.inventory().moles())))), List.of());
+        var engine = new Engine(CRACKING, start, VESSEL);
+        long limit = Math.round(1200 / CRACKING.time().seconds(1));
+        SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        try {
+            IslandCertificate certificate = null;
+            while (engine.rig.epoch[0] < limit && certificate == null) {
+                engine.quiet(1); var c = held(engine);
+                // The first plan holds no cores yet, so no core_coking; the next, with cores, lists it and ends that certificate.
+                if (c != null && !c.summary().plan.cracks(VESSEL).isEmpty() && !c.summary().plan.atOnce(VESSEL).isEmpty()) certificate = c;
+            }
+            assertNotNull(certificate, "the warm tank certifies with its cracking terms: " + engine.rig.coordinator.certificationRefusal(1));
+            long base = certificate.baseTick(), horizon = certificate.horizonTick(), d = certificate.interval().endTick() - certificate.interval().startTick();
+            assertTrue(horizon < Long.MAX_VALUE, "a cracking certificate's horizon is finite");
+            long first = -1;
+            for (long tick = base; tick <= horizon && first < 0; tick += d)
+                if (!SoluteExchange.pending(certificate.graphAt(tick), CRACKING).cracking().isEmpty()) first = tick;
+            assertEquals(first, horizon, "the horizon is the first interval start whose replayed vessel holds cracked above the flag");
+            long exchanges = SolverDiagnostics.crackingExchanges.sum();
+            long wokeAt = -1;
+            while (engine.rig.epoch[0] < limit && wokeAt < 0) { engine.quiet(1); if (held(engine) != certificate) wokeAt = engine.rig.epoch[0]; }
+            var replaced = held(engine);
+            assertEquals(horizon, wokeAt, "woken at its horizon (base " + base + "); then held " + (replaced == null ? "none: " + engine.rig.coordinator.certificationRefusal(1) : "one from " + replaced.baseTick()));
+            IslandCertificate next = null;
+            while (engine.rig.epoch[0] < limit && next == null) { engine.quiet(1); var c = held(engine); if (c != null && c != certificate && c.baseTick() > horizon) next = c; }
+            long after = SolverDiagnostics.crackingExchanges.sum();
+            assertTrue(after > exchanges, "the slice after the horizon makes the cracking exchange");
+            assertNotNull(next, "a new certificate after the exchange: " + engine.rig.coordinator.certificationRefusal(1));
+            var node = vessel(engine.rig.stored(1).graph());
+            double gas = node.inventory().moles()[names.indexOf("Methane")];
+            assertTrue(gas > 0, "the exchange made methane");
+            System.out.printf(Locale.ROOT, "T2_CERTIFIED 623 K tank: certified at tick %d (interval %d ticks), horizon %.1f process s after the base; cracking exchanges %d before the wake, %d after; next certificate from tick %d; methane %.4e mol%n",
+                    base, d, CRACKING.time().seconds(horizon - base), exchanges, after, next.baseTick(), gas);
+        } finally { SolverDiagnostics.ENABLED = false; }
+    }
+
     // ---------------- WPR-1: a reaction site that arrives on an island rebuilds that island's plan ----------------
 
     private static final long OTHER = 2;

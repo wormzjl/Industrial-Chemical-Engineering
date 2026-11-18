@@ -74,8 +74,16 @@ public final class Reactions {
             atOnce = new boolean[records];
         }
 
+        /**
+         * T2: the cracking record's {@code k} per carrier of the island's list {@link #crackList} (1/s, 0: no term), and the
+         * list they are on: a site whose island's list changed starts again from none.
+         */
+        double[] crack = new double[0];
+        List<String> crackList = List.of();
+
         boolean any() {
             for (int r = 0; r < coefficient.length; r++) if (coefficient[r] > 0 || atOnce[r]) return true;
+            for (double k : crack) if (k > 0) return true;
             return false;
         }
     }
@@ -109,6 +117,9 @@ public final class Reactions {
         this.settings = Objects.requireNonNull(settings);
         var salt = Integrity.saltRecord(this.records);
         saltIndex = salt == null ? -1 : this.records.indexOf(salt);
+        int cracking = -1;
+        for (int r = 0; r < this.records.size(); r++) if (this.records.get(r).law() instanceof Reaction.Cracking) { cracking = r; break; }
+        crackingIndex = cracking;
         discover(Integer.MAX_VALUE);
     }
 
@@ -256,6 +267,13 @@ public final class Reactions {
     private final Map<Long, List<Long>> wetSides = new HashMap<>();
     /** The salt record whose wall load a wet side washes ({@code Integrity#saltRecord}), -1 for none. */
     private final int saltIndex;
+    /** The thermal cracking record's index (T2), -1 where the catalog has none. */
+    private final int crackingIndex;
+    /**
+     * The screen of a cracking term (plan 7.1): a carrier whose {@code k} times its island's interval is below this share has
+     * no term, so a cold site costs no plan entry and its island runs as without the law.
+     */
+    public static final double CRACK_SCREEN = 1e-9;
     /** Each heat side's salt load, kg per m² of its wall ({@code Integrity#saltLoad}); none until installed. */
     private java.util.function.LongToDoubleFunction saltLoads = id -> 0;
 
@@ -398,6 +416,7 @@ public final class Reactions {
                 Arrays.fill(site.deposit, 0);
                 Arrays.fill(site.pressure, 0);
                 Arrays.fill(site.atOnce, false);
+                site.crack = new double[0]; site.crackList = List.of();
                 site.depositRate = 0;
                 site.arrived = false;
                 site.island = Long.MIN_VALUE;
@@ -474,6 +493,7 @@ public final class Reactions {
             if (ionsChecked.getOrDefault(e.getKey(), Long.MIN_VALUE) == end) continue;
             ionsChecked.put(e.getKey(), end);
             ions(e.getKey(), e.getValue().result().graph());
+            cracks(e.getKey(), e.getValue().result().graph());
         }
     }
     /** Each island's last booking end its contents were told to the coordinator at (WP5v). */
@@ -515,6 +535,32 @@ public final class Reactions {
     }
 
     /**
+     * Island {@code island}'s cracking products on its last booked {@code graph} (T2, choice 7 (a)): where a vessel holds
+     * {@code cracked} above 0 on a carrier that cracks but is not ready (the island's model lacks a product of its row, or
+     * hydrogen sulfide), the island asks once to grow, through that vessel ({@link #grow}); its recompiled list holds every
+     * product of the law ({@code IslandSets.cracking}). Until then the {@code cracked} waits as a tag. Counted in
+     * {@code crackingGrowths}. One test per carrier and booking for an island whose vessels hold none.
+     */
+    private void cracks(long island, PassiveNetwork graph) {
+        if (crackingIndex < 0) return;
+        var plan = coordinator.model(island).tagModel().cracking();
+        if (plan == null) return;
+        var asked = grown.computeIfAbsent(island, x -> new BitSet());
+        if (asked.get(crackingIndex)) return;
+        int t = plan.cracked();
+        for (var node : graph.reservoirs()) {
+            var held = node.inventory().tags();
+            if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null) continue;
+            for (int c = 0; c < held.carriers() && c < plan.carriers(); c++) {
+                if (!(held.get(t, c) > 0) || plan.reactant(c) < 0 || plan.ready(c)) continue;
+                asked.set(crackingIndex); growth.add(node.id());
+                SolverDiagnostics.count(SolverDiagnostics.crackingGrowths);
+                return;
+            }
+        }
+    }
+
+    /**
      * Queues, through {@code submit}, an edit of every vessel whose island must grow for its ions (its registration at its
      * next revision, which recompiles its island on the engine's schedule), as {@code ColumnOperation.grow} does; a vessel
      * with an event already queued waits for it. Nothing when none is waiting.
@@ -536,9 +582,15 @@ public final class Reactions {
         var pipes = new TreeMap<Long, List<TagPlan.Term>>();
         var atOnce = new TreeMap<Long, List<Integer>>();
         var salts = new TreeMap<Long, List<TagPlan.Salt>>();
+        var cracks = new TreeMap<Long, List<TagPlan.Crack>>();
         for (var e : sites.entrySet()) {
             var site = e.getValue();
             if (site.island != island || !site.any()) continue;
+            if (site.kind == Integrity.Kind.VESSEL && crackingIndex >= 0) {
+                var crack = new ArrayList<TagPlan.Crack>();
+                for (int c = 0; c < site.crack.length; c++) if (site.crack[c] > 0) crack.add(new TagPlan.Crack(crackingIndex, c, site.crack[c]));
+                if (!crack.isEmpty()) cracks.put(e.getKey(), crack);
+            }
             var terms = new ArrayList<TagPlan.Term>();
             var listed = new ArrayList<Integer>();
             var salt = new ArrayList<TagPlan.Salt>();
@@ -557,7 +609,7 @@ public final class Reactions {
                 if (!salt.isEmpty()) salts.put(PhysicalFluidTopology.sideIdentity(e.getKey()), salt);
             }
         }
-        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts);
+        var plan = TagPlan.of(records, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks);
         SolverDiagnostics.count(SolverDiagnostics.reactionPlans);
         var before = plans.getOrDefault(island, TagPlan.EMPTY);
         if (plan.equals(before)) return;
@@ -573,12 +625,21 @@ public final class Reactions {
         var bar = new double[records.size()];
         var listed = new boolean[records.size()];
         double[] rate = {0};
+        // T2: the cracking terms are on the island's list; a site whose list changed starts again from none.
+        var list = view.model.components();
+        var crack = new double[list.size()];
+        boolean relisted = !site.crackList.equals(list);
+        boolean dropped = false;
+        if (relisted) { for (double k : site.crack) dropped |= k > 0; site.crack = new double[list.size()]; site.crackList = List.copyOf(list); }
         if (view.any) {
             var g = view.result.graph();
             if (site.kind == Integrity.Kind.VESSEL) {
                 Integer n = view.nodes.get(id);
                 var node = n == null ? null : g.reservoirs().get(n);
-                if (node != null && !node.fixed() && !node.empty()) vessel(node.state(), view, next, listed);
+                if (node != null && !node.fixed() && !node.empty()) {
+                    vessel(node.state(), view, next, listed);
+                    cracking(node, view, crack);
+                }
             } else {
                 Integer e = view.pipes.get(PhysicalFluidTopology.sideIdentity(id));
                 // WPK-1: the clean wall's area, the one the coke's kilograms are per (never the compiled, narrowed passage's).
@@ -586,7 +647,8 @@ public final class Reactions {
                 if (e != null) side(g, g.pipes().get(e), site.area, view, next, parts, bar, rate);
             }
         }
-        boolean moved = false, deposits = false;
+        boolean moved = dropped, deposits = false;
+        for (int c = 0; c < crack.length; c++) if (moves(site.crack[c], crack[c])) { site.crack[c] = crack[c]; moved = true; }
         for (int r = 0; r < next.length; r++) {
             double old = site.coefficient[r], now = next[r];
             if (moves(old, now) || moves(site.deposit[r], parts[r]) || moves(site.pressure[r], bar[r])) {
@@ -646,9 +708,11 @@ public final class Reactions {
         var record = records.get(r);
         // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation; nor is a compound's account
         // (WPK-2), which the exchange at an interval's start settles; nor is a step of the combustion mechanism (CK-1), which
-        // its own module runs; nor, yet, is the thermal cracking law (T1), whose term comes with T2.
-        if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Account || record.law() instanceof Reaction.Kinetic
-                || record.law() instanceof Reaction.Cracking || !record.sites().contains(at)) return false;
+        // its own module runs.
+        if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Account || record.law() instanceof Reaction.Kinetic || !record.sites().contains(at)) return false;
+        // T2: the thermal cracking law uses no tag; it serves a vessel alone until T3 gives a heat side and a column's bottom
+        // their terms (this is the one place that holds them back), on a model with the law's plan.
+        if (record.law() instanceof Reaction.Cracking) return at == Reaction.Site.VESSEL && view.model.tagModel().cracking() != null;
         if (record.law() instanceof Reaction.Equilibrium) return view.gases[r];
         var tags = view.model.tagModel().tags();
         String used = record.uses().getFirst().tag();
@@ -676,6 +740,25 @@ public final class Reactions {
                 SolverDiagnostics.count(SolverDiagnostics.reactionRates);
                 next[r] = first.k(state.temperature());
             } else if (law instanceof Reaction.Transfer) listed[r] = true;
+        }
+    }
+
+    /**
+     * A vessel {@code node}'s cracking terms (T2, plan 7.1): where the cracking record applies and its state lies in the
+     * record's window, per carrier the vessel holds that cracks ({@code CrackingPlan.reactant}), {@code k = Table.rate(c, T)}
+     * into {@code crack}, kept only at or above {@link #CRACK_SCREEN} over the island's interval. One {@code reactionRates}
+     * count per carrier evaluated.
+     */
+    private void cracking(PassiveNetwork.Reservoir node, View view, double[] crack) {
+        if (crackingIndex < 0 || !applies(crackingIndex, view, Reaction.Site.VESSEL) || !inside(crackingIndex, node.state())) return;
+        var plan = view.model.tagModel().cracking();
+        var moles = node.inventory().moles();
+        double t = node.state().temperature(), interval = view.result.advancedSeconds();
+        for (int c = 0; c < crack.length && c < moles.length; c++) {
+            if (plan.reactant(c) < 0 || !(moles[c] > 0)) continue;
+            SolverDiagnostics.count(SolverDiagnostics.reactionRates);
+            double k = plan.rate(c, t);
+            if (k * interval >= CRACK_SCREEN) crack[c] = k;
         }
     }
 

@@ -212,8 +212,8 @@ library added for other compounds moves no identity of a view without them. Assa
   [column-run.md](column-run.md)), its `F` from `SoluteExchange.fugacityPerMole` over given phase amounts.
 - Solids from tags (plan 5.5, WP4c): a tag's `solid` block (material, size in µm, `flag_mass_fraction`) and the heat
   of the record whose first made tag it is (`enthalpy`: `"none"` or `{"joule_per_kg_made": q}`, q finite and not 0, at
-  most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`, `core_coking` 0.5 MJ/kg at
-  `core_coking-r2`) form `SolidPlan` (on `TagModel.solids`, null where no tag has a block), which `SoluteExchange` reads
+  most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`; `core_coking-r3` states
+  none, the cracking law carrying the heat) form `SolidPlan` (on `TagModel.solids`, null where no tag has a block), which `SoluteExchange` reads
   at the interval's start ([fluid-interval.md](fluid-interval.md)).
 - A vessel's salt is a solid (WP4d-4, owner 2026-11-17 "Solid in vessel"): an `equilibrium` law's optional `solid` block
   (`ammonium_chloride-r2`: `icheme:ammonium_chloride`, 50 µm; the solid 1 530 kg/m³, 1 570 J/kg K) forms `SaltPlan` (on
@@ -263,8 +263,16 @@ library added for other compounds moves no identity of a view without them. Assa
   mass and the cut flag): the ladder (the lightest liquid and the cuts by carbon number), and per cut its row of products
   (fragments 5 to `round(n) - 1` by the lever rule on the ladder, the gas share on the gas compounds; what lands on the cut
   or above dropped, the row divided by `kept`), `rate(c, T) = scale kRef(n) kept exp(-E (1/T - 1/Tref))`, the heat per kg
-  cracked (`heat` per mole made) and the hydrogen given per kg (atomic masses 12.011 and 1.008, constants of the class). No
-  site, tag pass or exchange reads it yet; `tools/cracking-law/` is its reference run and writes `CrackingTest`'s fixture.
+  cracked (`heat` per mole made) and the hydrogen given per kg (atomic masses 12.011 and 1.008, constants of the class);
+  `tools/cracking-law/` is its reference run and writes `CrackingTest`'s fixture. T2 runs it in vessels: the tags
+  `cracked` (bound, on the cuts, no default: the kg of a cut the law has turned over) and `hydrogen_given` (dissolved,
+  `stay`); `asphaltene_reaction-r2` makes 0.825 cores and 0.175 `cracked`, `resin_reaction-r2` 0.55 and 0.45 (cores
+  first, placement `same`). `CrackingPlan` (on `TagModel.cracking`, null without the table or the tag) maps the table on
+  the island's list by compound id: per cut its products, yields, heat and hydrogen, `ready` where every product (and
+  hydrogen sulfide, where the axis has sulfur) is listed; `apply` is the one expression the exchange and the tag pass share.
+  `Reactions` gives a vessel a `TagPlan.Crack` per ready cut (`k = rate(c, T)` where `k × interval ≥ 1e-9`, the 1 % rule)
+  and asks one growth per island for a cut holding `cracked` that is not ready (`IslandSets.held` lists the ladder, the
+  gases and hydrogen sulfide); the tag pass and the exchange are in [fluid-interval.md](fluid-interval.md).
 - The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
   constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
   and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the

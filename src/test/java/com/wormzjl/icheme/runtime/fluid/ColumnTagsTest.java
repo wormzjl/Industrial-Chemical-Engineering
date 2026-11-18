@@ -457,12 +457,12 @@ class ColumnTagsTest {
         assertEquals(gas,r.tally().ledgerEnergy,1e-9*Math.abs(gas),"the ledger's energy: the acid's gas at its price, no heat");
     }
 
-    /** WP7d: the same at 700 K in a sump of 3 600 s: coke, 60 % fines in the bottoms, 40 % on the trays, the bottoms' energy lower by the coke's heat. */
+    /** WP7d: the same at 700 K in a sump of 3 600 s: coke, 60 % fines in the bottoms, 40 % on the trays; the coke carries no heat since T2 (core_coking r3, X4). */
     @Test void aHotLongSumpCokesAndItsDepositFoulsTheTrays() {
         var r=runTop(topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,700,3600),"bottom700",ColumnTagsTest::bottoms);
         var world=r.world();var axis=world.model.tagModel();int n=axis.tagCount();var at=r.tally().marks;var now=bottoms(r);
         int fines=tag(axis,"coke_fines");
-        double gotF=now[n+fines]-at[n+fines],coke=gotF/.6,heat=.5e6*coke;
+        double gotF=now[n+fines]-at[n+fines],coke=gotF/.6,heat=0*coke;
         double moles=now[2*n]-at[2*n],energy=now[2*n+1]-at[2*n+1];
         var table=world.ledger.column(r.unit());
         double share=r.ops().solidShare(r.unit()),asymptote=com.wormzjl.icheme.science.integrity.ColumnWear.asymptote(share);
@@ -472,7 +472,7 @@ class ColumnTagsTest {
                 r.ops().residence(r.unit()),gotF,coke,.4*coke,heat,share,asymptote,table.trayFouling(),booked);
         assertTrue(gotF>0,"coke fines in the bottoms");
         assertTrue(share>0&&table.trayFouling()>0,"the deposit fouls the trays");
-        assertEquals(heat,booked,1e-6*heat,"the heat taken off the bottoms is the record's 0.5 MJ per kg of coke made (fines and deposit)");
+        assertEquals(heat,booked,1e-9*Math.abs(gas),"no heat taken off the bottoms: the record carries none (fines and deposit)");
     }
     /** The rig's price per mole of every product (topRig's rows): the wet feed's enthalpy per mole at 400 K, 1 MPa, less 1 kJ/mol. */
     private static double rowEnergy(Rig r) {

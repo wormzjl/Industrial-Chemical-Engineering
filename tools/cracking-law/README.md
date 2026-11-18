@@ -28,8 +28,10 @@ It holds, at 15 digits: per cut its carbon number, `k_ref`, `kept`, heat per kg 
 
 - `kernel(n, self, gamma)`: one kg cracked of a cut, its products on the species and its kept share.
 - `run({T, seconds, feed, phi, gamma, vapourBelow, dt})`: explicit steps of `dt` seconds; the oil cracks, Wiehe's path makes cores and coke, the hydrogen given moves with its cut; vapour below a species leaves after each step.
+- `runEngine({T, seconds, feed, phi, gamma, dt, implicit, lag})`: the engine's form of the same path (T2): the tag pass's implicit factors `1/(1 + k dt)` where `implicit`, the cracked made in a step converted only at the next step's start where `lag` (the exchange), what the last step made left on its cut. The report prints the closed tank at 480 C in its four forms; the implicit, lagged one is `CrackingEngineTest`'s reference.
 
 ## History
 
 - 2026-11-18: planning script `tmp/cracking-law/law.mjs` of the main thread (the kernel's two constants fitted to Gary and Handwerk's coker yields).
 - 2026-11-18 (T1): moved here; every constant read from the records; `--json` writes the test fixture. The planning copy fitted the scale on the kept share of a gas share 0.1 and a size exponent 1 (its first trial kernel); with the records' own kernel the fit is 0.5026, and the record holds 0.503 (owner's main thread, 2026-11-18).
+- 2026-11-18 (T2): `runEngine`, the engine's form of the closed tank. At 5 s it moves the residue from 34.05 to 36.15 wt%: 1.1 for the implicit step, 1.0 for the cracked that waits for the next start.

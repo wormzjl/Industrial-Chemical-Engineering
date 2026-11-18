@@ -67,6 +67,11 @@ public final class IslandCertificate {
         /** The interval booked a transfer at a node the island owns (a vessel or a junction): a trace flush
          * ({@code PassiveIntervalSolver.flushTraces}), a one-time removal that linear replay must not repeat. */
         final boolean flushed;
+        /**
+         * The interval booked a vessel's cracking part (T2, {@code SoluteExchange.cracks}): a conversion of moles between
+         * compounds that a replay must not repeat as a rate, so the interval certifies nothing.
+         */
+        final boolean crackingExchanged;
         /** The island model's tag axis ({@link FluidThermodynamics#tagModel}), on which a replay moves the base's tags; null
          * for a summary built without a model, whose base must then hold no tags to be replayed. */
         final TagModel tagModel;
@@ -127,6 +132,9 @@ public final class IslandCertificate {
             // D54) is booked there as energy alone, and an open vessel's vent and spill and a tower's exchange with the air are rates a steady island repeats.
             for(var boundary:result.boundaries())for(var node:after.reservoirs())if(node.id()==boundary.nodeId()&&!node.fixed()&&carriesMaterial(boundary)&&!rate(boundary))flush=true;
             flushed=flush;
+            boolean crack=false;
+            if(tagModel!=null)for(var boundary:result.boundaries())if(com.wormzjl.icheme.science.fluid.network.SoluteExchange.cracks(tagModel,boundary))crack=true;
+            crackingExchanged=crack;
             boolean closures=true,filter=false,reaction=false;
             for(int p=0;p<after.pipes().size();p++) {
                 var x=before.pipes().get(p);var y=after.pipes().get(p);
@@ -278,6 +286,7 @@ public final class IslandCertificate {
         if(!a.transitionFree||!b.transitionFree)return "a solid transport transition or a phase-hold rejection";
         if(!a.closuresUnchanged||!b.closuresUnchanged)return "a closure or filter cake changed";
         if(!a.solidsUnchanged||!b.solidsUnchanged)return "node solids changed";
+        if(a.crackingExchanged||b.crackingExchanged)return "a cracking exchange";
         if(!a.phasesUnchanged||!b.phasesUnchanged||!Arrays.equals(a.phases,b.phases))return "a phase appeared or disappeared";
         if(!a.result.endpointModes().equals(b.result.endpointModes()))return "endpoint modes changed";
         var x=a.after;var y=b.after;
@@ -390,7 +399,8 @@ public final class IslandCertificate {
     boolean exchangeDue(PassiveNetwork graph) {
         if(summary.model==null)return false;
         var pending=SoluteExchange.pending(graph,summary.model);
-        if(!pending.solid().isEmpty())return true;
+        // T2: a certified interval holds no cracking exchange (crackingExchanged), so a vessel whose cracking part is due ends it.
+        if(!pending.solid().isEmpty()||!pending.cracking().isEmpty())return true;
         if(pending.speciation().isEmpty())return false;
         var booked=speciationExchanged();
         for(long node:pending.speciation())if(!booked.contains(node))return true;

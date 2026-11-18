@@ -153,6 +153,8 @@
   "data/icheme/materials/solutes/asphaltenes.json",
   "data/icheme/materials/solutes/caustic.json",
   "data/icheme/materials/solutes/coke_fines.json",
+  "data/icheme/materials/solutes/cracked.json",
+  "data/icheme/materials/solutes/hydrogen_given.json",
   "data/icheme/materials/solutes/hydrolysable_chloride.json",
   "data/icheme/materials/solutes/nickel.json",
   "data/icheme/materials/solutes/nitrogen.json",

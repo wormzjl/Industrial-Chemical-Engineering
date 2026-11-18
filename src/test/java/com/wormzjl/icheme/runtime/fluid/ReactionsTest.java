@@ -335,9 +335,9 @@ class ReactionsTest {
     }
 
     // 6b (WP4c, test 5). The same vessel past its first coke: the fines become a population at the next interval's start, and
-    // from then the vessel cools at the stated heat (0.5 MJ per kg of coke over its heat capacity) while its coke mass rises.
-    @Test void theResiduesFirstCokeBecomesASolidAndTheVesselCoolsAtTheStatedHeat() {
-        double t = 673.15, dt = 30, heat = 500_000;
+    // from then its coke mass rises; the coke carries no heat since T2 (core_coking r3, X4), so the vessel keeps its temperature.
+    @Test void theResiduesFirstCokeBecomesASolidAndTheVesselKeepsItsTemperature() {
+        double t = 673.15, dt = 30, heat = 0;
         var state = residue(t, 10e5, .6);
         double oil = new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()[pc11] * mw[pc11];
         int coke = tag("coke_fines");
@@ -360,7 +360,7 @@ class ReactionsTest {
         assertEquals(1, node.inventory().solids().populations().size());
         assertEquals("icheme:coke", node.inventory().solids().populations().getFirst().material().id());
         assertTrue(node.inventory().solids().massKg() >= fines * (1 - 1e-12), "the population holds at least the first fines");
-        // Ten process minutes on: the coke rises; the vessel's drop is the coke made over them times the heat over C.
+        // Ten process minutes on: the coke rises; the vessel's drop is the coke made over them times the heat (none) over C.
         double t0 = node.state().temperature(), m0 = node.inventory().solids().massKg();
         var n = node.inventory().moles(); var solids = node.inventory().solids(); double p = node.state().pressure();
         double c = MODEL.flashTP(t0 + .5, p, n, NOOP).withSolids(solids).internalEnergy() - MODEL.flashTP(t0 - .5, p, n, NOOP).withSolids(solids).internalEnergy();
@@ -376,8 +376,8 @@ class ReactionsTest {
         System.out.printf(Locale.ROOT, "WP4C_RUN first coke after %.1f min (%.4e kg); population %.4f kg at its start, %.4f kg ten minutes on; made %.4f kg; drop %.5f K, stated heat over C %.5f K (C %.4e J/K)%n",
                 first * dt / 60, fines, m0, m1, made, t0 - t1, expected, c);
         assertTrue(m1 > m0, "the coke mass rises");
-        assertTrue(t1 < t0, "the vessel cools");
-        assertEquals(expected, t0 - t1, .2 * expected, "the rate at the stated heat");
+        // What is left is the closure at the wall when the coke takes the place of its oil: 3.1e-5 K for 19.7 kg (5.5 K at 0.5 MJ/kg before T2).
+        assertEquals(expected, t0 - t1, 1e-4, "no coking heat: the vessel keeps its temperature");
     }
     private static PassiveNetwork.Reservoir vesselNode(PassiveNetwork graph) {
         for (var r : graph.reservoirs()) if (r.id() == VESSEL) return r;
