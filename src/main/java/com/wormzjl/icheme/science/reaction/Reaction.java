@@ -105,7 +105,10 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * <ul>
      * <li>A {@link Phase#GAS} step: {@code rate = constant T^temperatureExponent exp(-activationKelvin / T) Π c^order},
      * mol/(m³ s), a concentration in mol/m³; a reversible step runs backward at the same constant over its equilibrium
-     * constant. {@code fittedFromKelvin}: the lowest temperature of the source's fit (a notice below it). One branch.</li>
+     * constant. {@code fittedFromKelvin}: the lowest temperature of the source's fit (a notice below it). One branch.
+     * {@code mechanism} (T4; JSON {@code mechanism}, default {@code combustion}): {@link Mechanism#COMBUSTION} a step of the
+     * combustion and gasification mechanism, {@link Mechanism#CRACKING} a light compound's thermal cracking step, which a hot
+     * coil's plug marches ({@code science.reaction.CrackingPlug}) and no combustion reader sees.</li>
      * <li>A {@link Phase#SURFACE} step on the solid {@code solid} (one carbon per mole, not among the species):
      * {@code rate = constant exp(-activationKelvin / T) max(0, p - p*)}, mol of carbon per m² of exposed surface and second,
      * {@code p} the {@code driving} compound's partial pressure in bar, {@code p*} 0 unless {@code reversible}. Its one or
@@ -113,8 +116,18 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * </ul>
      */
     public record Kinetic(Phase phase, String solid, List<List<Species>> branches, double constant, double temperatureExponent, double activationKelvin,
-                          List<Order> orders, boolean reversible, double fittedFromKelvin, String driving, double branchConstant, double branchKelvin) implements Law {
+                          List<Order> orders, boolean reversible, double fittedFromKelvin, String driving, double branchConstant, double branchKelvin,
+                          Mechanism mechanism) implements Law {
         public enum Phase { GAS, SURFACE }
+        /** Which set of steps a record belongs to (T4): saved by name, {@code combustion} where a record states none. */
+        public enum Mechanism { COMBUSTION, CRACKING }
+        /** A combustion step (the records before T4). */
+        public Kinetic(Phase phase, String solid, List<List<Species>> branches, double constant, double temperatureExponent, double activationKelvin,
+                       List<Order> orders, boolean reversible, double fittedFromKelvin, String driving, double branchConstant, double branchKelvin) {
+            this(phase, solid, branches, constant, temperatureExponent, activationKelvin, orders, reversible, fittedFromKelvin, driving, branchConstant, branchKelvin, Mechanism.COMBUSTION);
+        }
+        /** Whether this is a combustion step. */
+        public boolean combustion() { return mechanism == Mechanism.COMBUSTION; }
         /** A species and its stoichiometric coefficient, mol per mole of the step (of carbon, on a surface). */
         public record Species(String compound, double coefficient) {
             public Species {
@@ -129,7 +142,8 @@ public record Reaction(String id, String revision, String source, List<Use> uses
             }
         }
         public Kinetic {
-            Objects.requireNonNull(phase);
+            Objects.requireNonNull(phase); Objects.requireNonNull(mechanism);
+            if (mechanism == Mechanism.CRACKING && phase != Phase.GAS) throw new IllegalArgumentException("mechanism: a cracking step is a gas step");
             branches = branches.stream().map(List::copyOf).toList(); orders = List.copyOf(orders);
             if (!(constant > 0) || Double.isInfinite(constant)) throw new IllegalArgumentException((phase == Phase.GAS ? "pre_exponential" : "rate_mol_per_m2_second_bar") + ": above 0 and finite, got " + constant);
             if (!(activationKelvin > 0) || Double.isInfinite(activationKelvin)) throw new IllegalArgumentException("activation_kelvin: above 0 and finite, got " + activationKelvin);

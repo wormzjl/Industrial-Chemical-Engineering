@@ -1476,7 +1476,7 @@ public final class MaterialCatalog {
         switch(phase) {
             case "gas"->{
                 if(l.has("branches"))throw new IllegalArgumentException("branches: only a surface step has branches");
-                for(var key:l.keySet())if(!List.of("type","phase","species","pre_exponential","temperature_exponent","activation_kelvin","orders","reversible","fitted_from_kelvin").contains(key))
+                for(var key:l.keySet())if(!List.of("type","mechanism","phase","species","pre_exponential","temperature_exponent","activation_kelvin","orders","reversible","fitted_from_kelvin").contains(key))
                     throw new IllegalArgumentException(key+": unknown field");
                 var orders=new ArrayList<Reaction.Kinetic.Order>();var list=array(l,"orders");
                 for(int k=0;k<list.size();k++) {
@@ -1488,7 +1488,7 @@ public final class MaterialCatalog {
                     } catch (RuntimeException invalid) { throw new IllegalArgumentException("orders["+k+"]."+invalid.getMessage(),invalid); }
                 }
                 return new Reaction.Kinetic(Reaction.Kinetic.Phase.GAS,null,List.of(kineticSpecies(l,"species")),number(l,"pre_exponential"),number(l,"temperature_exponent"),
-                        number(l,"activation_kelvin"),orders,bool(l,"reversible"),number(l,"fitted_from_kelvin"),null,Double.NaN,Double.NaN);
+                        number(l,"activation_kelvin"),orders,bool(l,"reversible"),number(l,"fitted_from_kelvin"),null,Double.NaN,Double.NaN,kineticMechanism(l));
             }
             case "surface"->{
                 for(var key:l.keySet())if(!List.of("type","phase","solid","species","branches","branch_ratio","rate_mol_per_m2_second_bar","activation_kelvin","driving","reversible").contains(key))
@@ -1524,6 +1524,13 @@ public final class MaterialCatalog {
             }
             default->throw new IllegalArgumentException("phase: expected gas or surface, got "+phase);
         }
+    }
+    /** A gas step's {@code mechanism} (T4): {@code combustion} (the default) or {@code cracking}. */
+    private static Reaction.Kinetic.Mechanism kineticMechanism(JsonObject l) {
+        if(!l.has("mechanism"))return Reaction.Kinetic.Mechanism.COMBUSTION;
+        String name=text(l,"mechanism");
+        return switch(name){case "combustion"->Reaction.Kinetic.Mechanism.COMBUSTION;case "cracking"->Reaction.Kinetic.Mechanism.CRACKING;
+            default->throw new IllegalArgumentException("mechanism: expected combustion or cracking, got "+name);};
     }
     private static List<Reaction.Kinetic.Species> kineticSpecies(JsonObject o,String key) {
         var out=new ArrayList<Reaction.Kinetic.Species>();var list=array(o,key);

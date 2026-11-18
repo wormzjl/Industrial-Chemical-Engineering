@@ -1,7 +1,8 @@
 // Writes the ideal-gas thermochemistry sub-records (batch 2026-11-16-solute-reaction-system, CK-0) from the NASA Glenn
 // nine-coefficient data copied in glenn-coefficients.txt (NASA/TP-2002-211556, via the CEA program's thermo.inp page).
 //
-// Usage: node tools/thermo-glenn/thermochemistry.mjs <materials dir> <scratch dir> [--replace]
+// Usage: node tools/thermo-glenn/thermochemistry.mjs <materials dir> <scratch dir> [--replace] [--only=<name>;<name>...]
+// (--only: the source's species names to write, separated by ';' (a name may hold a comma), e.g. T4's eight hydrocarbons; every other block is left as it is.)
 //
 // Per species: its ranges up to 6 000 K, ascending and touching; the form checked (cp at 298.15 K and cp, H and S from both
 // sides of every joint, printed); the standard entropy at 298.15 K and 1 bar from the first range's polynomial, also where
@@ -19,11 +20,13 @@ import { execFileSync } from 'node:child_process';
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const replace = args.includes('--replace');
-const [materials, scratch] = args.filter((a) => a !== '--replace');
+const onlyArg = args.find((a) => a.startsWith('--only='));
+const only = onlyArg ? new Set(onlyArg.slice('--only='.length).split(';')) : null;
+const [materials, scratch] = args.filter((a) => a !== '--replace' && !a.startsWith('--only='));
 if (!materials || !scratch) { console.error('usage: node thermochemistry.mjs <materials dir> <scratch dir> [--replace]'); process.exit(2); }
 
 const R = 8.31446261815324; // J/mol K, as the source's form uses it
-const SOURCE = (data) => 'NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, "NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species", NASA/TP-2002-211556 (a United States government work, redistributable), nine-coefficient form, as distributed with the CEA program: page https://github.com/nasa/cea/blob/main/data/thermo.inp, read 2026-11-17, nothing downloaded; the data its comment line names: ' + data + '. Copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record\'s thermochemistry.';
+const SOURCE = (data, read = '2026-11-17') => 'NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, "NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species", NASA/TP-2002-211556 (a United States government work, redistributable), nine-coefficient form, as distributed with the CEA program: page https://github.com/nasa/cea/blob/main/data/thermo.inp, read ' + read + ', nothing downloaded; the data its comment line names: ' + data + '. Copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record\'s thermochemistry.';
 // The source's species name, the record and its key.
 const TARGETS = {
   CH4: { path: 'properties/tjl20_methane.json', component: 'Methane' },
@@ -36,6 +39,15 @@ const TARGETS = {
   SO2: { path: 'properties/chemsep_sulfur_dioxide.json', component: 'SulfurDioxide' },
   HCL: { path: 'properties/chemsep_hydrogen_chloride.json', component: 'HydrogenChloride' },
   'C(gr)': { path: 'solids/coke.json', key: 'carbon_thermochemistry' },
+  // T4 (batch 2026-11-16-solute-reaction-system): the light compounds of the thermal cracking steps, read 2026-11-18.
+  C2H6: { path: 'properties/tjl19_ethane.json', component: 'Ethane', read: '2026-11-18' },
+  C2H4: { path: 'properties/chemsep_ethylene.json', component: 'Ethylene', read: '2026-11-18' },
+  C3H8: { path: 'properties/tjl19_propane.json', component: 'Propane', read: '2026-11-18' },
+  'C3H6,propylene': { path: 'properties/chemsep_propylene.json', component: 'Propylene', read: '2026-11-18' },
+  'C4H10,n-butane': { path: 'properties/tjl19_n_butane.json', component: 'N-butane', read: '2026-11-18' },
+  'C4H10,isobutane': { path: 'properties/tjl19_isobutane.json', component: 'Isobutane', read: '2026-11-18' },
+  'C4H8,1-butene': { path: 'properties/chemsep_butene_1.json', component: 'Butene-1', read: '2026-11-18' },
+  'C4H8,isobutene': { path: 'properties/chemsep_isobutene.json', component: 'Isobutene', read: '2026-11-18' },
 };
 const TOP = 6000;
 
@@ -65,6 +77,7 @@ const rel = (x, y) => Math.abs(x - y) / Math.max(Math.abs(x), Math.abs(y), 1e-30
 mkdirSync(join(scratch, 'wrappers'), { recursive: true });
 const report = [];
 for (const [name, target] of Object.entries(TARGETS)) {
+  if (only && !only.has(name)) continue;
   const sp = species[name];
   if (!sp) throw new Error(name + ': not in glenn-coefficients.txt');
   const r = sp.ranges;
@@ -80,12 +93,12 @@ for (const [name, target] of Object.entries(TARGETS)) {
     const T = r[k].from_kelvin, lo = r[k - 1].coefficients, hi = r[k].coefficients;
     joints.push(`${T} K: cp ${cp(lo, T).toFixed(4)}/${cp(hi, T).toFixed(4)} (${(100 * rel(cp(lo, T), cp(hi, T))).toFixed(3)} %), H ${(100 * rel(h(lo, T), h(hi, T))).toFixed(3)} %, S ${(100 * rel(s(lo, T), s(hi, T))).toFixed(3)} %`);
   }
-  const block = { source: SOURCE(sp.data), revision: 'nasa-glenn-r1', standard_entropy_j_per_mol_kelvin: Number(s298.toPrecision(10)), ranges: r };
+  const block = { source: SOURCE(sp.data, target.read), revision: 'nasa-glenn-r1', standard_entropy_j_per_mol_kelvin: Number(s298.toPrecision(10)), ranges: r };
   const key = target.key ?? 'ideal_gas_thermochemistry';
   report.push(`${name} (page line ${sp.page}): ranges ${r.map((x) => x.from_kelvin + '-' + x.to_kelvin).join(', ')}; cp(298.15) ${cp(first, T0).toFixed(4)}${inside ? '' : ' (polynomial below its range)'}; S(298.15) ${s298.toFixed(4)}; source Hf ${sp.hf}; ${joints.join('; ')}${held}`);
   if (key === 'ideal_gas_thermochemistry') {
     const id = JSON.parse(readFileSync(join(materials, target.path), 'utf8')).id;
-    writeFileSync(join(scratch, 'wrappers', name.toLowerCase() + '.json'), JSON.stringify({ id, path: target.path, component: target.component, [key]: block }, null, 2));
+    writeFileSync(join(scratch, 'wrappers', name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '.json'), JSON.stringify({ id, path: target.path, component: target.component, [key]: block }, null, 2));
   } else insertAtEnd(join(materials, target.path), key, block);
 }
 console.log(report.join('\n'));

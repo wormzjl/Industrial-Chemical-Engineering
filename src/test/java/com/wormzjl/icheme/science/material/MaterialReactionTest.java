@@ -28,11 +28,12 @@ class MaterialReactionTest {
 
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
         // WPK-2: the six compounds' accounts (old list: the eleven records without them). CK-1: the mechanism's eight steps
-        // (old list: the seventeen records without them; then 25). T1: the thermal cracking law (old list: the 25 records; now 26).
-        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
+        // (old list: the seventeen records without them; then 25). T1: the thermal cracking law (old list: the 25 records; now 26). T4: eight accounts and nine cracking steps (old list: the 26; now 43).
+        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","butene_1_account","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
                         "carbon_monoxide_account","carbon_oxidation","carbon_steam_gasification","caustic_in_water","caustic_on_oil",
-                        "chloride_hydrolysis","core_coking","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","methane_account","methane_partial_oxidation",
-                        "methane_steam_reforming","oxygen_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
+                        "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
+                        "methane_steam_reforming","n_butane_account","n_butane_dehydrogenation","n_butane_to_ethylene","n_butane_to_ethylene_hydrogen","n_butane_to_propylene",
+                        "oxygen_account","propane_account","propane_dehydrogenation","propane_to_ethylene","propylene_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
         // T2: core_coking at r3 (its heat none, owner's X4), asphaltene_reaction and resin_reaction at r2 (they make cracked too).
         for(var r:CATALOG.reactions()){
@@ -251,6 +252,7 @@ class MaterialReactionTest {
                 "carbon_dioxide_gasification",new double[]{202955.663041,21060},"carbon_hydrogasification",new double[]{98.6019415585,17921});
         for(var r:CATALOG.reactions()) {
             if(!(r.law() instanceof Reaction.Kinetic law)) { assertFalse(gas.containsKey(r.id())||surface.containsKey(r.id()),r.id()); continue; }
+            if(!law.combustion()) continue; // T4: the cracking set, LightCrackingTest
             assertEquals("kinetic",law.name());
             assertEquals(List.of(),r.uses()); assertEquals(List.of(),r.makes()); assertEquals(Set.of(Site.HEAT_SIDE),r.sites()); assertEquals(0,r.enthalpyJoulePerKg());
             if(law.phase()==Reaction.Kinetic.Phase.GAS) {
@@ -261,7 +263,8 @@ class MaterialReactionTest {
                 assertEquals("icheme:coke",law.solid()); assertEquals(!r.id().equals("carbon_oxidation"),law.reversible(),r.id());
             }
         }
-        assertEquals(8,CATALOG.reactions().stream().filter(r->r.law() instanceof Reaction.Kinetic).count());
+        assertEquals(8,CATALOG.reactions().stream().filter(r->r.law() instanceof Reaction.Kinetic k&&k.combustion()).count());
+        assertEquals(9,CATALOG.reactions().stream().filter(r->r.law() instanceof Reaction.Kinetic k&&!k.combustion()).count());
         var oxidation=(Reaction.Kinetic)record("carbon_oxidation").law();
         assertEquals(2,oxidation.branches().size()); assertEquals(2512,oxidation.branchConstant()); assertEquals(6240,oxidation.branchKelvin()); assertEquals("Oxygen",oxidation.driving());
         assertEquals(List.of(new Reaction.Kinetic.Order("Methane",.5),new Reaction.Kinetic.Order("Oxygen",1.25)),((Reaction.Kinetic)record("methane_partial_oxidation").law()).orders());
@@ -277,7 +280,7 @@ class MaterialReactionTest {
         java.util.function.Function<JsonObject,JsonObject> third=o->law.apply(o).getAsJsonArray("species").get(2).getAsJsonObject();
         refused(changed(g,o->law.apply(o).addProperty("rate",1)),g,"law.rate: unknown field");
         refused(changed(g,o->third.apply(o).addProperty("compound","NoSuchCompound")),g,"law.species[2].compound: NoSuchCompound is no component with an ideal-gas thermochemistry");
-        refused(changed(g,o->third.apply(o).addProperty("compound","Ethane")),g,"law.species[2].compound: Ethane is no component with an ideal-gas thermochemistry");
+        refused(changed(g,o->third.apply(o).addProperty("compound","N-pentane")),g,"law.species[2].compound: N-pentane is no component with an ideal-gas thermochemistry");
         refused(changed(g,o->first.apply(o).addProperty("coefficient",-2)),g,"law.species: the elements do not balance, C -1.0 per mole");
         refused(changed(g,o->law.apply(o).getAsJsonArray("orders").get(0).getAsJsonObject().addProperty("compound","Hydrogen")),g,"law.orders: Hydrogen is no reactant");
         refused(changed(g,o->law.apply(o).addProperty("pre_exponential",0)),g,"law.pre_exponential: above 0 and finite");

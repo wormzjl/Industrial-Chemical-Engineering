@@ -104,9 +104,15 @@ public final class Mechanism {
     }
 
     /** The mechanism of {@code catalog}'s {@code kinetic} records (sorted by id); refused when it has none. */
-    public static Mechanism of(MaterialCatalog catalog) {
-        var records = catalog.reactions().stream().filter(r -> r.law() instanceof Reaction.Kinetic).toList();
-        if (records.isEmpty()) throw new IllegalArgumentException("the catalog has no kinetic record");
+    public static Mechanism of(MaterialCatalog catalog) { return of(catalog, Reaction.Kinetic.Mechanism.COMBUSTION); }
+
+    /**
+     * The mechanism of {@code catalog}'s {@code kinetic} records of the set {@code set} (sorted by id; T4: the light
+     * compounds' thermal cracking steps are a set of their own, which no combustion reader sees); refused when it has none.
+     */
+    public static Mechanism of(MaterialCatalog catalog, Reaction.Kinetic.Mechanism set) {
+        var records = catalog.reactions().stream().filter(r -> r.law() instanceof Reaction.Kinetic k && k.mechanism() == set).toList();
+        if (records.isEmpty()) throw new IllegalArgumentException("the catalog has no kinetic record of the set " + set);
         return new Mechanism(records, catalog);
     }
 

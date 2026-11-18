@@ -87,6 +87,43 @@
     "source": "Critical volume 0.185 m3/kmol of ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Propylene\" (ChemSep index 202, CAS 115-07-1). Read by the dense-fluid residual viscosity. Written by tools/compound-import/critical-volume.mjs.",
     "revision": "chemsep-8.3-vc-r1"
   },
+  "ideal_gas_thermochemistry": {
+    "source": "NASA Glenn coefficients: B. J. McBride, M. J. Zehe, S. Gordon, \"NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species\", NASA/TP-2002-211556 (a United States government work, redistributable), nine-coefficient form, as distributed with the CEA program: page https://github.com/nasa/cea/blob/main/data/thermo.inp, read 2026-11-18, nothing downloaded; the data its comment line names: Hf:TRC(4/88) w2600. Chao,1975. Copied in tools/thermo-glenn/glenn-coefficients.txt and written by tools/thermo-glenn/thermochemistry.mjs. Gives the shape of H and S (H(T) - H(298.15), S(T) at 1 bar); the heat of formation stays this record's thermochemistry.",
+    "revision": "nasa-glenn-r1",
+    "standard_entropy_j_per_mol_kelvin": 266.6660574,
+    "ranges": [
+      {
+        "from_kelvin": 300,
+        "to_kelvin": 1000,
+        "coefficients": [
+          -191246.2174,
+          3542.07424,
+          -21.14878626,
+          0.0890148479,
+          -0.0001001429154,
+          6.26795939e-8,
+          -1.637870781e-11,
+          -15299.61824,
+          140.7641382
+        ]
+      },
+      {
+        "from_kelvin": 1000,
+        "to_kelvin": 6000,
+        "coefficients": [
+          5017620.34,
+          -20860.84035,
+          36.4415634,
+          -0.00388119117,
+          7.27867719e-7,
+          -7.3212045e-11,
+          3.052176369e-15,
+          126124.5355,
+          -219.5715757
+        ]
+      }
+    ]
+  },
   "viscosity": {
     "liquid": {
       "type": "log_table",

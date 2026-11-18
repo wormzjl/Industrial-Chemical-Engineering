@@ -138,7 +138,8 @@ class HotCoilTest {
      * heat counted, its pipe takes the reaction heat once (REACTION, q times the mass moved), the vessel receives
      * {@code cracked_paid} (the plug's {@code w_c X_c} per kg of the stream) and turns it into the yield rows' products at the
      * next start without taking its heat again; the energy of the vessel closes over every booking. The same paid mass held as
-     * {@code cracked} would take {@code -q} per kg once more.
+     * {@code cracked} would take {@code -q} per kg once more. T4: the n-butane, propane and ethane the cuts make crack further in
+     * the same march; their steps' moles reach the vessel as accounts, settled at the next start, and their heat is in {@code q}.
      */
     @Test void theVisbreakerCoilHoldsItsOutletAndPaysTheCrackingHeatOnce() {
         // 0.1 m3 of residue under 50 m3 of nitrogen: what arrives stays a small share of its liquid, so the exchange's flag
@@ -154,6 +155,8 @@ class HotCoilTest {
         var start = graph.reservoirs().get(1);
         double u0 = start.inventory().internalEnergy(), booked = 0, scale = 0;
         var posted = new double[mw.length];
+        var light = cracking.light(); var accountKg = new double[axis.tagCount()];
+        assertNotNull(light, "T4: the light steps are on the model");
         CrackingCoil.Term last = null; double lastMass = 0;
         SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
         for (int interval = 1; interval <= 4; interval++) {
@@ -167,6 +170,7 @@ class HotCoilTest {
             double heat = booked(result, BoundaryTransfer.Kind.HEAT), reaction = booked(result, BoundaryTransfer.Kind.REACTION);
             for (var b : result.boundaries()) { booked += b.totalEnergyJoule(); scale = Math.max(scale, Math.abs(b.totalEnergyJoule())); }
             for (int c = 0; c < mw.length; c++) posted[c] += term.kgPerKg()[c] * moved;
+            if (term.accounts() != null) for (int k = 0; k < term.accounts().tags().length; k++) accountKg[term.accounts().tags()[k]] += term.accounts().kgPerKg()[k] * moved;
             // The outlet: the stream's enthalpy into the vessel, on the supply's own heat curve.
             var supply = result.graph().reservoirs().get(0).state();
             double hIn = supply.enthalpy() / supply.mass(), hOut = hIn + (heat + reaction) / moved;
@@ -209,6 +213,8 @@ class HotCoilTest {
                 int c = index(r); var p = cracking.products(c); var y = cracking.yields(c);
                 for (int k = 0; k < p.length; k++) if (p[k] == j) want += convertedKg[c] * y[k];
             }
+            // T4: the light steps' accounts the vessel settled (posted less what still waits).
+            for (int i = 0; i < light.species().size(); i++) if (light.component(i) == j) want += accountKg[light.account(i)] - (held.total(light.account(i)) - start.inventory().tags().total(light.account(i)));
             made += kg; expected += want;
             assertEquals(want, kg, 1e-9 * Math.max(want, 1e-12) + 1e-12, id + ": the plug's X_c through the yield rows");
         }
@@ -221,6 +227,9 @@ class HotCoilTest {
         var asCracked = cracking.apply(end.inventory().moles(), swapped, mw, axis);
         assertEquals(0, asPaid.heat(), 0, "paid: the exchange takes no heat");
         assertArrayEquals(asPaid.moles(), asCracked.moles(), 1e-12, "the same products");
-        assertEquals(-last.joulePerKg() * lastMass, asCracked.heat(), 1e-9 * asCracked.heat(), "as cracked it would take -q per kg again");
+        double gas = 0; var xi = last.extents();
+        for (int j = 0; j < xi.length; j++) gas += xi[j] * light.heat(j);
+        System.out.printf(Locale.ROOT, "T4_COIL the light steps of the last interval: %.6e J/kg of %.6f kJ/kg%n", gas, -last.joulePerKg() / 1000);
+        assertEquals(-(last.joulePerKg() + gas) * lastMass, asCracked.heat(), 1e-9 * asCracked.heat(), "as cracked it would take the cuts' -q per kg again");
     }
 }

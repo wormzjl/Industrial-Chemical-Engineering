@@ -315,6 +315,20 @@ library added for other compounds moves no identity of a view without them. Assa
   The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md). T3 stage 3 cracks a column's sump by the
   same plan (`SiteReaction.crack`, called by `BottomSite`): ready cuts turn into their products at once through `apply`,
   others keep `cracked`: [column-run.md](column-run.md).
+- The light compounds' cracking (THERMAL_CRACKING_PLAN.md section 5.4, T4): nine `kinetic` records of the set
+  `"mechanism":"cracking"` (`Reaction.Kinetic.mechanism`, default `combustion`; a cracking step is a gas step), Sundaram and
+  Froment's primary steps of ethane, propane, n-butane and isobutane, first order, `k = A exp(-E/RT)`, the dehydrogenations
+  reversible on the mod's own `K_c` (`Mechanism.lnK`: the records' formation enthalpies and the Glenn shapes of
+  `tools/thermo-glenn/`). Eight accounts (`<compound>_account`, tag and record, as the decoking burn's) carry their moles.
+  `science/solute/LightCrackingPlan` (on `CrackingPlan.light`, null where a species has no account) holds the steps on a
+  model's list, each species' account and each step's standard heat `sum nu_i Hf_i`. A heat side's switch counts the gas
+  share (`Reactions.gasPassage`: per reactant moved in the gas row, `1 - exp(-tau sum_j k_j)`, Simpson's `k` over the ends)
+  as a cut's; an island with no tag but a reactant has only that share read (`View.light`). In the job the plug marches
+  the steps in the same state (`CrackingPlug.Gas`: extents `xi_j` offset by the reverse room the held atoms allow, the gas
+  amounts from the transfer's gas row per kg moved plus what the cuts make at `X_c`, the other gas inert, the donor's
+  pressure); the heat `-sum xi_j H_j` adds to `q`, and `CrackingCoil.accounts` books `sum_j nu_ij xi_j` as the accounts'
+  kg per kg (`TagPlan.Burn`, summed with a decoking burn on the pipe), settled at the receiver at 0 J. Below the switch
+  the steps make nothing. A cut's n-butane, propane and ethane crack further in the same march.
 - The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
   constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
   and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the
