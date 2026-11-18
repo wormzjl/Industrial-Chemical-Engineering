@@ -1,0 +1,78 @@
+# Solute and reaction system: handoff
+
+Written 2026-11-18 by the batch's main thread on the owner's word ("wrap up ... write a handoff"). It states where the build stands and what the next session does first. The history is in `README.md`; the decisions' reasons are there too.
+
+## 1. Where everything is
+
+- **Batch branch:** `claude/solute-reaction-system-01ef6c`, in the worktree `.claude/worktrees/fouling-corrosion-layout-b-60d7e3`. It holds `main` 0.35.2 (98254db2c). Nothing is pushed. Nothing of the batch is on `main`.
+- **Briefs** (git-ignored, in that worktree): `tmp/solute-build/*.md`; the common rules are `tmp/solute-build/BRIEFS.md`. README lines are appended with `node tmp/solute-build/readme-append.mjs <file>`.
+- **Package branches** (each in its own worktree under `.claude/worktrees/`):
+
+| Thread | Branch | Worktree | Model |
+|---|---|---|---|
+| Build (simulator, column rating) | `claude/solute-wp2b-f33791` | `review-wave-a2-saves-96a998` | Opus |
+| Thermal cracking, salt law | `claude/solute-t2-ab78eb` | `solute-t2-ab78eb` | Opus high |
+| Device pages | `claude/solute-wp9-survey-59376e` | `autocompact-700k-410f12` | Opus medium |
+| Desalter | `claude/solute-wp6-0a53e0` | `co2-column-input-c69ef8` | Opus medium |
+
+- **Formats:** facts schema 31, state format 54 (both the batch's own, not on `main`), protocol `icheme-8`, sheet file 2, results wire 4, shape fields 14. `mod_version` 0.35.2 (from `main`; the batch has no version of its own yet).
+
+## 2. Merged into the batch
+
+WP1 to WP7 (tags, speciation, reactions, the column's bottom and top, wear), WP8a to WP8d (the simulator's tags, crude, reactions, Materials rows), WP9 P1 to P6 and P5b (Contents on a vessel and a generator, the column's Reactions table, releases by the burn law, the tutorial card), T1 to T3 (thermal cracking of the cuts in vessels, passages, fired coils and the column's bottom), WP6 P1 (the desalter kind), P2 (its store, field and drops), P3a (ions ride the free water).
+
+No test was run on the merged tree after any merge (owner's rule: tests at the end). The merged tree compiles (`compileJava`, `compileTestJava`) at the last code merge.
+
+## 3. In work when the wrap-up was called
+
+Each thread was told to bring its work to a commit and stop. Section 6 is filled in as the last reports arrive.
+
+| Package | Thread | State at the wrap-up | Brief |
+|---|---|---|---|
+| WP7g, a column is one wall | Build | Committed as 780fea3fa, not merged. A follow-up commit is owed: re-point `CrudeContentsRecorder.column` (it reads `Row.parts`, which WP7g removes: without it the merged tree does not compile) and record `crude_contents.json` again; the bottom's erosion recomputed on a cycle without feed; `LayeringTest` on `StockDigest`; three failures the thread attributes to `main` to be confirmed | `WP7G.md` |
+| WP8e, the simulator's pages | Build | Stage 1 done; owner: "A for all four". Stage 2 not started, or a WIP commit | `WP8E.md` |
+| T4, ethane, propane and the butanes crack in a fired coil | Thermal cracking | In work. Decided: NASA Glenn blocks for eight compounds; the mod's own equilibrium for every reverse step | `T4.md` and the README's lines of 2026-11-18 |
+| WP6 P2 hum, candidate C | Desalter | One commit owed (the sound file); its selection was not run | none |
+
+## 4. Released or approved, not started
+
+| Package | Thread | Waits for | Brief |
+|---|---|---|---|
+| WP6 P3b, the salt law at entry | Thermal cracking | T4's commit | `WP6-P3.md`, package B |
+| WP6 P4 stage 2, the desalter's page (owner: layout A) | Device pages | P3b's merge, then the main thread's word | `WP6-P4.md` |
+| WP6 P5, the desalter as a simulator unit | Desalter | WP8e; no brief yet | none |
+| Thermal cracking on a sheet (`SheetReactions.heldBack`; `Result.moles` onto the bottoms stream) | Build | WP8e; no brief yet; needs the owner's approval | none |
+| T5, the coking campaign (at most 200 seeds) | none | The owner's word | none |
+
+A new thread, or new work on an idle thread whose context has expired, needs the owner's approval first (the owner's delegation rules).
+
+## 5. Open items
+
+Findings without an owner:
+- `ColumnRunTest.aColumnsOutletFeedsAnother` fails on the batch tip ("UPSET: the condenser duty departs 85 %"). It passed at 8a145138f. It is on the lane's left-out list, so selections never ran it. The merge that broke it is not found.
+- The sizing reading `COLUMN_SUMP` (12.87 min, half the bottom space) and the world's sump (446 s, `ColumnTrays.sumpVolume`) are two volumes for one sump.
+- Surface coking and ammonium chloride are held back on a sheet.
+- A kettle test case has no thermodynamic state at 340 K and 2 bar.
+- Seeds 15 and 77 are judged only in the final lane.
+- Possible breakage on `main` 0.35.2, reported by the build thread, not confirmed: `LayeringTest` on `CuriosRespiratorClient`; `DeterministicMathSourceTest` on `SightGlassGeometry`'s `Math.hypot`.
+- Test selections ran beside a dev client at least once (three Gradle runs at once), and one thread ran `./gradlew --stop`. Both are against the rules; the threads were told.
+
+For the owner:
+- A solid-fuel still's firing books no release (it is outside the fluid network).
+- Typing a crude by value on a generator (an editable Contents group, a new append-only spec field, tags derived from it): not built; a package if wanted.
+- `PlantTag.prefix` gives the desalter "V" (set at the merge of `main`; open to a veto).
+- Older open decisions: the converter's thin-water-layer rule; the tag deadband and certification; D46; CK-3 flare and CK-4 burners; where a condenser's own material is chosen.
+- Papers asked for and not received (none blocks a package): Voge and Good 1949; Wiehe 1993; Kataria 2004; Krishna 1988.
+
+Before a merge to `main` (only on the owner's word; the `merge-prep` skill): the translation commit, the CHANGELOG entry, a `mod_version` above 0.35.2 that the owner chooses, the tutorial update, the code guide check, third-party data notices (NASA Glenn, the papers' constants), the tooling cleanup, `git ls-files -i -c --exclude-standard` empty, and the final lane once.
+
+## 6. What the next session does first
+
+1. Read this file, the README's last twenty lines, and the memory note `solute-reaction-system-design`.
+2. `git log --oneline -5` on each package branch against section 7 below; merge what is finished and reported (`--no-ff`, a README line per merge, `compileJava compileTestJava` on the merged tree, no test run).
+3. WP7g first: it removes per-part walls and its follow-up commit makes the tree compile with the tutorial card. Then tell the device pages' and desalter threads nothing changed for them.
+4. Ask the owner before any thread starts or restarts.
+
+## 7. Last reports
+
+Filled in at the end of the wrap-up.
