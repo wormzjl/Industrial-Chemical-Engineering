@@ -178,7 +178,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         try {
             var hazards=hazardColumns(catalog,model);var atoms=formulas(catalog,model);
             releases=new Releases(topology,model.components(),new com.wormzjl.icheme.science.pollution.HazardStandard(hazards[0],hazards[1],hazards[2],hazards[3],hazards[4],hazards[5]),
-                    atoms,Releases.so2Reference(hazards[1],atoms),flares,id->runtime.coordinator().model(id).components(),runtime.coordinator()::time,this::releasePollution);
+                    atoms,Releases.so2Reference(hazards[1],atoms),flares,id->runtime.coordinator().model(id).components(),id->runtime.coordinator().model(id).tagModel(),runtime.coordinator()::time,this::releasePollution);
             shafts.releases(releases);
         } catch(RuntimeException failure) {
             IChemE.LOGGER.error("pollution status=RELEASES_OFF detail={}",String.valueOf(failure));

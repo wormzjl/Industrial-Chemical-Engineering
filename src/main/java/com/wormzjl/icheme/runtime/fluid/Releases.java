@@ -34,6 +34,13 @@ import java.util.function.Supplier;
  * that flushed ({@code IslandCertificate}), so a replay never carries one and a flush is booked once.</li>
  * <li>A cooling tower's {@code ATMOSPHERE}: what its plume carries, at its top.</li>
  * </ul>
+ * The solute tags that cross the same boundaries (batch 2026-11-16-solute-reaction-system, WP9 P5; the result's
+ * {@code tagBoundaries}) are no gas: what reaches the air is what burning makes of them. A tag whose record burns to sulfur
+ * dioxide ({@code TagKind.burnsTo}: the sulfur tag, one SO2 per sulfur atom, 1.998 kg per kg) adds its SO2 to the formula
+ * sulphur's wherever that burns: a burning flare's tip, a burner's and an engine's fuel ({@code Device.flare},
+ * {@code burner}, {@code engineFuel}). A particulate tag (coke fines) that leaves with a gas, at a chimney's tip or an open
+ * vessel's vent, is particulate by its mass. An ion tag stays with its water: a spill books no gas of it. A tag is a share of
+ * its carrier's mass, so these are bookings in the pollution store only: no stream gains or loses mass or energy.
  * Each amount is in air-mole equivalents of its channel. Nothing is saved; no fluid fact, state or reference changes. A
  * fault here is caught and logged ({@link #booked}): it never stops the bookings after it.
  */
@@ -74,6 +81,9 @@ public final class Releases {
     private final double so2Reference;
     private final Flames flames;
     private final LongFunction<List<String>> islandAxis;
+    private final LongFunction<com.wormzjl.icheme.science.solute.TagModel> islandTags;
+    /** SO2's compound id on the world's axis (the S1 O2 compound, else {@code SulfurDioxide}): a tag that burns to it adds to the formula sulphur's SO2. */
+    private final String so2Compound;
     private final Supplier<SimulationTime> time;
     private final Sink sink;
     private long failures;
@@ -84,15 +94,22 @@ public final class Releases {
      * @param formulas     atoms of C, H, N, O, S per molecule on {@code axis}
      * @param so2Reference SO2's corrosive reference, a mole fraction ({@link #so2Reference(double[], double[][])})
      * @param islandAxis   island {@code id}'s own compound list (its model's components), on which its transfers are stated
+     * @param islandTags   island {@code id}'s tag axis (its model's), on which its tag transfers are stated; null for none
      * @param time         process time against online ticks (the coordinator's)
      */
     public Releases(WorldTopologyLedger topology, List<String> axis, HazardStandard standard, double[][] formulas, double so2Reference,
-                    Flares flares, LongFunction<List<String>> islandAxis, Supplier<SimulationTime> time, Sink sink) {
-        this(topology, axis, standard, formulas, so2Reference, flames(flares), islandAxis, time, sink);
+                    Flares flares, LongFunction<List<String>> islandAxis, LongFunction<com.wormzjl.icheme.science.solute.TagModel> islandTags, Supplier<SimulationTime> time, Sink sink) {
+        this(topology, axis, standard, formulas, so2Reference, flames(flares), islandAxis, islandTags, time, sink);
+    }
+
+    /** Releases that read no tags. */
+    Releases(WorldTopologyLedger topology, List<String> axis, HazardStandard standard, double[][] formulas, double so2Reference,
+             Flames flames, LongFunction<List<String>> islandAxis, Supplier<SimulationTime> time, Sink sink) {
+        this(topology, axis, standard, formulas, so2Reference, flames, islandAxis, id -> null, time, sink);
     }
 
     Releases(WorldTopologyLedger topology, List<String> axis, HazardStandard standard, double[][] formulas, double so2Reference,
-             Flames flames, LongFunction<List<String>> islandAxis, Supplier<SimulationTime> time, Sink sink) {
+             Flames flames, LongFunction<List<String>> islandAxis, LongFunction<com.wormzjl.icheme.science.solute.TagModel> islandTags, Supplier<SimulationTime> time, Sink sink) {
         this.topology = Objects.requireNonNull(topology);
         this.axis = List.copyOf(axis);
         this.standard = Objects.requireNonNull(standard);
@@ -103,6 +120,16 @@ public final class Releases {
         this.so2Reference = so2Reference;
         this.flames = Objects.requireNonNull(flames);
         this.islandAxis = Objects.requireNonNull(islandAxis);
+        this.islandTags = Objects.requireNonNull(islandTags);
+        String so2 = "SulfurDioxide";
+        for (int c = 0; c < formulas.length; c++) {
+            var f = formulas[c];
+            if (f[SULFUR] == 1 && f[OXYGEN] == 2 && f[CARBON] == 0 && f[1] == 0 && f[2] == 0) {
+                so2 = this.axis.get(c);
+                break;
+            }
+        }
+        this.so2Compound = so2;
         this.time = Objects.requireNonNull(time);
         this.sink = Objects.requireNonNull(sink);
     }
@@ -136,10 +163,13 @@ public final class Releases {
         }
     }
 
-    /** What one node let out over the span by one kind of transfer: per compound net (island axis, signed), solids out (kg). */
+    /**
+     * What one node let out over the span by one kind of transfer: per compound net (island axis, signed), solids out (kg);
+     * of its tags (WP9 P5), the SO2 their burning makes, mol, and the particulate tags' mass out, kg.
+     */
     private static final class Out {
         final double[] moles;
-        double solids;
+        double solids, so2, particulate;
         Out(int components) {
             moles = new double[components];
         }
@@ -155,57 +185,60 @@ public final class Releases {
     }
 
     private void book(long island, long start, long end, PassiveIntervalSolver.Result result) {
-        if (end <= start || result == null || !(result.advancedSeconds() > 0) || result.boundaries().isEmpty()) return;
+        if (end <= start || result == null || !(result.advancedSeconds() > 0) || result.boundaries().isEmpty() && result.tagBoundaries().isEmpty()) return;
         var registrations = topology.active();
         TreeMap<Key, Out> outs = null;
-        Map<Long, PassiveNetwork.Reservoir> nodes = null;
+        var nodes = nodes(result.graph());
+        var own = islandAxis.apply(island);
         for (var b : result.boundaries()) {
-            var kind = b.kind();
             var r = registrations.get(b.nodeId());
-            if (r == null) continue;
-            switch (kind) {
-                case VENT, SPILL -> {
-                    // An open vessel's only: a closed vessel's vent is its gas blanketing valve's; a still's pot's go to its head.
-                    if (r.device().stillPot()) continue;
-                    if (nodes == null) nodes = nodes(result.graph());
-                    var node = nodes.get(b.nodeId());
-                    if (node == null || node.kind() != PassiveNetwork.NodeKind.RESERVOIR || !node.inventory().open()) continue;
-                }
-                case FLUSH, ATMOSPHERE -> {
-                }
-                case EXCHANGE -> {
-                    var d = r.device();
-                    if (!(d.chimney() || d.flare() || d.burner() || d.engineFuel())) continue;
-                }
-                default -> {
-                    continue;
-                }
-            }
+            if (r == null || !source(b.kind(), r, nodes.get(b.nodeId()))) continue;
             if (outs == null) outs = new TreeMap<>();
             var moles = b.moles();
-            var out = outs.computeIfAbsent(new Key(b.nodeId(), kind), k -> new Out(moles.length));
+            var out = outs.computeIfAbsent(new Key(b.nodeId(), b.kind()), k -> new Out(moles.length));
             if (out.moles.length != moles.length) throw new IllegalStateException("Releases: transfers of " + moles.length + " and " + out.moles.length + " compounds at node " + b.nodeId());
             for (int c = 0; c < moles.length; c++) out.moles[c] += moles[c];
             if (!b.solids().empty()) out.solids -= b.solidDirection() * b.solids().massKg();
         }
+        // The tags that left by the same sources (WP9 P5): the SO2 a burnt tag makes, the particulate tags' mass. Read only.
+        var tags = result.tagBoundaries().isEmpty() ? null : islandTags.apply(island);
+        if (tags != null)
+            for (var b : result.tagBoundaries()) {
+                var r = registrations.get(b.nodeId());
+                if (b.direction() != -1 || r == null || !source(b.kind(), r, nodes.get(b.nodeId()))) continue;
+                double so2 = 0, particulate = 0;
+                for (int t = 0; t < Math.min(tags.tagCount(), b.kg().tags()); t++) {
+                    var kind = tags.tags().get(t);
+                    double kg = b.kg().total(t);
+                    if (!(kg > 0)) continue;
+                    var burns = kind.burnsTo();
+                    if (burns.isPresent() && burns.get().compound().equals(so2Compound)) so2 += kg / kind.molarMass() * burns.get().molesPerMole();
+                    if (kind.particulate()) particulate += kg;
+                }
+                if (!(so2 > 0) && !(particulate > 0)) continue;
+                if (outs == null) outs = new TreeMap<>();
+                var out = outs.computeIfAbsent(new Key(b.nodeId(), b.kind()), k -> new Out(own.size()));
+                out.so2 += so2;
+                out.particulate += particulate;
+            }
         if (outs == null) return;
         double scale = scale(time.get().seconds(end - start), result.advancedSeconds());
         if (!(scale > 0)) return;
-        var own = islandAxis.apply(island);
         for (var entry : outs.entrySet()) {
             var key = entry.getKey();
             var r = registrations.get(key.node());
             var out = entry.getValue();
             var gone = leaving(out.moles, scale);
-            double solids = Math.max(0, out.solids) * scale;
-            if (!any(gone) && !(solids > 0)) continue;
+            double solids = Math.max(0, out.solids) * scale, so2 = out.so2 * scale, fines = out.particulate * scale;
+            if (!any(gone) && !(solids > 0) && !(so2 > 0) && !(fines > 0)) continue;
             var world = PortAccounts.onWorld(island, own, axis, gone);
             var at = r.device().position();
             switch (key.kind()) {
                 case VENT -> {
-                    if (nodes == null) nodes = nodes(result.graph());
                     var node = nodes.get(key.node());
-                    gas(above(at, node == null ? 0 : node.inventory().levelHeight()), world);
+                    var roof = above(at, node == null ? 0 : node.inventory().levelHeight());
+                    gas(roof, world);
+                    emit(roof, Channel.PARTICULATE, HazardStandard.particulate(fines));
                 }
                 case SPILL -> gas(above(at, 0), standard.volatileMoles(world));
                 case FLUSH -> gas(above(at, 0), world);
@@ -219,21 +252,38 @@ public final class Releases {
                         // The tip is the stack's top cell (FluidWorldAuthority.placeChimney): the plume leaves above it.
                         var top = above(at, 1);
                         gas(top, world);
-                        emit(top, Channel.PARTICULATE, HazardStandard.particulate(solids));
+                        emit(top, Channel.PARTICULATE, HazardStandard.particulate(solids + fines));
                     } else if (d.flare()) {
                         var tip = above(at, 1);
                         var flame = flames.flame(key.node());
                         if (flame != null && flame.burns()) {
                             var products = flareProducts(world, formulas, flame.soot(), so2Reference);
-                            emit(tip, Channel.CORROSIVE, products[0]);
+                            emit(tip, Channel.CORROSIVE, products[0] + so2 / so2Reference);
                             emit(tip, Channel.PARTICULATE, products[1]);
                         } else gas(tip, world);
-                    } else emit(above(at, 0), Channel.CORROSIVE, sulfur(world, formulas) / so2Reference);
+                    } else emit(above(at, 0), Channel.CORROSIVE, (sulfur(world, formulas) + so2) / so2Reference);
                 }
                 default -> {
                 }
             }
         }
+    }
+
+    /**
+     * Whether a boundary of {@code kind} at registration {@code r} (its node {@code node}) lets into the air: an open vessel's
+     * vent and spill (a closed vessel's vent is its gas blanketing valve's; a still's pot's go to its head); a flush; a cooling
+     * tower's plume; the exchange at a chimney's, a flare's, a burner's or an engine's fuel tip.
+     */
+    private static boolean source(ConservativeTransport.BoundaryTransfer.Kind kind, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
+        return switch (kind) {
+            case VENT, SPILL -> !r.device().stillPot() && node != null && node.kind() == PassiveNetwork.NodeKind.RESERVOIR && node.inventory().open();
+            case FLUSH, ATMOSPHERE -> true;
+            case EXCHANGE -> {
+                var d = r.device();
+                yield d.chimney() || d.flare() || d.burner() || d.engineFuel();
+            }
+            default -> false;
+        };
     }
 
     private static Map<Long, PassiveNetwork.Reservoir> nodes(PassiveNetwork graph) {

@@ -91,7 +91,8 @@ class MaterialSoluteTest {
             assertEquals(row.stranded(),tag.stranded(),row.id());assertEquals(row.ion(),tag.ion(),row.id());
             assertEquals(row.distribution(),tag.distribution(),row.id());assertEquals(row.cap(),tag.maximumPerKgCarrier(),row.id());
             // WP3b bumped the two tags of the sum group; WPK-2b the six accounts (a compound may carry them).
-            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")||row.id().endsWith("_account")?"-r2":"-r1"),tag.revision());
+            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")||row.id().equals("sulfur")||row.id().endsWith("_account")?"-r2":"-r1"),tag.revision());
+            assertEquals(row.id().equals("sulfur")?java.util.Optional.of(new com.wormzjl.icheme.science.solute.TagKind.BurnsTo("SulfurDioxide",1)):java.util.Optional.empty(),tag.burnsTo(),row.id()+": burns_to (WP9 P5)");
             // WPK-2b: only an account rides on the compounds that are neither a cut nor the water.
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
             assertTrue(tag.source().contains("batch 2026-11-16-solute-reaction-system"),row.id());

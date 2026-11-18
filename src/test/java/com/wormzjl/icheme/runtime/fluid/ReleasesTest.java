@@ -32,7 +32,7 @@ class ReleasesTest {
     private final List<String> axis = model.components();
     private final int n = axis.size();
     private static final PipeResistance.Geometry LINE = new PipeResistance.Geometry(1, .2, .000045, 0);
-    private static final long TANK = 1, DRUM = 2, POT = 3, CHIMNEY = 4, FLARE = 5;
+    private static final long TANK = 1, DRUM = 2, POT = 3, CHIMNEY = 4, FLARE = 5, BURNER = 6;
     private static final int TOXIC_GAS = 0, FUEL = 1, LIGHT = 2, HEAVY = 3;
     private static final double LEVEL = 5.5;
     /** 400 ticks online: 20 s of process time at factor 1. */
@@ -104,6 +104,11 @@ class ReleasesTest {
                 .ports(List.of(new PhysicalFluidTopology.Port(at(5, 0), WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.VESSEL))).build();
         assertTrue(flare.flare());
         active.put(FLARE, registration(flare, n2));
+        var burner = PhysicalFluidTopology.Device.builder(BURNER, at(6, 0), Kind.VOID, NORTH, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), FlowControl.ControlValve.burner())
+                .ports(List.of(new PhysicalFluidTopology.Port(at(6, 0), WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.VESSEL)))
+                .heat(new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.BURNER, 100, 99)).build();
+        assertTrue(burner.burner());
+        active.put(BURNER, registration(burner, n2));
         var empty = WorldTopologyLedger.Snapshot.empty(catalog);
         return new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
     }
@@ -119,7 +124,8 @@ class ReleasesTest {
     private PassiveNetwork graph() {
         var state = nitrogen();
         return new PassiveNetwork(List.of(vessel(TANK, true, 0), vessel(DRUM, false, 2e5), vessel(POT, true, 0),
-                new PassiveNetwork.Reservoir(CHIMNEY, 30, state, PassiveNetwork.NodeKind.VOID), new PassiveNetwork.Reservoir(FLARE, 0, state, PassiveNetwork.NodeKind.VOID)), List.of());
+                new PassiveNetwork.Reservoir(CHIMNEY, 30, state, PassiveNetwork.NodeKind.VOID), new PassiveNetwork.Reservoir(FLARE, 0, state, PassiveNetwork.NodeKind.VOID),
+                new PassiveNetwork.Reservoir(BURNER, 0, state, PassiveNetwork.NodeKind.VOID)), List.of());
     }
 
     private PassiveIntervalSolver.Result result(double seconds, ConservativeTransport.BoundaryTransfer... boundaries) {
@@ -293,5 +299,123 @@ class ReleasesTest {
         assertEquals(n, s.size());
         int so2 = axis.indexOf("SulfurDioxide");
         if (so2 >= 0) assertEquals(100e-6, Releases.so2Reference(columns[1], FluidWorldAuthority.formulas(catalog, model)), 1e-12);
+    }
+
+    // ---------------- WP9 P5 (batch 2026-11-16-solute-reaction-system): a burnt tag reaches the air ----------------
+
+    private final com.wormzjl.icheme.science.solute.TagModel tags = model.tagModel();
+    private static final double SO2_PER_SULFUR = 0.064066 / 0.032065;
+
+    private int tag(String id) {
+        int t = tags.indexOf(id);
+        assertTrue(t >= 0, id);
+        return t;
+    }
+
+    /** {@code kg} of tag {@code id} on carrier 0 (an account of any carrier would do: the release reads the tag's total). */
+    private com.wormzjl.icheme.science.solute.TagSet kg(String id, double kg) {
+        var rows = new double[tags.tagCount()][tags.carrierCount()];
+        rows[tag(id)][0] = kg;
+        return tags.set(rows);
+    }
+
+    private static TagTransport.Boundary left(long node, ConservativeTransport.BoundaryTransfer.Kind kind, com.wormzjl.icheme.science.solute.TagSet kg) {
+        return new TagTransport.Boundary(node, kind, kg, -1);
+    }
+
+    private PassiveIntervalSolver.Result tagged(List<ConservativeTransport.BoundaryTransfer> boundaries, List<TagTransport.Boundary> tagBoundaries) {
+        return new PassiveIntervalSolver.Result(graph(), SECONDS, new double[0], 1, 0, 0, boundaries, Map.of(), List.of(), new double[0], new double[0], List.of(), List.of(), Map.of(), tagBoundaries);
+    }
+
+    private Releases tagReleases() {
+        return new Releases(ledger(), axis, standard(), formulas(), Releases.SO2_REFERENCE, id -> flame, id -> axis, id -> tags, () -> SimulationTime.ONLINE,
+                (position, channel, amount) -> booked.add(new Booked(position, channel, amount)));
+    }
+
+    /** The SO2 booked as corrosive, kg: air-mole equivalents times the reference, times SO2's molar mass. */
+    private double so2Kg() {
+        return sum(Channel.CORROSIVE) * Releases.SO2_REFERENCE * 0.064066;
+    }
+
+    @Test
+    void theSulfurTagBurnsToSulfurDioxide() {
+        var record = tags.tags().get(tag("sulfur"));
+        assertEquals(java.util.Optional.of(new com.wormzjl.icheme.science.solute.TagKind.BurnsTo("SulfurDioxide", 1)), record.burnsTo(), "the record holds its burn product");
+        assertEquals(1.998, SO2_PER_SULFUR, 5e-4, "64.066 / 32.065");
+        assertTrue(tags.tags().get(tag("coke_fines")).particulate());
+    }
+
+    @Test
+    void aBurnersSulfurTagBooksItsSulfurDioxide() {
+        // 0.03 kg of the tag in a fuel burnt over the span (a residue fuel of about 3 wt% sulfur at 1 kg/s for one second).
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(BURNER, EXCHANGE, kg("sulfur", .03)))));
+        assertEquals(SO2_PER_SULFUR * .03, so2Kg(), 1e-12, "1.998 kg of SO2 per kg of the tag burnt");
+        for (var b : booked) assertEquals(at(6, 0), b.at(), "at the burners' cell");
+        // With formula sulfur in the fuel too (2 mol of the H2S-like gas): one SO2 number, the sum.
+        booked.clear();
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(transfer(BURNER, out(TOXIC_GAS, 2), EXCHANGE)), List.of(left(BURNER, EXCHANGE, kg("sulfur", .03)))));
+        assertEquals(SO2_PER_SULFUR * .03 + 2 * 0.064066, so2Kg(), 1e-12);
+        assertEquals(1, booked.stream().filter(b -> b.channel() == Channel.CORROSIVE).count(), "one booking of SO2");
+    }
+
+    @Test
+    void aBurningFlaresSulfurTagBooksItsSulfurDioxideAndAnOutFlameNone() {
+        flame = new Releases.Flame(true, 0);
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(FLARE, EXCHANGE, kg("sulfur", .5)))));
+        assertEquals(SO2_PER_SULFUR * .5, so2Kg(), 1e-12);
+        for (var b : booked) assertEquals(at(5, 1), b.at());
+        // The flame out: nothing burns, and a tag is no gas.
+        booked.clear();
+        flame = Releases.Flame.OUT;
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(FLARE, EXCHANGE, kg("sulfur", .5)))));
+        assertEquals(List.of(), booked);
+    }
+
+    @Test
+    void aVentBurnsNothingAndAChimneysFinesAreParticulate() {
+        // An open tank's vent: the sulfur tag is not burnt there, so no SO2; coke fines leaving with the gas are particulate.
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(TANK, VENT, kg("sulfur", .5)))));
+        assertEquals(List.of(), booked);
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(TANK, VENT, kg("coke_fines", .02)))));
+        assertEquals(HazardStandard.particulate(.02), sum(Channel.PARTICULATE), 1e-15);
+        for (var b : booked) assertEquals(at(0, 10 + (int) Math.ceil(LEVEL)), b.at(), "at the roof");
+        // A chimney: the fines by their mass, beside the solids it carries.
+        booked.clear();
+        tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(CHIMNEY, EXCHANGE, kg("coke_fines", .3)))));
+        assertEquals(HazardStandard.particulate(.3), sum(Channel.PARTICULATE), 1e-15);
+        for (var b : booked) assertEquals(at(3, 31), b.at());
+    }
+
+    @Test
+    void aSpilledSourWaterBooksNoAcidGas() {
+        // Plan 5.1: an ion tag stays with its water. A spill books the volatile share of its liquid; its ions, none.
+        for (var ion : List.of("acid_chloride", "ammonium", "salt"))
+            if (tags.indexOf(ion) >= 0) tagReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(TANK, SPILL, kg(ion, .1)))));
+        assertEquals(List.of(), booked);
+    }
+
+    @Test
+    void theBookingLeavesTheFluidLedgerAsItWas() {
+        // A release is a booking in the pollution store only: the interval's transfers, moles and tags are the same to the bit.
+        var moles = out(TOXIC_GAS, 2);
+        var transfer = transfer(BURNER, moles, EXCHANGE);
+        var sulfur = kg("sulfur", .03);
+        var result = tagged(List.of(transfer), List.of(left(BURNER, EXCHANGE, sulfur)));
+        var before = Arrays.copyOf(result.boundaries().getFirst().moles(), n);
+        var tagsBefore = result.tagBoundaries().getFirst().kg().kg();
+        tagReleases().booked(7, 0, SPAN, result);
+        assertArrayEquals(before, result.boundaries().getFirst().moles());
+        assertTrue(Arrays.deepEquals(tagsBefore, result.tagBoundaries().getFirst().kg().kg()));
+        assertEquals(sulfur, result.tagBoundaries().getFirst().kg());
+        assertFalse(booked.isEmpty());
+    }
+
+    @Test
+    void releasesWithoutTagsReadNone() {
+        // The world's releases read no tags where the island has no tag axis: the formula sulfur alone.
+        var r = new Releases(ledger(), axis, standard(), formulas(), Releases.SO2_REFERENCE, id -> flame, id -> axis, id -> null, () -> SimulationTime.ONLINE,
+                (position, channel, amount) -> booked.add(new Booked(position, channel, amount)));
+        r.booked(7, 0, SPAN, tagged(List.of(transfer(BURNER, out(TOXIC_GAS, 2), EXCHANGE)), List.of(left(BURNER, EXCHANGE, kg("sulfur", .03)))));
+        assertEquals(2 * 0.064066, so2Kg(), 1e-12);
     }
 }

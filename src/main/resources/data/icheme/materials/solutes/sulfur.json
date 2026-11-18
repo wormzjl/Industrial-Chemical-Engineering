@@ -1,12 +1,16 @@
 {
   "schema_version": 1,
   "id": "sulfur",
-  "revision": "sulfur-r1",
+  "revision": "sulfur-r2",
   "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of sulfur bound in a crude cut.",
   "carriers": [
     "pseudocomponents"
   ],
   "class": "bound",
   "molar_mass_kg_per_mol": 0.032065,
-  "maximum_per_kg_carrier": 0.08
+  "maximum_per_kg_carrier": 0.08,
+  "burns_to": {
+    "compound": "SulfurDioxide",
+    "moles_per_mole": 1
+  }
 }

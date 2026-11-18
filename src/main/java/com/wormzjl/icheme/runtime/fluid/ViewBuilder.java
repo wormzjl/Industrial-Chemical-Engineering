@@ -251,8 +251,11 @@ final class ViewBuilder {
         var view=new FluidView(id,registration.revision(),snapshot.clock().committedTick(),authority.topology.onlineTick(),status,state,flow,history,devicePressureChange,
                 seconds,routes,filter);
         if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0)view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,snapshot.lastResult().orElse(null),authority.registry.tankFaces(id)))
-                .withTank(TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,snapshot.lastResult().orElse(null))
-                        .withContents(TankOutlets.contents(authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex))));
+                .withTank(TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,snapshot.lastResult().orElse(null)));
+        // What the stock holds (WP9 P1, P4): a vessel's committed stock; a generator's fixed node, its contents per mole on the
+        // state its spec was flashed to at its set temperature and pressure (what it sends out). The node's own state: no flash here.
+        if((registration.device().kind()==TopologyCompiler.Kind.RESERVOIR||registration.device().kind()==TopologyCompiler.Kind.GENERATOR)&&nodeIndex>=0)
+            view=view.withContents(TankOutlets.contents(authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex)));
         if(registration.device().kind()==TopologyCompiler.Kind.PIPE||registration.device().filter()||registration.device().actuator()||registration.device().kind()==TopologyCompiler.Kind.HEAT_SIDE)
             view=view.withPipeInfo(PipePresentation.withBulkSpeed(
                 PipePresentation.inspect(registration.device(),snapshot.graph(),mappings,history,seconds,authority.componentNames.size()),

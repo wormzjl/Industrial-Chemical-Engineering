@@ -55,7 +55,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 ## Main flow
 
-1. **Release.** `Releases` reads an island's booked boundary transfers, maps its compound list onto the world's by name and calls `PollutionService.release(dimension, position, channel, amount)`. The release waits in the engine's pending list. A release outside the dimension's height is dropped.
+1. **Release.** `Releases` reads an island's booked boundary transfers and its tag boundaries (a tag is a share of its carrier's mass: a booking only, no stream changes), maps its compound list onto the world's by name and calls `PollutionService.release(dimension, position, channel, amount)`. The release waits in the engine's pending list. A release outside the dimension's height is dropped.
 2. **Pass.** Every 100 ticks `begin` hands the installed field, the pending releases and the cells of the active cubes to a worker (`PollutionField.step`). Process time per pass is 5 s × `fluid.timeScale`.
 3. **Step.** Releases are added; each face exchanges `k × min(φa, φb) × (index difference)` with k = min(1/7, 0.12 × dt/20) and φ the air share; particulate settles 0.05 downward and to `GROUND` at a floor; each amount decays by its half-life (rain ×4 for corrosive and particulate); an amount below the cutoff with no neighbour above it is dropped and booked `DISSIPATED`; above 8192 cubes the smallest are dropped.
 4. **Install.** `complete` replaces the field and the ledger. Burns made while the pass was in flight are applied again to its result.
@@ -65,11 +65,11 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 | Source | Where | Released |
 |---|---|---|
-| Open vessel vent and spill | `Releases`, at the roof and the foot | The gas; a liquid's volatile share |
-| Chimney | `Releases`, above the stack top | Gas and solids |
-| Flare | `Releases` | Burning: SO2 and soot (yield 0.01). Flame out: the gas |
+| Open vessel vent and spill | `Releases`, at the roof and the foot | The gas, and a particulate tag at the vent; a liquid's volatile share (its ion tags stay with its water) |
+| Chimney | `Releases`, above the stack top | Gas and solids; a particulate tag (coke fines) by its mass |
+| Flare | `Releases` | Burning: SO2 (formula sulfur and a tag that `burns_to` SO2) and soot (yield 0.01). Flame out: the gas; a tag, nothing |
 | Flush, cooling tower air | `Releases` | As booked |
-| Burner and engine fuel | `Releases` | The SO2 of the fuel's sulfur |
+| Burner and engine fuel | `Releases` | The SO2 of the fuel's sulfur, formula and tag (1.998 kg per kg of the sulfur tag) |
 | A pipe, valve or one-block tank a blast destroys | `BurstPipes` → `releaseContents` | A vessel node's inventory; a line block's holdup, estimated from its last interval. One dense fluid splits by its liquid-like weight `w` instead of its slot (`DenseReadings.release`, `moved`: a line's side by the node it left), and the volatile share of its liquid-like part counts as the gas heard (`DenseReadings.heard`): dense carbon dioxide reads gas, a dense heavy cut liquid |
 | A breached vessel | It stands open, so the first row applies | |
 

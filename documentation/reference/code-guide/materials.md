@@ -207,6 +207,9 @@ library added for other compounds moves no identity of a view without them. Assa
   water, for the pH) below 1e-9 of the stock's moles; a stock without tags reads its default contents (`stated` false).
   `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
   a column's parts.
+- A tag's burn product (WP9 P5): a `solutes` record's optional `burns_to` (`TagKind.BurnsTo`: a component id and its moles
+  per mole of the tag's unit); absent, the air books nothing of it. The sulfur tag's is one sulfur dioxide (`sulfur-r2`).
+  Solute revisions are in no fluid identity.
 - Speciation (plan 7.4 of batch 2026-11-16-solute-reaction-system): a `reactions` record whose law is
   `Reaction.Ionisation` (kind acid, base or water; the volatile compound and its ion tag; `constant(T) = K_ref exp(slope
   (1/T − 1/T_ref))`; `strong`; an acid's Bromley B) uses and makes no tag, so the tag pass and `Reactions` skip it;

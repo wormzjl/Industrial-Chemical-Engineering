@@ -197,4 +197,26 @@ class StockContentsTest {
         var gas = new PassiveNetwork.Reservoir(1, 0, MODEL.initialNitrogenCharge(1, 298.15, 101325, () -> {}));
         assertNull(TankOutlets.contents(AXIS, gas), "neither an oil liquid nor free water: none");
     }
+    /**
+     * WP9 P4: a generator's view reads its own fixed node: the medium crude's preset shows its assay (the page's rows: sulfur
+     * 1.50 wt%, nickel 15.0 and vanadium 40.0 mg/kg, asphaltenes 4.00 wt%, salt 45.7 PTB) on the state its spec was flashed
+     * to; water alone reads its pH alone, as a vessel of water does; a generator of gas reads none (its key off).
+     */
+    @Test
+    void aGeneratorShowsWhatItMakes() {
+        var device = PhysicalFluidTopology.Device.builder(1, new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0), TopologyCompiler.Kind.GENERATOR,
+                PhysicalFluidTopology.Direction.EAST, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive()).build();
+        var crude = new FluidDeviceSpec(1, 300, 5e5, preset().moleFractions()).withContents(preset().contents()).initialize(device, MODEL, () -> {});
+        var view = TankOutlets.contents(AXIS, crude);
+        assertNotNull(view);assertTrue(view.stated());assertNull(view.ph(), "no free water");
+        java.util.function.BiFunction<Double, Integer, String> shown = (v, d) -> String.format(Locale.ROOT, "%." + d + "f", v);
+        assertEquals(java.util.List.of("1.50", "15.0", "40.0", "4.00", "45.7"), java.util.List.of(shown.apply(view.sulfur(), 2), shown.apply(view.nickel(), 1),
+                shown.apply(view.vanadium(), 1), shown.apply(view.asphaltenes(), 2), shown.apply(view.salt(), 1)), "the assay as the page shows it");
+        var x = new double[MODEL.componentCount()];x[MODEL.tagModel().water()] = 1;
+        var water = TankOutlets.contents(AXIS, new FluidDeviceSpec(1, 298.15, 101325, x).initialize(device, MODEL, () -> {}));
+        assertNotNull(water);assertNull(water.sulfur());assertEquals(7.0, water.ph(), 0.01, "pure water at 25 °C");
+        assertFalse(water.stated(), "no preset: its default contents");
+        var gas = new double[MODEL.componentCount()];gas[component("Nitrogen")] = 1;
+        assertNull(TankOutlets.contents(AXIS, new FluidDeviceSpec(1, 298.15, 101325, gas).initialize(device, MODEL, () -> {})), "a gas: none, the key off");
+    }
 }
