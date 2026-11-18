@@ -862,22 +862,13 @@ public final class Integrity {
         var state = node.state();
         var standard = standard(view.compounds);
         if (standard == null || standard.size() != state.componentCount()) return CorrosionDigest.EMPTY;
-        var v = state.vaporAmountsView();
-        var l = state.liquidAmountsView();
-        var a = state.aqueousAmountsView();
-        var total = new double[v.length];
-        double sum = 0;
-        for (int c = 0; c < total.length; c++) { total[c] = v[c] + l[c] + a[c]; sum += total[c]; }
         double kw = waterIonisation == null ? Double.NaN : waterIonisation.constant(state.temperature());
-        if (node.inventory().tags() == null)
-            return standard.digest(total, state.temperature(), state.pressure(), l, a, null, null, kw, 0, 0, 0);
+        // The one function a sheet's Materials tab calls too (WP8d, StockDigest).
+        var tags = node.inventory().tags();
+        if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, state, null, null, null, null, kw);
         var held = contents(view);
-        double held0 = 0;
-        for (double m : node.inventory().moles()) held0 += m;
-        double basis = held0 > 0 && sum > 0 ? sum / held0 : 0;
-        if (!Double.isFinite(basis)) basis = 0;
-        return standard.digest(total, state.temperature(), state.pressure(), l, a, held.perKg(node, held.sulfur()), held.perKg(node, held.acid()),
-                kw, basis * held.mol(node, held.acidIon()), basis * held.mol(node, held.baseIon()), basis * held.mol(node, held.caustic()));
+        return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, state, held.tags(), tags, node.inventory().moles(),
+                new com.wormzjl.icheme.science.integrity.StockDigest.Indices(held.sulfur(), held.acid(), held.acidIon(), held.baseIon(), held.caustic()), kw);
     }
 
     /** The colder of {@code pipe}'s two end nodes (WP5), null when both are empty; the other where one is empty. */

@@ -555,18 +555,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     record InstrumentSample(double value,long tick) {}
     ColumnUnit.Probes probes(com.wormzjl.icheme.science.column.v3.V3ColumnInspection accepted,SplitTable table){
         if(accepted==null)return null;
-        var top=accepted.nodes().get(1);var bottom=accepted.nodes().getLast();var reflux=accepted.nodes().getFirst();
         // The cycle meters total feed, including feed water; V3's component vector is hydrocarbon-only.
-        double feed=table.reference().alpha()*table.reference().setpoints().designFeedRate(),refluxMass=0,vapourMass=0;
+        double feed=table.reference().alpha()*table.reference().setpoints().designFeedRate();
         if(!(feed>0))return null;
-        for(int c=0;c<accepted.input().componentBasis().componentCount();c++){
-            int k=axis.indexOf(accepted.input().componentBasis().componentId(c));
-            if(k<0)return null;
-            refluxMass+=reflux.liquidMolPerSecond()*reflux.liquidFractions().get(c)*weights[k];
-            vapourMass+=top.vaporMolPerSecond()*top.vaporFractions().get(c)*weights[k];
-        }
-        int water=axis.indexOf(SplitTable.WATER);if(water>=0)vapourMass+=top.waterVaporMolPerSecond()*weights[water];
-        return new ColumnUnit.Probes(top.pressurePascal(),top.temperatureKelvin(),bottom.pressurePascal(),bottom.temperatureKelvin(),reflux.pressurePascal(),reflux.temperatureKelvin(),refluxMass/feed,vapourMass/feed);
+        // The reader a sheet's column calls too (WP8d, science/plant/column).
+        var i=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.inspected(accepted,axis,weights,SplitTable.WATER);if(i==null)return null;
+        return new ColumnUnit.Probes(i.topPressure(),i.topTemperature(),i.bottomPressure(),i.bottomTemperature(),i.refluxPressure(),i.refluxTemperature(),i.refluxMass()/feed,i.vapourMass()/feed);
     }
     InstrumentSample instrument(long unit,String role,com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind){
         var u=topology.column(unit);var r=runs.get(unit);if(u==null||r==null||r.table==null||r.last==null)return null;
@@ -681,29 +675,20 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private List<PartRate> parts(Run r,ColumnUnit u,SplitTable t,List<Account> products,double[][][] shares,double feedMoles) {
         var standard=standards.apply(axis);
         if(standard==null||standard.size()!=axis.size())return t.product(Port.BOTTOMS,0)>=0?List.of(new PartRate(com.wormzjl.icheme.science.integrity.ColumnParts.Part.BOTTOM,0,null,false,Double.NaN)):List.of();
-        var plan=tags.speciation();int acidIon=-1,baseIon=-1,caustic=-1;
-        if(plan!=null){
-            for(var e:plan.entries()){var kind=e.law().kind();
-                if(kind==com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.ACID&&e.law().strong()&&acidIon<0)acidIon=e.tag();
-                else if(kind==com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.BASE&&baseIon<0)baseIon=e.tag();}
-            caustic=plan.caustic();
-        }
-        int sulfur=tag("sulfur"),acid=tag("acid");
+        // The builder a sheet's column calls too (WP8d, science/plant/column).
+        var at=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.Tags.of(tags);
         var list=new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Product>();
         for(int k=0;k<t.products().size();k++) {
             var p=t.products().get(k);var n=products.get(k).moles();var kg=shares==null?null:shares[k];
             if(p.port().inlet())continue;
-            list.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()),p.index(),n,p.temperature(),p.pressure(),tags.perKg(kg,sulfur,n),tags.perKg(kg,acid,n),tags.mol(kg,acidIon),tags.mol(kg,baseIon),tags.mol(kg,caustic)));
+            list.add(com.wormzjl.icheme.science.plant.column.ColumnPartsInput.product(tags,at,com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()),p.index(),n,p.temperature(),p.pressure(),kg));
         }
         com.wormzjl.icheme.science.integrity.ColumnParts.Top top=null;
         if(r.probes!=null) {
-            int d=t.product(Port.DISTILLATE,0),water=axis.indexOf(SplitTable.WATER);double mass=0,moles=0;
-            if(d>=0){var n=products.get(d).moles();for(int c=0;c<n.length;c++)if(c!=water&&n[c]>0){mass+=n[c]*weights[c];moles+=n[c];}}
-            double reflux=mass>0?r.probes.refluxPerFeed()*feedMoles/(mass/moles):0;
-            top=new com.wormzjl.icheme.science.integrity.ColumnParts.Top(r.probes.topTemperature(),r.probes.topPressure(),reflux);
+            int d=t.product(Port.DISTILLATE,0);
+            top=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.top(r.probes.topTemperature(),r.probes.topPressure(),r.probes.refluxPerFeed()*feedMoles,d>=0?products.get(d).moles():null,axis.indexOf(SplitTable.WATER),weights);
         }
-        java.util.function.DoubleUnaryOperator kw=plan==null?null:plan.water()::constant;
-        java.util.function.DoubleUnaryOperator dew=pa->{try{return com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties.saturationTemperatureKelvin(pa);}catch(RuntimeException outside){return Double.NaN;}};
+        var kw=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.kw(tags);var dew=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.dew();
         var out=new ArrayList<PartRate>();
         for(var read:com.wormzjl.icheme.science.integrity.ColumnParts.read(standard,list,weights,top,r.probes!=null?r.probes.bottomPressure():Double.NaN,kw,dew)) {
             var inside=com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(u.material(read.part()),read.digest());

@@ -37,6 +37,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `science/integrity/CorrosionDigest` | The digest record (plan 6.1) |
 | `science/integrity/CorrosionStandards` | The one builder of a package's standards per compound list, by name (`of`, `on`): the world's walls (`FluidWorldAuthority.corrosionStandards`) and the simulator's Materials tab read the same compounds the same way |
 | `science/flowsheet/metallurgy/SheetMetallurgy` | The process simulator's Materials tab: the same laws on a solved sheet's streams, on the client ([simulator-sizing.md](simulator-sizing.md)) |
+| `science/integrity/StockDigest` | A state and its tags to a digest (WP8d): `of` (static without tags; else sulfur and acid per kg, ions and caustic scaled by the state's moles over the holdup's), `Indices`, `Ions` (the first strong acid's ion, the first base's, water's record); `Integrity.digest` and `SheetMetallurgy` both call it |
+| `science/plant/column/ColumnPartsInput` | What a column's parts read, from a V3 inspection and tagged products (WP8d): `inspected` (top, bottom and reflux T and P, reflux and top vapour kg/s), `Tags`, `product`, `top`, `kw`, `dew`; `ColumnOperation.probes`/`parts` and `SheetMetallurgy.parts` both call it |
 | `science/integrity/CorrosionStandard` | Per list: molar masses, sulfur (formula, else the sub-record), acid and fouling numbers, the gases found by exact formula; `digest(...)` |
 | `science/integrity/CorrosionLaw` | M1 to M7 on carbon steel (`rate`), the material's M8, M10, M11, the inside rate (`inside`), M9 (`outside`) |
 | `science/integrity/ErosionLaw` | Wall erosion, trim speed and trim wear, the pump's solids intensity |
