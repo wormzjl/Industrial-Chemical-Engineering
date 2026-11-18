@@ -818,7 +818,9 @@ final class StepEquations implements SparseNewton.Equations {
     /** {@link #cap} under {@code segment} at the end {@code end} the flow leaves, on that end's node transport {@code donor}. */
     private double cap(PhaseDraw.Segment segment,int edge,int end,Transport donor,double y) {
         double limit=baseCap(segment,edge,end,donor,y);
-        if(weirOffsets[edge][end]>=0&&donor.phases!=null&&donor.phases[FluidThermodynamics.GAS]==null){
+        // No segment yet (a pass's first round, under the bulk caps): no weir limit, which reads the segment's phases. A
+        // liquid-full vessel's oil port reaches here (batch 2026-11-16-solute-reaction-system, WP6: the desalter).
+        if(segment!=null&&weirOffsets[edge][end]>=0&&donor.phases!=null&&donor.phases[FluidThermodynamics.GAS]==null){
             boolean hc=donor.phases[FluidThermodynamics.OIL]!=null&&Arrays.stream(segment.pinned()).noneMatch(p->p==FluidThermodynamics.OIL);
             if(!hc){double oil=Arrays.stream(segment.pinned()).anyMatch(p->p==FluidThermodynamics.OIL)?segment.capacity()[FluidThermodynamics.OIL]:0;
                 limit=Math.min(limit,oil+Math.max(0,weirValues[edge][end]));}

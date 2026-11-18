@@ -40,6 +40,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | **Storage and converters** | | |
 | `TankDesign` | Floating-roof tank on a ringwall: fill height = shell less `FREEBOARD`, wind girder, walkway, stair (`STAIR_SIZE`), the gauge's place, fixed nozzles; `Plan` | 431 |
 | `SphereDesign` | Storage sphere on legs: wound stair (`STAIR_SIZE`), fixed VAPOUR and LIQUID ports | 310 |
+| `DesalterDesign` | Electric desalter: a lying vessel on 1 m saddles (2 to 5 m by 6 to 32 m), feed low through the far head, oil outlet on the crown at the front, brine low on the front head, one transformer at the middle (two at the quarter points over `SECOND_TRANSFORMER` 20 m); `planArea` D L, `probeStations` | 150 |
 | `TankPlacement` | The fixed placement frames of the supported tank grid | 75 |
 | `ConverterDesign` | Fluid and gas converters: two tanks, the transfer line and cabinet; `rated` (`TURNOVER`), `serviceHousing`, `reliefFoot`, `blanketFoot`, `gaugePlace` | 309 |
 | `TowerBank`, `CoolingTowerDesign` | A tower's cell bank and both cooling towers ([cooling-towers.md](cooling-towers.md)) | 17, 210 |
@@ -82,6 +83,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 - **Component design**: the receiver (a lying drum with a boot), the reflux line and the control valves are always required and carry no field; the ejector is required below ambient top pressure, the kettle with a reboiler duty above 0; member counts run 1 to `ColumnComponents.MAX_UNITS` on each heat-transfer step; the pumps and the receiver take no count.
 - **A sent design's count is not built**: the constructor builds one; the player builds `count` in parallel, and the assembly checks that number.
 - **Storage**: a tank registers open (vents, overflows at its fill height); a sphere is a closed reservoir with a drum's physics.
+- **Desalter**: a closed reservoir on the lying drum's fluid geometry without a boot; its oil outlet (`LIQUID_OUTLET`) registers as `BOOT_HC`, its brine outlet (`BOOT_DRAIN`) as `BOOT_WATER`, its feed as `BULK` (`StructureRegistration.ports`). Its data socket sits on the front saddle 0.2 m under the saddle top; the PSV has the front top flange (F2) and there is no blanketing flange.
 - **Climbs** rest at most `Access.MAX_CLIMB` apart, columns and units alike (`Access.climbs` splits a longer one evenly).
 
 ## Laws and constants
@@ -114,6 +116,7 @@ In `equipmentGates` unless noted:
 | `UnitTextTest` | Every kind's constructor and datasheet lines fit, in every language |
 | `SteamTurbineSectionsTest`, `MachineRpmDesignTest`, `ConstructorDefaultsTest`, `CrossflowEquipmentTest` | Turbine sections; machine speeds; starting sizes; crossflow exchangers and their layouts |
 | `CoolingTowerGeometryTest` | The towers ([cooling-towers.md](cooling-towers.md)) |
+| `DesalterReservoirTest`, `DesalterDrawTest` (`test`) | A built desalter registers its three ports and a pipe joins it only at each nozzle's face; its outlets draw their own layers, the ledgers of each compound and of energy exact |
 | `FlowsheetPaletteCoverageTest` (`test`) | Every kind has a simulator tile, port rule and lang line (AGENTS.md, "New equipment") |
 
 Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe checks, quad counts), `tools/equipment-drawings/` (`update.ps1 -Check`, then `-Only <kinds>`; AGENTS.md).

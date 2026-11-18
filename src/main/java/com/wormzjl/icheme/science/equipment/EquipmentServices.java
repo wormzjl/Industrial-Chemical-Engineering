@@ -132,6 +132,9 @@ public final class EquipmentServices {
         var zones = clearances(north, unit);
         double height = 1.5;
         switch (kind) {
+            // A desalter (batch 2026-11-16-solute-reaction-system, WP6) on its front saddle, 0.2 m under the saddle's top.
+            case DESALTER ->
+                    anchor = support(surface, Math.min(1.3, DesalterDesign.saddleTop(shape.diameter()) - .2), true, zones);
             case DRUM -> {
                 if (shape.orientation().horizontal()) {
                     anchor = support(surface, 1.3, true, zones);

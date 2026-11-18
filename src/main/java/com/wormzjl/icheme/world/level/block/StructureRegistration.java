@@ -348,14 +348,19 @@ final class StructureRegistration {
     /** Reservoir nozzles keep their phase classes; movers register only their explicitly directed process pair; a kettle's
      * shell (W7) its own nozzles, its tubes' left to their side. */
     private static List<PhysicalFluidTopology.Port> ports(Level level, Vessel vessel) {
+        return ports(vessel.shape(), vessel.origin(), cell -> Positions.of(level, cell));
+    }
+
+    /** {@link #ports(Level, Vessel)} of {@code shape} placed at {@code origin}, each cell's position given by {@code at}. */
+    static List<PhysicalFluidTopology.Port> ports(EquipmentShape shape, BlockPos origin, java.util.function.Function<BlockPos, PhysicalFluidTopology.Position> at) {
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
-        var nozzles = vessel.shape().nozzles();
+        var nozzles = shape.nozzles();
         var passages = new java.util.HashSet<EquipmentShape.Role>();
-        for (var side : HeatSides.of(vessel.shape())) { passages.add(side.inlet()); passages.add(side.outlet()); }
-        for (var port : ShapeRasterizer.ports(vessel.shape())) {
+        for (var side : HeatSides.of(shape)) { passages.add(side.inlet()); passages.add(side.outlet()); }
+        for (var port : ShapeRasterizer.ports(shape)) {
             if (passages.contains(nozzles.get(port.nozzle()).role())) continue;
             var role = PhysicalFluidTopology.ConnectionRole.VESSEL;
-            if (vessel.shape().kind() == EquipmentShape.Kind.EJECTOR) {
+            if (shape.kind() == EquipmentShape.Kind.EJECTOR) {
                 // A steam ejector's suction, its motive steam as an inlet, its discharge (batch 2026-11-10-steam-ejector-flow).
                 role = switch (nozzles.get(port.nozzle()).role()) {
                     case SUCTION -> PhysicalFluidTopology.ConnectionRole.SUCTION;
@@ -364,7 +369,7 @@ final class StructureRegistration {
                     default -> null;
                 };
                 if (role == null) continue;
-            } else if (vessel.shape().kind().mover() || turbine(vessel.shape())) {
+            } else if (shape.kind().mover() || turbine(shape)) {
                 // A turbine's steam inlet is its suction, its exhaust its discharge (W3, reading A37).
                 role = switch (nozzles.get(port.nozzle()).role()) {
                     case SUCTION, STEAM -> PhysicalFluidTopology.ConnectionRole.SUCTION;
@@ -373,7 +378,7 @@ final class StructureRegistration {
                 };
                 if (role == null) continue; // Oil-cooler and other auxiliary nozzles remain decorative.
             }
-            var cell = vessel.origin().offset(port.cell().x(), port.cell().y(), port.cell().z());
+            var cell = origin.offset(port.cell().x(), port.cell().y(), port.cell().z());
             var face = PhysicalFluidTopology.Direction.valueOf(Direction.fromDelta(port.dx(), port.dy(), port.dz()).name());
             var phase = switch (port.port()) {
                 case VAPOUR -> PassiveNetwork.PhasePort.VAPOR;
@@ -381,10 +386,12 @@ final class StructureRegistration {
                 case BULK -> PassiveNetwork.PhasePort.BULK;
                 case OVERFLOW -> PassiveNetwork.PhasePort.OVERFLOW;
             };
-            if(turbine(vessel.shape())||vessel.shape().kind()==EquipmentShape.Kind.EJECTOR)phase=PassiveNetwork.PhasePort.BULK;
-            if(vessel.shape().kind().coolingTower())phase=switch(nozzles.get(port.nozzle()).role()){case HOT_WATER_INLET->PassiveNetwork.PhasePort.SPRAY;default->phase;};
-            if(vessel.shape().boot())phase=switch(nozzles.get(port.nozzle()).role()){case BOOT_DRAIN->PassiveNetwork.PhasePort.BOOT_WATER;case LIQUID_OUTLET->PassiveNetwork.PhasePort.BOOT_HC;default->phase;};
-            ports.add(new PhysicalFluidTopology.Port(Positions.of(level, cell), face, phase, role));
+            if(turbine(shape)||shape.kind()==EquipmentShape.Kind.EJECTOR)phase=PassiveNetwork.PhasePort.BULK;
+            if(shape.kind().coolingTower())phase=switch(nozzles.get(port.nozzle()).role()){case HOT_WATER_INLET->PassiveNetwork.PhasePort.SPRAY;default->phase;};
+            // A desalter's two liquid outlets draw as a boot drum's (batch 2026-11-16-solute-reaction-system, WP6): its top outlet the
+            // oil layer, its head's low outlet the water layer.
+            if(shape.boot()||shape.kind()==EquipmentShape.Kind.DESALTER)phase=switch(nozzles.get(port.nozzle()).role()){case BOOT_DRAIN->PassiveNetwork.PhasePort.BOOT_WATER;case LIQUID_OUTLET->PassiveNetwork.PhasePort.BOOT_HC;default->phase;};
+            ports.add(new PhysicalFluidTopology.Port(at.apply(cell), face, phase, role));
         }
         return ports;
     }
