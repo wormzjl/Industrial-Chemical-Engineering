@@ -32,7 +32,11 @@ public final class SheetTags {
      * for a tag the data has no record of, or a target for a tag with a profile, refuses the feed with the tag's name.
      */
     public static TagSet crude(FlowThermo thermo, Flowsheet.Crude crude, double[] moles) {
-        var model = thermo.tagModel();
+        return crude(thermo.tagModel(), crude, moles);
+    }
+
+    /** {@link #crude(FlowThermo, Flowsheet.Crude, double[])} on tag model {@code model} (a feed's door converts with it, WP8e). */
+    public static TagSet crude(com.wormzjl.icheme.science.solute.TagModel model, Flowsheet.Crude crude, double[] moles) {
         int tags = model.tagCount(), carriers = model.carrierCount();
         if (moles.length != carriers) throw new IllegalArgumentException("A feed of " + moles.length + " compounds on " + carriers + " tag carriers");
         var factors = new double[tags];

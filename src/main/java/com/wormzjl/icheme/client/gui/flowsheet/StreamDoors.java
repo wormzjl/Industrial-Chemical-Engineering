@@ -45,16 +45,30 @@ public final class StreamDoors {
     /**
      * The phase keys, then the phase's table: its components, or on the Solid key the solids the run carries (the owner,
      * 2026-11-04, "Fill Solid key, drop tab"). Until the player picks a key, the door shows the phase that holds the most (the
-     * owner: OFFGAS, 99.6 % gas, opened on a trace liquid's composition; "The largest phase").
+     * owner: OFFGAS, 99.6 % gas, opened on a trace liquid's composition; "The largest phase"). A stream that states its contents
+     * (tags) has a Contents key last (WP8e, the owner's pick 2A): the table a vessel's page shows ({@link StreamContents}).
      */
     static Door.Glass contents(SheetContext x, Flowsheet.Stream stream, Door.View view) {
-        var keys = phaseKeys(x, stream);
-        if (!view.phasePicked) view.phase = largest(x, stream);
+        var keys = new ArrayList<>(phaseKeys(x, stream));
+        var stated = StreamContents.meters(x.fluids().model(), x.solved(stream), x.t());
+        if (!stated.isEmpty()) keys.add(x.t().get("fluid.phase.contents"));
+        if (!view.phasePicked || view.phase >= keys.size()) view.phase = largest(x, stream);
         return new Door.Glass() {
             @Override public void draw(Canvas c, Skin skin, Rect box) {
                 var u = x.units();
                 var solved = x.solved(stream);
-                var below = new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20);
+                int top = twoRows(box.w(), keys.size()) ? 40 : 20;
+                var below = new Rect(box.x(), box.y() + top, box.w(), box.h() - top);
+                if (view.phase == 4) {
+                    var rows = new ArrayList<List<String>>();
+                    for (var r : stated) rows.add(List.of(x.t().get("fluid." + r.key()), r.value(), r.unit()));
+                    var table = com.wormzjl.icheme.client.gui.common.DialogColumns.table(List.of(x.t().get("fluid.phase.contents"), x.t().get("fluid.contents_value"), x.t().get("fluid.contents_unit")),
+                            rows, null, box.w() - 2, c.measure());
+                    c.clip(below);
+                    com.wormzjl.icheme.client.gui.common.DialogColumns.draw(c, table, below, 0);
+                    c.unclip();
+                    return;
+                }
                 if (view.phase == 3) {
                     Door.table(c, below, new int[]{box.w() - 120, 60, 60}, solidRows(x, solved));
                     return;
@@ -67,11 +81,24 @@ public final class StreamDoors {
 
             @Override public List<Door.Slot> slots(Rect box) {
                 var slots = new ArrayList<Door.Slot>();
-                int n = keys.size(), tw = (box.w() - 3 * (n - 1)) / n;
-                for (int i = 0; i < n; i++) slots.add(Door.Slot.key("phase/" + i, new Rect(box.x() + i * (tw + 3), box.y(), tw, 16), keys.get(i), i == view.phase));
+                // Where the Contents key would leave a phase key under its 62 px, it stands on a row of its own at the right.
+                boolean two = twoRows(box.w(), keys.size());
+                int n = two ? 4 : keys.size(), tw = (box.w() - 3 * (n - 1)) / n;
+                for (int i = 0; i < keys.size(); i++) {
+                    int col = two && i == 4 ? 3 : i, row = two && i == 4 ? 20 : 0;
+                    slots.add(Door.Slot.key("phase/" + i, new Rect(box.x() + col * (tw + 3), box.y() + row, tw, 16), keys.get(i), i == view.phase));
+                }
                 return slots;
             }
         };
+    }
+
+    /** The narrowest a phase key may be (the owner, 2026-11-04: the names are never shortened). */
+    static final int PHASE_KEY = 62;
+
+    /** Whether {@code n} keys (the four phases and Contents) take two rows on a glass {@code w} px wide. */
+    static boolean twoRows(int w, int n) {
+        return n > 4 && (w - 3 * (n - 1)) / n < PHASE_KEY;
     }
 
     /** The phase with the most moles: organic, aqueous or gas; Solid where the stream carries solids and no fluid; organic before a run. */
@@ -131,6 +158,8 @@ public final class StreamDoors {
             if (setBy != null) flow.add(new Column.Line(setBy, Palette.ACCENT));
             rows.add(Door.group(x.text("door.group.flow"), flow.toArray(Column.Row[]::new)));
             values.put("flow", x.feedFlow(stream));
+            var crude = crude(x, stream, values);
+            if (crude != null) rows.add(crude);
             rows.add(Door.phases(x.text("door.group.phases"), props == null ? StreamProps.Phases.NONE : props.phases(), x.t()));
             rows.add(Door.group(x.text("door.group.readings"), Door.meter(x.text("door.mass_flow"), props == null ? "" : u.tonnes(props.mass()), u.tonnesUnit()), Door.meter(x.text("door.density"), props == null ? "" : SheetUnits.number(1, props.density()), "kg/m³"),
                     Door.meter(x.text("door.mean_weight"), props == null ? "" : SheetUnits.number(1, props.weight()), "kg/kmol")));
@@ -159,6 +188,10 @@ public final class StreamDoors {
                 else if (key.equals("copy")) view.said = copy(x, stream);
                 else if (key.equals("paste")) view.said = paste(x, stream.id(), false);
                 else if (key.equals("paste_state")) view.said = paste(x, stream.id(), true);
+                else if (key.equals("crude/state")) {
+                    var f = x.editor().stream(stream.id()).feed();
+                    x.editor().setFeed(stream.id(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), new Flowsheet.Crude(stream.name(), Map.of(), new com.google.gson.JsonObject())), "crude " + stream.id());
+                }
             }
         });
     }
@@ -201,6 +234,10 @@ public final class StreamDoors {
             add(x, id, text);
             return;
         }
+        if (key.startsWith("crude/")) {
+            writeCrude(x, id, key.substring(6), text);
+            return;
+        }
         var value = SheetContext.number(text);
         if (value == null) return;
         var u = x.units();
@@ -236,6 +273,54 @@ public final class StreamDoors {
             amounts.put(component, share * total);
         }
         return new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude());
+    }
+
+    /**
+     * The feed's Crude group (WP8e, the owner's pick 1A): its label, then an LCD entry per whole-crude value an assay sheet
+     * states ({@link CrudeEntries}), shown on the feed's present cuts; a feed that states no crude has a key that states one
+     * (factors 1, no targets). None where the network's stock axis cannot be had.
+     */
+    private static Column.@Nullable Row crude(SheetContext x, Flowsheet.Stream stream, Map<String, String> values) {
+        var axis = StreamContents.axis(x.fluids().model());
+        if (axis == null) return null;
+        var feed = stream.feed();
+        if (feed.crude() == null)
+            return Door.group(x.text("door.group.crude"), new Column.Line(x.text("door.crude.none"), Palette.MUTED),
+                    new Column.Buttons(List.of(Door.key("crude/state", x.text("door.crude.state"), !x.editor().locked(), x.text("hint.crude_state")))));
+        var reading = CrudeEntries.reading(axis, feed.crude(), moles(x, feed));
+        var rows = new ArrayList<Column.Row>(List.of(new Column.Line(feed.crude().label(), Palette.TEXT)));
+        for (var e : CrudeEntries.entries(axis)) {
+            String key = "crude/" + e.tag();
+            rows.add(Door.entry(key, x.t().get("fluid.contents_" + e.name()), e.unit()));
+            double v = CrudeEntries.value(reading, e);
+            values.put(key, Double.isFinite(v) ? SheetUnits.number(e.digits(), v) : "");
+        }
+        return Door.group(x.text("door.group.crude"), rows.toArray(Column.Row[]::new));
+    }
+
+    /** A feed's moles on the axis, mol/s. */
+    private static double[] moles(SheetContext x, Flowsheet.Feed feed) {
+        var axis = x.fluids().axis();
+        var out = new double[axis.size()];
+        for (var e : feed.amounts().entrySet()) {
+            int i = axis.indexOf(e.getKey());
+            if (i >= 0) out[i] = e.getValue();
+        }
+        return out;
+    }
+
+    /** A whole-crude value typed on the feed's Crude group: its factor or target solved on the feed's present cuts ({@link CrudeEntries#typed}). */
+    private static void writeCrude(SheetContext x, String id, String tag, String text) {
+        var feed = x.editor().stream(id).feed();
+        var value = SheetContext.number(text);
+        var axis = StreamContents.axis(x.fluids().model());
+        if (value == null || feed.crude() == null || axis == null) return;
+        for (var e : CrudeEntries.entries(axis)) {
+            if (!e.tag().equals(tag)) continue;
+            var next = CrudeEntries.typed(axis, feed.crude(), moles(x, feed), e, value);
+            if (!next.equals(feed.crude())) x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), feed.amounts(), feed.solids(), feed.unknown(), next), "entry " + id + " crude/" + tag);
+            return;
+        }
     }
 
     /** Adds the one component the text names, as the player types it. */

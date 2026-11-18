@@ -308,6 +308,9 @@ public final class UnitDoors {
             default -> throw new IllegalArgumentException("No door for " + unit.type());
         }
         if (glass == null) glass = view.tab == 1 ? UnitGlass.streams(x, unit) : UnitGlass.sketch(x, unit);
+        // What a heat side's records did on the last run, on the Design tab (WP8e, 4A).
+        var reactions = view.tab == 0 ? ReactionRows.group(x, id, false) : null;
+        if (reactions != null) r.rows.add(reactions);
         var title = x.t().get(Tiles.name(unit.type()));
         var status = status(x, unit);
         var entries = r.entries;
