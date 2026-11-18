@@ -1675,6 +1675,28 @@ class ColumnRunTest {
     }
 
     /**
+     * WP7g follow-up: erosion is each cycle's own. A column that eroded while fed (the solids' rate at the bottom, no corrosion
+     * part) and then takes no feed (its reflux pump without power) loses no wall: its rate is 0 and its loss stays.
+     */
+    @Test void aColumnThatErodedWhileFedLosesNoWallOnACycleWithoutFeed() {
+        feedSolids=new SlurryFeed(4e-3,List.of(new SlurryFeed.Grade("icheme:demo_particle",com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres("10"),1)));productPort=Port.BOTTOMS;lineBore=productBore=.005;pumpMember=true;
+        var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
+        ops.wear(()->new Integrity.Settings(true,20,true,true,true,.05),list->null);
+        powered(r,3000,true);
+        assertTrue(ops.last(unit).feedMoles()>0,ops.status(unit));
+        assertTrue(ops.run(unit).wallRate>0,"fed: the solids erode the bottom");
+        assertTrue(world.ledger.column(unit).wallLoss()>0,"fed: the wall is lost");
+        powered(r,4500,false);
+        assertEquals(0,ops.last(unit).feedMoles(),"no power: no feed taken");
+        double before=world.ledger.column(unit).wallLoss();
+        powered(r,6000,false);
+        assertEquals(0,ops.last(unit).feedMoles(),"still no feed taken");
+        assertEquals(0,ops.run(unit).wallRate,0,"no feed: no erosion");
+        assertNull(ops.run(unit).wallMechanism);
+        assertEquals(before,world.ledger.column(unit).wallLoss(),0,"no wall lost on cycles without feed");
+    }
+
+    /**
      * WP8: without solids the trays stay clean and only the corrosion part books, at the rate of the matrix on the bottoms
      * of the installed table (here a standard that reads the feed's gas as oxygen: an oxygen fire on carbon steel).
      */
@@ -1697,7 +1719,7 @@ class ColumnRunTest {
         double perCycle=expected.rate()*5/(Integrity.Settings.DEFAULT.yearProcessHours()*3600);double cycles=u.wallLoss()/perCycle;
         assertTrue(cycles>=1,"the wall thins: "+u.wallLoss());
         assertEquals(Math.rint(cycles),cycles,1e-6,"booked a whole number of cycles");
-        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.OXYGEN_FIRE,ops.parts(unit).getFirst().mechanism(),"the bottom's (WP7e: the first part)");
+        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.OXYGEN_FIRE,run.wallMechanism,"the bottom's (WP7g: the worst spot)");
     }
 
     /**
@@ -1711,7 +1733,7 @@ class ColumnRunTest {
         var u=world.ledger.column(unit);world.ledger.column(u.withWear(.7,u.material().allowance()));
         world.runTo(1700);
         assertEquals(Condition.LEAKING,Condition.binding(ops.conditions(unit)).condition(),ops.status(unit));
-        assertTrue(ops.status(unit).startsWith("UPSET: the bottom's wall is through"),ops.status(unit));
+        assertTrue(ops.status(unit).startsWith("UPSET: the wall is through"),ops.status(unit));
         assertTrue(EquipmentAlarm.column(ops.conditions(unit)).contains(EquipmentAlarm.UPSET));
         assertNotNull(Condition.find(ops.conditions(unit),Condition.TRAYS_FOULED));
         double taken=sum(world.ledger.column(unit).totals().taken().moles());

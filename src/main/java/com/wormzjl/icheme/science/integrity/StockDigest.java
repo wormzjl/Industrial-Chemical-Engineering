@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.science.integrity;
 
-import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
@@ -12,7 +11,8 @@ import java.util.List;
  * A state and its tags to a corrosion digest (batch 2026-11-16-solute-reaction-system, WP8d; WP3a, WP5): the one function the
  * world's walls ({@code Integrity}) and a sheet's Materials tab ({@code SheetMetallurgy}) both call. Pure and Minecraft-free.
  *
- * <p>The state's slots give the moles, the oil and the aqueous liquid. Without tags, the standard's static contents
+ * <p>The state's phases ({@link Phases}, read from a fluid state by the caller: this layer is below the fluid's) give the
+ * moles, the oil and the aqueous liquid. Without tags, the standard's static contents
  * ({@link CorrosionStandard#digest}, {@code kw} as given). With tags: the sulfur and acid tags per kg of each compound
  * ({@link TagModel#perKg} on the holdup's moles), the strong acid's and the base's ion tags and the caustic in mol
  * ({@link TagModel#mol}), scaled by the state's moles over the holdup's, with water's product {@code kw} for the pH.</p>
@@ -59,26 +59,29 @@ public final class StockDigest {
         }
     }
 
+    /** A state's phase amounts, mol by component (views, not copied), its temperature, K, and pressure, Pa. */
+    public record Phases(double[] vapour, double[] liquid, double[] aqueous, double kelvin, double pascal) {}
+
     /**
      * {@code state}'s digest on {@code standard}: with {@code held} null, the static contents; else its tags on the holdup's
      * {@code heldMoles} (the moles they are per), read at {@code indices} of {@code tags}. {@code kw}: water's product at the
      * state's temperature, NaN for no pH.
      */
-    public static CorrosionDigest of(CorrosionStandard standard, FluidThermodynamics.State state, @Nullable TagModel tags, @Nullable TagSet held,
+    public static CorrosionDigest of(CorrosionStandard standard, Phases state, @Nullable TagModel tags, @Nullable TagSet held,
                                      @Nullable double[] heldMoles, @Nullable Indices indices, double kw) {
-        var v = state.vaporAmountsView();
-        var l = state.liquidAmountsView();
-        var a = state.aqueousAmountsView();
+        var v = state.vapour();
+        var l = state.liquid();
+        var a = state.aqueous();
         var total = new double[v.length];
         double sum = 0;
         for (int c = 0; c < total.length; c++) { total[c] = v[c] + l[c] + a[c]; sum += total[c]; }
         if (held == null || tags == null || indices == null || heldMoles == null)
-            return standard.digest(total, state.temperature(), state.pressure(), l, a, null, null, kw, 0, 0, 0);
+            return standard.digest(total, state.kelvin(), state.pascal(), l, a, null, null, kw, 0, 0, 0);
         double held0 = 0;
         for (double m : heldMoles) held0 += m;
         double basis = held0 > 0 && sum > 0 ? sum / held0 : 0;
         if (!Double.isFinite(basis)) basis = 0;
-        return standard.digest(total, state.temperature(), state.pressure(), l, a, tags.perKg(held, indices.sulfur(), heldMoles), tags.perKg(held, indices.acid(), heldMoles),
+        return standard.digest(total, state.kelvin(), state.pascal(), l, a, tags.perKg(held, indices.sulfur(), heldMoles), tags.perKg(held, indices.acid(), heldMoles),
                 kw, basis * tags.mol(held, indices.acidIon()), basis * tags.mol(held, indices.baseIon()), basis * tags.mol(held, indices.caustic()));
     }
 }

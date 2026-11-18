@@ -542,99 +542,104 @@ class ColumnTagsTest {
         return out.toString();
     }
 
-    // ---------------- WP7e: the wall per part ----------------
+    // ---------------- WP7g: the column is one wall ----------------
 
-    /** The top's readings the parts' rig stands at: a top at 390 K and 260 kPa, the bottom at 280 kPa, 0.05 kg of reflux per mol of feed. */
+    /** The top's readings the spots' rig stands at: a top at 390 K and 260 kPa, the bottom at 280 kPa, 0.05 kg of reflux per mol of feed. */
     static final ColumnUnit.Probes TOP_PROBES=new ColumnUnit.Probes(260000,390,280000,560,250000,330,.05,.08);
     /** The five-product top rig, its bottoms at 600 K (the sulfur oil attacks there), with the network's corrosion standard, the default walls' settings and {@link #TOP_PROBES}. */
-    static Rig partsRig(double ammonia) {
+    static Rig spotsRig(double ammonia) {
         var r=topRig(TOP_PORTS,ColumnTagsTest::topProduct,ammonia,true,600,0);
         r.ops().wear(()->Integrity.Settings.DEFAULT,FluidWorldAuthority.corrosionStandards(r.world().catalog,r.world().model));
         r.ops().run(r.unit()).probes=TOP_PROBES;
         return r;
     }
-    private static ColumnOperation.PartRate rate(Rig r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind kind){return r.ops().parts(r.unit()).stream().filter(p->p.part().kind()==kind).findFirst().orElse(null);}
+    private static final com.wormzjl.icheme.science.integrity.ColumnParts.Kind FEED=com.wormzjl.icheme.science.integrity.ColumnParts.Kind.FEED,BOTTOM=com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM,
+            DRAW=com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW,TOP=com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP,CONDENSER=com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER;
+    /** The last cycle's rate of {@code kind}'s spot on the column's material, mm/y; NaN where the column has none. */
+    private static double spot(Rig r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind kind) {
+        var u=r.world().ledger.column(r.unit());
+        return r.ops().run(r.unit()).spots.stream().filter(s->s.part().kind()==kind).findFirst().map(s->com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(u.material(),s.digest()).rate()).orElse(Double.NaN);
+    }
 
     /**
-     * WP7e: each part of the wall loses its own rate over each cycle's time; the condenser's sour water is wet at its pH and
-     * corrodes by the acid; a condenser wall through on carbon steel trips LEAKING with its name; the constructor's repair
-     * zeroes every part; the parts' losses survive the facts.
+     * WP7g: the column is one wall. The last cycle read the feed, the bottom, the draw, the top and the condenser; the wall
+     * loses its worst spot's rate over each cycle's time; the conditions name no spot; the wall loss alone round trips the
+     * facts; a wall through trips LEAKING; the constructor's repair resets the wall loss.
      */
-    @Test void eachPartOfTheWallLosesItsRateAndTheCondenserThroughTripsTheColumn() {
-        var r=partsRig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
+    @Test void theColumnIsOneWallLostAtItsWorstSpotsRate() {
+        var r=spotsRig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
         world.runTo(3000);
-        var parts=ops.parts(unit);
-        assertEquals(List.of(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER),parts.stream().map(p->p.part().kind()).toList(),"the parts of the five products");
+        var run=ops.run(unit);
+        assertEquals(List.of(FEED,BOTTOM,DRAW,TOP,CONDENSER),run.spots.stream().map(s->s.part().kind()).toList(),"the feed, then the five products' spots");
         var settings=Integrity.Settings.DEFAULT;double seconds=world.coordinator.time().seconds(ColumnOperation.CYCLE_TICKS),year=settings.yearProcessHours()*3600;
         long tick=world.ledger.onlineTick();int cycles=0;
-        for(int i=0;i<6;i++) {
-            var before=world.ledger.column(unit);tick+=ColumnOperation.CYCLE_TICKS;world.runTo(tick);var after=world.ledger.column(unit);
-            if(after.totals().taken().total()==before.totals().taken().total())continue;
-            cycles++;
-            for(var p:ops.parts(unit)) {
-                double rate=p.part().kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM?ops.run(unit).wallRate:p.corrosion();
-                assertEquals(before.loss(p.part())+rate*seconds/year,after.loss(p.part()),1e-15*Math.max(after.loss(p.part()),1e-12),p.part().label()+": its rate over the cycle's time");
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED=true;
+        try {
+            for(int i=0;i<6;i++) {
+                var before=world.ledger.column(unit);tick+=ColumnOperation.CYCLE_TICKS;world.runTo(tick);var after=world.ledger.column(unit);
+                if(after.totals().taken().total()==before.totals().taken().total())continue;
+                cycles++;
+                double worst=0;for(var k:List.of(FEED,BOTTOM,DRAW,TOP,CONDENSER))worst=Math.max(worst,spot(r,k));
+                assertEquals(worst,run.wallRate,1e-12*worst,"the worst spot's rate (no solids: no erosion)");
+                assertEquals(before.wallLoss()+run.wallRate*seconds/year,after.wallLoss(),1e-12*Math.max(after.wallLoss(),1e-12),"the one wall loses the worst rate over the cycle's time");
             }
+            // B: one flash of the taken feed per cycle that took feed, none failed.
+            assertEquals(cycles,com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.columnFeedFlashes.sum(),"one feed flash per cycle that took feed");
+            assertEquals(0,com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.columnFeedFlashFailures.sum());
+        } finally {
+            com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED=false;com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();
         }
         assertTrue(cycles>=3,"cycles that took feed: "+cycles);
-        var condenser=rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER);var top=rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP);var bottom=rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM);
         var u=world.ledger.column(unit);
-        System.out.printf(Locale.ROOT,"WP7E_RIG condenser %.4f mm/y (%s, pH %.4f, the sour water's %.4f); top %.4f mm/y (wet %s, pH %.4f); bottom %.4e mm/y (%s); draw %.4e; losses %s%n",
-                condenser.corrosion(),condenser.mechanism(),condenser.ph(),ops.sourPh(unit),top.corrosion(),top.wet(),top.ph(),bottom.corrosion(),bottom.mechanism(),rate(r,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW).corrosion(),u.parts());
-        assertTrue(condenser.wet(),"the condenser's sour water");
-        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,condenser.mechanism());
-        assertEquals(ops.sourPh(unit),condenser.ph(),.02,"the condenser's pH is the sour water's");
-        assertTrue(condenser.corrosion()>1,"the acid's rate on carbon steel: "+condenser.corrosion());
-        // The facts: the parts' losses round trip; the bottom's is the wall loss.
+        System.out.printf(Locale.ROOT,"WP7G_RIG %s governs %.4f mm/y on %s (%s, wet %s, pH %.4f); feed %.4e, bottom %.4e, draw %.4e, top %.4f, condenser %.4f mm/y%n",
+                run.wallPart.label(),run.wallRate,u.material(),run.wallMechanism,run.wallWet,run.wallPh,spot(r,FEED),spot(r,BOTTOM),spot(r,DRAW),spot(r,TOP),spot(r,CONDENSER));
+        assertEquals(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL,u.material());
+        assertTrue(run.wallPart.kind()==TOP||run.wallPart.kind()==CONDENSER,"the acid's top governs: "+run.wallPart);
+        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,run.wallMechanism);
+        assertTrue(run.wallWet&&run.wallPh<2,"wet at its pH: "+run.wallPh);
+        var view=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear();
+        assertEquals(run.wallRate,view.rate(),0);assertEquals(run.wallMechanism,view.mechanism());assertTrue(view.wet());assertEquals(run.wallPh,view.ph(),0);
+        // The facts: the wall loss round trips, with no list beside it.
         var bytes=FluidFacts.section(f->new ColumnFacts().write(f,world.ledger.snapshot()));
         var builder=FluidFacts.World.builder();FluidFacts.read(bytes,0,bytes.length,"columns",q->{new ColumnFacts().read(q,builder);return null;});
         var back=builder.build().columns().stream().filter(c->c.id()==unit).findFirst().orElseThrow();
-        assertEquals(u.parts(),back.parts(),"the parts' losses read back");assertEquals(u.wallLoss(),back.wallLoss(),0);
-        assertEquals(3,u.parts().size(),"the draw, the top and the condenser beside the bottom");
-        assertTrue(u.parts().stream().allMatch(p->p.material()==null),"written with no material of their own");
-        // The condenser through on carbon steel: LEAKING, named.
-        var walls=new ArrayList<ColumnUnit.PartWall>();for(var p:u.parts())walls.add(p.kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER?p.withLoss(u.material().allowance()):p);
-        world.ledger.column(u.withParts(walls));
+        assertEquals(u.wallLoss(),back.wallLoss(),0);assertEquals(u.material(),back.material());
+        // Thin, then through: the conditions name no spot.
+        double allowance=u.material().allowance();
+        world.ledger.column(world.ledger.column(unit).withWear(u.trayFouling(),.9*allowance));
+        tick+=ColumnOperation.CYCLE_TICKS;world.runTo(tick);
+        var texts=ops.conditions(unit).stream().map(c->c.text()).toList();
+        assertTrue(texts.stream().anyMatch(s->s.startsWith("thin wall: ")||s.startsWith("weeping: ")),texts.toString());
+        for(var s:texts)for(var label:List.of("feed","bottom","draw","top","condenser"))assertFalse(s.contains(label),"no spot named: "+s);
+        world.ledger.column(world.ledger.column(unit).withWear(u.trayFouling(),allowance));
         tick+=3*ColumnOperation.CYCLE_TICKS;world.runTo(tick);
         assertEquals(com.wormzjl.icheme.science.plant.column.Condition.LEAKING,com.wormzjl.icheme.science.plant.column.Condition.binding(ops.conditions(unit)).condition(),ops.status(unit));
-        assertTrue(ops.status(unit).startsWith("UPSET: the condenser's wall is through"),ops.status(unit));
-        var view=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN);
-        assertEquals(0,view.wear().wallLeft(),0,"the page shows the part with no wall left");
-        // WP7f: the view lists every part, bottom first, condenser last, each with its own wall left and its last rate.
-        var listed=view.wear().parts();
-        assertEquals(List.of(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.DRAW,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER),listed.stream().map(p->p.kind()).toList());
-        assertEquals(0,listed.getLast().wallLeft(),0,"the condenser through");
-        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,listed.getLast().mechanism());
-        assertTrue(listed.getLast().wet()&&listed.getLast().ph()<2,"wet at its pH");
-        // Stopped and repaired: every part is new.
+        assertTrue(ops.status(unit).startsWith("UPSET: the wall is through"),ops.status(unit));
+        assertEquals(0,ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear().wallLeft(),0,"the page shows no wall left");
+        // Stopped and repaired: the wall loss alone resets.
         ops.stop(unit,false,edits->world.registry.submit(edits,world.ledger.nextIdentity(),null));
         tick+=20*ColumnOperation.CYCLE_TICKS;world.runTo(tick);
         assertFalse(world.ledger.column(unit).running(),ops.status(unit));
+        var fouling=world.ledger.column(unit).trayFouling();
         var answers=new ArrayList<Integrity.Outcome>();ops.queueRepair(unit,answers::add);ops.apply();
         assertEquals(List.of(Integrity.Outcome.REPAIRED),answers);
         var repaired=world.ledger.column(unit);
-        assertEquals(0,repaired.wallLoss(),0);
-        for(var p:repaired.parts())assertEquals(0,p.loss(),0,p.part().label()+" repaired");
-        assertEquals(3,repaired.parts().size(),"the parts keep their entries");
-        var stoppedView=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear();
-        assertEquals(4,stoppedView.parts().size(),"a stopped column lists the parts its facts hold");
-        assertTrue(stoppedView.parts().stream().allMatch(p->p.rate()==0&&p.wallLeft()==1),"repaired, at no rate");
+        assertEquals(0,repaired.wallLoss(),0);assertEquals(fouling,repaired.trayFouling(),0,"the trays as they were");
+        var stopped=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear();
+        assertEquals(1,stopped.wallLeft(),0);assertEquals(0,stopped.rate(),0);assertNull(stopped.mechanism(),"stopped: no attack shown");
     }
 
-    /** WP7e: ammonium at 2 mol per mol of acid stops the condenser's acid attack and leaves the bottom's rate as it was. */
-    @Test void ammoniaAtTwicePerAcidStopsTheCondensersAcidAttackAndLeavesTheBottom() {
-        var acid=partsRig(0);acid.world().runTo(3000);
-        var base=partsRig(2);base.world().runTo(3000);
-        var a=rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER);var b=rate(base,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER);
-        System.out.printf(Locale.ROOT,"WP7E_AMMONIA condenser pH %.4f -> %.4f, %.4f -> %.4f mm/y (%s); bottom %.6e -> %.6e mm/y%n",a.ph(),b.ph(),a.corrosion(),b.corrosion(),b.mechanism(),
-                rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion(),rate(base,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion());
-        assertTrue(b.ph()>5.5,"basic: "+b.ph());
-        assertNotEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,b.mechanism());
-        assertTrue(b.corrosion()<1e-3*a.corrosion(),"the acid's rate gone: "+b.corrosion());
-        double ab=rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion(),bb=rate(base,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).corrosion();
-        assertTrue(ab>0,"the hot sulfur oil attacks the bottom: "+ab);
-        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION,rate(acid,com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM).mechanism());
-        assertEquals(ab,bb,1e-9*ab,"the bottom's rate");
+    /** WP7g: ammonium at 2 mol per mol of acid stops the top's acid attack; the feed or the bottom then governs the wall. */
+    @Test void ammoniaAtTwicePerAcidHandsTheWallToTheFeedOrTheBottom() {
+        var acid=spotsRig(0);acid.world().runTo(3000);
+        var base=spotsRig(2);base.world().runTo(3000);
+        var b=base.ops().run(base.unit());
+        System.out.printf(Locale.ROOT,"WP7G_AMMONIA %s governs %.6f mm/y (%s, wet %s); feed %.6e, bottom %.6f, top %.4e (was %.4f), condenser %.4e (was %.4f) mm/y%n",
+                b.wallPart.label(),b.wallRate,b.wallMechanism,b.wallWet,spot(base,FEED),spot(base,BOTTOM),spot(base,TOP),spot(acid,TOP),spot(base,CONDENSER),spot(acid,CONDENSER));
+        assertTrue(b.wallPart.kind()==FEED||b.wallPart.kind()==BOTTOM,"the feed or the bottom: "+b.wallPart);
+        assertTrue(spot(base,CONDENSER)<1e-3*spot(acid,CONDENSER),"the acid's rate gone: "+spot(base,CONDENSER));
+        assertEquals(Math.max(spot(base,FEED),spot(base,BOTTOM)),b.wallRate,0);
+        assertEquals(spot(acid,BOTTOM),spot(base,BOTTOM),1e-9*spot(acid,BOTTOM),"the bottom's rate");
     }
 
     // ---------------- 5. save and load ----------------

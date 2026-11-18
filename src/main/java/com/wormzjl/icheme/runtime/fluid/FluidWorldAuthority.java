@@ -1469,7 +1469,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         String undriven=electric.settings().needPower()?new ColumnPower(topology,electric,shafts).undriven(members):null;
         if(undriven!=null)return com.wormzjl.icheme.science.plant.column.Refusal.NO_DRIVER.text(undriven);
         var running=new ColumnUnit(unit,request.master(),true,setpoints,stations,existing!=null?existing.totals():ColumnUnit.Totals.empty(m),water,null,false,request.airSurface(),utilities,members,
-                existing!=null?existing.trayFouling():0,existing!=null?existing.wallLoss():0,request.material(),existing!=null?existing.parts():List.of());
+                existing!=null?existing.trayFouling():0,existing!=null?existing.wallLoss():0,request.material());
         var was=existing;topology.column(running);
         try{submit(edits,id);}catch(IllegalArgumentException|IllegalStateException refused){if(was!=null)topology.column(was);else{topology.column(ColumnOperation.explicit(topology.column(unit),model.tagModel()));topology.removeColumn(unit);}return com.wormzjl.icheme.science.plant.column.Refusal.PORTS_DO_NOT_FIT.text(refused.getMessage());}
         columns.refresh();

@@ -6,10 +6,14 @@ import java.util.Objects;
 import java.util.function.DoubleUnaryOperator;
 
 /**
- * The parts of a running column's wall and the fluid each one sees (batch 2026-11-16-solute-reaction-system, WP7e): a
- * column is not one wall on its bottoms. Pure and Minecraft-free; {@link CorrosionStandard#digest} (its eleven-argument
- * form) does the arithmetic of each part.
+ * The spots of a column's wall one rating reads, and the fluid each one sees (batch 2026-11-16-solute-reaction-system, WP7e;
+ * WP7g, the owner's decision of 2026-11-18: a column is one wall, "Feed counts, no parts"). The column is built of one
+ * material and fails where it fails first: its rate is its worst spot's ({@link #rating}). Pure and Minecraft-free;
+ * {@link CorrosionStandard#digest} (its eleven-argument form) does the arithmetic of each spot.
  * <ul>
+ * <li>{@link Kind#FEED} {@code j}: feed {@code j} as it enters, at its temperature and pressure; its water aqueous only at or
+ * below water's saturation temperature at its pressure, else the spot is dry (a hot crude feed is rated by its oil alone, a
+ * cold water feed by its water). A steam inlet is no feed spot.</li>
  * <li>{@link Kind#BOTTOM}: the bottoms product, hot oil; its water is its aqueous part.</li>
  * <li>{@link Kind#DRAW} {@code j}: side draw {@code j}, as the bottom.</li>
  * <li>{@link Kind#TOP}: the vapour leaving the top tray, the off gas, distillate and sour water products with the reflux (the
@@ -33,23 +37,24 @@ public final class ColumnParts {
     /** The share of the overhead's water liquid on a wet top (the first condensate), which holds all the acid (WP7e). */
     public static final double FIRST_CONDENSATE = .1;
 
-    /** A part's kind; saved by name: append-only. */
-    public enum Kind { BOTTOM, DRAW, TOP, CONDENSER }
+    /** A spot's kind, in the order a rating reads them (the first on a tie). */
+    public enum Kind { FEED, BOTTOM, DRAW, TOP, CONDENSER }
 
     /**
      * The product streams a column's parts read, by the names of the column's outlet ports (this package stays below the
      * column's: the caller maps its ports by name).
      */
-    public enum Stream { OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS }
+    public enum Stream { FEED, OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS }
 
     /** A part of the wall: its kind and, for a draw, which (0 otherwise). */
     public record Part(Kind kind, int index) {
         public static final Part BOTTOM = new Part(Kind.BOTTOM, 0);
         public Part { Objects.requireNonNull(kind); if (index < 0) throw new IllegalArgumentException("part index " + index); }
 
-        /** The part's name in a notice: "the bottom", "side draw 2", "the top", "the condenser". */
+        /** The spot's name in a log line: "the feed", "the bottom", "side draw 2", "the top", "the condenser". */
         public String label() {
             return switch (kind) {
+                case FEED -> index == 0 ? "the feed" : "feed " + (index + 1);
                 case BOTTOM -> "the bottom";
                 case DRAW -> "side draw " + (index + 1);
                 case TOP -> "the top";
@@ -61,11 +66,16 @@ public final class ColumnParts {
     /**
      * A cycle's product as the parts read it: its stream (its port) and index, moles per compound, temperature (K) and pressure (Pa);
      * {@code sulfur} and {@code acid} kg per kg of each compound from its tags (null: the standard's static values), and its
-     * ion accounts and caustic, mol, signed (a debt below 0).
+     * ion accounts and caustic, mol, signed (a debt below 0). A feed ({@link Stream#FEED}, WP7g) also carries its flash at
+     * its temperature and pressure: {@code oil} its liquid oil's moles and {@code aqueous} its free water's (null: none, a
+     * feed all vapour); every other product leaves both null.
      */
     public record Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
-                          double acidIon, double baseIon, double caustic) {
+                          double acidIon, double baseIon, double caustic, double[] oil, double[] aqueous) {
         public Product { Objects.requireNonNull(port); Objects.requireNonNull(moles); }
+        /** A product with its tags and no flash. */
+        public Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
+                       double acidIon, double baseIon, double caustic) { this(port, index, moles, kelvin, pascal, sulfur, acid, acidIon, baseIon, caustic, null, null); }
         /** A product without tags: the standard's static contents, no accounts. */
         public Product(Stream port, int index, double[] moles, double kelvin, double pascal) { this(port, index, moles, kelvin, pascal, null, null, 0, 0, 0); }
     }
@@ -77,10 +87,10 @@ public final class ColumnParts {
     public record Read(Part part, CorrosionDigest digest) {}
 
     /**
-     * The parts of a column of {@code products} and their digests, in the order bottom, draws, top, condenser.
+     * The spots of a column of {@code products} and their digests, in the order feeds, bottom, draws, top, condenser.
      *
      * @param standard    the corrosion standard of the list
-     * @param products    the cycle's products after the top's split
+     * @param products    the cycle's feeds as they enter ({@link Stream#FEED}) and its products after the top's split
      * @param weights     the molar masses of the list, kg/mol
      * @param top         the top's readings, or null: no {@link Kind#TOP} part
      * @param bottomPascal the bottom's pressure, Pa; NaN: the bottoms product's
@@ -101,6 +111,8 @@ public final class ColumnParts {
                 default -> {}
             }
         }
+        products.stream().filter(p -> p.port() == Stream.FEED).sorted((a, b) -> Integer.compare(a.index(), b.index()))
+                .forEach(p -> out.add(new Read(new Part(Kind.FEED, p.index()), feed(standard, p, kw))));
         for (var p : products) if (p.port() == Stream.BOTTOMS && p.index() == 0)
             out.add(new Read(Part.BOTTOM, liquid(standard, p, Double.isNaN(bottomPascal) ? p.pascal() : bottomPascal, kw)));
         products.stream().filter(p -> p.port() == Stream.DRAW).sorted((a, b) -> Integer.compare(a.index(), b.index()))
@@ -132,6 +144,51 @@ public final class ColumnParts {
             out.add(new Read(new Part(Kind.CONDENSER, 0), digest(standard, overhead, weights, moles, at.kelvin(), at.pascal(), oil, aqueous, kw, 0, distillate)));
         }
         return out;
+    }
+
+    /**
+     * A feed's digest as it enters (WP7g, B: the wall is wetted by its liquid): its flash's liquid oil the oil, its free water
+     * the aqueous liquid; a feed all vapour is dry with no oil (rate 0). Its tags are the caller's, on its liquid's carriers.
+     */
+    private static CorrosionDigest feed(CorrosionStandard standard, Product p, DoubleUnaryOperator kw) {
+        int n = p.moles().length;
+        var oil = p.oil() == null ? new double[n] : p.oil();
+        var aqueous = p.aqueous() == null ? new double[n] : p.aqueous();
+        return standard.digest(p.moles(), p.kelvin(), p.pascal(), oil, aqueous, p.sulfur(), p.acid(), constant(kw, p.kelvin()),
+                p.acidIon(), p.baseIon(), p.caustic());
+    }
+
+    /**
+     * A column's rating on {@code material} (WP7g): the spot with the largest rate, the first in the order on a tie; its rate,
+     * mm/y, what governs it, whether it is wet and its pH (NaN for none). {@code part} null, rate 0 and no mechanism where none
+     * attacks.
+     */
+    public record Rating(Part part, double rate, Mechanism mechanism, boolean wet, double ph) {
+        public static final Rating NONE = new Rating(null, 0, null, false, Double.NaN);
+    }
+
+    /** {@code spots}' rating on {@code material}: the largest {@link CorrosionLaw#inside} rate. */
+    public static Rating rating(List<Read> spots, Metallurgy material) {
+        return rating(spots, material, true, part -> 0);
+    }
+
+    /**
+     * {@code spots}' rating on {@code material}: each spot's {@link CorrosionLaw#inside} rate where {@code corrosion} is on,
+     * plus {@code erosion} of its part (the world: the solids' at the bottom alone), the largest of them; erosion governs a
+     * spot where it is the larger share.
+     */
+    public static Rating rating(List<Read> spots, Metallurgy material, boolean corrosion, java.util.function.ToDoubleFunction<Part> erosion) {
+        var best = Rating.NONE;
+        for (var s : spots) {
+            var inside = corrosion ? CorrosionLaw.inside(material, s.digest()) : CorrosionLaw.Inside.NONE;
+            double attack = Double.isFinite(inside.rate()) && inside.rate() > 0 ? inside.rate() : 0;
+            double worn = erosion.applyAsDouble(s.part());
+            if (!(worn > 0) || !Double.isFinite(worn)) worn = 0;
+            double rate = attack + worn;
+            if (rate > best.rate())
+                best = new Rating(s.part(), rate, worn > attack ? Mechanism.EROSION : inside.mechanism(), s.digest().wet(), s.digest().ph());
+        }
+        return best;
     }
 
     /** A liquid product's digest: its water the aqueous part, the rest its oil. */

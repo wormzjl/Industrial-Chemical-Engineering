@@ -182,20 +182,12 @@ public final class AssemblyNetwork {
             b.writeDouble(o.wear().wallLeft());
             b.writeDouble(o.wear().rate());
             b.writeEnum(o.wear().material());
-            // The wall's parts (WP7f of batch 2026-11-16-solute-reaction-system): a count, then each part's kind, index, wall
-            // left, rate, mechanism (a flag, then the enum), wet flag, pH and material.
-            b.writeVarInt(o.wear().parts().size());
-            for (var p : o.wear().parts()) {
-                b.writeEnum(p.kind());
-                b.writeVarInt(p.index());
-                b.writeDouble(p.wallLeft());
-                b.writeDouble(p.rate());
-                b.writeBoolean(p.mechanism() != null);
-                if (p.mechanism() != null) b.writeEnum(p.mechanism());
-                b.writeBoolean(p.wet());
-                b.writeDouble(p.ph());
-                b.writeEnum(p.material());
-            }
+            // The wall's attack (WP7g of batch 2026-11-16-solute-reaction-system, one wall): its worst spot's mechanism (a flag,
+            // then the enum), wet flag and pH.
+            b.writeBoolean(o.wear().mechanism() != null);
+            if (o.wear().mechanism() != null) b.writeEnum(o.wear().mechanism());
+            b.writeBoolean(o.wear().wet());
+            b.writeDouble(o.wear().ph());
         }
         // The reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system), display only: the sour water's pH, then the
         // bottom's site (a flag, its residence time, a count, each record's id and share).
@@ -242,17 +234,10 @@ public final class AssemblyNetwork {
             if (b.readBoolean()) {
                 double fouling = b.readDouble(), left = b.readDouble(), rate = b.readDouble();
                 var material = b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class);
-                var parts = new ArrayList<OperationView.Wear.Part>();
-                for (int i = 0, n = Wire.count(b, OperationView.Wear.MAX_PARTS, 29, "wall part"); i < n; i++) {
-                    var kind = b.readEnum(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.class);
-                    int index = b.readVarInt();
-                    double partLeft = b.readDouble(), partRate = b.readDouble();
-                    var mechanism = b.readBoolean() ? b.readEnum(com.wormzjl.icheme.science.integrity.Mechanism.class) : null;
-                    boolean wet = b.readBoolean();
-                    double ph = b.readDouble();
-                    parts.add(new OperationView.Wear.Part(kind, index, partLeft, partRate, mechanism, wet, ph, b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class)));
-                }
-                wear = new OperationView.Wear(fouling, left, rate, material, parts);
+                var mechanism = b.readBoolean() ? b.readEnum(com.wormzjl.icheme.science.integrity.Mechanism.class) : null;
+                boolean wet = b.readBoolean();
+                double ph = b.readDouble();
+                wear = new OperationView.Wear(fouling, left, rate, material, mechanism, wet, ph);
             }
             double sourPh = b.readDouble();
             OperationView.Bottom bottom = null;
