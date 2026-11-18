@@ -38,9 +38,9 @@ Each thread was told to bring its work to a commit and stop. Section 6 is filled
 
 | Package | Thread | Waits for | Brief |
 |---|---|---|---|
-| WP6 P3b, the salt law at entry | Thermal cracking | Nothing: released, not started. The reader is `DesalterField.drops(desalter, powered, committedState)`; the default desalter has 56 m² (its oil layer 58.7 m²), the brief's table is for 54 m² | `WP6-P3.md`, package B |
-| WP6 P4 stage 2, the desalter's page (owner: layout A) | Device pages | P3b's merge, then the main thread's word | `WP6-P4.md` |
-| WP6 P5, the desalter as a simulator unit | Desalter | WP8e; no brief yet | none |
+| WP6 P3b, the salt law at entry | Thermal cracking | In work since the owner reopened the desalter works (section 8). The reader is `DesalterField.drops(desalter, powered, committedState)`; the default desalter has 56 m² (its oil layer 58.7 m²), the brief's table is for 54 m² | `WP6-P3.md`, package B |
+| WP6 P4 stage 2, the desalter's page (owner: layout A) | Device pages | Part 2a (the record, the status, the group with empty salt meters) in work; part 2b (the salt readings) waits for P3b's merge and the main thread's word | `WP6-P4.md` |
+| WP6 P5, the desalter as a simulator unit | Desalter | Part A (the unit, sizing, door) in work; part B (the salt split) waits for P3b's merge and the main thread's word. It keeps off the shared door builders of the WP8e WIP commit | `WP6-P5.md` |
 | Thermal cracking on a sheet (`SheetReactions.heldBack`; `Result.moles` onto the bottoms stream) | Build | WP8e; no brief yet; needs the owner's approval | none |
 | T5, the coking campaign (at most 200 seeds) | none | The owner's word | none |
 
@@ -82,3 +82,7 @@ Filled in as the reports arrive.
 - Thermal cracking thread: T4 merged; WP6 P3b not started. All four threads are idle; every package branch is merged into the batch except the WIP commit of WP8e stage 2.
 
 State of the batch tip at the end of the wrap-up: every finished package merged; `compileJava` and `compileTestJava` pass; no test run on the merged tree; nothing pushed; no thread working; no wake-up scheduled.
+
+## 8. After the wrap-up: the desalter works reopened
+
+The owner asked whether the desalter was complete (it settles water and draws power, and removes no salt), then said "proceed with desalter works" (2026-11-18). Only the three desalter packages of section 4 run: WP6 P3b, P4 stage 2 and P5. The rest of section 4 and WP8e stage 2 stay stopped. Order of merges: P3b first; then the main thread sends the salt law's reader names to the device pages thread (part 2b) and the desalter thread (part B). The main thread wakes itself every 50 minutes while a thread works.
