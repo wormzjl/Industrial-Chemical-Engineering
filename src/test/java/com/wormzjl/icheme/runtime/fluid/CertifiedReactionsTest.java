@@ -230,6 +230,58 @@ class CertifiedReactionsTest {
         }
         System.out.println("WP4R2_REST first coke by slices " + firstBySlices + " min, on the certificate " + first + " min, its replay pending from " + pending + " min" + rows);
     }
+    /**
+     * WPS-2 (owner decision D40 A amended, 2026-11-18: "A, closure stage"): the resting residue at 753 K, rigid and liquid-full,
+     * 230 kPa above its bubble line, as hold-fuzz seed 4's tank 30 stood. Its 30 s slices make coke with no hold; once the
+     * coke's shrink passes what the liquid's compressibility takes up over that margin, the vessel holds a gas space at its
+     * bubble pressure. Mass closes over the cuts, the tags and the solids; the energy is the start's plus what the slices booked
+     * at the vessel (the exchanges' transfers, the coking heat among them).
+     */
+    @Test void aRigidLiquidFullHotResidueCokesWithNoHoldAndOpensAGasSpace() {
+        double t = 753.15;
+        var n = new double[mw.length]; n[pc11] = 900 / mw[pc11];
+        var probe = unit(t, 2e6, n);
+        double bubble0 = bubble(t, probe.totals());
+        var state = unit(t, bubble0 + 230e3, probe.totals());
+        assertFalse(gas(state), "liquid-full");
+        double oil = new PassiveNetwork.Reservoir(0, 0, state).inventory().moles()[pc11] * mw[pc11];
+        var plain = node(VESSEL, state, NodeKind.RESERVOIR, stock(state, "resins", pc11, .2210 * oil, "asphaltenes", pc11, .2545 * oil, "asphaltene_cores", pc11, 0.0, "coke_fines", pc11, 0.0));
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, state, NodeKind.RESERVOIR, plain.inventory().withRigid(true))), List.of());
+        var plan = TagPlan.of(RECORDS, Map.of(VESSEL, List.of(new TagPlan.Term(record("asphaltene_reaction"), k("asphaltene_reaction", t)), new TagPlan.Term(record("resin_reaction"), k("resin_reaction", t)))),
+                Map.of(), Map.of(VESSEL, List.of(record("core_coking"))));
+        double mass0 = mass(vessel(graph)), u0 = vessel(graph).inventory().internalEnergy(), booked = 0;
+        int firstCoke = -1, opened = -1, steps = 0;
+        var rows = new StringBuilder();
+        for (int step = 1; step <= 120 && (opened < 0 || step <= opened + 2); step++) {
+            var result = solve(graph, 30, plan);
+            for (var b : result.boundaries()) if (b.nodeId() == VESSEL) booked += b.totalEnergyJoule();
+            graph = result.graph(); steps = step;
+            var node = vessel(graph); var s = node.state();
+            if (firstCoke < 0 && coke(node) > 0) firstCoke = step;
+            if (opened < 0 && gas(s)) opened = step;
+            if (firstCoke > 0 && (step <= firstCoke + 1 || step >= opened - 1 && opened > 0))
+                rows.append(String.format(Locale.ROOT, "%n  %5.1f min: %.3f K %.0f Pa, coke %.4f kg, gas %.4e of the volume", step * .5, s.temperature(), s.pressure(), coke(node), s.slotVolume(FluidThermodynamics.State.VAPOR) / s.volume()));
+        }
+        var end = vessel(graph); var s = end.state();
+        System.out.printf(Locale.ROOT, "WPS2_ENGINE rigid hot residue: start %.2f K %.0f Pa (bubble %.0f Pa); first coke at %.1f min, gas space from %.1f min; end %.1f min: %.3f K %.0f Pa (bubble %.0f Pa), coke %.4f kg, gas %.4e of the volume; mass %.3e, energy %.3e relative%s%n",
+                t, state.pressure(), bubble0, firstCoke * .5, opened * .5, steps * .5, s.temperature(), s.pressure(), bubble(s.temperature(), s.totals()), coke(end), s.slotVolume(FluidThermodynamics.State.VAPOR) / s.volume(),
+                (mass(end) - mass0) / mass0, (end.inventory().internalEnergy() - u0 - booked) / Math.abs(u0), rows);
+        assertTrue(firstCoke > 0, "it makes coke");
+        assertTrue(opened > 0, "a gas space opens once the shrink passes the margin");
+        assertTrue(end.inventory().rigid());
+        assertEquals(end.inventory().volume(), s.volume(), 1e-9 * end.inventory().volume(), "the wall's volume");
+        assertEquals(mass0, mass(end), 1e-12 * mass0, "mass closes over the cuts, the tags (on them) and the solids");
+        assertEquals(u0 + booked, end.inventory().internalEnergy(), 1e-12 * Math.abs(u0), "the energy is the start's and what the slices booked");
+        assertEquals(end.inventory().internalEnergy(), s.internalEnergy(), 1e-9 * Math.abs(u0), "the state holds the inventory's energy");
+    }
+    private static boolean gas(FluidThermodynamics.State s) { double n = 0; for (double v : s.vaporAmountsView()) n += v; return n > 0; }
+    /** The pressure at which the TP flash of {@code n} at {@code t} first holds a gas, Pa (bisection in log P). */
+    private static double bubble(double t, double[] n) {
+        double lo = 1e1, hi = 5e7;
+        assertTrue(gas(MODEL.flashTP(t, lo, n, NOOP)) && !gas(MODEL.flashTP(t, hi, n, NOOP)), "the bubble line is bracketed");
+        for (int i = 0; i < 80; i++) { double mid = Math.sqrt(lo * hi); if (gas(MODEL.flashTP(t, mid, n, NOOP))) lo = mid; else hi = mid; }
+        return hi;
+    }
     private static PassiveNetwork.Reservoir vessel(PassiveNetwork graph) {
         for (var n : graph.reservoirs()) if (n.id() == VESSEL) return n;
         throw new AssertionError(VESSEL);

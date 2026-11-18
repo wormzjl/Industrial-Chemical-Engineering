@@ -146,8 +146,33 @@ public final class InventoryEquilibrium {
             @Override public FluidThermodynamics.State split(FluidThermodynamics.State start){return InventoryEquilibrium.split(model,start,inventory,workFrom,checkpoint);}
             @Override public boolean rigid(){return inventory.rigid();}
             @Override public boolean open(){return inventory.open();}
+            @Override public FluidThermodynamics.State gasSpace(FluidThermodynamics.State start,FluidThermodynamics.State iterate){return InventoryEquilibrium.gasSpace(model,start,iterate,inventory,checkpoint);}
         },checkpoint);
     }
+    /**
+     * Batch 2026-11-16-solute-reaction-system, WPS-2 (owner decision D40 A amended, 2026-11-18: "A, closure stage"): the gas
+     * space of a rigid vessel whose closure failed short of its wall. {@code iterate}, the failed closure's last iterate, holds
+     * less than the wall's volume (its fluid and its solids, {@link FluidThermodynamics.State#volume}): the liquid no longer
+     * fills the wall at any pressure the Newton reached. The seed is the vessel's own energy-volume equilibrium on the
+     * inventory's targets ({@link FluidThermodynamics#equilibriumAtVolume}): its amounts, its internal energy less the solids'
+     * at {@code start}'s temperature, the wall's volume less the solids', warm-started at {@code start}'s temperature and
+     * pressure (never the iterate's: it stands at the pressure floor), with the inventory's solids, folded as a rigid
+     * vessel's. Null where the iterate fills the wall, the equilibrium does not converge, or its answer holds no gas.
+     */
+    static FluidThermodynamics.State gasSpace(FluidThermodynamics model,FluidThermodynamics.State start,FluidThermodynamics.State iterate,PassiveNetwork.Inventory inventory,
+                                              Runnable checkpoint) {
+        double wall=PhaseLayout.capacityVolume(inventory.wallCapacity());
+        if(!(iterate.volume()<wall))return null;
+        var solids=inventory.solids();var moments=solids.moments();double t=start.temperature();
+        FluidThermodynamics.State answer;
+        try{answer=model.equilibriumAtVolume(t,start.pressure(),inventory.internalEnergy()-moments.internalEnergy(t),wall-moments.volume(),inventory.moles(),checkpoint);}
+        catch(SparseNewton.Nonconvergence|IllegalArgumentException failed){return null;}
+        if(answer==null)return null;
+        var seed=model.folded(answer.withSolids(solids),false,true);
+        return (FluidThermodynamics.phaseBits(seed)&GAS)!=0?seed:null;
+    }
+    /** The gas's bit among {@link FluidThermodynamics#phaseBits}. */
+    private static final int GAS=2;
     /**
      * A vessel's closure in the phase layout of a state: the inner step of the pass loop ({@link #passes}). The vessel's
      * own ({@link #close}: its fluid and inert solids at what it holds), or the crystal refresh's joint closure (its fluid
@@ -166,6 +191,10 @@ public final class InventoryEquilibrium {
         /** The vessel's own split from {@code start} (owner decision D26, {@link InventoryEquilibrium#split}): the closure;
          * {@code null} where it stops short (owner decision D40 A: a failed closure proposes nothing). */
         FluidThermodynamics.State split(FluidThermodynamics.State start);
+        /** The gas space of a rigid vessel whose closure from {@code start} failed short of its wall at {@code iterate}
+         * ({@link InventoryEquilibrium#gasSpace}, WPS-2); null where the closure proposes none: the crystal refresh's joint
+         * closure (owner decision D40 A as it stood). */
+        default FluidThermodynamics.State gasSpace(FluidThermodynamics.State start,FluidThermodynamics.State iterate){return null;}
     }
     /**
      * The vessel's equilibrium from {@code state}: {@code closure} solved in a phase layout, and the layout decided by the
@@ -178,8 +207,21 @@ public final class InventoryEquilibrium {
      * removed from a converged answer, or the own split refused, is not added again within this solve (A85), and a
      * repeated regime is the cycle that refuses the solve. One rule for a vessel's own closure ({@link #solve}) and for
      * the crystal refresh's joint closure (decision D30).
+     *
+     * <p>D40 A amended (WPS-2, owner 2026-11-18: "A, closure stage"): a rigid vessel whose pass holds no gas, whose closure
+     * failed and whose folded iterate keeps the pass's phases, while the iterate stands short of the wall, is seeded once at
+     * its gas space ({@link Closure#gasSpace}): the liquid no longer fills the wall at any positive pressure (a coked tank's
+     * shrink past its compressibility's margin over its bubble line), so the vessel opens a gas at its bubble pressure. Gas
+     * the solve removed (the A85 record) is not seeded. One seed per solve; where the seeded passes fail too, the failure
+     * that stands is the first, the closure's stall, never the cycle or the limit the seed led to.</p>
      */
     static FluidThermodynamics.State passes(FluidThermodynamics model,FluidThermodynamics.State state,Closure closure,Runnable checkpoint) {
+        SparseNewton.Nonconvergence[] first={null};
+        try{return passes(model,state,closure,first,checkpoint);}
+        catch(SparseNewton.Nonconvergence|IllegalArgumentException later){if(first[0]!=null)throw first[0];throw later;}
+    }
+    /** {@link #passes}; {@code first} receives the failure a gas space was seeded on. */
+    private static FluidThermodynamics.State passes(FluidThermodynamics model,FluidThermodynamics.State state,Closure closure,SparseNewton.Nonconvergence[] first,Runnable checkpoint) {
         var seen=new HashSet<String>();int[] excluded={0};var from=state;
         UnaryOperator<FluidThermodynamics.State> own=closure::split;
         for(int pass=0;pass<16;pass++) {
@@ -191,8 +233,15 @@ public final class InventoryEquilibrium {
                 // Decisions D28 A', D39 and D40 A: a failed closure's last iterate is a trial layout, not a state: the phases it
                 // empties are folded, and it proposes nothing. Laid out again with the solids of the pass's state (the vessel's
                 // own closure: its inventory's).
-                var checked=model.folded(closure.iterate(state,failure.lastVariables()),false,closure.rigid(),from);
-                if(regime(checked).equals(regime(state)))throw failure;
+                var iterate=closure.iterate(state,failure.lastVariables());
+                var checked=model.folded(iterate,false,closure.rigid(),from);
+                if(regime(checked).equals(regime(state))) {
+                    // WPS-2 (D40 A amended): a rigid vessel's liquid that no longer fills its wall opens its gas space, once.
+                    var space=first[0]==null&&closure.rigid()&&(FluidThermodynamics.phaseBits(state)&GAS)==0&&(excluded[0]&GAS)==0?closure.gasSpace(state,iterate):null;
+                    if(space==null)throw failure;
+                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.count(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.phaseSeeds);
+                    first[0]=failure;state=space;continue;
+                }
                 // What a failed closure folds joins the A85 record (t38 form B, 2026-10-18): the check of the answer without
                 // it may not propose it again within this closure, else the regime it was folded from repeats and the
                 // closure refuses as a cycle before anything decided the phase (the vessel's own closure has no proposal
