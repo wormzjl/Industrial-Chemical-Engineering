@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.reaction;
 
+import com.wormzjl.icheme.science.solute.CrackingPlan;
 import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.List;
 
@@ -153,6 +154,70 @@ public final class SiteReaction {
         if (plan == null) return false;
         for (var e : plan.entries()) if (e.tag() == t) return true;
         return false;
+    }
+
+    /**
+     * What the thermal cracking law did at a site (T3 stage 3). {@code moles}: the change of the site's moles per carrier,
+     * signed (a ready cut loses what cracked, its products gain it by the law's yields, hydrogen sulfide its sulfur's share).
+     * {@code delta}: the change of each tag, kg {@code [tag][carrier]}. {@code heat}: J the cracking took (at or above 0).
+     * {@code share}: per carrier its share {@code X_c}, 0 where it does not crack. {@code crackedKg}: the mass cracked, and
+     * {@code reactingKg} the reacting mass it is a share of.
+     */
+    public record Cracked(double[] moles, double[][] delta, double heat, double[] share, double crackedKg, double reactingKg) {}
+
+    /**
+     * The thermal cracking law at a site of one temperature for one residence time (T3 stage 3, the column's bottom; a
+     * sheet's site calls it once the sheet lifts its hold): per carrier that cracks, {@code X_c = 1 - exp(-k_c(T) tau)} of
+     * its reacting mass {@code m_c - S_c - C_c} ({@code m_c} its mass, {@code S_c} its spent tags, {@code C_c} its
+     * {@code cracked}; the spent list holds {@code cracked_paid}); no tag is a reactant. A ready carrier's mass cracked turns
+     * into its products at once ({@link CrackingPlan#apply}, the vessel's one expression, the heat taken in full); a carrier
+     * whose products the list lacks keeps it as {@code cracked} on itself, for a vessel downstream. The site's own
+     * {@code cracked} and {@code cracked_paid} are not converted here. {@code amounts} and {@code moles} are not changed.
+     *
+     * @param plan      the list's cracking plan
+     * @param model     the tag axis
+     * @param moles     the site's moles, per carrier
+     * @param amounts   the site's tags, kg {@code [tag][carrier]}
+     * @param molarMass kg/mol per carrier
+     */
+    public static Cracked crack(CrackingPlan plan, TagModel model, double[] moles, double[][] amounts, double[] molarMass, double kelvin, double tau) {
+        int carriers = moles.length, tags = amounts.length, cracked = plan.cracked(), paid = plan.paid();
+        var share = new double[carriers];
+        var staged = new double[carriers];
+        var delta = new double[tags][carriers];
+        var spent = plan.spent();
+        double crackedKg = 0, reactingKg = 0;
+        boolean ready = false;
+        for (int c = 0; c < carriers && c < plan.carriers(); c++) {
+            if (plan.reactant(c) < 0 || !(moles[c] > 0)) continue;
+            double m = moles[c] * molarMass[c], s = Math.max(0, amounts[cracked][c]);
+            for (int t : spent) s += Math.max(0, amounts[t][c]);
+            double reacting = m - s;
+            if (!(reacting > 0)) continue;
+            double x = Reaction.passage(plan.rate(c, kelvin), tau);
+            double kg = x * reacting;
+            if (!(kg > 0)) continue;
+            share[c] = x; crackedKg += kg; reactingKg += reacting;
+            if (plan.ready(c)) { staged[c] = kg; ready = true; }
+            else delta[cracked][c] += kg;
+        }
+        var change = new double[carriers];
+        double heat = 0;
+        if (ready) {
+            // The exchange's expression on the staged mass alone: cracked holds only what cracks here, cracked_paid none.
+            var kg = new double[tags][];
+            for (int t = 0; t < tags; t++) kg[t] = amounts[t].clone();
+            kg[cracked] = staged;
+            if (paid >= 0) kg[paid] = new double[carriers];
+            var applied = plan.apply(moles, kg, molarMass, model);
+            for (int c = 0; c < carriers; c++) change[c] = applied.moles()[c] - moles[c];
+            for (int t = 0; t < tags; t++) {
+                if (t == cracked || t == paid) continue;
+                for (int c = 0; c < carriers; c++) delta[t][c] += applied.kg()[t][c] - amounts[t][c];
+            }
+            heat = applied.heat();
+        }
+        return new Cracked(change, delta, heat, share, crackedKg, reactingKg);
     }
 
     /** Each id's tag index; null where the model lacks one. */
