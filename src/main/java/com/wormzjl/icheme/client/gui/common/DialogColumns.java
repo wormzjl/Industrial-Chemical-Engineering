@@ -223,23 +223,40 @@ public final class DialogColumns {
         // A blank line, then the table.
         if (!lines.isEmpty()) lines.add(new GlassLine(List.of(""), Palette.TEXT, false, -1));
         var header = List.of(t.get("vessel.nozzles.name"), t.get("vessel.nozzles.port"), t.get("vessel.nozzles.side"));
+        return table(lines, header, sheet.nozzles().stream().map(n -> List.of(n.role(), n.port(), n.side())).toList(), entry, width, m);
+    }
+
+    /**
+     * A table of three columns on the glass, {@code width} wide, under its header (a name, then two values right-aligned):
+     * a vessel's contents (batch 2026-11-16-solute-reaction-system, WP9 P2), each row an entry from 0, banded as the
+     * datasheet's nozzles. {@code last}, where not null, is a muted note after the rows.
+     */
+    public static Glass table(List<String> header, List<List<String>> rows, @Nullable String last, int width, Measure m) {
+        var glass = table(new ArrayList<>(), header, rows, 0, width, m);
+        if (last == null) return glass;
+        var lines = new ArrayList<>(glass.lines());
+        note(lines, last, Palette.MUTED, -1, width - 6, m);
+        return new Glass(lines, glass.port(), glass.side(), glass.stacked());
+    }
+
+    private static Glass table(List<GlassLine> lines, List<String> header, List<List<String>> rows, int entry, int width, Measure m) {
         int port = m.width(header.get(1)), side = m.width(header.get(2));
-        for (var n : sheet.nozzles()) {
-            port = Math.max(port, m.width(n.port()));
-            side = Math.max(side, m.width(n.side()));
+        for (var r : rows) {
+            port = Math.max(port, m.width(r.get(1)));
+            side = Math.max(side, m.width(r.get(2)));
         }
         port += 8;
         side += 4;
-        // A role wraps in its column, its port and side on its first line: no name is cut. Where a role's word is wider
-        // than its column, the table stacks: each role across the glass, its port and side on the line under it.
-        int role = width - 10 - port - side;
-        boolean stacked = sheet.nozzles().stream().flatMap(n -> java.util.Arrays.stream(n.role().split(" "))).anyMatch(word -> m.width(word) > role);
+        // A name wraps in its column, its two values on its first line: no name is cut. Where a name's word is wider
+        // than its column, the table stacks: each name across the glass, its values on the line under it.
+        int name = width - 10 - port - side;
+        boolean stacked = rows.stream().flatMap(r -> java.util.Arrays.stream(r.getFirst().split(" "))).anyMatch(word -> m.width(word) > name);
         lines.add(new GlassLine(header, Palette.MUTED, true, -1));
-        for (var n : sheet.nozzles()) {
-            var wrapped = m.wrap(n.role(), stacked ? width - 6 : role);
+        for (var r : rows) {
+            var wrapped = m.wrap(r.getFirst(), stacked ? width - 6 : name);
             for (int i = 0; i < wrapped.size(); i++)
-                lines.add(new GlassLine(i == 0 && !stacked ? List.of(wrapped.get(i), n.port(), n.side()) : List.of(wrapped.get(i), "", ""), Palette.TEXT, false, entry));
-            if (stacked) lines.add(new GlassLine(List.of("", n.port(), n.side()), Palette.TEXT, false, entry));
+                lines.add(new GlassLine(i == 0 && !stacked ? List.of(wrapped.get(i), r.get(1), r.get(2)) : List.of(wrapped.get(i), "", ""), Palette.TEXT, false, entry));
+            if (stacked) lines.add(new GlassLine(List.of("", r.get(1), r.get(2)), Palette.TEXT, false, entry));
             entry++;
         }
         return new Glass(lines, port, side, stacked);

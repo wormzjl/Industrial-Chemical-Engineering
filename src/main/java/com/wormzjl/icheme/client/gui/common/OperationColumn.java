@@ -385,7 +385,33 @@ public final class OperationColumn {
         if (s == null) return List.<String[]>of(new String[]{t.get(KEY + "solve"), t.get(KEY + "solve.none")});
         long age = Math.round(s.age());
         return List.<String[]>of(new String[]{t.get(KEY + "solve"), t.get(KEY + (s.warm() ? "solve.warm" : "solve.cold"))}, new String[]{t.get(KEY + "solve.trigger"), trigger(s.trigger(), t)},
-                new String[]{t.get(KEY + "solve.age"), age < 120 ? t.get(KEY + "seconds", age) : t.get(KEY + "minutes", age / 60)});
+                new String[]{t.get(KEY + "solve.age"), duration(s.age(), t)});
+    }
+
+    /** A time span, s: whole seconds below 2 minutes, else whole minutes. */
+    static String duration(double seconds, HeatControlColumn.Texts t) {
+        long r = Math.round(seconds);
+        return r < 120 ? t.get(KEY + "seconds", r) : t.get(KEY + "minutes", r / 60);
+    }
+
+    /**
+     * The column's reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system, option A, the owner's pick of 2026-11-18):
+     * the sour water's pH where the last cycle solved one; the bottoms' residence time in the sump, then each bottom record
+     * by its English line with its share converted, %, where the bottom's site ran; "none active" where neither. The heading's
+     * value cell is empty: the pH and the time are no conversions. Two cells a row. Empty where the column has no unit.
+     */
+    public static List<String[]> reactions(OperationView v, HeatControlColumn.Texts t) {
+        if (v.wear() == null) return List.of();
+        var rows = new ArrayList<String[]>();
+        rows.add(new String[]{t.get(KEY + "group.reactions"), ""});
+        if (Double.isFinite(v.sourPh())) rows.add(new String[]{t.get(KEY + "reactions.sour_ph"), fixed(v.sourPh(), 1)});
+        var b = v.bottom();
+        if (b != null) {
+            rows.add(new String[]{t.get(KEY + "reactions.residence"), duration(b.residence(), t)});
+            for (var c : b.conversions()) rows.add(new String[]{t.get(KEY + "reaction." + c.id()), fixed(100 * c.share(), 1) + " %"});
+        }
+        if (rows.size() == 1) rows.add(new String[]{t.get(KEY + "reactions.none"), ""});
+        return rows;
     }
 
     /**
@@ -463,11 +489,11 @@ public final class OperationColumn {
     /**
      * The glass's tables for {@code v}, top to bottom (W7): the ports, the duties with the trays, the last solve (the tables of
      * before, which the design size shows in one view), the integrity where the column has a unit (a fixed place: it comes
-     * with the unit, not with the plant's state), then the conditions where any hold and the set points' absolute values.
+     * with the unit, not with the plant's state) and its reactions after it, then the conditions where any hold and the set points' absolute values.
      */
     public static List<List<String[]>> tables(OperationView v, Units u, HeatControlColumn.Texts t) {
         var out = new ArrayList<List<String[]>>();
-        for (var table : List.of(ports(v, u, t), duties(v, u, t), solve(v, t), wear(v, t), conditions(v, t), absolutes(v, u, t))) if (!table.isEmpty()) out.add(table);
+        for (var table : List.of(ports(v, u, t), duties(v, u, t), solve(v, t), wear(v, t), reactions(v, t), conditions(v, t), absolutes(v, u, t))) if (!table.isEmpty()) out.add(table);
         return out;
     }
 

@@ -23,10 +23,46 @@ import org.jetbrains.annotations.Nullable;
  * @param duties    the duties the last cycle booked against the last solve's
  * @param solve     the table in force, or null before the first
  * @param wear      the trays' fouling and the wall (WP8 of batch 2026-11-16-fouling-corrosion), or null where the column has no unit
+ * @param sourPh    the sour water's pH at the last cycle (WP7c of batch 2026-11-16-solute-reaction-system), NaN where none was solved
+ * @param bottom    the bottom's reaction site at the last cycle (WP7d), or null where none ran
  */
 public record OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
                             boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
-                            Trays trays, @Nullable Wear wear) {
+                            Trays trays, @Nullable Wear wear, double sourPh, @Nullable Bottom bottom) {
+    /**
+     * The bottom's reaction site at the last cycle (WP9 P3): the bottoms' residence time in the sump, s (above 0), and each
+     * bottom record's share converted in its passage, 0 to 1, in the catalog's order of the bottom records.
+     */
+    public record Bottom(double residence, List<Conversion> conversions) {
+        /** The most records a bottom lists. */
+        public static final int MAX_RECORDS = 16;
+
+        public Bottom {
+            if (!(residence > 0) || !Double.isFinite(residence)) throw new IllegalArgumentException("A sump's residence time is above 0");
+            conversions = List.copyOf(conversions);
+            if (conversions.size() > MAX_RECORDS) throw new IllegalArgumentException("Too many bottom records");
+        }
+    }
+
+    /** A record's share converted, 0 to 1, by its id. */
+    public record Conversion(String id, double share) {
+        public Conversion {
+            Objects.requireNonNull(id, "id");
+            if (!(share >= 0 && share <= 1)) throw new IllegalArgumentException("A share converted is 0 to 1");
+        }
+    }
+
+    /** A view without the reactions (before WP9 P3). */
+    public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine, boolean running, boolean editable,
+                         Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve, Trays trays, @Nullable Wear wear) {
+        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, Double.NaN, null);
+    }
+
+    /** This view with the sour water's pH and the bottom's site of the last cycle (WP9 P3). */
+    public OperationView withReactions(double sourPh, @Nullable Bottom bottom) {
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, sourPh, bottom);
+    }
+
     /** The statuses of plan section 13; a solve in flight is said beside them ({@link #resolving}). */
     public enum Phase {
         NOT_READY, STOPPED, STARTING, RUNNING, LIMITED, UPSET

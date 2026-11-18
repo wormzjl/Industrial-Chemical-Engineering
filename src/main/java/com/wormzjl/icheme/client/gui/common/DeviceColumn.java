@@ -2,9 +2,11 @@ package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Format;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
@@ -84,6 +86,69 @@ public final class DeviceColumn {
     public static String phaseKey(int phase, boolean aqueousWater, int dense) {
         if (phase == dense) return "dense";
         return phase == 1 && aqueousWater ? "water" : Integer.toString(phase);
+    }
+
+    /** A key over the Overview's glass: its key suffix under {@code phase.}, its label, its slot from the glass's left, whether it is on, its hover. */
+    public record GlassKey(String key, String label, int x, int w, boolean on, String hint) {
+    }
+
+    /** The gap between two glass keys and the room round a key's label, px; and the narrowest windows' (see {@link #glassKeys}). */
+    public static final int KEY_GAP = 4, KEY_PAD = 8, TIGHT_GAP = 2, TIGHT_PAD = 2;
+
+    /**
+     * The Overview's keys over the glass, {@code width} wide: the four phases, then a vessel's Contents (batch
+     * 2026-11-16-solute-reaction-system, WP9 P2, owner's pick B) where {@code contents}; {@code off} is why the Contents
+     * key is off (null: on). The labels are the full names where they all fit, else the short names; where those do not
+     * fit (the narrowest windows) the short names of the phases' numbers (Aq for the aqueous phase named water, Org, Aq or
+     * Gas for a dense phase, whose hover names it), closer together. A key's slot is as wide as the widest label it can show
+     * at that width and the room left is shared alike, so no key moves while the readings rename a phase.
+     */
+    public static List<GlassKey> glassKeys(int width, boolean aqueousWater, int dense, boolean contents, @Nullable String off, Measure m, HeatControlColumn.Texts t) {
+        int n = contents ? 5 : 4;
+        var keys = new ArrayList<String>();
+        var named = new ArrayList<List<String>>();
+        var plain = new ArrayList<List<String>>();
+        for (int i = 0; i < n; i++) {
+            String number = i == 4 ? "contents" : Integer.toString(i);
+            keys.add(i == 4 ? "contents" : phaseKey(i, aqueousWater, dense));
+            plain.add(List.of(number));
+            named.add(i == 1 ? List.of(number, "water", "dense") : i < 3 ? List.of(number, "dense") : List.of(number));
+        }
+        // The tiers, widest first: full names, short names, the short names of the numbers close together.
+        String prefix = "phase_tab.";
+        boolean numbers = true;
+        int gap = TIGHT_GAP;
+        int[] need = widths(plain, prefix, TIGHT_PAD, m, t);
+        for (var tier : List.of(new Object[]{"phase.", named, KEY_GAP}, new Object[]{"phase_tab.", named, KEY_GAP})) {
+            @SuppressWarnings("unchecked") int[] trial = widths((List<List<String>>) tier[1], (String) tier[0], KEY_PAD, m, t);
+            if (Arrays.stream(trial).sum() + (int) tier[2] * (n - 1) <= width) {
+                prefix = (String) tier[0];
+                numbers = false;
+                gap = (int) tier[2];
+                need = trial;
+                break;
+            }
+        }
+        int used = Arrays.stream(need).sum() + gap * (n - 1);
+        if (used > width) Arrays.fill(need, (width - gap * (n - 1)) / n);
+        int spare = Math.max(0, width - gap * (n - 1) - Arrays.stream(need).sum());
+        var out = new ArrayList<GlassKey>();
+        int x = 0;
+        for (int i = 0; i < n; i++) {
+            int w = need[i] + spare / n + (i < spare % n ? 1 : 0);
+            String key = keys.get(i);
+            boolean on = i < 4 || off == null;
+            out.add(new GlassKey(key, t.get(prefix + (numbers ? plain.get(i).getFirst() : key)), x, w, on, on ? t.get("phase." + key) : off));
+            x += w + gap;
+        }
+        return List.copyOf(out);
+    }
+
+    private static int[] widths(List<List<String>> choices, String prefix, int pad, Measure m, HeatControlColumn.Texts t) {
+        int[] out = new int[choices.size()];
+        for (int i = 0; i < out.length; i++)
+            for (var key : choices.get(i)) out[i] = Math.max(out[i], m.width(t.get(prefix + key)) + pad);
+        return out;
     }
 
     /** A sensor a control valve's Sensor group lists: its label ("FT-0012 / FLOW"), its hover (where it is), whether it is selected, its action key. */

@@ -625,4 +625,89 @@ class DeviceColumnTest {
         }
         assertEquals(Set.of(), texts.missing);
     }
+    /** A vessel's contents as its view gives them (WP9 P2 samples): the medium crude with free water, every optional row, a default stock, water alone. */
+    private static List<com.wormzjl.icheme.runtime.fluid.FluidView.Contents> contentsSamples() {
+        return List.of(new com.wormzjl.icheme.runtime.fluid.FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 45.7, 2.56, true),
+                new com.wormzjl.icheme.runtime.fluid.FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, 0.4, 15.2, 0.8, 0.45, 45.7, 2.56, true),
+                new com.wormzjl.icheme.runtime.fluid.FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 45.7, null, false),
+                new com.wormzjl.icheme.runtime.fluid.FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, true));
+    }
+
+    private static int glassWidth(int width) {
+        return width - (FluidGuiLayout.side(width) + 24) - 22;
+    }
+
+    /**
+     * WP9 P2 of batch 2026-11-16-solute-reaction-system (owner's pick B): the Overview's glass keys at every width, as an
+     * editor and a reader alike (the keys take no edit): the four phases, then a vessel's Contents; every label whole in its
+     * key, the keys inside the glass and apart; a key keeps its slot while the readings rename a phase or turn Contents off.
+     */
+    @Test
+    void theGlassKeysFitAndKeepTheirSlotsAtEveryWidth() {
+        var texts = new HeatControlColumnTest.Recording();
+        for (int width = 300; width <= 790; width += 7) {
+            int glass = glassWidth(width);
+            for (boolean contents : new boolean[]{true, false}) {
+                var base = DeviceColumn.glassKeys(glass, false, -1, contents, null, M, texts);
+                assertEquals(contents ? List.of("0", "1", "2", "3", "contents") : List.of("0", "1", "2", "3"), base.stream().map(DeviceColumn.GlassKey::key).toList());
+                for (boolean water : new boolean[]{true, false})
+                    for (int dense = -1; dense <= 2; dense++)
+                        for (String off : contents ? new String[]{null, texts.get("contents.off")} : new String[]{null}) {
+                            var keys = DeviceColumn.glassKeys(glass, water, dense, contents, off, M, texts);
+                            String what = width + (contents ? " contents" : "") + (water ? " water" : "") + " dense " + dense + (off == null ? "" : " off");
+                            int right = 0;
+                            for (int i = 0; i < keys.size(); i++) {
+                                var k = keys.get(i);
+                                assertEquals(base.get(i).x(), k.x(), what + ": key " + i + " moved");
+                                assertEquals(base.get(i).w(), k.w(), what + ": key " + i + " resized");
+                                assertTrue(M.width(k.label()) + DeviceColumn.TIGHT_PAD <= k.w(), what + ": " + k.label() + " cut in " + k.w() + " px");
+                                assertTrue(k.x() >= right, what + ": keys overlap");
+                                right = k.x() + k.w() + DeviceColumn.TIGHT_GAP;
+                                assertEquals(i < 4 || off == null, k.on(), what + ": key " + i + " on");
+                                assertEquals(i == 4 && off != null ? off : texts.get("phase." + k.key()), k.hint());
+                            }
+                            assertTrue(right - DeviceColumn.TIGHT_GAP <= glass, what + ": keys past the glass, " + (right - DeviceColumn.TIGHT_GAP) + " of " + glass);
+                        }
+            }
+        }
+        assertEquals(Set.of(), texts.missing);
+    }
+
+    /**
+     * WP9 P2: a vessel's Contents table on the glass at every width (DialogColumns.table): no name cut, the names wrapped or
+     * the table stacked; a value and its unit in their columns; a default stock's note whole under the rows. The pH row's
+     * hover names the wall's acid-side pH.
+     */
+    @Test
+    void theContentsTableFitsTheGlassAtEveryWidth() {
+        var texts = new HeatControlColumnTest.Recording();
+        for (var c : contentsSamples()) {
+            var meters = new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR, new com.wormzjl.icheme.runtime.fluid.FluidView(2, 1, 0, 0, "FULL", null, 0, List.of(), null, 1, List.of(), null, null, List.of(),
+                    new com.wormzjl.icheme.runtime.fluid.FluidView.Tank(2, false, 0, 0, 4.0, 101325.0, 120000.0).withContents(c)), List.of("Water"), List.of(0.018), true, null, false, List.of()),
+                    null, DeviceMeters.PhaseRatioBasis.VOLUME, com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
+                    com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR, true, texts);
+            var rows = meters.contents().stream().map(r -> List.of(texts.get(r.key()), r.value(), r.unit())).toList();
+            assertFalse(rows.isEmpty());
+            for (int width = 300; width <= 790; width += 7) {
+                int w = glassWidth(width) - 1;
+                var glass = DialogColumns.table(List.of(texts.get("phase.contents"), texts.get("contents_value"), texts.get("contents_unit")), rows,
+                        meters.contentsStated() ? null : texts.get("contents.default_hint"), w, M);
+                int name = glass.stacked() ? w - 6 : w - 10 - glass.port() - glass.side();
+                int entries = 0;
+                for (var line : glass.lines()) {
+                    if (line.cells().size() == 1) assertTrue(M.width(line.cells().getFirst()) <= w - 6, width + ": a note cut: " + line.cells());
+                    else {
+                        assertTrue(M.width(line.cells().get(0)) <= name, width + ": a name cut: " + line.cells());
+                        assertTrue(M.width(line.cells().get(1)) <= glass.port() - 4 && M.width(line.cells().get(2)) <= glass.side(), width + ": a value cut: " + line.cells());
+                    }
+                    entries = Math.max(entries, line.entry() + 1);
+                }
+                assertEquals(rows.size(), entries, width + ": one entry a row");
+                assertEquals(meters.contentsStated(), glass.lines().getLast().cells().size() == 3, width + ": the default stock's note last");
+            }
+        }
+        String hint = texts.get("contents_ph.hint");
+        assertTrue(hint.contains("acid side") && hint.contains("wall"), hint);
+        assertEquals(Set.of(), texts.missing);
+    }
 }

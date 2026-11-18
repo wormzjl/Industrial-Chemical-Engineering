@@ -92,6 +92,14 @@ class AssemblyNetworkCodecTest {
         var loaded = com.wormzjl.icheme.client.gui.common.OperationColumnTest.loaded(s);
         assertEquals(loaded, roundTrip(complete.withOperation(loaded)).operation());
         assertEquals(loaded, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(loaded)));
+        // The reactions cross after the wear (WP9 P3 of batch 2026-11-16-solute-reaction-system): the sour water's pH and the
+        // bottom's site; a view without them crosses with NaN and none.
+        var reacting = com.wormzjl.icheme.client.gui.common.OperationColumnTest.stopped(s).withReactions(1.94, new com.wormzjl.icheme.science.plant.column.OperationView.Bottom(453,
+                List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Conversion("chloride_hydrolysis", 1), new com.wormzjl.icheme.science.plant.column.OperationView.Conversion("core_coking", 0))));
+        assertEquals(reacting, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)));
+        var plain = AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(loaded));
+        assertTrue(Double.isNaN(plain.sourPh()));
+        assertNull(plain.bottom());
         var bytes = AssemblyNetwork.encodeOperation(loaded);
         assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length / 2)), "a cut view reads as none");
         assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length + 1)), "trailing bytes read as none");

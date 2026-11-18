@@ -192,6 +192,8 @@ public class OperationColumnTest {
                     tables.add(OperationColumn.wear(stopped(designs().get(1), new OperationView.Wear(.4, .07, 12.34, material)), t));
                 // The wall per part (WP7f): every mechanism with a two-digit pH on a wall of sixteen parts, running and stopped.
                 for (var wear : List.of(longestParts(true), longestParts(false))) tables.add(OperationColumn.wear(stopped(designs().get(1), wear), t));
+                // The reactions (WP9 P3): a two-digit pH, a sump of hours, every bottom record whole.
+                tables.add(OperationColumn.reactions(stopped(designs().get(1)).withReactions(12.25, longestBottom()), t));
                 for (var table : tables)
                     for (int room : new int[]{inside, inside - ScrollView.BAR - 2}) assertTableFits(table, room, at);
                 var status = AssemblyColumn.display(width);
@@ -532,6 +534,49 @@ public class OperationColumnTest {
             assertTrue(OperationColumn.lines(table, 190, M) >= 2 * table.size() - 1, "a name line and a cells line an entry");
             assertTableFits(table, 190, "the 190 px glass" + (running ? " running" : " stopped"));
         }
+        assertEquals(Set.of(), t.missing);
+    }
+
+    /** Every record that acts at a column's bottom (the catalog's files with the COLUMN_BOTTOM site), each wholly converted, in a sump of 2 hours. */
+    static OperationView.Bottom longestBottom() {
+        try (var files = java.nio.file.Files.list(java.nio.file.Path.of("src/main/resources/data/icheme/materials/reactions"))) {
+            var ids = files.filter(f -> { try { return java.nio.file.Files.readString(f).contains("\"column_bottom\""); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); } })
+                    .map(f -> f.getFileName().toString().replace(".json", "")).sorted().toList();
+            assertTrue(ids.size() >= 7, "the bottom records: " + ids);
+            return new OperationView.Bottom(7200, ids.stream().map(id -> new OperationView.Conversion(id, 1)).toList());
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * WP9 P3 of batch 2026-11-16-solute-reaction-system (option A, the owner's pick of 2026-11-18): a Reactions table right
+     * after Integrity; its heading's value cell empty (the pH and the time are no conversions); the sour water's pH where one
+     * was solved; the sump's residence time and each bottom record by its English line where the bottom's site ran; "none
+     * active" where neither; no table where the column has no unit.
+     */
+    @Test
+    void theReactionsTableFollowsTheIntegrityTable() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var s = designs().get(1);
+        var preset = new OperationView.Bottom(453, List.of(new OperationView.Conversion("chloride_hydrolysis", 1), new OperationView.Conversion("asphaltene_reaction", .021),
+                new OperationView.Conversion("core_coking", 0)));
+        var view = stopped(s).withReactions(1.94, preset);
+        assertEquals(List.of(List.of("Reactions", ""), List.of("Sour water pH", "1.9"), List.of("Sump residence", "7 min"), List.of("Chloride hydrolysis", "100.0 %"),
+                List.of("Asphaltene cracking", "2.1 %"), List.of("Core coking", "0.0 %")), OperationColumn.reactions(view, t).stream().map(List::of).toList());
+        var tables = OperationColumn.tables(view, UNITS.getFirst(), t);
+        int integrity = -1;
+        for (int i = 0; i < tables.size(); i++) if (tables.get(i).getFirst()[0].equals("Integrity")) integrity = i;
+        assertEquals("Reactions", tables.get(integrity + 1).getFirst()[0], "right after Integrity");
+        // No sour water: no pH row. No site ran: none active. Neither: the table says so.
+        assertEquals(List.of(List.of("Reactions", ""), List.of("Sump residence", "7 min"), List.of("Chloride hydrolysis", "100.0 %"), List.of("Asphaltene cracking", "2.1 %"),
+                List.of("Core coking", "0.0 %")), OperationColumn.reactions(stopped(s).withReactions(Double.NaN, preset), t).stream().map(List::of).toList());
+        assertEquals(List.of(List.of("Reactions", ""), List.of("Sour water pH", "1.9")), OperationColumn.reactions(stopped(s).withReactions(1.94, null), t).stream().map(List::of).toList());
+        assertEquals(List.of(List.of("Reactions", ""), List.of("none active", "")), OperationColumn.reactions(stopped(s), t).stream().map(List::of).toList());
+        // A column with no unit: no table.
+        assertEquals(List.of(), OperationColumn.reactions(OperationView.idle(Phase.STOPPED, "STOPPED", s, true), t));
+        // Every bottom record has its English line.
+        OperationColumn.reactions(stopped(s).withReactions(1.94, longestBottom()), t);
         assertEquals(Set.of(), t.missing);
     }
 

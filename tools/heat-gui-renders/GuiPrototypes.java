@@ -114,6 +114,8 @@ public final class GuiPrototypes {
         out.addAll(blanketValve());
         out.addAll(reliefValve());
         out.addAll(integrity());
+        out.addAll(ContentsPrototypes.contents());
+        out.addAll(OperationPrototypes.reactions());
         return out;
     }
 

@@ -172,12 +172,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double fans=Double.NaN,fanPower=Double.NaN;
         /**
          * The sour water's pH at the last cycle (WP7c, plan 7.4 at the receiver; NaN where none was solved). Memory only; read
-         * by the Operation table (WP7d) and the pH line of WP9, published nowhere yet.
+         * by the Operation page's Reactions table (WP9 P3, OperationView.sourPh).
          */
         double sourPh=Double.NaN;
         /**
          * The bottom's reaction site at the last cycle (WP7d): its residence time, s (0: no site ran), and each bottom record's
-         * share (BottomSite.Result.share, in the order of the catalog's bottom records; null: none). Memory only, for WP7e.
+         * share (BottomSite.Result.share, in the order of the catalog's bottom records; null: none). Memory only; the Operation page's Reactions table reads it (WP9 P3).
          */
         double residence;double[] conversions;
         /** The fan sides that had no power at the last cycle (W5): their fans stood. Memory only. */
@@ -509,7 +509,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var trays=com.wormzjl.icheme.science.plant.column.OperationView.Trays.NONE;
         if(t!=null&&t.flood().known()){double taken=step==null?0:step.feedMoles()/seconds;trays=new com.wormzjl.icheme.science.plant.column.OperationView.Trays(drop(t,taken),t.flood().fraction(taken),drop(t,set.feedRate()),t.flood().fraction(set.feedRate()),t.flood().tray()+1);}
         return new com.wormzjl.icheme.science.plant.column.OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
-                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r));
+                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r)).withReactions(r.sourPh,bottom(r));
+    }
+    /**
+     * The bottom's reaction site of {@code r}'s last cycle as the Operation page's Reactions table shows it (WP9 P3): its
+     * residence time and each bottom record's share by its id, from the cycle's cached result (no solve); null where none ran.
+     * A record that acts in both passes sums its shares (BottomSite.Result.share): the table shows at most all of it.
+     */
+    private com.wormzjl.icheme.science.plant.column.OperationView.Bottom bottom(Run r) {
+        if(!(r.residence>0)||r.conversions==null)return null;
+        var list=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Conversion>();
+        for(int i=0;i<Math.min(r.conversions.length,Math.min(bottomRecords.size(),com.wormzjl.icheme.science.plant.column.OperationView.Bottom.MAX_RECORDS));i++)
+            list.add(new com.wormzjl.icheme.science.plant.column.OperationView.Conversion(bottomRecords.get(i).id(),Double.isFinite(r.conversions[i])?Math.clamp(r.conversions[i],0,1):0));
+        return new com.wormzjl.icheme.science.plant.column.OperationView.Bottom(r.residence,list);
     }
     /**
      * {@code u}'s trays and wall as its page shows them (WP8): its facts, and the governing part of its wall (WP7e): the one
