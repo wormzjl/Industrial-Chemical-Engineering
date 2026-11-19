@@ -12,15 +12,15 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ReflectionVertexBufferTest {
-    private record Corner(float x, float nx, ReflectionClass material, int sky) {}
+    private record Corner(float x, float nx, ReflectionClass material, int skyAlpha) {}
 
     @Test
     void cullingBoundsIncludeFittingsPastTheRegionEdge() {
         try (var indexed = new ReflectionVertexBuffer()) {
             byte steel = (byte) ReflectionClass.STEEL.ordinal();
-            indexed.add(-.25f, 10, 2, -1, 0, 0, steel, 15);
-            indexed.add(32.125f, 10, 2, 1, 0, 0, steel, 15);
-            indexed.add(8, 11, 4, 0, 1, 0, steel, 15);
+            indexed.add(-.25f, 10, 2, -1, 0, 0, steel, 255);
+            indexed.add(32.125f, 10, 2, 1, 0, 0, steel, 255);
+            indexed.add(8, 11, 4, 0, 1, 0, steel, 255);
             var world = indexed.bounds().move(-32, 0, 64);
             assertEquals(-32.25, world.minX);
             assertEquals(.125, world.maxX);
@@ -33,13 +33,13 @@ class ReflectionVertexBufferTest {
 
     @Test
     void indicesExpandToTheOriginalTriangleOrderAndShaderInputs() {
-        var a = new Corner(1, -.2f, ReflectionClass.PAINT, 15);
-        var b = new Corner(2, -.2f, ReflectionClass.PAINT, 15);
-        var c = new Corner(3, -.2f, ReflectionClass.PAINT, 15);
-        var samePackedNormal = new Corner(1, -.2001f, ReflectionClass.PAINT, 15);
-        var differentPackedNormal = new Corner(1, -.22f, ReflectionClass.PAINT, 15);
-        var differentSky = new Corner(1, -.2f, ReflectionClass.PAINT, 4);
-        var differentMaterial = new Corner(1, -.2f, ReflectionClass.STEEL, 15);
+        var a = new Corner(1, -.2f, ReflectionClass.PAINT, 255);
+        var b = new Corner(2, -.2f, ReflectionClass.PAINT, 255);
+        var c = new Corner(3, -.2f, ReflectionClass.PAINT, 255);
+        var samePackedNormal = new Corner(1, -.2001f, ReflectionClass.PAINT, 255);
+        var differentPackedNormal = new Corner(1, -.22f, ReflectionClass.PAINT, 255);
+        var differentSky = new Corner(1, -.2f, ReflectionClass.PAINT, 181);
+        var differentMaterial = new Corner(1, -.2f, ReflectionClass.STEEL, 255);
         var corners = List.of(a, b, c, samePackedNormal, c, b, differentPackedNormal, differentSky, differentMaterial);
         var expectedIndices = new int[]{0, 1, 2, 0, 2, 1, 3, 4, 5};
 
@@ -48,9 +48,9 @@ class ReflectionVertexBufferTest {
             var sequential = new BufferBuilder(sequentialBytes, VertexFormat.Mode.TRIANGLES, format);
             for (var v : corners) {
                 var type = v.material();
-                indexed.add(v.x(), -2, 16, v.nx(), .5f, 1, (byte) type.ordinal(), v.sky());
+                indexed.add(v.x(), -2, 16, v.nx(), .5f, 1, (byte) type.ordinal(), v.skyAlpha());
                 sequential.addVertex(v.x(), -2, 16)
-                        .setColor(255, 255, 255, v.sky() * 17)
+                        .setColor(255, 255, 255, v.skyAlpha())
                         .setUv((float) type.sheen, (float) type.grazingGain)
                         .setUv2((int) type.exponent, (int) Math.round(type.strength * 100))
                         .setNormal(v.nx(), .5f, 1);
@@ -82,7 +82,7 @@ class ReflectionVertexBufferTest {
         try (var indexed = new ReflectionVertexBuffer()) {
             byte paint = (byte) ReflectionClass.PAINT.ordinal();
             for (int i = 0; i < 65_538; i++)
-                indexed.add(i, 0, 0, 0, 1, 0, paint, 15);
+                indexed.add(i, 0, 0, 0, 1, 0, paint, 255);
             try (var actual = indexed.build()) {
                 assertEquals(VertexFormat.IndexType.INT, actual.drawState().indexType());
                 assertEquals(65_537, actual.indexBuffer().getInt(65_537 * Integer.BYTES));

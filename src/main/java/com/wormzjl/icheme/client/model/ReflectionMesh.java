@@ -4,8 +4,10 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -20,25 +22,30 @@ import java.util.function.IntUnaryOperator;
 public final class ReflectionMesh {
     private final float[] positions, normals;
     private final byte[] classes;
+    private final @Nullable BitSet pipework;
     private final List<FlatFace> flatFaces;
 
     private record FlatFace(int first, int end, int[] corners) {}
     private record Boundary(int first, int end, List<double[]> corners) {}
 
     public ReflectionMesh(float[] positions, float[] normals, byte[] classes) {
-        this(positions, normals, classes, List.of());
+        this(positions, normals, classes, null, List.of());
     }
 
-    private ReflectionMesh(float[] positions, float[] normals, byte[] classes, List<FlatFace> flatFaces) {
+    private ReflectionMesh(float[] positions, float[] normals, byte[] classes, @Nullable BitSet pipework, List<FlatFace> flatFaces) {
         this.positions = positions;
         this.normals = normals;
         this.classes = classes;
+        this.pipework = pipework;
         this.flatFaces = flatFaces;
     }
 
     public float[] positions() { return positions; }
     public float[] normals() { return normals; }
     public byte[] classes() { return classes; }
+
+    /** Whether the source polygon was tagged as pipework, including within a whole-equipment mesh. */
+    public boolean pipework(int vertex) { return pipework != null && pipework.get(vertex); }
 
     public static final ReflectionMesh EMPTY = new ReflectionMesh(new float[0], new float[0], new byte[0]);
     /** The side of the square whose structures' meshes merge into one draw, blocks (as {@code EquipmentBodyRenderer}'s). */
@@ -116,10 +123,12 @@ public final class ReflectionMesh {
         var positions = new float[3 * vertices];
         var normals = new float[3 * vertices];
         var classes = new byte[vertices];
+        BitSet pipework = null;
         int v = 0;
         for (var polygon : polygons) {
             var type = finish.apply(polygon.material());
             double[] p = polygon.positions(), n = polygon.normals();
+            int first = v;
             for (int k = 1; k + 1 < polygon.size(); k++)
                 for (int c : new int[]{0, k, k + 1}) {
                     for (int i = 0; i < 3; i++) {
@@ -129,13 +138,17 @@ public final class ReflectionMesh {
                     classes[v] = (byte) type.ordinal();
                     v++;
                 }
+            if (polygon.pipework()) {
+                if (pipework == null) pipework = new BitSet();
+                pipework.set(first, v);
+            }
         }
         var flatFaces = new ArrayList<FlatFace>(boundaries.size());
         for (var boundary : boundaries) {
             int[] corners = cornerIndices(boundary, positions, normals);
             if (corners != null) flatFaces.add(new FlatFace(boundary.first, boundary.end, corners));
         }
-        return new ReflectionMesh(positions, normals, classes, flatFaces);
+        return new ReflectionMesh(positions, normals, classes, pipework, flatFaces);
     }
 
     /** Reuse the exact uploaded positions. Retain the tiles if clipping dropped a corner or the face is warped. */

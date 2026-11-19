@@ -358,9 +358,10 @@ public final class EquipmentReflectionRenderer {
     }
 
     /**
-     * One region's mesh from its members' meshes, offset from the region's corner: each vertex's sky light (read at the
-     * block just outside the surface, 0 to 15) in Color's alpha, head-on sheen and grazing gain in UV0, the highlight's power and strength x 100 in
-     * UV2, the smooth normal in Normal.
+     * One region's mesh from its members' meshes, offset from the region's corner: each vertex's sky light in Color's
+     * alpha, head-on sheen and grazing gain in UV0, the highlight's power and strength x 100 in UV2, and the smooth normal
+     * in Normal. Equipment bodies sample outside the face. Pipe surfaces, including tagged equipment pipework,
+     * interpolate the surrounding sky light.
      */
     private static void merge(Region region, ClientLevel level, RenderDetail detail, long tick) {
         region.dirty = false;
@@ -376,14 +377,14 @@ public final class EquipmentReflectionRenderer {
             for (var member : region.members) {
                 var shape = member.shape();
                 var mesh = MESHES.computeIfAbsent(new Key(shape, detail), k -> ReflectionMesh.of(k.shape(), k.detail()));
-                append(packed, member.origin(), c, mesh, sky);
+                append(packed, member.origin(), c, mesh, sky, false);
                 size = Math.max(size, Math.max(shape.sizeX(), Math.max(shape.sizeY(), shape.sizeZ())));
             }
             if (region.pipes != null) {
                 for (var cell : region.pipes.cells()) {
                     for (var surface : cell.sources()) {
                         var mesh = PIPE_MESHES.computeIfAbsent(surface, key -> key.mesh(detail));
-                        append(packed, cell.pos(), c, mesh, sky);
+                        append(packed, cell.pos(), c, mesh, sky, true);
                     }
                 }
             }
@@ -411,17 +412,12 @@ public final class EquipmentReflectionRenderer {
         }
     }
 
-    private static void append(ReflectionVertexBuffer packed, BlockPos origin, BlockPos corner, ReflectionMesh mesh, LongToIntFunction sky) {
+    private static void append(ReflectionVertexBuffer packed, BlockPos origin, BlockPos corner, ReflectionMesh mesh,
+                               LongToIntFunction sky, boolean pipeSurface) {
         float dx = origin.getX() - corner.getX(), dy = origin.getY() - corner.getY(), dz = origin.getZ() - corner.getZ();
         float[] positions = mesh.positions(), normals = mesh.normals();
         byte[] finishes = mesh.classes();
-        mesh.emit(vertex -> {
-            int j = 3 * vertex;
-            int x = origin.getX() + (int) Math.floor(positions[j] + .5 * normals[j]);
-            int y = origin.getY() + (int) Math.floor(positions[j + 1] + .5 * normals[j + 1]);
-            int z = origin.getZ() + (int) Math.floor(positions[j + 2] + .5 * normals[j + 2]);
-            return sky.applyAsInt(BlockPos.asLong(x, y, z));
-        }, (vertex, light) -> {
+        mesh.emit(vertex -> ReflectionSkySamples.vertexAlpha(origin, mesh, vertex, sky, pipeSurface), (vertex, light) -> {
             int j = 3 * vertex;
             packed.add(positions[j] + dx, positions[j + 1] + dy, positions[j + 2] + dz,
                     normals[j], normals[j + 1], normals[j + 2], finishes[vertex], light);
