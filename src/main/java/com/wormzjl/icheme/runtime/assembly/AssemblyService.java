@@ -181,7 +181,7 @@ public final class AssemblyService {
         }
         var walker = new AssemblyWalker(new LevelGround(level, world));
         var report = AssemblyMatcher.match(blueprint, walker, walker.unit(vessel.origin(), vessel.shape()), store.taken(master));
-        var entry = Entry.of(report, walker.codes());
+        var entry = Entry.of(report, designed(vessel.shape()) ? walker.columnCodes(report) : walker.codes());
         store.put(master, entry);
         publishExchanger(level, world, master, entry);
         queue(level.getServer()).walks++;
@@ -299,11 +299,17 @@ public final class AssemblyService {
                     for (long master : coded(store, at.asLong())) published(level, store, master);
                 continue;
             }
-            for (long master : coded(store, at.asLong())) revert(level, store, master, at, "changed");
-            if (before == null)
-                for (var d : Direction.values())
-                    for (long master : coded(store, at.relative(d).asLong()))
-                        if (status(store, master) == Status.COMPLETE) revert(level, store, master, at, "branch");
+            for (long master : coded(store, at.asLong())) {
+                if (before == null || after == null || !store.entry(master).sameStructure(at.asLong(), before, after))
+                    revert(level, store, master, at, "changed");
+            }
+            if (after != null) for (var d : Direction.values()) {
+                long neighbor = at.relative(d).asLong();
+                for (long master : coded(store, neighbor)) {
+                    if (store.entry(master).newBranch(neighbor, d.getOpposite(), before, after))
+                        revert(level, store, master, at, "branch");
+                }
+            }
         }
     }
 
@@ -313,9 +319,7 @@ public final class AssemblyService {
      */
     public static void placed(ServerLevel level, Vessel vessel) {
         var store = AssemblyStore.of(level);
-        for (var position : around(vessel))
-            for (long master : coded(store, position))
-                if (status(store, master) == Status.COMPLETE) revert(level, store, master, BlockPos.of(position), "structure");
+        structureChanged(level, store, vessel, true);
         if (designed(vessel.shape()) && store.entry(vessel.origin().asLong()) == null) store.put(vessel.origin().asLong(), Entry.NOT_VALIDATED);
     }
 
@@ -331,7 +335,7 @@ public final class AssemblyService {
         published(level, store, origin);
         for (long master : store.mastersAt(origin))
             if (store.entry(master) != null && store.entry(master).holds(origin)) revert(level, store, master, vessel.origin(), "removed");
-        for (var position : around(vessel)) for (long master : coded(store, position)) revert(level, store, master, BlockPos.of(position), "removed");
+        structureChanged(level, store, vessel, false);
     }
 
     /**
@@ -504,15 +508,31 @@ public final class AssemblyService {
         return piece == null ? null : piece.code();
     }
 
-    /** A structure's shell cells and the pipe block in front of each nozzle. */
-    private static Set<Long> around(Vessel vessel) {
-        var out = new HashSet<Long>();
+    private static void structureChanged(ServerLevel level, AssemblyStore store, Vessel vessel, boolean placed) {
         var o = vessel.origin();
-        out.add(o.asLong());
-        for (var cell : ShapeRasterizer.layout(vessel.shape()).shell()) out.add(o.offset(cell.x(), cell.y(), cell.z()).asLong());
-        for (var port : ShapeRasterizer.ports(vessel.shape()))
-            out.add(o.offset(port.cell().x() + port.dx(), port.cell().y() + port.dy(), port.cell().z() + port.dz()).asLong());
-        return out;
+        // The origin may be an air cell. It identifies a member, but occupies no pipe by itself.
+        for (long master : store.mastersAt(o.asLong())) {
+            var entry = store.entry(master);
+            if ((!placed || entry.status() == Status.COMPLETE) && (entry.holds(o.asLong()) || !entry.column()))
+                revert(level, store, master, o, placed ? "structure" : "removed");
+        }
+        for (var cell : ShapeRasterizer.layout(vessel.shape()).shell())
+            structureContact(level, store, o.offset(cell.x(), cell.y(), cell.z()), null, placed);
+        for (var port : ShapeRasterizer.ports(vessel.shape())) {
+            var cell = port.cell();
+            var face = Direction.fromDelta(port.dx(), port.dy(), port.dz());
+            structureContact(level, store, o.offset(cell.x(), cell.y(), cell.z()).relative(face), face.getOpposite(), placed);
+        }
+    }
+
+    private static void structureContact(ServerLevel level, AssemblyStore store, BlockPos at, @Nullable Direction towardNozzle, boolean placed) {
+        long position = at.asLong();
+        for (long master : coded(store, position)) {
+            var entry = store.entry(master);
+            if ((!placed || entry.status() == Status.COMPLETE)
+                    && (towardNozzle == null || entry.watchesJoin(position, towardNozzle, false)))
+                revert(level, store, master, at, placed ? "structure" : "removed");
+        }
     }
 
     /** Compares the coded blocks of a loaded chunk with what stands there; a difference reverts the report. */
@@ -529,7 +549,7 @@ public final class AssemblyService {
             for (var coded : entry.codes().entrySet()) {
                 var at = BlockPos.of(coded.getKey());
                 if (at.getX() >> 4 != pos.x || at.getZ() >> 4 != pos.z) continue;
-                if (actual(ground, at, coded.getValue()) != coded.getValue()) {
+                if (!entry.sameStructure(coded.getKey(), coded.getValue(), actual(ground, at, coded.getValue()))) {
                     revert(level, store, master, at, "chunk_load");
                     break;
                 }

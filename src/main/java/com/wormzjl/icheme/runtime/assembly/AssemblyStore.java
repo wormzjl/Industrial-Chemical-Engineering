@@ -7,8 +7,10 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport.PortState;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.SlotReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongArrayTag;
@@ -27,8 +29,8 @@ import java.util.*;
  */
 public final class AssemblyStore extends SavedData {
     public static final String DATA_NAME = "icheme_assemblies";
-    /** The state format (2: a slot's units in parallel, S3b). Another one is dropped (AGENTS.md: state formats change freely). */
-    public static final int FORMAT = 2;
+    /** Format 3 limits a column's structural watch to its boundary valves. */
+    public static final int FORMAT = 3;
     /** Bounds a read checks: masters per level, slots, ports, footprint positions per report. */
     static final int MAX_MASTERS = 4096, MAX_SLOTS = 256, MAX_PORTS = 1024, MAX_FOOTPRINT = 2 * AssemblyWalker.MAX_WALK;
 
@@ -72,6 +74,45 @@ public final class AssemblyStore extends SavedData {
         /** Whether the report holds the unit at {@code origin}. */
         public boolean holds(long origin) {
             return report != null && report.members().contains(origin);
+        }
+
+        boolean column() {
+            return report != null && !report.slots().isEmpty() && report.slots().getFirst().slot().equals(ColumnBlueprint.COLUMN);
+        }
+
+        private @Nullable Direction outside(long at, int code) {
+            if (!column() || !AssemblyWalker.Piece.valve(code)) return null;
+            for (var slot : report.slots()) {
+                if (slot.member() != at) continue;
+                var port = ColumnStarts.port(slot.slot());
+                if (port == null) continue;
+                var facing = AssemblyWalker.Piece.facing(code);
+                if (slot.state() == State.VALVE_REVERSED) facing = facing.getOpposite();
+                return port.inlet() ? facing.getOpposite() : facing;
+            }
+            return null;
+        }
+
+        /** A disconnected exterior joint can change its bit on the boundary valve itself. */
+        boolean sameStructure(long at, int before, int after) {
+            if (before == after) return true;
+            var outward = outside(at, before);
+            return outward != null && (before ^ after) == AssemblyWalker.Piece.faceBit(outward);
+        }
+
+        /** Whether a newly adjacent piece can actually join the checked column line on this face. */
+        boolean watchesJoin(long at, Direction towardNew, boolean newPipe) {
+            int code = codes.get(at);
+            return !column() || code >= 0 && (newPipe || (code & 1) != 0)
+                    && (code & AssemblyWalker.Piece.faceBit(towardNew)) != 0 && towardNew != outside(at, code);
+        }
+
+        boolean newBranch(long neighbor, Direction towardEdit, @Nullable Integer before, int after) {
+            if (status != Status.COMPLETE) return false;
+            if (!column()) return before == null;
+            int face = AssemblyWalker.Piece.faceBit(towardEdit.getOpposite());
+            return (after & face) != 0 && watchesJoin(neighbor, towardEdit, (after & 1) != 0)
+                    && (before == null || (before & face) == 0 || !watchesJoin(neighbor, towardEdit, (before & 1) != 0));
         }
     }
 
@@ -185,22 +226,24 @@ public final class AssemblyStore extends SavedData {
         var store = new AssemblyStore();
         try {
             int format = tag.getInt("format");
-            if (format != FORMAT) throw new IllegalArgumentException("state format " + format + ": this build reads " + FORMAT);
+            if (format != 2 && format != FORMAT) throw new IllegalArgumentException("state format " + format + ": this build reads " + FORMAT);
             var list = tag.getList("entries", Tag.TAG_COMPOUND);
             if (list.size() > MAX_MASTERS) throw new IllegalArgumentException("too many assemblies: " + list.size());
             for (int i = 0; i < list.size(); i++) {
                 var e = list.getCompound(i);
                 long master = e.getLong("master");
                 if (store.entries.containsKey(master)) throw new IllegalArgumentException("two entries of master " + master);
-                store.put(master, read(e));
+                var entry = read(e);
+                if (format == 2 && entry.column()) store.rebuild = true;
+                else store.put(master, entry);
             }
-            store.rebuild = tag.getBoolean("rebuild");
+            store.rebuild |= tag.getBoolean("rebuild");
         } catch (RuntimeException dropped) {
             IChemE.LOGGER.warn("assembly_store status=STATE_DROPPED detail={}", dropped.getMessage());
             store = new AssemblyStore();
             store.rebuild = true;
         }
-        store.setDirty(false);
+        store.setDirty(tag.getInt("format") == 2);
         return store;
     }
 

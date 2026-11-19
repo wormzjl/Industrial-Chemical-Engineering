@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.assembly;
 
 import com.wormzjl.icheme.science.assembly.PortGraph;
+import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.NozzlePorts;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
@@ -47,6 +48,18 @@ public final class AssemblyWalker implements PortGraph {
         /** Its structural code: what a chunk-load check compares. */
         public int code() {
             return (pipe ? 1 : 0) | (terminal ? 2 : 0) | (fitting == null ? 0 : fitting.ordinal() + 1) << 2 | facing.ordinal() << 5 | faces << 8;
+        }
+
+        static int faceBit(Direction d) {
+            return 1 << (8 + d.ordinal());
+        }
+
+        static boolean valve(int code) {
+            return code >= 0 && ((code >> 2) & 7) == Fitting.CONTROL_VALVE.ordinal() + 1;
+        }
+
+        static Direction facing(int code) {
+            return Direction.from3DDataValue((code >> 5) & 7);
         }
     }
 
@@ -117,6 +130,25 @@ public final class AssemblyWalker implements PortGraph {
     /** The structural code of every block and nozzle read, by packed position. */
     public Map<Long, Integer> codes() {
         return Collections.unmodifiableMap(codes);
+    }
+
+    /** The structural watch ends at the column's boundary valves. An outside vessel may have been read to identify the end. */
+    Map<Long, Integer> columnCodes(AssemblyReport report) {
+        var owned = new HashMap<Long, Integer>();
+        for (long at : report.footprint()) {
+            var code = codes.get(at);
+            if (code != null && code >= 0) owned.put(at, code);
+        }
+        for (long member : report.members()) {
+            var shell = shells.get(member);
+            for (var port : ShapeRasterizer.ports(shell.shape())) {
+                var cell = port.cell();
+                long at = shell.origin().offset(cell.x(), cell.y(), cell.z()).asLong();
+                var code = codes.get(at);
+                if (code != null && code < 0) owned.put(at, code);
+            }
+        }
+        return owned;
     }
 
     @Override
