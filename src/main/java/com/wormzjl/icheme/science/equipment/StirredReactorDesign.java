@@ -228,14 +228,15 @@ final class StirredReactorDesign extends UnitDesign {
      * actuator on a stem out to the left.
      */
     private static void bottomValve(ProcessUnit u, Plan p, double a) {
+        var pipework = u.mesh.pipework();
         double v = p.valve, y0 = p.support, b0 = y0 + ProcessUnit.NECK, b1 = b0 + p.body, fv = PipeSizes.flange(v) / 2, rb = .7 * v + .04;
         var f = Frame.of(new double[]{a, 0, a}, 1, 1);
         int n = ProcessUnit.sides(2 * fv);
-        u.mesh.cylinder(f, fv, b0, b0 + .04, n, Material.FLANGE);
-        u.mesh.cylinder(f, rb, b0 + .04, b1, n, Material.MACHINE);
-        u.mesh.cylinder(f, fv, b1, b1 + .06, n, Material.FLANGE);
-        u.mesh.flangeBolts(f, v, v / 2 + .01, fv, b1 + .06, 1, Material.BOLT);
-        u.mesh.prism(f, v / 2 + .01, b1 + .06, p.yj + .05, n, Material.PIPE);
+        pipework.cylinder(f, fv, b0, b0 + .04, n, Material.FLANGE);
+        pipework.cylinder(f, rb, b0 + .04, b1, n, Material.MACHINE);
+        pipework.cylinder(f, fv, b1, b1 + .06, n, Material.FLANGE);
+        pipework.flangeBolts(f, v, v / 2 + .01, fv, b1 + .06, 1, Material.BOLT);
+        pipework.prism(f, v / 2 + .01, b1 + .06, p.yj + .05, n, Material.PIPE);
         double mid = (b0 + b1) / 2, box = .1 + .2 * v;
         u.mesh.cylinder(Frame.of(new double[]{0, mid, a}, 0, 1), .025, a + rb - .01, a + rb + .12, 8, Material.PIPE);
         u.box(new double[]{a + rb + .12, mid - box, a - .7 * box}, new double[]{a + rb + .12 + 1.6 * box, mid + box, a + .7 * box}, Material.ACTUATOR, false);
@@ -278,8 +279,8 @@ final class StirredReactorDesign extends UnitDesign {
         int sides = ProcessUnit.sides(most);
         double[] bend = {a, row, a + sz * out};
         u.line(rr, Material.PIPE, new double[]{a, y, a + sz * (rj - .03)}, new double[]{a, y, a + sz * out}, bend);
-        u.mesh.sphere(bend, 1.05 * rr, sides, Material.PIPE);
-        u.mesh.cylinder(Frame.of(new double[]{a, y, a}, 2, sz), fl, rj + .06, rj + .12, sides, Material.FLANGE);
+        u.mesh.pipework().sphere(bend, 1.05 * rr, sides, Material.PIPE);
+        u.mesh.pipework().cylinder(Frame.of(new double[]{a, y, a}, 2, sz), fl, rj + .06, rj + .12, sides, Material.FLANGE);
         double face = sz < 0 ? Math.floor(a - out - .25) : Math.ceil(a + out + .25);
         u.nozzles.add(new Nozzle(role, bend, 2, sz, Math.abs(face - bend[2]), usual, 0));
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, a + sz * out}, 1, Math.min(y, row), Math.max(y, row), rr, 0));
@@ -291,6 +292,7 @@ final class StirredReactorDesign extends UnitDesign {
      * right (the lamp on the left one), the thermowell at the back, where each fits.
      */
     private static void top(ProcessUnit u, Plan p, double a) {
+        var pipework = u.mesh.pipework();
         double d = p.d, r = p.r;
         Role[] roles = {Role.VAPOUR_OUTLET, Role.FEED, Role.NITROGEN, Role.VENT};
         int[][] corners = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
@@ -322,11 +324,11 @@ final class StirredReactorDesign extends UnitDesign {
                 double rr = most[k] / 2, hx = a + corners[k][0] * rho / corner, hz = a + corners[k][1] * rho / corner, surface = p.head(rho), fl = PipeSizes.flange(most[k]) / 2;
                 int sides = ProcessUnit.sides(most[k]);
                 var f = Frame.of(new double[]{hx, 0, hz}, 1, 1);
-                u.mesh.prism(f, rr, surface - .08, surface + .12, sides, Material.PIPE);
-                u.mesh.cylinder(f, fl, surface + .12, surface + .2, sides, Material.FLANGE);
+                pipework.prism(f, rr, surface - .08, surface + .12, sides, Material.PIPE);
+                pipework.cylinder(f, fl, surface + .12, surface + .2, sides, Material.FLANGE);
                 double[] bend = {a + corners[k][0], rise, a + corners[k][1]};
                 u.line(rr, Material.PIPE, new double[]{hx, surface + .2, hz}, new double[]{hx, rise, hz}, bend);
-                u.mesh.sphere(bend, 1.05 * rr, sides, Material.PIPE);
+                pipework.sphere(bend, 1.05 * rr, sides, Material.PIPE);
                 u.solids.add(ProcessUnit.Solid.rod(new double[]{hx, 0, hz}, 1, surface, rise, fl, 0));
                 u.nozzles.add(new Nozzle(roles[k], bend, 1, 1, face - rise, usual[k], 0));
                 taken.add(new double[]{hx, hz, fl});
