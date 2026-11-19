@@ -29,14 +29,17 @@ out vec4 surface;
 void main() {
     vec3 pos = Position + Origin;
     vec4 eye = ModelViewMat * vec4(pos, 1.0);
-    // Pulled towards the eye along its view ray, so the depth test passes on the chunk mesh's own copy of this surface and
-    // fails behind anything in front (ReflectionDepth.pull, measured in ReflectionDepthTest).
-    float z = max(-eye.z, 1e-3);
-    float c = clamp(dot(normalize(Normal), normalize(-pos)), 1e-3, 1.0);
-    float t = min(sqrt(1.0 - c * c) / c, Pull.w);
-    float pull = (Pull.x + Pull.y * z) * (1.0 + t) + Pull.z * z * z;
-    eye.xyz *= 1.0 - pull / z;
     gl_Position = ProjMat * eye;
+    float z = gl_Position.w;
+    if (gl_Position.z > -z) {
+        float c = clamp(dot(normalize(Normal), normalize(-pos)), 1e-3, 1.0);
+        float t = min(sqrt(1.0 - c * c) / c, Pull.w);
+        float pull = (Pull.x + Pull.y * z) * (1.0 + t) + Pull.z * z * z;
+        // Match the depth of a vertex pulled along its view ray, keeping x, y and w for clipping and interpolation.
+        // A vertex cannot be pushed through the near plane, and vertices already behind it keep their original position.
+        float bias = ProjMat[3][2] * pull / (z - pull);
+        gl_Position.z = max(-z, gl_Position.z + bias);
+    }
 
     vertexDistance = fog_distance(pos, FogShape);
     position = pos;

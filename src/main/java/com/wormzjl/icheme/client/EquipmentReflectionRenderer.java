@@ -44,7 +44,7 @@ import java.util.function.LongToIntFunction;
  * REFLECTION_PASS_REVIEW.md). After the solid blocks, the shiny facets of every structure within
  * {@code reflection_range} ({@link ReflectionMesh}) are drawn again through {@code icheme:equipment_reflection}, which
  * keeps {@code 1 - F} of what the chunk mesh drew there and adds a grey sheen and the sun's highlight ({@link ReflectionLaw}): depth
- * test LEQUAL with no depth write, each vertex pulled towards the eye by {@link ReflectionDepth#pull}, back faces culled
+ * test LEQUAL with no depth write, each vertex's clip-space depth biased by {@link ReflectionDepth#pull}, back faces culled
  * as the shells are. As {@link EquipmentBodyRenderer}, the structures whose origins share a {@link #REGION}-block square
  * are merged into one indexed static mesh, merged again (one a frame) when a member or its light changes, and drawn in one call
  * per square in view; squares beyond the range are released. While the pass draws, the chunk mesh bakes no sheen
