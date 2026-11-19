@@ -29,7 +29,11 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-20 — Corrected the repeating reflection shadow under a laid pipe over solid ground. In an offline five-block run of 0.5 m pipe, the maximum horizontal variation in reflected skylight on a uniform floor fell from 76.60% to 0.07% of the full range at both detail levels. Across 48 drawn diameters it stayed below 0.26% after the fix. Open air stayed uniform, and the support edge and roof shadow remained visible. All 116 tests selected across 16 affected classes passed.
 
+- 2026-11-20 — Fixed the near-camera reflection streak beneath the shell-and-tube exchanger in `b78dc4978`. Replayed the affected view on the GPU and screened the other equipment and line fixtures. The 570 affected tests passed.
+
 ## Documents
+
+- [CLOSE_CAMERA_REVIEW.md](CLOSE_CAMERA_REVIEW.md) records the heat-exchanger underside reproduction, the horizontal-drum control and the screen of other equipment and line fixtures.
 
 - [INDEXED_MESH_REVIEW.md](INDEXED_MESH_REVIEW.md) records recovery against the original run, geometry counts and shadow verification.
 
