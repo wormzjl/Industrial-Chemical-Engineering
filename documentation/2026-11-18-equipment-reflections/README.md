@@ -27,6 +27,8 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 - 2026-11-20 — Added fine mill grain and continuous world-space tonal variation to laid pipe, fluid rack lanes, fitting stubs and equipment pipework at both detail levels. Painted pipe has gentler variation. Compared three parallel 18-block runs in a software render.
 - 2026-11-20 — Fixed the angled shoulder on wide pipe elbows directly above equipment nozzles. A shorter weld neck leaves room for a tangent quarter bend while retaining the mating flange. Compared the original and revised geometry at both detail levels and checked the mesh seams in all four horizontal directions.
 
+- 2026-11-20 — Corrected the repeating reflection shadow under a laid pipe over solid ground. In an offline five-block run of 0.5 m pipe, the maximum horizontal variation in reflected skylight on a uniform floor fell from 76.60% to 0.07% of the full range at both detail levels. Across 48 drawn diameters it stayed below 0.26% after the fix. Open air stayed uniform, and the support edge and roof shadow remained visible. All 116 tests selected across 16 affected classes passed.
+
 ## Documents
 
 - [INDEXED_MESH_REVIEW.md](INDEXED_MESH_REVIEW.md) records recovery against the original run, geometry counts and shadow verification.
