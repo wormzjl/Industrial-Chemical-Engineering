@@ -338,7 +338,7 @@ public final class EquipmentReflectionRenderer {
 
     /**
      * One region's mesh from its members' meshes, offset from the region's corner: each vertex's sky light (read at the
-     * block just outside the surface, 0 to 15) in Color's alpha, F0 in UV0, the highlight's power and strength x 100 in
+     * block just outside the surface, 0 to 15) in Color's alpha, head-on sheen and grazing gain in UV0, the highlight's power and strength x 100 in
      * UV2, the smooth normal in Normal.
      */
     private static void merge(Region region, ClientLevel level, RenderDetail detail) {
@@ -385,7 +385,7 @@ public final class EquipmentReflectionRenderer {
                     int sky = skyLights.computeIfAbsent(cursor.asLong(), k -> level.getBrightness(LightLayer.SKY, cursor));
                     builder.addVertex(p[3 * v] + dx, p[3 * v + 1] + dy, p[3 * v + 2] + dz)
                             .setColor(255, 255, 255, sky * 17)
-                            .setUv((float) type.f0, 0)
+                            .setUv((float) type.sheen, (float) type.grazingGain)
                             .setUv2((int) type.exponent, (int) Math.round(type.strength * 100))
                             .setNormal(n[3 * v], n[3 * v + 1], n[3 * v + 2]);
                 }

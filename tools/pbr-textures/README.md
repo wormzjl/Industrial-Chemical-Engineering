@@ -67,20 +67,28 @@ colours, the neutral painted sprites and the shell model's `<material>_flat` key
 
 ### Plain sprites (batch 2026-11-18-equipment-reflections)
 
-The same run also writes, for the 21 plain painted body and bare steel sprites the reflection pass draws (`PLAIN`:
-`painted_shell`, `painted_head`, `painted_support`, `painted_machine`, `equipment_motor`, `ac_header`, `pump_casting`,
-`pump_volute`, `pump_fins`, `pump_joint`, `motor_frame`, `motor_plain`, `painted_heater`, `equipment_handrail`;
-`equipment_pipe`, `equipment_flange`, `equipment_bolt`, `shaft_steel`, `still_stainless`, `still_carbon_steel`,
-`equipment_grating`), read from `src/main/resources/assets/icheme/textures/block/`: `<name>_flat.png` (the sprite itself:
-it has no relief), a flat `<name>_flat_n.png` (128, 128, AO 255, height 255) and a uniform `<name>_flat_s.png` with the
-class's numbers of `ReflectionClass`: paint smoothness 115 (roughness 0.30) and F0 13 (0.05); steel smoothness 104
-(roughness 0.35) and the iron id 230. Copy them with the relief sprites:
+The same run reads the 21 plain sprites in `PLAIN` from `src/main/resources/assets/icheme/textures/block/`. Each
+gets a copy as `<name>_flat.png`, a flat `<name>_flat_n.png` (128, 128, AO 255, height 255) and a uniform
+`<name>_flat_s.png`. The roughness of each equipment finish comes from `ReflectionClass`.
+
+| Finish | Roughness | Encoded smoothness | LabPBR green channel |
+| --- | --- | --- | --- |
+| Satin paint | 0.40 | 94 | 13, dielectric |
+| Bare shafts and steel still bodies | 0.47 | 80 | 230, iron |
+| Cast pump housings, volutes and fins | 0.62 | 54 | 13, dielectric |
+| Galvanised grating | 0.70 | 42 | 230, iron |
+
+The cladding relief uses the same broad roughness for painted and bare jacketing (0.55, encoded as 66). The shell
+model uses `painted_cladding_flat` with dielectric F0 10. Bare jacketing keeps aluminium ID 232 and the band straps
+keep their own map. The pipe, flange, bolt and pump joint sprites keep their previous LabPBR values because these
+maps are shared by equipment surfaces and pipe fittings. Copy the output with the relief sprites.
 
 ```
 cp tmp/relief-sprites/sprites/*.png src/main/resources/assets/icheme/textures/block/
 ```
 
-`ReflectionClassTest` (client/model) checks every plain `_flat_s` against the table and every `_flat` against its sprite.
+`ReflectionClassTest` (client/model) checks every plain `_flat_s` against the finish table, every `_flat` against its
+sprite and the specular channels of both cladding variants.
 The shell model JSON names each as `<material>_flat`, so a shader pack (with `pbr_textures` on) lights them from the maps. The shell seams are gone from
 `vessel_shell`, `painted_shell`, `vessel_head` and `painted_head` (`VesselTextures`, owner 2026-11-15: no weld seams);
 those sprites have no relief and no flat variant.
