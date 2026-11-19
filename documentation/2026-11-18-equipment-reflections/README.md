@@ -20,7 +20,11 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-19: Measured the native satin effect in eight matched plant-view windows. The GPU stage gained 0.033 ms per frame and mean throughput fell 7.3% at 1280 × 720 on an RTX 4070 Ti.
 
+- 2026-11-19: Indexed the satin mesh and removed texture subdivisions on uniformly lit flat faces. Matched plant benchmark recovered 54.7% of the GPU stage overhead. Both detail levels matched the reference across the tested shadows.
+
 ## Documents
+
+- [INDEXED_MESH_REVIEW.md](INDEXED_MESH_REVIEW.md) records recovery against the original run, geometry counts and shadow verification.
 
 - [SATIN_PERFORMANCE_REVIEW.md](SATIN_PERFORMANCE_REVIEW.md) records the on/off frame and GPU results, scene and measurement method.
 
@@ -42,4 +46,3 @@ and 63 sprite files; `tools/pbr-textures/equipment_textures.py`; `tools/reflecti
 - A dev-client look (owner's call): the look in daylight, at night and in rain, near and at the range edge, with Sodium,
   with a pack (the `_flat_s` maps).
 - Owner options O1 (laid pipes), O2 (moving parts), O3 (range edge), O4 (metal highlight colour), O5 (options screen).
-- A whole-facet accessor in `ShapeRasterizer` would cut the pass's triangles by about a quarter (section 5).
