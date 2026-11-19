@@ -1,0 +1,75 @@
+package com.wormzjl.icheme.client;
+
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.wormzjl.icheme.client.model.ReflectionClass;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class ReflectionVertexBufferTest {
+    private record Corner(float x, float nx, ReflectionClass material, int sky) {}
+
+    @Test
+    void indicesExpandToTheOriginalTriangleOrderAndShaderInputs() {
+        var a = new Corner(1, -.2f, ReflectionClass.PAINT, 15);
+        var b = new Corner(2, -.2f, ReflectionClass.PAINT, 15);
+        var c = new Corner(3, -.2f, ReflectionClass.PAINT, 15);
+        var samePackedNormal = new Corner(1, -.2001f, ReflectionClass.PAINT, 15);
+        var differentPackedNormal = new Corner(1, -.22f, ReflectionClass.PAINT, 15);
+        var differentSky = new Corner(1, -.2f, ReflectionClass.PAINT, 4);
+        var differentMaterial = new Corner(1, -.2f, ReflectionClass.STEEL, 15);
+        var corners = List.of(a, b, c, samePackedNormal, c, b, differentPackedNormal, differentSky, differentMaterial);
+        var expectedIndices = new int[]{0, 1, 2, 0, 2, 1, 3, 4, 5};
+
+        try (var indexed = new ReflectionVertexBuffer(); var sequentialBytes = new ByteBufferBuilder(1024)) {
+            var format = DefaultVertexFormat.BLOCK;
+            var sequential = new BufferBuilder(sequentialBytes, VertexFormat.Mode.TRIANGLES, format);
+            for (var v : corners) {
+                var type = v.material();
+                indexed.add(v.x(), -2, 16, v.nx(), .5f, 1, (byte) type.ordinal(), v.sky());
+                sequential.addVertex(v.x(), -2, 16)
+                        .setColor(255, 255, 255, v.sky() * 17)
+                        .setUv((float) type.sheen, (float) type.grazingGain)
+                        .setUv2((int) type.exponent, (int) Math.round(type.strength * 100))
+                        .setNormal(v.nx(), .5f, 1);
+            }
+            try (var actual = indexed.build(); var expected = sequential.buildOrThrow()) {
+                assertEquals(VertexFormat.Mode.TRIANGLES, actual.drawState().mode());
+                assertEquals(VertexFormat.IndexType.SHORT, actual.drawState().indexType());
+                assertEquals(6, actual.drawState().vertexCount());
+                assertEquals(corners.size(), actual.drawState().indexCount());
+                var actualIndices = actual.indexBuffer();
+                var actualVertices = actual.vertexBuffer();
+                var expectedVertices = expected.vertexBuffer();
+                int stride = format.getVertexSize();
+                for (int i = 0; i < corners.size(); i++) {
+                    int index = Short.toUnsignedInt(actualIndices.getShort());
+                    assertEquals(expectedIndices[i], index);
+                    for (var element : format.getElements()) {
+                        int offset = format.getOffset(element);
+                        for (int j = offset; j < offset + element.byteSize(); j++)
+                            assertEquals(expectedVertices.get(i * stride + j), actualVertices.get(index * stride + j));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void largeRegionUsesIntIndicesWithoutTruncation() {
+        try (var indexed = new ReflectionVertexBuffer()) {
+            byte paint = (byte) ReflectionClass.PAINT.ordinal();
+            for (int i = 0; i < 65_538; i++)
+                indexed.add(i, 0, 0, 0, 1, 0, paint, 15);
+            try (var actual = indexed.build()) {
+                assertEquals(VertexFormat.IndexType.INT, actual.drawState().indexType());
+                assertEquals(65_537, actual.indexBuffer().getInt(65_537 * Integer.BYTES));
+            }
+        }
+    }
+}
