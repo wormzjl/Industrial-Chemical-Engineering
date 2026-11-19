@@ -160,35 +160,36 @@ final class PrimeMoverDesign extends UnitDesign {
     private static void up(ProcessUnit u, Role role, double x, double z, double y, double od) {
         double rn = od / 2 + .03, neck = y + .1;
         var frame = Frame.of(new double[]{x, 0, z}, 1, 1);
-        u.mesh.cylinder(frame, rn, y - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
+        u.mesh.pipework().cylinder(frame, rn, y - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y - .05, neck, rn, 0));
-        u.pumpNozzle(role, new double[]{x, 0, z}, 1, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
+        u.pumpNozzle(u.mesh.pipework(), role, new double[]{x, 0, z}, 1, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
     }
 
     /** A nozzle out of a box side at {@code x} towards +x, on cell row ({@code y}, {@code z}). */
     private static void side(ProcessUnit u, Role role, double x, double y, double z, double od) {
         double rn = od / 2 + .03, neck = x + .1;
         var frame = Frame.of(new double[]{0, y, z}, 0, 1);
-        u.mesh.cylinder(frame, rn, x - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
+        u.mesh.pipework().cylinder(frame, rn, x - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{0, y, z}, 0, x - .05, neck, rn, 0));
-        u.pumpNozzle(role, new double[]{0, y, z}, 0, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
+        u.pumpNozzle(u.mesh.pipework(), role, new double[]{0, y, z}, 0, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
     }
 
     /** An exhaust stack at ({@code x}, {@code z}) of radius {@code r} from {@code y0} to {@code y1}: its open top's rim and dark inside, its mouth marked for the smoke. */
     private static void stack(ProcessUnit u, double x, double z, double r, double y0, double y1, double silencer) {
+        var pipework = u.mesh.pipework();
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         int n = ProcessUnit.sides(2 * r);
-        u.mesh.prism(up, r, y0, y1, n, Material.PIPE);
+        pipework.prism(up, r, y0, y1, n, Material.PIPE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y0, y1, r, 0));
         if (silencer > 0) {
             double s0 = y0 + .3 * (y1 - y0), s1 = s0 + silencer;
-            u.mesh.cylinder(up, 1.5 * r, s0, s1, ProcessUnit.sides(3 * r), Material.MACHINE);
+            pipework.cylinder(up, 1.5 * r, s0, s1, ProcessUnit.sides(3 * r), Material.MACHINE);
             u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, s0, s1, 1.5 * r, 0));
         }
         double lip = Math.min(.5, 1.2 * r);
-        u.mesh.ring(up, .96 * r, r + .03 + .02 * r, y1 - .1, y1 + .02, n, 3, Material.FLANGE);
-        u.mesh.bore(up, .96 * r, y1 - .1 - lip, y1 - .1, n, Material.OPENING);
-        u.mesh.disc(up, .96 * r, y1 - .1 - lip, n, 1, Material.OPENING);
+        pipework.ring(up, .96 * r, r + .03 + .02 * r, y1 - .1, y1 + .02, n, 3, Material.FLANGE);
+        pipework.bore(up, .96 * r, y1 - .1 - lip, y1 - .1, n, Material.OPENING);
+        pipework.disc(up, .96 * r, y1 - .1 - lip, n, 1, Material.OPENING);
         u.mouth("stack_top_0", x, z, .92 * r, y1);
     }
 
@@ -231,7 +232,7 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.torus(c, .6 * r, .3 * r, .3, 1.75 * Math.PI, 10, 8, Material.MOTOR_PLAIN);
         u.mesh.cylinder(c, .55 * r, .25 * r, .75 * r, n, Material.AC_FINS);
         double xc = tx + sg * 1.05 * r;
-        u.mesh.cylinder(Frame.of(new double[]{xc, 0, z}, 1, 1), .22 * r, block, y - .5 * r, 10, Material.PIPE);
+        u.mesh.pipework().cylinder(Frame.of(new double[]{xc, 0, z}, 1, 1), .22 * r, block, y - .5 * r, 10, Material.PIPE);
         double x0 = Math.min(tx - .95 * r, xc + sg * .75 * r), x1 = Math.max(tx + .95 * r, xc + sg * .75 * r);
         x0 = Math.min(x0, tx + sg * .95 * r);
         x1 = Math.max(x1, tx + sg * .95 * r);
@@ -261,6 +262,7 @@ final class PrimeMoverDesign extends UnitDesign {
      * silencer and the stack; the flywheel housing and the coupling at the back; a steel base frame on its plinth.
      */
     private void buildEngine(ProcessUnit u) {
+        var pipework = u.mesh.pipework();
         var m = model(u.shape);
         var law = new PrimeMover(m);
         boolean medium = m.speed() <= 750;
@@ -343,18 +345,18 @@ final class PrimeMoverDesign extends UnitDesign {
         if (twin) {
             yh = yt + 1.2 * rt + rs;
             for (double tx : turbines) {
-                u.mesh.prism(Frame.of(new double[]{tx, 0, zt}, 1, 1), .8 * rs, yt + .5 * rt, yh, ProcessUnit.sides(1.6 * rs), Material.PIPE);
+                pipework.prism(Frame.of(new double[]{tx, 0, zt}, 1, 1), .8 * rs, yt + .5 * rt, yh, ProcessUnit.sides(1.6 * rs), Material.PIPE);
                 u.solids.add(Solid.rod(new double[]{tx, 0, zt}, 1, yt + .5 * rt, yh, .8 * rs, 0));
             }
-            u.mesh.cylinder(Frame.of(new double[]{0, yh, zt}, 0, 1), rs, turbines[0] - .8 * rs, turbines[1] + .8 * rs, ProcessUnit.sides(2 * rs), Material.PIPE);
+            pipework.cylinder(Frame.of(new double[]{0, yh, zt}, 0, 1), rs, turbines[0] - .8 * rs, turbines[1] + .8 * rs, ProcessUnit.sides(2 * rs), Material.PIPE);
             u.solids.add(Solid.rod(new double[]{0, yh, zt}, 0, turbines[0] - .8 * rs, turbines[1] + .8 * rs, rs, 0));
         }
         stack(u, ax, zt, rs, yh, stackTop, 1.2 + .6 * s);
         // Each manifold from the back of its bank to its turbine at the front.
         for (int b = 0; b < banks; b++) {
             double mx = manifold[b][0], my = manifold[b][1], tx = turbines[twin ? b : 0];
-            u.mesh.cylinder(Frame.of(new double[]{mx, my, 0}, 2, 1), rm, zt, zb1 - .3, ProcessUnit.sides(2 * rm), Material.PIPE);
-            u.mesh.bar(new double[]{mx, my, zt}, new double[]{tx, yt - .4 * rt, zt}, 1.6 * rm, new double[]{0, 0, 1}, Material.PIPE);
+            pipework.cylinder(Frame.of(new double[]{mx, my, 0}, 2, 1), rm, zt, zb1 - .3, ProcessUnit.sides(2 * rm), Material.PIPE);
+            pipework.bar(new double[]{mx, my, zt}, new double[]{tx, yt - .4 * rt, zt}, 1.6 * rm, new double[]{0, 0, 1}, Material.PIPE);
         }
         // A medium-speed set's radiator bank beside it on the left, on its legs, its fans facing up; its two coolant pipes.
         if (medium) {
@@ -376,8 +378,8 @@ final class PrimeMoverDesign extends UnitDesign {
                 }
             double rp = .05 + .03 * s;
             for (double zc : new double[]{zb0 + .6, zb1 - .9}) {
-                u.mesh.cylinder(Frame.of(new double[]{0, (crank + deck) / 2, zc}, 0, 1), rp, x1 - .05, ax - width / 2 + .02, ProcessUnit.sides(2 * rp), Material.PIPE);
-                u.mesh.cylinder(Frame.of(new double[]{x1 - .3, 0, zc}, 1, 1), rp, (crank + deck) / 2 - rp, yb0, ProcessUnit.sides(2 * rp), Material.PIPE);
+                pipework.cylinder(Frame.of(new double[]{0, (crank + deck) / 2, zc}, 0, 1), rp, x1 - .05, ax - width / 2 + .02, ProcessUnit.sides(2 * rp), Material.PIPE);
+                pipework.cylinder(Frame.of(new double[]{x1 - .3, 0, zc}, 1, 1), rp, (crank + deck) / 2 - rp, yb0, ProcessUnit.sides(2 * rp), Material.PIPE);
             }
         }
         // The flywheel housing and the coupling at the back.
@@ -544,7 +546,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double cold = Math.ceil(zs + hz + rh + .05 - .5) + .5, hot = Math.floor(zp1 - .6) + .5;
             if (hot - cold < 2) hot = cold + 2;
             for (double zh : new double[]{cold, hot}) {
-                u.mesh.cylinder(Frame.of(new double[]{0, plenumTop + rh, zh}, 0, 1), rh, ax - .7 * dh, ax + .7 * dh, ProcessUnit.sides(2 * rh), Material.PIPE);
+                u.mesh.pipework().cylinder(Frame.of(new double[]{0, plenumTop + rh, zh}, 0, 1), rh, ax - .7 * dh, ax + .7 * dh, ProcessUnit.sides(2 * rh), Material.PIPE);
                 u.solids.add(Solid.rod(new double[]{0, plenumTop + rh, zh}, 0, ax - .7 * dh, ax + .7 * dh, rh, 0));
             }
             up(u, Role.STEAM, ax, hot, plenumTop + 2 * rh - .02, so);

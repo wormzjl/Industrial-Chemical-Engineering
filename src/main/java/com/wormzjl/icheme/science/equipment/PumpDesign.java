@@ -110,6 +110,7 @@ final class PumpDesign extends UnitDesign {
      */
     @Override
     void build(ProcessUnit u) {
+        var pipework = u.mesh.pipework();
         if (u.shape.diameter() > ProcessUnit.OH2_MAX + 1e-9) {
             betweenBearingsPump(u);
             return;
@@ -156,9 +157,9 @@ final class PumpDesign extends UnitDesign {
         u.mesh.annulus(f, rb, rb + .03, zb0, nb, 1, Material.PUMP_CASTING);
         u.mesh.disc(f, rb, zb1, nb, 1, Material.PUMP_DISC);
         double bulb = .035 + .02 * di, oiler = y - .8 * rb, xo = a + .9 * rb + .06 + bulb;
-        u.box(new double[]{a + .9 * rb, oiler - .015, zb0 + .2 * lb - .015}, new double[]{xo, oiler + .015, zb0 + .2 * lb + .015}, Material.PIPE, false);
+        u.pipeBox(new double[]{a + .9 * rb, oiler - .015, zb0 + .2 * lb - .015}, new double[]{xo, oiler + .015, zb0 + .2 * lb + .015}, Material.PIPE, false);
         u.mesh.cylinder(Frame.of(new double[]{xo, 0, zb0 + .2 * lb}, 1, 1), bulb, oiler, oiler + .13 + .05 * di, 8, Material.OPENING);
-        u.mesh.cylinder(Frame.of(new double[]{a, 0, sump + .6 * (zb1 - sump)}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
+        pipework.cylinder(Frame.of(new double[]{a, 0, sump + .6 * (zb1 - sump)}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, coupling, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
         // The casing's centreline feet near its cover on their short pedestals.
@@ -192,7 +193,7 @@ final class PumpDesign extends UnitDesign {
             u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.PUMP_CASTING);
             u.box(new double[]{xp - .04, top, seal - .04}, new double[]{xp + .04, bottom, seal + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
             for (double yl : new double[]{y - .02, y + .1 * di + .04})
-                u.mesh.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a - .2 * di + .01, 6, Material.PIPE);
+                pipework.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a - .2 * di + .01, 6, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{xp, 0, seal}, 1, bottom, bottom + height, pot, pot / 2));
         }
         if (d >= .15) {
@@ -204,8 +205,8 @@ final class PumpDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zk, zb1, Math.max(rb + .03, .5 * di), 0));
         u.round(a, y, z0, z1, rv1);
         // The suction along -z and the discharge up, each from its casting to its connection face on a block face.
-        u.pumpNozzle(Role.SUCTION, new double[]{a, y, 0}, 2, -1, zs, 0, s, .5 * s + .025);
-        u.pumpNozzle(Role.DISCHARGE, new double[]{a, 0, zc}, 1, 1, neck, Math.ceil(neck + td + EquipmentShape.STAND_OUT), d, .5 * d + .01);
+        u.pumpNozzle(pipework, Role.SUCTION, new double[]{a, y, 0}, 2, -1, zs, 0, s, .5 * s + .025);
+        u.pumpNozzle(pipework, Role.DISCHARGE, new double[]{a, 0, zc}, 1, 1, neck, Math.ceil(neck + td + EquipmentShape.STAND_OUT), d, .5 * d + .01);
     }
 
     /**
@@ -294,7 +295,7 @@ final class PumpDesign extends UnitDesign {
             // Close the housing behind its bracket; tuck the bore under the hexagonal shaft so the joint cannot leak light.
             u.mesh.annulus(f, shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES), rb + .03, e == 0 ? h1 : h0, n, e == 0 ? 1 : -1, Material.PUMP_CASTING);
             u.mesh.disc(f, rb, e == 0 ? zf0 : zb1, nb, e == 0 ? -1 : 1, Material.PUMP_DISC);
-            u.mesh.cylinder(Frame.of(new double[]{a, 0, (h0 + h1) / 2}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
+            u.mesh.pipework().cylinder(Frame.of(new double[]{a, 0, (h0 + h1) / 2}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
         }
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, face, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
@@ -313,7 +314,7 @@ final class PumpDesign extends UnitDesign {
         for (int side = -1; side <= 1; side += 2) {
             int i = side < 0 ? 0 : 1;
             double bore = side < 0 ? s : d, top0 = Math.ceil(neck[i] + (side < 0 ? ts : td) + EquipmentShape.STAND_OUT);
-            u.pumpNozzle(side < 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a + side * off, 0, zc}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
+            u.pumpNozzle(u.mesh.pipework(), side < 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a + side * off, 0, zc}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
         }
     }
 }
