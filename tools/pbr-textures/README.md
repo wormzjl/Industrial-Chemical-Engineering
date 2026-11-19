@@ -83,8 +83,8 @@ The green channel uses the preset metals in the [LabPBR material standard](https
 
 The cladding relief uses the same broad roughness for painted and bare jacketing (0.55, encoded as 66). The shell
 model uses `painted_cladding_flat` with dielectric F0 10. Bare jacketing keeps aluminium ID 232 and the band straps
-keep their own map. The pipe, flange, bolt and pump joint sprites keep their previous LabPBR values because these
-maps are shared by equipment surfaces and pipe fittings. Copy the output with the relief sprites.
+keep their own map. The original shared `equipment_pipe`, flange, bolt and pump joint sprites keep their previous
+LabPBR values. Copy the output with the relief sprites.
 
 ```
 cp tmp/relief-sprites/sprites/*.png src/main/resources/assets/icheme/textures/block/
@@ -95,3 +95,12 @@ sprite and the specular channels of both cladding variants.
 The shell model JSON names each as `<material>_flat`, so a shader pack (with `pbr_textures` on) lights them from the maps. The shell seams are gone from
 `vessel_shell`, `painted_shell`, `vessel_head` and `painted_head` (`VesselTextures`, owner 2026-11-15: no weld seams);
 those sprites have no relief and no flat variant.
+
+### Placed pipe finishes
+
+The generator also writes two seamless 32 × 32 albedos. `pipe_mill_steel` keeps the revised mill-finish grain over
+mean RGB (122, 128, 131). `pipe_satin_paint` uses the same grain at 38% contrast with neutral mean 236 for the line's
+paint tint. The chunk model adds the broad world-space variation to these sprites when baking the placed pipe.
+The `_flat` albedos have the same pixels, a neutral normal map and the bare iron or satin paint finish from
+`ReflectionClass`. The two original pipe sprites still serve the item, instrument steel and cable marker bindings.
+`EquipmentTexturesTest` checks the dedicated bindings, albedo means, grain contrast and LabPBR maps.

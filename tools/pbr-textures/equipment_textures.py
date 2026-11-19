@@ -28,6 +28,7 @@ Plain sprites (batch 2026-11-18-equipment-reflections): the painted body, bare s
 <name>_flat.png (a copy), a flat <name>_flat_n.png and a uniform <name>_flat_s.png. The body finishes follow
 ReflectionClass and the pipe and fitting sprites keep their existing pack maps (PLAIN below; ReflectionClassTest checks
 them). They are read from the mod's own textures (src/main/resources/assets/icheme/textures/block).
+Placed pipes have their own generated mill-steel and satin-paint grain, with the same albedo in both variants.
 
 _n: R, G = tangent-space normal X (+u) and Y (+v, DirectX "Y-" as LabPBR asks), B = AO, A = height (1 .. 255).
 _s: R = smoothness, G = F0 (dielectrics, linear) or a LabPBR metal id (230 iron, 232 aluminium, 234 copper), B = porosity (0),
@@ -321,6 +322,33 @@ PLAIN = {
 }
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "main", "resources", "assets", "icheme", "textures", "block")
 
+PIPE_SIZE = 32
+PIPE_FINISHES = {
+    "pipe_mill_steel": ((122, 128, 131), 1.0, STEEL),
+    "pipe_satin_paint": ((NEUTRAL,) * 3, .38, PAINT),
+}
+
+
+def pipe_noise(x, y, columns, rows, seed):
+    """Signed value noise interpolated on a lattice that wraps at both tile edges."""
+    u, v = x * columns / PIPE_SIZE, y * rows / PIPE_SIZE
+    left, top = math.floor(u), math.floor(v)
+    u, v = u - left, v - top
+    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+    right, bottom = (left + 1) % columns, (top + 1) % rows
+    left, top = left % columns, top % rows
+    upper = (1 - u) * jhash(left, top, seed) + u * jhash(right, top, seed)
+    lower = (1 - u) * jhash(left, bottom, seed) + u * jhash(right, bottom, seed)
+    return 2 * ((1 - v) * upper + v * lower) - 1
+
+
+def pipe_grain():
+    """Revised A keeps the fine and medium mill grain here. The chunk mesh supplies the broad world-space tone."""
+    return [[.58 * (6 * pipe_noise(x, y, 4, 3, 11)
+                     + 9 * pipe_noise(x, y, 9, 8, 17)
+                     + 4 * (2 * jhash(x, y, 30) - 1))
+             for x in range(PIPE_SIZE)] for y in range(PIPE_SIZE)]
+
 
 def read_png(path):
     """An 8-bit RGB or RGBA, non-interlaced PNG as rows of RGB tuples."""
@@ -355,6 +383,14 @@ def read_png(path):
     return rows
 
 
+def write_flat(out, name, pixels, finish):
+    smooth, f0 = finish
+    png(os.path.join(out, name + "_flat.png"), pixels, False)
+    png(os.path.join(out, name + "_flat_n.png"), [[(128, 128, 255, 255) for _ in row] for row in pixels], True)
+    specular = (jround(smooth * 255), f0, 0, 0)
+    png(os.path.join(out, name + "_flat_s.png"), [[specular for _ in row] for row in pixels], True)
+
+
 def main():
     if len(sys.argv) != 2: sys.exit("usage: equipment_textures.py <output folder>")
     out = sys.argv[1]
@@ -366,13 +402,17 @@ def main():
         png(os.path.join(out, name + "_flat_n.png"), normal_map(height, shading), True)
         png(os.path.join(out, name + "_flat_s.png"), specular_map(parts), True)
     print("wrote %s (+ _flat, _flat_n, _flat_s) to %s" % (", ".join(SPRITES), out))
-    for name, (smooth, f0) in PLAIN.items():
+    for name, finish in PLAIN.items():
         pixels = read_png(os.path.join(SOURCE, name + ".png"))
-        png(os.path.join(out, name + "_flat.png"), [[p + (255,) for p in row] for row in pixels], False)
-        png(os.path.join(out, name + "_flat_n.png"), [[(128, 128, 255, 255) for _ in row] for row in pixels], True)
-        specular = (jround(smooth * 255), f0, 0, 0)
-        png(os.path.join(out, name + "_flat_s.png"), [[specular for _ in row] for row in pixels], True)
+        write_flat(out, name, pixels, finish)
     print("wrote the plain %s (_flat, _flat_n, _flat_s) to %s" % (", ".join(PLAIN), out))
+    grain = pipe_grain()
+    for name, (target, contrast, finish) in PIPE_FINISHES.items():
+        albedo = [[tuple(c + contrast * value for c in target) for value in row] for row in grain]
+        pixels = to_bytes(matched(albedo, target))
+        png(os.path.join(out, name + ".png"), pixels, False)
+        write_flat(out, name, pixels, finish)
+    print("wrote %s (+ _flat, _flat_n, _flat_s) to %s" % (", ".join(PIPE_FINISHES), out))
 
 
 if __name__ == "__main__":
