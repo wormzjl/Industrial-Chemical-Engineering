@@ -180,6 +180,11 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         return bake(polygons,sprites,tints,WHITE);
     }
 
+    static List<BakedQuad> bake(List<Mesh.Polygon> polygons, TextureAtlasSprite[] sprites,
+            java.util.function.ToIntFunction<Mesh.Material> tints, ShellVariant variant) {
+        return bake(polygons, sprites, tints, WHITE, variant);
+    }
+
     /** Fixed material colours multiplied by the same lighting as uncoloured surfaces, without a block tint lookup. */
     public static List<BakedQuad> bake(List<Mesh.Polygon> polygons, TextureAtlasSprite[] sprites, java.util.function.ToIntFunction<Mesh.Material> tints, java.util.function.ToIntFunction<Mesh.Material> colours) {
         return bake(polygons, sprites, tints, colours, ShellVariant.BAKED);
@@ -224,8 +229,10 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
      * {@link Paint#STRUCTURE}, each where {@code painted} has that channel; bolts, valves and the rest keep their colours.
      */
     public static java.util.function.ToIntFunction<Mesh.Material> lineTints(int painted, int tint) {
-        return material -> material == Mesh.Material.PIPE && (painted >> Paint.BODY & 1) != 0 ? tint + Paint.BODY
-                : material == Mesh.Material.FLANGE && (painted >> Paint.STRUCTURE & 1) != 0 ? tint + Paint.STRUCTURE : -1;
+        return material -> {
+            int channel = PipeSurface.paintChannel(material);
+            return channel >= 0 && (painted >> channel & 1) != 0 ? tint + channel : -1;
+        };
     }
 
     /** One sprite per material from the model's textures (named {@link Mesh.Material#texture()}), the particle where one is missing. */

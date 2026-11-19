@@ -196,7 +196,7 @@ public final class ShapeRasterizer {
         return renderBody(shape, detail, true);
     }
 
-    /** {@link #renderBody(EquipmentShape, RenderDetail)}, without its pipe runs unless {@code runs} (the reflection pass draws none, as laid pipes). */
+    /** {@link #renderBody(EquipmentShape, RenderDetail)}, omitting tagged pipe runs when {@code runs} is false. */
     public static List<Polygon> renderBody(EquipmentShape shape, RenderDetail detail, boolean runs) {
         var out = new ArrayList<Polygon>();
         visitBodyTiles(shape, detail, runs, material -> true, (tiles, corners) -> out.addAll(tiles));
@@ -240,12 +240,29 @@ public final class ShapeRasterizer {
         var out = new ArrayList<Polygon>();
         for (var facet : physical.facetsIn(at)) if (facet.part() < 0 && facet.material() == Material.GLASS)
             physical.mesh.cell(facet, c[0], c[1], c[2], out);
-        var reaching = physical.reaching(at);
-        for (int j = 0; j < reaching.length; j++) {
-            var nozzle = rendered.nozzle(reaching[j], code(key.nozzles(), j));
-            for (var facet : nozzle.facets()) nozzle.cell(facet, c[0], c[1], c[2], out);
-        }
+        addNozzles(physical, rendered, at, key.nozzles(), out);
         return List.copyOf(out);
+    }
+
+    /** Whether this chunk-model key can carry any nozzle polygons, even at its unconnected size. */
+    public static boolean hasNozzles(CellKey key) {
+        return geometry(key.shape()).reaching(new Cell(key.x(), key.y(), key.z())).length != 0;
+    }
+
+    /** The chunk model's nozzle polygons alone, with the same clipping and connection sizes at either drawing detail. */
+    public static List<Polygon> nozzleSurface(CellKey key, RenderDetail detail) {
+        var physical = geometry(key.shape());
+        var out = new ArrayList<Polygon>();
+        addNozzles(physical, geometry(key.shape(), detail), new Cell(key.x(), key.y(), key.z()), key.nozzles(), out);
+        return List.copyOf(out);
+    }
+
+    private static void addNozzles(Geometry physical, Geometry rendered, Cell cell, long codes, List<Polygon> out) {
+        var reaching = physical.reaching(cell);
+        for (int j = 0; j < reaching.length; j++) {
+            var nozzle = rendered.nozzle(reaching[j], code(codes, j));
+            for (var facet : nozzle.facets()) nozzle.cell(facet, cell.x(), cell.y(), cell.z(), out);
+        }
     }
 
     private static Geometry geometry(EquipmentShape shape, RenderDetail detail) {
@@ -686,11 +703,7 @@ public final class ShapeRasterizer {
         var out = new ArrayList<Polygon>();
         var cell = new Cell(x, y, z);
         for (var facet : g.facetsIn(cell)) if ((moving || facet.part() < 0)&&(!batchTower||!towerShell(shape,facet))) g.mesh.cell(facet, x, y, z, out);
-        var reaching = g.reaching(cell);
-        for (int j = 0; j < reaching.length; j++) {
-            var mesh = g.nozzle(reaching[j], code(codes, j));
-            for (var facet : mesh.facets()) mesh.cell(facet, x, y, z, out);
-        }
+        addNozzles(g, g, cell, codes, out);
         return List.copyOf(out);
     }
 

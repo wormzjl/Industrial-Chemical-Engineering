@@ -1,11 +1,19 @@
 package com.wormzjl.icheme.client.model;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.science.equipment.HopperGeometry;
+import com.wormzjl.icheme.science.equipment.InlineMoverGeometry;
+import com.wormzjl.icheme.science.equipment.IntakeGeometry;
 import com.wormzjl.icheme.science.equipment.LineGeometry;
+import com.wormzjl.icheme.science.equipment.Mesh;
+import com.wormzjl.icheme.science.equipment.OrificeGeometry;
+import com.wormzjl.icheme.science.equipment.OutfallGeometry;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.SightGlassGeometry;
 import com.wormzjl.icheme.science.equipment.ValveGeometry;
+import com.wormzjl.icheme.science.equipment.WaterIntakeGeometry;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
@@ -50,45 +58,58 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     public static final IGeometryLoader<Geometry> LOADER = (json, context) ->
             new Geometry(TopologyCompiler.Kind.valueOf(GsonHelper.getAsString(json, "kind").toUpperCase(Locale.ROOT)),GsonHelper.getAsBoolean(json,"sight_glass_accessory",false),GsonHelper.getAsBoolean(json,"shutoff_valve_accessory",false),GsonHelper.getAsBoolean(json,"check_valve_accessory",false),GsonHelper.getAsBoolean(json,"pressure_valve_accessory",false),GsonHelper.getAsBoolean(json,"inline_mover_accessory",false),GsonHelper.getAsBoolean(json,"orifice_accessory",false),GsonHelper.getAsBoolean(json,"actuated_valve_accessory",false),GsonHelper.getAsString(json,"body",""));
     private static final int CACHE = 4096;
-    private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
-    private static final ChunkRenderTypeSet GLASS = ChunkRenderTypeSet.of(RenderType.solid(),RenderType.translucent());
-    private final com.wormzjl.icheme.science.equipment.RenderDetail detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
+    /** Geometry keys are also consumed before a chunk requests its render layers. */
+    private static final class Layers {
+        static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
+        static final ChunkRenderTypeSet GLASS = ChunkRenderTypeSet.of(RenderType.solid(), RenderType.translucent());
+    }
+    private final RenderDetail detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
     private final TopologyCompiler.Kind kind;
-    private final boolean accessory;
-    private final boolean shutoffAccessory;
-    private final boolean checkAccessory;
-    private final boolean pressureAccessory;
-    private final boolean moverAccessory;
+    private final Accessories accessories;
+    private record Accessories(boolean sightGlass, boolean shutoff, boolean check, boolean pressure, boolean mover,
+                               boolean orifice, boolean actuated) {}
+    private static final Accessories PLACED = new Accessories(false, false, false, false, false, false, false);
     /** A generator's own body (batch 2026-11-15-fluid-interfaces): {@code "body": "intake"} a gas intake's filter house, {@code "hopper"} a liquid hopper's funnel, {@code "water_intake"} a water intake's strainer, {@code "outfall"} a waste outfall's open end (batch 2026-11-18-water-intake-outfall); "" none. */
     private final String body;
-    /** An orifice plate item (batch 2026-11-15-fluid-interfaces, W6). */
-    private final boolean orificeAccessory;
-    /** An automated shutoff valve item's model (W7). */
-    private final boolean actuatedAccessory;
     private final TextureAtlasSprite[] sprites;
     /** {@link #sprites} with the neutral pipe and flange sprites a painted line's tint colours, per painted mask. */
     private final TextureAtlasSprite[][] paintedSprites;
     private final TextureAtlasSprite particle;
     private final ItemTransforms transforms;
     /**
-     * The cache key; {@code painted}: a bit per paint a laid line has ({@link Paint#BODY}, its pipe; {@link Paint#STRUCTURE},
-     * its flanges), whose colours the block tint gives, so one bake serves every colour.
+     * The fixed geometry of a placed line. {@code painted} is a bit per painted channel ({@link Paint#BODY} for its
+     * pipe and {@link Paint#STRUCTURE} for its flanges). Detached valve parts are drawn separately during a turn.
      */
-    private record Look(SightGlassGeometry.Key geometry,boolean sightGlass,FluidDeviceBlock.Shutoff shutoff,boolean pressureValve,boolean filter,TopologyCompiler.Kind mover,int painted,boolean apart){}
+    public record LineLook(SightGlassGeometry.Key geometry, boolean sightGlass, FluidDeviceBlock.Shutoff shutoff,
+                           boolean pressureValve, boolean filter, TopologyCompiler.Kind mover, int painted,
+                           String body) implements PipeSurface {
+        @Override
+        public ReflectionMesh mesh(RenderDetail detail) {
+            if (!pipeline() && body.isEmpty()) return ReflectionMesh.of(LineGeometry.connectionPolygons(geometry.pipe(), detail));
+            return PipeSurface.lineMesh(polygons(this, PLACED, detail, true).solid(), painted, pipeline());
+        }
+
+        private boolean pipeline() {
+            return geometry.pipe().kind() == TopologyCompiler.Kind.PIPE;
+        }
+    }
+
+    private record Look(LineLook line, boolean apart, ShellVariant variant) {}
+    private record Polygons(List<Mesh.Polygon> solid, List<Mesh.Polygon> glass) {
+        Polygons(List<Mesh.Polygon> solid) {
+            this(solid, List.of());
+        }
+    }
     private record Baked(List<BakedQuad> solid,List<BakedQuad> glass){}
     private final Map<Look,Baked> quads = new ConcurrentHashMap<>();
+    private static volatile @Nullable ShellVariant lastLineVariant;
 
     private FluidDeviceModel(TopologyCompiler.Kind kind,boolean accessory,boolean shutoffAccessory,boolean checkAccessory,boolean pressureAccessory,boolean moverAccessory,boolean orificeAccessory,boolean actuatedAccessory,String body, TextureAtlasSprite[] sprites, TextureAtlasSprite[][] paintedSprites, TextureAtlasSprite particle, ItemTransforms transforms) {
         this.paintedSprites = paintedSprites;
         this.kind = kind;
-        this.accessory=accessory;
-        this.shutoffAccessory=shutoffAccessory;
-        this.checkAccessory=checkAccessory;
-        this.pressureAccessory=pressureAccessory;
-        this.moverAccessory=moverAccessory;
+        this.accessories = new Accessories(accessory, shutoffAccessory, checkAccessory, pressureAccessory,
+                moverAccessory, orificeAccessory, actuatedAccessory);
         this.body=body;
-        this.orificeAccessory=orificeAccessory;
-        this.actuatedAccessory=actuatedAccessory;
         this.sprites = sprites;
         this.particle = particle;
         this.transforms = transforms;
@@ -97,11 +118,13 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType renderType) {
         if (side != null) return List.of();
-        var geometry=state!=null&&state.getBlock() instanceof FluidDeviceBlock?sightGlassKey(state,data):new SightGlassGeometry.Key(LineGeometry.Key.item(kind));
-        var shutoff=actuatedAccessory||state!=null&&FluidDeviceBlock.hasActuatedValve(state)?FluidDeviceBlock.Shutoff.ACTUATED:orificeAccessory||state!=null&&FluidDeviceBlock.hasOrifice(state)?FluidDeviceBlock.Shutoff.ORIFICE:checkAccessory?FluidDeviceBlock.Shutoff.CHECK:shutoffAccessory?FluidDeviceBlock.Shutoff.OPEN:state!=null&&FluidDeviceBlock.hasPipeValve(state)?state.getValue(FluidDeviceBlock.SHUTOFF):FluidDeviceBlock.Shutoff.NONE;
-        var key = new Look(geometry,accessory||state!=null&&FluidDeviceBlock.hasSightGlass(state),shutoff,pressureAccessory||state!=null&&FluidDeviceBlock.hasPressureValve(state),state!=null&&FluidDeviceBlock.hasFilter(state),state!=null&&FluidDeviceBlock.hasMover(state)?state.getValue(FluidDeviceBlock.INLINE_MOVER).kind():moverAccessory?kind:TopologyCompiler.Kind.PIPE,
-                state!=null&&data.get(FluidDeviceBlockEntity.DRAWN) instanceof FluidDeviceBlockEntity.Drawn drawn?EquipmentShellModel.painted(drawn.paint(),drawn.secondary()):0,
-                state!=null&&Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)));
+        var line = look(state, data, kind, body, accessories);
+        var variant = ShellVariant.BAKED;
+        if (state != null && line.pipeline() && FluidDeviceBlock.hasFitting(state)) {
+            variant = lineVariant();
+            if (lastLineVariant != variant) lastLineVariant = variant;
+        }
+        var key = new Look(line, state != null && Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)), variant);
         var cached = quads.get(key);
         if(cached==null){if(quads.size()>=CACHE)quads.clear();cached=quads.computeIfAbsent(key,this::bake);}
         if(renderType==RenderType.translucent())return cached.glass;
@@ -109,29 +132,73 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         return java.util.stream.Stream.concat(cached.solid.stream(),cached.glass.stream()).toList();
     }
 
-    private Baked bake(Look look) {
-        if(body.equals("intake"))return new Baked(quads(look,com.wormzjl.icheme.science.equipment.IntakeGeometry.polygons(look.geometry.pipe(),detail)),List.of());
-        if(body.equals("hopper"))return new Baked(quads(look,com.wormzjl.icheme.science.equipment.HopperGeometry.polygons(look.geometry.pipe(),detail)),List.of());
-        // Batch 2026-11-18-water-intake-outfall: the placeholder looks (the owner picks from the option sheets).
-        if(body.equals("water_intake"))return new Baked(quads(look,com.wormzjl.icheme.science.equipment.WaterIntakeGeometry.polygons(look.geometry.pipe(),detail)),List.of());
-        if(body.equals("outfall"))return new Baked(quads(look,com.wormzjl.icheme.science.equipment.OutfallGeometry.polygons(look.geometry.pipe(),detail)),List.of());
-        if(look.mover!=TopologyCompiler.Kind.PIPE)return new Baked(quads(look,com.wormzjl.icheme.science.equipment.InlineMoverGeometry.polygons(look.geometry.pipe(),look.mover==TopologyCompiler.Kind.COMPRESSOR,moverAccessory,detail)),List.of());
-        if(look.filter)return new Baked(quads(look,LineGeometry.filterPolygons(look.geometry.pipe(),detail)),List.of());
-        if(look.pressureValve)return new Baked(quads(look,ValveGeometry.pressure(look.geometry.pipe(),pressureAccessory,detail)),List.of());
-        if(look.shutoff==FluidDeviceBlock.Shutoff.ORIFICE)return new Baked(quads(look,com.wormzjl.icheme.science.equipment.OrificeGeometry.polygons(look.geometry.pipe(),orificeAccessory,detail)),List.of());
-        if(look.shutoff==FluidDeviceBlock.Shutoff.ACTUATED)return new Baked(quads(look,ValveGeometry.actuated(look.geometry.pipe(),actuatedAccessory,detail)),List.of());
-        if(look.shutoff==FluidDeviceBlock.Shutoff.CHECK)return new Baked(quads(look,ValveGeometry.check(look.geometry.pipe(),checkAccessory,detail)),List.of());
-        if(look.shutoff!=FluidDeviceBlock.Shutoff.NONE)return new Baked(quads(look,ValveGeometry.shutoff(look.geometry.pipe(),look.shutoff==FluidDeviceBlock.Shutoff.OPEN,shutoffAccessory,detail,!look.apart)),List.of());
-        // A hand turning a valve (client.ValveTurns): its lever or actuator is drawn apart, turned per frame, until the block state agrees.
-        if(look.apart&&kind==TopologyCompiler.Kind.DIVERTER_VALVE)return new Baked(quads(look,LineGeometry.diverterBody(look.geometry.pipe(),detail)),List.of());
-        if(!look.sightGlass)return new Baked(quads(look,LineGeometry.polygons(look.geometry.pipe(),detail)),List.of());
-        var geometry=SightGlassGeometry.build(look.geometry,accessory,detail);
-        return new Baked(quads(look,geometry.metal()),EquipmentShellModel.bake(geometry.glass(),sprites,false));
+    /** Chunk config changes and recovery from a reflection pass failure must also refresh inline fitting quads. */
+    public static boolean variantChanged() {
+        var previous = lastLineVariant;
+        return previous != null && previous != lineVariant();
     }
 
-    /** A pipeline device is never painted, but a painted line's pipe and flanges take its paints through the block tint (tint index: the paint's channel). */
-    private List<BakedQuad> quads(Look look,List<com.wormzjl.icheme.science.equipment.Mesh.Polygon> polygons) {
-        return EquipmentShellModel.bake(polygons,paintedSprites[look.painted],EquipmentShellModel.lineTints(look.painted,0));
+    private static ShellVariant lineVariant() {
+        return EquipmentShellModel.variant() == ShellVariant.REFLECTED ? ShellVariant.REFLECTED : ShellVariant.BAKED;
+    }
+
+    /** The same fixed geometry inputs the chunk model takes from a placed block. */
+    public static @Nullable LineLook lineLook(BlockState state, ModelData data) {
+        if (!(state.getBlock() instanceof FluidDeviceBlock block)) return null;
+        String body = block.ambient() ? "intake" : block.hopper() ? "hopper"
+                : block.waterIntake() ? "water_intake" : block.outfall() ? "outfall" : "";
+        return look(state, data, block.kind(), body, PLACED);
+    }
+
+    private static LineLook look(@Nullable BlockState state, ModelData data, TopologyCompiler.Kind kind, String body,
+                                 Accessories accessories) {
+        var geometry = state != null && state.getBlock() instanceof FluidDeviceBlock ? sightGlassKey(state, data)
+                : new SightGlassGeometry.Key(LineGeometry.Key.item(kind));
+        var shutoff = FluidDeviceBlock.Shutoff.NONE;
+        if (accessories.actuated() || state != null && FluidDeviceBlock.hasActuatedValve(state)) shutoff = FluidDeviceBlock.Shutoff.ACTUATED;
+        else if (accessories.orifice() || state != null && FluidDeviceBlock.hasOrifice(state)) shutoff = FluidDeviceBlock.Shutoff.ORIFICE;
+        else if (accessories.check()) shutoff = FluidDeviceBlock.Shutoff.CHECK;
+        else if (accessories.shutoff()) shutoff = FluidDeviceBlock.Shutoff.OPEN;
+        else if (state != null && FluidDeviceBlock.hasPipeValve(state)) shutoff = state.getValue(FluidDeviceBlock.SHUTOFF);
+        var drawn = state == null ? null : data.get(FluidDeviceBlockEntity.DRAWN);
+        int painted = drawn == null ? 0 : EquipmentShellModel.painted(drawn.paint(), drawn.secondary());
+        var mover = state != null && FluidDeviceBlock.hasMover(state) ? state.getValue(FluidDeviceBlock.INLINE_MOVER).kind()
+                : accessories.mover() ? kind : TopologyCompiler.Kind.PIPE;
+        return new LineLook(geometry, accessories.sightGlass() || state != null && FluidDeviceBlock.hasSightGlass(state),
+                shutoff, accessories.pressure() || state != null && FluidDeviceBlock.hasPressureValve(state),
+                state != null && FluidDeviceBlock.hasFilter(state), mover, painted, body);
+    }
+
+    private Baked bake(Look look) {
+        var polygons = polygons(look.line, accessories, detail, look.apart);
+        int painted = look.line.painted();
+        var solid = EquipmentShellModel.bake(polygons.solid(), paintedSprites[painted],
+                EquipmentShellModel.lineTints(painted, 0), look.variant);
+        return new Baked(solid, EquipmentShellModel.bake(polygons.glass(), sprites, false));
+    }
+
+    private static Polygons polygons(LineLook look, Accessories accessories, RenderDetail detail, boolean apart) {
+        var key = look.geometry().pipe();
+        if (look.body().equals("intake")) return new Polygons(IntakeGeometry.polygons(key, detail));
+        if (look.body().equals("hopper")) return new Polygons(HopperGeometry.polygons(key, detail));
+        if (look.body().equals("water_intake")) return new Polygons(WaterIntakeGeometry.polygons(key, detail));
+        if (look.body().equals("outfall")) return new Polygons(OutfallGeometry.polygons(key, detail));
+        if (look.mover() != TopologyCompiler.Kind.PIPE)
+            return new Polygons(InlineMoverGeometry.polygons(key, look.mover() == TopologyCompiler.Kind.COMPRESSOR, accessories.mover(), detail));
+        if (look.filter()) return new Polygons(LineGeometry.filterPolygons(key, detail));
+        if (look.pressureValve()) return new Polygons(ValveGeometry.pressure(key, accessories.pressure(), detail));
+        if (look.shutoff() != FluidDeviceBlock.Shutoff.NONE) {
+            return new Polygons(switch (look.shutoff()) {
+                case ORIFICE -> OrificeGeometry.polygons(key, accessories.orifice(), detail);
+                case ACTUATED -> ValveGeometry.actuated(key, accessories.actuated(), detail);
+                case CHECK -> ValveGeometry.check(key, accessories.check(), detail);
+                default -> ValveGeometry.shutoff(key, look.shutoff() == FluidDeviceBlock.Shutoff.OPEN, accessories.shutoff(), detail, !apart);
+            });
+        }
+        if (apart && key.kind() == TopologyCompiler.Kind.DIVERTER_VALVE) return new Polygons(LineGeometry.diverterBody(key, detail));
+        if (!look.sightGlass()) return new Polygons(LineGeometry.polygons(key, detail));
+        var geometry = SightGlassGeometry.build(look.geometry(), accessories.sightGlass(), detail);
+        return new Polygons(geometry.metal(), geometry.glass());
     }
 
     /** Installation orientation is part of both the chunk-model and liquid-surface cache key. */
@@ -151,7 +218,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
 
     @Override
     public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-        return FluidDeviceBlock.hasSightGlass(state)?GLASS:SOLID;
+        return FluidDeviceBlock.hasSightGlass(state) ? Layers.GLASS : Layers.SOLID;
     }
 
     @Override

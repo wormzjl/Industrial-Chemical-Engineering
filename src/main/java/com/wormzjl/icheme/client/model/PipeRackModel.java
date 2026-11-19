@@ -1,8 +1,10 @@
 package com.wormzjl.icheme.client.model;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.RackGeometry;
+import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.world.level.block.PipeRackBlock;
 import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.client.renderer.RenderType;
@@ -45,16 +47,25 @@ public final class PipeRackModel implements IDynamicBakedModel {
     private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
 
     /**
-     * The cache key; {@code painted}: two bits per lane, its painted channels ({@link Paint#BODY} its pipe,
-     * {@link Paint#STRUCTURE} its flanges), whose colours the block tint gives (tint index: twice the lane's option, plus
-     * the channel); {@code spools}: a bit per lane with a flange pair between spools.
+     * An individual lane's chunk and reflection geometry. The block tint colours the painted channels
+     * ({@link Paint#BODY} its pipe, {@link Paint#STRUCTURE} its flanges).
      */
-    private record Look(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes,List<RackGeometry.Lane> occupied, long painted, int spools) {
+    public record LineLook(RackGeometry.Rack rack, RackGeometry.Lane lane, boolean spool, int painted) implements PipeSurface {
+        List<Mesh.Polygon> polygons(RenderDetail detail) {
+            return RackGeometry.lane(rack, lane, spool, detail);
+        }
+
+        @Override
+        public ReflectionMesh mesh(RenderDetail detail) {
+            return PipeSurface.lineMesh(polygons(detail), painted, true);
+        }
     }
+
+    private record Look(RackGeometry.Rack rack, List<LineLook> lanes, List<RackGeometry.Lane> occupied) {}
 
     private final TextureAtlasSprite[][] paintedSprites;
     private final TextureAtlasSprite particle;
-    private final com.wormzjl.icheme.science.equipment.RenderDetail detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
+    private final RenderDetail detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
     private final ItemTransforms transforms;
     private final Map<Look, List<BakedQuad>> quads = new ConcurrentHashMap<>();
 
@@ -69,11 +80,8 @@ public final class PipeRackModel implements IDynamicBakedModel {
         if (side != null) return List.of();
         var bare = state != null && state.getBlock() instanceof PipeRackBlock ? PipeRackBlock.rack(state) : new RackGeometry.Rack(2, RackGeometry.STRAIGHT);
         var drawn = data.get(PipeRackBlockEntity.DRAWN);
-        long painted = 0;
-        if (drawn != null) for (int i = 0; i < drawn.paints().size(); i++)
-            painted |= (long) EquipmentShellModel.painted(drawn.paints().get(i), drawn.secondaries().get(i)) << 2 * i;
-        var key = drawn == null ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(),List.of(), 0, 0)
-                : new Look(drawn.rack(), drawn.lanes(),drawn.occupied(), painted, drawn.spools());
+        var key = drawn == null ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of())
+                : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied());
         var cached = quads.get(key);
         if (cached == null) {
             if (quads.size() >= CACHE) quads.clear();
@@ -82,17 +90,30 @@ public final class PipeRackModel implements IDynamicBakedModel {
         return cached;
     }
 
+    public static List<LineLook> lineLooks(ModelData data) {
+        return lineLooks(data.get(PipeRackBlockEntity.DRAWN));
+    }
+
+    public static List<LineLook> lineLooks(@Nullable PipeRackBlockEntity.Drawn drawn) {
+        if (drawn == null || drawn.lanes().isEmpty()) return List.of();
+        var lines = new ArrayList<LineLook>(drawn.lanes().size());
+        for (int i = 0; i < drawn.lanes().size(); i++) {
+            int painted = EquipmentShellModel.painted(drawn.paints().get(i), drawn.secondaries().get(i));
+            lines.add(new LineLook(drawn.rack(), drawn.lanes().get(i), (drawn.spools() >> i & 1) != 0, painted));
+        }
+        return List.copyOf(lines);
+    }
+
     /**
      * The frame (its braces left out where a lane passes), then each lane with its flanges, as a laid pipe draws them:
      * its painted channels with the neutral sprites, tinted by twice its option plus the channel.
      */
     private List<BakedQuad> bake(Look look) {
         var out = new ArrayList<>(EquipmentShellModel.bake(RackGeometry.polygons(look.rack, look.occupied), paintedSprites[0], false));
-        for (int i = 0; i < look.lanes.size(); i++) {
-            var lane = look.lanes.get(i);
-            var polygons = RackGeometry.lane(look.rack, lane, (look.spools >> i & 1) != 0, detail);
-            int painted = (int) (look.painted >> 2 * i & 3);
-            out.addAll(EquipmentShellModel.bake(polygons, paintedSprites[painted], EquipmentShellModel.lineTints(painted, 2 * lane.option())));
+        for (var line : look.lanes) {
+            int painted = line.painted();
+            out.addAll(EquipmentShellModel.bake(line.polygons(detail), paintedSprites[painted],
+                    EquipmentShellModel.lineTints(painted, 2 * line.lane().option())));
         }
         return List.copyOf(out);
     }

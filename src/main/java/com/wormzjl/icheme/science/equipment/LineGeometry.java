@@ -109,6 +109,19 @@ public final class LineGeometry {
         return mesh(key,detail).cell(0, 0, 0);
     }
 
+    /** The same clipped polygons as a stand-alone device's model, restricted to its actual line connections. */
+    public static List<Polygon> connectionPolygons(Key key, RenderDetail detail) {
+        var mesh = mesh(key, detail);
+        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER) return overhanging(mesh, true);
+        return connectionCell(mesh, 0, 0, 0);
+    }
+
+    private static List<Polygon> connectionCell(Mesh mesh, int x, int y, int z) {
+        var polygons = new ArrayList<Polygon>();
+        for (var facet : mesh.facets()) if (facet.run()) mesh.cell(facet, x, y, z, polygons);
+        return polygons;
+    }
+
     /** Fixed-size electrical conduit uses the pipe mesher, including elbows, junctions and off-centre transitions. */
     public static List<Polygon> conduit(int joints,long offsets,double outside) {
         int drawn=joints;
@@ -146,10 +159,15 @@ public final class LineGeometry {
 
     /** Keep decorative overhangs in their owning block model, with UV/cell clipping intact. */
     static List<Polygon> overhanging(Mesh mesh) {
+        return overhanging(mesh, false);
+    }
+
+    private static List<Polygon> overhanging(Mesh mesh, boolean connectionsOnly) {
         var bounds=mesh.bounds();if(bounds==null)return List.of();var out=new ArrayList<Polygon>();
         for(int x=(int)Math.floor(bounds[0]);x<=Math.floor(bounds[3]);x++)
             for(int y=(int)Math.floor(bounds[1]);y<=Math.floor(bounds[4]);y++)
-                for(int z=(int)Math.floor(bounds[2]);z<=Math.floor(bounds[5]);z++)for(var polygon:mesh.cell(x,y,z)) {
+                for(int z=(int)Math.floor(bounds[2]);z<=Math.floor(bounds[5]);z++)
+                    for(var polygon:connectionsOnly ? connectionCell(mesh,x,y,z) : mesh.cell(x,y,z)) {
                     var positions=polygon.positions().clone();
                     for(int v=0;v<positions.length;v+=3){positions[v]+=x;positions[v+1]+=y;positions[v+2]+=z;}
                     out.add(new Polygon(positions,polygon.uvs(),polygon.normals(),polygon.material()));
@@ -329,6 +347,7 @@ public final class LineGeometry {
 
     /** {@link #arm} along the line through {@code origin}, a point half a block in from face {@code i}. */
     static void arm(Mesh m, double[] origin, int i, double from, double od, End end, double[] ref, int sides, boolean closed) {
+        boolean previousRun = m.run(true);
         var f = new Frame(origin, step(i), ref);
         double r = od / 2, z = Math.max(from, .5 - end.tail());
         double body = end.flange() ? .5 - PipeSizes.flangeThickness(end.outside()) : .5;
@@ -342,6 +361,7 @@ public final class LineGeometry {
         if (end.flange()) flange(m, f, end.outside(), z, sides, end.joined());
         // A bare end meeting nothing (a rack lane's) is capped.
         else if (!end.joined()) m.annulus(f, 0, r, z, sides, 1, Material.PIPE);
+        m.run(previousRun);
     }
 
     /**
@@ -692,7 +712,9 @@ public final class LineGeometry {
     }
 
     private static void diverter(Mesh m, Key key, boolean actuator) {
+        boolean previousRun = m.run(true);
         pipe(m, key);
+        m.run(previousRun);
         double od = PipeSizes.outsideOf(key.outside()), rb = Math.clamp(.62 * od, .04, .3);
         int face = diverterSocketFace(key.facing()), n = Math.max(12, PipeSizes.sides(2 * rb));
         var f = frame(face, ref(face));
