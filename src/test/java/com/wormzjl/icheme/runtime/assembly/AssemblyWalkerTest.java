@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.assembly;
 
 import com.wormzjl.icheme.runtime.assembly.AssemblyWalker.Piece;
 import com.wormzjl.icheme.runtime.assembly.AssemblyWalker.Shell;
+import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.PortGraph.*;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
@@ -168,6 +169,13 @@ class AssemblyWalkerTest {
         assertEquals(otherOrigin.asLong(), end.port().unit().origin());
         assertFalse(end.port().unit().lying());
         assertEquals(9, run.pipes());
+        var owned = Set.copyOf(run.positions().subList(0, 3));
+        var report = new AssemblyReport(List.of(), List.of(), owned, List.of(ORIGIN.asLong()));
+        var watch = walker.columnCodes(report);
+        assertEquals(owned.size() + 1, watch.size());
+        assertTrue(watch.keySet().containsAll(owned));
+        assertTrue(watch.containsKey(front.getKey().relative(d.getOpposite()).asLong()));
+        assertFalse(watch.containsKey(target.relative(side.getValue().getOpposite()).asLong()));
     }
 
     @Test

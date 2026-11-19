@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.assembly;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.PortState;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
+import com.wormzjl.icheme.science.assembly.PortGraph.Fitting;
 import com.wormzjl.icheme.science.assembly.PortGraph.NotLoaded;
 import com.wormzjl.icheme.science.assembly.PortGraph.OpenEnd;
 import com.wormzjl.icheme.science.assembly.PortGraph.Port;
@@ -295,6 +296,24 @@ class AssemblyMatcherTest {
     }
 
     @Test
+    void externalFeedAndProductRunsAreInspectedOnlyUpToTheValveForInvalidation() {
+        var plant = ideal(basic());
+        var g = plant.graph();
+        var feed = port(plant.unit("column"), FEED);
+        var draw = port(plant.unit("column"), DRAW, 0);
+        g.outside(feed, other(), valveBack(), other());
+        g.outside(draw, valve(), other(), valve());
+        var report = plant.match();
+        assertTrue(report.complete());
+        for (var port : List.of(feed, draw)) {
+            var run = g.run(port);
+            var valve = run.elements().stream().filter(e -> e.kind() == Fitting.CONTROL_VALVE).findFirst().orElseThrow();
+            for (int i = 0; i < run.positions().size(); i++)
+                assertEquals(i <= valve.pipesBefore(), report.footprint().contains(run.positions().get(i)));
+        }
+    }
+
+    @Test
     void aFeedValvePointingOutOfTheColumnIsReversed() {
         var plant = ideal(basic());
         plant.graph().outside(port(plant.unit("column"), FEED), valve());
@@ -393,7 +412,8 @@ class AssemblyMatcherTest {
         plant.graph().cut(port(plant.unit("receiver"), VAPOUR_OUTLET));
         var report = plant.match();
         assertEquals(report, plant.match());
-        // The footprint holds every walked block: the feed line's here.
-        assertTrue(report.footprint().containsAll(plant.graph().run(port(plant.unit("column"), FEED)).positions()));
+        var feed = plant.graph().run(port(plant.unit("column"), FEED));
+        assertTrue(report.footprint().contains(feed.positions().getFirst()));
+        assertFalse(report.footprint().contains(feed.positions().getLast()));
     }
 }

@@ -162,13 +162,21 @@ public final class AssemblyGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 600, batch = "assembly-removed-pipe")
-    public static void aRemovedPipeRevertsACompleteReport(GameTestHelper helper) {
+    public static void onlyAnInternalPipeRemovalRevertsTheColumn(GameTestHelper helper) {
         withPlant(helper, true, (plant, failure) -> {
             complete(plant, failure);
             if (failure[0] != null) return;
-            // The off-gas line's pipe beyond its valve leaves: the report relied on it.
+            // The off-gas line runs nozzle -> pipe -> valve -> external pipe -> tank.
             plant.level.removeBlock(plant.offgasEnd, false);
             plant.devices.remove(plant.offgasEnd);
+        }, (plant, failure) -> {
+            if (plant.entry().status() != AssemblyStore.Status.COMPLETE) failure[0] = "external removal reverted the column";
+            plant.pipe(plant.offgasEnd);
+        }, (plant, failure) -> {
+            if (plant.entry().status() != AssemblyStore.Status.COMPLETE) failure[0] = "external reconnection reverted the column";
+            var inside = plant.offgasEnd.relative(PlantBuilder.out(plant.drum, Role.VAPOUR_OUTLET).getOpposite(), 2);
+            plant.level.removeBlock(inside, false);
+            plant.devices.remove(inside);
         }, (plant, failure) -> {
             var after = plant.entry();
             if (after == null || after.status() != AssemblyStore.Status.NOT_VALIDATED) failure[0] = "not reverted: " + (after == null ? null : after.status());

@@ -58,13 +58,14 @@ final class TestGraph implements PortGraph {
     }
 
     /** A pipe between two hubs. */
-    void join(Hub a, Hub b) {
-        var ab = line(new F[0], new Junction(b.at, 2), 3);
+    Run join(Hub a, Hub b, F... fittings) {
+        var ab = line(fittings, new Junction(b.at, 2), 3 + 3 * fittings.length);
         var ba = reverse(ab, new Junction(a.at, 2));
         a.legs.add(ab);
         b.legs.add(ba);
         back.put(ab, ba);
         back.put(ba, ab);
+        return ab;
     }
 
     /** A pipe from {@code hub} through {@code fittings} to a tank outside. */
