@@ -66,7 +66,7 @@ class ProcessUnitTest {
             var edgeUses = new HashMap<Set<Vertex>, Integer>();
             var bendEdges = new HashSet<Set<Vertex>>();
             for (var face : faces) {
-                assertTrue(face.run(), "Fuel piping must use the renderer's pipe-run exclusion");
+                assertTrue(face.run(), "Fuel piping must be tagged as a pipe run");
                 var points = face.positions();
                 for (int i = 0; i < points.size(); i++) {
                     var edge = Set.of(Vertex.at(points.get(i)), Vertex.at(points.get((i + 1) % points.size())));

@@ -9,12 +9,13 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
 /**
  * Per-shape reflection geometry. Positions, normals and finish classes retain the textured body's triangle order.
  * Planar, flat-shaded faces also retain their original boundary so a region can omit tile edges in uniform skylight.
- * Curved or mixed-light faces use the original triangles. Pipe runs and their fittings are excluded.
+ * Curved or mixed-light faces use the original triangles.
  */
 public final class ReflectionMesh {
     private final float[] positions, normals;
@@ -58,32 +59,45 @@ public final class ReflectionMesh {
 
     /** The mesh of {@code shape} at {@code detail}. */
     public static ReflectionMesh of(EquipmentShape shape, RenderDetail detail) {
-        var builder = new Builder();
-        ShapeRasterizer.visitBodyTiles(shape, detail, false, material -> ReflectionClass.of(material) != null, builder::addFace);
+        var builder = new Builder(ReflectionClass::of);
+        ShapeRasterizer.visitBodyTiles(shape, detail, true, material -> ReflectionClass.of(material) != null, builder::addFace);
         return builder.build();
     }
 
     /** The polygons the pass draws on {@code shape}. */
     public static List<Mesh.Polygon> polygons(EquipmentShape shape, RenderDetail detail) {
-        return ShapeRasterizer.renderBody(shape, detail, false).stream().filter(p -> ReflectionClass.of(p.material()) != null).toList();
+        return ShapeRasterizer.renderBody(shape, detail).stream().filter(p -> ReflectionClass.of(p.material()) != null).toList();
     }
 
     /** Tiled triangle fans for callers without the source facet boundaries. */
     public static ReflectionMesh of(List<Mesh.Polygon> polygons) {
-        var builder = new Builder();
+        return of(polygons, ReflectionClass::of);
+    }
+
+    static ReflectionMesh of(List<Mesh.Polygon> polygons, Function<Mesh.Material, ReflectionClass> finish) {
+        var builder = new Builder(finish);
         builder.addFace(polygons, List.of());
         return builder.build();
     }
 
     static final class Builder {
+        private final Function<Mesh.Material, ReflectionClass> finish;
         private final List<Mesh.Polygon> polygons = new ArrayList<>();
         private final List<Boundary> boundaries = new ArrayList<>();
         private int vertices;
 
+        Builder() {
+            this(ReflectionClass::of);
+        }
+
+        Builder(Function<Mesh.Material, ReflectionClass> finish) {
+            this.finish = finish;
+        }
+
         void addFace(List<Mesh.Polygon> tiles, List<double[]> corners) {
             int first = vertices;
             for (var tile : tiles) {
-                if (ReflectionClass.of(tile.material()) == null) continue;
+                if (finish.apply(tile.material()) == null) continue;
                 polygons.add(tile);
                 vertices += 3 * (tile.size() - 2);
             }
@@ -92,18 +106,19 @@ public final class ReflectionMesh {
         }
 
         ReflectionMesh build() {
-            return pack(polygons, vertices, boundaries);
+            return pack(polygons, vertices, boundaries, finish);
         }
     }
 
-    private static ReflectionMesh pack(List<Mesh.Polygon> polygons, int vertices, List<Boundary> boundaries) {
+    private static ReflectionMesh pack(List<Mesh.Polygon> polygons, int vertices, List<Boundary> boundaries,
+            Function<Mesh.Material, ReflectionClass> finish) {
         if (vertices == 0) return EMPTY;
         var positions = new float[3 * vertices];
         var normals = new float[3 * vertices];
         var classes = new byte[vertices];
         int v = 0;
         for (var polygon : polygons) {
-            var type = ReflectionClass.of(polygon.material());
+            var type = finish.apply(polygon.material());
             double[] p = polygon.positions(), n = polygon.normals();
             for (int k = 1; k + 1 < polygon.size(); k++)
                 for (int c : new int[]{0, k, k + 1}) {

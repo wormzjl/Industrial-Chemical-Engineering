@@ -1,4 +1,4 @@
-kind,detail,plain_pipes,plain_fittings,plain_cladding,plain_other,reflected
+kind,detail,pipe_polygons,fitting_polygons,clad_pipe_polygons,other_pipe_polygons,body_polygons_without_pipework
 COMPRESSOR,NORMAL,1816,860,0,0,4581
 COMPRESSOR,LOW,1816,860,0,0,4241
 PUMP,NORMAL,256,180,0,240,2331

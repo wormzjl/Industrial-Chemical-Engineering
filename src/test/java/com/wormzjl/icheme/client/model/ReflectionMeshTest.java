@@ -31,7 +31,7 @@ class ReflectionMeshTest {
     @EnumSource(RenderDetail.class)
     void flatTilesMergeOnlyUnderUniformSkylightAndCurvedFacesKeepTheirNormals(RenderDetail detail) {
         int[] mergedAndCurved = new int[2];
-        ShapeRasterizer.visitBodyTiles(drum(), detail, false, m -> ReflectionClass.of(m) != null, (tiles, corners) -> {
+        ShapeRasterizer.visitBodyTiles(drum(), detail, true, m -> ReflectionClass.of(m) != null, (tiles, corners) -> {
             var builder = new ReflectionMesh.Builder();
             builder.addFace(tiles, corners);
             var mesh = builder.build();
@@ -155,7 +155,7 @@ class ReflectionMeshTest {
     }
 
     @Test
-    void aPumpMirrorsItsCastingButNotItsTurningShaftOrItsNozzles() {
+    void aPumpMirrorsItsCastingAndLeavesTheTurningShaftToItsAnimation() {
         var shape = unit(EquipmentShape.Kind.PUMP);
         var polygons = ReflectionMesh.polygons(shape, RenderDetail.NORMAL);
         var pass = ReflectionMesh.triangles(polygons);
@@ -164,7 +164,6 @@ class ReflectionMeshTest {
         checkInside(shape, polygons);
         assertTrue(pass.containsKey(Mesh.Material.PUMP_CASTING), "the cast casing");
         assertFalse(pass.containsKey(Mesh.Material.SHAFT), "the turning shaft is MachineAnimation's");
-        assertFalse(pass.containsKey(Mesh.Material.BOLT), "nozzle flanges' bolts: nozzles are not in the first build");
         for (var e : pass.entrySet())
             assertTrue(e.getValue() <= chunk.getOrDefault(e.getKey(), 0), e.getKey() + ": only what the chunk mesh draws (moving parts are MachineAnimation's)");
     }

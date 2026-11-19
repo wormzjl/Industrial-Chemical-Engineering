@@ -138,7 +138,7 @@ public final class ReflectionRender {
 
     private static List<Tri> triangles(EquipmentShape shape) {
         var out = new ArrayList<Tri>();
-        // The pass's polygons: the body without its pipe runs (ReflectionMesh.polygons), matched by position.
+        // Match the eligible body and built-in pipework to the textured geometry by position.
         var reflected = new java.util.HashSet<String>();
         for (var polygon : ReflectionMesh.polygons(shape, RenderDetail.NORMAL)) reflected.add(java.util.Arrays.toString(polygon.positions()));
         for (var polygon : ShapeRasterizer.renderBody(shape, RenderDetail.NORMAL)) {

@@ -30,7 +30,7 @@ ReflectionClass and the pipe and fitting sprites keep their existing pack maps (
 them). They are read from the mod's own textures (src/main/resources/assets/icheme/textures/block).
 
 _n: R, G = tangent-space normal X (+u) and Y (+v, DirectX "Y-" as LabPBR asks), B = AO, A = height (1 .. 255).
-_s: R = smoothness, G = F0 (dielectrics, linear) or a LabPBR metal id (230 iron, 232 aluminium), B = porosity (0),
+_s: R = smoothness, G = F0 (dielectrics, linear) or a LabPBR metal id (230 iron, 232 aluminium, 234 copper), B = porosity (0),
 A = emission (0).
 """
 import math
@@ -305,6 +305,7 @@ SPRITES = {
 
 PAINT = lab_finish(.40, 13)
 STEEL = lab_finish(.47, 230)
+COPPER = lab_finish(.47, 234)
 CAST = lab_finish(.62, 13)
 GALVANISED = lab_finish(.70, 230)
 # Shared pipe and fitting textures keep their existing appearance under packs.
@@ -316,6 +317,7 @@ PLAIN = {
     "motor_frame": PAINT, "motor_plain": PAINT, "painted_heater": PAINT, "equipment_handrail": PAINT,
     "equipment_pipe": PIPE_HARDWARE, "equipment_flange": PIPE_HARDWARE, "equipment_bolt": PIPE_HARDWARE, "shaft_steel": STEEL,
     "still_stainless": STEEL, "still_carbon_steel": STEEL, "equipment_grating": GALVANISED,
+    "still_copper_line": COPPER, "still_carbon_steel_line": STEEL, "still_stainless_line": STEEL,
 }
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "main", "resources", "assets", "icheme", "textures", "block")
 

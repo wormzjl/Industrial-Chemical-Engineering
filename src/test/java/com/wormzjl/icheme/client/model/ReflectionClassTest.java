@@ -30,7 +30,8 @@ class ReflectionClassTest {
                 {.37, .24, 22, .32, 80, 230},
                 {.37, .24, 22, .32, 66, 232},
                 {.07, .12, 15, .10, 42, 230},
-                {.08, .16, 18, .16, 54, 13}
+                {.08, .16, 18, .16, 54, 13},
+                {.37, .24, 22, .32, 80, 234}
         };
         var classes = ReflectionClass.values();
         assertEquals(table.length, classes.length);
@@ -51,11 +52,12 @@ class ReflectionClassTest {
                 Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS);
         var steel = EnumSet.of(Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
-                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL);
+                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE);
         for (var m : Mesh.Material.values()) {
             var expected = painted.contains(m) ? ReflectionClass.PAINT : cast.contains(m) ? ReflectionClass.CAST
                     : steel.contains(m) ? ReflectionClass.STEEL : m == Mesh.Material.CLADDING ? ReflectionClass.CLADDING
-                    : m == Mesh.Material.GRATING ? ReflectionClass.GALVANISED : null;
+                    : m == Mesh.Material.GRATING ? ReflectionClass.GALVANISED
+                    : m == Mesh.Material.COPPER_LINE ? ReflectionClass.COPPER : null;
             assertEquals(expected, ReflectionClass.of(m), m.name());
         }
         assertNull(ReflectionClass.of(Mesh.Material.GLASS));
@@ -90,7 +92,7 @@ class ReflectionClassTest {
                 }
             checked++;
         }
-        assertEquals(21, checked, "every plain sprite");
+        assertEquals(24, checked, "every plain sprite");
     }
 
     @Test

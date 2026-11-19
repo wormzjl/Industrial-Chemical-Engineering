@@ -67,16 +67,19 @@ colours, the neutral painted sprites and the shell model's `<material>_flat` key
 
 ### Plain sprites (batch 2026-11-18-equipment-reflections)
 
-The same run reads the 21 plain sprites in `PLAIN` from `src/main/resources/assets/icheme/textures/block/`. Each
+The same run reads the plain sprites in `PLAIN` from `src/main/resources/assets/icheme/textures/block/`. Each
 gets a copy as `<name>_flat.png`, a flat `<name>_flat_n.png` (128, 128, AO 255, height 255) and a uniform
 `<name>_flat_s.png`. The roughness of each equipment finish comes from `ReflectionClass`.
 
 | Finish | Roughness | Encoded smoothness | LabPBR green channel |
 | --- | --- | --- | --- |
 | Satin paint | 0.40 | 94 | 13, dielectric |
-| Bare shafts and steel still bodies | 0.47 | 80 | 230, iron |
+| Bare shafts and steel still bodies and tubes | 0.47 | 80 | 230, iron |
+| Copper still tubes | 0.47 | 80 | 234, copper |
 | Cast pump housings, volutes and fins | 0.62 | 54 | 13, dielectric |
 | Galvanised grating | 0.70 | 42 | 230, iron |
+
+The green channel uses the preset metals in the [LabPBR material standard](https://shaderlabs.org/wiki/LabPBR_Material_Standard).
 
 The cladding relief uses the same broad roughness for painted and bare jacketing (0.55, encoded as 66). The shell
 model uses `painted_cladding_flat` with dielectric F0 10. Bare jacketing keeps aluminium ID 232 and the band straps

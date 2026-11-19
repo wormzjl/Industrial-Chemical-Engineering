@@ -14,14 +14,16 @@ import java.util.Map;
 public enum ReflectionClass {
     /** Satin paint on shells, covers, frames and safety yellow handrails. */
     PAINT(.11, .24, 36, .24, .40, 13),
-    /** Bare steel on equipment bodies and hardware. Pipe runs and their fittings are excluded by the mesh. */
+    /** Bare steel on equipment bodies, pipework and hardware. */
     STEEL(.37, .24, 22, .32, .47, 230),
     /** Metal insulation jacketing with a broad, soft highlight. */
     CLADDING(.37, .24, 22, .32, .55, 232),
     /** Weathered hot-dip galvanised grating. LabPBR uses iron as its nearest metal ID. */
     GALVANISED(.07, .12, 15, .10, .70, 230),
     /** Painted cast housings, volutes and their cast fins. */
-    CAST(.08, .16, 18, .16, .62, 13);
+    CAST(.08, .16, 18, .16, .62, 13),
+    /** Drawn copper tubing, with the same neutral satin sheen as steel in the native pass. */
+    COPPER(.37, .24, 22, .32, .47, 234);
 
     /** Head-on sheen share and the maximum extra share toward grazing angles. */
     public final double sheen, grazingGain;
@@ -50,10 +52,11 @@ public enum ReflectionClass {
         for (var m : new Mesh.Material[]{Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS})
             CLASSES.put(m, CAST);
         for (var m : new Mesh.Material[]{Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
-                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL})
+                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE})
             CLASSES.put(m, STEEL);
         CLASSES.put(Mesh.Material.CLADDING, CLADDING);
         CLASSES.put(Mesh.Material.GRATING, GALVANISED);
+        CLASSES.put(Mesh.Material.COPPER_LINE, COPPER);
     }
 
     /** The class of {@code material}, or null where the pass draws nothing (concrete, brick, glass, tower panels, guards, ...). */

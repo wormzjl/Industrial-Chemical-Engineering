@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.equipment;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.client.model.ReflectionMesh;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
@@ -56,18 +57,19 @@ class AirCoolerBayTest {
     }
 
     @Test
-    void fixedProcessPipesUseThePlainPassAtBothDetailLevels() {
+    void fixedProcessPipesAndFlangeHardwareReflectAtBothDetailLevels() {
         var shape = EquipmentShape.designed(Kind.AIR_COOLER, 3, 4, Heading.NORTH, 4, new ProcessUnit.Bank(2, 2), 0);
         for (var detail : RenderDetail.values()) {
             var all = ShapeRasterizer.renderBody(shape, detail);
-            var reflected = ShapeRasterizer.renderBody(shape, detail, false);
-            assertTrue(all.stream().anyMatch(p -> p.material() == Mesh.Material.PIPE));
-            assertTrue(reflected.stream().noneMatch(p -> p.material() == Mesh.Material.PIPE));
+            var bodyWithoutRuns = ShapeRasterizer.renderBody(shape, detail, false);
+            var reflected = ReflectionMesh.polygons(shape, detail);
             assertTrue(reflected.stream().anyMatch(p -> p.material() == Mesh.Material.AC_HEADER));
             var nut = detail == RenderDetail.LOW ? Mesh.Material.BOLT_FACE : Mesh.Material.BOLT;
-            for (var fitting : new Mesh.Material[]{Mesh.Material.FLANGE, nut})
-                assertTrue(all.stream().filter(p -> p.material() == fitting).count()
-                        > reflected.stream().filter(p -> p.material() == fitting).count(), fitting.toString());
+            for (var material : new Mesh.Material[]{Mesh.Material.PIPE, Mesh.Material.FLANGE, nut}) {
+                long count = all.stream().filter(p -> p.material() == material).count();
+                assertTrue(count > bodyWithoutRuns.stream().filter(p -> p.material() == material).count(), material.toString());
+                assertEquals(count, reflected.stream().filter(p -> p.material() == material).count(), material.toString());
+            }
         }
     }
 

@@ -6,36 +6,40 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import java.util.LinkedHashSet;
+import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class EquipmentPipeReflectionTest {
-    record Coverage(int plainPipes, int plainFittings, int plainCladding, int plainOther, int reflected) {}
-
-    /** Compare the ordinary body draw with the polygons actually submitted to the reflection shader. */
-    static Coverage coverage(Kind kind, RenderDetail detail) {
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvFileSource(resources = "pipe-reflections.csv", numLinesToSkip = 1)
+    void reviewedBuiltInPipesAndFittingsShareTheBodySatinPass(Kind kind, RenderDetail detail, int pipes, int fittings,
+            int cladding, int other, int bodyWithoutPipework) {
         var shapes = new LinkedHashSet<>(EquipmentLayoutGoldenTest.shapes());
         if (kind == Kind.CYCLONE)
             shapes.add(EquipmentShape.unit(kind, 2, 3, Heading.NORTH, UnitDesign.of(kind).defaultSupport(2, 3)));
         if (kind == Kind.PUMP) shapes.add(EquipmentShape.unit(kind, .15, 1, Heading.NORTH, 0));
-        var plain = new int[4];
-        int reflected = 0;
+        var pipework = new int[4];
+        int body = 0;
         for (var shape : shapes) {
             if (shape.kind() != kind) continue;
-            for (var p : ShapeRasterizer.renderBody(shape, detail))
-                if (ReflectionClass.of(p.material()) != null) plain[group(p.material())]++;
-            var pass = ReflectionMesh.polygons(shape, detail);
-            assertFalse(pass.isEmpty(), () -> kind + " lost all equipment reflections at " + detail);
-            reflected += pass.size();
-            for (var p : pass) plain[group(p.material())]--;
+            for (var polygon : checkReflectiveBody(shape, detail))
+                pipework[group(polygon.material())]++;
+            for (var polygon : ShapeRasterizer.renderBody(shape, detail, false)) {
+                if (ReflectionClass.of(polygon.material()) == null) continue;
+                pipework[group(polygon.material())]--;
+                body++;
+            }
         }
-        return new Coverage(plain[0], plain[1], plain[2], plain[3], reflected);
+        assertArrayEquals(new int[]{pipes, fittings, cladding, other}, pipework);
+        assertEquals(bodyWithoutPipework, body);
     }
 
-    private static int group(Mesh.Material material) {
+    private static int group(Material material) {
         return switch (material) {
             case PIPE -> 0;
             case FLANGE, BOLT, BOLT_FACE, PUMP_JOINT -> 1;
@@ -44,16 +48,58 @@ class EquipmentPipeReflectionTest {
         };
     }
 
-    @ParameterizedTest(name = "{0} {1}")
-    @CsvFileSource(resources = "pipe-reflections.csv", numLinesToSkip = 1)
-    void onlyTheReviewedPipeworkLeavesThePass(Kind kind, RenderDetail detail, int pipes, int fittings,
-            int cladding, int other, int reflected) {
-        assertEquals(new Coverage(pipes, fittings, cladding, other, reflected), coverage(kind, detail));
+    /** Compare the textured body and the renderer's packed mesh, independently of the run tag. */
+    private static List<Mesh.Polygon> checkReflectiveBody(EquipmentShape shape, RenderDetail detail) {
+        var expected = ShapeRasterizer.renderBody(shape, detail).stream()
+                .filter(polygon -> ReflectionClass.of(polygon.material()) != null).toList();
+        var actual = ReflectionMesh.polygons(shape, detail);
+        String name = shape.kind() + " " + shape.diameter() + " " + detail;
+        assertEquals(expected.size(), actual.size(), name + " reflective polygons");
+        assertEquals(ReflectionMesh.triangles(expected), ReflectionMesh.triangles(actual), name + " triangles by material");
+        int triangles = expected.stream().mapToInt(polygon -> polygon.size() - 2).sum();
+        assertEquals(triangles, ReflectionMesh.of(shape, detail).triangles(), name + " packed triangles");
+        return actual;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PLUNGER_PUMP, MACHINE",
+            "CABIN_HEATER, CLADDING",
+            "VERTICAL_HEATER, PIPE"
+    })
+    void builtInLinesOnHeatersAndPlungerPumpsReflect(Kind kind, Material material) {
+        var design = UnitDesign.of(kind);
+        double size = design.minSize();
+        int length = design.defaultLength(size);
+        var shape = EquipmentShape.unit(kind, size, length, Heading.NORTH, design.defaultSupport(size, length));
+        for (var detail : RenderDetail.values()) {
+            long reflected = checkReflectiveBody(shape, detail).stream().filter(p -> p.material() == material).count();
+            long body = ShapeRasterizer.renderBody(shape, detail, false).stream().filter(p -> p.material() == material).count();
+            assertTrue(reflected > body, () -> kind + " " + detail + " " + material + " pipework");
+        }
     }
 
     @ParameterizedTest
     @EnumSource(RenderDetail.class)
-    void liquidRingPumpReflectsTheHousingAndSeparatorButKeepsItsLinesPlain(RenderDetail detail) {
+    void batchStillProcessTubesUseTheirMetalFinishAndTheGlassStaysTranslucent(RenderDetail detail) {
+        for (var heater : BatchStillOptions.Heater.values()) {
+            var shape = EquipmentShape.unit(Kind.BATCH_STILL, 500, 1, Heading.NORTH, 0)
+                    .withStill(BatchStillOptions.DEFAULT.withHeater(heater));
+            var tube = switch (heater) {
+                case SOLID -> Material.COPPER_LINE;
+                case LIQUID -> Material.CARBON_STEEL_LINE;
+                case ELECTRIC -> Material.STAINLESS_LINE;
+            };
+            assertTrue(ProcessUnit.of(shape).mesh(detail).facets().stream().anyMatch(f -> f.material() == Material.GLASS));
+            var reflections = checkReflectiveBody(shape, detail);
+            assertTrue(reflections.stream().anyMatch(p -> p.material() == tube), tube.toString());
+            assertFalse(reflections.stream().anyMatch(p -> p.material() == Material.GLASS));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(RenderDetail.class)
+    void liquidRingPumpReflectsTheHousingSeparatorAndPaintedLines(RenderDetail detail) {
         var shape = EquipmentShape.unit(Kind.LIQUID_RING_PUMP, 1, 1, Heading.NORTH, 0);
         var model = VacuumPumpDesign.model(shape);
         var facets = ProcessUnit.of(shape).mesh(detail).facets();
@@ -68,11 +114,12 @@ class EquipmentPipeReflectionTest {
         assertTrue(facets.stream().anyMatch(f -> f.run() && f.material() == Material.PUMP_JOINT
                 && Math.abs(f.min()[0] - sealFlangeFace) < 1e-9 && Math.abs(f.max()[0] - sealFlangeFace) < 1e-9));
 
-        var reflections = ReflectionMesh.polygons(shape, detail);
+        var reflections = checkReflectiveBody(shape, detail);
         assertTrue(reflections.stream().anyMatch(p -> p.material() == Material.PUMP_CASTING));
         assertTrue(reflections.stream().anyMatch(p -> p.material() == Material.SHELL));
         assertTrue(reflections.stream().anyMatch(p -> p.material() == Material.HEAD));
-        assertFalse(reflections.stream().anyMatch(p -> p.material() == Material.MACHINE));
+        assertTrue(reflections.stream().anyMatch(p -> p.material() == Material.MACHINE));
+        assertTrue(reflections.stream().anyMatch(p -> p.material() == Material.PUMP_JOINT));
     }
 
     @ParameterizedTest

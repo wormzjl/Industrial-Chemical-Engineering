@@ -90,6 +90,9 @@
     "shaft_flat": "icheme:block/shaft_steel_flat",
     "stainless_flat": "icheme:block/still_stainless_flat",
     "carbon_steel_flat": "icheme:block/still_carbon_steel_flat",
+    "copper_line_flat": "icheme:block/still_copper_line_flat",
+    "carbon_steel_line_flat": "icheme:block/still_carbon_steel_line_flat",
+    "stainless_line_flat": "icheme:block/still_stainless_line_flat",
     "grating_flat": "icheme:block/equipment_grating_flat",
     "particle": "icheme:block/vessel_shell"
   }

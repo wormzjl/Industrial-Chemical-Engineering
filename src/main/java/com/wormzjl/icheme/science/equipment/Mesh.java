@@ -318,7 +318,7 @@ public final class Mesh {
     /**
      * A planar convex facet in box coordinates, counter-clockwise seen from outside, with its texture frame; {@code part}
      * is the moving part it belongs to ({@link ProcessUnit.Motion}, by index), -1 for the still parts; {@code run} marks a
-     * pipe run (a line, pipe, elbow or reducer of {@link ProcessUnit}), drawn as laid pipes are: no reflection pass.
+     * fixed pipe run or its fittings (such as a line, elbow or reducer of {@link ProcessUnit}).
      */
     record Facet(List<double[]> positions, double[] normal, double[] min, double[] max, Shading shading, Material material, Uv u, Uv v, int part, boolean run) {
     }
