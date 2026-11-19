@@ -8,11 +8,15 @@ import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.function.IntUnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,6 +27,58 @@ import static org.junit.jupiter.api.Assertions.*;
  * counted as the renderer merges them, with the pass on and off. Prints the counts (REFLECTION_PASS_REVIEW.md section 5).
  */
 class ReflectionMeshTest {
+    @ParameterizedTest
+    @EnumSource(RenderDetail.class)
+    void flatTilesMergeOnlyUnderUniformSkylightAndCurvedFacesKeepTheirNormals(RenderDetail detail) {
+        int[] mergedAndCurved = new int[2];
+        ShapeRasterizer.visitBodyTiles(drum(), detail, false, m -> ReflectionClass.of(m) != null, (tiles, corners) -> {
+            var builder = new ReflectionMesh.Builder();
+            builder.addFace(tiles, corners);
+            var mesh = builder.build();
+            var uniform = new ArrayList<Integer>();
+            mesh.emit(i -> 15, (i, sky) -> {
+                assertEquals(15, sky);
+                uniform.add(i);
+            });
+            if (corners.isEmpty()) {
+                assertEquals(mesh.vertices(), uniform.size());
+                for (int i = 0; i < uniform.size(); i++) assertEquals(i, uniform.get(i).intValue());
+                if (tiles.size() > 1) mergedAndCurved[1]++;
+                return;
+            }
+            if (uniform.size() == mesh.vertices()) return;
+            mergedAndCurved[0]++;
+            assertEquals(3 * (corners.size() - 2), uniform.size());
+            for (int i = 1; i + 1 < corners.size(); i++) {
+                int j = 3 * (i - 1);
+                assertPosition(corners.get(0), mesh, uniform.get(j));
+                assertPosition(corners.get(i), mesh, uniform.get(j + 1));
+                assertPosition(corners.get(i + 1), mesh, uniform.get(j + 2));
+            }
+            // The foreground roof casts a shadow only on the samples removed by untiling. Every outer corner stays bright.
+            IntUnaryOperator shadow = i -> corners.stream().anyMatch(p -> samePosition(p, mesh, i)) ? 15 : 4;
+            int[] emitted = {0}, shaded = {0};
+            mesh.emit(shadow, (i, sky) -> {
+                assertEquals(emitted[0]++, i, "mixed lighting keeps the exact tiled triangles and interpolation");
+                assertEquals(shadow.applyAsInt(i), sky);
+                if (sky == 4) shaded[0]++;
+            });
+            assertEquals(mesh.vertices(), emitted[0]);
+            assertTrue(shaded[0] > 0);
+        });
+        assertTrue(mergedAndCurved[0] > 0, "the drum has uniformly lit flat faces to simplify");
+        assertTrue(mergedAndCurved[1] > 0, "the drum has smooth-shaded tiled faces");
+    }
+
+    private static boolean samePosition(double[] point, ReflectionMesh mesh, int vertex) {
+        for (int axis = 0; axis < 3; axis++)
+            if ((float) point[axis] != mesh.positions()[3 * vertex + axis]) return false;
+        return true;
+    }
+
+    private static void assertPosition(double[] point, ReflectionMesh mesh, int vertex) {
+        assertTrue(samePosition(point, mesh, vertex), "the whole face uses the source corner and winding");
+    }
     private static EquipmentShape drum() {
         // CrudeUnitPlant.receiver(1.5, 4, RECEIVER_SUPPORT): the review plant's reflux drum.
         return EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 5,

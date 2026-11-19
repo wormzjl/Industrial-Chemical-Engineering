@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 
 import static com.wormzjl.icheme.science.equipment.Mesh.*;
 
@@ -196,10 +198,19 @@ public final class ShapeRasterizer {
 
     /** {@link #renderBody(EquipmentShape, RenderDetail)}, without its pipe runs unless {@code runs} (the reflection pass draws none, as laid pipes). */
     public static List<Polygon> renderBody(EquipmentShape shape, RenderDetail detail, boolean runs) {
-        var g = geometry(shape, detail);
         var out = new ArrayList<Polygon>();
-        for (var facet : g.mesh.facets()) if (facet.part() < 0 && facet.material() != Material.GLASS && (runs || !facet.run())) out.addAll(Mesh.tiled(facet));
+        visitBodyTiles(shape, detail, runs, material -> true, (tiles, corners) -> out.addAll(tiles));
         return List.copyOf(out);
+    }
+
+    /** Visits the original texture tiles grouped by source facet. Only flat-shaded facets supply their
+     * ordered boundary corners. Both the tiles and corners are read-only. */
+    public static void visitBodyTiles(EquipmentShape shape, RenderDetail detail, boolean runs, Predicate<Material> include,
+            BiConsumer<List<Polygon>, List<double[]>> visitor) {
+        for (var facet : geometry(shape, detail).mesh.facets()) {
+            if (facet.part() >= 0 || facet.material() == Material.GLASS || (!runs && facet.run()) || !include.test(facet.material())) continue;
+            visitor.accept(Mesh.tiled(facet), facet.shading() == Mesh.FLAT ? facet.positions() : List.of());
+        }
     }
 
     /** Canonical physical service layout, shared by both render profiles and both wired media. */
