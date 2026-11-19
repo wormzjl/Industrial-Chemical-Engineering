@@ -129,8 +129,8 @@ final class DelayedCokerDerrick {
         // The standpipe from the cutting water line beside the axis up to the gooseneck, which turns down into the hose; tied to the front face.
         double xs = x + STANDPIPE, zs = p.zCut, yg = gooseneck(p), rg = STANDPIPE / 2;
         u.pipe(CUT_OD / 2, Material.PIPE, true, new double[]{xs, p.yRelief, zs}, new double[]{xs, yg, zs});
-        u.mesh.torus(new Frame(new double[]{x + rg, yg, zs}, new double[]{0, 0, 1}, new double[]{1, 0, 0}), rg, CUT_OD / 2, 0, Math.PI, 4, PipeSizes.sides(CUT_OD), Material.PIPE);
-        u.mesh.cylinder(Frame.of(new double[]{x, yg, zs}, 1, -1), HOSE / 2 + .04, 0, .12, 12, Material.FLANGE);
+        u.mesh.pipework().torus(new Frame(new double[]{x + rg, yg, zs}, new double[]{0, 0, 1}, new double[]{1, 0, 0}), rg, CUT_OD / 2, 0, Math.PI, 4, PipeSizes.sides(CUT_OD), Material.PIPE);
+        u.mesh.pipework().cylinder(Frame.of(new double[]{x, yg, zs}, 1, -1), HOSE / 2 + .04, 0, .12, 12, Material.FLANGE);
         for (int k = 1; k < stories; k++) {
             double y = y0 + k * story;
             if (y < yg - .3) u.mesh.bar(new double[]{xs, y, zs - CUT_OD / 2}, new double[]{xs, y, z - h}, .08, up, NO_ENDS, Material.STEELWORK);

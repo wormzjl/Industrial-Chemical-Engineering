@@ -85,8 +85,8 @@ final class DelayedCokerDrums {
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         // The bottom flange: its underside meets the spool's flange; its top shows round the cone.
         int nb = ProcessUnit.sides(2 * BOTTOM + .3);
-        u.mesh.prism(up, BOTTOM + .15, s, s + FLANGE, nb, Material.FLANGE);
-        u.mesh.annulus(up, BOTTOM, BOTTOM + .15, s + FLANGE, nb, 1, Material.FLANGE);
+        u.mesh.pipework().prism(up, BOTTOM + .15, s, s + FLANGE, nb, Material.FLANGE);
+        u.mesh.pipework().annulus(up, BOTTOM, BOTTOM + .15, s + FLANGE, nb, 1, Material.FLANGE);
         u.mesh.frustum(up, BOTTOM, rc, s + FLANGE, yc, n, Material.SHELL);
         if (shown < p.cone) u.mesh.annulus(up, rc, p.r, yc, n, -1, Material.SHELL);
         u.prism(up, p.r, p.yTable, p.ySkirt, n, Material.SUPPORT);
@@ -113,28 +113,29 @@ final class DelayedCokerDrums {
      * unheading valve (body, bonnet, end plate, two hydraulic cylinders) and the telescoping chute.
      */
     static void bottom(ProcessUnit u, DelayedCokerPlan p, int i) {
+        var pipework = u.mesh.pipework();
         double x = p.xd[i], z = p.zc, s = p.support, fl = BOTTOM + .15;
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         int nf = ProcessUnit.sides(2 * fl);
         // The spool, flanged at both ends, its feed stub at the feed row.
-        u.mesh.prism(up, fl, s - FLANGE, s, nf, Material.FLANGE);
-        u.mesh.annulus(up, BOTTOM - .05, fl, s - FLANGE, nf, -1, Material.FLANGE);
-        u.mesh.prism(up, BOTTOM - .05, s - SPOOL + FLANGE, s - FLANGE, nf, Material.MACHINE);
-        u.mesh.prism(up, fl, s - SPOOL, s - SPOOL + FLANGE, nf, Material.FLANGE);
-        u.mesh.annulus(up, BOTTOM - .05, fl, s - SPOOL + FLANGE, nf, 1, Material.FLANGE);
+        pipework.prism(up, fl, s - FLANGE, s, nf, Material.FLANGE);
+        pipework.annulus(up, BOTTOM - .05, fl, s - FLANGE, nf, -1, Material.FLANGE);
+        pipework.prism(up, BOTTOM - .05, s - SPOOL + FLANGE, s - FLANGE, nf, Material.MACHINE);
+        pipework.prism(up, fl, s - SPOOL, s - SPOOL + FLANGE, nf, Material.FLANGE);
+        pipework.annulus(up, BOTTOM - .05, fl, s - SPOOL + FLANGE, nf, 1, Material.FLANGE);
         int toward = p.xp[i / 2] > x ? 1 : -1;
         var stub = Frame.of(new double[]{0, p.yFeed, z}, 0, toward);
         double sx = toward * x;
-        u.mesh.prism(stub, p.feedOd / 2 + .03, sx + BOTTOM - .1, sx + 1.25, ProcessUnit.sides(p.feedOd), Material.MACHINE);
-        u.mesh.cylinder(stub, p.feedOd / 2 + .1, sx + 1.25, sx + 1.3, ProcessUnit.sides(p.feedOd + .2), Material.FLANGE);
+        pipework.prism(stub, p.feedOd / 2 + .03, sx + BOTTOM - .1, sx + 1.25, ProcessUnit.sides(p.feedOd), Material.MACHINE);
+        pipework.cylinder(stub, p.feedOd / 2 + .1, sx + 1.25, sx + 1.3, ProcessUnit.sides(p.feedOd + .2), Material.FLANGE);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, s - SPOOL, s, fl, 0));
         u.volumes.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, s - SPOOL + .15, s - .15, BOTTOM - .15, 0));
         // The slide-gate valve: its body round the bore, the bonnet the gate retracts into, the end plate, the cylinders.
         double v1 = s - SPOOL, v0 = v1 - VALVE, length = Math.min(3.5 * 2 * BOTTOM, p.zb - p.zc - .4 + 1.3), back = z - 1.3 + length;
         double plate = back - .9;
-        u.box(new double[]{x - 1.3, v0, z - 1.3}, new double[]{x + 1.3, v1, z + 1.3}, Material.MACHINE, true);
-        u.box(new double[]{x - 1.1, v0 + .1, z + 1.3}, new double[]{x + 1.1, v1 - .1, plate}, ALL_FACES & ~16, Material.MACHINE, true);
-        u.box(new double[]{x - 1.2, v0 + .05, plate}, new double[]{x + 1.2, v1 - .05, plate + .1}, Material.MACHINE, true);
+        u.pipeBox(new double[]{x - 1.3, v0, z - 1.3}, new double[]{x + 1.3, v1, z + 1.3}, Material.MACHINE, true);
+        u.box(pipework, new double[]{x - 1.1, v0 + .1, z + 1.3}, new double[]{x + 1.1, v1 - .1, plate}, ALL_FACES & ~16, Material.MACHINE, true);
+        u.pipeBox(new double[]{x - 1.2, v0 + .05, plate}, new double[]{x + 1.2, v1 - .05, plate + .1}, Material.MACHINE, true);
         for (int side = -1; side <= 1; side += 2) {
             var cylinder = Frame.of(new double[]{x + side * .55, (v0 + v1) / 2, 0}, 2, 1);
             u.mesh.cylinder(cylinder, .16, plate + .1, back, 12, Material.ACTUATOR);
@@ -173,6 +174,7 @@ final class DelayedCokerDrums {
      * back one; the relief valve on the +x shoulder, its outlet into the relief header.
      */
     static void top(ProcessUnit u, DelayedCokerPlan p, int i) {
+        var pipework = u.mesh.pipework();
         double x = p.xd[i], z = p.zc, deck = p.cutLevel, apex = p.yTangent + p.jacket / 2;
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         double rs = p.topFlange / 2 - .1;
@@ -187,16 +189,16 @@ final class DelayedCokerDrums {
         // The overhead line, its flange over the nozzle, the tee into both headers; the blowdown branch's valve.
         double xo = x - p.rho, shoulder = headAt(p, p.rho);
         u.pipe(p.overheadOd / 2, Material.CLADDING, true, new double[]{xo, shoulder - .1, z}, new double[]{xo, p.yVapour, z}, new double[]{xo, p.yVapour, p.zVapour});
-        u.mesh.cylinder(Frame.of(new double[]{xo, 0, z}, 1, 1), p.overheadOd / 2 + .08, shoulder + .3, shoulder + .4, ProcessUnit.sides(p.overheadOd + .16), Material.FLANGE);
+        pipework.cylinder(Frame.of(new double[]{xo, 0, z}, 1, 1), p.overheadOd / 2 + .08, shoulder + .3, shoulder + .4, ProcessUnit.sides(p.overheadOd + .16), Material.FLANGE);
         u.pipe(p.blowdownOd / 2, Material.PIPE, true, new double[]{xo, p.yVapour, z}, new double[]{xo, p.yVapour, p.zBlow});
         double zv = z + .55 * (p.zBlow - z), body = .8 * p.blowdownOd / 2 + .12;
-        u.box(new double[]{xo - body, p.yVapour - body, zv - .18}, new double[]{xo + body, p.yVapour + body, zv + .18}, Material.MACHINE, true);
+        u.pipeBox(new double[]{xo - body, p.yVapour - body, zv - .18}, new double[]{xo + body, p.yVapour + body, zv + .18}, Material.MACHINE, true);
         u.mesh.cylinder(Frame.of(new double[]{xo, 0, zv}, 1, 1), .14, p.yVapour + body, p.yVapour + body + .35, 12, Material.ACTUATOR);
         // The relief valve: inlet neck, body, bonnet; its outlet to the relief header.
         double xr = x + p.rho, inlet = Math.max(.08, .3 * p.reliefOd);
-        u.mesh.prism(Frame.of(new double[]{xr, 0, z}, 1, 1), inlet, shoulder - .1, p.yRelief - .22, 12, Material.PIPE);
-        u.box(new double[]{xr - .22, p.yRelief - .22, z - .22}, new double[]{xr + .22, p.yRelief + .22, z + .22}, Material.ACTUATOR, true);
-        u.mesh.cylinder(Frame.of(new double[]{xr, 0, z}, 1, 1), .1, p.yRelief + .22, p.yRelief + .62, 12, Material.ACTUATOR);
+        pipework.prism(Frame.of(new double[]{xr, 0, z}, 1, 1), inlet, shoulder - .1, p.yRelief - .22, 12, Material.PIPE);
+        u.pipeBox(new double[]{xr - .22, p.yRelief - .22, z - .22}, new double[]{xr + .22, p.yRelief + .22, z + .22}, Material.ACTUATOR, true);
+        pipework.cylinder(Frame.of(new double[]{xr, 0, z}, 1, 1), .1, p.yRelief + .22, p.yRelief + .62, 12, Material.ACTUATOR);
         u.pipe(p.reliefOd / 2, Material.PIPE, true, new double[]{xr, p.yRelief, z + .2}, new double[]{xr, p.yRelief, p.zBlow});
     }
 
@@ -217,7 +219,7 @@ final class DelayedCokerDrums {
         double s = p.support, yf = p.yFeed, zc = p.zc;
         for (int k = 0; k < p.pairs; k++) {
             double x = p.xp[k];
-            u.box(new double[]{x - .45, s - 2.15, zc - .5}, new double[]{x + .45, s - 1.05, zc + .5}, Material.MACHINE, true);
+            u.pipeBox(new double[]{x - .45, s - 2.15, zc - .5}, new double[]{x + .45, s - 1.05, zc + .5}, Material.MACHINE, true);
             u.box(new double[]{x - .3, s - 2.75, zc - .3}, new double[]{x + .3, s - 2.15, zc + .3}, Material.ACTUATOR, true);
             for (int side = -1; side <= 1; side += 2) {
                 double xd = p.xd[2 * k + (side < 0 ? 0 : 1)];
@@ -291,6 +293,6 @@ final class DelayedCokerDrums {
 
     /** A blind end of a line of {@code od} at {@code at}, facing {@code sign} along frame axis {@code axis}. */
     static void cap(ProcessUnit u, double[] at, int axis, int sign, double od) {
-        u.mesh.annulus(Frame.of(at, axis, sign), 0, od / 2 + .002, .002, PipeSizes.sides(od), 1, Material.PIPE);
+        u.mesh.pipework().annulus(Frame.of(at, axis, sign), 0, od / 2 + .002, .002, PipeSizes.sides(od), 1, Material.PIPE);
     }
 }

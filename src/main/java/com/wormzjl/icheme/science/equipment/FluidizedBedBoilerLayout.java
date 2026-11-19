@@ -173,7 +173,7 @@ final class FluidizedBedBoilerLayout {
         // The lower headers along the side walls' foot.
         double rh = .15 + .004 * w;
         for (double x : new double[]{x0 - rh, x1 + rh}) {
-            u.mesh.cylinder(Frame.of(new double[]{x, g + rh, 0}, 2, 1), rh, f0 + .1, r0 - .1, 12, Material.PIPE);
+            u.mesh.pipework().cylinder(Frame.of(new double[]{x, g + rh, 0}, 2, 1), rh, f0 + .1, r0 - .1, 12, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{x, g + rh, 0}, 2, f0 + .1, r0 - .1, rh, 0));
         }
         buckstays();
@@ -252,7 +252,7 @@ final class FluidizedBedBoilerLayout {
             var f = Frame.of(new double[]{0, yb, z}, 0, 1);
             u.mesh.cylinder(f, rb, x, x + .55, 12, Material.MACHINE);
             u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.FLANGE);
-            u.mesh.cylinder(f, .08, x + .55, x + .75, 8, Material.PIPE);
+            u.mesh.pipework().cylinder(f, .08, x + .55, x + .75, 8, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{0, yb, z}, 0, x, x + .75, rb + .04, 0));
             u.line(pipe, Material.PIPE, new double[]{x + .75, yb, z}, new double[]{header, yb, z}, new double[]{header, yh, z});
         }
@@ -342,7 +342,7 @@ final class FluidizedBedBoilerLayout {
             u.solids.add(Solid.box(new double[]{hcx - .3 * each, yb, cz - .3 * depth}, new double[]{hcx + .3 * each, yah0, cz + .3 * depth}));
             u.box(new double[]{hcx - .22, yb - .45, cz - .22}, new double[]{hcx + .22, yb, cz + .22}, Material.MACHINE, true);
             u.box(new double[]{hcx + .22, yb - .35, cz - .1}, new double[]{hcx + .45, yb - .1, cz + .1}, Material.MOTOR, false);
-            u.mesh.cylinder(Frame.of(new double[]{hcx, 0, cz}, 1, 1), .12, Math.max(.3, yb - 1.2), yb - .45, 8, Material.PIPE);
+            u.mesh.pipework().cylinder(Frame.of(new double[]{hcx, 0, cz}, 1, 1), .12, Math.max(.3, yb - 1.2), yb - .45, 8, Material.PIPE);
         }
         // Legs under the air heater's corners and between its hoppers, braced along the sides.
         var legs = new ArrayList<Double>();
@@ -471,8 +471,8 @@ final class FluidizedBedBoilerLayout {
             FluidizedBedParts.drum(u, x, ycl, zd0, zd1, dcl, DRUM_SPEED, .618 * k);
             // The inlet hood and the drain into it; the outlet hood down into the conveyor.
             u.box(new double[]{x - half, ycl - .3 * dcl, zd0 - .55}, new double[]{x + half, ycl + dcl / 2 + .35, zd0 + .2}, Material.MACHINE, true);
-            u.mesh.cylinder(Frame.of(new double[]{x, 0, zd0 - .2}, 1, 1), .18, ycl + dcl / 2 + .35, g - hw + .02, 10, Material.PIPE);
-            u.mesh.cylinder(Frame.of(new double[]{x, 0, zd0 - .2}, 1, 1), .26, ycl + dcl / 2 + .9, ycl + dcl / 2 + 1.1, 10, Material.ACTUATOR);
+            u.mesh.pipework().cylinder(Frame.of(new double[]{x, 0, zd0 - .2}, 1, 1), .18, ycl + dcl / 2 + .35, g - hw + .02, 10, Material.PIPE);
+            u.mesh.pipework().cylinder(Frame.of(new double[]{x, 0, zd0 - .2}, 1, 1), .26, ycl + dcl / 2 + .9, ycl + dcl / 2 + 1.1, 10, Material.ACTUATOR);
             u.solids.add(Solid.rod(new double[]{x, 0, zd0 - .2}, 1, ycl + dcl / 2 + .35, g - hw, .18, 0));
             u.box(new double[]{x - half, .75, zd1 - .2}, new double[]{x + half, ycl + dcl / 2 + .3, zcv + .35}, Material.MACHINE, true);
             // Rollers under the riding rings, the drive under the girth gear.
@@ -611,6 +611,7 @@ final class FluidizedBedBoilerLayout {
      * single bars.
      */
     void roof() {
+        var pipework = u.mesh.pipework();
         double top = steelTop(), z1 = crossGirder(), zm = midColumn(), x0 = a - w / 2 - 1, x1 = a + w / 2 + 1;
         for (int side = -1; side <= 1; side += 2) {
             double x = a + side * .3 * w;
@@ -628,26 +629,26 @@ final class FluidizedBedBoilerLayout {
         u.round(new double[]{0, yd, zdr}, 0, x0, x1, rd);
         // The roof header and the riser bundles, one per 4 m of width between the drum's beams.
         double rh = .15 + .004 * w, bundle = .35 + .01 * w;
-        u.box(new double[]{a - w / 2 + .3, yt, zdr - rh}, new double[]{a + w / 2 - .3, yt + 2 * rh, zdr + rh}, Material.PIPE, true);
+        u.pipeBox(new double[]{a - w / 2 + .3, yt, zdr - rh}, new double[]{a + w / 2 - .3, yt + 2 * rh, zdr + rh}, Material.PIPE, true);
         int bundles = Math.max(2, (int) Math.round(w / 4));
         for (int k = 0; k < bundles; k++) {
             double x = a - w / 2 + (k + .5) * w / bundles;
             double beam = a + Math.signum(x - a) * .3 * w, clear = .45 * rd + bundle / 2 + .1;
             if (Math.abs(x - beam) < clear) x = beam + (x >= beam ? clear : -clear);
-            u.box(new double[]{x - bundle / 2, yt + 2 * rh, zdr - .15}, new double[]{x + bundle / 2, yd - .8 * rd, zdr + .15}, Material.PIPE, false);
+            u.pipeBox(new double[]{x - bundle / 2, yt + 2 * rh, zdr - .15}, new double[]{x + bundle / 2, yd - .8 * rd, zdr + .15}, Material.PIPE, false);
         }
         // The downcomer: a square bar down the left wall's rear corner, into the wall over the lower headers.
         double half = downcomer(), xdc = a + hx + .65, ye = Math.max(g + 2.2, g + ht * Math.max(0, 1 - (zR - zdr - .3) / s));
-        u.box(new double[]{xdc - half, ye - half, zdr - half}, new double[]{xdc + half, yd - .5 * rd, zdr + half}, Material.PIPE, true);
-        u.box(new double[]{a + hx, ye - half, zdr - half}, new double[]{xdc - half, ye + half, zdr + half}, Material.PIPE, true);
+        u.pipeBox(new double[]{xdc - half, ye - half, zdr - half}, new double[]{xdc + half, yd - .5 * rd, zdr + half}, Material.PIPE, true);
+        u.pipeBox(new double[]{a + hx, ye - half, zdr - half}, new double[]{xdc - half, ye + half, zdr + half}, Material.PIPE, true);
         // The safety valves and their silencers.
         for (int side = -1; side <= 1; side += 2) {
             double x = a + side * w / 4, y0 = yd + rd - .05, vent = y0 + 3.2, rs = .25 + .006 * w;
-            u.box(new double[]{x - .18, y0, zdr - .18}, new double[]{x + .18, y0 + .45, zdr + .18}, Material.MACHINE, false);
-            u.mesh.prism(Frame.of(new double[]{x, 0, zdr}, 1, 1), .06 + .002 * w, y0 + .45, vent - 1.3, 8, Material.PIPE);
+            u.pipeBox(new double[]{x - .18, y0, zdr - .18}, new double[]{x + .18, y0 + .45, zdr + .18}, Material.MACHINE, false);
+            pipework.prism(Frame.of(new double[]{x, 0, zdr}, 1, 1), .06 + .002 * w, y0 + .45, vent - 1.3, 8, Material.PIPE);
             var up = Frame.of(new double[]{x, 0, zdr}, 1, 1);
-            u.mesh.cylinder(up, rs, vent - 1.3, vent, 12, Material.MACHINE);
-            u.mesh.prism(up, .06 + .002 * w, vent, vent + .3, 8, Material.PIPE);
+            pipework.cylinder(up, rs, vent - 1.3, vent, 12, Material.MACHINE);
+            pipework.prism(up, .06 + .002 * w, vent, vent + .3, 8, Material.PIPE);
         }
     }
 
