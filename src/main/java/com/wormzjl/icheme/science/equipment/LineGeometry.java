@@ -297,32 +297,39 @@ public final class LineGeometry {
     }
 
     /**
-     * The ends of an elbow from face {@code a} to face {@code b} and its bend radius: 1.5 OD, less where end fittings take
-     * room (reducers shorten to a texel first); 0 where not even a bend of about one radius fits.
+     * The tangent distance of a centred quarter bend, reserving the length of each fitted end.
      */
     static double bend(End ea, End eb, double od) {
-        double bend = Math.min(1.5 * od, Math.min(.5 - ea.tail(), .5 - eb.tail()));
-        return bend < 1.05 * od / 2 ? 0 : bend;
+        return Math.min(1.5 * od, .5 - Math.max(ea.tail(), eb.tail()));
     }
 
-    /** {@code end} with its reducer shortened (to a texel at least) so its fittings take at most {@code room}. */
+    /** Keep the mating plate full thickness. Prefer a shorter reducer, then shorten the straight weld neck
+     * and reducer together where necessary. Both meet the original end diameters. */
     static End fit(End end, double room) {
-        if (end.tail() <= room || end.reducer() == 0) return end;
-        double reducer = Math.max(1 / 16.0, end.reducer() - (end.tail() - room));
-        return new End(end.outside(), end.flange(), reducer, end.tail() - end.reducer() + reducer, end.joined());
+        double plate = end.flange() ? PipeSizes.flangeThickness(end.outside()) : 0;
+        if (end.tail() <= room || room <= plate + EPS) return end;
+        double neck = end.tail() - end.reducer() - plate;
+        double available = room - plate;
+        double reducer = Math.min(end.reducer(), Math.max(1 / 16.0, available - neck));
+        if (neck + reducer > available) reducer *= available / (neck + reducer);
+        return new End(end.outside(), end.flange(), reducer, room, end.joined());
     }
 
-    /** A long-radius elbow from face {@code a} to face {@code b}, or a ball corner where the fittings leave no room for it. */
+    /** A tangent quarter bend with its original pipe and flange rims on the block faces. */
     private static void elbow(Mesh m, Key key, int a, int b, double od, int sides) {
-        double r = od / 2, room = .5 - 1.05 * r;
-        End ea = fit(end(key, a, od), room), eb = fit(end(key, b, od), room);
-        double bend = bend(ea, eb, od);
-        if (bend == 0) {
-            ball(m, od, sides);
-            arm(m, a, 0, od, ea, ref(a), sides, true);
-            arm(m, b, 0, od, eb, ref(b), sides, true);
-            return;
+        End ea = end(key, a, od), eb = end(key, b, od);
+        double plate = Math.max(ea.flange() ? PipeSizes.flangeThickness(ea.outside()) : 0,
+                eb.flange() ? PipeSizes.flangeThickness(eb.outside()) : 0);
+        if (.5 - plate <= 1.05 * od / 2 + EPS) {
+            // Older one-block-wide lines can fill the entire end plane. Taper only the bend between their full-size ends.
+            od = PipeSizes.MAX_OUTSIDE;
+            ea = elbowAdapter(ea, od);
+            eb = elbowAdapter(eb, od);
         }
+        double r = od / 2, room = .5 - 1.05 * r;
+        ea = fit(ea, room);
+        eb = fit(eb, room);
+        double bend = bend(ea, eb, od);
         double[] da = step(a), db = step(b);
         var origin = new double[]{.5 + bend * (da[0] + db[0]), .5 + bend * (da[1] + db[1]), .5 + bend * (da[2] + db[2])};
         // Angle 0 at the tangent point on arm a (towards -b), sweeping a quarter turn to the tangent point on arm b.
@@ -332,6 +339,11 @@ public final class LineGeometry {
         // Each arm's prism starts its facets where the torus's cross-section does, so the rims meet vertex to vertex.
         arm(m, a, bend, od, ea, neg(db), sides, false);
         arm(m, b, bend, od, eb, neg(da), sides, false);
+    }
+
+    private static End elbowAdapter(End end, double bendOutside) {
+        double reducer = Math.abs(bendOutside - end.outside()) > EPS ? reducerLength(Math.max(bendOutside, end.outside())) : 0;
+        return new End(end.outside(), end.flange(), reducer, end.tail() - end.reducer() + reducer, end.joined());
     }
 
     /**
