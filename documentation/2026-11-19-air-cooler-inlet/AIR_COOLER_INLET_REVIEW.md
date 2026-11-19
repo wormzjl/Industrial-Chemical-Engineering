@@ -10,3 +10,11 @@ Both connections now use a reducer with a fixed equipment-side diameter. Its bas
 - The two new regressions exercise the actual chunk nozzle mesh at default, 0.125 m and maximum connected diameter on single and two-by-two banks, and both render profiles' reflection inputs. Low detail draws the small fasteners as bolt faces.
 - Seven selected classes passed, totalling 108 tests across the air cooler, reflection mesh, layout golden table, shape compatibility, rasterizer, process unit and port markings.
 - Inspected seven native model scenes in isometric, side and front views, with a close-up of the manifold joint. The maximum-pipe scene uses the game's quantized 0.796875 m outside diameter. The images are software renders.
+
+## Data and power connections
+
+Both cable entries are 0.50 m above grade on the front corner legs. The FE socket faces out from the leg that owns the energy capability. The data socket faces outward on the opposite leg. Each box sits behind its post, keeping the connector and cable approach clear. Existing wired endpoints use the saved mounting face under the cable system's remount rule.
+
+- All 109 tests in the six selected equipment classes passed. The paired-connector regression checks both cable approach cells across six widths, single and two-by-two banks, and all four headings.
+- Compared the old and new cabinet footprints on 120 configurations spanning ten widths, one through six parallel bays, and single short or four long bays in series. Every cell occupied by one cabinet layout alone was already occupied by the equipment body.
+- Inspected seven isometric, front and side drawing sets and both example cables in close-up. All fourteen process port records matched the previous drawings. Each scene gained six cover polygons and lost eighteen case polygons including the old brackets. The two 3 m wide single-bay scenes also lost 32 polygons in the cell-split connector drawings.
