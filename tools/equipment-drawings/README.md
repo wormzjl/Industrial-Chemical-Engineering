@@ -18,6 +18,9 @@ From the repository root on Windows:
 # Check another equipment heading.
 .\tools\equipment-drawings\update.ps1 -Only LENGTHWISE_BOOT -Heading EAST
 
+# Show both nozzles at the largest selectable pipe diameter on a two-by-two air cooler bank.
+.\tools\equipment-drawings\update.ps1 -Only AIR_COOLER_BANK_MAX_PIPE
+
 # Regenerate every constructor kind and the inline/accessory reference models.
 .\tools\equipment-drawings\update.ps1
 ```
