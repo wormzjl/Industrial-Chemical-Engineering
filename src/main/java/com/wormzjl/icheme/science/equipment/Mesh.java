@@ -609,13 +609,18 @@ public final class Mesh {
      * ({@code sign} +1) or against it, its sprite stretched once across it (a bolted cover, a flange's back): one polygon.
      */
     void disc(Frame f, double r, double z, int n, int sign, Material material) {
+        disc(f, r, z, n, sign, material, Material.PUMP_CASTING);
+    }
+
+    /** The same cover with a specified finish on the rim of its recess. */
+    void disc(Frame f, double r, double z, int n, int sign, Material material, Material rim) {
         n = detail.sides(n);
         if (material == Material.PUMP_DISC && detail == RenderDetail.NORMAL) {
             // Keep the previous cover envelope: relief sits in a shallow recess, its nuts in it (nut: flush relief faces below SOLID_NUT).
             double recess = Math.min(.025, .05 * r);
             disc(f, r, z - sign * recess, n, sign, Material.PUMP_COVER);
-            bore(f, .96 * r, Math.min(z, z - sign * recess), Math.max(z, z - sign * recess), n, Material.PUMP_CASTING);
-            annulus(f, .96 * r, r, z, n, sign, Material.PUMP_CASTING);
+            bore(f, .96 * r, Math.min(z, z - sign * recess), Math.max(z, z - sign * recess), n, rim);
+            annulus(f, .96 * r, r, z, n, sign, rim);
             var outward = new double[]{sign * f.axis[0], sign * f.axis[1], sign * f.axis[2]};
             for (int k = 0; k < 12; k++) nut(new Frame(f.at(2 * Math.PI * (k + .5) / 12, .82 * r, z - sign * recess), outward, f.ref), .075 * r, 0, recess, 6, Material.BOLT);
             return;

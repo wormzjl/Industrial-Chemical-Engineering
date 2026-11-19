@@ -173,27 +173,28 @@ final class VacuumPumpDesign extends UnitDesign {
         u.mesh.disc(along, bearingRadius, cover, nb, -1, Material.PUMP_DISC);
         u.mesh.annulus(along, .02 + .03 * w, bearingRadius, zb1, nb, 1, Material.PUMP_CASTING);
         // The seal water's stub on the housing's side, flanged.
+        var pipework = u.mesh.pipework();
         double seal = .03 + .02 * w, sealY = ys - .35 * r, sealZ = (r0 + r1) / 2;
         var sideways = Frame.of(new double[]{0, sealY, sealZ}, 0, 1);
-        u.mesh.cylinder(sideways, seal, ax - r - .2, ax - .6 * r, 8, Material.PUMP_CASTING);
-        u.mesh.cylinder(sideways, seal + .03, ax - r - .22, ax - r - .17, 10, Material.PUMP_JOINT);
+        pipework.cylinder(sideways, seal, ax - r - .2, ax - .6 * r, 8, Material.MACHINE);
+        pipework.cylinder(sideways, seal + .03, ax - r - .22, ax - r - .17, 10, Material.PUMP_JOINT);
         // The discharge: out of the front head's side, along the skid and into the separator's side.
         double rp = Math.max(.04, .4 * od), px = ax + Math.max(.3, .55 * rh), py = ys - .2 * rh;
         int np = ProcessUnit.sides(2 * rp);
-        u.mesh.cylinder(Frame.of(new double[]{0, py, suction}, 0, 1), rp, ax + .4 * rh, px + rp, np, Material.PUMP_CASTING);
-        u.mesh.cylinder(Frame.of(new double[]{px, py, 0}, 2, 1), rp, sepZ, suction + rp, np, Material.PUMP_CASTING);
+        pipework.cylinder(Frame.of(new double[]{0, py, suction}, 0, 1), rp, ax + .4 * rh, px + rp, np, Material.MACHINE);
+        pipework.cylinder(Frame.of(new double[]{px, py, 0}, 2, 1), rp, sepZ, suction + rp, np, Material.MACHINE);
         u.solids.add(Solid.rod(new double[]{px, py, 0}, 2, sepZ, suction + rp, rp, 0));
         // The separator: a vertical vessel on the skid, a 2:1 head on top, the gas outlet up out of it.
         double top = deck + 1.3 + 2.4 * rs, apex = .5 * rs;
         var up = Frame.of(new double[]{ax, 0, sepZ}, 1, 1);
         int ns = ProcessUnit.sides(2 * rs);
-        u.mesh.prism(up, rs, deck, top, ns, Material.PUMP_CASTING);
-        u.mesh.disc(up, rs, deck, ns, -1, Material.PUMP_DISC);
-        u.mesh.head(up, rs, top, apex, ns, Material.PUMP_CASTING);
+        u.mesh.prism(up, rs, deck, top, ns, Material.SHELL);
+        u.mesh.disc(up, rs, deck, ns, -1, Material.PUMP_DISC, Material.HEAD);
+        u.mesh.head(up, rs, top, apex, ns, Material.HEAD);
         u.solids.add(Solid.rod(new double[]{ax, 0, sepZ}, 1, deck, top + apex, rs, 0));
         u.round(new double[]{ax, 0, sepZ}, 1, deck, top, rs);
         double rn = od / 2 + .03, neck = top + apex + .05;
-        u.mesh.cylinder(up, rn, top, neck, ProcessUnit.sides(2 * rn), Material.PUMP_CASTING);
+        pipework.cylinder(up, rn, top, neck, ProcessUnit.sides(2 * rn), Material.MACHINE);
         u.pumpNozzle(Role.DISCHARGE, new double[]{ax, 0, sepZ}, 1, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
         // The suction flange on top of the front head.
         double low = ys + .3 * rh, sNeck = ys + rh + .05;

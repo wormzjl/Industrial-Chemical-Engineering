@@ -188,9 +188,9 @@ final class PumpDesign extends UnitDesign {
         if (pot > 0) {
             double xp = a - (.6 * di + pot + .05), bottom = y - .05, height = .55 + 1.2 * d;
             var p = Frame.of(new double[]{xp, 0, seal}, 1, 1);
-            u.mesh.prism(p, pot, bottom, bottom + height, 12, Material.PUMP_CASTING);
-            u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.PUMP_CASTING);
-            u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.PUMP_CASTING);
+            u.mesh.prism(p, pot, bottom, bottom + height, 12, Material.SHELL);
+            u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.HEAD);
+            u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.HEAD);
             u.box(new double[]{xp - .04, top, seal - .04}, new double[]{xp + .04, bottom, seal + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
             for (double yl : new double[]{y - .02, y + .1 * di + .04})
                 pipework.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a - .2 * di + .01, 6, Material.PIPE);
@@ -205,8 +205,8 @@ final class PumpDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zk, zb1, Math.max(rb + .03, .5 * di), 0));
         u.round(a, y, z0, z1, rv1);
         // The suction along -z and the discharge up, each from its casting to its connection face on a block face.
-        u.pumpNozzle(pipework, Role.SUCTION, new double[]{a, y, 0}, 2, -1, zs, 0, s, .5 * s + .025);
-        u.pumpNozzle(pipework, Role.DISCHARGE, new double[]{a, 0, zc}, 1, 1, neck, Math.ceil(neck + td + EquipmentShape.STAND_OUT), d, .5 * d + .01);
+        u.pumpNozzle(Role.SUCTION, new double[]{a, y, 0}, 2, -1, zs, 0, s, .5 * s + .025);
+        u.pumpNozzle(Role.DISCHARGE, new double[]{a, 0, zc}, 1, 1, neck, Math.ceil(neck + td + EquipmentShape.STAND_OUT), d, .5 * d + .01);
     }
 
     /**
@@ -314,7 +314,7 @@ final class PumpDesign extends UnitDesign {
         for (int side = -1; side <= 1; side += 2) {
             int i = side < 0 ? 0 : 1;
             double bore = side < 0 ? s : d, top0 = Math.ceil(neck[i] + (side < 0 ? ts : td) + EquipmentShape.STAND_OUT);
-            u.pumpNozzle(u.mesh.pipework(), side < 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a + side * off, 0, zc}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
+            u.pumpNozzle(side < 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a + side * off, 0, zc}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
         }
     }
 }

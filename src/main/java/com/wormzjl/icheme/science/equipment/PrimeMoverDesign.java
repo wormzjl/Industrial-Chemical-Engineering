@@ -162,7 +162,7 @@ final class PrimeMoverDesign extends UnitDesign {
         var frame = Frame.of(new double[]{x, 0, z}, 1, 1);
         u.mesh.pipework().cylinder(frame, rn, y - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y - .05, neck, rn, 0));
-        u.pumpNozzle(u.mesh.pipework(), role, new double[]{x, 0, z}, 1, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
+        u.pumpNozzle(role, new double[]{x, 0, z}, 1, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
     }
 
     /** A nozzle out of a box side at {@code x} towards +x, on cell row ({@code y}, {@code z}). */
@@ -171,7 +171,7 @@ final class PrimeMoverDesign extends UnitDesign {
         var frame = Frame.of(new double[]{0, y, z}, 0, 1);
         u.mesh.pipework().cylinder(frame, rn, x - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{0, y, z}, 0, x - .05, neck, rn, 0));
-        u.pumpNozzle(u.mesh.pipework(), role, new double[]{0, y, z}, 0, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
+        u.pumpNozzle(role, new double[]{0, y, z}, 0, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
     }
 
     /** An exhaust stack at ({@code x}, {@code z}) of radius {@code r} from {@code y0} to {@code y1}: its open top's rim and dark inside, its mouth marked for the smoke. */

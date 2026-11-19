@@ -865,10 +865,6 @@ public final class ProcessUnit {
      * with no seam whatever its facets.
      */
     void pumpNozzle(Role role, double[] centre, int axis, int sign, double from, double face, double bore, double root) {
-        pumpNozzle(mesh, role, centre, axis, sign, from, face, bore, root);
-    }
-
-    void pumpNozzle(Mesh flangeMesh, Role role, double[] centre, int axis, int sign, double from, double face, double bore, double root) {
         var at = centre.clone();
         if (sign * (face - from) >= PAIR_RUN) {
             double tp = 2 * PipeSizes.flangeThickness(bore), r = PipeSizes.flange(bore) / 2, to = from + sign * tp;
@@ -876,6 +872,7 @@ public final class ProcessUnit {
             axisLine[axis] = 0;
             var f = Frame.of(axisLine, axis, 1);
             int n = sides(2 * r);
+            var flangeMesh = mesh.pipework();
             flangeMesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_JOINT);
             flangeMesh.disc(f, r, from, n, -sign, Material.PUMP_DISC);
             flangeMesh.disc(f, r, to, n, sign, Material.PUMP_DISC);
