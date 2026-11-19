@@ -14,7 +14,7 @@ Up: [code guide](README.md). Shapes, cells and collision: [equipment-geometry.md
 
 Every kind but the drum and the column has one design, a `UnitDesign`, found by `UnitDesign.of(kind)`. A design states its constant sizes, constructor rows and moving parts in one `Sizes` record, its declared layout revision with them; it overrides only what it computes, and its `build` draws the unit with the shared kit, `ProcessUnit`. A design uses the kit, never another design's file. Machines carry a design point (`MachineDuty`), a fact of their shape. A column is laid out by its trays (`ColumnTrays`) and dressed by `ColumnStructure` (cladding, platforms, ladders, davit, process nozzles); its component design (`ColumnComponents`) says what its plant needs, and `ColumnDesign` is what a process simulator saves or sends. `UnitRatings` holds the datasheet and sizing ratings the kit, the designs, `HeatSides`, `UnitDesign` and the sizing classes share.
 
-The cabin and vertical heaters use braced supports and an underfloor fuel manifold with joined corners. The manifold uses the plain pipe finish.
+The cabin and vertical heaters use braced supports and an underfloor fuel manifold with joined corners. Its metal pipes and fittings share the native pipeline satin pass.
 
 ## Class map
 

@@ -1,6 +1,6 @@
 # Equipment reflections (2026-11-18)
 
-Status: Base pass in 0.35.3. Satin finish under client review on `claude/large-column-surface-shader-f22680`.
+Status: Base pass in 0.35.3. Equipment and pipeline satin finishes under client review on `claude/large-column-surface-shader-f22680`.
 
 Owner, 2026-11-18: "Improve equipment surface effect, need some better metal reflections", "use shaders if
 necessary"; from the main thread's software preview: "Build B, and make every custom shader in the mod configurable".
@@ -21,6 +21,8 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 - 2026-11-19: Measured the native satin effect in eight matched plant-view windows. The GPU stage gained 0.033 ms per frame and mean throughput fell 7.3% at 1280 × 720 on an RTX 4070 Ti.
 
 - 2026-11-19: Indexed the satin mesh and removed texture subdivisions on uniformly lit flat faces. Matched plant benchmark recovered 54.7% of the GPU stage overhead. Both detail levels matched the reference across the tested shadows.
+
+- 2026-11-19: Applied satin finishes to laid pipelines, rack fluid lanes, connection nozzles and metallic pipework on equipment. Pipe and flange paint select their finishes independently. Normal and low detail use the geometry and connection sizes of the chunk model. Verified 425 selected tests including the final pipeline-geometry rerun. In the four-block elbow and flanged spool software render, 880 reflection triangles at NORMAL and 496 at LOW followed the same line. The earlier indexed-mesh timings were measured before pipeline geometry joined the pass.
 
 ## Documents
 
@@ -45,4 +47,4 @@ and 63 sprite files; `tools/pbr-textures/equipment_textures.py`; `tools/reflecti
 
 - A dev-client look (owner's call): the look in daylight, at night and in rain, near and at the range edge, with Sodium,
   with a pack (the `_flat_s` maps).
-- Owner options O1 (laid pipes), O2 (moving parts), O3 (range edge), O4 (metal highlight colour), O5 (options screen).
+- Owner options O2 (moving parts), O3 (range edge), O4 (metal highlight colour), O5 (options screen).

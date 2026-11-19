@@ -19,6 +19,8 @@ The pipe laying tool selects Fluid, Data or Power. These modes share the interac
 | Process registration vs structural network | `FluidWorldAuthority` / `DataBus` and FE power grid | Necessary medium-specific facts, not separate routing rules |
 | Packet bounds, request correlation and replies | `network/LineNetwork` | One set of line packets for all three modes |
 
+Metallic pipe arms, elbows, reducers, tees, spool flanges, inline fittings and fluid rack lanes share the equipment satin renderer. The renderer reads the same geometry keys as the chunk model. [Client rendering](client-rendering.md) covers paint, lighting and invalidation.
+
 ## End-to-end flow
 
 1. `LineToolSession` arbitrates the held hand/mode and one action per press. First click selects an anchor; a changed aim or periodic recheck builds a preview. Shift cancels a selection, otherwise dismantles one selected block/lane, or opens settings. Leaving the tool, world/mode changes or moving 96 blocks from the start clears the session. HUD cadence is 5 ticks; unchanged aims recheck every 20.
