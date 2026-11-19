@@ -18,7 +18,11 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-19: Satin paint and rougher pump castings use broad highlights. Bare steel and jacketed vessels pick up a stronger directional band. The native pass caps the grazing share, keeps grating subdued and omits tagged pipe runs and fittings at both detail levels. Pump separators and seal pots use vessel paint. Commits `157209343` and `86e81ec1a`. Checks passed for the renderer and textures (618 tests), then for the pump and nozzle changes (332 tests).
 
+- 2026-11-19: Measured the native satin effect in eight matched plant-view windows. The GPU stage gained 0.033 ms per frame and mean throughput fell 7.3% at 1280 × 720 on an RTX 4070 Ti.
+
 ## Documents
+
+- [SATIN_PERFORMANCE_REVIEW.md](SATIN_PERFORMANCE_REVIEW.md) records the on/off frame and GPU results, scene and measurement method.
 
 - [REFLECTION_PASS_REVIEW.md](REFLECTION_PASS_REVIEW.md): the law and table, how it draws, the depth pull and its
   measurement, counts, the sheen decision, the shader and switch table, tests, what is not verified, owner options O1 to O5.
