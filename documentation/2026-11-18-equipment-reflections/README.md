@@ -24,6 +24,9 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-19: Applied satin finishes to laid pipelines, rack fluid lanes, connection nozzles and metallic pipework on equipment. Pipe and flange paint select their finishes independently. Normal and low detail use the geometry and connection sizes of the chunk model. Verified 425 selected tests including the final pipeline-geometry rerun. In the four-block elbow and flanged spool software render, 880 reflection triangles at NORMAL and 496 at LOW followed the same line. The earlier indexed-mesh timings were measured before pipeline geometry joined the pass.
 
+- 2026-11-20 — Added fine mill grain and continuous world-space tonal variation to laid pipe, fluid rack lanes, fitting stubs and equipment pipework at both detail levels. Painted pipe has gentler variation. Compared three parallel 18-block runs in a software render.
+- 2026-11-20 — Fixed the angled shoulder on wide pipe elbows directly above equipment nozzles. A shorter weld neck leaves room for a tangent quarter bend while retaining the mating flange. Compared the original and revised geometry at both detail levels and checked the mesh seams in all four horizontal directions.
+
 ## Documents
 
 - [INDEXED_MESH_REVIEW.md](INDEXED_MESH_REVIEW.md) records recovery against the original run, geometry counts and shadow verification.
