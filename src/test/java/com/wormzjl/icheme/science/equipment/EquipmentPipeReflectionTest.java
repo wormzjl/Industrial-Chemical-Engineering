@@ -24,11 +24,14 @@ class EquipmentPipeReflectionTest {
             shapes.add(EquipmentShape.unit(kind, 2, 3, Heading.NORTH, UnitDesign.of(kind).defaultSupport(2, 3)));
         if (kind == Kind.PUMP) shapes.add(EquipmentShape.unit(kind, .15, 1, Heading.NORTH, 0));
         var pipework = new int[4];
+        int millPipes = 0;
         int body = 0;
         for (var shape : shapes) {
             if (shape.kind() != kind) continue;
-            for (var polygon : checkReflectiveBody(shape, detail))
+            for (var polygon : checkReflectiveBody(shape, detail)) {
                 pipework[group(polygon.material())]++;
+                if (polygon.material() == Material.PIPE && polygon.pipework()) millPipes++;
+            }
             for (var polygon : ShapeRasterizer.renderBody(shape, detail, false)) {
                 if (ReflectionClass.of(polygon.material()) == null) continue;
                 pipework[group(polygon.material())]--;
@@ -36,7 +39,28 @@ class EquipmentPipeReflectionTest {
             }
         }
         assertArrayEquals(new int[]{pipes, fittings, cladding, other}, pipework);
+        assertEquals(pipes, millPipes, "the pipework mark survives texture tiling");
         assertEquals(bodyWithoutPipework, body);
+    }
+
+    @ParameterizedTest
+    @EnumSource(RenderDetail.class)
+    void ordinaryNozzleNecksArePipeworkButManwaysAndFlangeHardwareAreNot(RenderDetail detail) {
+        var drum = EquipmentShape.drum(2, 3, EquipmentShape.Orientation.VERTICAL, Heading.NORTH, 4);
+        var body = ShapeRasterizer.renderBody(drum, detail);
+        assertTrue(body.stream().anyMatch(polygon -> polygon.material() == Material.PIPE && !polygon.pipework()),
+                "the manway neck keeps its steel finish");
+
+        var nozzles = ShapeRasterizer.layout(drum).shell().stream()
+                .map(cell -> ShapeRasterizer.key(drum, cell.x(), cell.y(), cell.z()))
+                .filter(ShapeRasterizer::hasNozzles)
+                .flatMap(key -> ShapeRasterizer.nozzleSurface(key, detail).stream())
+                .toList();
+        assertTrue(nozzles.stream().anyMatch(polygon -> polygon.material() == Material.PIPE));
+        assertTrue(nozzles.stream().anyMatch(polygon -> polygon.material() == Material.FLANGE));
+        for (var polygon : nozzles)
+            assertEquals(polygon.material() == Material.PIPE, polygon.pipework(),
+                    "only the steel pipe pieces are marked after clipping, not " + polygon.material());
     }
 
     private static int group(Material material) {

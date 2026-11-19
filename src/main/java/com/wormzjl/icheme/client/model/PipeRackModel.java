@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.model;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.client.ClientConfig;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.RackGeometry;
@@ -16,9 +17,11 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.Material;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ModelState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
 import net.neoforged.neoforge.client.model.IDynamicBakedModel;
@@ -37,14 +40,14 @@ import java.util.function.Function;
 /**
  * Chunk-meshed model of a pipe rack cell (batch 2026-10-26-pipe-laying-system, RACK_LAYERS_PLAN option A): the frame and
  * the lanes its block entity hands over as model data; {@link RackGeometry} builds the polygons and each key is baked
- * once. Without model data, the bare frame its block state gives, with a bent at each end; as an item, one facing north.
+ * once. Placed lanes take their mill tone when the chunk requests them. Without model data, the bare frame its block
+ * state gives, with a bent at each end; as an item, one facing north.
  */
 public final class PipeRackModel implements IDynamicBakedModel {
     public static final ResourceLocation LOADER_ID = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "pipe_rack");
     /** {@code "loader": "icheme:pipe_rack"}, textures per material (the frame takes "steelwork" and its pedestals "concrete", the lanes "pipe"). */
     public static final IGeometryLoader<Geometry> LOADER = (json, context) -> new Geometry();
     private static final int CACHE = 4096;
-    private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
 
     /**
      * An individual lane's chunk and reflection geometry. The block tint colours the painted channels
@@ -61,33 +64,49 @@ public final class PipeRackModel implements IDynamicBakedModel {
         }
     }
 
-    private record Look(RackGeometry.Rack rack, List<LineLook> lanes, List<RackGeometry.Lane> occupied) {}
+    private record Look(RackGeometry.Rack rack, List<LineLook> lanes, List<RackGeometry.Lane> occupied, boolean millFinish) {}
 
     private final TextureAtlasSprite[][] paintedSprites;
+    private final PipeMillSprites millSprites;
     private final TextureAtlasSprite particle;
-    private final RenderDetail detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
+    private final RenderDetail detail;
     private final ItemTransforms transforms;
     private final Map<Look, List<BakedQuad>> quads = new ConcurrentHashMap<>();
 
-    private PipeRackModel(TextureAtlasSprite[][] paintedSprites, TextureAtlasSprite particle, ItemTransforms transforms) {
+    private PipeRackModel(RenderDetail detail, TextureAtlasSprite[][] paintedSprites, PipeMillSprites millSprites,
+                          TextureAtlasSprite particle, ItemTransforms transforms) {
+        this.detail = detail;
         this.paintedSprites = paintedSprites;
+        this.millSprites = millSprites;
         this.particle = particle;
         this.transforms = transforms;
+    }
+
+    @Override
+    public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
+        var drawn = data.get(PipeRackBlockEntity.DRAWN);
+        if (millSprites.available() && drawn != null && !drawn.lanes().isEmpty()) return PipeMillFinish.at(data, pos);
+        return data;
     }
 
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType renderType) {
         if (side != null) return List.of();
         var bare = state != null && state.getBlock() instanceof PipeRackBlock ? PipeRackBlock.rack(state) : new RackGeometry.Rack(2, RackGeometry.STRAIGHT);
+        return getQuads(bare, data, state != null);
+    }
+
+    List<BakedQuad> getQuads(RackGeometry.Rack bare, ModelData data, boolean placed) {
         var drawn = data.get(PipeRackBlockEntity.DRAWN);
-        var key = drawn == null ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of())
-                : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied());
+        var position = placed ? data.get(PipeMillFinish.POSITION) : null;
+        var key = drawn == null ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of(), false)
+                : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied(), position != null);
         var cached = quads.get(key);
         if (cached == null) {
             if (quads.size() >= CACHE) quads.clear();
             cached = quads.computeIfAbsent(key, this::bake);
         }
-        return cached;
+        return PipeMillFinish.shade(cached, position, millSprites.bare(), millSprites.painted());
     }
 
     public static List<LineLook> lineLooks(ModelData data) {
@@ -112,15 +131,16 @@ public final class PipeRackModel implements IDynamicBakedModel {
         var out = new ArrayList<>(EquipmentShellModel.bake(RackGeometry.polygons(look.rack, look.occupied), paintedSprites[0], false));
         for (var line : look.lanes) {
             int painted = line.painted();
+            var millPipe = look.millFinish ? millSprites.forPaint(painted) : null;
             out.addAll(EquipmentShellModel.bake(line.polygons(detail), paintedSprites[painted],
-                    EquipmentShellModel.lineTints(painted, 2 * line.lane().option())));
+                    EquipmentShellModel.lineTints(painted, 2 * line.lane().option()), ShellVariant.BAKED, millPipe, true));
         }
         return List.copyOf(out);
     }
 
     @Override
     public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-        return SOLID;
+        return EquipmentShellModel.RenderLayers.SOLID;
     }
 
     @Override
@@ -161,8 +181,13 @@ public final class PipeRackModel implements IDynamicBakedModel {
     public record Geometry() implements IUnbakedGeometry<Geometry> {
         @Override
         public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> sprites, ModelState state, ItemOverrides overrides) {
+            return bake(context, sprites, ClientConfig.renderDetail());
+        }
+
+        PipeRackModel bake(IGeometryBakingContext context, Function<Material, TextureAtlasSprite> sprites, RenderDetail detail) {
             var bare = EquipmentShellModel.sprites(context, sprites);
-            return new PipeRackModel(EquipmentShellModel.paintedLines(context, sprites, bare), sprites.apply(context.getMaterial("particle")), context.getTransforms());
+            return new PipeRackModel(detail, EquipmentShellModel.paintedLines(context, sprites, bare),
+                    PipeMillSprites.load(context, sprites), sprites.apply(context.getMaterial("particle")), context.getTransforms());
         }
     }
 }

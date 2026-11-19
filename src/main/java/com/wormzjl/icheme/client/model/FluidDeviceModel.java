@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.model;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.client.ClientConfig;
 import com.wormzjl.icheme.science.equipment.HopperGeometry;
 import com.wormzjl.icheme.science.equipment.InlineMoverGeometry;
 import com.wormzjl.icheme.science.equipment.IntakeGeometry;
@@ -26,10 +27,12 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.Material;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ModelState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
 import net.neoforged.neoforge.client.model.IDynamicBakedModel;
@@ -49,8 +52,8 @@ import java.util.function.Function;
  * Chunk-meshed model of a pipe or pipeline device (batch 2026-10-15-custom-equipment-rendering, owner request
  * 2026-10-16). Its key is the block state (kind, facing, connections) and the drawn geometry its block entity hands over
  * as model data (bore, the line met at each face, flanged joints, spool end); {@link LineGeometry} builds the polygons
- * and each key is baked once. Without model data the block draws at the default bore with nothing met; as an item, at
- * {@link LineGeometry.Key#item}.
+ * and each key is baked once. Placed pipe quads take their mill tone when the chunk requests them. Without the block
+ * entity's data the block draws at the default bore with nothing met; as an item, at {@link LineGeometry.Key#item}.
  */
 public final class FluidDeviceModel implements IDynamicBakedModel {
     public static final ResourceLocation LOADER_ID = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "fluid_device");
@@ -58,12 +61,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     public static final IGeometryLoader<Geometry> LOADER = (json, context) ->
             new Geometry(TopologyCompiler.Kind.valueOf(GsonHelper.getAsString(json, "kind").toUpperCase(Locale.ROOT)),GsonHelper.getAsBoolean(json,"sight_glass_accessory",false),GsonHelper.getAsBoolean(json,"shutoff_valve_accessory",false),GsonHelper.getAsBoolean(json,"check_valve_accessory",false),GsonHelper.getAsBoolean(json,"pressure_valve_accessory",false),GsonHelper.getAsBoolean(json,"inline_mover_accessory",false),GsonHelper.getAsBoolean(json,"orifice_accessory",false),GsonHelper.getAsBoolean(json,"actuated_valve_accessory",false),GsonHelper.getAsString(json,"body",""));
     private static final int CACHE = 4096;
-    /** Geometry keys are also consumed before a chunk requests its render layers. */
-    private static final class Layers {
-        static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
-        static final ChunkRenderTypeSet GLASS = ChunkRenderTypeSet.of(RenderType.solid(), RenderType.translucent());
-    }
-    private final RenderDetail detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
+    private final RenderDetail detail;
     private final TopologyCompiler.Kind kind;
     private final Accessories accessories;
     private record Accessories(boolean sightGlass, boolean shutoff, boolean check, boolean pressure, boolean mover,
@@ -74,6 +72,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     private final TextureAtlasSprite[] sprites;
     /** {@link #sprites} with the neutral pipe and flange sprites a painted line's tint colours, per painted mask. */
     private final TextureAtlasSprite[][] paintedSprites;
+    private final PipeMillSprites millSprites;
     private final TextureAtlasSprite particle;
     private final ItemTransforms transforms;
     /**
@@ -92,9 +91,14 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         private boolean pipeline() {
             return geometry.pipe().kind() == TopologyCompiler.Kind.PIPE;
         }
+
+        private boolean plainPipe() {
+            return pipeline() && body.isEmpty() && !sightGlass && !pressureValve && !filter
+                    && shutoff == FluidDeviceBlock.Shutoff.NONE && mover == TopologyCompiler.Kind.PIPE;
+        }
     }
 
-    private record Look(LineLook line, boolean apart, ShellVariant variant) {}
+    private record Look(LineLook line, boolean apart, ShellVariant variant, boolean millFinish) {}
     private record Polygons(List<Mesh.Polygon> solid, List<Mesh.Polygon> glass) {
         Polygons(List<Mesh.Polygon> solid) {
             this(solid, List.of());
@@ -104,15 +108,26 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     private final Map<Look,Baked> quads = new ConcurrentHashMap<>();
     private static volatile @Nullable ShellVariant lastLineVariant;
 
-    private FluidDeviceModel(TopologyCompiler.Kind kind,boolean accessory,boolean shutoffAccessory,boolean checkAccessory,boolean pressureAccessory,boolean moverAccessory,boolean orificeAccessory,boolean actuatedAccessory,String body, TextureAtlasSprite[] sprites, TextureAtlasSprite[][] paintedSprites, TextureAtlasSprite particle, ItemTransforms transforms) {
+    private FluidDeviceModel(Geometry geometry, RenderDetail detail, TextureAtlasSprite[] sprites,
+                             TextureAtlasSprite[][] paintedSprites, PipeMillSprites millSprites,
+                             TextureAtlasSprite particle, ItemTransforms transforms) {
+        this.detail = detail;
         this.paintedSprites = paintedSprites;
-        this.kind = kind;
-        this.accessories = new Accessories(accessory, shutoffAccessory, checkAccessory, pressureAccessory,
-                moverAccessory, orificeAccessory, actuatedAccessory);
-        this.body=body;
+        this.millSprites = millSprites;
+        this.kind = geometry.kind();
+        this.accessories = new Accessories(geometry.accessory(), geometry.shutoffAccessory(), geometry.checkAccessory(),
+                geometry.pressureAccessory(), geometry.moverAccessory(), geometry.orificeAccessory(), geometry.actuatedAccessory());
+        this.body = geometry.body();
         this.sprites = sprites;
         this.particle = particle;
         this.transforms = transforms;
+    }
+
+    @Override
+    public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
+        if (millSprites.available() && state.getBlock() instanceof FluidDeviceBlock block
+                && block.kind() == TopologyCompiler.Kind.PIPE) return PipeMillFinish.at(data, pos);
+        return data;
     }
 
     @Override
@@ -124,12 +139,18 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
             variant = lineVariant();
             if (lastLineVariant != variant) lastLineVariant = variant;
         }
-        var key = new Look(line, state != null && Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)), variant);
+        return getQuads(line, state == null ? ModelData.EMPTY : data, variant, renderType);
+    }
+
+    List<BakedQuad> getQuads(LineLook line, ModelData data, ShellVariant variant, @Nullable RenderType renderType) {
+        var position = line.pipeline() ? data.get(PipeMillFinish.POSITION) : null;
+        var key = new Look(line, Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)), variant, position != null);
         var cached = quads.get(key);
         if(cached==null){if(quads.size()>=CACHE)quads.clear();cached=quads.computeIfAbsent(key,this::bake);}
-        if(renderType==RenderType.translucent())return cached.glass;
-        if(renderType!=null)return cached.solid;
-        return java.util.stream.Stream.concat(cached.solid.stream(),cached.glass.stream()).toList();
+        if (renderType != null && renderType == RenderType.translucent()) return cached.glass;
+        var solid = PipeMillFinish.shade(cached.solid, position, millSprites.bare(), millSprites.painted());
+        if (renderType != null) return solid;
+        return java.util.stream.Stream.concat(solid.stream(), cached.glass.stream()).toList();
     }
 
     /** Chunk config changes and recovery from a reflection pass failure must also refresh inline fitting quads. */
@@ -172,8 +193,9 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     private Baked bake(Look look) {
         var polygons = polygons(look.line, accessories, detail, look.apart);
         int painted = look.line.painted();
+        var millPipe = look.millFinish ? millSprites.forPaint(painted) : null;
         var solid = EquipmentShellModel.bake(polygons.solid(), paintedSprites[painted],
-                EquipmentShellModel.lineTints(painted, 0), look.variant);
+                EquipmentShellModel.lineTints(painted, 0), look.variant, millPipe, look.line.plainPipe());
         return new Baked(solid, EquipmentShellModel.bake(polygons.glass(), sprites, false));
     }
 
@@ -218,7 +240,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
 
     @Override
     public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-        return FluidDeviceBlock.hasSightGlass(state) ? Layers.GLASS : Layers.SOLID;
+        return FluidDeviceBlock.hasSightGlass(state) ? EquipmentShellModel.RenderLayers.GLASS : EquipmentShellModel.RenderLayers.SOLID;
     }
 
     @Override
@@ -259,8 +281,13 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     public record Geometry(TopologyCompiler.Kind kind,boolean accessory,boolean shutoffAccessory,boolean checkAccessory,boolean pressureAccessory,boolean moverAccessory,boolean orificeAccessory,boolean actuatedAccessory,String body) implements IUnbakedGeometry<Geometry> {
         @Override
         public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> sprites, ModelState state, ItemOverrides overrides) {
-            var bare=EquipmentShellModel.sprites(context, sprites);
-            return new FluidDeviceModel(kind,accessory,shutoffAccessory,checkAccessory,pressureAccessory,moverAccessory,orificeAccessory,actuatedAccessory,body, bare, EquipmentShellModel.paintedLines(context, sprites, bare), sprites.apply(context.getMaterial("particle")), context.getTransforms());
+            return bake(context, sprites, ClientConfig.renderDetail());
+        }
+
+        FluidDeviceModel bake(IGeometryBakingContext context, Function<Material, TextureAtlasSprite> sprites, RenderDetail detail) {
+            var bare = EquipmentShellModel.sprites(context, sprites);
+            return new FluidDeviceModel(this, detail, bare, EquipmentShellModel.paintedLines(context, sprites, bare),
+                    PipeMillSprites.load(context, sprites), sprites.apply(context.getMaterial("particle")), context.getTransforms());
         }
     }
 }

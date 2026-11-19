@@ -299,7 +299,7 @@ public final class ShapeRasterizer {
         int round=Math.floorMod((int)Math.floor(DeterministicMath.atan2(z,x)/(2*Math.PI)*CoolingTowerDesign.naturalFacets(shape.coolingTower().width())),ROUND);
         int up=Math.floorMod((int)Math.floor(facet.min()[1]/8),UP);
         for(int i=0;i<uv.length;i+=2){uv[i]=(round+uv[i])/ROUND;uv[i+1]=(UP-1-up+uv[i+1])/UP;}
-        return new Polygon(polygon.positions(),uv,polygon.normals(),polygon.material());
+        return new Polygon(polygon.positions(), uv, polygon.normals(), polygon.material(), polygon.pipework());
     }
 
     /**
@@ -1481,6 +1481,7 @@ public final class ShapeRasterizer {
                 double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
                 var m = new Mesh(detail);
                 m.transform(transform);
+                var pipework = m.pipework();
                 var dir = nozzle.direction();
                 var ref = new double[3];
                 ref[(nozzle.axis() + 1) % 3] = 1;
@@ -1493,15 +1494,16 @@ public final class ShapeRasterizer {
                 double taper = length - t - hub, neckStart = 0;
                 var root = unit != null ? unit.nozzleRoots.get(k) : null;
                 if (root != null) {
+                    var neck = root.material() == Material.PIPE ? pipework : m;
                     double end = root.end(length, od);
-                    m.frustum(f, root.radius(), r, .01, end, sides, root.material());
-                    if (root.radius() > r) m.annulus(f, r, root.radius(), .01, sides, 1, root.material());
+                    neck.frustum(f, root.radius(), r, .01, end, sides, root.material());
+                    if (root.radius() > r) neck.annulus(f, r, root.radius(), .01, sides, 1, root.material());
                     neckStart = end;
                     taper = Math.max(taper, end);
                 }
                 // The neck's taper into the flange: a weld-neck hub.
-                if (taper > neckStart) m.prism(f, r, neckStart, taper, sides, Material.PIPE);
-                m.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
+                if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
+                pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
                 m.annulus(f, hubR, flange, length - t, sides, -1, Material.FLANGE);
                 m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
                 m.prism(f, flange, length - t, length, sides, Material.FLANGE);
@@ -1512,11 +1514,11 @@ public final class ShapeRasterizer {
                     // line from the drum's bottom to its port follows the pipe; owner decision 2026-10-21: a 1 m pipe has a 1 m root).
                     double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + bend;
                     var down = new double[]{0, -1, 0};
-                    m.prism(f, r, -run, 0, sides, Material.PIPE);
+                    pipework.prism(f, r, -run, 0, sides, Material.PIPE);
                     var corner = new double[]{nozzle.base()[0] - dir[0] * run, lift, nozzle.base()[2] - dir[2] * run};
-                    m.torus(new Frame(corner, cross(down, neg(dir)), down), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
+                    pipework.torus(new Frame(corner, cross(down, neg(dir)), down), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
                     var foot = new double[]{corner[0] - dir[0] * bend, lift, corner[2] - dir[2] * bend};
-                    m.prism(new Frame(foot, new double[]{0, 1, 0}, dir), r, 0, nozzle.riser() - lift, sides, Material.PIPE);
+                    pipework.prism(new Frame(foot, new double[]{0, 1, 0}, dir), r, 0, nozzle.riser() - lift, sides, Material.PIPE);
                 }
                 if (nozzle.riser() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
                 var sleeve = unit != null ? unit.sleeves.get(k) : null;
@@ -1702,7 +1704,7 @@ public final class ShapeRasterizer {
                     for (int a = 0; a < 3; a++) p[i + a] -= origin[a];
                     reach = Math.max(reach, Math.sqrt(p[i] * p[i] + p[i + 1] * p[i + 1] + p[i + 2] * p[i + 2]));
                 }
-                out.add(new Polygon(p, polygon.uvs(), polygon.normals(), polygon.material()));
+                out.add(new Polygon(p, polygon.uvs(), polygon.normals(), polygon.material(), polygon.pipework()));
             }
             return reach;
         }
@@ -1731,7 +1733,7 @@ public final class ShapeRasterizer {
                             p[i + 2] += cell.z() - origin[2];
                             reach = Math.max(reach, Math.sqrt(p[i] * p[i] + p[i + 1] * p[i + 1] + p[i + 2] * p[i + 2]));
                         }
-                        out.add(new Polygon(p, piece.uvs(), piece.normals(), piece.material()));
+                        out.add(new Polygon(p, piece.uvs(), piece.normals(), piece.material(), piece.pipework()));
                     }
                 }
             }

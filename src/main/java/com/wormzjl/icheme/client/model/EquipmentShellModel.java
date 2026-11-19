@@ -15,9 +15,11 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.Material;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ModelState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
 import net.neoforged.neoforge.client.model.IDynamicBakedModel;
@@ -36,6 +38,7 @@ import java.util.Set;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /**
  * Chunk-meshed model of a vessel shell cell (batch 2026-10-15-custom-equipment-rendering, route A1). The cell's key
@@ -57,27 +60,35 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     public static final ResourceLocation LOADER_ID = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_shell");
     public static final IGeometryLoader<Geometry> LOADER = (json, context) -> new Geometry();
     private static final int CACHE = 4096;
-    private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
-    private static final ChunkRenderTypeSet GLASS = ChunkRenderTypeSet.of(RenderType.solid(), RenderType.translucent());
+    /** Resolve chunk passes once the renderer requests them; geometry baking only needs the atlas. */
+    static final class RenderLayers {
+        static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
+        static final ChunkRenderTypeSet GLASS = ChunkRenderTypeSet.of(RenderType.solid(), RenderType.translucent());
+    }
     private final TextureAtlasSprite[] sprites;
     /** The flat variant's sprites ({@link ShellVariant#FLAT}). */
     private final TextureAtlasSprite[] flat;
+    private final MillSprites mill;
     private final TextureAtlasSprite particle;
     private final com.wormzjl.icheme.science.equipment.RenderDetail detail;
     /** Rebuilt with the model on every resource reload, since quads embed atlas coordinates. Meshing threads share them. */
     private final Map<ShellVariant.Key<ShapeRasterizer.CellKey>, Layers> quads = new ConcurrentHashMap<>();
     /** The sprites of the model last baked, for parts drawn outside the chunk mesh ({@link #sprite}). */
-    private record Active(TextureAtlasSprite[] sprites, TextureAtlasSprite[] flat, com.wormzjl.icheme.science.equipment.RenderDetail detail) {
+    private record Active(TextureAtlasSprite[] sprites, TextureAtlasSprite[] flat, MillSprites mill, com.wormzjl.icheme.science.equipment.RenderDetail detail) {
         TextureAtlasSprite[] of(ShellVariant variant) {return variant == ShellVariant.FLAT ? flat : sprites;}
+    }
+    private record MillSprites(@Nullable TextureAtlasSprite baked, @Nullable TextureAtlasSprite flat) {
+        @Nullable TextureAtlasSprite of(ShellVariant variant) {return variant == ShellVariant.FLAT ? flat : baked;}
     }
     private static volatile @Nullable Active current;
 
-    private EquipmentShellModel(TextureAtlasSprite[] sprites, TextureAtlasSprite[] flat, TextureAtlasSprite particle) {
+    private EquipmentShellModel(TextureAtlasSprite[] sprites, TextureAtlasSprite[] flat, MillSprites mill, TextureAtlasSprite particle) {
         this.sprites = sprites;
         this.flat = flat;
+        this.mill = mill;
         detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
         this.particle = particle;
-        current = new Active(sprites, flat, detail);
+        current = new Active(sprites, flat, mill, detail);
     }
 
     /**
@@ -95,12 +106,26 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         return active == null ? null : active.of(variant())[material.ordinal()];
     }
 
-    /** The sprites of the model last baked ({@link #sprite}) for {@link PolygonBake}: a sprite's {@code getU} and {@code getV}. */
-    public static final PolygonBake.Atlas<TextureAtlasSprite> ATLAS = new PolygonBake.Atlas<TextureAtlasSprite>() {
-        @Override public @Nullable TextureAtlasSprite sprite(Mesh.Material material) {return EquipmentShellModel.sprite(material);}
-        @Override public float u(TextureAtlasSprite sprite, float u) {return sprite.getU(u);}
-        @Override public float v(TextureAtlasSprite sprite, float v) {return sprite.getV(v);}
-    };
+    /** The model's ordinary sprites for {@link PolygonBake}. */
+    public static final PolygonBake.Atlas<TextureAtlasSprite> ATLAS = atlas(EquipmentShellModel::sprite);
+
+    /** The ordinary steel pipe finish for a placed coarse body, or null if the atlas does not provide it. */
+    public static @Nullable TextureAtlasSprite millSprite() {
+        var active = current;
+        return active == null ? null : active.mill().of(variant());
+    }
+
+    public static PolygonBake.Atlas<TextureAtlasSprite> atlas(Function<Mesh.Material, TextureAtlasSprite> sprites) {
+        return new PolygonBake.Atlas<>() {
+            @Override public @Nullable TextureAtlasSprite sprite(Mesh.Material material) {return sprites.apply(material);}
+            @Override public float u(TextureAtlasSprite sprite, float u) {return sprite.getU(u);}
+            @Override public float v(TextureAtlasSprite sprite, float v) {return sprite.getV(v);}
+        };
+    }
+
+    public static boolean millPipe(Mesh.Polygon polygon) {
+        return polygon.material() == Mesh.Material.PIPE && polygon.pipework();
+    }
 
     /** The profile of the atlas/model actually baked, so a config edit cannot mix old chunk meshes with new bodies. */
     public static com.wormzjl.icheme.science.equipment.RenderDetail detail() {
@@ -109,12 +134,21 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     }
 
     @Override
+    public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
+        return data.get(EquipmentShellBlockEntity.CELL) != null ? PipeMillFinish.at(data, pos) : data;
+    }
+
+    @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType renderType) {
         var key = data.get(EquipmentShellBlockEntity.CELL);
         if (side != null || key == null) return List.of();
-        var layers = baked(variant(), key);
-        if (renderType == RenderType.translucent()) return layers.glass();
-        return renderType == null ? layers.all() : layers.solid();
+        var variant = variant();
+        var layers = baked(variant, key);
+        if (renderType != null && renderType == RenderType.translucent()) return layers.glass();
+        var base = renderType == null ? layers.all() : layers.solid();
+        var millSprite = mill.of(variant);
+        if (layers.mill().isEmpty() || millSprite == null) return base;
+        return marked(base, PipeMillFinish.shade(layers.mill(), data.get(PipeMillFinish.POSITION), millSprite, null));
     }
 
     private Layers baked(ShellVariant variant, ShapeRasterizer.CellKey key) {
@@ -128,7 +162,7 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     }
 
     /** A cell's quads without its moving parts. */
-    private record Layers(List<BakedQuad> solid, List<BakedQuad> glass, List<BakedQuad> all) {
+    private record Layers(List<BakedQuad> solid, List<BakedQuad> glass, List<BakedQuad> all, List<BakedQuad> mill) {
     }
 
     /**
@@ -149,13 +183,25 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var variant = cached.variant();
         var sprites = variant == ShellVariant.FLAT ? this.flat : this.sprites;
         var key = cached.cell();
-        return layers(ShapeRasterizer.chunkSurface(key, detail), bake(PortMarkings.surface(key), sprites, Mesh.Material::channel, WHITE, variant), sprites, variant);
+        return layers(ShapeRasterizer.chunkSurface(key, detail), bake(PortMarkings.surface(key), sprites, Mesh.Material::channel, WHITE, variant), sprites, variant, mill.of(variant));
     }
 
-    private Layers layers(List<Mesh.Polygon> polygons, List<BakedQuad> markings, TextureAtlasSprite[] sprites, ShellVariant variant) {
-        var solid = marked(bake(polygons.stream().filter(p -> p.material() != Mesh.Material.GLASS).toList(), sprites, Mesh.Material::channel, WHITE, variant), markings);
-        var glass = bake(polygons.stream().filter(p -> p.material() == Mesh.Material.GLASS).toList(), sprites, Mesh.Material::channel, WHITE, variant);
-        return new Layers(solid, glass, marked(solid, glass));
+    private static Layers layers(List<Mesh.Polygon> polygons, List<BakedQuad> markings, TextureAtlasSprite[] sprites, ShellVariant variant, @Nullable TextureAtlasSprite millSprite) {
+        var solids = new ArrayList<BakedQuad>();
+        var glasses = new ArrayList<BakedQuad>();
+        var pipework = new ArrayList<BakedQuad>();
+        for (var polygon : polygons) {
+            var material = polygon.material();
+            if (millSprite != null && millPipe(polygon)) {
+                bakePolygon(pipework, polygon, millSprite, material.channel(), 0xffffff, variant);
+            } else {
+                var layer = material == Mesh.Material.GLASS ? glasses : solids;
+                bakePolygon(layer, polygon, sprites[material.ordinal()], material.channel(), 0xffffff, variant);
+            }
+        }
+        var solid = marked(List.copyOf(solids), markings);
+        var glass = List.copyOf(glasses);
+        return new Layers(solid, glass, marked(solid, glass), List.copyOf(pipework));
     }
 
     private static final java.util.function.ToIntFunction<Mesh.Material> WHITE = material -> 0xffffff;
@@ -197,11 +243,28 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     private static List<BakedQuad> bake(List<Mesh.Polygon> polygons, TextureAtlasSprite[] sprites, java.util.function.ToIntFunction<Mesh.Material> tints, java.util.function.ToIntFunction<Mesh.Material> colours, ShellVariant variant) {
         var out = new ArrayList<BakedQuad>();
         for (var polygon : polygons) {
-            int tint = tints.applyAsInt(polygon.material());
-            for (int first = 1; first + 1 < polygon.size(); first += 2)
-                out.add(quad(polygon, sprites[polygon.material().ordinal()], tint, colours.applyAsInt(polygon.material()), variant, 0, first, first + 1, Math.min(first + 2, polygon.size() - 1)));
+            var material = polygon.material();
+            bakePolygon(out, polygon, sprites[material.ordinal()], tints.applyAsInt(material), colours.applyAsInt(material), variant);
         }
         return List.copyOf(out);
+    }
+
+    /** Bake a placed line with its ordinary pipe finish where the geometry identifies pipework. */
+    static List<BakedQuad> bake(List<Mesh.Polygon> polygons, TextureAtlasSprite[] sprites, ToIntFunction<Mesh.Material> tints,
+            ShellVariant variant, @Nullable TextureAtlasSprite millPipe, boolean plainPipe) {
+        var out = new ArrayList<BakedQuad>();
+        for (var polygon : polygons) {
+            var material = polygon.material();
+            var sprite = millPipe != null && material == Mesh.Material.PIPE && (plainPipe || polygon.pipework())
+                    ? millPipe : sprites[material.ordinal()];
+            bakePolygon(out, polygon, sprite, tints.applyAsInt(material), 0xffffff, variant);
+        }
+        return List.copyOf(out);
+    }
+
+    private static void bakePolygon(List<BakedQuad> out, Mesh.Polygon polygon, TextureAtlasSprite sprite, int tint, int colour, ShellVariant variant) {
+        for (int first = 1; first + 1 < polygon.size(); first += 2)
+            out.add(quad(polygon, sprite, tint, colour, variant, 0, first, first + 1, Math.min(first + 2, polygon.size() - 1)));
     }
 
     /**
@@ -329,7 +392,7 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     @Override
     public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
         var key = data.get(EquipmentShellBlockEntity.CELL);
-        return key != null && !baked(variant(), key).glass().isEmpty() ? GLASS : SOLID;
+        return key != null && !baked(variant(), key).glass().isEmpty() ? RenderLayers.GLASS : RenderLayers.SOLID;
     }
 
     @Override
@@ -367,7 +430,9 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         @Override
         public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> sprites, ModelState state, ItemOverrides overrides) {
             var baked = sprites(context, sprites);
-            return new EquipmentShellModel(baked, flatSprites(context, sprites, baked), sprites.apply(context.getMaterial("particle")));
+            var mill = context.hasMaterial("pipe_mill_steel") ? sprites.apply(context.getMaterial("pipe_mill_steel")) : null;
+            var millFlat = context.hasMaterial("pipe_mill_steel_flat") ? sprites.apply(context.getMaterial("pipe_mill_steel_flat")) : mill;
+            return new EquipmentShellModel(baked, flatSprites(context, sprites, baked), new MillSprites(mill, millFlat), sprites.apply(context.getMaterial("particle")));
         }
     }
 }

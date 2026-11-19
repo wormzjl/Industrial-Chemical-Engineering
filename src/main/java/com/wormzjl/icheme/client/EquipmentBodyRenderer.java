@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
+import com.wormzjl.icheme.client.model.PipeMillFinish;
 import com.wormzjl.icheme.client.model.PolygonBake;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.Mesh;
@@ -22,6 +23,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -45,6 +47,12 @@ public final class EquipmentBodyRenderer {
     private static final int LIGHT_TICKS=20;
 
     private record Key(EquipmentShape shape,Paint paint,RenderDetail detail) {}
+    /** Position-independent body geometry. The pipe colours get their world tone when a region is uploaded. */
+    private record Body(PolygonBake.Triangles standard, @Nullable PolygonBake.Triangles mill) {
+        int vertices() {
+            return standard.vertices() + (mill == null ? 0 : mill.vertices());
+        }
+    }
     /** A structure in a region, as its region's mesh holds it. */
     private record Member(BlockPos origin,EquipmentShape shape,Paint paint,int light) {}
     private static final class Region {
@@ -63,13 +71,15 @@ public final class EquipmentBodyRenderer {
      * Bodies by shape, paint and detail, each one's triangles from its origin without light ({@link PolygonBake}); equal
      * structures share one. Bounded: a region merge rebuilds what it misses.
      */
-    private static final Map<Key,PolygonBake.Triangles> BODIES=new LinkedHashMap<>(16,.75f,true){
-        @Override protected boolean removeEldestEntry(Map.Entry<Key,PolygonBake.Triangles> eldest){return size()>32;}
+    private static final Map<Key,Body> BODIES=new LinkedHashMap<>(16,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<Key,Body> eldest){return size()>32;}
     };
     private static final Map<Long,Region> REGIONS=new HashMap<>();
     private static final Map<LoadedEquipment.Structure,Light> LIGHTS=new WeakHashMap<>();
     private static final Matrix4f POSE=new Matrix4f();
     private static TextureAtlasSprite atlasMarker;
+    private static TextureAtlasSprite builtMillSprite;
+    private static final PolygonBake.Atlas<TextureAtlasSprite> MILL_ATLAS = EquipmentShellModel.atlas(material -> builtMillSprite);
     private static RenderDetail builtDetail;
     /** Whether the bodies kept bake the sheen ({@code ShellVariant.sheen}): off while the reflection pass draws. */
     private static boolean builtSheen;
@@ -82,8 +92,15 @@ public final class EquipmentBodyRenderer {
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS)return;
         var mc=Minecraft.getInstance();if(mc.level==null)return;
         var marker=EquipmentShellModel.sprite(Mesh.Material.CONCRETE);if(marker==null)return;
+        var millSprite=EquipmentShellModel.millSprite();
         var detail=EquipmentShellModel.detail();boolean sheen=EquipmentShellModel.variant().sheen();
-        if(marker!=atlasMarker||detail!=builtDetail||sheen!=builtSheen){release();atlasMarker=marker;builtDetail=detail;builtSheen=sheen;}
+        if(marker!=atlasMarker||millSprite!=builtMillSprite||detail!=builtDetail||sheen!=builtSheen){
+            release();
+            atlasMarker=marker;
+            builtMillSprite=millSprite;
+            builtDetail=detail;
+            builtSheen=sheen;
+        }
         long tick=mc.level.getGameTime();
 
         // Each structure's light on its timer, and a hash of what the region map is built from: the level, every member's
@@ -162,7 +179,7 @@ public final class EquipmentBodyRenderer {
     /** One region's mesh from its members' bodies, offset from the region's corner, each lit at its own top. */
     private static void merge(Region region,RenderDetail detail){
         region.dirty=false;
-        var bodies=new ArrayList<PolygonBake.Triangles>(region.members.size());int vertices=0;
+        var bodies=new ArrayList<Body>(region.members.size());int vertices=0;
         double x0=Double.MAX_VALUE,y0=Double.MAX_VALUE,z0=Double.MAX_VALUE,x1=-Double.MAX_VALUE,y1=-Double.MAX_VALUE,z1=-Double.MAX_VALUE;
         for(var m:region.members){
             var body=BODIES.get(new Key(m.shape(),m.paint(),detail));
@@ -179,10 +196,8 @@ public final class EquipmentBodyRenderer {
             var builder=new BufferBuilder(bytes,VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.BLOCK);
             for(int i=0;i<bodies.size();i++){
                 var b=bodies.get(i);var m=region.members.get(i);
-                float dx=m.origin().getX()-c.getX(),dy=m.origin().getY()-c.getY(),dz=m.origin().getZ()-c.getZ();
-                var p=b.positions();var uv=b.uvs();var n=b.normals();var colour=b.colours();
-                for(int v=0;v<colour.length;v++)
-                    builder.addVertex(p[3*v]+dx,p[3*v+1]+dy,p[3*v+2]+dz).setColor(colour[v]).setUv(uv[2*v],uv[2*v+1]).setLight(m.light()).setNormal(n[3*v],n[3*v+1],n[3*v+2]);
+                append(builder, b.standard(), m, c, false);
+                if (b.mill() != null) append(builder, b.mill(), m, c, true);
             }
             var mesh=builder.build();if(mesh==null)return;
             var buffer=new VertexBuffer(VertexBuffer.Usage.STATIC);buffer.bind();buffer.upload(mesh);VertexBuffer.unbind();
@@ -190,17 +205,41 @@ public final class EquipmentBodyRenderer {
         }
     }
 
+    private static void append(BufferBuilder builder, PolygonBake.Triangles body, Member member, BlockPos corner, boolean mill) {
+        var origin = member.origin();
+        float dx = origin.getX() - corner.getX(), dy = origin.getY() - corner.getY(), dz = origin.getZ() - corner.getZ();
+        var positions = body.positions();
+        var uvs = body.uvs();
+        var normals = body.normals();
+        var colours = body.colours();
+        for (int vertex = 0; vertex < colours.length; vertex++) {
+            int i = 3 * vertex;
+            float x = positions[i], y = positions[i + 1], z = positions[i + 2];
+            int colour = colours[vertex];
+            if (mill) colour = PipeMillFinish.colour(colour, origin.getX() + (double) x, origin.getY() + (double) y, origin.getZ() + (double) z, false);
+            builder.addVertex(x + dx, y + dy, z + dz).setColor(colour).setUv(uvs[2 * vertex], uvs[2 * vertex + 1])
+                    .setLight(member.light()).setNormal(normals[i], normals[i + 1], normals[i + 2]);
+        }
+    }
+
     /**
      * A body's triangles as the shell model shades and tints them ({@link PolygonBake#triangles}), each corner's shade
      * weathered by {@link ShapeRasterizer#towerStain} (1 for all but a natural tower); null while a sprite is missing.
      */
-    private static PolygonBake.Triangles body(EquipmentShape shape,Paint paint,RenderDetail detail){
+    private static @Nullable Body body(EquipmentShape shape,Paint paint,RenderDetail detail){
         var polygons=detail==RenderDetail.NORMAL?ShapeRasterizer.towerShell(shape):ShapeRasterizer.renderBody(shape,detail);
         int[] tints={Paint.tint(paint.body()),Paint.tint(paint.structure())};
-        return PolygonBake.triangles(polygons,tints,EquipmentShellModel.ATLAS,(polygon,index)->{
+        PolygonBake.Shade shade = (polygon,index) -> {
             var p=polygon.positions();
             return (int)Math.min(255,EquipmentShellModel.shade(polygon,index,builtSheen)*ShapeRasterizer.towerStain(shape,new double[]{p[3*index],p[3*index+1],p[3*index+2]}));
-        });
+        };
+        if (builtMillSprite == null || polygons.stream().noneMatch(EquipmentShellModel::millPipe)) {
+            var standard = PolygonBake.triangles(polygons, tints, EquipmentShellModel.ATLAS, shade);
+            return standard == null ? null : new Body(standard, null);
+        }
+        var standard = PolygonBake.triangles(polygons.stream().filter(p -> !EquipmentShellModel.millPipe(p)).toList(), tints, EquipmentShellModel.ATLAS, shade);
+        var mill = PolygonBake.triangles(polygons.stream().filter(EquipmentShellModel::millPipe).toList(), tints, MILL_ATLAS, shade);
+        return standard == null || mill == null ? null : new Body(standard, mill);
     }
 
     public static void release(){REGIONS.values().forEach(Region::close);REGIONS.clear();BODIES.clear();seenCount=-1;}

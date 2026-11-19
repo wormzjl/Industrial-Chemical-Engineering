@@ -111,10 +111,15 @@ public final class Mesh {
     }
 
     /**
-     * Convex planar polygon in cell-local coordinates [0, 1], counter-clockwise seen from outside the part; texture
+     * Convex planar polygon in drawing coordinates (cell-local [0, 1] for chunk models), counter-clockwise seen from outside; texture
      * coordinates in [0, 1] of its material's sprite; one unit normal per vertex from the smooth surface, for lighting.
+     * The source facet's pipework mark distinguishes pipe runs and fittings from other parts that use the same steel.
      */
-    public record Polygon(double[] positions, double[] uvs, double[] normals, Material material) {
+    public record Polygon(double[] positions, double[] uvs, double[] normals, Material material, boolean pipework) {
+        public Polygon(double[] positions, double[] uvs, double[] normals, Material material) {
+            this(positions, uvs, normals, material, false);
+        }
+
         public int size() {
             return positions.length / 3;
         }
@@ -339,7 +344,7 @@ public final class Mesh {
             uv[2*index]=(facet.u.at(point)-minU)/Math.max(EPS,maxU-minU);
             uv[2*index+1]=1-(facet.v.at(point)-minV)/Math.max(EPS,maxV-minV);
         }
-        return new Polygon(positions,uv,normals,facet.material);
+        return new Polygon(positions, uv, normals, facet.material, facet.run);
     }
 
     /**
@@ -1162,7 +1167,7 @@ public final class Mesh {
             if (n == null || dot(n, n) < EPS * EPS || dot(n, facet.normal) <= 0) n = facet.normal;
             System.arraycopy(unit(n), 0, normals, 3 * i, 3);
         }
-        return new Polygon(positions, uvs, normals, facet.material);
+        return new Polygon(positions, uvs, normals, facet.material, facet.run);
     }
 
     /**

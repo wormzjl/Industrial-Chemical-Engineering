@@ -170,7 +170,7 @@ public final class LineGeometry {
                     for(var polygon:connectionsOnly ? connectionCell(mesh,x,y,z) : mesh.cell(x,y,z)) {
                     var positions=polygon.positions().clone();
                     for(int v=0;v<positions.length;v+=3){positions[v]+=x;positions[v+1]+=y;positions[v+2]+=z;}
-                    out.add(new Polygon(positions,polygon.uvs(),polygon.normals(),polygon.material()));
+                    out.add(new Polygon(positions,polygon.uvs(),polygon.normals(),polygon.material(),polygon.pipework()));
                 }
         return List.copyOf(out);
     }
