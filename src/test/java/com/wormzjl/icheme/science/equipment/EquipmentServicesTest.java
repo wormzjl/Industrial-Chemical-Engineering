@@ -57,6 +57,33 @@ class EquipmentServicesTest {
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
+    @Test
+    void airCoolerCablesReachOppositeLegsAtTheSameHeight() {
+        var kind = EquipmentShape.Kind.AIR_COOLER;
+        for (double width : new double[]{1.5, 2, 2.5, 3, 3.5, 6})
+            for (var bank : List.of(ProcessUnit.Bank.ONE, new ProcessUnit.Bank(2, 2)))
+                for (var heading : EquipmentShape.Heading.values()) {
+                    var design = UnitDesign.of(kind);
+                    int length = design.minLength(width);
+                    var shape = EquipmentShape.designed(kind, width, length, heading, design.defaultSupport(width, length), bank);
+                    var services = ShapeRasterizer.services(shape);
+                    var layout = ShapeRasterizer.layout(shape);
+                    assertEquals(services.power().y(), services.data().y(), 1e-9);
+                    for (var socket : List.of(services.power(), services.data())) {
+                        boolean power = socket.equals(services.power());
+                        var n = LineGeometry.step(socket.face());
+                        assertArrayEquals(shape.transform().direction(new double[]{power ? -1 : 1, 0, 0}), n, 1e-9);
+                        assertEquals(.5, socket.y(), 1e-9);
+                        var host = new ShapeRasterizer.Cell((int) Math.floor(socket.x()), 0, (int) Math.floor(socket.z()));
+                        assertEquals(power, ShapeRasterizer.terminal(shape).equals(host), shape.toString());
+                        var entry = new ShapeRasterizer.Cell(host.x() + (int) n[0], 0, host.z() + (int) n[2]);
+                        assertTrue(layout.shell().contains(host));
+                        assertFalse(layout.shell().contains(entry) || layout.interior().contains(entry), shape.toString());
+                        assertTrue(services.inside(new double[]{socket.x() - .06 * n[0], socket.y(), socket.z() - .06 * n[2]}));
+                    }
+                }
+    }
+
     /**
      * A flare's data gland sits low on its plinth (owner 2026-11-09: on the bottom, blended with the model): on the centre of
      * the bottom block's face it opens to, inside the frame, its junction box inside the frame too, at every tip and heading.
