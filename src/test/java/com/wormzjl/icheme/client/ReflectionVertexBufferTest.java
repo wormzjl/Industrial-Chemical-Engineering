@@ -15,6 +15,23 @@ class ReflectionVertexBufferTest {
     private record Corner(float x, float nx, ReflectionClass material, int sky) {}
 
     @Test
+    void cullingBoundsIncludeFittingsPastTheRegionEdge() {
+        try (var indexed = new ReflectionVertexBuffer()) {
+            byte steel = (byte) ReflectionClass.STEEL.ordinal();
+            indexed.add(-.25f, 10, 2, -1, 0, 0, steel, 15);
+            indexed.add(32.125f, 10, 2, 1, 0, 0, steel, 15);
+            indexed.add(8, 11, 4, 0, 1, 0, steel, 15);
+            var world = indexed.bounds().move(-32, 0, 64);
+            assertEquals(-32.25, world.minX);
+            assertEquals(.125, world.maxX);
+            assertEquals(10, world.minY);
+            assertEquals(11, world.maxY);
+            assertEquals(66, world.minZ);
+            assertEquals(68, world.maxZ);
+        }
+    }
+
+    @Test
     void indicesExpandToTheOriginalTriangleOrderAndShaderInputs() {
         var a = new Corner(1, -.2f, ReflectionClass.PAINT, 15);
         var b = new Corner(2, -.2f, ReflectionClass.PAINT, 15);

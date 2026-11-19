@@ -9,6 +9,7 @@ import com.wormzjl.icheme.client.model.ReflectionClass;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -25,6 +26,8 @@ final class ReflectionVertexBuffer implements AutoCloseable {
     private final BufferBuilder vertices = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES, FORMAT);
     private final Object2IntOpenHashMap<Vertex> seen = new Object2IntOpenHashMap<>();
     private final IntArrayList indices = new IntArrayList();
+    private float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY, minZ = Float.POSITIVE_INFINITY;
+    private float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
 
     ReflectionVertexBuffer() {
         seen.defaultReturnValue(-1);
@@ -36,6 +39,12 @@ final class ReflectionVertexBuffer implements AutoCloseable {
         int index = seen.size();
         int existing = seen.putIfAbsent(key, index);
         if (existing < 0) {
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+            maxZ = Math.max(maxZ, z);
             var material = CLASSES[surface];
             int color = (sky * 17 << 24) | 0x00FFFFFF;
             int uv2 = (int) material.exponent | ((int) Math.round(material.strength * 100) << 16);
@@ -53,6 +62,11 @@ final class ReflectionVertexBuffer implements AutoCloseable {
 
     int vertexCount() {
         return seen.size();
+    }
+
+    /** Culling bounds in region-local coordinates, including fittings that overhang their cells. */
+    AABB bounds() {
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     int indexCount() {

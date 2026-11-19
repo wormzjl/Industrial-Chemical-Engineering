@@ -94,7 +94,7 @@ public final class ClientConfig {
                 .define("smoke_shader", true);
         WIRING_SHADER = builder.comment("Shader rendertype_wiring: the instrument wiring lit through its normal map (pbr_textures must be on too). Off: the same textures, lit flat by the vanilla entity shader.")
                 .define("wiring_shader", true);
-        REFLECTIONS = builder.comment("Shader equipment_reflection: material-specific satin highlights on equipment bodies and steelwork within reflection_range, fading out towards its edge. Pipe runs and their fittings skip this pass. Off, or under a shader pack: the baked fixed sheen (metallicSheen in icheme-common.toml). Moves the chunks to the other look when changed (a re-mesh, as pbr_textures).")
+        REFLECTIONS = builder.comment("The equipment_reflection shader adds material-specific satin highlights to equipment, pipework and fittings within reflection_range. Highlights fade near the range limit. When off, models use their baked finish. Shader packs can use LabPBR maps when pbr_textures is enabled. Changing this setting rebuilds the chunk meshes.")
                 .define("reflections", true);
         REFLECTION_STRENGTH = builder.comment("How strong the reflections are: 1 is the authored finish, 0 draws none (and keeps the baked sheen), 2 doubles them.")
                 .defineInRange("reflection_strength", 1.0, 0.0, 2.0);
