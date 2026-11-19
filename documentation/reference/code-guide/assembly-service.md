@@ -76,14 +76,15 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 | Path | Trigger | Reverts | Log `reason=` |
 |---|---|---|---|
-| `edited` | each `FluidWorldAuthority.DeviceChange` of a queued edit (`FluidWorldAuthority.listen`, registered in `IChemE`) | a report with that position coded, when the code changed; a COMPLETE report whose coded block a new device stands beside; an exchanger whose side's control now asks for other lines forgets its entry and its sides' lines (`redesigned`, log `assembly status=REDESIGNED`) | `changed`, `branch` |
+| `edited` | each queued `FluidWorldAuthority.DeviceChange` | A structural change at a watched block or a new connection into a complete column's internal piping. Complete exchanger reports also watch adjacent placements. An exchanger control redesign clears its old lines. | `changed`, `branch` |
 | `metered` | `InstrumentService` installs or removes a flowmeter on a pipe | a report with that position coded | `flowmeter` |
-| `placed` | `EquipmentStructure.place` and the end of a refresh | a COMPLETE report coding a shell cell of the structure or the block in front of a nozzle; a new designed column gets a NOT_VALIDATED entry | `structure` |
+| `placed` | `EquipmentStructure.place` and the end of a refresh | A complete column report holding the member, overlapping an occupied shell cell, or connected to the new nozzle through a watched pipe face. A new designed column starts NOT_VALIDATED. | `structure` |
 | `removed` | a dismantle and the start of a refresh | the column's own entry is forgotten; a report holding the structure, or coding its cells or nozzle blocks | `removed` |
 | `chunkLoaded` | a chunk with coded blocks loads (after `FluidWorldAuthority.loadedChunk`) | the next tick compares each coded block with what stands there (reads only) | `chunk_load` |
 
 - A CHECKED report reverts only at a block or part it found: an addition beside it does not revert it, because the
   player is building. A COMPLETE one reverts on any structural change it relied on, a new branch included.
+- For a column the structural watch follows member-to-member piping and each external line through its boundary valve. A pipe on the plant side can be disconnected, extended or rerouted while the column keeps its report. A new branch must join an inward pipe through compatible faces. Chunk-load comparisons also ignore the valve's exterior joint bit. Explicit Check parts still checks where an outside line ends.
 - Log line: `assembly status=REVERTED master=… was=… at=… reason=…`.
 - `tick` (from `IChemE`'s server tick, after `FluidWorldAuthority.tick`) runs the queued chunk checks, then the queued
   requests, one validation per master per round. Nothing runs when nothing is queued.
