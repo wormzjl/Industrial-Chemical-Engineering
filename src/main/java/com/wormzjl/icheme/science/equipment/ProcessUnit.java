@@ -865,6 +865,10 @@ public final class ProcessUnit {
      * with no seam whatever its facets.
      */
     void pumpNozzle(Role role, double[] centre, int axis, int sign, double from, double face, double bore, double root) {
+        pumpNozzle(mesh, role, centre, axis, sign, from, face, bore, root);
+    }
+
+    void pumpNozzle(Mesh flangeMesh, Role role, double[] centre, int axis, int sign, double from, double face, double bore, double root) {
         var at = centre.clone();
         if (sign * (face - from) >= PAIR_RUN) {
             double tp = 2 * PipeSizes.flangeThickness(bore), r = PipeSizes.flange(bore) / 2, to = from + sign * tp;
@@ -872,9 +876,9 @@ public final class ProcessUnit {
             axisLine[axis] = 0;
             var f = Frame.of(axisLine, axis, 1);
             int n = sides(2 * r);
-            mesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_JOINT);
-            mesh.disc(f, r, from, n, -sign, Material.PUMP_DISC);
-            mesh.disc(f, r, to, n, sign, Material.PUMP_DISC);
+            flangeMesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_JOINT);
+            flangeMesh.disc(f, r, from, n, -sign, Material.PUMP_DISC);
+            flangeMesh.disc(f, r, to, n, sign, Material.PUMP_DISC);
             solids.add(Solid.rod(axisLine, axis, Math.min(from, to), Math.max(from, to), r, 0));
             at[axis] = to - sign * .01;
             root = bore / 2;
@@ -1699,7 +1703,7 @@ public final class ProcessUnit {
             var ref = Math.abs(dir[1]) < .9 ? new double[]{0, 1, 0} : new double[]{1, 0, 0};
             double at = Math.min(.35 + r, .45 * Math.sqrt(dot(sub(q, p), sub(q, p))));
             var f = new Frame(p, dir, unit(cross(dir, ref)));
-            mesh.cylinder(f, r + .04 + .1 * r, at - .03, at + .03, sides(od), Material.FLANGE);
+            mesh.pipework().cylinder(f, r + .04 + .1 * r, at - .03, at + .03, sides(od), Material.FLANGE);
         }
     }
 
@@ -2981,11 +2985,15 @@ public final class ProcessUnit {
      * by the line {@code p} (ASME B16.5 Class 2500).
      */
     void studs(double x, double z, double circle, double low, double high, double p) {
-        studs(x, z, circle, low, high, p < .25 ? 12 : p < .45 ? 16 : p < .65 ? 20 : 24, Math.max(.02, .16 * p));
+        studs(mesh.pipework(), x, z, circle, low, high, p < .25 ? 12 : p < .45 ? 16 : p < .65 ? 20 : 24, Math.max(.02, .16 * p));
     }
 
     /** {@code count} studs {@code d} across on a heavy flange pair's bolt circle, as {@link #studs(double, double, double, double, double, double)}. */
     void studs(double x, double z, double circle, double low, double high, int count, double d) {
+        studs(mesh, x, z, circle, low, high, count, d);
+    }
+
+    private static void studs(Mesh mesh, double x, double z, double circle, double low, double high, int count, double d) {
         double nut = Math.max(Mesh.MIN_NUT, 1.6 * d) / Math.sqrt(3);
         for (int k = 0; k < count; k++) {
             double t = 2 * Math.PI * (k + .5) / count;
@@ -3003,17 +3011,18 @@ public final class ProcessUnit {
      * on their outer faces (a hydroprocessing reactor's Class 2500 ring-joint flanges).
      */
     void heavyJoint(Frame f, double od, double station) {
+        var pipework = mesh.pipework();
         double rf = .95 * od, tf = Math.max(.03, .3 * od), gap = .01;
         int n = sides(2 * rf), count = od < .3 ? 8 : od < .6 ? 12 : 16;
-        mesh.cylinder(f, rf, station - gap / 2 - tf, station - gap / 2, n, Material.FLANGE);
-        mesh.cylinder(f, rf, station + gap / 2, station + gap / 2 + tf, n, Material.FLANGE);
+        pipework.cylinder(f, rf, station - gap / 2 - tf, station - gap / 2, n, Material.FLANGE);
+        pipework.cylinder(f, rf, station + gap / 2, station + gap / 2 + tf, n, Material.FLANGE);
         double d = Math.max(.02, .12 * od), nut = Math.max(Mesh.MIN_NUT, 1.6 * d) / Math.sqrt(3), circle = (od / 2 + .05 + rf) / 2;
         if (rf - od / 2 - .05 < 1.6 * d) return;
         var axis = f.axis();
         for (int k = 0; k < count; k++) {
             double t = 2 * Math.PI * (k + .5) / count;
             for (int s = -1; s <= 1; s += 2)
-                mesh.flangeNut(new Frame(f.at(t, circle, station + s * (gap / 2 + tf)), s < 0 ? neg(axis) : axis, f.ref()), nut, 0, d, 6, Material.BOLT);
+                pipework.flangeNut(new Frame(f.at(t, circle, station + s * (gap / 2 + tf)), s < 0 ? neg(axis) : axis, f.ref()), nut, 0, d, 6, Material.BOLT);
         }
     }
 
@@ -3025,11 +3034,12 @@ public final class ProcessUnit {
      * valve); body and actuator collide.
      */
     void valve(double x, double y, double z, double r, double[] out) {
+        var pipework = mesh.pipework();
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         double body = 1.6 * r + .03, fr = Math.max(body + .02, PipeSizes.flange(2 * r) / 2), cap = .1 + r;
-        mesh.cylinder(up, body, y - body, y + body, 12, Material.MACHINE);
-        mesh.cylinder(up, fr, y - body - .04, y - body, 12, Material.FLANGE);
-        mesh.cylinder(up, fr, y + body, y + body + .04, 12, Material.FLANGE);
+        pipework.cylinder(up, body, y - body, y + body, 12, Material.MACHINE);
+        pipework.cylinder(up, fr, y - body - .04, y - body, 12, Material.FLANGE);
+        pipework.cylinder(up, fr, y + body, y + body + .04, 12, Material.FLANGE);
         double[] c0 = {x + out[0] * body, y, z + out[2] * body}, c1 = {x + out[0] * (body + .25), y, z + out[2] * (body + .25)};
         mesh.bar(c0, c1, .04, new double[]{0, 1, 0}, Material.ACTUATOR);
         var f = new Frame(c1, out, new double[]{0, 1, 0});
@@ -3098,6 +3108,15 @@ public final class ProcessUnit {
 
     /** An axis-aligned box drawn with {@code faces} (bits -x, +x, -y, +y, -z, +z: one standing on a slab hides its underside); {@code solid} for one a player collides with. */
     void box(double[] lo, double[] hi, int faces, Material material, boolean solid) {
+        box(mesh, lo, hi, faces, material, solid);
+    }
+
+    /** A header, bundle or fitting drawn with a rectangular section. */
+    void pipeBox(double[] lo, double[] hi, Material material, boolean solid) {
+        box(mesh.pipework(), lo, hi, ALL_FACES, material, solid);
+    }
+
+    void box(Mesh mesh, double[] lo, double[] hi, int faces, Material material, boolean solid) {
         mesh.box(lo, hi, faces, material);
         if (solid) solids.add(Solid.box(lo.clone(), hi.clone()));
     }

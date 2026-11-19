@@ -372,29 +372,51 @@ public final class Mesh {
         }
     }
 
-    private final List<Facet> facets = new ArrayList<>();
-    private Transform transform = Transform.IDENTITY;
-    private int part = -1;
+    private static final class Drawing {
+        final List<Facet> facets = new ArrayList<>();
+        Transform transform = Transform.IDENTITY;
+        int part = -1;
+        boolean equipment;
+    }
+
+    private final Drawing drawing;
+    private final List<Facet> facets;
+    private Mesh pipework;
     private boolean run;
 
     private final RenderDetail detail;
 
     public Mesh() { this(RenderDetail.NORMAL); }
-    public Mesh(RenderDetail detail) { this.detail = java.util.Objects.requireNonNull(detail); }
+    public Mesh(RenderDetail detail) { this(detail, new Drawing()); }
+    private Mesh(RenderDetail detail, Drawing drawing) {
+        this.detail = java.util.Objects.requireNonNull(detail);
+        this.drawing = drawing;
+        this.facets = drawing.facets;
+    }
     RenderDetail detail() { return detail; }
+
+    /** Draw into the same facet list and frame, marking only these primitives as pipework. */
+    Mesh pipework() {
+        if (pipework == null) {
+            pipework = new Mesh(detail, drawing);
+            pipework.run = true;
+            pipework.pipework = pipework;
+        }
+        return pipework;
+    }
 
     /** The transform applied to everything added from now on. */
     public void transform(Transform transform) {
-        this.transform = transform;
+        drawing.transform = transform;
     }
 
     public Transform transform() {
-        return transform;
+        return drawing.transform;
     }
 
     /** The moving part everything added from now on belongs to ({@link ProcessUnit.Motion}, by index); -1: the still parts. */
     void part(int part) {
-        this.part = part;
+        drawing.part = part;
     }
 
     /** Whether everything added from now on is a pipe run ({@link Facet#run}); returns the setting it replaces. */
@@ -415,6 +437,7 @@ public final class Mesh {
      * for a projection along the facet's main box axis at the material's period).
      */
     void add(List<double[]> polygon, double[] inside, Shading shading, Material material, Uv u, Uv v) {
+        var transform = drawing.transform;
         var normal = newell(polygon);
         double[] centroid = new double[3];
         for (var p : polygon)
@@ -445,7 +468,7 @@ public final class Mesh {
             worldU = projection[0];
             worldV = projection[1];
         }
-        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, part, run));
+        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, drawing.part, run));
     }
 
     /**
@@ -454,6 +477,7 @@ public final class Mesh {
      * source's facets share stay shared, each mapped once.
      */
     void include(Mesh source) {
+        var transform = drawing.transform;
         var uvs = new IdentityHashMap<Uv, Uv>();
         var shadings = new IdentityHashMap<Shading, Shading>();
         for (var f : source.facets) {
@@ -650,12 +674,9 @@ public final class Mesh {
      */
     static final boolean RELIEF_NUTS_ON_LINES = false;
 
-    /** An equipment's own mesh (a unit's, a vessel's), as against a pipe's or a fitting's: R1 tells them apart. */
-    private boolean equipment;
-
     /** Marks this mesh as an equipment's own ({@link #RELIEF_NUTS_ON_LINES}); returns it. */
     Mesh equipment() {
-        equipment = true;
+        drawing.equipment = true;
         return this;
     }
 
@@ -665,7 +686,7 @@ public final class Mesh {
      * prism: always at low detail, and at normal detail below {@link #SOLID_NUT} where {@link #RELIEF_NUTS_ON_LINES} lets it.
      */
     boolean reliefNut(double across) {
-        return detail == RenderDetail.LOW || across < SOLID_NUT && (RELIEF_NUTS_ON_LINES || equipment);
+        return detail == RenderDetail.LOW || across < SOLID_NUT && (RELIEF_NUTS_ON_LINES || drawing.equipment);
     }
 
     /**
