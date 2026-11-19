@@ -1,7 +1,6 @@
 # Equipment reflections (2026-11-18)
 
-Status: In progress since 2026-11-18: built and tested on branch `claude/reflection-pass-20817f` (base `25a692b43`,
-main 0.35.1); not seen in a client; not merged.
+Status: Base pass in 0.35.3. Satin finish under client review on `claude/large-column-surface-shader-f22680`.
 
 Owner, 2026-11-18: "Improve equipment surface effect, need some better metal reflections", "use shaders if
 necessary"; from the main thread's software preview: "Build B, and make every custom shader in the mod configurable".
@@ -16,6 +15,8 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
   the seven new or changed classes before them. `REFLECTION_PASS_REVIEW.md`.
 - 2026-11-18, part 3 (owner: "Improve sight glass bubble animation, it should be moving with the fluid direction"): bubbles carried by the published speed with the rise on vertical runs, a stratified horizontal run, stretch with speed, phase kept by integration; the `sight_glass` shader and its switch; the speed byte on the sight glass display (no protocol number: owner, display-only data); `SightGlassMotionTest`; `tools/sight-glass-frames/`; review section 12.
 - 2026-11-18, part 4 (owner, from the client: the large column "very weird from below", "too shiny", the heater crossover, the platforms, "in-line with pipes", "doesn't need to reflect color", "doesn't need to be real reflection"): the pass is a grey gloss (the horizon's brightness by Fresnel plus the sun's highlight, the base kept by 1 - F), no sky image and no colour; STEEL and CLADDING F0 0.20, new GALVANISED for grating; structure pipe runs (`Mesh.Facet.run`) left out as laid pipes are. Review section 13. Branch `claude/large-column-surface-shader-f22680`.
+
+- 2026-11-19: Satin paint and rougher pump castings use broad highlights. Bare steel and jacketed vessels pick up a stronger directional band. The native pass caps the grazing share, keeps grating subdued and omits tagged pipe runs and fittings at both detail levels. Pump separators and seal pots use vessel paint. Commits `157209343` and `86e81ec1a`. Checks passed for the renderer and textures (618 tests), then for the pump and nozzle changes (332 tests).
 
 ## Documents
 

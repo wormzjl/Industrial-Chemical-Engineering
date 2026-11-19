@@ -94,9 +94,9 @@ public final class ClientConfig {
                 .define("smoke_shader", true);
         WIRING_SHADER = builder.comment("Shader rendertype_wiring: the instrument wiring lit through its normal map (pbr_textures must be on too). Off: the same textures, lit flat by the vanilla entity shader.")
                 .define("wiring_shader", true);
-        REFLECTIONS = builder.comment("Shader equipment_reflection: the sky, the ground and the sun mirrored on equipment bodies, pipes and steel within reflection_range, faded out towards its edge. Off, or under a shader pack: the baked fixed sheen (metallicSheen in icheme-common.toml). Moves the chunks to the other look when changed (a re-mesh, as pbr_textures).")
+        REFLECTIONS = builder.comment("Shader equipment_reflection: material-specific satin highlights on equipment bodies and steelwork within reflection_range, fading out towards its edge. Pipe runs and their fittings skip this pass. Off, or under a shader pack: the baked fixed sheen (metallicSheen in icheme-common.toml). Moves the chunks to the other look when changed (a re-mesh, as pbr_textures).")
                 .define("reflections", true);
-        REFLECTION_STRENGTH = builder.comment("How strong the reflections are: 1 is the physical law, 0 draws none (and keeps the baked sheen), 2 doubles them.")
+        REFLECTION_STRENGTH = builder.comment("How strong the reflections are: 1 is the authored finish, 0 draws none (and keeps the baked sheen), 2 doubles them.")
                 .defineInRange("reflection_strength", 1.0, 0.0, 2.0);
         REFLECTION_RANGE = builder.comment("How far from the camera equipment reflects, blocks; the last quarter fades out. Beyond it equipment shows its plain baked shade.")
                 .defineInRange("reflection_range", REFLECTION_RANGE_DEFAULT, LEAST_REFLECTION_RANGE, MOST_REFLECTION_RANGE);
