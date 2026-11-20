@@ -74,6 +74,10 @@ public final class GuiPrototypes {
             valveSensorSheets(out);
             return;
         }
+        if (System.getProperty("only", "").startsWith("column-operation-design")) {
+            ColumnOperationDesign.render(out);
+            return;
+        }
         // The pollution map sheets alone need no material catalog either.
         var all = System.getProperty("only", "").startsWith("pollution-map") ? pollutionMap() : prototypes();
         for (var p : all) {
