@@ -20,4 +20,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Proposed inline and dedicated phase inspection plus a full-stream Copy action using the process clipboard. Checked both themes and the compact phase selectors. [Phase inspection and Copy proposal](COLUMN_PHASE_INSPECTION_PLAN.md)
 
+- 2026-11-20. Refined the inline design with a permanent Whole stream tab, a full-width overall table, and an inset phase table. Checked both themes at standard and minimum window sizes.
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.

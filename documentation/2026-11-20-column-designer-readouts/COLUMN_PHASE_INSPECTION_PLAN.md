@@ -1,14 +1,14 @@
 # Column phase inspection and Copy proposal
 
-## A. Inline phase selection
+## Inline phase selection
 
-The framed stream opens with its overall composition. Its phase shares are selectable. Selecting Vapor, Organic phase or Aqueous phase highlights that phase and changes the component table within the same frame. The phase share above the table is still its share of the whole stream. The selected phase's component rows are normalized within that phase in the chosen mass or mole basis.
+Each framed stream opens on the **Whole stream** tab. Its overall composition uses the main panel's full-width table. The phase shares sit beside Whole stream as tabs. Selecting Vapor, Organic phase or Aqueous phase highlights that phase and shows a recessed, labeled composition table inside the same stream frame. The phase tab shows its share of the whole stream. The selected phase's component rows are normalized within that phase in the chosen mass or mole basis.
 
-The table header names the selected phase. Overall restores the full stream table. Each selection belongs to a stream role and index. A new snapshot refreshes the selected phase, and if the phase has gone away, the frame returns to Overall. At minimum height, scroll just enough after selection to expose the phase table and its first component row. Keep the temperature, pressure and Copy aligned in the stream header.
+Whole stream stays in the first tab slot and restores the overall table. Each selection belongs to a stream role and index. A new snapshot refreshes the selected phase, and if the phase has gone away, the frame returns to Whole stream. Keep the temperature, pressure and Copy aligned in the stream header. At minimum height, put the phase names and percentages on one line per tab where they fit. Let longer labels or additional phases wrap onto a second tab row. After selection, scroll just far enough to expose the table heading and first component row.
 
-## B. Dedicated phase view
+## Earlier alternative
 
-Selecting a phase opens a phase view in the Compositions glass. The heading names the stream and phase, and Back restores the previous group scroll. The view has space for more component rows at the design size. A is recommended because switching phases stays within the stream frame.
+The dedicated phase view used the whole Compositions glass, with Back returning to the previous group scroll. The inline design keeps the stream context while switching phases.
 
 ## Copy
 
@@ -16,4 +16,4 @@ Copy in a stream header writes its full overall composition and available temper
 
 The accepted transfer already records component amounts by phase. Use those to publish phase composition, and reuse the accepted organic-phase fractions for the solved PA draw. Bulk-only column-cycle samples keep their overall table and any independent conditions. The controls read the cached snapshot and never send an engine command or initiate a new flash.
 
-The software mockups are in `tmp/column-phase-inspection-design/preview/`. Layout approval is pending.
+The software mockups are in `tmp/column-phase-inspection-design/preview/`. The revised comparison sheet shows Whole stream and Organic phase in both themes. The standard and minimum sheets include the scrolled view. The revised layout is a design preview.
