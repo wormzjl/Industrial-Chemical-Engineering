@@ -1,15 +1,14 @@
 # heat-gui-renders
 
-2026-11-16, batch `2026-11-16-fouling-corrosion`, layout B of the column's Operation page: `OperationPrototypes` draws the integrity table on the glass and the footer from `OperationColumn.footerButtons` (Close, Clean, Apply; an inactive key drawn off); `operation-integrity-stopped` is unscrolled. Run `GuiPrototypes` with `-Donly=operation`, the class path `build/classes/java/main;build/classes/java/test;build/resources/main;<gson-2.10.1.jar>`.
+Run `GuiPrototypes` with `-Donly=operation` and the class path `build/classes/java/main;build/classes/java/test;build/resources/main;<gson-2.10.1.jar>` for the shipped column Operation layout. The renders cover the four readout tabs, mass display, the smallest Ports and Settings pages, and both themes. Use `tmp/column-operation-design/implemented` for output.
 
 The 0.22.0 equipment-protection follow-up (`efa22cfe`, 2026-11-07) adds `equipment-constructor-removal` to `GuiPrototypes.java`: the shared constructor builder with its physical target and Deconstruct action, in both themes and at both scroll positions. Use `-Donly=equipment-constructor-removal` with the existing prototype recipe; output belongs in an indexed worktree `tmp/` folder.
 
 Purpose: software renders of IChemE screens so their layout can be judged offline.
 
 The placed column's Operation proposal uses `GuiPrototypes` with `-Donly=column-operation-design` and
-`tmp/column-operation-design/proposal` as the output directory. It draws both themes at three panel sizes,
-including the narrow settings view and all four positions and acknowledgement states for the rotary run selector.
-Readouts are illustrative.
+`tmp/column-operation-design/proposal` as the output directory. Its four-state selector sheet uses the shipped
+painter for stopped, running, start queued and stop queued. Readouts in both render sets are illustrative.
 
 Batch: `2026-10-27-heat-exchanger-design`, the heat GUI task (`HEAT_GUI_PLAN.md` section 4), branch `claude/heat-gui-redesign-abb1db`; then `2026-10-28-gui-toolkit` (`GuiPrototypes.java`, the kit's renders). Status: in use since 2026-10-28; it draws the shipped screen code, so it stays as a check of later GUI work.
 

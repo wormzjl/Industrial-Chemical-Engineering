@@ -2,7 +2,7 @@ import com.wormzjl.icheme.client.gui.common.AssemblyColumn;
 import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
-import com.wormzjl.icheme.client.gui.common.kit.Canvas;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -171,85 +171,8 @@ final class ColumnOperationDesign {
                         GuiPrototypes.render(sample, PanelSkin.DARK, false)));
     }
 
-    /** A black 90-degree maintained selector with a steel mounting collar and a single white position mark. */
     private static void selector(GuiPrototypes.Door d, Rect r, Switch position) {
-        int x = r.x() + r.w() / 2;
-        int y = r.y() + r.h() / 2;
-        var c = d.c;
-        c.batch(() -> {
-            selectorCase(c, x, y);
-            disc(c, x, y + 1, 13, 0xC02B2D2B, 0xC0131615);
-            disc(c, x, y, 13, 0xFF727875, 0xFF444A49);
-            disc(c, x, y, 12, 0xFFC5C9C4, 0xFF828885);
-            disc(c, x, y, 10, 0xFF212623, 0xFF303735);
-            disc(c, x, y, 9, 0xFF363C38, 0xFF191E1D);
-            handle(c, x, y, position.on ? 1 : -1);
-            disc(c, x + 27, y + 8, 3, 0xFF73736B, 0xFF30352E);
-            disc(c, x + 27, y + 8, 2, position.waiting ? 0xFFF6D78B : 0xFF4C4331,
-                    position.waiting ? 0xFFBE8533 : 0xFF27251B);
-        });
-        int legend = 0xFFE7EBE5;
-        c.text("OFF", x - 21 - d.m.width("OFF"), y - 7, legend);
-        c.text("ON", x + 21, y - 7, legend);
-        c.fill(x - 12, y - 12, x - 10, y - 11, 0xFFAAB3AE);
-        c.fill(x + 11, y - 12, x + 13, y - 11, 0xFFAAB3AE);
-    }
-
-    /** A shallow die-cast case with a dark face, satin sidewall and two corner screws. */
-    private static void selectorCase(Canvas c, int x, int y) {
-        c.fill(x - 44, y + 14, x + 45, y + 17, 0x66252B2A);
-        c.fill(x - 46, y - 13, x + 47, y + 14, 0xFF4D5655);
-        c.fill(x - 44, y - 15, x + 45, y + 16, 0xFF697471);
-        for (int row = -13; row <= 12; row++) {
-            int inset = row == -13 || row == 12 ? 44 : 45;
-            int face = shade(0xFF4B5355, 0xFF373F40, (row + 13) / 25.0);
-            c.hLine(x - inset, x + inset, y + row, face);
-        }
-        c.hLine(x - 43, x + 43, y - 14, 0xFF96A19B);
-        c.hLine(x - 43, x + 43, y + 14, 0xFF515A57);
-        screw(c, x - 41, y - 10);
-        screw(c, x + 41, y + 9);
-    }
-
-    private static void screw(Canvas c, int x, int y) {
-        disc(c, x, y, 2, 0xFF787E7A, 0xFF535B58);
-        c.hLine(x - 1, x + 1, y - 1, 0xFFCCD0CC);
-        c.hLine(x - 1, x + 1, y, 0xFF474E4B);
-    }
-
-    private static void disc(Canvas c, int x, int y, int radius, int top, int bottom) {
-        for (int row = -radius; row <= radius; row++) {
-            int half = (int) Math.sqrt(radius * radius - row * row);
-            int color = shade(top, bottom, (row + radius) / (2.0 * radius));
-            c.fill(x - half, y + row, x + half + 1, y + row + 1, color);
-        }
-    }
-
-    /** Two faces of the short molded handle, plus the registration line on its tip. */
-    private static void handle(Canvas c, int x, int y, int direction) {
-        double diagonal = Math.sqrt(.5);
-        for (int row = -11; row <= 11; row++) {
-            int face = shade(0xFF656A69, 0xFF34393A, (row + 11) / 22.0);
-            for (int col = -11; col <= 11; col++) {
-                double along = (direction * col - row) * diagonal;
-                double across = (col + direction * row) * diagonal;
-                if (along < -6 || along > 11 || Math.abs(across) > (along > 8 ? 3 : 3.8)) continue;
-                boolean lip = along > 9 || Math.abs(across) > 2.6;
-                int color = lip ? 0xFF151A1D : face;
-                if (along >= 4 && along <= 9.5 && Math.abs(across) < 1.1) color = 0xFFE8E9DD;
-                c.fill(x + col, y + row + 1, x + col + 1, y + row + 2, color);
-            }
-        }
-    }
-
-    private static int shade(int top, int bottom, double share) {
-        int color = 0;
-        for (int shift = 0; shift < 32; shift += 8) {
-            int a = top >> shift & 255;
-            int b = bottom >> shift & 255;
-            color |= (int) Math.round(a + (b - a) * share) << shift;
-        }
-        return color;
+        RotarySwitch.draw(d.c, d.skin, r, new RotarySwitch.State(position.on, position.waiting), "OFF", "ON", false);
     }
 
     private static List<Field> fields(boolean maximum) {
