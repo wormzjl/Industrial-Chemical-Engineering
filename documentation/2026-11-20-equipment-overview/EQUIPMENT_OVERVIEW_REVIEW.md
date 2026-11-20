@@ -24,6 +24,12 @@ The left pane is 124 GUI pixels wide in the compact layout, 152 at the standard 
 
 The layout gate checks editable and read-only accessory fields and meters, all four pressure units and three flow time bases, and the right-side unit positions with and without scroll room. The game-font sheets check the scrolled corrosion group in the light and dark themes.
 
+## Figure and card alignment
+
+The vessel shell, nozzle routes and hit targets use the full plotting area's vertical midpoint. The drawing still fits its aspect ratio and stops growing at the same height cap. The footer labels the fill and the interface between the liquid phases in meters. It shows the body-bottom reference inline when it fits, on a separate line in a tall pane, and in the inventory hover.
+
+The shared composition header centers quantity, temperature and pressure as a group. The sample title and Copy button bound the available space, and the summary wraps to its own row at narrow widths. The same placement draws and hit-tests the controls.
+
 ## Dense fluid
 
 Vessel inventory shares its classification with the cutaway. The selected nozzle direction uses its own accepted temperature, pressure and phase amounts. Single-fluid column nozzle samples use the same classifier when the complete phase split and both conditions are available. The Dense fluid selection survives a change in the solver’s storage row. Mixed transfers and incomplete samples keep the labels of their reported rows. Vessel clipboard JSON records `DENSE` with the accepted amounts or rates and conditions.

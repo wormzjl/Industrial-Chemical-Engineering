@@ -36,3 +36,5 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 - 2026-11-20. Widened the vessel Readings pane and aligned all its units beside their values. Updated the corrosion labels (`0399c090a`). The 99 focused tests passed, and 12 software sheets covered the compact, standard and wide layouts in both themes.
 
 - 2026-11-20. Scoped device status to local releases and attached pipes (`e41730efd`). Added Gas–liquid separation warnings and a single scrollable list of vessel inventory and all inlet and outlet samples (`4ffa0eae0`). The 195 focused tests and all 141 required fluid GameTests passed. Checked 13 vessel sheets in both themes and matched all 12 column sheets to their baselines.
+
+- 2026-11-20. Centered the shared vessel drawing in tall panes and labeled the fill height, liquid interface and datum (`57b08e79e`). Centered the summary measurements in the shared composition header (`bacdf1cf4`). The 65 focused tests passed. Rendered 14 vessel sheets and 12 column sheets in both themes.
