@@ -17,6 +17,7 @@ import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 import static com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.*;
@@ -25,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class VesselFigureTest {
     private static final Measure FONT = Measure.fixed(6);
     private static final Texts WORDS = new Texts("Inventory", "Vapor", "Organic", "Aqueous", "Dense fluid",
-            "Unsettled liquids", "Empty", "Awaiting publication", "1.40 m", "0.72 m", "Body bottom");
+            "Unsettled liquids", "Empty", "Awaiting publication", "Fill level 1.40 m", "Interface 0.72 m", "From body bottom");
     private static final Rect MINIMUM = new Rect(12, 23, 111, 90);
     private static final Rect STANDARD = new Rect(12, 23, 120, 144);
 
@@ -49,6 +50,40 @@ class VesselFigureTest {
                 assertEquals(marker.tooltip(), layout.tip(target));
             }
         }
+    }
+
+    @Test
+    void cappedDrawingAndNozzleMoveToTheMiddleAsThePaneGrows() {
+        var shorter = new Rect(12, 23, 160, 220);
+        var taller = new Rect(shorter.x(), shorter.y(), shorter.w(), 420);
+        var nozzle = new Marker("vent", Part.NOZZLE, new Position(.5, 1), Side.TOP, Flow.OUT,
+                "Vapor out", List.of("Vapor outlet"));
+        for (var geometry : List.of(VesselGeometry.round(VERTICAL_DRUM, 2.4, 4.8, 0, 0),
+                VesselGeometry.round(HORIZONTAL_DRUM, 2.4, 7, .84, .58),
+                VesselGeometry.round(CYLINDER, 10, 6, 0, 0), VesselGeometry.round(SPHERE, 6, 0, 0, 0))) {
+            var contents = new Contents(true, true, false, geometry.capacity() * .25, geometry.capacity() * .1,
+                    0, List.of(), Double.NaN);
+            var input = new Input(geometry, contents, List.of(nozzle), WORDS, geometry.height(), .5);
+            var first = VesselFigure.layout(shorter, input, FONT);
+            var second = VesselFigure.layout(taller, input, FONT);
+            int center = taller.x() + taller.w() / 2;
+            int[] shell = hitRows(second, center, false);
+            int move = (taller.h() - shorter.h()) / 2;
+            assertTrue(shell.length > 0, geometry.form().name());
+            assertArrayEquals(IntStream.of(hitRows(first, center, false)).map(y -> y + move).toArray(), shell);
+            assertArrayEquals(IntStream.of(hitRows(first, center, true)).map(y -> y + move).toArray(), hitRows(second, center, true));
+            double plottingMidpoint = taller.y() + (taller.h() - 2 - 3 * Measure.LINE) / 2.0;
+            assertEquals(plottingMidpoint, (shell[0] + shell[shell.length - 1]) / 2.0, 1.0, geometry.form().name());
+            assertEquals(List.of("Inventory", "Fill level 1.40 m", "Interface 0.72 m", "From body bottom"),
+                    second.tip(new Target(Part.INVENTORY, "")));
+        }
+    }
+
+    private static int[] hitRows(Layout layout, int x, boolean nozzle) {
+        return IntStream.range(layout.area().y(), layout.area().bottom()).filter(y -> {
+            var target = layout.hit(x, y);
+            return target != null && (target.part() == Part.NOZZLE) == nozzle;
+        }).toArray();
     }
 
     @Test

@@ -125,8 +125,8 @@ final class VesselOverviewData {
         var words = new VesselFigure.Texts(texts.get("overview.inventory"), texts.get("overview.vapour"),
                 texts.get("overview.organic"), texts.get("overview.aqueous"), texts.get("phase.dense"),
                 texts.get("overview.unsettled"), texts.get("overview.empty"), texts.get("overview.waiting"),
-                Double.isFinite(height) ? quantity(height, "m") : "",
-                Double.isFinite(interfaceLevel) ? quantity(interfaceLevel, "m") : "", texts.get("overview.bottom_datum"));
+                heightReadout(texts, "overview.fill_height", height),
+                heightReadout(texts, "overview.interface_height", interfaceLevel), texts.get("overview.bottom_datum"));
 
         var markers = new ArrayList<Marker>();
         var sources = new ArrayList<Source>();
@@ -157,6 +157,10 @@ final class VesselOverviewData {
         var boot = shape.bootPlace();
         double bootCenter = boot == null ? .5 : 1 - boot.station() / shape.overallLength();
         return new Overview(new VesselFigure.Input(geometry, contents, markers, words, shellHeight, bootCenter), List.copyOf(sources));
+    }
+
+    private static String heightReadout(HeatControlColumn.Texts texts, String key, double height) {
+        return Double.isFinite(height) ? texts.get(key, quantity(height, "m").replace(' ', '\u00a0')) : "";
     }
 
     private void addInstruments(List<Marker> markers, @Nullable FluidNetwork.MenuData data,

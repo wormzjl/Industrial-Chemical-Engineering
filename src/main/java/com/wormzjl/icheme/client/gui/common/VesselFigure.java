@@ -18,6 +18,10 @@ public final class VesselFigure {
     private static final int GOLD = 0xFFFFD595, BLUE = 0xFF9ACDF2, STEEL = 0xFF607481;
     private static final int EMPTY = 0xFF202A31, SOLIDS = 0xFF484A46;
 
+    private static final int MIN_DRAWING = 14, MAX_BODY_HEIGHT = 126;
+    private static final int TOP_CLEARANCE = 16, BOTTOM_CLEARANCE = 15;
+    private static final int FOOTER_LINE_LIMIT = 2;
+
     public enum Part { INVENTORY, VAPOUR, ORGANIC, AQUEOUS, DENSE, UNSETTLED, NOZZLE, INSTRUMENT, ACCESSORY }
     public enum Side { TOP, BOTTOM, LEFT, RIGHT, FRONT, REAR }
     public enum Flow { UNATTACHED, IDLE, IN, OUT, BOTH }
@@ -201,25 +205,22 @@ public final class VesselFigure {
         int footer = area.bottom() - 2;
         if (!contents.known() || empty(contents)) {
             String status = contents.known() ? texts.empty() : texts.unavailable();
-            if (area.w() > 8) {
-                var lines = measure.wrap(status, area.w() - 8);
-                if (lines.size() <= 2) {
-                    for (String line : lines.reversed()) footer = footer(labels, area, measure, footer, line, Palette.MUTED);
-                }
-            }
-        }
-        else if (!contents.dense()) {
-            footer = footer(labels, area, measure, footer, texts.interfaceLevel(), BLUE);
+            footer = footer(labels, area, measure, footer, status, Palette.MUTED);
+        } else if (!contents.dense()) {
             String level = texts.level();
             if (!level.isBlank() && !texts.datum().isBlank()) {
                 String withDatum = level + "  " + texts.datum();
+                // At tall sizes even three wrapped captions leave room for the full drawing.
+                int tall = TOP_CLEARANCE + MAX_BODY_HEIGHT + BOTTOM_CLEARANCE + 2 + 3 * FOOTER_LINE_LIMIT * Measure.LINE;
                 if (measure.width(withDatum) <= area.w() - 8) level = withDatum;
+                else if (area.h() >= tall) footer = footer(labels, area, measure, footer, texts.datum(), Palette.MUTED);
             }
+            footer = footer(labels, area, measure, footer, texts.interfaceLevel(), BLUE);
             footer = footer(labels, area, measure, footer, level, GOLD);
         }
         var drawing = new Rect(area.x(), area.y(), area.w(), Math.max(0, footer - area.y()));
         var body = Body.fit(drawing, input);
-        if (drawing.w() < 14 || drawing.h() < 14)
+        if (drawing.w() < MIN_DRAWING || drawing.h() < MIN_DRAWING)
             return new Layout(area, input, body, List.of(), List.of(), labels, List.of(), Integer.MAX_VALUE, Integer.MAX_VALUE);
 
         var markers = new ArrayList<PlacedMarker>();
@@ -251,9 +252,15 @@ public final class VesselFigure {
     }
 
     private static int footer(List<Label> labels, Rect area, Measure measure, int bottom, String text, int ink) {
-        if (text.isBlank() || measure.width(text) > area.w() - 8 || bottom - Measure.LINE < area.y()) return bottom;
-        int top = bottom - Measure.LINE;
-        labels.add(new Label(new Rect(area.x() + 4, top, measure.width(text), measure.height()), text, ink, null));
+        if (text.isBlank() || area.w() <= 8) return bottom;
+        var lines = measure.wrap(text, area.w() - 8);
+        int top = bottom - lines.size() * Measure.LINE;
+        if (lines.size() > FOOTER_LINE_LIMIT || top - area.y() < MIN_DRAWING) return bottom;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            var bounds = new Rect(area.x() + 4, top + i * Measure.LINE, measure.width(line), measure.height());
+            labels.add(new Label(bounds, line, ink, null));
+        }
         return top;
     }
 
@@ -269,10 +276,10 @@ public final class VesselFigure {
             double shellHeight = g.form() == VesselGeometry.Form.CYLINDER
                     ? Math.max(g.height(), input.shellHeight()) : g.height();
             int roomX = Math.max(1, Math.min(154, area.w() - 36));
-            int roomY = Math.max(1, Math.min(126, area.h() - 31));
-            double pixels = Math.min(roomX / width, roomY / (shellHeight + g.bootDepth()));
+            int roomY = Math.max(1, area.h() - TOP_CLEARANCE - BOTTOM_CLEARANCE);
+            double pixels = Math.min(roomX / width, Math.min(MAX_BODY_HEIGHT, roomY) / (shellHeight + g.bootDepth()));
             double center = area.x() + area.w() / 2.0;
-            int bottom = area.y() + 16 + (int) Math.round((roomY + (shellHeight - g.bootDepth()) * pixels) / 2.0);
+            int bottom = area.y() + TOP_CLEARANCE + (int) Math.round((roomY + (shellHeight - g.bootDepth()) * pixels) / 2.0);
             return new Body(g, shellHeight, width, pixels, center, bottom, input.bootCenter());
         }
 
