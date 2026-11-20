@@ -25,6 +25,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.HandlerThread;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.handler.codec.EncoderException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -68,6 +71,8 @@ import java.util.*;
 public final class FluidNetwork {
     private static final Gson JSON=new Gson();
     public static final int MAX_JSON=262144;
+    /** Leaves space for the payload ID and headers below the 1 MiB clientbound payload limit. */
+    public static final int MAX_LIVE_JSON_BYTES=1_000_000;
     public static final int MAX_EDIT_JSON=4096;
     private FluidNetwork() {}
     /** The compressor's pressure-ratio bounds (plan Appendix B): at least 1 % over the suction, at most tenfold. */
@@ -168,6 +173,10 @@ public final class FluidNetwork {
             // A crystal (owner decision D23) is made of a component of the axis, wherever the view shows solids.
             if(view.state()!=null)requireCrystalAxis(view.state().solids(),components);
             if(view.pipeInfo()!=null)requireCrystalAxis(view.pipeInfo().contents().solids(),components);
+            if(view.tank()!=null)for(var nozzle:view.tank().nozzles()) {
+                requireVesselStreamAxis(nozzle.entering(),components);
+                requireVesselStreamAxis(nozzle.leaving(),components);
+            }
             if(view.filter()!=null)requireCrystalAxis(view.filter().captured(),components);
             for(var transfer:view.pipeHistory()){requireCrystalAxis(transfer.forward().solids(),components);requireCrystalAxis(transfer.reverse().solids(),components);}
             for(var p:presets)if(p.moleFractions().length!=components.size())throw new IllegalArgumentException("Fluid preset axis mismatch");
@@ -217,6 +226,11 @@ public final class FluidNetwork {
     private static void requirePhaseAxis(double[][] phases,int components) {
         if(phases.length!=3)throw new IllegalArgumentException("Fluid phase count mismatch");
         for(var phase:phases)if(phase.length!=components)throw new IllegalArgumentException("Fluid phase axis mismatch");
+    }
+    private static void requireVesselStreamAxis(FluidView.Port stream,List<String> components) {
+        if(stream==null)return;
+        requirePhaseAxis(stream.phaseMoles(),components.size());
+        requireCrystalAxis(stream.solids(),components);
     }
     private static void requireCrystalAxis(com.wormzjl.icheme.science.fluid.state.SolidInventory solids,List<String> components) {
         for(var p:solids.crystals())if(!components.contains(p.material().crystal().component()))throw new IllegalArgumentException("Crystal off the fluid axis: "+p.material().id());
@@ -278,8 +292,18 @@ public final class FluidNetwork {
     public record LivePayload(int menuId,long identity,String json) implements CustomPacketPayload {
         public static final Type<LivePayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_live"));
         public static final StreamCodec<RegistryFriendlyByteBuf,LivePayload> STREAM_CODEC=new StreamCodec<>() {
-            public LivePayload decode(RegistryFriendlyByteBuf b){return new LivePayload(b.readVarInt(),b.readLong(),b.readUtf(MAX_JSON));}
-            public void encode(RegistryFriendlyByteBuf b,LivePayload p){b.writeVarInt(p.menuId);b.writeLong(p.identity);b.writeUtf(p.json,MAX_JSON);}
+            public LivePayload decode(RegistryFriendlyByteBuf b) {
+                int menu=b.readVarInt();
+                long identity=b.readLong();
+                int bytes=Wire.count(b,MAX_LIVE_JSON_BYTES,1,"fluid live JSON byte");
+                return new LivePayload(menu,identity,b.readCharSequence(bytes,StandardCharsets.UTF_8).toString());
+            }
+            public void encode(RegistryFriendlyByteBuf b,LivePayload p) {
+                if(ByteBufUtil.utf8Bytes(p.json)>MAX_LIVE_JSON_BYTES)throw new EncoderException("Oversized fluid live JSON");
+                b.writeVarInt(p.menuId);
+                b.writeLong(p.identity);
+                b.writeUtf(p.json,MAX_LIVE_JSON_BYTES);
+            }
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }

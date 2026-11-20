@@ -50,7 +50,7 @@ public final class PhysicalRegistry {
     private final Host host;
     private final Map<Long,String> diagnostics=new HashMap<>();
     private final Map<Long,List<PhysicalFluidTopology.View>> pipeViews=new HashMap<>();
-    private final Map<Long,Map<Long,PhysicalFluidTopology.Direction>> tankFaces=new HashMap<>();
+    private final Map<Long,Map<Long,PhysicalFluidTopology.Contact>> tankContacts=new HashMap<>();
     /** Each owned device's island; for a fixed boundary (a generator or a void), the lowest of its islands. */
     private final Map<Long,Long> owners=new HashMap<>();
     /**
@@ -168,7 +168,7 @@ public final class PhysicalRegistry {
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var compiled=PhysicalFluidTopology.compile(active.values().stream().map(WorldTopologyLedger.Registration::device).toList(),stock,cakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(active.values()),closedSides(active.values()),fouling(active.values()));
-        diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankFaces.putAll(compiled.tankFaces());
+        diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
         for(var island:compiled.islands()) {
             var graph=island.graph();
             var ids=java.util.stream.Stream.concat(java.util.stream.Stream.concat(graph.pipes().stream().map(p->byPipe.get(p.id())),
@@ -365,8 +365,16 @@ public final class PhysicalRegistry {
     }
     /** The compiled connections a device's view reports. */
     public List<PhysicalFluidTopology.View> pipeViews(long device){return pipeViews.getOrDefault(device,List.of());}
-    /** A tank's compiled connections by the face each leaves it by (compiled pipe id to face), from the same compile as its island. */
-    public Map<Long,PhysicalFluidTopology.Direction> tankFaces(long tank){return tankFaces.getOrDefault(tank,Map.of());}
+    /** The exact reservoir contact of each pipe, from the same compile as the island. */
+    Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){return tankContacts.getOrDefault(tank,Map.of());}
+    public Map<Long,PhysicalFluidTopology.Direction> tankFaces(long tank){return PhysicalFluidTopology.faces(tankContacts(tank));}
+
+    /** A fitted pipe may be shut or may stop at a dead end before reaching a compiled connection. */
+    boolean tankNozzleAttached(PhysicalFluidTopology.Device tank,PhysicalFluidTopology.Contact contact) {
+        var neighbour=PhysicalFluidTopology.across(topology::activeAt,WorldTopologyLedger.Registration::device,
+                tank,contact.cell(),contact.direction());
+        return neighbour!=null&&tank.mechanicallyJoins(neighbour.device(),contact.cell(),contact.direction());
+    }
     /** The applied devices in one chunk. */
     public Collection<Long> chunk(String dimension,long chunk){var ids=chunkMembers.get(new ChunkKey(dimension,chunk));return ids==null?List.of():Collections.unmodifiableSet(ids);}
     @FunctionalInterface public interface ChunkVisitor{void visit(String dimension,long chunk,Collection<Long> devices);}
@@ -615,9 +623,9 @@ public final class PhysicalRegistry {
         for(var entry:changed.entrySet()){var before=active.get(entry.getKey());if(entry.getValue().isEmpty()){if(before!=null){removedDevices.add(entry.getKey());removedRecords.add(before);}}else{var after=entry.getValue().orElseThrow();if(before==null)addedRecords.add(after);else if(!before.device().position().equals(after.device().position())){removedRecords.add(before);addedRecords.add(after);}}}
         host.topology(batch.dimension(),eventIds,affected,replacements,batch.tick(),topology.onlineTick(),additions,removed.keySet(),recovered==null?Map.of():Map.of(PhysicalFluidTopology.filterIdentity(recoveredFilter),released),()->{
             topology.commit(prepared);
-            for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankFaces.remove(id);}
-            for(long id:removedDevices){diagnostics.remove(id);pipeViews.remove(id);tankFaces.remove(id);owners.remove(id);fixedOwners.remove(id);fixedStates.remove(id);fixedModels.remove(id);}
-            diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankFaces.putAll(compiled.tankFaces());
+            for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);}
+            for(long id:removedDevices){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);owners.remove(id);fixedOwners.remove(id);fixedStates.remove(id);fixedModels.remove(id);}
+            diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
             for(var entry:origins.entrySet())if(fixedDevice(entry.getKey())){fixedStates.put(entry.getKey(),entry.getValue().node());fixedModels.put(entry.getKey(),entry.getValue().model());}
             for(long island:affected){var devices=members.remove(island);if(devices!=null)for(long device:devices)unbind(device,island);}
             replacementMembers.forEach((island,devices)->{members.put(island,devices);for(long device:devices)bind(device,island);});

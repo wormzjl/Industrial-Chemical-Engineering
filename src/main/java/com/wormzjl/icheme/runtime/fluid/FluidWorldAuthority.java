@@ -2337,6 +2337,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         final List<List<Integer>> incident;
         final Map<Long,List<PipeTransfer>> transfers=new HashMap<>();
         private final Map<Long,Double> heat=new HashMap<>();
+        private Map<Long,PassiveStepSolver.PipeObservation> observations;
         private BitSet dependent,standing;
         ViewIndex(IslandCoordinator.Snapshot snapshot) {
             this.snapshot=snapshot;var graph=snapshot.graph();
@@ -2353,6 +2354,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         List<Integer> incident(int node){return node<0?List.of():incident.get(node);}
         /** The heat node {@code node}'s HEAT boundaries booked over the interval, J (0 for none). */
         double heat(long node){return heat.getOrDefault(node,0.0);}
+        PassiveStepSolver.PipeObservation observation(long pipe) {
+            if(observations==null) {
+                observations=new HashMap<>();
+                snapshot.lastResult().ifPresent(result->result.observations().forEach(row->observations.put(row.pipe(),row)));
+            }
+            return observations.get(pipe);
+        }
         BitSet dependent(){if(dependent==null)dependent=ControlConstraints.dependent(snapshot.graph());return dependent;}
         BitSet standing(){if(standing==null)standing=ControlConstraints.standing(snapshot.graph());return standing;}
     }

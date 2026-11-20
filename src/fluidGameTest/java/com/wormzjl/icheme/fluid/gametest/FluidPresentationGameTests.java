@@ -5,9 +5,16 @@ import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.fluid.*;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -88,6 +95,59 @@ public final class FluidPresentationGameTests {
             }
             assertCleaned(helper,world,id);
         });
+    }
+
+    @GameTest(template="empty",timeoutTicks=2000,batch="vessel-overview-replay")
+    public static void aPlacedDrumPublishesItsNozzlesBeforeTheMenuReplaysThem(GameTestHelper helper) {
+        var level=helper.getLevel();
+        var world=FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        var origin=helper.absolutePos(new BlockPos(4,1,4));
+        var shape=EquipmentShape.drum(3,3,EquipmentShape.Orientation.VERTICAL,EquipmentShape.Heading.NORTH,0);
+        EquipmentStructure.place(level,origin,shape,Paint.DEFAULT,Integer.MAX_VALUE);
+        var nodeCell=ShapeRasterizer.fluidCell(shape);
+        var node=origin.offset(nodeCell.x(),nodeCell.y(),nodeCell.z());
+        var entity=(EquipmentShellBlockEntity)level.getBlockEntity(node);
+        long id=entity.fluidIdentity();
+        var ports=ShapeRasterizer.ports(shape);
+        var top=ports.stream().max(Comparator.comparingInt(ShapeRasterizer.Port::dy)).orElseThrow();
+        var face=Direction.fromDelta(top.dx(),top.dy(),top.dz());
+        var nozzle=origin.offset(top.cell().x(),top.cell().y(),top.cell().z());
+        var pipe=nozzle.relative(face);
+        var source=pipe.relative(face);
+        level.setBlock(source,ModBlocks.FLUID_GENERATOR.get().defaultBlockState(),3);
+        long sourceId=identity(helper,source);
+        var nitrogen=FluidDeviceSpec.nitrogen(MaterialRuntime.active()).composition();
+        TankCharge.run(world,sourceId,new FluidDeviceSpec(1,298.15,200000,nitrogen));
+        level.setBlock(pipe,ModBlocks.FLUID_PIPE.get().defaultBlockState(),3);
+        long pipeId=identity(helper,pipe);
+        var player=player(helper,"VesselOverviewReplay",node);
+        var early=open(player,node,id,91);
+        helper.assertTrue(!world.replayOnOpen(early),"A newly placed drum already had published data");
+        close(player,early);
+
+        helper.startSequence().thenWaitUntil(()->{
+            var view=entity.lastView();
+            helper.assertTrue(view!=null&&view.tank()!=null&&view.tank().nozzles().stream().anyMatch(n->n.entering()!=null),
+                    "Waiting for the published drum inlet stream");
+        }).thenExecute(()->{
+            var published=entity.lastView();
+            var nozzles=published.tank().nozzles();
+            helper.assertTrue(nozzles.size()==ports.size(),"A registered physical nozzle is missing");
+            var cell=new PhysicalFluidTopology.Position(level.dimension().location().toString(),nozzle.getX(),nozzle.getY(),nozzle.getZ());
+            var inlet=nozzles.stream().filter(n->n.cell().equals(cell)&&n.face().name().equals(face.name())).findFirst().orElseThrow();
+            helper.assertTrue(inlet.connected()&&inlet.sampled()&&inlet.entering()!=null&&inlet.leaving()==null,
+                    "The accepted inlet stream was assigned to the wrong nozzle or direction");
+            helper.assertTrue(nozzles.stream().filter(n->n!=inlet).noneMatch(FluidView.VesselNozzle::sampled),
+                    "An unpiped nozzle acquired an accepted sample");
+            var menu=open(player,node,id,92);
+            helper.assertTrue(world.replayOnOpen(menu),"Opening did not replay the cached nozzle view");
+            helper.assertTrue(world.deliveries(menu).isEmpty()&&entity.lastView()==published,"Opening triggered a scheduled publication");
+            close(player,menu);
+            level.removeBlock(pipe,false);
+            level.removeBlock(source,false);
+            var controller=ShapeRasterizer.layout(shape).controller();
+            EquipmentTestCleanup.remove(level,origin.offset(controller.x(),controller.y(),controller.z()));
+        }).thenWaitUntil(()->assertCleaned(helper,world,id,sourceId,pipeId)).thenSucceed();
     }
 
     /** A change and an invalid form each carry their own scheduled outcome. */

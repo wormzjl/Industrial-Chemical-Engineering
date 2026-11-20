@@ -264,8 +264,16 @@ final class ViewBuilder {
         double seconds=snapshot.lastResult().map(PassiveIntervalSolver.Result::advancedSeconds).orElse(0.0);
         var view=new FluidView(id,registration.revision(),snapshot.clock().committedTick(),authority.topology.onlineTick(),status,state,flow,history,devicePressureChange,
                 seconds,routes,filter);
-        if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0)view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,snapshot.lastResult().orElse(null),authority.registry.tankFaces(id)))
-                .withTank(TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,snapshot.lastResult().orElse(null)));
+        if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0) {
+            var result=snapshot.lastResult().orElse(null);
+            var contacts=authority.registry.tankContacts(id);
+            var tank=TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,result);
+            if(active!=null) {
+                var device=active.device();
+                tank=tank.withNozzles(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.tankNozzleAttached(device,contact)));
+            }
+            view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts))).withTank(tank);
+        }
         if(registration.device().kind()==TopologyCompiler.Kind.PIPE||registration.device().filter()||registration.device().actuator()||registration.device().kind()==TopologyCompiler.Kind.HEAT_SIDE)
             view=view.withPipeInfo(PipePresentation.withBulkSpeed(
                 PipePresentation.inspect(registration.device(),snapshot.graph(),mappings,history,seconds,authority.componentNames.size()),

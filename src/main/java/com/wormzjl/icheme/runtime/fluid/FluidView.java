@@ -226,8 +226,8 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                 throw new IllegalArgumentException("Invalid flare presentation");
         }
     }
-    /** A tank has six faces and each face one neighbour, so it has at most six connections. */
-    public static final int MAXIMUM_OUTLETS=6;
+    /** A one-block tank has six faces. A built vessel can have more registered nozzle cells. */
+    public static final int MAXIMUM_OUTLETS=PhysicalFluidTopology.MAXIMUM_PORTS;
     /** Source-side convenience for devices without pipe inspection, not a wire-format fallback. */
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter){
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,null,List.of(),null,null,null,null,null,null,null,null);
@@ -255,15 +255,25 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      */
     public record Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,
                        double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,
-                       @org.jetbrains.annotations.Nullable CarryOver carried) {
+                       @org.jetbrains.annotations.Nullable CarryOver carried,List<VesselNozzle> nozzles) {
+        public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,
+                    com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,CarryOver carried) {
+            this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,List.of());
+        }
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,null);}
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(capacity,levelHeight));}
         public Tank {
+            nozzles=List.copyOf(nozzles);
+            if(nozzles.size()>MAXIMUM_OUTLETS||nozzles.stream().map(n->new PhysicalFluidTopology.Contact(n.cell(),n.face())).distinct().count()!=nozzles.size())
+                throw new IllegalArgumentException("Invalid vessel nozzle list");
             java.util.Objects.requireNonNull(geometry,"Invalid tank presentation: missing geometry");if(Math.abs(geometry.capacity()-capacity)>capacity*1e-8||Math.abs(geometry.height()-levelHeight)>levelHeight*1e-8)throw new IllegalArgumentException("Invalid tank presentation: geometry mismatch");
             if(!(levelHeight>0)||!Double.isFinite(levelHeight)||!(ventKgPerSecond>=0)||!Double.isFinite(ventKgPerSecond)||!(spillKgPerSecond>=0)||!Double.isFinite(spillKgPerSecond)||!(capacity>0)||!Double.isFinite(capacity))
                 throw new IllegalArgumentException("Invalid tank presentation");
             if((topPressure==null)!=(bottomPressure==null)||topPressure!=null&&(!Double.isFinite(topPressure)||!(topPressure>0)||!Double.isFinite(bottomPressure)||bottomPressure<topPressure))
                 throw new IllegalArgumentException("Invalid tank pressures");
+        }
+        Tank withNozzles(List<VesselNozzle> readings) {
+            return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,readings);
         }
         /** The liquid's height over the bottom, m: its condensed volume (both liquids and the solids) over the footprint
          * {@code capacity / levelHeight}. */
@@ -273,6 +283,21 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
          * open vessel stands at the air's pressure and never holds a dense fluid: its display and roof read {@link #level(State)}. */
         public double level(State state,double dense){return state==null?0:geometry.heightAt(DenseReadings.levelVolume(state,dense));}
     }
+    /**
+     * A registered vessel nozzle identified by its world cell and outward face. Connected means a line is fitted.
+     * Sampled means an accepted interval covers the nozzle. A sampled nozzle with neither stream is idle.
+     * Each reported stream gives a positive rate in its named direction, including on a relief vent to atmosphere.
+     */
+    public record VesselNozzle(PhysicalFluidTopology.Position cell,PhysicalFluidTopology.Direction face,boolean connected,boolean sampled,
+                               @org.jetbrains.annotations.Nullable Port entering,@org.jetbrains.annotations.Nullable Port leaving) {
+        public VesselNozzle {
+            Objects.requireNonNull(cell);
+            Objects.requireNonNull(face);
+            if(!sampled&&(entering!=null||leaving!=null)||entering!=null&&entering.massFlow()<=0||leaving!=null&&leaving.massFlow()<=0)
+                throw new IllegalArgumentException("Invalid vessel nozzle sample");
+        }
+    }
+
     /**
      * What a vessel's outlets carried beside their own phase over the last slice ({@code Separation.Carried}): water per
      * oil and oil per water (m³/m³), and the liquid share of the gas outlet's volume. Null where that law does not act on
@@ -424,16 +449,22 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * nothing, its mass flow (kg/s, negative against the nozzle's direction), and what it carries per second by phase:
      * mol/s on the menu's axis and m³/s, in the order of {@link PipeTransfer.Stream} (hydrocarbon liquid, water, vapour).
      */
-    public record Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes) {
+    public record Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes,
+                       @org.jetbrains.annotations.Nullable SolidInventory solids) {
+        public Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes) {
+            this(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,null);
+        }
         public Port {
+            if(solids!=null&&solids.empty())solids=null;
             Objects.requireNonNull(role);Objects.requireNonNull(phaseMoles);Objects.requireNonNull(phaseVolumes);
             phaseMoles=Arrays.stream(phaseMoles).map(double[]::clone).toArray(double[][]::new);phaseVolumes=phaseVolumes.clone();
             if(role.length()>32||temperature!=null&&!(temperature>0&&Double.isFinite(temperature))||pressure!=null&&!Double.isFinite(pressure)||!Double.isFinite(massFlow)
-                    ||phaseMoles.length!=3||phaseVolumes.length!=3)throw new IllegalArgumentException("Invalid heat port presentation");
-            for(int p=0;p<3;p++){if(!(phaseVolumes[p]>=0)||!Double.isFinite(phaseVolumes[p]))throw new IllegalArgumentException("Invalid heat port phase");for(double n:phaseMoles[p])if(!(n>=0)||!Double.isFinite(n))throw new IllegalArgumentException("Invalid heat port amount");}
+                    ||phaseMoles.length!=3||phaseVolumes.length!=3)throw new IllegalArgumentException("Invalid nozzle stream");
+            for(int p=0;p<3;p++){if(!(phaseVolumes[p]>=0)||!Double.isFinite(phaseVolumes[p]))throw new IllegalArgumentException("Invalid nozzle stream phase");for(double n:phaseMoles[p])if(!(n>=0)||!Double.isFinite(n))throw new IllegalArgumentException("Invalid nozzle stream amount");}
         }
         @Override public double[][] phaseMoles(){return Arrays.stream(phaseMoles).map(double[]::clone).toArray(double[][]::new);}
         @Override public double[] phaseVolumes(){return phaseVolumes.clone();}
+        @Override public SolidInventory solids(){return solids==null?SolidInventory.EMPTY:solids;}
     }
     /**
      * An exchanger's control lines as the side's screen draws them (fluid-16, W8): this side's lines {@code status} by
