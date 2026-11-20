@@ -8,6 +8,8 @@ import com.wormzjl.icheme.client.gui.common.AssemblyDiagram.Part;
 import com.wormzjl.icheme.client.gui.common.AssemblyDiagram.Text;
 import com.wormzjl.icheme.client.gui.flowsheet.AssemblyBlock;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard;
+import com.wormzjl.icheme.client.gui.common.ColumnComposition;
+import com.wormzjl.icheme.client.gui.common.CompositionPhase;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.InformationDetail;
@@ -52,6 +54,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -83,7 +86,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private final Map<OperationReadouts.Page, ScrollView> readoutScroll = new EnumMap<>(OperationReadouts.Page.class);
     private OperationReadouts.Page readout = OperationReadouts.Page.BASIC_INFO;
     private OperationReadouts.Group compositionGroup = OperationReadouts.Group.INPUT;
-    private final Map<OperationReadouts.StreamKey, OperationView.FluidPhase> compositionPhases = new HashMap<>();
+    private final Map<OperationReadouts.StreamKey, CompositionPhase> compositionPhases = new HashMap<>();
+    private final Map<OperationView.Composition, ColumnComposition> compositionSamples = new IdentityHashMap<>();
     private @Nullable OperationReadouts.StreamKey revealComposition;
     private String copyFeedback = "";
     private int copyFeedbackTicks;
@@ -637,6 +641,10 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         return ProcessUi.materialName(MaterialRuntime.active().name(id), InformationDetail.NORMAL);
     }
 
+    private ColumnComposition compositionSample(OperationView.Composition stream) {
+        return compositionSamples.computeIfAbsent(stream, ColumnComposition::of);
+    }
+
     private void drawReadout(GuiCanvas canvas, Skin skin, OperationView operating, int mouseX, int mouseY) {
         var box = skin.well(canvas, operationLayout().glass());
         if (readout == OperationReadouts.Page.COMPOSITIONS) box = OperationReadouts.compositionScroll(box);
@@ -644,11 +652,16 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var measure = GuiCanvas.measure(font);
         var detail = ClientConfig.informationDetail();
         if (reading == null || operating != readoutSnapshot || detail != readoutDetail) {
-            if (operating != readoutSnapshot)
-                compositionPhases.entrySet().removeIf(entry -> !entry.getKey().phaseAvailable(operating, entry.getValue()));
+            if (operating != readoutSnapshot) {
+                compositionSamples.clear();
+                compositionPhases.entrySet().removeIf(entry -> {
+                    var stream = entry.getKey().sample(operating);
+                    return stream == null || compositionSample(stream).detail(entry.getValue()) == null;
+                });
+            }
             reading = OperationReadouts.layout(readout, operating, ClientConfig.operationUnits(), AssemblyScreen::lang,
                     lines.w(), measure, detail, compositionGroup, AssemblyScreen::componentName, diagram,
-                    compositionPhases, operationLayout().compact());
+                    compositionPhases, operationLayout().compact(), this::compositionSample);
             readoutSnapshot = operating;
             readoutDetail = detail;
         }

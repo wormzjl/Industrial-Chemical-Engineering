@@ -564,7 +564,7 @@ public class OperationColumnTest {
                 assertFalse(overview.fills.contains(Palette.TEAL));
                 var organic = overview.action(whole, "Organic phase");
                 assertEquals(key, organic.stream());
-                assertEquals(FluidPhase.ORGANIC, organic.phase());
+                assertEquals(CompositionPhase.ORGANIC, organic.phase());
                 assertTrue(organic.active());
                 var aqueous = overview.action(whole, "Aqueous phase");
                 assertFalse(aqueous.active());
@@ -575,7 +575,7 @@ public class OperationColumnTest {
                 }
 
                 var selected = OperationReadouts.layout(Page.COMPOSITIONS, view, units, t, width, M, InformationDetail.NORMAL,
-                        Group.INPUT, Function.identity(), null, Map.of(key, FluidPhase.ORGANIC), compact);
+                        Group.INPUT, Function.identity(), null, Map.of(key, CompositionPhase.ORGANIC), compact);
                 var inset = paint(selected, width);
                 assertTrue(inset.hasStartingWith("Organic phase") && inset.has("N-pentane"));
                 assertTrue(inset.has(units.mass() ? "90.000" : "85.000"));
@@ -600,12 +600,12 @@ public class OperationColumnTest {
                 assertNull(whole.actionAt(scrolled, tab.bottom(), scrolled.x() + tab.x(), scrolled.y() - 1));
             }
         }
-        assertTrue(key.phaseAvailable(view, FluidPhase.ORGANIC));
+        assertTrue(key.phaseAvailable(view, CompositionPhase.ORGANIC));
         var next = view.withReadings(List.of(new Composition(key.kind(), key.index(), bulk,
                 new StreamState(369.15, 245_000, ReadingSource.NOZZLE, List.of()))), null, null);
-        assertFalse(key.phaseAvailable(next, FluidPhase.ORGANIC));
+        assertFalse(key.phaseAvailable(next, CompositionPhase.ORGANIC));
         var refreshed = OperationReadouts.layout(Page.COMPOSITIONS, next, UNITS.getFirst(), t, 272, M,
-                InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, Map.of(key, FluidPhase.ORGANIC), true);
+                InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, Map.of(key, CompositionPhase.ORGANIC), true);
         var fallback = paint(refreshed, 272);
         assertTrue(fallback.has("Component") && fallback.has("Methane") && fallback.has("Phase split unavailable"));
         assertFalse(fallback.fills.contains(Palette.TEAL));
@@ -629,7 +629,7 @@ public class OperationColumnTest {
         var key = new StreamKey(CompositionKind.FEED, 0);
         for (int width : List.of(172, 420)) {
             boolean compact = CompositionCard.compactFor(width);
-            for (var selections : List.of(Map.<StreamKey, FluidPhase>of(), Map.of(key, FluidPhase.VAPOR))) {
+            for (var selections : List.of(Map.<StreamKey, CompositionPhase>of(), Map.of(key, CompositionPhase.VAPOR))) {
                 var selected = selections.get(key);
                 var columnReading = OperationReadouts.layout(Page.COMPOSITIONS, column, units, words, width, M,
                         InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, selections, compact);
@@ -648,6 +648,105 @@ public class OperationColumnTest {
             }
         }
         assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
+    void denseCompositionKeepsOnePhaseAcrossStorageRowsAndCopiesItsIdentity() {
+        var model = DenseLabel.model(MaterialCatalog.bundled());
+        var axis = List.of("CarbonDioxide");
+        var weights = List.of(model.molecularWeight(model.components().indexOf(axis.getFirst())));
+        var fraction = new Fraction(axis.getFirst(), 1, 1);
+        var key = new StreamKey(CompositionKind.FEED, 0);
+        var view = loaded(designs().getLast());
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        var order = OperationReadouts.componentOrder(MaterialCatalog.bundled());
+        double temperature = 310;
+        for (var storage : List.of(FluidPhase.VAPOR, FluidPhase.ORGANIC)) {
+            int row = storage == FluidPhase.VAPOR ? 2 : 0;
+            double pressure = row == 2 ? 8_000_000 : 9_000_000;
+            double moles = 2;
+            double mass = moles * weights.getFirst();
+            double[] volumes = new double[3];
+            volumes[row] = 0.0002;
+            double[][] amounts = new double[3][1];
+            amounts[row][0] = moles;
+            var state = new FluidView.State(pressure, temperature, volumes[row], mass, volumes, amounts, SolidInventory.EMPTY, 1);
+            var inventory = VesselComposition.inventory(state, axis, weights, model);
+            var reading = DenseLabel.read(model, axis, temperature, pressure, volumes, amounts);
+            assertEquals(row, reading.row());
+            assertEquals(inventory, VesselComposition.inventoryReading(state, axis, weights, reading));
+            var nozzlePort = new FluidView.Port("feed", temperature, pressure, mass, amounts, volumes);
+            var nozzle = VesselComposition.stream(nozzlePort, axis, weights, model);
+            assertEquals(List.of(CompositionPhase.DENSE), inventory.availablePhases());
+            assertEquals(List.of(CompositionPhase.DENSE), nozzle.availablePhases());
+
+            var feed = new Composition(CompositionKind.FEED, 0, List.of(fraction), new StreamState(temperature, pressure,
+                    ReadingSource.NOZZLE, List.of(new PhaseShare(storage, 1, 1, List.of(fraction))), moles, mass));
+            var column = view.withReadings(List.of(feed), null, null);
+            assertTrue(key.phaseAvailable(column, CompositionPhase.DENSE));
+            assertFalse(key.phaseAvailable(column, CompositionPhase.from(storage)));
+            for (int width : List.of(172, 420)) {
+                boolean compact = CompositionCard.compactFor(width);
+                var whole = OperationReadouts.vesselComposition("Inventory", true, inventory, null, UNITS.getLast(), words,
+                        width, M, Function.identity(), compact);
+                var wholeCard = paint(whole, width);
+                assertTrue(wholeCard.has("100%"));
+                assertEquals(CompositionPhase.DENSE, wholeCard.action(whole, "Dense fluid").phase());
+                var vesselSelected = OperationReadouts.vesselComposition("Feed", false, nozzle, CompositionPhase.DENSE,
+                        UNITS.getLast(), words, width, M, Function.identity(), compact);
+                var columnSelected = OperationReadouts.layout(Page.COMPOSITIONS, column, UNITS.getLast(), words, width, M,
+                        InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, Map.of(key, CompositionPhase.DENSE), compact);
+                assertEquals(paint(vesselSelected, width).words, paint(columnSelected, width).words);
+                var selected = paint(columnSelected, width);
+                if (!compact) assertTrue(selected.has("Dense fluid composition"));
+                assertFalse(selected.has("Vapor") || selected.has("Organic phase"));
+                assertFalse(selected.action(columnSelected, "Dense fluid").active());
+                assertTrue(selected.action(columnSelected, "Copy").active());
+            }
+            for (var sample : List.of(inventory, nozzle)) {
+                var json = JsonParser.parseString(SheetClipboard.vesselCompositionJson("CO2", sample, order)).getAsJsonObject();
+                var phases = json.getAsJsonArray("phases");
+                assertEquals(1, phases.size());
+                var dense = phases.get(0).getAsJsonObject();
+                assertEquals("DENSE", dense.get("phase").getAsString());
+                assertEquals(1, dense.get("mole_fraction").getAsDouble());
+                assertEquals(1, dense.get("mass_fraction").getAsDouble());
+                String quantity = sample.kind() == VesselComposition.Kind.INVENTORY ? "molar_amount_mol" : "molar_flow_mol_s";
+                assertEquals(moles, dense.get(quantity).getAsDouble());
+                assertEquals(temperature, json.get("temperature_kelvin").getAsDouble());
+                assertEquals(pressure, json.get("pressure_pascal").getAsDouble());
+            }
+        }
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
+    void compositionKeepsReportedPhasesWithMixedRowsOrMissingConditions() {
+        var model = DenseLabel.model(MaterialCatalog.bundled());
+        var axis = List.of("CarbonDioxide");
+        var weights = List.of(.04401);
+        var fraction = new Fraction(axis.getFirst(), 1, 1);
+        var vapor = new PhaseShare(FluidPhase.VAPOR, 1, 1, List.of(fraction));
+        var organic = new PhaseShare(FluidPhase.ORGANIC, .5, .5, List.of(fraction));
+        var mixedVapor = new PhaseShare(FluidPhase.VAPOR, .5, .5, List.of(fraction));
+        for (var state : List.of(
+                new StreamState(310, 100_000, ReadingSource.NOZZLE, List.of(vapor)),
+                new StreamState(310, Double.NaN, ReadingSource.NOZZLE, List.of(vapor)),
+                new StreamState(310, 8_000_000, ReadingSource.SOLVED, List.of(vapor)),
+                new StreamState(310, 8_000_000, ReadingSource.NOZZLE, List.of(organic, mixedVapor)))) {
+            var feed = new Composition(CompositionKind.FEED, 0, List.of(fraction), state);
+            var sample = ColumnComposition.of(feed);
+            assertNull(sample.detail(CompositionPhase.DENSE));
+            assertNotNull(sample.detail(CompositionPhase.VAPOR));
+            if (state.phases().size() == 2) assertNotNull(sample.detail(CompositionPhase.ORGANIC));
+        }
+        var mixed = new FluidView.Port("feed", 310.0, 8_000_000.0, .08802,
+                new double[][]{{1}, {0}, {1}}, new double[]{0, 0, .0002});
+        assertEquals(List.of(CompositionPhase.VAPOR, CompositionPhase.ORGANIC),
+                VesselComposition.stream(mixed, axis, weights, model).availablePhases());
+        var unknown = new FluidView.Port("feed", 310.0, null, .04401,
+                new double[][]{{0}, {0}, {1}}, new double[]{0, 0, .0002});
+        assertEquals(List.of(CompositionPhase.VAPOR), VesselComposition.stream(unknown, axis, weights, model).availablePhases());
     }
 
     @Test
@@ -672,7 +771,7 @@ public class OperationColumnTest {
             assertEquals(painted.y("test:dust"), painted.y("2.000"));
             assertTrue(painted.y("Solids") < painted.y("test:dust"));
             var organic = painted.action(whole, "Organic phase");
-            assertEquals(FluidPhase.ORGANIC, organic.phase());
+            assertEquals(CompositionPhase.ORGANIC, organic.phase());
             assertTrue(organic.active());
 
             var phase = OperationReadouts.vesselComposition("Inventory", true, sample, organic.phase(), UNITS.getLast(),
@@ -730,14 +829,14 @@ public class OperationColumnTest {
         var words = new HeatControlColumnTest.Recording("gui.icheme.");
         int width = 172;
         var units = UNITS.get(1);
-        assertEquals(List.of(FluidPhase.VAPOR, FluidPhase.AQUEOUS), stream.availablePhases());
-        var vapor = OperationReadouts.vesselComposition("Outlet", false, stream, FluidPhase.VAPOR, units,
+        assertEquals(List.of(CompositionPhase.VAPOR, CompositionPhase.AQUEOUS), stream.availablePhases());
+        var vapor = OperationReadouts.vesselComposition("Outlet", false, stream, CompositionPhase.VAPOR, units,
                 words, width, M, Function.identity(), true);
         var drawn = paint(vapor, width);
         assertTrue(drawn.has("0.900 kmol/min") && drawn.has("125000 Pa") && drawn.has("—"));
         assertEquals(drawn.y("Methane"), drawn.y("0.300"));
         assertFalse(drawn.has("Water") || drawn.has("test:dust"));
-        var compact = OperationReadouts.vesselComposition("Outlet", false, stream, FluidPhase.VAPOR, units,
+        var compact = OperationReadouts.vesselComposition("Outlet", false, stream, CompositionPhase.VAPOR, units,
                 words, width, M, Function.identity(), true, false);
         var compactCard = paint(compact, width);
         assertTrue(compact.height() < vapor.height());

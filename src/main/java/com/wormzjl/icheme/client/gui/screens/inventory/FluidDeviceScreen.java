@@ -21,7 +21,6 @@ import com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
-import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
@@ -38,6 +37,7 @@ import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import static com.wormzjl.icheme.client.gui.common.ProcessUi.*;
 
@@ -116,16 +116,17 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private VesselOverviewData vesselOverview;
     private VesselOverviewData.Overview vesselModel;
     private FluidView vesselModelView;
+    private DenseLabel.Reading vesselInventoryDense = DenseLabel.Reading.NONE;
     private long vesselInstrumentRevision = Long.MIN_VALUE;
     private VesselOverviewData.Source vesselSampleSource;
     private VesselComposition vesselSample;
     private String vesselSource = VesselOverviewData.INVENTORY;
     private String vesselNozzle = VesselOverviewData.INVENTORY;
-    private FluidPhase vesselPhase;
+    private CompositionPhase vesselPhase;
     private VesselFigure.Target vesselFocus;
     private VesselFigure.Layout vesselFigureLayout;
     private VesselFigure.Input drawnVessel;
-    private record VesselCard(VesselOverviewData.Source source, VesselComposition sample, FluidPhase phase,
+    private record VesselCard(VesselOverviewData.Source source, VesselComposition sample, CompositionPhase phase,
                               int width, boolean compact) {}
     private VesselCard drawnVesselCard;
     private Rect vesselFigureGlass, vesselTableGlass, vesselTable;
@@ -885,11 +886,12 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 && minecraft.level.getBlockEntity(menu.position()) instanceof EquipmentShellBlockEntity shell ? shell.instruments() : null;
         long installedRevision = installed == null ? Long.MIN_VALUE : installed.revision();
         if (vesselModel == null || vesselModelView != view || vesselInstrumentRevision != installedRevision) {
+            if (vesselModelView != view) vesselSampleSource = null;
             vesselModelView = view;
             vesselInstrumentRevision = installedRevision;
-            vesselModel = vesselOverview.view(data, installed, data == null ? DenseLabel.Reading.NONE : dense(deviceMeters()),
+            vesselInventoryDense = data == null ? DenseLabel.Reading.NONE : dense(metersFor(data, null));
+            vesselModel = vesselOverview.view(data, installed, vesselInventoryDense,
                     temperatureUnit, pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
-            vesselSampleSource = null;
         }
         return vesselModel;
     }
@@ -902,22 +904,30 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
 
     private VesselComposition vesselSample(VesselOverviewData.Source source) {
-        if (source.equals(vesselSampleSource)) return vesselSample;
-        vesselSampleSource = source;
-        var data = menu.clientData();
-        if (data == null || !source.sampled()) {
-            vesselSample = null;
-        } else if (source.inventory()) {
-            vesselSample = data.view().state() == null ? VesselComposition.emptyInventory()
-                    : VesselComposition.inventory(data.view().state(), data.components(), data.molecularWeights());
-        } else {
-            var port = source.port();
-            vesselSample = port == null
-                    ? VesselComposition.stream(new double[3][data.components().size()], null, null, data.components(), data.molecularWeights())
-                    : VesselComposition.stream(port.phaseMoles(), port.temperature(), port.pressure(), data.components(),
-                    data.molecularWeights(), port.solids());
+        if (!source.equals(vesselSampleSource)) {
+            vesselSampleSource = source;
+            vesselSample = readVesselSample(source);
+        }
+        if (vesselPhase == CompositionPhase.DENSE && (vesselSample == null || vesselSample.phase(vesselPhase) == null)) {
+            vesselPhase = null;
+            vesselTableScroll.reset();
+            revealVesselPhase = false;
         }
         return vesselSample;
+    }
+
+    private @Nullable VesselComposition readVesselSample(VesselOverviewData.Source source) {
+        var data = menu.clientData();
+        if (data == null || !source.sampled()) return null;
+        if (source.inventory()) {
+            var state = data.view().state();
+            return state == null ? VesselComposition.emptyInventory()
+                    : VesselComposition.inventoryReading(state, data.components(), data.molecularWeights(), vesselInventoryDense);
+        }
+        var port = source.port();
+        return port == null
+                ? VesselComposition.stream(new double[3][data.components().size()], null, null, data.components(), data.molecularWeights())
+                : VesselComposition.stream(port, data.components(), data.molecularWeights(), DenseLabel.model(MaterialRuntime.active()));
     }
 
     private void cycleVesselSource(int step) {
@@ -926,7 +936,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         selectVesselSource(sources.get(Math.floorMod(index + step, sources.size())), null);
     }
 
-    private void selectVesselSource(VesselOverviewData.Source selected, FluidPhase phase) {
+    private void selectVesselSource(VesselOverviewData.Source selected, @Nullable CompositionPhase phase) {
         vesselSource = selected.key();
         vesselNozzle = selected.nozzle();
         vesselPhase = phase;
@@ -938,8 +948,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private void updateVesselPhaseKey() {
         var sample = vesselSample(vesselSource());
         var selected = sample != null && sample.phase(vesselPhase) != null ? vesselPhase : null;
-        String name = selected == null ? tr("overview.whole_sample") :
-                assemblyText("assembly.operation.composition.phase." + selected.name().toLowerCase(Locale.ROOT));
+        String name = selected == null ? tr("overview.whole_sample") : assemblyText(selected.nameKey());
         String shown = font.plainSubstrByWidth(name, vesselPhaseKey.getWidth() - 10);
         if (!shown.equals(vesselPhaseKey.getMessage().getString()) || vesselPhaseKey.getTooltip() == null) {
             vesselPhaseKey.setMessage(Component.literal(shown));
@@ -975,6 +984,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     case VAPOR -> VesselFigure.Part.VAPOUR;
                     case ORGANIC -> VesselFigure.Part.ORGANIC;
                     case AQUEOUS -> VesselFigure.Part.AQUEOUS;
+                    case DENSE -> VesselFigure.Part.DENSE;
                 }, "");
             VesselFigure.draw(canvas, vesselFigureLayout, selected);
             var target = vesselFigureLayout.hit(hoverX, hoverY);
@@ -1044,10 +1054,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     }
             }
             case ACCESSORY -> focusVesselAccessory(target.key());
-            case INVENTORY, DENSE -> selectVesselSource(sources.getFirst(), null);
-            case VAPOUR -> selectVesselSource(sources.getFirst(), FluidPhase.VAPOR);
-            case ORGANIC -> selectVesselSource(sources.getFirst(), FluidPhase.ORGANIC);
-            case AQUEOUS -> selectVesselSource(sources.getFirst(), FluidPhase.AQUEOUS);
+            case INVENTORY -> selectVesselSource(sources.getFirst(), null);
+            case DENSE -> selectVesselSource(sources.getFirst(), CompositionPhase.DENSE);
+            case VAPOUR -> selectVesselSource(sources.getFirst(), CompositionPhase.VAPOR);
+            case ORGANIC -> selectVesselSource(sources.getFirst(), CompositionPhase.ORGANIC);
+            case AQUEOUS -> selectVesselSource(sources.getFirst(), CompositionPhase.AQUEOUS);
             case INSTRUMENT, UNSETTLED -> vesselFocus = target;
         }
         return true;
@@ -1090,18 +1101,30 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private String temperatureValue(double kelvin){return value(temperatureUnit.display(kelvin));}
     private String pressureValue(Double pascals){return pascals==null?"—":pressureUnit.number(pascals);}
     /** What the door column's meters read (DeviceMeters): this device's data, the Overview's stream, the Phases' basis, the player's units, the dense label. */
-    private DeviceMeters deviceMeters(){
-        var data=menu.clientData();
-        var meters=new DeviceMeters(new DeviceMeters.Data(data.kind(),data.view(),data.components(),data.molecularWeights(),data.controls().power()==FluidNetwork.Power.ON,data.controls().heat(),data.controls().tower()!=null,data.sensors()),
-            selectedPort(),phaseBasis,temperatureUnit,pressureUnit,flowRateUnit,mass,FluidDeviceScreen::tr);
+    private DeviceMeters deviceMeters() {
+        var meters = metersFor(menu.clientData(), selectedPort());
         return meters.withDense(dense(meters));
     }
+
+    private DeviceMeters metersFor(FluidNetwork.MenuData data, @Nullable FluidView.Port port) {
+        var input = new DeviceMeters.Data(data.kind(), data.view(), data.components(), data.molecularWeights(),
+                data.controls().power() == FluidNetwork.Power.ON, data.controls().heat(), data.controls().tower() != null, data.sensors());
+        return new DeviceMeters(input, port, phaseBasis, temperatureUnit, pressureUnit, flowRateUnit, mass, FluidDeviceScreen::tr);
+    }
+
     /** The view and stream the dense label was evaluated on, and its row and weight (S5 of batch 2026-11-15-supercritical-fluids, DenseLabel; the weight colours the share, P2 of 2026-11-16-supercritical-followups). */
-    private com.wormzjl.icheme.runtime.fluid.FluidView denseView;private com.wormzjl.icheme.runtime.fluid.FluidView.Port denseStream;private com.wormzjl.icheme.client.gui.common.DenseLabel.Reading dense=com.wormzjl.icheme.client.gui.common.DenseLabel.Reading.NONE;private boolean denseRead;
+    private FluidView denseView;
+    private FluidView.Port denseStream;
+    private DenseLabel.Reading dense = DenseLabel.Reading.NONE;
     /** The shown contents' dense row: one cubic root on the client's catalog when a new view is published or another stream is shown, kept until then. */
-    private com.wormzjl.icheme.client.gui.common.DenseLabel.Reading dense(DeviceMeters meters){
-        var view=menu.clientData().view();var port=selectedPort();
-        if(!denseRead||view!=denseView||port!=denseStream){denseRead=true;denseView=view;denseStream=port;dense=meters.dense(com.wormzjl.icheme.client.gui.common.DenseLabel.model(com.wormzjl.icheme.science.material.MaterialRuntime.active()));}
+    private DenseLabel.Reading dense(DeviceMeters meters) {
+        var view = meters.data().view();
+        var port = meters.port();
+        if (view != denseView || port != denseStream) {
+            denseView = view;
+            denseStream = port;
+            dense = meters.dense(DenseLabel.model(MaterialRuntime.active()));
+        }
         return dense;
     }
     /** What the door column reads on a device's page (DeviceColumn): this device's view and drafts, the player's units. */

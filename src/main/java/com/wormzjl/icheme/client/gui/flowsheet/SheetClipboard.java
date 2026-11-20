@@ -8,7 +8,6 @@ import com.wormzjl.icheme.client.gui.common.VesselComposition;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.plant.column.OperationView;
-import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -123,9 +122,8 @@ public final class SheetClipboard {
         fields.write(json, moles, mass);
         json.add("components", vesselComponents(sample.whole(), mass, componentOrder, fields));
         var phases = new JsonArray();
-        for (var phase : FluidPhase.values()) {
+        for (var phase : sample.availablePhases()) {
             var parts = sample.phase(phase);
-            if (parts == null) continue;
             var phaseJson = new JsonObject();
             phaseJson.addProperty("phase", phase.name());
             addFinite(phaseJson, "mole_fraction", parts.moles() / moles);

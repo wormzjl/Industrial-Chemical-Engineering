@@ -16,8 +16,6 @@ import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
 import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
-import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
-import com.wormzjl.icheme.science.plant.column.OperationView.PhaseShare;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -147,20 +145,20 @@ public final class OperationReadouts {
         }
 
         /** Whether this snapshot has component fractions for the requested phase. */
-        public boolean phaseAvailable(OperationView view, FluidPhase phase) {
+        public boolean phaseAvailable(OperationView view, CompositionPhase phase) {
             var stream = sample(view);
-            return stream != null && phaseDetail(stream, phase) != null;
+            return stream != null && ColumnComposition.of(stream).detail(phase) != null;
         }
     }
 
     /** A slot in readout content coordinates. A non-Copy action with no phase selects the whole sample. */
-    public record StreamAction(@Nullable StreamKey stream, @Nullable FluidPhase phase, boolean copy, boolean active, Rect slot, String hint) {
-        private static @Nullable StreamAction from(@Nullable CompositionCard.Action<StreamKey, FluidPhase> action) {
+    public record StreamAction(@Nullable StreamKey stream, @Nullable CompositionPhase phase, boolean copy, boolean active, Rect slot, String hint) {
+        private static @Nullable StreamAction from(@Nullable CompositionCard.Action<StreamKey, CompositionPhase> action) {
             return action == null ? null : new StreamAction(action.key(), action.phase(), action.copy(),
                     action.active(), action.slot(), action.hint());
         }
 
-        private CompositionCard.Action<StreamKey, FluidPhase> cardAction() {
+        private CompositionCard.Action<StreamKey, CompositionPhase> cardAction() {
             return new CompositionCard.Action<>(stream, phase, copy, active, slot, hint);
         }
     }
@@ -176,7 +174,7 @@ public final class OperationReadouts {
 
     public static final class Reading {
         private final List<PlacedTable> tables;
-        private final @Nullable CompositionCard.Layout<StreamKey, FluidPhase> composition;
+        private final @Nullable CompositionCard.Layout<StreamKey, CompositionPhase> composition;
         private final int height;
         private final int cleanY;
         private final String hint;
@@ -189,7 +187,7 @@ public final class OperationReadouts {
             this.hint = hint;
         }
 
-        private Reading(CompositionCard.Layout<StreamKey, FluidPhase> composition, String hint) {
+        private Reading(CompositionCard.Layout<StreamKey, CompositionPhase> composition, String hint) {
             this.tables = List.of();
             this.composition = composition;
             this.height = composition.height();
@@ -277,14 +275,21 @@ public final class OperationReadouts {
 
     public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m,
                                  InformationDetail detail, Group group, Function<String, String> componentName,
-                                 @Nullable AssemblyDiagram diagram, Map<StreamKey, FluidPhase> selections) {
+                                 @Nullable AssemblyDiagram diagram, Map<StreamKey, CompositionPhase> selections) {
         return layout(page, v, u, t, width, m, detail, group, componentName, diagram, selections, false);
     }
 
     /** Place a readout from a published snapshot and the player's local phase selections. */
     public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m,
                                  InformationDetail detail, Group group, Function<String, String> componentName,
-                                 @Nullable AssemblyDiagram diagram, Map<StreamKey, FluidPhase> selections, boolean compact) {
+                                 @Nullable AssemblyDiagram diagram, Map<StreamKey, CompositionPhase> selections, boolean compact) {
+        return layout(page, v, u, t, width, m, detail, group, componentName, diagram, selections, compact, ColumnComposition::of);
+    }
+
+    public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m,
+                                 InformationDetail detail, Group group, Function<String, String> componentName,
+                                 @Nullable AssemblyDiagram diagram, Map<StreamKey, CompositionPhase> selections,
+                                 boolean compact, Function<Composition, ColumnComposition> samples) {
         var tables = new ArrayList<Table>();
         String hint = "";
         switch (page) {
@@ -304,7 +309,8 @@ public final class OperationReadouts {
                 var streams = v.compositions().stream().filter(stream -> Group.of(stream.kind()) == group);
                 if (group == Group.PA) streams = streams.sorted(Comparator.comparingInt(Composition::index)
                         .thenComparing(stream -> stream.kind() == CompositionKind.PUMPAROUND_RETURN));
-                var cards = streams.map(stream -> composition(stream, u, t, componentName, componentOrder, diagram, selections)).toList();
+                var cards = streams.map(samples).map(sample ->
+                        composition(sample, u, t, componentName, componentOrder, diagram, selections)).toList();
                 if (!cards.isEmpty()) return new Reading(CompositionCard.layout(cards, width, m, compact), hint);
                 tables.add(new Table(List.<String[]>of(new String[]{t.get(KEY + "composition.no_streams")})));
             }
@@ -359,21 +365,21 @@ public final class OperationReadouts {
 
     /** The vessel Overview's one selected source, with a quantity for inventory or a rate for nozzle transport. */
     public static Reading vesselComposition(String name, boolean inventory, @Nullable VesselComposition sample,
-                                            @Nullable FluidPhase selected, Units u, Texts t, int width, Measure m,
+                                            @Nullable CompositionPhase selected, Units u, Texts t, int width, Measure m,
                                             Function<String, String> componentName, boolean compact) {
         return vesselComposition(name, inventory, sample, selected, u, t, width, m, componentName, compact, true);
     }
 
     /** The screen can provide its own phase selector where the full strip needs too much height. */
     public static Reading vesselComposition(String name, boolean inventory, @Nullable VesselComposition sample,
-                                            @Nullable FluidPhase selected, Units u, Texts t, int width, Measure m,
+                                            @Nullable CompositionPhase selected, Units u, Texts t, int width, Measure m,
                                             Function<String, String> componentName, boolean compact, boolean showPhaseTabs) {
         boolean narrowInventory = inventory && !showPhaseTabs;
         boolean mass = u.mass() || sample != null && sample.whole().components().isEmpty() && !sample.solids().isEmpty();
         String unit = mass ? "kg" : "kmol";
         if (!inventory) unit = u.time().unit(unit);
         String unavailable = t.get(KEY + (inventory ? "composition.inventory.unavailable" : "composition.unavailable"));
-        var tabs = new ArrayList<Phase<FluidPhase>>();
+        var tabs = new ArrayList<Phase<CompositionPhase>>();
         if (showPhaseTabs) {
             String whole = t.get(KEY + (inventory ? "composition.inventory.whole" : "composition.whole"));
             tabs.add(new Phase<>(null, whole, "", whole, sample != null));
@@ -428,7 +434,7 @@ public final class OperationReadouts {
         }
         var header = new CompositionCard.Header(name, quantity, temperature, pressure, "", -1, hint);
         var copy = new CompositionCard.Copy(t.get(KEY + "composition.copy.label"), copyHint, sample != null);
-        var card = new CompositionCard<StreamKey, FluidPhase>(null, header, tabs, selected, "", copy, rows, extraTables);
+        var card = new CompositionCard<StreamKey, CompositionPhase>(null, header, tabs, selected, "", copy, rows, extraTables);
         return new Reading(CompositionCard.layout(List.of(card), width, m, compact), "");
     }
 
@@ -447,13 +453,15 @@ public final class OperationReadouts {
         return CompositionTable.componentOrder(catalog);
     }
 
-    private static CompositionCard<StreamKey, FluidPhase> composition(Composition stream, Units u, Texts t,
+    private static CompositionCard<StreamKey, CompositionPhase> composition(ColumnComposition sample, Units u, Texts t,
                                                                       Function<String, String> componentName,
                                                                       Comparator<String> componentOrder,
                                                                       @Nullable AssemblyDiagram diagram,
-                                                                      Map<StreamKey, FluidPhase> selections) {
+                                                                      Map<StreamKey, CompositionPhase> selections) {
+        var stream = sample.stream();
         var key = new StreamKey(stream.kind(), stream.index());
-        var selected = phaseDetail(stream, selections.get(key));
+        var chosenPhase = selections.get(key);
+        var selected = sample.detail(chosenPhase);
         var state = stream.state();
         double totalRate = state == null ? Double.NaN : u.mass() ? state.massFlow() : state.molarFlow() / 1000;
         boolean hasSample = !stream.fractions().isEmpty();
@@ -471,13 +479,13 @@ public final class OperationReadouts {
                 double share = amount.applyAsDouble(fraction);
                 return new Component(fraction.component(), share, CompositionTable.amount(u.time().display(phaseRate * share)));
             }).toList();
-            rows = CompositionTable.components(phaseHeading(selected == null ? null : selected.phase(), t), basis(u.mass(), t),
+            rows = CompositionTable.components(phaseHeading(selected == null ? null : chosenPhase, t), basis(u.mass(), t),
                     u.flow(), parts, componentName, componentOrder);
         }
         int rgb = diagram == null ? -1 : PortColours.composition(diagram, stream.kind(), stream.index());
         String flow = OperationColumn.quantity(CompositionTable.amount(u.time().display(totalRate)), u.flow());
         String temperature = "—", pressure = "—", reference = "", hint = "";
-        var tabs = new ArrayList<Phase<FluidPhase>>();
+        var tabs = new ArrayList<Phase<CompositionPhase>>();
         if (!returnUnavailable) {
             String whole = t.get(KEY + "composition.whole");
             tabs.add(new Phase<>(null, whole, "", whole, hasSample));
@@ -489,41 +497,32 @@ public final class OperationReadouts {
                 reference = t.get(KEY + "composition.reference");
             hint = t.get(KEY + "composition.source." + state.source().name().toLowerCase(Locale.ROOT));
             if (hasSample) {
-                state.phases().stream().filter(OperationReadouts::present).sorted(Comparator.comparing(PhaseShare::phase))
-                        .forEach(phase -> tabs.add(phaseTab(phase.phase(), u.mass() ? phase.massFraction() : phase.moleFraction(),
-                                u, t, !phase.fractions().isEmpty(), false)));
+                for (var phase : sample.phases()) {
+                    var share = phase.share();
+                    tabs.add(phaseTab(phase.kind(), u.mass() ? share.massFraction() : share.moleFraction(),
+                            u, t, !share.fractions().isEmpty(), false));
+                }
             }
         }
         String unavailablePhases = tabs.size() == 1 && hasSample ? t.get(KEY + "composition.phase.unavailable") : "";
         var header = new CompositionCard.Header(key.name(t), flow, temperature, pressure, reference, rgb, hint);
         var copy = new CompositionCard.Copy(t.get(KEY + "composition.copy.label"),
                 hasSample ? t.get(KEY + "composition.copy.hint") : unavailable, hasSample);
-        return new CompositionCard<>(key, header, tabs, selected == null ? null : selected.phase(), unavailablePhases,
+        return new CompositionCard<>(key, header, tabs, selected == null ? null : chosenPhase, unavailablePhases,
                 copy, rows, List.of());
     }
 
-    private static String phaseHeading(@Nullable FluidPhase phase, Texts t) {
-        return t.get(KEY + (phase == null ? "composition.component" : "composition.phase.heading." + phase.name().toLowerCase(Locale.ROOT)));
+    private static String phaseHeading(@Nullable CompositionPhase phase, Texts t) {
+        return t.get(KEY + (phase == null ? "composition.component" : "composition.phase.heading." + phase.suffix()));
     }
 
     private static String basis(boolean mass, Texts t) {
         return t.get(KEY + (mass ? "composition.mass" : "composition.mole"));
     }
 
-    private static boolean present(PhaseShare phase) {
-        return phase.moleFraction() > 0 || phase.massFraction() > 0;
-    }
-
-    private static @Nullable PhaseShare phaseDetail(Composition stream, @Nullable FluidPhase phase) {
-        if (phase == null || stream.state() == null || stream.fractions().isEmpty()) return null;
-        for (var share : stream.state().phases())
-            if (share.phase() == phase && present(share) && !share.fractions().isEmpty()) return share;
-        return null;
-    }
-
-    private static Phase<FluidPhase> phaseTab(FluidPhase phase, double fraction, Units u, Texts t, boolean available, boolean inventory) {
+    private static Phase<CompositionPhase> phaseTab(CompositionPhase phase, double fraction, Units u, Texts t, boolean available, boolean inventory) {
         String number = CompositionCard.phasePercentage(fraction);
-        String label = t.get(KEY + "composition.phase." + phase.name().toLowerCase(Locale.ROOT));
+        String label = t.get(phase.nameKey());
         if (number.isEmpty()) return new Phase<>(phase, label, "", label, available);
         String share = t.get(KEY + (u.mass() ? "composition.phase.mass" : "composition.phase.mole"), number);
         String hint = t.get(KEY + (inventory ? "composition.inventory.phase.share" : "composition.phase.share"), label, share);
