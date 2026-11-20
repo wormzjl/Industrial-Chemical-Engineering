@@ -10,6 +10,12 @@ Column streams, vessel inventories and vessel nozzles use `CompositionCard` for 
 
 The runtime preserves exact physical nozzle identity from topology compilation to presentation. Each direction uses the last accepted transport. End-of-interval conditions accompany a direction only where the accepted observation matches it. A connected, accepted idle nozzle shows zero flow. A connection awaiting accepted data shows it as unavailable. Protocol icheme-18 carries the expanded presentation, with a 1,000,000-byte bound on live JSON. Saved fields and solver behavior are unchanged.
 
+## Left pane and units
+
+The left pane is 124 GUI pixels wide in the compact layout, 152 at the standard size, and up to 168 on wide windows. Composition keeps the largest pane. All rows use a common 36-pixel suffix slot, which fits the corrosion rate, time, pressure, temperature, carry-over and relief-flow units beside their values even with the scrollbar. The used allowance reads **Corrosion**, and the shared wall-life meter reads **Time to failure**.
+
+The layout gate checks editable and read-only accessory fields and meters, all four pressure units and three flow time bases, and the right-side unit positions with and without scroll room. The game-font sheets check the scrolled corrosion group in the light and dark themes.
+
 ## Dense fluid
 
 Vessel inventory shares its classification with the cutaway. The selected nozzle direction uses its own accepted temperature, pressure and phase amounts. Single-fluid column nozzle samples use the same classifier when the complete phase split and both conditions are available. The Dense fluid selection survives a change in the solver’s storage row. Mixed transfers and incomplete samples keep the labels of their reported rows. Vessel clipboard JSON records `DENSE` with the accepted amounts or rates and conditions.

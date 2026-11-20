@@ -32,3 +32,5 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 - 2026-11-20. Extracted the common composition card and component table used by column streams, vessel inventories and vessel nozzles (`af8450319`). Wide cards use stacked phase tabs, while narrow vessel panes keep compact controls. The affected selection passed 350 distinct tests after correcting the new comparison's percentage expectation. All 12 column sheets were byte-identical, and 11 vessel sheets rendered.
 
 - 2026-11-20. Used the cutaway’s dense-fluid classification for composition and the vessel JSON export (`5ee268512`). Confirmed the same Dense fluid selection on either side of the storage-row boundary. The 103 focused tests passed, 23 ordinary GUI sheets matched their baselines, and the new dense-fluid sheet was checked in both themes.
+
+- 2026-11-20. Widened the vessel Readings pane and aligned all its units beside their values. Updated the corrosion labels (`0399c090a`). The 99 focused tests passed, and 12 software sheets covered the compact, standard and wide layouts in both themes.
