@@ -3,9 +3,11 @@ package com.wormzjl.icheme.client.gui.screens.inventory;
 import com.wormzjl.icheme.client.ClientConfig;
 import com.wormzjl.icheme.client.gui.common.*;
 import com.wormzjl.icheme.client.gui.common.kit.*;
+import com.wormzjl.icheme.network.AssemblyNetwork;
 import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,7 +19,7 @@ import net.minecraft.world.entity.player.Inventory;
 
 import java.util.*;
 
-/** Client drafts survive scheduled reading updates. Only Apply queues a server input. */
+/** Client drafts survive scheduled reading updates. */
 public final class ControlPanelScreen extends AbstractContainerScreen<ControlPanelMenu> {
     private int controllerPage, controllerPages = 1;
     private ControlColumns.Layout layout;
@@ -101,12 +103,77 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     // A DCS's column page (W6.2): the columns its bus reaches, the one chosen, its Operation view and its entries' drafts.
     private List<CompoundTag> columns = List.of();
     private long column;
-    private com.wormzjl.icheme.science.plant.column.OperationView operation;
-    private final Map<String, String> columnDrafts = new HashMap<>();
-    private boolean stoppingColumn;
+    private OperationView operation;
+    private final Map<Long, ColumnEditor> columnEditors = new HashMap<>();
+    private final SequencedMap<Long, ColumnSubmission> submittedColumns = new LinkedHashMap<>();
+    private long columnSequence;
 
-    private boolean columnPending() {
-        return pending || stoppingColumn;
+    private static final class ColumnEditor {
+        final Map<String, String> drafts = new HashMap<>();
+        OperationView view;
+        long replySequence;
+        String reply = "";
+        boolean stopAwaitingView;
+    }
+
+    private record ColumnSubmission(long host, ColumnCommands.Action action, Map<String, String> drafts) {}
+
+    private ColumnEditor columnEditor(long host) {
+        return columnEditors.computeIfAbsent(host, ignored -> new ColumnEditor());
+    }
+
+    private RotarySwitch.State columnSwitch() {
+        var editor = columnEditors.get(column);
+        boolean waiting = editor != null && editor.stopAwaitingView;
+        for (var submitted : submittedColumns.reversed().values()) {
+            if (submitted.host() != column) continue;
+            waiting = true;
+            if (submitted.action() != ColumnCommands.Action.APPLY)
+                return new RotarySwitch.State(submitted.action() == ColumnCommands.Action.START, true);
+        }
+        return new RotarySwitch.State(operation != null && operation.running() && (editor == null || !editor.stopAwaitingView), waiting);
+    }
+
+    private void sendColumn(ColumnCommands.Action action, List<Double> values) {
+        var editor = columnEditor(column);
+        if (submittedColumns.size() >= ColumnCommands.MAX_PENDING) {
+            editor.reply = ColumnCommands.BUSY;
+            return;
+        }
+        var savedDrafts = action == ColumnCommands.Action.APPLY ? Map.copyOf(editor.drafts) : Map.<String, String>of();
+        var command = new ColumnCommands.Command(column, action, values);
+        long request = ++columnSequence;
+        editor.reply = "";
+        submittedColumns.put(request, new ColumnSubmission(column, action, savedDrafts));
+        ControlNetwork.column(menu.containerId, request, command);
+    }
+
+    private void receiveColumns(CompoundTag snapshot) {
+        if (snapshot.contains("operation")) {
+            var editor = columnEditor(snapshot.getLong("column"));
+            editor.view = AssemblyNetwork.decodeOperation(snapshot.getByteArray("operation"));
+            // A later publication owns the position, even if another operator has restarted the column since our STOP.
+            editor.stopAwaitingView = false;
+        }
+        for (var result : menu.takeColumnReplies()) {
+            var submitted = submittedColumns.get(result.sequence());
+            if (submitted == null || submitted.host() != result.host()) continue;
+            submittedColumns.remove(result.sequence());
+            var editor = columnEditor(result.host());
+            boolean applied = ColumnCommands.APPLIED.equals(result.text());
+            if (result.sequence() >= editor.replySequence) {
+                editor.replySequence = result.sequence();
+                editor.reply = applied ? "" : result.text();
+            }
+            if (!applied) continue;
+            switch (submitted.action()) {
+                case START -> editor.stopAwaitingView = false;
+                case STOP -> editor.stopAwaitingView = editor.view != null && editor.view.running();
+                case APPLY -> {
+                    if (editor.drafts.equals(submitted.drafts())) editor.drafts.clear();
+                }
+            }
+        }
     }
 
     private String columnLabel() {
@@ -126,13 +193,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private List<Column.Row> columnPage() {
         if (operation == null) return List.of(new Column.Group(columnLabel(), null, List.of(new Column.Paragraph(tr("control.waiting"), Palette.TEXT))));
         var status = OperationColumn.status(operation, ControlPanelScreen::tr);
-        boolean note = columnPending() || !reply.isBlank();
+        boolean waiting = columnSwitch().waiting();
+        String columnReply = columnEditor(column).reply;
+        boolean note = waiting || !columnReply.isBlank();
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Group(columnLabel(), status.hint(),
-                List.of(new Column.Paragraph(GuiCanvas.measure(font).cut(columnPending() ? tr("control.pending") : !reply.isBlank() ? reply : status.text(), 100),
-                                note ? Palette.TEXT : status.palette(), !reply.isBlank() ? reply : status.hint()))));
+                List.of(new Column.Paragraph(GuiCanvas.measure(font).cut(waiting ? tr("control.pending") : !columnReply.isBlank() ? columnReply : status.text(), 100),
+                                note ? Palette.TEXT : status.palette(), !columnReply.isBlank() ? columnReply : status.hint()))));
         rows.add(OperationColumn.controlGroup(ControlPanelScreen::tr));
-        rows.addAll(OperationColumn.rows(new OperationColumn.Input(operation, columnPending(), ClientConfig.operationUnits()), ControlPanelScreen::tr));
+        rows.addAll(OperationColumn.rows(new OperationColumn.Input(operation, waiting, ClientConfig.operationUnits()), ControlPanelScreen::tr));
         return rows;
     }
 
@@ -407,12 +476,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         controllers = tags(view, "controllers");
         alarms = tags(view, "alarms");
         columns = tags(view, "columns");
+        receiveColumns(view);
         if (columns.stream().noneMatch(c -> c.getLong("id") == column)) {
             column = 0;
             operation = null;
             if (page.equals("column")) page = "loop";
-        } else if (view.contains("operation") && view.getLong("column") == column)
-            operation = com.wormzjl.icheme.network.AssemblyNetwork.decodeOperation(view.getByteArray("operation"));
+        } else operation = columnEditor(column).view;
         converters = tags(view, "converters");
         if (converters.stream().noneMatch(c -> c.getLong("id") == converter)) {
             converter = 0;
@@ -424,8 +493,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             ack = view.getLong("ack");
             pending = false;
             reply = view.getString("reply").equals("APPLIED") ? "" : view.getString("reply");
-            if (!reply.isEmpty()) stoppingColumn = false;
-            if (page.equals("column") && reply.isEmpty()) columnDrafts.clear();
             if (page.equals("converter") && reply.isEmpty()) converterDrafts.clear();
             if (view.hasUUID("ackPanel") && view.getString("reply").equals("APPLIED")) {
                 var d = drafts.get(view.getUUID("ackPanel"));
@@ -437,7 +504,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                     }
             }
         }
-        if (operation == null || !operation.running()) stoppingColumn = false;
         for (var t : controllers) {
             var id = t.getUUID("id");
             var d = drafts.get(id);
@@ -478,7 +544,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             String key = "gui.icheme." + OperationColumn.KEY;
             var widget = new RotarySwitchWidget(selector, Component.translatable(key + "group.control"),
                     Component.translatable(key + "off"), Component.translatable(key + "on"), Component.translatable(key + "group.control.hint"), ControlPanelScreen::skin,
-                    () -> new RotarySwitch.State(operation != null && operation.running(), columnPending()),
+                    this::columnSwitch,
                     () -> page.equals("column") && operation != null, on -> act(on ? "start" : "stop"));
             door.keep(addRenderableWidget(widget), selector);
         }
@@ -520,7 +586,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         .primary(true);
         apply.active = page.equals("converter") ? converterTag() != null && !pending
                 : page.equals("column")
-                ? operation != null && operation.editable() && !columnPending()
+                ? operation != null && operation.editable()
                 : draft() != null && !pending && !page.equals("controllers");
         addRenderableWidget(apply);
         var help = tour.key(ScreenTours.help(imageWidth).moved(leftPos, topPos), ControlPanelScreen::skin);
@@ -568,13 +634,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + ":"
                 + columns.stream().map(c -> c.getLong("id")).toList()
                 + ":"
-                + (operation == null ? "" : operation.running() + ":" + operation.editable() + ":" + OperationColumn.fields(operation.setpoints()))
+                + (operation == null ? "" : operation.editable() + ":" + OperationColumn.values(operation.setpoints(), ClientConfig.operationUnits()))
                 + "/"
                 + converter
                 + ":"
                 + converters.stream().map(c -> c.getLong("id") + c.getString("mode") + c.getBoolean("pending") + c.getString("rule") + c.getString("fluid").isEmpty()).toList()
                 + "/"
-                + pending + ":" + stoppingColumn;
+                + pending;
     }
 
     private AbstractWidget field(Column.Field f, Rect r) {
@@ -588,8 +654,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (page.equals("column") && operation != null) {
             var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
             box.setMaxLength(32);
-            box.setValue(columnDrafts.getOrDefault(f.key(), OperationColumn.values(operation.setpoints(), ClientConfig.operationUnits()).getOrDefault(f.key(), "")));
-            box.setResponder(v -> columnDrafts.put(f.key(), v));
+            var drafts = columnEditor(column).drafts;
+            box.setValue(drafts.getOrDefault(f.key(), OperationColumn.values(operation.setpoints(), ClientConfig.operationUnits()).getOrDefault(f.key(), "")));
+            box.setResponder(v -> drafts.put(f.key(), v));
             return addRenderableWidget(box);
         }
         var d = draft();
@@ -643,18 +710,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             }
         } else if (key.startsWith("column:")) {
             column = Long.parseLong(key.substring(7));
-            operation = null;
-            stoppingColumn = false;
-            columnDrafts.clear();
-            reply = "";
+            operation = columnEditor(column).view;
             page = "column";
             ControlNetwork.selectColumn(menu.containerId, column);
         } else if (page.equals("column") && (key.equals("start") || key.equals("stop"))) {
-            if (operation != null && !columnPending()) {
-                stoppingColumn = key.equals("stop");
-                ControlNetwork.column(menu.containerId, new ColumnCommands.Command(column, stoppingColumn ? ColumnCommands.Action.STOP : ColumnCommands.Action.START, List.of()));
-                pending = true;
-            }
+            if (operation != null)
+                sendColumn(key.equals("stop") ? ColumnCommands.Action.STOP : ColumnCommands.Action.START, List.of());
+            return;
         } else if (key.startsWith("controller:")) {
             selected = UUID.fromString(key.substring(11));
             page = "loop";
@@ -753,15 +815,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             return;
         }
         if (page.equals("column")) {
-            if (operation == null || columnPending()) return;
-            var values = OperationColumn.parse(operation.setpoints(), columnDrafts, ClientConfig.operationUnits());
+            if (operation == null || !operation.editable()) return;
+            var editor = columnEditor(column);
+            var values = OperationColumn.parse(operation.setpoints(), editor.drafts, ClientConfig.operationUnits());
             if (values == null) {
-                reply = tr("control.invalid");
+                editor.reply = tr("control.invalid");
                 return;
             }
-            ControlNetwork.column(menu.containerId, new ColumnCommands.Command(column, ColumnCommands.Action.APPLY, values));
-            pending = true;
-            rebuildWidgets();
+            sendColumn(ColumnCommands.Action.APPLY, values);
             return;
         }
         var d = draft();

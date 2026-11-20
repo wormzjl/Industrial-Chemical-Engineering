@@ -235,9 +235,9 @@ public final class OperationColumn {
         return List.of(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (v.editable() ? "group.setpoints.hint" : "group.setpoints.reader")), entries, 50));
     }
 
-    /** Whether Apply acts: the column takes set points, no command awaits its answer, every entry reads as a number. */
+    /** Whether Apply acts: the column takes set points and every entry reads as a number. */
     public static boolean applies(Input in, Map<String, String> drafts) {
-        return in.view().editable() && !in.queued() && parse(in.view().setpoints(), drafts, in.units()) != null;
+        return in.view().editable() && parse(in.view().setpoints(), drafts, in.units()) != null;
     }
 
     public static List<Column.Button> footerButtons(boolean applies, HeatControlColumn.Texts t) {
@@ -246,7 +246,11 @@ public final class OperationColumn {
     }
 
     public static Column.Button clean(Input in, HeatControlColumn.Texts t) {
-        boolean active = in.view().wear() != null && !in.view().running() && !in.queued();
+        return clean(in, in.view().running(), t);
+    }
+
+    public static Column.Button clean(Input in, boolean requestedRunning, HeatControlColumn.Texts t) {
+        boolean active = in.view().wear() != null && !requestedRunning;
         return new Column.Button("clean", t.get(KEY + "clean"), active, t.get(KEY + (active ? "clean.hint" : "clean.stopped")));
     }
 

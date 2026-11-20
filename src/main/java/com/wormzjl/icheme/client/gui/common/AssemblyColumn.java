@@ -150,7 +150,7 @@ public final class AssemblyColumn {
         String summary = in.queued() ? t.get(KEY + "queued") : in.fix() < 0 ? t.get(KEY + "check.parts", in.parts())
                 : in.fix() == 0 ? t.get(KEY + "check.done", in.parts()) : t.get(KEY + "check.fix", in.parts(), in.fix());
         var check = new Column.Group(t.get(KEY + "group.check"), t.get(KEY + "group.check.hint"), List.of(
-                new Column.Buttons(List.of(new Column.Button("check", t.get(KEY + "validate"), !in.queued() && in.fix() != 0, null))),
+                new Column.Buttons(List.of(new Column.Button("check", t.get(KEY + "validate"), in.fix() != 0, null))),
                 new Column.Line(summary, in.queued() ? Palette.MUTED : Palette.TEXT)));
         var selected = new Column.Group(t.get(KEY + "group.selected"), t.get(KEY + "group.selected.hint"), List.of(
                 new Column.Line(in.selected() == null ? t.get(KEY + "selected.none") : in.selected(), in.selected() == null ? Palette.MUTED : Palette.TEXT),

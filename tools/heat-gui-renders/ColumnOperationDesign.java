@@ -24,7 +24,7 @@ final class ColumnOperationDesign {
 
     private enum Readout { PORTS, HYDRAULICS, INTEGRITY, SOLVER }
     private enum Switch {
-        OFF(false, false), ON(true, false), START_QUEUED(false, true), STOP_QUEUED(true, true);
+        OFF(false, false), ON(true, false), START_QUEUED(true, true), STOP_QUEUED(false, true);
 
         final boolean on, waiting;
 

@@ -14,7 +14,7 @@ import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
-/** One mouse and keyboard actuator for a {@link RotarySwitch}. Its position always comes from the screen's snapshot. */
+/** One mouse and keyboard actuator for a {@link RotarySwitch}. */
 public final class RotarySwitchWidget extends AbstractButton {
     private final Component off, on;
     private final Supplier<Skin> skin;
@@ -23,9 +23,8 @@ public final class RotarySwitchWidget extends AbstractButton {
     private final Consumer<Boolean> command;
 
     /**
-     * The caller supplies the acknowledged position and waiting flag live, separate from its permission to operate the
-     * switch, and the panel's current skin. A press requests the opposite position through {@code command}; a queued
-     * command makes later presses inert.
+     * The caller supplies the visible position, pending flag, permission, and current skin. A press queues the opposite
+     * position. A pending position remains interactive.
      */
     public RotarySwitchWidget(Rect slot, Component title, Component off, Component on, @Nullable Component hint,
                               Supplier<Skin> skin, Supplier<RotarySwitch.State> state, BooleanSupplier enabled, Consumer<Boolean> command) {
@@ -41,7 +40,7 @@ public final class RotarySwitchWidget extends AbstractButton {
 
     @Override
     public boolean isActive() {
-        return super.isActive() && enabled.getAsBoolean() && !state.get().waiting();
+        return super.isActive() && enabled.getAsBoolean();
     }
 
     @Override
@@ -63,13 +62,13 @@ public final class RotarySwitchWidget extends AbstractButton {
     public void onPress() {
         if (!super.isActive() || !enabled.getAsBoolean()) return;
         var shown = state.get();
-        if (!shown.waiting()) command.accept(!shown.on());
+        command.accept(!shown.on());
     }
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         var shown = state.get();
-        boolean hover = isHoveredOrFocused() && super.isActive() && enabled.getAsBoolean() && !shown.waiting();
+        boolean hover = isHoveredOrFocused() && isActive();
         var canvas = GuiCanvas.of(graphics, Minecraft.getInstance().font);
         RotarySwitch.draw(canvas, skin.get(), new Rect(getX(), getY(), width, height), shown, off.getString(), on.getString(), hover);
     }
@@ -79,7 +78,7 @@ public final class RotarySwitchWidget extends AbstractButton {
         var shown = state.get();
         var position = getMessage().copy().append(", ").append(shown.on() ? on : off);
         narration.add(NarratedElementType.TITLE, wrapDefaultNarrationMessage(position));
-        if (super.isActive() && enabled.getAsBoolean() && !shown.waiting()) {
+        if (isActive()) {
             narration.add(NarratedElementType.USAGE, Component.translatable(isFocused()
                     ? "narration.button.usage.focused" : "narration.button.usage.hovered"));
         }

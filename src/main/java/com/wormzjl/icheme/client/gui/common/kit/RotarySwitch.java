@@ -5,7 +5,7 @@ public final class RotarySwitch {
     public static final int WIDTH = 100;
     public static final int HEIGHT = 36;
 
-    /** The acknowledged position and whether a command is awaiting acknowledgement. */
+    /** The visible position and whether an operator command awaits the engine. */
     public record State(boolean on, boolean waiting) {
     }
 
@@ -13,8 +13,8 @@ public final class RotarySwitch {
     }
 
     /**
-     * Draws in a slot of at least {@link #WIDTH} by {@link #HEIGHT}. The pointer shows the acknowledged position while the
-     * pilot lights amber for a waiting command. The legends use the panel's ink.
+     * Draws in a slot of at least {@link #WIDTH} by {@link #HEIGHT}. The amber pilot distinguishes a pending command.
+     * The legends use the panel's ink.
      */
     public static void draw(Canvas c, Skin skin, Rect slot, State position, String off, String on, boolean hover) {
         if (slot.w() < WIDTH || slot.h() < HEIGHT) throw new IllegalArgumentException("Slot too small for rotary switch");

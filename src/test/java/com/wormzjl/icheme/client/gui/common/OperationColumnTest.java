@@ -291,7 +291,7 @@ public class OperationColumnTest {
                 entries.stream().map(Column.Field::unit).toList());
         assertTrue(OperationColumn.applies(editor, Map.of()));
         assertFalse(OperationColumn.applies(editor, Map.of("reflux", "-")));
-        assertFalse(OperationColumn.applies(new OperationColumn.Input(view, true, u), Map.of()));
+        assertTrue(OperationColumn.applies(new OperationColumn.Input(view, true, u), Map.of()));
 
         var idle = new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", s, true), false, u);
         assertTrue(settings(idle, t).rows().stream().allMatch(Column.Field.class::isInstance));
@@ -453,8 +453,9 @@ public class OperationColumnTest {
             }
         }
         assertTrue(OperationColumn.clean(new OperationColumn.Input(stopped, false, u), t).active());
-        assertFalse(OperationColumn.clean(new OperationColumn.Input(stopped, true, u), t).active());
+        assertTrue(OperationColumn.clean(new OperationColumn.Input(stopped, true, u), t).active());
         assertFalse(OperationColumn.clean(new OperationColumn.Input(running, false, u), t).active());
+        assertTrue(OperationColumn.clean(new OperationColumn.Input(running, true, u), false, t).active(), "Stop then Clean can be queued");
         assertFalse(OperationColumn.clean(new OperationColumn.Input(idle, false, u), t).active());
     }
 

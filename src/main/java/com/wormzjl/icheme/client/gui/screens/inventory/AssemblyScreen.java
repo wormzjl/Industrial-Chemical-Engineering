@@ -48,6 +48,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,8 +81,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private @Nullable OperationView readoutSnapshot;
     private @Nullable SkinButton clean;
     private @Nullable Slot selected;
-    private boolean selectPending = true, structureTab, queued;
-    private @Nullable AssemblyView seen, pressedAt;
+    private boolean selectPending = true, structureTab;
+    private @Nullable AssemblyView seen;
     /** What the widgets show and where they stand, as built: a change rebuilds them. */
     private List<String> built = List.of();
     /** The parts list's lines as renderBg placed them this frame, and their box, and the drawing's box (null while no drawing shows). */
@@ -92,9 +93,13 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private final Map<String, SkinField> entries = new HashMap<>();
     private final Map<String, OperationColumn.Units> entryUnits = new HashMap<>();
     private @Nullable SkinButton apply;
-    private @Nullable AssemblyNetwork.Action pending;
-    private boolean runBeforeCommand;
-    private Map<String, OperationColumn.Draft> submittedDrafts = Map.of();
+    /** Null action denotes a structure check. */
+    private record Pending(@Nullable AssemblyNetwork.Action action, Map<String, OperationColumn.Draft> drafts) {
+    }
+    private final LinkedHashMap<Integer, Pending> pending = new LinkedHashMap<>();
+    private @Nullable Boolean awaitingRun;
+    private int runAnswer;
+    private String refusal = "";
     private int sequence;
     private boolean followingEntries;
 
@@ -159,7 +164,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var part = selected == null || diagram == null ? null : diagram.part(selected);
         String name = selected == null ? null : part == null ? selected.part() : AssemblyColumn.text(part.name(), AssemblyScreen::lang);
         boolean opens = selected != null && !selected.equals(ColumnBlueprint.COLUMN) && member(selected) != AssemblyReport.NONE;
-        return AssemblyColumn.input(slots.size(), report(), queued, name, opens);
+        return AssemblyColumn.input(slots.size(), report(), pending.values().stream().anyMatch(p -> p.action() == null), name, opens);
     }
 
     private List<Column.Row> rows() {
@@ -238,7 +243,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     }
 
     private OperationColumn.Input operationInput(OperationView view) {
-        return new OperationColumn.Input(view, pending != null || queued, ClientConfig.operationUnits());
+        return new OperationColumn.Input(view, !pending.isEmpty(), ClientConfig.operationUnits());
     }
 
     private static Component operationText(String key) {
@@ -327,7 +332,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             var layout = operationLayout();
             addRenderableWidget(new RotarySwitchWidget(layout.selector().moved(leftPos, topPos), operationText("group.control"),
                     operationText("off"), operationText("on"), operationText("group.control.hint"), AssemblyScreen::skin, this::switchState,
-                    () -> operationView() != null && !queued, on -> command(on ? AssemblyNetwork.Action.START : AssemblyNetwork.Action.STOP, List.of())));
+                    () -> operationView() != null && canQueue(), on -> command(on ? AssemblyNetwork.Action.START : AssemblyNetwork.Action.STOP, List.of())));
             for (var tab : OperationReadouts.tabs(layout, readout, settingsOnly(), AssemblyScreen::lang, GuiCanvas.measure(font)))
                 push(tab.button(), tab.slot());
             var units = ClientConfig.operationUnits();
@@ -343,7 +348,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                 door.place(leftPos, topPos);
             }
             if (!settingsOnly() && readout == OperationReadouts.Page.INTEGRITY && operating.wear() != null) {
-                var spec = OperationColumn.clean(operationInput(operating), AssemblyScreen::lang);
+                var spec = OperationColumn.clean(operationInput(operating), switchState().on(), AssemblyScreen::lang);
                 clean = addRenderableWidget(SkinButton.of(spec, new Rect(0, 0, font.width(spec.text()) + 18, 18), this::act, AssemblyScreen::skin));
                 clean.visible = false;
             }
@@ -353,7 +358,14 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
 
     private RotarySwitch.State switchState() {
         var current = operationView();
-        return new RotarySwitch.State(pending == null ? current != null && current.running() : runBeforeCommand, pending != null);
+        boolean on = awaitingRun != null ? awaitingRun : current != null && current.running();
+        for (var command : pending.sequencedValues().reversed()) {
+            if (command.action() == AssemblyNetwork.Action.START || command.action() == AssemblyNetwork.Action.STOP) {
+                on = command.action() == AssemblyNetwork.Action.START;
+                break;
+            }
+        }
+        return new RotarySwitch.State(on, !pending.isEmpty() || awaitingRun != null);
     }
 
     private void unitKey(Rect slot, String name, String hint, Runnable change) {
@@ -385,7 +397,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         box.setResponder(text -> {
             if (followingEntries) return;
             var now = operationView();
-            if (now != null && text.equals(OperationColumn.values(now.setpoints(), editUnits).get(f.key()))) drafts.remove(f.key());
+            boolean applyQueued = pending.values().stream().anyMatch(command -> command.action() == AssemblyNetwork.Action.APPLY);
+            if (!applyQueued && now != null && text.equals(OperationColumn.values(now.setpoints(), editUnits).get(f.key()))) drafts.remove(f.key());
             else drafts.put(f.key(), OperationColumn.Draft.edit(f.key(), text, editUnits));
         });
         entries.put(f.key(), box);
@@ -423,7 +436,11 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     }
 
     private boolean canApply(OperationView operating) {
-        return operating.editable() && pending == null && !queued && OperationColumn.payload(operating.setpoints(), drafts) != null;
+        return canQueue() && operating.editable() && OperationColumn.payload(operating.setpoints(), drafts) != null;
+    }
+
+    private boolean canQueue() {
+        return pending.size() < AssemblyMenu.MAX_OUTSTANDING;
     }
 
     /** Rebuilds the widgets where they would show or stand otherwise. */
@@ -445,7 +462,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             case "settings" -> settingsOnly = true;
             case "clean" -> {
                 var operating = operationView();
-                if (operating != null && OperationColumn.clean(operationInput(operating), AssemblyScreen::lang).active())
+                if (operating != null && OperationColumn.clean(operationInput(operating), switchState().on(), AssemblyScreen::lang).active())
                     command(AssemblyNetwork.Action.CLEAN, List.of());
             }
             case "apply" -> {
@@ -468,23 +485,19 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     }
 
     private void press() {
-        if (queued || pending != null) return;
-        PacketDistributor.sendToServer(new AssemblyNetwork.ValidatePayload(menu.containerId));
-        queued = true;
-        pressedAt = menu.view();
+        if (!canQueue()) return;
+        refusal = "";
+        pending.put(++sequence, new Pending(null, Map.of()));
+        PacketDistributor.sendToServer(new AssemblyNetwork.ValidatePayload(menu.containerId, sequence));
     }
 
-    /** An Operation command: queued for the engine's next bucket; the switch and Apply stay off until its answer comes. */
+    /** Capture this press and its exact draft now. Later presses can submit while this one is pending. */
     private void command(AssemblyNetwork.Action action, List<Double> values) {
-        if (pending != null || queued) return;
-        var operating = operationView();
-        if (operating == null) return;
-        runBeforeCommand = operating.running();
-        sequence = Math.max(sequence, menu.answered()) + 1;
+        if (operationView() == null || !canQueue()) return;
+        refusal = "";
+        var submitted = action == AssemblyNetwork.Action.APPLY ? Map.copyOf(drafts) : Map.<String, OperationColumn.Draft>of();
+        pending.put(++sequence, new Pending(action, submitted));
         PacketDistributor.sendToServer(new AssemblyNetwork.OperationPayload(menu.containerId, sequence, action, values));
-        pending = action;
-        if (action == AssemblyNetwork.Action.APPLY) submittedDrafts = Map.copyOf(drafts);
-        if (apply != null) apply.active = nameEntry.renames();
     }
 
     private void open(long member) {
@@ -500,21 +513,26 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         return r != null && r.member() != AssemblyReport.NONE && report.members().contains(r.member()) ? r.member() : AssemblyReport.NONE;
     }
 
-    /** Follows the views delivered: a pending check is answered by a new one; a structure that turned complete opens on its operation; the part opened at is selected. */
+    /** Reconcile only the commands named in the scheduled replies, then follow the published view. */
     private void follow() {
         var view = view();
         if (menu.view() != seen) {
-            if (queued && menu.view() != pressedAt) queued = false;
-            if (pending != null && menu.answered() == sequence) {
-                var current = view.operation();
-                boolean refused = !menu.refusal().isEmpty();
-                boolean waitingForStop = pending == AssemblyNetwork.Action.STOP && current != null && current.running();
-                if (refused || !waitingForStop) {
-                    if (pending == AssemblyNetwork.Action.APPLY && !refused) submittedDrafts.forEach(drafts::remove);
-                    submittedDrafts = Map.of();
-                    pending = null;
+            for (var reply : menu.takeReplies()) {
+                var command = pending.remove(reply.sequence());
+                if (command == null) continue;
+                if (!reply.refusal().isEmpty()) {
+                    refusal = reply.refusal();
+                } else if (command.action() == AssemblyNetwork.Action.APPLY) {
+                    command.drafts().forEach((key, draft) -> {
+                        if (drafts.get(key) == draft) drafts.remove(key);
+                    });
+                } else if ((command.action() == AssemblyNetwork.Action.START || command.action() == AssemblyNetwork.Action.STOP)
+                        && reply.sequence() > runAnswer) {
+                    runAnswer = reply.sequence();
+                    awaitingRun = command.action() == AssemblyNetwork.Action.START;
                 }
             }
+            if (awaitingRun != null && (view.operation() == null || view.operation().running() == awaitingRun)) awaitingRun = null;
             if (view.status() == AssemblyView.Status.COMPLETE && (seen == null || seen.status() != AssemblyView.Status.COMPLETE)) structureTab = false;
             seen = menu.view();
         }
@@ -614,9 +632,10 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                 clean.setX(leftPos + slot.x());
                 clean.setY(topPos + slot.y());
             }
-            var spec = OperationColumn.clean(operationInput(operating), AssemblyScreen::lang);
-            if (clean.active != spec.active()) {
-                clean.active = spec.active();
+            var spec = OperationColumn.clean(operationInput(operating), switchState().on(), AssemblyScreen::lang);
+            boolean active = spec.active() && canQueue();
+            if (clean.active != active) {
+                clean.active = active;
                 clean.setTooltip(Tooltip.create(Component.literal(spec.hint())));
             }
         }
@@ -640,8 +659,9 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         // The status once, on the message display; its detail (where the structure changed) on hover.
         var operating = operationView();
         var status = operating != null ? OperationColumn.status(operating, AssemblyScreen::lang) : AssemblyColumn.status(view(), AssemblyScreen::position, AssemblyScreen::lang);
-        if (operating != null && pending == null && menu.answered() == sequence && !menu.refusal().isEmpty())
-            status = new AssemblyColumn.Status(menu.refusal(), Palette.WARN, menu.refusal());
+        if (!refusal.isEmpty()) status = new AssemblyColumn.Status(refusal, Palette.WARN, refusal);
+        else if (operating != null && !pending.isEmpty())
+            status = new AssemblyColumn.Status(lang(OperationColumn.KEY + "status.queued", status.text(), pending.size()), status.palette(), status.hint());
         var line = AssemblyColumn.display(imageWidth);
         String words = font.plainSubstrByWidth(status.text(), line.w());
         skin.status(canvas, line, words, status.palette());

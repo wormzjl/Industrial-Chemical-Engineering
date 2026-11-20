@@ -107,16 +107,18 @@ final class OperationPrototypes {
             d.skin.button(d.c, tabSlots.get(i), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
         }
         var status = OperationColumn.status(view, t);
-        d.skin.status(d.c, AssemblyColumn.display(d.w), status.text(), status.palette());
+        String text = pending ? t.get(OperationColumn.KEY + "status.queued", status.text(), 1) : status.text();
+        d.skin.status(d.c, AssemblyColumn.display(d.w), text, status.palette());
         d.skin.hDivider(d.c, 8, d.w - 8, d.h - AssemblyColumn.DIVIDER);
         var layout = OperationColumn.layout(d.w, d.h);
         var in = new OperationColumn.Input(view, pending, units);
         d.skin.group(d.c, layout.control(), List.of(t.get(OperationColumn.KEY + "group.control")));
-        RotarySwitch.draw(d.c, d.skin, layout.selector(), new RotarySwitch.State(view.running(), pending),
+        boolean on = pending ? !view.running() : view.running();
+        RotarySwitch.draw(d.c, d.skin, layout.selector(), new RotarySwitch.State(on, pending),
                 t.get(OperationColumn.KEY + "off"), t.get(OperationColumn.KEY + "on"), false);
         for (var tab : OperationReadouts.tabs(layout, page, settings, t, d.m))
             d.skin.button(d.c, tab.slot(), tab.button().text(), tab.button().latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
-        if (!settings) drawReadout(d, page, in, layout);
+        if (!settings) drawReadout(d, page, in, on, layout);
         if (!layout.compact() || settings) drawSettings(d, in, layout.settings());
         var keys = OperationColumn.footerButtons(OperationColumn.applies(in, java.util.Map.of()), t);
         var footer = FluidGuiLayout.footer(d.w);
@@ -134,7 +136,7 @@ final class OperationPrototypes {
         }
     }
 
-    private static void drawReadout(GuiPrototypes.Door d, Page page, OperationColumn.Input in, OperationColumn.Layout layout) {
+    private static void drawReadout(GuiPrototypes.Door d, Page page, OperationColumn.Input in, boolean on, OperationColumn.Layout layout) {
         var t = GuiPrototypes.DIALOG;
         var box = d.well(layout.glass());
         var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
@@ -146,7 +148,7 @@ final class OperationPrototypes {
         reading.draw(d.c, lines, glassView.offset(), d.m);
         d.c.unclip();
         glassView.drawBar(d.c, d.skin);
-        var spec = OperationColumn.clean(in, t);
+        var spec = OperationColumn.clean(in, on, t);
         var clean = reading.cleanSlot(lines, glassView.offset(), d.m.width(spec.text()) + 18);
         if (clean != null && clean.inside(lines)) d.skin.button(d.c, clean, spec.text(), spec.active() ? Skin.Press.REST : Skin.Press.OFF, false);
     }

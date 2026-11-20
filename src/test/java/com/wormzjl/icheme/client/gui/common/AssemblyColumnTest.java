@@ -202,9 +202,9 @@ class AssemblyColumnTest {
         assertEquals(List.of("12 parts, 3 to fix", "Reflux pump"), lines(answered));
         // A valve selected: it has no screen of its own.
         assertFalse(buttons(AssemblyColumn.rows(new AssemblyColumn.Input(12, 3, false, "Feed valve", false), t)).get("open").active());
-        // A check pending: Check parts waits; the summary says so.
+        // A check pending: Check parts can queue another press, and the summary marks the pending one.
         var pending = AssemblyColumn.rows(new AssemblyColumn.Input(12, 3, true, "Reflux pump", true), t);
-        assertFalse(buttons(pending).get("check").active());
+        assertTrue(buttons(pending).get("check").active());
         assertEquals("Check queued", lines(pending).getFirst());
         // Every part in place: nothing to check again.
         var done = AssemblyColumn.rows(new AssemblyColumn.Input(12, 0, false, null, false), t);
