@@ -11,11 +11,13 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
 import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * The fluid converters (batch 2026-11-12-fluid-conversion, plan 3.2): a boundary of the network between an IChemE vessel
@@ -116,7 +118,13 @@ public final class Converters implements IslandCoordinator.Ports {
     /** Removes converter {@code id}; its Forge tank leaves with the block (nothing of the fluid world is in it). */
     public ConverterUnit remove(long id) {
         var u=topology.removeConverter(id);if(u==null)return null;
-        byPort.values().removeIf(v->v==id);reserved.remove(id);planned.remove(id);lastRule.remove(id);status.remove(id);direction.remove(id);rate.remove(id);queued.remove(id);matched.remove(id);drawn.remove(id);return u;
+        byPort.values().removeIf(v->v==id);reserved.remove(id);planned.remove(id);lastRule.remove(id);status.remove(id);direction.remove(id);rate.remove(id);matched.remove(id);drawn.remove(id);
+        var cancelled = queued.remove(id);
+        if (cancelled != null) {
+            queuedCount -= cancelled.size();
+            for (var edit : cancelled) edit.outcome().accept("NO CONVERTER");
+        }
+        return u;
     }
     /**
      * A converter's settings as a queued engine event carries them (W4, plan 3.4): its mode, its rate (L per process second),
@@ -143,19 +151,59 @@ public final class Converters implements IslandCoordinator.Ports {
             return new Settings(mode,r,band,t);
         }
     }
-    /** The settings queued for the engine's next tick (state: a restart drops what never applied), by converter, the last one winning. */
-    private final Map<Long,Settings> queued=new LinkedHashMap<>();
-    /** Queues {@code settings} for converter {@code id} (a page edit or a DCS command): applied at the engine's next tick. */
-    public void queue(long id,Settings settings){if(topology.converter(id)!=null)queued.put(id,Objects.requireNonNull(settings));}
-    /** Whether converter {@code id} has settings waiting for the engine's tick. */
-    public boolean queued(long id){return queued.containsKey(id);}
-    /** Converter {@code id}'s next settings: those queued, else its facts'; null for no converter. */
-    public Settings next(long id){var q=queued.get(id);if(q!=null)return q;var u=topology.converter(id);return u==null?null:Settings.of(u);}
-    /** The engine's tick: applies every queued setting, each a fact its island reads at its next slice. */
+    private record SettingsEdit(UnaryOperator<Settings> change, Supplier<String> verify, Consumer<String> outcome) {}
+
+    /** All settings admitted by either control surface, in receive order for each converter. */
+    private final Map<Long, ArrayDeque<SettingsEdit>> queued = new LinkedHashMap<>();
+    private int queuedCount;
+
+    public void queue(long id, Settings settings) {
+        queue(id, settings, ignored -> {});
+    }
+
+    public String queue(long id, Settings settings, Consumer<String> outcome) {
+        Objects.requireNonNull(settings);
+        return queue(id, previous -> settings, () -> null, outcome);
+    }
+
+    /** Returns a refusal on admission or reports the outcome after the edit's actual turn. */
+    public String queue(long id, UnaryOperator<Settings> change, Supplier<String> verify, Consumer<String> outcome) {
+        if (topology.converter(id) == null) return "NO CONVERTER";
+        if (queuedCount >= 4096) return "BUSY: APPLY AGAIN";
+        queued.computeIfAbsent(id, ignored -> new ArrayDeque<>()).addLast(new SettingsEdit(change, verify, outcome));
+        queuedCount++;
+        return null;
+    }
+
+    public boolean queued(long id) {
+        return queued.containsKey(id);
+    }
+
+    /** Converter {@code id}'s requested settings with all queued changes projected, or null for no converter. */
+    public Settings next(long id) {
+        var unit = topology.converter(id);
+        if (unit == null) return null;
+        var result = Settings.of(unit);
+        var edits = queued.get(id);
+        if (edits != null) for (var edit : edits) result = edit.change().apply(result);
+        return result;
+    }
+
+    /** Applies each accepted edit and reports its actual outcome before moving on to the next. */
     public void applyQueued() {
-        if(queued.isEmpty())return;
-        var due=new ArrayList<>(queued.entrySet());queued.clear();
-        for(var e:due)settings(e.getKey(),e.getValue());
+        if (queued.isEmpty()) return;
+        var due = new LinkedHashMap<>(queued);
+        queued.clear();
+        queuedCount = 0;
+        for (var target : due.entrySet()) {
+            long id = target.getKey();
+            for (var edit : target.getValue()) {
+                var unit = topology.converter(id);
+                String refusal = unit == null ? "NO CONVERTER" : edit.verify().get();
+                if (refusal == null) settings(id, edit.change().apply(Settings.of(unit)));
+                edit.outcome().accept(refusal);
+            }
+        }
     }
     /** Sets converter {@code id}'s settings (a queued engine event's apply). */
     public void settings(long id,Settings s) {

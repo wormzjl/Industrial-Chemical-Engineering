@@ -78,8 +78,12 @@ public final class AlarmColumns {
 
     /** The choices page: a page of the inputs on the beacon's cable, the chosen one marked, its page keys and Back. */
     public static List<Column.Row> choices(List<ControlColumns.Choice> choices, int page, int pages, BiFunction<String, Object[], String> text) {
+        return choices(choices, page, page, pages, text);
+    }
+
+    public static List<Column.Row> choices(List<ControlColumns.Choice> choices, int page, int requested, int pages, BiFunction<String, Object[], String> text) {
         var rows = new ArrayList<Column.Row>(ControlColumns.choices(text.apply("alarm_beacon.input", new Object[0]), choices, text));
-        rows.addAll(ControlColumns.navigation(page, pages, "inputs", text));
+        rows.addAll(ControlColumns.navigation(page, requested, pages, "inputs", text));
         return List.copyOf(rows);
     }
 }

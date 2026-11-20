@@ -50,7 +50,50 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private static PhaseRatioBasis preferredPhaseBasis=PhaseRatioBasis.VOLUME;
     private PhaseRatioBasis phaseBasis=preferredPhaseBasis;
     private String[][] particles=new String[64][3];
-    private long revision=Long.MIN_VALUE,messageRevision;
+    private long revision=Long.MIN_VALUE,loadedRevision=Long.MIN_VALUE;
+    private final Draft generalDraft=new Draft(),converterDraft=new Draft();
+    private record Pending(String action,Draft draft,long version) {}
+    private final Map<Long,Pending> pending=new LinkedHashMap<>();
+    private List<String> outcomes=List.of();
+    private boolean hasCopy,recoverable;
+
+    private static final class Draft {
+        long version,saved,latest;
+        boolean follows(Map<Long,Pending> pending){return version==saved&&!pending.containsKey(latest);}
+        void change(){version++;}
+    }
+
+    private void submit(String action,Draft draft,java.util.function.LongConsumer send){
+        long command=menu.nextCommand();
+        send.accept(command);
+        pending.put(command,new Pending(action,draft,draft==null?0:draft.version));
+        if(draft!=null)draft.latest=command;
+        message="";
+    }
+
+    private void refreshReplies(){
+        var shown=new ArrayList<String>();
+        for(var reply:menu.takeReplies()){
+            var request=pending.get(reply.command());
+            if(request==null||reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.QUEUED)continue;
+            pending.remove(reply.command());
+            if(request.action().startsWith("still_fuel."))rebuildNext=true;
+            var draft=request.draft();
+            if(draft!=null&&draft.latest==reply.command()&&draft.version==request.version()
+                    &&reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.APPLIED){
+                draft.saved=request.version();
+                if(draft==generalDraft){loadedRevision=Long.MIN_VALUE;stillDrafts.shown=null;}
+                else converterDrafts.shown=null;
+            }
+            String detail=reply.detail();
+            if(detail.startsWith("message.icheme."))detail=Component.translatable(detail).getString();
+            shown.add(tr(request.action())+" — "+reply.summary(detail));
+        }
+        if(!shown.isEmpty()){
+            outcomes=List.copyOf(shown);
+            message=shown.getLast();
+        }
+    }
     private Page page=Page.OVERVIEW;private int phase=2;
     private boolean hasBlanket;
     private boolean templates,rebuildNext,hasConnections,powerOn=true,phaseSelected;
@@ -90,7 +133,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private Rect anchor(String key,boolean reveal){
         var data=menu.clientData();if(data==null)return null;int i=tabPages.indexOf(page);
         boolean legend=page==Page.CONTROL&&heat()!=null&&flowsheet().diagram.parts().stream().anyMatch(HeatDiagram.Part::line);
-        var at=DeviceTour.frame(imageWidth,imageHeight,tabIds,i<0?"overview":tabIds.get(i),legend,canEdit()&&(controlsApply()||names()&&!copies()),copies(),templates).get(key);
+        var at=DeviceTour.frame(imageWidth,imageHeight,tabIds,i<0?"overview":tabIds.get(i),legend,hasApply(),copies(),templates).get(key);
         if(at!=null)return at.moved(leftPos,topPos);
         if(key.equals("title"))return strip().plate().moved(leftPos,topPos);
         String slot=key;
@@ -134,12 +177,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** The choice row under the pointer this frame and its hover (KitDoor.choice): a choice's hover stands beside the door column, level with its row. */
     private Rect hoverChoice;private String hoverChoiceText;
     private boolean canEdit(){return !menu.debug()&&menu.clientData()!=null;}
-    /** A tank with contents shows Copy in the footer's second push slot, where Apply would stand. */
+    /** A tank with contents shows Copy in the footer. */
     private boolean copies(){var data=menu.clientData();return data!=null&&tank()&&!tower()&&data.view().state()!=null;}
     /** Whether the title strip holds the name's entry: an editor of a device that takes a name. Enter saves it, Apply sends it with the controls. */
     private boolean names(){return canEdit()&&nameable();}
-    /** Saves the typed name by the rename path (N1), as Apply does: Enter in the entry; a tank with contents has Copy in Apply's slot. */
-    private void saveName(){if(canEdit()&&nameEntry.renames())com.wormzjl.icheme.network.EquipmentNetwork.rename(menu.position(),nameEntry.draft());}
+    /** Save the name on Apply or Enter in the title entry. */
+    private void saveName(){if(canEdit())nameEntry.apply(menu.position());}
+    private boolean hasApply(){return canEdit()&&(controlsApply()||names()&&!copies());}
     /** Whether Apply sends this device's controls: every kind but a tank (an induced-draught tower's aside), a filter, and a heat side off its Control tab or with nothing to control. */
     private boolean controlsApply(){var data=menu.clientData();return data!=null&&!fixed()&&(data.kind()!=TopologyCompiler.Kind.RESERVOIR||blanket()||relief()||tower()&&data.controls().tower().draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED||still()!=null||converter()!=null)&&data.kind()!=TopologyCompiler.Kind.FILTER&&(data.kind()!=TopologyCompiler.Kind.HEAT_SIDE||page==Page.CONTROL&&(fans()||burners()||controllable()));}
     private boolean constructedMover(){var data=menu.clientData();return data!=null&&datasheet!=null&&(data.kind()==TopologyCompiler.Kind.PUMP||data.kind()==TopologyCompiler.Kind.COMPRESSOR);}
@@ -163,7 +207,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** The converter's settings as drafted, queued by its own edit (ConverterDrafts.apply). */
     private void converterApply(){
         try{
-            converterDrafts.apply(fields,(mode,rate,band,t)->FluidNetwork.converterEdit(menu,mode,rate,band,t));message=tr("waiting");
+            converterDrafts.apply(fields,(mode,rate,band,t)->submit("apply",converterDraft,command->FluidNetwork.converterEdit(menu,command,mode,rate,band,t)));
+            saveName();
         }catch(IllegalArgumentException e){message=tr("invalid_input");}
     }
     /** The converter's groups' input (ConverterDoor), from its view and the player's units: the rate in L per the time basis. */
@@ -206,7 +251,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 item=known==null?s.fuel():new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
             // The fire left: the slot's heat and the burning item's, at the heat it fires now over its efficiency.
             double heat=s.fuelCount()*s.fuelEnergy()+s.burning(),draw=s.heat()/com.wormzjl.icheme.science.plant.still.BatchStill.Heater.SOLID.efficiency();
-            fuel=new StillDoor.Fuel(item,Integer.toString(s.fuelCount()),draw>0?value(heat/draw/60):"—",value(heat/1e9));
+            fuel=new StillDoor.Fuel(item,Integer.toString(s.fuelCount()),draw>0?value(heat/draw/60):"—",value(heat/1e9),pending.values().stream().anyMatch(p->p.action().equals("still_fuel.load")));
         }
         return new StillDoor.Input(heater,canEdit(),stillDrafts.firing,s.stages()>0&&s.condenser(),stillDrafts.open,heldFiring,heldReflux,fuel);
     }
@@ -268,8 +313,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private int rowHeight(){return page==Page.OVERVIEW||page==Page.CONNECTIONS?18:page==Page.OUTLETS?24:page==Page.DATASHEET?com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH:25;}
     private int visibleRows(){return Math.max(1,(imageHeight-64-tableTop())/rowHeight());}
     private void refresh(){
-        if(menu.messageRevision()!=messageRevision){messageRevision=menu.messageRevision();message=menu.message();}
+        refreshReplies();
         var data=menu.clientData();if(data==null)return;
+        boolean copy=copies(),canRecover=data.view().filter()!=null&&!data.view().filter().captured().empty();
+        if(copy!=hasCopy||canRecover!=recoverable){hasCopy=copy;recoverable=canRecover;rebuildNext=true;}
         // A heat unit opens on the page last chosen on one, so the side selector lands on the other side's Control tab.
         if(!heatPageSet&&data.view().heat()!=null){heatPageSet=true;if(page==Page.OVERVIEW&&preferredHeatPage==Page.CONTROL){page=Page.CONTROL;rebuildNext=true;}}
         boolean connected=pipe()&&data.view().pipeInfo().connections().size()>1;
@@ -289,14 +336,17 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             }
             if(selected!=phase){phase=selected;scroll.reset();rebuildNext=true;}
         }
-        stillDrafts.refresh(data.view().still(),fields,()->rebuildNext=true);converterDrafts.refresh(data.view().converter(),fields,flowRateUnit,()->rebuildNext=true);
+        boolean follow=generalDraft.follows(pending);
+        stillDrafts.refresh(data.view().still(),fields,follow,()->rebuildNext=true);
+        converterDrafts.refresh(data.view().converter(),fields,flowRateUnit,converterDraft.follows(pending),()->rebuildNext=true);
         // A control valve's Sensor group lists the sensors linked to it: a sensor fitted, removed or wired moves the rows under it.
         String sensors=data.valve()==null||data.valve().sensors()==null?"":data.valve().sensors().stream().map(v->v.id()+" "+v.label()).toList()+" "+data.controls().sensor();
         if(!sensors.equals(sensorsShown)){sensorsShown=sensors;rebuildNext=true;}
-        if(data.view().inputRevision()==revision)return;
-        revision=data.view().inputRevision();var c=data.controls();
+        revision=data.view().inputRevision();
+        if(!follow||revision==loadedRevision)return;
+        loadedRevision=revision;var c=data.controls();
         powerOn=c.power()==FluidNetwork.Power.ON;valveSource=c.valveSource();valveSensor=c.sensor();
-        fields.clear();fields.put("temperature",new NumericDraft(c.temperature(),temperatureUnit));
+        fields.put("temperature",new NumericDraft(c.temperature(),temperatureUnit));
         fields.put("pressure",new NumericDraft(c.pressure(),pressureUnit));fields.put("diameter",new NumericDraft(c.diameter()));
         fields.put("blanket",new NumericDraft(c.blanket()>0?c.blanket():com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.DEFAULT_BLANKET,pressureUnit));
         fields.put("relief",new NumericDraft(c.relief()>0?c.relief():com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.DEFAULT_RELIEF,pressureUnit));
@@ -320,8 +370,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         composition=new RelativeComposition(data.components(),data.molecularWeights(),c.composition());
         if(mass)composition.toggleBasis();
         loadSolids(c.solids());
-        stillDrafts.shown=null;stillDrafts.refresh(data.view().still(),fields,()->rebuildNext=true);converterDrafts.shown=null;converterDrafts.refresh(data.view().converter(),fields,flowRateUnit,()->rebuildNext=true);
-        templates=false;scroll.reset();rebuildNext=true;
+        rebuildNext=true;
     }
     private void loadSolids(SlurryFeed solids){
         particles=new String[64][3];int i=0;
@@ -351,7 +400,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private EditBox field(String key,String label,int x,int y,int width){
         labels.add(new Label(label,x,y,width));
         var box=new EditBox(font,leftPos+x,topPos+y+12,width,18,Component.literal(label));
-        box.setMaxLength(48);box.setValue(fields.get(key).text());box.setResponder(v->fields.get(key).text(v));
+        box.setMaxLength(48);box.setValue(fields.get(key).text());box.setResponder(v->{fields.get(key).text(v);generalDraft.change();});
         box.setTooltip(Tooltip.create(Component.literal(label)));box.setEditable(canEdit());editors.put(key,addRenderableWidget(box));
         return box;
     }
@@ -417,11 +466,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.pressure_unit.hint")));
         var rate=footer.get(5);doorButton(flowRateUnit.suffix(),rate.x(),by,rate.width(),this::toggleFlowRate).soft(true)
             .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.flow_unit.hint")));
-        if(data==null)return;
-        if(copies()){var copy=footer.get(1);doorAction("copy",copy.x(),by,copy.width(),this::copyContents);}
+        if(data==null){
+            if(page==Page.DATASHEET)configureScroll(datasheetGlass().lines().size());
+            return;
+        }
+        if(copies()){var copy=FluidGuiLayout.copy(imageWidth,imageHeight,hasApply());doorAction("copy",copy.x(),copy.y(),copy.w(),this::copyContents);}
         // A heat side applies its control from its Control tab only.
-        // Apply sends the controls, and the name typed in the title strip (N1): a filter or a heat side with nothing to control applies the name alone; a tank with contents shows Copy there, and Enter saves its name.
-        if(canEdit()&&(controlsApply()||names()&&!copies())){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
+        // Apply sends the controls and the name typed in the title strip.
+        if(hasApply()){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
         if(page==Page.CONTROL){
             buildControl();
             if(focused!=null&&editors.containsKey(focused)){setFocused(editors.get(focused));editors.get(focused).setCursorPosition(cursor);}
@@ -504,7 +556,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private static String trFlowsheet(String key,Object... args){return Component.translatable("gui.icheme.flowsheet."+key,args).getString();}
     /** Every preset choice loads a whole feed: its fluid composition and its solids (none clears the previous grades). */
     private void loadMixture(RelativeComposition replacement,SlurryFeed solids){
-        composition=replacement;mass=replacement.mass();loadSolids(solids);
+        composition=replacement;mass=replacement.mass();loadSolids(solids);generalDraft.change();
         templates=false;scroll.reset();message=tr("mixture_loaded");rebuild();
     }
     private void buildComposition(){
@@ -521,21 +573,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         int bw=Math.max(60,(w-12)/3);
         action("load_mixture",x,82,bw,this::openTemplates);
-        action("new_mixture",x+bw+6,82,bw,()->{composition.clear();scroll.reset();message="";rebuild();});
+        action("new_mixture",x+bw+6,82,bw,()->{composition.clear();generalDraft.change();scroll.reset();message="";rebuild();});
         var options=new ArrayList<ComponentSearch.Option>();var data=menu.clientData();
         for(int i=0;i<data.components().size();i++)if(!composition.contains(i))
             options.add(new ComponentSearch.Option(i,material(i),data.components().get(i)));
         componentDropdown=new ComponentDropdown(font,leftPos+x,topPos+112,Math.min(360,w-4),imageHeight-178,options,search,
-            value->search=value,id->{composition.add(id);search="";rebuild();});
+            value->search=value,id->{composition.add(id);generalDraft.change();search="";rebuild();});
         editors.put("search",addRenderableWidget(componentDropdown));
         var ids=composition.rows();configureScroll(ids.size());
         int amount=x+w/2,norm=amount+76;
         for(int i=scroll.value();i<Math.min(ids.size(),scroll.value()+visibleRows());i++){
             int id=ids.get(i),y=tableTop()+(i-scroll.value())*25;
             var box=new EditBox(font,leftPos+amount,topPos+y,64,18,Component.translatable("gui.icheme.fluid.relative"));
-            box.setValue(composition.get(id));box.setMaxLength(32);box.setResponder(v->composition.set(id,v));
+            box.setValue(composition.get(id));box.setMaxLength(32);box.setResponder(v->{composition.set(id,v);generalDraft.change();});
             box.setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.relative_amount.hint")));editors.put("comp"+id,addRenderableWidget(box));
-            button("×",x+w-26,y,22,()->{composition.remove(id);rebuild();}).setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.remove_component.hint")));
+            button("×",x+w-26,y,22,()->{composition.remove(id);generalDraft.change();rebuild();}).setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.remove_component.hint")));
         }
     }
     private void buildSolids(){
@@ -546,7 +598,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             int width=c==0?w/2-6:w/4-6;
             var box=new EditBox(font,leftPos+x,topPos+142+(i-scroll.value())*25,width,18,Component.literal(tr("solid_col."+c)));
             box.setMaxLength(c==0?128:64);box.setValue(particles[i][c]==null?"":particles[i][c]);
-            box.setResponder(v->particles[index][col]=v);editors.put("solid"+i+"_"+c,addRenderableWidget(box));
+            box.setResponder(v->{particles[index][col]=v;generalDraft.change();});editors.put("solid"+i+"_"+c,addRenderableWidget(box));
         }
     }
     private SlurryFeed solids(){
@@ -559,9 +611,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         return new SlurryFeed(fields.get("solidFraction").value()/100,grades);
     }
     private void apply(){
-        saveName();
-        if(!controlsApply())return;
         if(!canEdit())return;
+        if(!controlsApply()){saveName();return;}
         // A converter's page sends its settings by their own edit (W5); its accessory page sends the valves as a drum's.
         if(converter()!=null&&page!=Page.ACCESSORY){converterApply();return;}
         // A compressor's ratio outside its bounds is named with them (the bounds Controls validates with), not the generic message.
@@ -574,8 +625,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 fields.get("diameter").value(),PipeResistance.DEFAULT_ROUGHNESS_METRES,fields.get("volumeFlow").si(),
                 fields.get("maximumAddedPressure").si(),composition.moleFractions(),solids(),fields.get("maximumPressureRatio").value(),powerOn?FluidNetwork.Power.ON:FluidNetwork.Power.OFF,valveSource,fields.get("massFlow").si(),
                 heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor);
-            if(still()!=null)controls=controls.withStill(stillDrafts.controls(fields));
-            FluidNetwork.sendEdit(menu,revision,controls);message=tr("waiting");
+            var form=still()!=null?controls.withStill(stillDrafts.controls(fields)):controls;
+            submit("apply",generalDraft,command->FluidNetwork.sendEdit(menu,revision,command,form));
+            saveName();
         }catch(IllegalArgumentException e){message=tr("invalid_input");}
     }
     private com.wormzjl.icheme.science.fluid.network.CoolingTower towerControl(){
@@ -656,7 +708,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         skin.page(canvas,new Rect(0,0,imageWidth,imageHeight));
         // The HMI screen goes under the widgets that sit on it.
         var data=menu.clientData();
-        if(data!=null){if(page==Page.CONTROL&&data.view().heat()!=null)drawingBox=skin.well(canvas,controlWell());else pageBox=skin.well(canvas,pageWell());}
+        if(data!=null||page==Page.DATASHEET){if(page==Page.CONTROL&&data.view().heat()!=null)drawingBox=skin.well(canvas,controlWell());else pageBox=skin.well(canvas,pageWell());}
         skin.softKeys(canvas,FluidGuiLayout.softKeys(imageWidth,imageHeight));
         g.pose().popPose();
     }
@@ -677,12 +729,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(strip.kind().length()<title.getString().length()&&strip.plate().contains(hoverX,hoverY))hovered=title.getString();
         var nameHover=nameEntry.draw(canvas,skin,strip,font,hoverX,hoverY);if(nameHover!=null)hovered=nameHover;
         var data=menu.clientData();
-        if(data==null){doorStatus(canvas,skin,tr("waiting"),MUTED);return;}
+        if(data==null){
+            doorStatus(canvas,skin,tr("waiting"),MUTED);
+            if(page==Page.DATASHEET){renderDatasheet(g,hoverX,hoverY);drawTableScroll(g);}
+            return;
+        }
         // A refused mover's reason ("ERROR: pump inlet dry ...") and a hold read in the warning colour.
         var view=data.view();
         skin.hDivider(canvas,8,imageWidth-8,imageHeight-49);
-        // A message only (waiting, an invalid input); the view's time is gone (owner, 2026-10-28).
-        if(!message.isBlank())doorText(canvas,skin,message,10,imageHeight-42,WARN,imageWidth-20);
+        String waiting=pending.isEmpty()?"":tr("pending_count",pending.size());
+        String notice=message.isBlank()?waiting:waiting.isBlank()?message:waiting+" · "+message;
+        int noticeX=copies()&&hasApply()?FluidGuiLayout.copy(imageWidth,imageHeight,true).right()+6:10;
+        if(!notice.isBlank())doorText(canvas,skin,notice,noticeX,imageHeight-42,WARN,imageWidth-noticeX-10);
+        if(!outcomes.isEmpty()&&hoverX>=noticeX&&hoverY>=imageHeight-45&&hoverY<imageHeight-31){
+            hovered=waiting.isBlank()?String.join("\n",outcomes):waiting+"\n"+String.join("\n",outcomes);
+        }
         if(page==Page.CONTROL&&view.heat()!=null){
             // The status in words, in the player's unit; the engine's own line on hover.
             doorStatus(canvas,skin,controlStatus(),warning(view.status())?WARN:ACCENT);
@@ -712,7 +773,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             int w=tableWidth();text(g,tr("solid_col.0"),tableX(),128,TEXT,w/2);
             text(g,tr("solid_col.1"),tableX()+w/2,128,TEXT,w/4);text(g,tr("solid_col.2"),tableX()+3*w/4,128,TEXT,w/4);
         }
-        // Scrollbars store screen coordinates because all mouse events arrive there.
+        drawTableScroll(g);
+    }
+    /** Scrollbars store screen coordinates because all mouse events arrive there. */
+    private void drawTableScroll(GuiGraphics g){
         g.pose().pushPose();g.pose().translate(-leftPos,-topPos,0);scroll.draw(g);g.pose().popPose();
     }
     private String displayPressure(Double value){return value==null?"—":pressureUnit.format(value);}
@@ -1096,12 +1160,18 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private void deviceAction(String action){
         if(action.startsWith("side:"))FluidNetwork.openPartner(menu);
         else if(action.equals("open_driver"))com.wormzjl.icheme.network.MachineNetwork.openDriver(menu.containerId,menu.position(),menu.identity());
-        else if(action.equals("recover")){FluidNetwork.recoverSolids(menu,revision);message=tr("waiting");}
+        else if(action.equals("recover"))submit("recover",null,command->FluidNetwork.recoverSolids(menu,revision,command));
         // A solid still's fuel slot (W6): an item move, sent at once; the page's next bucket shows the slot.
-        else if(action.equals("still_fuel:load")||action.equals("still_fuel:unload")){FluidNetwork.stillFuel(menu,action.endsWith(":load"));message=tr("waiting");}
+        else if(action.equals("still_fuel:load")||action.equals("still_fuel:unload")){
+            boolean load=action.endsWith(":load");
+            submit(load?"still_fuel.load":"still_fuel.unload",null,command->FluidNetwork.stillFuel(menu,command,load));
+            rebuild();
+        }
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
-        else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);rebuild();}
+        else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
         else{
+            if(action.startsWith("converter_mode:"))converterDraft.change();
+            else if(!action.equals("phase_basis"))generalDraft.change();
             switch(action){
                 case "tower:manual","tower:auto"->towerAuto=action.endsWith(":auto");
                 case "phase_basis"->phaseBasis=preferredPhaseBasis=phaseBasis.next();
@@ -1133,7 +1203,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A field of a door column: a panel's LCD entry at rest, the game's text field while edited. */
     private EditBox doorBox(Column.Field f,Rect slot){
         var box=new SkinField(font,leftPos+slot.x(),topPos+slot.y(),slot.w(),slot.h(),Component.literal(f.label()),FluidDeviceScreen::skin);
-        box.setMaxLength(48);box.setValue(fields.get(f.key()).text());box.setResponder(v->fields.get(f.key()).text(v));box.setEditable(canEdit());
+        box.setMaxLength(48);box.setValue(fields.get(f.key()).text());box.setResponder(v->{
+            fields.get(f.key()).text(v);
+            (f.key().startsWith("converter")?converterDraft:generalDraft).change();
+        });box.setEditable(canEdit());
         box.setTooltip(Tooltip.create(Component.literal(f.hint()==null?f.label():f.label()+"\n"+f.hint())));
         if(f.key().equals("lowLimit"))box.setHint(Component.literal(tr("heat_field.off")));
         editors.put(f.key(),addRenderableWidget(box));return box;
@@ -1145,10 +1218,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
      */
     private void controlAction(String action){
         if(action.startsWith("side:"))FluidNetwork.openPartner(menu);
-        else if(action.equals("check_lines")){FluidNetwork.checkLines(menu);message=tr("waiting");}
-        // Clean (batch 2026-11-16-fouling-corrosion, WP5): a queued engine event; its answer is a chat line, the deposit's meters follow at the next update.
-        else if(action.equals("clean")){FluidNetwork.clean(menu);message=tr("waiting");}
+        else if(action.equals("check_lines"))submit("check_lines",null,command->FluidNetwork.checkLines(menu,command));
+        else if(action.equals("clean"))submit("clean",null,command->FluidNetwork.clean(menu,command));
         else{
+            generalDraft.change();
             if(action.startsWith("power:")){
                 boolean on=action.endsWith(":on");
                 if(burners())powerOn=on;

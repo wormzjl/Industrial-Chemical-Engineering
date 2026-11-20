@@ -205,12 +205,12 @@ public final class ControlLoopGameTests {
                                         Sensor.Unit.KILOGRAM_PER_SECOND,
                                         target[0],
                                         ControlSettings.Action.OUTLET);
-                        world.controls()
-                                .edit(
-                                        menu(helper, operator),
-                                        panel,
-                                        world.controls().facts().panel(panel).revision(),
-                                        settings[0]);
+                        var opened = menu(helper, operator);
+                        long baseline = world.controls().facts().panel(panel).revision();
+                        var first = new ControlSettings("FIC-preview", true, flowmeter[0].instance(), valveId,
+                                Sensor.Unit.KILOGRAM_PER_SECOND, target[0] * .8, ControlSettings.Action.OUTLET);
+                        world.controls().edit(opened, 1, panel, baseline, first);
+                        world.controls().edit(opened, 2, panel, baseline, settings[0]);
                         phase[0] = 2;
                         helper.assertTrue(false, "Waiting for the cadence to apply the edit");
                     }
@@ -221,8 +221,10 @@ public final class ControlLoopGameTests {
                                 "Waiting for CONTROLLING: "
                                         + (shown == null ? "no view" : shown.status()));
                         helper.assertTrue(
-                                shown.ack() == 1 && shown.reply().equals("APPLIED"),
+                                shown.ack() == 2 && shown.reply().equals("APPLIED"),
                                 "The edit was answered " + shown.reply());
+                        helper.assertTrue(commandReply(operator, panel, 1).equals("APPLIED"),
+                                "The first same-baseline edit was answered");
                         helper.assertTrue(
                                 world.controls()
                                         .facts()
@@ -271,7 +273,7 @@ public final class ControlLoopGameTests {
                     if (phase[0] == 3) {
                         var shown = latest(operator, panel, flowmeter[0].instance());
                         helper.assertTrue(
-                                shown != null && shown.ack() == 2 && shown.status().equals("OFF"),
+                                shown != null && shown.ack() == 3 && shown.status().equals("OFF"),
                                 "Waiting for OFF: " + (shown == null ? "no view" : shown.status()));
                         double measured = flow(helper, world, meterId);
                         helper.assertTrue(
@@ -280,11 +282,22 @@ public final class ControlLoopGameTests {
                                         + measured
                                         + " of "
                                         + free[0]);
+                        var closedEdit = new ControlSettings("FIC-after-close", false, flowmeter[0].instance(), valveId,
+                                Sensor.Unit.KILOGRAM_PER_SECOND, target[0], ControlSettings.Action.OUTLET);
+                        long baseline = world.controls().facts().panel(panel).revision();
+                        world.controls().edit(menu(helper, operator), 4, panel, baseline, closedEdit);
                         operator.player.closeContainer();
+                        operator.player.moveTo(controller.getX() + 9.5, controller.getY(), controller.getZ() + .5);
+                        phase[0] = 4;
+                        helper.assertTrue(false, "Waiting for the accepted edit after the operator moved away");
+                    }
+                    if (phase[0] == 4) {
+                        helper.assertTrue(world.controls().facts().panel(panel).settings().name().equals("FIC-after-close"),
+                                "Waiting for the accepted edit after close");
                         for (var site : cables) world.controls().removeCable(site);
                         level.removeBlock(controller, false);
                         for (var p : line) level.removeBlock(p, false);
-                        phase[0] = 4;
+                        phase[0] = 5;
                         helper.assertTrue(false, "Waiting for cleanup");
                     }
                     for (long id : ids)
@@ -393,14 +406,32 @@ public final class ControlLoopGameTests {
                     quality = input.getString("quality");
                 }
             }
-            return new Shown(
-                    row.getString("status"),
-                    view.data().getLong("ack"),
-                    view.data().getString("reply"),
-                    value,
-                    quality);
+            var answer = lastCommandReply(capture, panel);
+            return new Shown(row.getString("status"), answer.getLong("sequence"), answer.getString("reply"), value, quality);
         }
         return null;
+    }
+
+    private static String commandReply(ViewCapture capture, UUID panel, long sequence) {
+        for (var view : capture.views) {
+            if (!view.panel().equals(panel)) continue;
+            var replies = view.data().getList("commandReplies", Tag.TAG_COMPOUND);
+            for (int j = 0; j < replies.size(); j++) {
+                var reply = replies.getCompound(j);
+                if (reply.getLong("sequence") == sequence) return reply.getString("reply");
+            }
+        }
+        return "";
+    }
+
+    static net.minecraft.nbt.CompoundTag lastCommandReply(ViewCapture capture, UUID panel) {
+        for (int i = capture.views.size() - 1; i >= 0; i--) {
+            var view = capture.views.get(i);
+            if (!view.panel().equals(panel)) continue;
+            var replies = view.data().getList("commandReplies", Tag.TAG_COMPOUND);
+            if (!replies.isEmpty()) return replies.getCompound(replies.size() - 1);
+        }
+        return new net.minecraft.nbt.CompoundTag();
     }
 
     /**

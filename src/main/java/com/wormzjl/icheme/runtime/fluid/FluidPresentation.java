@@ -33,8 +33,9 @@ import java.util.function.Supplier;
 public final class FluidPresentation<C> {
     public static final int BUCKET_TICKS=100;
     public static final String QUEUED="Queued for simulation event at tick ",APPLIED="Applied",REFUSED="Not applied: ";
-    /** Bounds on per-menu memory: queued inputs awaiting a reply, and the diagnostic delivery log. */
-    private static final int MAXIMUM_INPUTS=64,MAXIMUM_LOG=256,MAXIMUM_REPLY=1024;
+    /** Bounds on per-menu memory: the diagnostic delivery log and a single outcome message. */
+    private static final int MAXIMUM_LOG=256;
+    public static final int MAXIMUM_REPLY=1024;
 
     /** What presentation needs from its world. Called on the owning thread, from scheduled flushes, marking calls and explicit cached opening delivery. */
     public interface Host<C> {
@@ -55,18 +56,40 @@ public final class FluidPresentation<C> {
         /** Presents a dirty device if it is loaded and bound, handing it {@code view.get()}; false when it is not loaded. */
         boolean present(long device,Supplier<FluidView> view);
         /** Delivers one bucket to an open menu: the static payload when {@code withStatic}, then the live payload with the composed reply (empty for none). */
-        void deliver(C consumer,long device,boolean withStatic,FluidView view,String reply);
+        void deliver(C consumer,long device,boolean withStatic,FluidView view,List<Reply> replies);
         /** One device or menu could not be presented; the bucket goes on with the others. The default rethrows (tests). */
         default void failed(long device,RuntimeException failure){throw failure;}
     }
     /** An input's arrival, for its reply: a refusal, or the ledger event it queued (null with no refusal: nothing to change). */
-    public record Input(long receivedTick,String refusal,UUID event,long eventTick) {
-        public Input {if(receivedTick<0)throw new IllegalArgumentException("Negative input tick");}
+    public record Input(long receivedTick,long command,String refusal,UUID event,long eventTick,String detail) {
+        public Input {if(receivedTick<0||command<0)throw new IllegalArgumentException("Invalid input identity");}
+        public Input(long tick,String refusal,UUID event,long eventTick){this(tick,0,refusal,event,eventTick,null);}
         public static Input refused(long tick,String reason){return new Input(tick,String.valueOf(reason),null,-1);}
         public static Input queued(long tick,UUID event,long eventTick){return new Input(tick,null,event,eventTick);}
     }
+    public enum ReplyState { QUEUED, APPLIED, REFUSED }
+
+    /** One outcome for one command. A queued outcome can be followed by one terminal outcome. */
+    public record Reply(long command,ReplyState state,String detail) {
+        public Reply {
+            if(command<0)throw new IllegalArgumentException("Invalid fluid command");
+            Objects.requireNonNull(state);
+            detail=Objects.requireNonNullElse(detail,"");
+            if(detail.length()>MAXIMUM_REPLY)detail=detail.substring(0,MAXIMUM_REPLY-3)+"...";
+        }
+        public String summary(){return summary(detail);}
+        public String summary(String text){
+            return switch(state){
+                case QUEUED->FluidPresentation.QUEUED+text;
+                case APPLIED->text.isEmpty()?FluidPresentation.APPLIED:text;
+                case REFUSED->FluidPresentation.REFUSED+text;
+            };
+        }
+    }
     /** One bucket delivered to one menu, for diagnostics and tests: the tick and the bucket (key modulo 100) it was delivered for, whether the static part went with it, the reply, and the view it carried. */
-    public record Delivery(long tick,int bucket,boolean withStatic,String reply,String status,long viewOnlineTick,long viewCommittedTick,long revision) {}
+    public record Delivery(long tick,int bucket,boolean withStatic,List<Reply> replies,String status,long viewOnlineTick,long viewCommittedTick,long revision) {
+        public String reply(){return String.join(" / ",replies.stream().map(Reply::summary).toList());}
+    }
     /** Diagnostics: devices known to be loaded, open menus, dirty devices, and the next due bucket tick. */
     public record Stats(int loadedDevices,int menus,int dirtyDevices,long nextDue) {}
 
@@ -165,7 +188,6 @@ public final class FluidPresentation<C> {
     /** Records an input's arrival; its reply is composed at the menu's first bucket after {@code input.receivedTick()}. */
     public void input(C consumer,long device,Input input) {
         owned();Objects.requireNonNull(input);subscribe(consumer,device);var subscription=subscriptions.get(consumer);
-        if(subscription.inputs.size()>=MAXIMUM_INPUTS)subscription.inputs.removeFirst();
         subscription.inputs.addLast(new Pending(input));FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.queuedInputs);
     }
     private void place(Subscription<C> subscription){subscription.slot=slot(host.key(subscription.device));menusBySlot.get(subscription.slot).add(subscription);activate(subscription.slot);}
@@ -196,11 +218,11 @@ public final class FluidPresentation<C> {
             try {
                 long revision=host.revision(subscription.device);
                 var view=views.computeIfAbsent(subscription.device,device->host.view(device,islands));
-                String reply=reply(subscription,now);
+                List<Reply> replies=replies(subscription,now);
                 boolean withStatic=revision!=subscription.staticRevision;subscription.staticRevision=revision;
-                host.deliver(subscription.consumer,subscription.device,withStatic,view,reply);
+                host.deliver(subscription.consumer,subscription.device,withStatic,view,replies);
                 if(subscription.log.size()>=MAXIMUM_LOG)subscription.log.removeFirst();
-                subscription.log.addLast(new Delivery(now,slot,withStatic,reply,view.status(),view.onlineTick(),view.committedTick(),revision));
+                subscription.log.addLast(new Delivery(now,slot,withStatic,replies,view.status(),view.onlineTick(),view.committedTick(),revision));
             }catch(RuntimeException failure){host.failed(subscription.device,failure);}
         }
         // Drain first: a device marked while it is presented (an identity binding) is due at its next bucket.
@@ -213,22 +235,21 @@ public final class FluidPresentation<C> {
         }
         settle(slot);
     }
-    /** The replies owed to a menu at this bucket, joined; inputs that arrived at {@code now} wait for the next one. */
-    private String reply(Subscription<C> subscription,long now) {
-        var replies=new ArrayList<String>();
+    /** The separate replies owed to a menu at this bucket; inputs that arrived at {@code now} wait for the next one. */
+    private List<Reply> replies(Subscription<C> subscription,long now) {
+        var replies=new ArrayList<Reply>();
         for(var iterator=subscription.inputs.iterator();iterator.hasNext();) {
             var pending=iterator.next();var input=pending.input;
             if(input.receivedTick()>=now)continue;
-            if(input.refusal()!=null){replies.add(REFUSED+input.refusal());iterator.remove();}
+            if(input.refusal()!=null){replies.add(new Reply(input.command(),ReplyState.REFUSED,input.refusal()));iterator.remove();}
             else if(input.event()==null||!host.eventPending(input.event())) {
                 String refusal=input.event()==null?null:host.eventRefusal(input.event());
-                replies.add(refusal==null?APPLIED:REFUSED+refusal);iterator.remove();
+                replies.add(new Reply(input.command(),refusal==null?ReplyState.APPLIED:ReplyState.REFUSED,refusal==null?input.detail():refusal));iterator.remove();
             }
-            else if(!pending.queuedReported){replies.add(QUEUED+input.eventTick());pending.queuedReported=true;}
+            else if(!pending.queuedReported){replies.add(new Reply(input.command(),ReplyState.QUEUED,Long.toString(input.eventTick())));pending.queuedReported=true;}
         }
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.inputReplies,replies.size());
-        String reply=String.join(" / ",replies);
-        return reply.length()>MAXIMUM_REPLY?reply.substring(0,MAXIMUM_REPLY-3)+"...":reply;
+        return List.copyOf(replies);
     }
     private void activate(int slot) {
         active.set(slot);long due=tickOf(slot);if(due<nextDue)nextDue=due;

@@ -35,6 +35,33 @@ class ColumnOperatorQueueTest {
     }
 
     @Test
+    void anUnfinishedCommandFencesOnlyItsTargetUntilItCompletes() {
+        var queue = new ColumnOperatorQueue();
+        var transitions = new ArrayList<Runnable>();
+        var ran = new ArrayList<Action>();
+        assertTrue(queue.offer(COLUMN, Action.STOP, transitions::add));
+        assertTrue(queue.offer(COLUMN, Action.REPAIR, done -> {
+            ran.add(Action.REPAIR);
+            transitions.add(done);
+        }));
+        assertTrue(queue.offer(COLUMN, Action.START, () -> ran.add(Action.START)));
+        assertTrue(queue.offer(OTHER, Action.APPLY, () -> ran.add(Action.APPLY)));
+        queue.tick(BUCKET, false);
+        queue.tick(2 * BUCKET, false);
+        assertEquals(List.of(Action.APPLY), ran);
+
+        transitions.getFirst().run();
+        queue.tick(3 * BUCKET, false);
+        transitions.getFirst().run(); // A late duplicate from Stop cannot release Repair.
+        queue.tick(4 * BUCKET, false);
+        assertEquals(List.of(Action.APPLY, Action.REPAIR), ran);
+
+        transitions.getLast().run();
+        queue.tick(5 * BUCKET, false);
+        assertEquals(List.of(Action.APPLY, Action.REPAIR, Action.START), ran);
+    }
+
+    @Test
     void aPropertyHoldPreservesPendingOperatorCommandsAndDoesNotBlockAnIndependentCheck() {
         var queue = new ColumnOperatorQueue();
         var ran = new ArrayList<Action>();

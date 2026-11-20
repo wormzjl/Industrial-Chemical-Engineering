@@ -20,9 +20,10 @@ final class StillDrafts {
     private String door;
 
     /** The drafts follow the still's settings when they change (no device revision moves with them); a controller's hold or a new item in the slot rebuilds the door. */
-    void refresh(FluidView.Still s,Map<String,NumericDraft> fields,Runnable rebuild){
+    void refresh(FluidView.Still s,Map<String,NumericDraft> fields,boolean follow,Runnable rebuild){
         String door=s==null?"":s.heldFiring()+"/"+s.heldReflux()+"/"+s.heldClosed()+"/"+s.fuel();
         if(!door.equals(this.door)){this.door=door;rebuild.run();}
+        if(!follow)return;
         String shown=s==null?"":s.firing()+"/"+s.reflux()+"/"+s.closed();
         if(shown.equals(this.shown))return;
         this.shown=shown;rebuild.run();if(s==null)return;

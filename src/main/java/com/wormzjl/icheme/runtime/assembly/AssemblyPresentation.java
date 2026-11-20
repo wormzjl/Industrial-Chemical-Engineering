@@ -21,9 +21,9 @@ public final class AssemblyPresentation<V> {
         boolean valid(V viewer);
 
         /** The master the session shows. */
-        long master(V viewer);
+        Object master(V viewer);
 
-        /** The stored view of the session's master: a cached read that walks nothing; null when the master is gone. */
+        /** Builds the view for the next scheduled publication; null when the master is gone. */
         @Nullable AssemblyView view(V viewer);
 
         void send(V viewer, AssemblyView view);
@@ -32,7 +32,13 @@ public final class AssemblyPresentation<V> {
     private final Host<V> host;
     private final PresentationMailbox<V> mailbox = new PresentationMailbox<>();
     private final Map<V, AssemblyView> sent = new HashMap<>();
-    private final Set<Long> answered = new HashSet<>();
+    private final Set<Object> answered = new HashSet<>();
+    private final Map<Object, AssemblyView> published = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Object, AssemblyView> eldest) {
+            return size() > 512;
+        }
+    };
 
     public AssemblyPresentation(Host<V> host) {
         this.host = host;
@@ -41,7 +47,7 @@ public final class AssemblyPresentation<V> {
     /** A GUI opened: the session subscribes and gets its master's stored view now, if there is one. */
     public void open(V viewer, long now) {
         mailbox.subscribe(viewer, now);
-        var view = host.view(viewer);
+        var view = published.get(host.master(viewer));
         if (view == null) return;
         host.send(viewer, view);
         sent.put(viewer, view);
@@ -68,7 +74,10 @@ public final class AssemblyPresentation<V> {
         }, viewer -> {
             var view = host.view(viewer);
             // Every open GUI of a master a command reached in this bucket gets the answer, changed or not.
-            if (view == null || !answered.contains(host.master(viewer)) && view.equals(sent.get(viewer))) return;
+            if (view == null) return;
+            var master = host.master(viewer);
+            published.put(master, view);
+            if (!answered.contains(master) && view.equals(sent.get(viewer))) return;
             host.send(viewer, view);
             sent.put(viewer, view);
         });

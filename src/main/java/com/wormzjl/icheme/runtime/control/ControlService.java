@@ -4,12 +4,14 @@ import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.fluid.*;
 import com.wormzjl.icheme.runtime.instrument.*;
 import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.world.inventory.AlarmBeaconMenu;
 import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
 import com.wormzjl.icheme.world.level.block.entity.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 /**
  * Server-thread owner. Cable topology is structural; control and publication run only on engine
@@ -39,10 +41,7 @@ public final class ControlService {
     private long driveRevision = -1;
     private final ArrayDeque<Edit> edits = new ArrayDeque<>();
 
-    private record Edit(ControlPanelMenu menu, UUID id, long revision, ControlSettings settings) {}
-    private final ArrayDeque<ConverterRequest> converterCommands = new ArrayDeque<>();
-
-    private record ConverterRequest(ControlPanelMenu menu, ConverterCommands.Command command) {}
+    private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {}
 
     public ControlService(FluidWorldAuthority world, ControlFacts facts) {
         this.world = world;
@@ -248,22 +247,31 @@ public final class ControlService {
         alarms.remove(id);
     }
 
-    /** A hand's acknowledgement of beacon {@code id}, queued for the next cadence (decision A5). */
-    public void acknowledge(UUID id) {
-        alarms.acknowledge(id);
+    /** A hand's acknowledgement of beacon {@code id}, queued for the next cadence. */
+    public boolean acknowledge(UUID id, Consumer<Boolean> outcome) {
+        return alarms.acknowledge(id, outcome);
     }
 
-    public void watch(com.wormzjl.icheme.world.inventory.AlarmBeaconMenu menu) {
+    public void acknowledge(UUID id) {
+        acknowledge(id, ignored -> {});
+    }
+
+    public void watch(AlarmBeaconMenu menu) {
         alarms.watch(menu);
     }
 
-    public void unwatch(com.wormzjl.icheme.world.inventory.AlarmBeaconMenu menu) {
+    public void unwatch(AlarmBeaconMenu menu) {
         alarms.unwatch(menu);
     }
 
+    public void browse(AlarmBeaconMenu menu, int page) {
+        menu.browse(page);
+        alarms.replay(menu);
+    }
+
     /** A beacon screen's settings, queued and revision-checked as a controller's. */
-    public void edit(com.wormzjl.icheme.world.inventory.AlarmBeaconMenu menu, UUID id, long revision, AlarmSettings settings) {
-        alarms.edit(menu, id, revision, settings);
+    public void edit(AlarmBeaconMenu menu, long sequence, UUID id, long revision, AlarmSettings settings) {
+        alarms.edit(menu, sequence, id, revision, settings);
     }
 
     public void bind(InstrumentHosts.Host host) {
@@ -306,8 +314,20 @@ public final class ControlService {
     }
 
     public void edit(ControlPanelMenu menu, UUID id, long revision, ControlSettings settings) {
-        if (edits.size() < 4096) edits.addLast(new Edit(menu, id, revision, settings));
-        else menu.answer(id, "BUSY: APPLY AGAIN");
+        edit(menu, menu.commands().nextRequest(), id, revision, settings);
+    }
+
+    public void edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {
+        if (!menu.commands().begin(sequence)) return;
+        var panel = facts.panel(id);
+        if (!menu.canEdit() || !accessible(menu.panel(), id) || panel == null || panel.dcs()
+                || facts.heldPanel(id)) {
+            menu.commands().answer(sequence, panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
+        } else if (edits.size() >= 4096) {
+            menu.commands().answer(sequence, panel.revision(), ColumnCommands.BUSY);
+        } else {
+            edits.addLast(new Edit(menu, sequence, id, revision, settings));
+        }
     }
 
     /** Level controller {@code panel}'s last decision, or null: a read for a run's record. */
@@ -323,8 +343,7 @@ public final class ControlService {
         var master = hosts.columnMaster(host);
         String refusal = null;
         if (console == null || !console.dcs() || !menu.dcs()) refusal = ColumnCommands.NOT_A_DCS;
-        else if (menu.player().containerMenu != menu || !menu.stillValid(menu.player()) || !menu.player().mayBuild())
-            refusal = ColumnCommands.CHANGED;
+        else if (!menu.canEdit()) refusal = ColumnCommands.CHANGED;
         else if (master == null || facts.heldPanel(console.id()) || !hosts.wired(console.id(), host))
             refusal = ColumnCommands.NO_DATA_LINK;
         else {
@@ -333,33 +352,66 @@ public final class ControlService {
                 case STOP -> ColumnOperatorQueue.Action.STOP;
                 case APPLY -> ColumnOperatorQueue.Action.APPLY;
             };
-            if (!world.queueColumnAction(master, kind, () -> {
+            long instance = world.structureInstance(master);
+            if (!world.queueColumnAction(master, kind, done -> {
                 var current = facts.panel(console.id());
                 boolean installed = current != null && current.dcs() && console.dimension().equals(current.dimension())
                         && console.position().equals(current.position()) && !facts.heldPanel(console.id());
                 var level = world.serverLevel(master.dimension());
-                boolean wired = installed && level != null && master.equals(hosts.columnMaster(host)) && hosts.wired(console.id(), host);
+                boolean sameColumn = instance == world.structureInstance(master) && master.equals(hosts.columnMaster(host));
+                boolean wired = installed && level != null && sameColumn && hosts.wired(console.id(), host);
                 var door = wired ? door(level, new BlockPos(master.x(), master.y(), master.z())) : null;
-                menu.answerColumn(sequence, host, ColumnCommands.run(installed, true, wired, command, door));
+                String result = ColumnCommands.run(installed, sameColumn, wired, command, door);
+                Runnable complete = () -> {
+                    menu.answerColumn(sequence, host, result);
+                    done.run();
+                };
+                if (ColumnCommands.APPLIED.equals(result) && command.action() != ColumnCommands.Action.APPLY)
+                    world.afterColumnTransition(master, complete);
+                else complete.run();
             })) refusal = ColumnCommands.BUSY;
         }
         if (refusal != null) menu.answerColumn(sequence, host, refusal);
     }
 
-    /** A DCS's converter command (batch 2026-11-12-fluid-conversion, W4): queued like a controller edit, run on the next cadence. */
-    public void converter(ControlPanelMenu menu, ConverterCommands.Command command) {
-        if (converterCommands.size() < 256) converterCommands.addLast(new ConverterRequest(menu, command));
-        else menu.answer(menu.panel(), "BUSY: APPLY AGAIN");
+    /** Admits DCS and local edits to the same converter queue at packet receipt. */
+    public void converter(ControlPanelMenu menu, long sequence, ConverterCommands.Command command) {
+        if (!menu.commands().begin(sequence)) return;
+        long host = command.host();
+        var converter = world.converters().unit(host);
+        var registration = world.registrations().get(host);
+        String refusal = menu.canEdit() ? converterAccess(menu.panel(), host) : ColumnCommands.CHANGED;
+        if (refusal == null && (converter == null || converter.hopper() || registration == null)) refusal = "NO CONVERTER";
+        if (refusal == null) {
+            double rated = com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(registration.spec().volume());
+            refusal = world.converters().queue(host, settings -> command.settings(settings).clamped(rated),
+                    () -> converterAccess(menu.panel(), host),
+                    result -> menu.commands().answer(sequence, -1, result == null ? ColumnCommands.APPLIED : result));
+        }
+        if (refusal != null) menu.commands().answer(sequence, -1, refusal);
     }
 
-    /** A DCS menu's choice of column page (W6.2): the publication sends that column's Operation view. */
+    private String converterAccess(UUID console, long host) {
+        var station = facts.panel(console);
+        if (station == null || !station.dcs()) return ColumnCommands.NOT_A_DCS;
+        if (facts.heldPanel(console) || !hosts.converter(host) || !hosts.wired(console, host)) return ColumnCommands.NO_DATA_LINK;
+        return null;
+    }
+
+    /** A DCS menu's choice of column page. Revisit cached pages without waiting for the engine. */
     public void selectColumn(ControlPanelMenu menu, long host) {
         menu.selectColumn(host);
+        publication.replay(menu);
     }
 
-    private boolean accessible(ControlPanelMenu menu, UUID id) {
-        var owner = facts.panel(menu.panel());
-        return owner != null
+    public void browse(ControlPanelMenu menu, int controllers, int devices) {
+        menu.browse(controllers, devices);
+        publication.replay(menu);
+    }
+
+    private boolean accessible(UUID menuPanel, UUID id) {
+        var owner = facts.panel(menuPanel);
+        return owner != null && !facts.heldPanel(menuPanel)
                 && (owner.id().equals(id) || owner.dcs() && hosts.bus().connected(owner.id(), id));
     }
 
@@ -370,7 +422,7 @@ public final class ControlService {
      */
     public void tick(long tick) {
         if (tick % CADENCE != 0) return;
-        if (facts.panels().isEmpty() && publication.idle() && edits.isEmpty() && converterCommands.isEmpty() && plans.isEmpty() && alarms.idle())
+        if (facts.panels().isEmpty() && publication.idle() && edits.isEmpty() && plans.isEmpty() && alarms.idle())
             return;
         restoreSavedBindings();
         long busRevision = hosts.busRevision();
@@ -382,7 +434,6 @@ public final class ControlService {
         var sensors = hosts.inputs();
         applyEdits(sensors);
         alarms.applyEdits(sensors);
-        applyConverterCommands();
         var readings = readings(sensors);
         runControllers(sensors, readings);
         alarms.run(sensors, readings);
@@ -394,13 +445,10 @@ public final class ControlService {
         while (!edits.isEmpty()) {
             var edit = edits.removeFirst();
             var panel = facts.panel(edit.id());
-            if (!edit.menu().stillValid(edit.menu().player())
-                    || !edit.menu().player().mayBuild()
-                    || !accessible(edit.menu(), edit.id())
-                    || panel == null
-                    || panel.dcs()
-                    || panel.revision() != edit.revision()) {
-                edit.menu().answer(edit.id(), "SETTINGS CHANGED: APPLY AGAIN");
+            var commands = edit.menu().commands();
+            if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs()
+                    || facts.heldPanel(edit.id()) || !commands.matches(edit.id(), edit.revision(), panel.revision())) {
+                commands.answer(edit.sequence(), panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
                 continue;
             }
             var before = panel.settings();
@@ -410,41 +458,17 @@ public final class ControlService {
                     && (sensor == null
                             || !hosts.wired(panel.id(), sensor.key().host())
                             || !hosts.wired(panel.id(), after.output()))) {
-                edit.menu().answer(edit.id(), "NO DATA LINK");
+                commands.answer(edit.sequence(), panel.revision(), ColumnCommands.NO_DATA_LINK);
                 continue;
             }
             if (!Objects.equals(before.sensor(), after.sensor())
                     || before.output() != after.output()
                     || before.action() != after.action()
                     || before.enabled() != after.enabled()) law.forget(panel.id());
-            facts.panel(panel.edit(after));
-            edit.menu().answer(edit.id(), "APPLIED");
-        }
-    }
-
-    /**
-     * The queued converter commands (W4), each for its console: refused with NO DATA LINK where its bus no longer reaches the
-     * converter; else its next settings, changed in the command's field, queued for the engine's next tick.
-     */
-    private void applyConverterCommands() {
-        while (!converterCommands.isEmpty()) {
-            var request = converterCommands.removeFirst();
-            var menu = request.menu();
-            var console = facts.panel(menu.panel());
-            long host = request.command().host();
-            boolean allowed = menu.stillValid(menu.player()) && menu.player().mayBuild();
-            boolean wired = console != null && hosts.converter(host) && hosts.wired(console.id(), host);
-            menu.answer(menu.panel(), ConverterCommands.run(console != null && console.dcs(), allowed, wired, request.command(), new ConverterCommands.Door() {
-                @Override
-                public Converters.Settings settings(long id) {
-                    return world.converters().next(id);
-                }
-
-                @Override
-                public String apply(long id, Converters.Settings settings) {
-                    return world.converterSettings(id, settings);
-                }
-            }));
+            var updated = panel.edit(after);
+            facts.panel(updated);
+            commands.advanced(edit.id(), panel.revision(), updated.revision());
+            commands.answer(edit.sequence(), updated.revision(), ColumnCommands.APPLIED);
         }
     }
 

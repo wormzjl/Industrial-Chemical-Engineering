@@ -205,6 +205,16 @@ public class DeviceTourTest {
         }
     }
 
+    @Test
+    void copyAndApplyKeepSeparateHitAreasAtEveryDoorWidth() {
+        for(int width=300;width<=790;width++){
+            var frame=DeviceTour.frame(width,224,List.of("overview"),"overview",false,true,true,false);
+            for(String neighbour:List.of("close","apply","units","glass")){
+                assertFalse(frame.get("copy").overlaps(frame.get(neighbour)),width+": Copy overlaps "+neighbour);
+            }
+        }
+    }
+
     /** A stop whose row the device lacks is skipped: a natural-draft tower has no fan keys, a reader no entries. */
     @Test
     void aStopWhoseRowIsAbsentIsSkipped() {

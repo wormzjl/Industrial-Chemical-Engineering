@@ -32,11 +32,9 @@ import java.util.*;
  * numbers below are that string's history): position/identity/revision-bound controls; clients never send inventory or
  * solver results. Opening a GUI immediately receives the last published server snapshot, when available.
  * Subsequent menu updates receive a static payload (kind, components,
- * presets, material names) and a live payload (view, controls, the engine's reply) on its island's
- * presentation bucket ({@link FluidPresentation}); the static payload again only when the device's registration
- * revision changed. An edit or recovery packet is validated as before, queued as a ledger event, and its reply -
- * {@code Queued for simulation event at tick N}, {@code Applied} or {@code Not applied: <reason>} - arrives with
- * the next bucket.
+ * presets, material names) and a live payload (view, controls) on its island's presentation bucket
+ * ({@link FluidPresentation}). The static payload is sent again when the device's registration revision changes.
+ * Process commands are admitted to the engine and their individual outcomes use {@link RepliesPayload}.
  *
  * <p>{@code fluid-10} (owner decision D23, crystals are solids): a solid population's material carries its crystal
  * record (the component it is made of and its energy offset) when it is a crystal, so a tank's dry ice reaches the
@@ -223,38 +221,39 @@ public final class FluidNetwork {
     private static void requireCrystalAxis(com.wormzjl.icheme.science.fluid.state.SolidInventory solids,List<String> components) {
         for(var p:solids.crystals())if(!components.contains(p.material().crystal().component()))throw new IllegalArgumentException("Crystal off the fluid axis: "+p.material().id());
     }
-    public record EditPayload(int menuId,BlockPos position,long identity,long revision,String json) implements CustomPacketPayload {
+    public record EditPayload(int menuId,BlockPos position,long identity,long revision,long command,String json) implements CustomPacketPayload {
+        public EditPayload(int menuId,BlockPos position,long identity,long revision,String json){this(menuId,position,identity,revision,0,json);}
         public static final Type<EditPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_edit"));
         public static final StreamCodec<RegistryFriendlyByteBuf,EditPayload> STREAM_CODEC=new StreamCodec<>() {
-            public EditPayload decode(RegistryFriendlyByteBuf b){return new EditPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readLong(),b.readUtf(MAX_EDIT_JSON));}
-            public void encode(RegistryFriendlyByteBuf b,EditPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeLong(p.revision);b.writeUtf(p.json,MAX_EDIT_JSON);}
+            public EditPayload decode(RegistryFriendlyByteBuf b){return new EditPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readLong(),b.readVarLong(),b.readUtf(MAX_EDIT_JSON));}
+            public void encode(RegistryFriendlyByteBuf b,EditPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeLong(p.revision);b.writeVarLong(p.command);b.writeUtf(p.json,MAX_EDIT_JSON);}
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
-    public record RecoverPayload(int menuId,BlockPos position,long identity,long revision) implements CustomPacketPayload {
+    public record RecoverPayload(int menuId,BlockPos position,long identity,long revision,long command) implements CustomPacketPayload {
         public static final Type<RecoverPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_recover_solids"));
         public static final StreamCodec<RegistryFriendlyByteBuf,RecoverPayload> STREAM_CODEC=new StreamCodec<>() {
-            public RecoverPayload decode(RegistryFriendlyByteBuf b){return new RecoverPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readLong());}
-            public void encode(RegistryFriendlyByteBuf b,RecoverPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeLong(p.revision);}
+            public RecoverPayload decode(RegistryFriendlyByteBuf b){return new RecoverPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readLong(),b.readVarLong());}
+            public void encode(RegistryFriendlyByteBuf b,RecoverPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeLong(p.revision);b.writeVarLong(p.command);}
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     /** Client to server: a heat side's menu asks to open its partner side's (batch 2026-10-27-heat-exchanger-design). */
     /** Client to server: check the lines of the exchanger whose side the menu shows (W8). */
-    public record LinesPayload(int menuId,BlockPos position,long identity) implements CustomPacketPayload {
+    public record LinesPayload(int menuId,BlockPos position,long identity,long command) implements CustomPacketPayload {
         public static final Type<LinesPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_check_lines"));
         public static final StreamCodec<RegistryFriendlyByteBuf,LinesPayload> STREAM_CODEC=new StreamCodec<>() {
-            public LinesPayload decode(RegistryFriendlyByteBuf b){return new LinesPayload(b.readVarInt(),b.readBlockPos(),b.readLong());}
-            public void encode(RegistryFriendlyByteBuf b,LinesPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);}
+            public LinesPayload decode(RegistryFriendlyByteBuf b){return new LinesPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readVarLong());}
+            public void encode(RegistryFriendlyByteBuf b,LinesPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeVarLong(p.command);}
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     /** Client to server: clean the deposit of the heat unit whose side the menu shows (batch 2026-11-16-fouling-corrosion, WP5). */
-    public record CleanPayload(int menuId,BlockPos position,long identity) implements CustomPacketPayload {
+    public record CleanPayload(int menuId,BlockPos position,long identity,long command) implements CustomPacketPayload {
         public static final Type<CleanPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_clean"));
         public static final StreamCodec<RegistryFriendlyByteBuf,CleanPayload> STREAM_CODEC=new StreamCodec<>() {
-            public CleanPayload decode(RegistryFriendlyByteBuf b){return new CleanPayload(b.readVarInt(),b.readBlockPos(),b.readLong());}
-            public void encode(RegistryFriendlyByteBuf b,CleanPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);}
+            public CleanPayload decode(RegistryFriendlyByteBuf b){return new CleanPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readVarLong());}
+            public void encode(RegistryFriendlyByteBuf b,CleanPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeVarLong(p.command);}
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
@@ -284,6 +283,33 @@ public final class FluidNetwork {
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
+    /** A batch of independent command outcomes, sent alongside the scheduled snapshot. */
+    public record RepliesPayload(int menuId,long identity,List<FluidPresentation.Reply> replies) implements CustomPacketPayload {
+        public static final int MAXIMUM=32;
+        public static final Type<RepliesPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_replies"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,RepliesPayload> CODEC=new StreamCodec<>() {
+            public RepliesPayload decode(RegistryFriendlyByteBuf b){
+                int menu=b.readVarInt();
+                long identity=b.readLong();
+                int count=Wire.count(b,MAXIMUM,3,"fluid reply");
+                var replies=new ArrayList<FluidPresentation.Reply>(count);
+                for(int i=0;i<count;i++)replies.add(new FluidPresentation.Reply(b.readVarLong(),b.readEnum(FluidPresentation.ReplyState.class),b.readUtf(FluidPresentation.MAXIMUM_REPLY)));
+                return new RepliesPayload(menu,identity,replies);
+            }
+            public void encode(RegistryFriendlyByteBuf b,RepliesPayload p){
+                b.writeVarInt(p.menuId);b.writeLong(p.identity);b.writeVarInt(p.replies.size());
+                for(var reply:p.replies){
+                    b.writeVarLong(reply.command());b.writeEnum(reply.state());b.writeUtf(reply.detail(),FluidPresentation.MAXIMUM_REPLY);
+                }
+            }
+        };
+        public RepliesPayload {
+            replies=List.copyOf(replies);
+            if(replies.isEmpty()||replies.size()>MAXIMUM)throw new IllegalArgumentException("Invalid fluid reply count");
+        }
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         registrar.playToServer(EditPayload.TYPE,EditPayload.STREAM_CODEC,FluidNetwork::edit);
@@ -298,6 +324,9 @@ public final class FluidNetwork {
         });
         registrar.playToClient(LivePayload.TYPE,LivePayload.STREAM_CODEC,(payload,context)->{
             if(context.player().containerMenu instanceof FluidDeviceMenu menu&&menu.containerId==payload.menuId&&menu.identity()==payload.identity)menu.acceptLive(decodeLive(payload.json));
+        });
+        registrar.playToClient(RepliesPayload.TYPE,RepliesPayload.CODEC,(payload,context)->{
+            if(context.player().containerMenu instanceof FluidDeviceMenu menu&&menu.containerId==payload.menuId&&menu.identity()==payload.identity)menu.acceptReplies(payload.replies);
         });
         registrar.playToClient(ConversionRulesSync.TYPE,ConversionRulesSync.STREAM_CODEC,(payload,context)->acceptConversionRules(payload));
     }
@@ -344,75 +373,123 @@ public final class FluidNetwork {
     }
     /** Sends a published snapshot to an installed, requested menu; replay uses an empty reply. The presentation checked
      * that the menu is open ({@code FluidPresentation.Host.open}) and the snapshot is its device's. */
-    public static void deliver(FluidDeviceMenu menu,boolean withStatic,MenuData data,String reply) {
+    public static void deliver(FluidDeviceMenu menu,boolean withStatic,MenuData data,List<FluidPresentation.Reply> replies) {
         var player=menu.serverPlayer();
         if(withStatic) {
             PacketDistributor.sendToPlayer(player,new StaticPayload(menu.containerId,menu.identity(),JSON.toJson(data.staticData(data.view().inputRevision()))));
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.staticPayloads);
         }
-        PacketDistributor.sendToPlayer(player,new LivePayload(menu.containerId,menu.identity(),JSON.toJson(new LiveData(data.view(),data.controls(),reply,data.sensors(),data.valve()))));
+        PacketDistributor.sendToPlayer(player,new LivePayload(menu.containerId,menu.identity(),JSON.toJson(new LiveData(data.view(),data.controls(),"",data.sensors(),data.valve()))));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);
+        for(int offset=0;offset<replies.size();offset+=RepliesPayload.MAXIMUM){
+            var page=replies.subList(offset,Math.min(replies.size(),offset+RepliesPayload.MAXIMUM));
+            PacketDistributor.sendToPlayer(player,new RepliesPayload(menu.containerId,menu.identity(),page));
+            FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);
+        }
         // The field guide's still steps (batch 2026-11-12-tutorial-system, P2b): what this player was shown, a read.
         if(data.view().still()!=null)com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.stillShown(player,data.view().still());
     }
 
     // ---- server: inputs are queued, never answered here ----
 
-    public static void recoverSolids(FluidDeviceMenu menu,long revision){PacketDistributor.sendToServer(new RecoverPayload(menu.containerId,menu.position(),menu.identity(),revision));}
+    /** Finds the exact open menu. Permission failures on a matching menu receive a correlated refusal. */
+    private static FluidDeviceMenu menu(ServerPlayer player,int container,BlockPos position,long identity,long command) {
+        if(player.containerMenu instanceof FluidDeviceMenu menu&&menu.containerId==container&&menu.identity()==identity&&menu.position().equals(position)&&menu.acceptsCommand(command))return menu;
+        return null;
+    }
+
+    private static boolean allowed(ServerPlayer player,FluidDeviceMenu menu){
+        return menu.stillValid(player)&&!menu.debug()&&player.mayBuild()&&!player.isSpectator()&&player.level().mayInteract(player,menu.position());
+    }
+
+    private static void queue(FluidWorldAuthority world,FluidDeviceMenu menu,long command,java.util.function.Consumer<Runnable> dispatch){
+        if(!world.queueDeviceCommand(menu.identity(),done->{
+            try{dispatch.accept(done);}catch(RuntimeException rejected){
+                world.input(menu,command,null,reason(rejected),null);
+                done.run();
+            }
+        }))world.input(menu,command,null,"The device is unavailable or its command queue is full",null);
+    }
+
+    private static boolean allowed(FluidWorldAuthority world,ServerPlayer player,FluidDeviceMenu menu,long command){
+        if(allowed(player,menu))return true;
+        world.input(menu,command,null,"You cannot operate this device",null);
+        return false;
+    }
+
+    public static void recoverSolids(FluidDeviceMenu menu,long revision,long command){
+        PacketDistributor.sendToServer(new RecoverPayload(menu.containerId,menu.position(),menu.identity(),revision,command));
+    }
     private static void recover(RecoverPayload payload,IPayloadContext context){if(context.player() instanceof ServerPlayer player)recover(payload,player);}
-    /** The recovery handler: the same admission as an edit; the recovery is queued as a ledger event and the handler returns without a reply. */
+
     public static void recover(RecoverPayload payload,ServerPlayer player) {
-        if(!(player.containerMenu instanceof FluidDeviceMenu menu))return;
-        if(menu.containerId!=payload.menuId||menu.identity()!=payload.identity||!menu.position().equals(payload.position)||!menu.stillValid(player)||menu.debug()||!player.mayBuild()||player.isSpectator()||!player.level().mayInteract(player,payload.position)||!menu.admitEdit(player.server.getTickCount()))return;
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
         FluidWorldAuthority.find(player.server).ifPresent(world->{
-            WorldTopologyLedger.Event event=null;String refusal=null;
-            try{event=world.recoverFilter(payload.identity,payload.revision,player);}catch(RuntimeException rejected){refusal=reason(rejected);}
-            world.input(menu,event,refusal);
+            if(!allowed(world,player,menu,payload.command))return;
+            queue(world,menu,payload.command,done->{
+                var record=registration(world,menu,payload.command,payload.revision);
+                var event=world.recoverFilter(payload.identity,record.revision(),player);
+                menu.changedRevision(record.revision(),Math.addExact(record.revision(),1));
+                world.input(menu,payload.command,event,null,null);
+                world.afterDeviceEvent(event,done);
+            });
         });
     }
+
     /**
-     * The fuel slot of a solid still's open pot page (W6): the same admission as an edit, then the item move at once, as a
-     * hopper's (the slot is the pot cell's item handler, not process state). Load fills the slot from the inventory, the
-     * slot's own item first, then the first stack that burns; Take out gives the slot's stack back, what does not fit
-     * staying in the slot. The slot wakes the pot's island, which reads the fire at its next slice.
+     * The fuel slot is an item handler, as a hopper's is. Move the inventory immediately and publish the result with
+     * the still's next view. The slot wakes the pot's island, which reads the fire at its next slice.
      */
     public static void stillFuel(StillFuelPayload payload,ServerPlayer player) {
-        if(!(player.containerMenu instanceof FluidDeviceMenu menu))return;
-        if(menu.containerId!=payload.menuId||menu.identity()!=payload.identity||!menu.position().equals(payload.position)||!menu.stillValid(player)||menu.debug()||!player.mayBuild()||player.isSpectator()||!player.level().mayInteract(player,payload.position)||!menu.admitEdit(player.server.getTickCount()))return;
-        if(!(player.serverLevel().getBlockEntity(payload.position) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell)||shell.fluidIdentity()!=payload.identity)return;
-        var slot=shell.fuel();if(slot==null)return;
-        var inventory=player.getInventory();
-        if(payload.load) {
-            var held=slot.getStackInSlot(0);
-            for(int pass=0;pass<2;pass++)for(int i=0;i<inventory.items.size();i++) {
-                var stack=inventory.items.get(i);
-                if(stack.isEmpty()||pass==0&&(held.isEmpty()||!net.minecraft.world.item.ItemStack.isSameItemSameComponents(stack,held)))continue;
-                var rest=slot.insertItem(0,stack,false);
-                if(rest.getCount()!=stack.getCount()){inventory.items.set(i,rest);held=slot.getStackInSlot(0);}
-                if(held.getCount()>=Math.min(held.getMaxStackSize(),slot.getSlotLimit(0)))break;
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
+        FluidWorldAuthority.find(player.server).ifPresent(world->{
+            if(!allowed(world,player,menu,payload.command))return;
+            var cell=player.serverLevel().getBlockEntity(payload.position);
+            var slot=cell instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell&&shell.fluidIdentity()==payload.identity?shell.fuel():null;
+            if(slot==null){world.input(menu,payload.command,null,"This still has no solid-fuel slot",null);return;}
+            var inventory=player.getInventory();
+            int before=slot.getStackInSlot(0).getCount();
+            if(payload.load) {
+                var held=slot.getStackInSlot(0);
+                for(int pass=0;pass<2;pass++)for(int i=0;i<inventory.items.size();i++) {
+                    var stack=inventory.items.get(i);
+                    if(stack.isEmpty()||pass==0&&(held.isEmpty()||!net.minecraft.world.item.ItemStack.isSameItemSameComponents(stack,held)))continue;
+                    var rest=slot.insertItem(0,stack,false);
+                    if(rest.getCount()!=stack.getCount()){inventory.items.set(i,rest);held=slot.getStackInSlot(0);}
+                    if(held.getCount()>=Math.min(held.getMaxStackSize(),slot.getSlotLimit(0)))break;
+                }
+            } else {
+                var taken=slot.extractItem(0,before,false);
+                if(!taken.isEmpty()&&!inventory.add(taken)&&!taken.isEmpty())slot.insertItem(0,taken,false);
             }
-        } else {
-            var taken=slot.extractItem(0,slot.getStackInSlot(0).getCount(),false);
-            if(!taken.isEmpty()&&!inventory.add(taken)&&!taken.isEmpty())slot.insertItem(0,taken,false);
-        }
-        player.inventoryMenu.broadcastChanges();
+            player.inventoryMenu.broadcastChanges();
+            boolean moved=slot.getStackInSlot(0).getCount()!=before;
+            String refusal=moved?null:payload.load?"No compatible fuel can fit in the slot":before==0?"The fuel slot is empty":"The inventory has no room for fuel";
+            String detail=payload.load?"message.icheme.fluid.fuel_loaded":"message.icheme.fluid.fuel_taken";
+            world.input(menu,payload.command,null,refusal,detail);
+        });
     }
+
     public static void openPartner(FluidDeviceMenu menu){PacketDistributor.sendToServer(new PartnerPayload(menu.containerId,menu.position(),menu.identity()));}
-    public static void checkLines(FluidDeviceMenu menu){PacketDistributor.sendToServer(new LinesPayload(menu.containerId,menu.position(),menu.identity()));}
-    public static void clean(FluidDeviceMenu menu){PacketDistributor.sendToServer(new CleanPayload(menu.containerId,menu.position(),menu.identity()));}
-    /**
-     * The Clean key of a heat side's page (batch 2026-11-16-fouling-corrosion, WP5, plan section 10): the same admission as an
-     * edit, then the cleaning of the side's unit queued as an engine event ({@link FluidWorldAuthority#queueUnitClean}). The
-     * handler only queues; the answer is a chat line from the event's reply at the engine's tick drain, dropped for a player
-     * who has left.
-     */
+    public static void checkLines(FluidDeviceMenu menu,long command){PacketDistributor.sendToServer(new LinesPayload(menu.containerId,menu.position(),menu.identity(),command));}
+    public static void clean(FluidDeviceMenu menu,long command){PacketDistributor.sendToServer(new CleanPayload(menu.containerId,menu.position(),menu.identity(),command));}
+
+    /** Queue the unit's cleaning after earlier commands and report the completed maintenance outcome. */
     public static void clean(CleanPayload payload,ServerPlayer player) {
-        if(!(player.containerMenu instanceof FluidDeviceMenu menu))return;
-        if(menu.containerId!=payload.menuId||menu.identity()!=payload.identity||!menu.position().equals(payload.position)||!menu.stillValid(player)||menu.debug()||!player.mayBuild()||player.isSpectator()||!player.level().mayInteract(player,payload.position)||!menu.admitEdit(player.server.getTickCount()))return;
-        FluidWorldAuthority.find(player.server).ifPresent(world->world.queueUnitClean(payload.identity,outcome->{
-            if(player.hasDisconnected()||player.connection==null)return;
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(cleanKey(outcome)),false);
-        }));
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
+        FluidWorldAuthority.find(player.server).ifPresent(world->{
+            if(!allowed(world,player,menu,payload.command))return;
+            queue(world,menu,payload.command,done->world.queueUnitClean(payload.identity,outcome->{
+                String key=cleanKey(outcome);
+                boolean cleaned=outcome==Integrity.Outcome.CLEANED;
+                if(player.containerMenu==menu)world.input(menu,payload.command,null,cleaned?null:key,cleaned?key:null);
+                else if(player.connection!=null&&!player.hasDisconnected())player.displayClientMessage(net.minecraft.network.chat.Component.translatable(key),false);
+                done.run();
+            }));
+        });
     }
     /** The answer's text key of a cleaning's {@code outcome}: {@code message.icheme.heat.clean.<outcome>}. */
     public static String cleanKey(com.wormzjl.icheme.runtime.fluid.Integrity.Outcome outcome) {
@@ -423,17 +500,25 @@ public final class FluidNetwork {
             case REPAIRED,NOTHING_TO_REPAIR->"nothing_to_repair";
         };
     }
-    /**
-     * Queues a check of the lines of the exchanger whose side the menu shows (W8, plan section 7): its assembly is validated
-     * at the next server tick, as a column's Validate is, and the side's status line reports it at the next bucket.
-     */
+    /** Walk the lines at the request's turn, after earlier edits to either side have committed. */
     public static void checkLines(LinesPayload payload,ServerPlayer player) {
-        if(!(player.containerMenu instanceof FluidDeviceMenu menu))return;
-        if(menu.containerId!=payload.menuId||menu.identity()!=payload.identity||!menu.position().equals(payload.position)||!menu.stillValid(player)||player.isSpectator())return;
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
         FluidWorldAuthority.find(player.server).ifPresent(world->{
-            var own=world.registrations().get(payload.identity);if(own==null||own.device().heat()==null)return;
-            var at=own.device().position();var level=player.serverLevel();
-            if(at.dimension().equals(level.dimension().location().toString()))com.wormzjl.icheme.runtime.assembly.AssemblyService.request(level,new BlockPos(at.x(),at.y(),at.z()));
+            if(!menu.stillValid(player)||player.isSpectator())return;
+            queue(world,menu,payload.command,done->{
+                var own=world.registrations().get(payload.identity);
+                if(own==null||own.device().heat()==null)throw new IllegalArgumentException("This device has no exchanger lines");
+                var at=own.device().position();
+                var level=player.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,ResourceLocation.parse(at.dimension())));
+                var cell=new BlockPos(at.x(),at.y(),at.z());
+                if(level==null||!level.isLoaded(cell)||!(level.getBlockEntity(cell) instanceof FluidView.Receiver receiver)||receiver.fluidIdentity()!=payload.identity)
+                    throw new IllegalArgumentException("The heat side is unavailable");
+                var entry=com.wormzjl.icheme.runtime.assembly.AssemblyService.validate(level,cell);
+                if(entry==null)throw new IllegalArgumentException("This device has no exchanger lines to check");
+                world.input(menu,payload.command,null,null,"message.icheme.fluid.lines_checked");
+                done.run();
+            });
         });
     }
     /**
@@ -452,117 +537,152 @@ public final class FluidNetwork {
                 shell.open(player,menu.debug());
         });
     }
-    public static void sendEdit(FluidDeviceMenu menu,long revision,Controls controls){PacketDistributor.sendToServer(new EditPayload(menu.containerId,menu.position(),menu.identity(),revision,JSON.toJson(controls)));}
+    public static void sendEdit(FluidDeviceMenu menu,long revision,long command,Controls controls){
+        PacketDistributor.sendToServer(new EditPayload(menu.containerId,menu.position(),menu.identity(),revision,command,JSON.toJson(controls)));
+    }
     private static void edit(EditPayload payload,IPayloadContext context){if(context.player() instanceof ServerPlayer player)edit(payload,player);}
-    /**
-     * The edit handler: validates the menu, the player and the payload's revision and bounds as before, queues the
-     * change as a ledger event, and returns without a reply. The engine composes the reply with the menu's next
-     * bucket. An inadmissible packet (wrong menu, position or identity, a probe, a distant, read-only or flooding
-     * player) is dropped with no reply at all, as before.
-     */
+
+    /** Validate the whole form before admitting it. Recheck against current facts at its turn. */
     public static void edit(EditPayload payload,ServerPlayer player) {
-        if(!(player.containerMenu instanceof FluidDeviceMenu menu))return;
-        if(menu.containerId!=payload.menuId||menu.identity()!=payload.identity||!menu.position().equals(payload.position)||!menu.stillValid(player)||menu.debug()||!player.mayBuild()||player.isSpectator()||!player.level().mayInteract(player,payload.position)||!menu.admitEdit(player.server.getTickCount()))return;
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
         FluidWorldAuthority.find(player.server).ifPresent(world->{
-            WorldTopologyLedger.Event event=null;String refusal=null;
-            try {
-                var controls=Objects.requireNonNull(JSON.fromJson(payload.json,Controls.class));
-                if(controls.composition().length!=world.components().size())throw new IllegalArgumentException("Composition differs from the server network axis");
-                var old=Objects.requireNonNull(world.registrations().get(payload.identity));var d=old.device();
-                var geometry=d.geometry();var control=d.control();var spec=old.spec();var heat=d.heat();
-                switch(d.hydraulicKind()) {
-                    case PIPE,FILTER->{
-                        geometry=new PipeResistance.Geometry(geometry.length(),controls.diameter,PipeResistance.DEFAULT_ROUGHNESS_METRES,geometry.minorLoss());
-                        // A pipe's pressure safety valve (batch 2026-11-11-gas-blanketing): its set pressure, inside the valve's range.
-                        if(spec.relief()>0){if(!spec.reliefTakes(controls.relief))throw new IllegalArgumentException("Set pressure outside the safety valve's range");spec=spec.withRelief(controls.relief,spec.reliefFace());}
-                    }
-                    case PUMP->{if(control instanceof FlowControl.Machine m)control=new FlowControl.Machine(m.law(),m.speed(),controls.power==Power.ON,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.volumeFlow,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.pressure);else control=new FlowControl.Pump(controls.volumeFlow,controls.maximumAddedPressure,controls.power==Power.ON);}
-                    case COMPRESSOR->{if(control instanceof FlowControl.Machine m)control=new FlowControl.Machine(m.law(),m.speed(),controls.power==Power.ON,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.volumeFlow,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.pressure);else if(control instanceof FlowControl.Compressor c&&world.shafts().unitOf(d.id()))control=new FlowControl.Compressor(c.requestedVolumeFlow(),c.maximumPressureRatio(),controls.power==Power.ON,controls.volumeFlow,controls.pressure);else control=new FlowControl.Compressor(controls.volumeFlow,controls.maximumPressureRatio,controls.power==Power.ON);}
-                    case VALVE->{
-                        if(control instanceof FlowControl.ControlValve valve){
-                            // An automated shutoff valve (batch 2026-11-15-fluid-interfaces, W7) opens and closes by hand or by its loop, never by this edit.
-                            if(valve.onOffValve())throw new IllegalArgumentException("An automated shutoff valve only opens and closes");
-                            if(com.wormzjl.icheme.runtime.control.ValveSignal.exempt(valve)){
-                                // A valve a running column works keeps its sensor; the player sets its target alone.
-                                if(valve.bare())throw new IllegalArgumentException("Lacking components");
-                                var source=valve.source();
-                                if(source!=FlowControl.ValveSource.PRESSURE){
-                                    if(controls.valveSource!=FlowControl.ValveSource.MASS_FLOW&&controls.valveSource!=FlowControl.ValveSource.VOLUME_FLOW)throw new IllegalArgumentException("Flowmeter required for flow control");
-                                    source=controls.valveSource;
-                                }else if(controls.valveSource!=FlowControl.ValveSource.PRESSURE)throw new IllegalArgumentException("Pressure probe controls upstream pressure");
-                                control=new FlowControl.ControlValve(source,controls.pressure,controls.massFlow,controls.volumeFlow,valve.sensor(),Math.addExact(valve.revision(),1));
-                            }else{
-                                // The selected sensor (ValveSignal): one linked to the valve, of a kind it regulates on, or none.
-                                com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind=null;
-                                if(controls.sensor!=null){
-                                    var chosen=com.wormzjl.icheme.runtime.control.ValveSignal.choices(world,d.id()).stream().filter(c->c.sensor().instance().equals(controls.sensor)).findFirst().orElse(null);
-                                    if(chosen==null)throw new IllegalArgumentException("That sensor is not linked to this valve");
-                                    kind=chosen.sensor().kind();
+            if(!allowed(world,player,menu,payload.command))return;
+            try{
+                var controls=Objects.requireNonNull(JSON.fromJson(payload.json,Controls.class),"Missing fluid controls");
+                var record=registration(world,menu,payload.command,payload.revision);
+                prepareEdit(world,record,controls);
+                queue(world,menu,payload.command,done->{
+                    var current=registration(world,menu,payload.command,payload.revision);
+                    var plan=prepareEdit(world,current,controls);
+                    var device=plan.device();
+                    var event=world.edit(device.id(),current.revision(),device,plan.spec());
+                    if(event!=null)menu.changedRevision(current.revision(),Math.addExact(current.revision(),1));
+                    world.afterDeviceEvent(event,()->{
+                        String refusal=null;
+                        try{
+                            if(plan.still()!=null){
+                                var still=plan.still();
+                                var shown=still.firing()==0&&!player.hasDisconnected()?stillFiringView(world,device.id()):null;
+                                refusal=world.stillSettings(device.id(),still.firing(),still.ratio());
+                                if(refusal==null&&shown!=null){
+                                    try{com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.stillFiringOff(player,shown);}
+                                    catch(RuntimeException failure){IChemE.LOGGER.debug("Could not record still firing guide step for device {}",device.id(),failure);}
                                 }
-                                control=com.wormzjl.icheme.runtime.control.ValveSignal.select(valve,controls.sensor,kind,controls.valveSource,controls.pressure,controls.massFlow,controls.volumeFlow);
                             }
-                        }else control=new FlowControl.PressureValve(controls.pressure);
-                    }
-                    // A gas intake is the atmosphere (batch 2026-11-15-fluid-interfaces, W2): nothing on it is the player's to set.
-                    case GENERATOR->{if(spec.ambient())throw new IllegalArgumentException(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.waterIntake(old)?"A water intake draws from the water body it touches; it has no settings.":"A gas intake draws the ambient air; it has no settings.");if(d.converterFill())throw new IllegalArgumentException("A liquid hopper gives what its rule makes of its fluid; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),controls.temperature,controls.pressure,controls.composition,controls.solids);}
-                    // A waste outfall is open to the air (batch 2026-11-18-water-intake-outfall): it discharges at the ambient pressure, nothing to set.
-                    case VOID->{if(spec.ambient())throw new IllegalArgumentException("A waste outfall discharges to the open air; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),spec.temperature(),controls.pressure,spec.composition());}
-                    case RESERVOIR->{
-                        // A batch still's pot (W6): its firing and reflux valve, a fact its islands read at their next slice.
-                        if(d.stillPot()&&controls.still!=null){
-                            // The field guide's stop step (P2b): the fire set off, read against the still's view (a preview: a
-                            // packet handler materialises no island, code review finding 1 and code base review R5).
-                            var shown=controls.still.firing()==0?world.view(d.id()).still():null;
-                            String refused=world.stillSettings(d.id(),controls.still.firing(),controls.still.ratio());
-                            if(refused!=null)throw new IllegalArgumentException(refused);
-                            com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.stillFiringOff(player,shown);
-                            break;
-                        }
-                        // A drum's gas blanketing valve and pressure safety valve (batch 2026-11-11-gas-blanketing): their set
-                        // pressures, each inside its valve's range, the safety valve's above the blanketing valve's vent pressure.
-                        if(spec.blanket()>0||spec.relief()>0){
-                            double blanket=spec.blanket()>0?controls.blanket:0,relief=spec.relief()>0?controls.relief:0;
-                            if(blanket>0&&(!(blanket>=FluidDeviceSpec.MIN_BLANKET)||!(blanket<=FluidDeviceSpec.MAX_BLANKET)))throw new IllegalArgumentException("Set pressure outside the valve's range");
-                            if(relief>0&&!FluidDeviceSpec.reliefTakes(relief,blanket))throw new IllegalArgumentException(blanket>0&&FluidDeviceSpec.reliefTakes(relief,0)?"The safety valve's set pressure must lie above the blanketing valve's vent pressure":"Set pressure outside the safety valve's range");
-                            spec=spec.withValves(blanket,relief);break;
-                        }
-                        if(spec.tower()==null||controls.tower==null)throw new IllegalArgumentException("Reservoir contents are conserved; only cooling tower controls can be edited.");
-                        var t=controls.tower;
-                        world.model().domain().requireInputTemperature(t.setPoint());
-                        spec=spec.withTower(spec.tower().withControl(t.mode(),t.speed(),t.setPoint()));
-                    }
-                    // A heat side's passage is its unit's datasheet; a fired heater's burners switch and fire to its set point
-                    // (batch 2026-10-27-heat-exchanger-design; the edit moves both coils, FluidWorldAuthority.edit). An
-                    // exchanger side and an air cooler take a control (W4): a mode, its set point inside the package's
-                    // envelope, a low limit and the manual share (an air cooler's fans: their share of full speed, so a
-                    // fixed fan speed holds with no controller; GUI_TOOLKIT_PLAN.md section 11).
-                    case HEAT_SIDE->{
-                        double share=controls.power==Power.ON?1:0;
-                        if(heat.burners()){world.model().domain().requireInputTemperature(controls.temperature);heat=heat.withControl(new HeatUnit.Control(HeatUnit.Mode.FIRING,controls.temperature,0,share));}
-                        else if(heat.controllable()&&controls.heat!=null) {
-                            var c=controls.heat;
-                            if(c.mode()==HeatUnit.Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires to a set point.");
-                            if(c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE)world.model().domain().requireInputTemperature(c.target());
-                            if(c.lowLimit()>0)world.model().domain().requireInputTemperature(c.lowLimit());
-                            heat=heat.withControl(c);
-                        }
-                        else if(heat.fans())heat=heat.withControl(heat.control().withShare(share));
-                        else throw new IllegalArgumentException("A heat side's passage is its unit's datasheet.");
-                    }
-                }
-                // Refused here, before anything is queued, outside the package envelope (the input box, plan decision 9):
-                // the reply with the next bucket reads "Not applied: ..." with the envelope named.
-                switch(d.hydraulicKind()) {
-                    case GENERATOR,VOID->spec.validate(world.model(),d.kind());
-                    case VALVE->{if(control instanceof FlowControl.Valve valve&&valve.pressureControl())world.model().domain().requireInputPressure(controls.pressure);}
-                    default->{}
-                }
-                boolean generatorEnabled=d.kind()==TopologyCompiler.Kind.GENERATOR?controls.power==Power.ON:d.generatorEnabled();
-                // The edit changes what the menu edits and keeps every other field (a rack lane's width and face points, a side's unit).
-                event=world.edit(d.id(),payload.revision,d.withGeometry(geometry).withControl(control).withGeneratorEnabled(generatorEnabled).withHeat(heat),spec);
-            }catch(RuntimeException rejected){refusal=reason(rejected);}
-            world.input(menu,event,refusal);
+                        }catch(RuntimeException rejected){refusal=reason(rejected);}
+                        finally{done.run();}
+                        world.input(menu,payload.command,event,refusal,null);
+                    });
+                });
+            }catch(RuntimeException rejected){world.input(menu,payload.command,null,reason(rejected),null);}
         });
+    }
+
+    /** The guide observes the previously running still. Its preview cannot veto the firing command. */
+    private static FluidView.Still stillFiringView(FluidWorldAuthority world,long device){
+        try{return world.view(device).still();}
+        catch(RuntimeException failure){
+            IChemE.LOGGER.debug("Could not read still firing guide step for device {}",device,failure);
+            return null;
+        }
+    }
+
+    private static WorldTopologyLedger.Registration registration(FluidWorldAuthority world,FluidDeviceMenu menu,long command,long revision){
+        var record=world.registrations().get(menu.identity());
+        if(record==null||!menu.acceptsRevision(command,revision,record.revision()))throw new IllegalArgumentException("Stale fluid controls");
+        return record;
+    }
+
+    private record EditPlan(PhysicalFluidTopology.Device device,FluidDeviceSpec spec,StillControls still){}
+    private static EditPlan prepareEdit(FluidWorldAuthority world,WorldTopologyLedger.Registration old,Controls controls){
+        if(controls.composition().length!=world.components().size())throw new IllegalArgumentException("Composition differs from the server network axis");
+        var d=old.device();
+        var still=controls.still;
+        if(still!=null&&(!d.stillPot()||world.stillDevices(d.id()).isEmpty()))throw new IllegalArgumentException("This device is no longer a batch still");
+        var geometry=d.geometry();var control=d.control();var spec=old.spec();var heat=d.heat();
+        switch(d.hydraulicKind()) {
+            case PIPE,FILTER->{
+                geometry=new PipeResistance.Geometry(geometry.length(),controls.diameter,PipeResistance.DEFAULT_ROUGHNESS_METRES,geometry.minorLoss());
+                // A pipe's pressure safety valve (batch 2026-11-11-gas-blanketing): its set pressure, inside the valve's range.
+                if(spec.relief()>0){if(!spec.reliefTakes(controls.relief))throw new IllegalArgumentException("Set pressure outside the safety valve's range");spec=spec.withRelief(controls.relief,spec.reliefFace());}
+            }
+            case PUMP->{if(control instanceof FlowControl.Machine m)control=new FlowControl.Machine(m.law(),m.speed(),controls.power==Power.ON,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.volumeFlow,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.pressure);else control=new FlowControl.Pump(controls.volumeFlow,controls.maximumAddedPressure,controls.power==Power.ON);}
+            case COMPRESSOR->{if(control instanceof FlowControl.Machine m)control=new FlowControl.Machine(m.law(),m.speed(),controls.power==Power.ON,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.volumeFlow,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.pressure);else if(control instanceof FlowControl.Compressor c&&world.shafts().unitOf(d.id()))control=new FlowControl.Compressor(c.requestedVolumeFlow(),c.maximumPressureRatio(),controls.power==Power.ON,controls.volumeFlow,controls.pressure);else control=new FlowControl.Compressor(controls.volumeFlow,controls.maximumPressureRatio,controls.power==Power.ON);}
+            case VALVE->{
+                if(control instanceof FlowControl.ControlValve valve){
+                    // An automated shutoff valve (batch 2026-11-15-fluid-interfaces, W7) opens and closes by hand or by its loop, never by this edit.
+                    if(valve.onOffValve())throw new IllegalArgumentException("An automated shutoff valve only opens and closes");
+                    if(com.wormzjl.icheme.runtime.control.ValveSignal.exempt(valve)){
+                        // A valve a running column works keeps its sensor; the player sets its target alone.
+                        if(valve.bare())throw new IllegalArgumentException("Lacking components");
+                        var source=valve.source();
+                        if(source!=FlowControl.ValveSource.PRESSURE){
+                            if(controls.valveSource!=FlowControl.ValveSource.MASS_FLOW&&controls.valveSource!=FlowControl.ValveSource.VOLUME_FLOW)throw new IllegalArgumentException("Flowmeter required for flow control");
+                            source=controls.valveSource;
+                        }else if(controls.valveSource!=FlowControl.ValveSource.PRESSURE)throw new IllegalArgumentException("Pressure probe controls upstream pressure");
+                        control=new FlowControl.ControlValve(source,controls.pressure,controls.massFlow,controls.volumeFlow,valve.sensor(),Math.addExact(valve.revision(),1));
+                    }else{
+                        // The selected sensor (ValveSignal): one linked to the valve, of a kind it regulates on, or none.
+                        com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind=null;
+                        if(controls.sensor!=null){
+                            var chosen=com.wormzjl.icheme.runtime.control.ValveSignal.choices(world,d.id()).stream().filter(c->c.sensor().instance().equals(controls.sensor)).findFirst().orElse(null);
+                            if(chosen==null)throw new IllegalArgumentException("That sensor is not linked to this valve");
+                            kind=chosen.sensor().kind();
+                        }
+                        control=com.wormzjl.icheme.runtime.control.ValveSignal.select(valve,controls.sensor,kind,controls.valveSource,controls.pressure,controls.massFlow,controls.volumeFlow);
+                    }
+                }else control=new FlowControl.PressureValve(controls.pressure);
+            }
+            // A gas intake is the atmosphere (batch 2026-11-15-fluid-interfaces, W2): nothing on it is the player's to set.
+            case GENERATOR->{if(spec.ambient())throw new IllegalArgumentException(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.waterIntake(old)?"A water intake draws from the water body it touches; it has no settings.":"A gas intake draws the ambient air; it has no settings.");if(d.converterFill())throw new IllegalArgumentException("A liquid hopper gives what its rule makes of its fluid; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),controls.temperature,controls.pressure,controls.composition,controls.solids);}
+            // A waste outfall is open to the air (batch 2026-11-18-water-intake-outfall): it discharges at the ambient pressure, nothing to set.
+            case VOID->{if(spec.ambient())throw new IllegalArgumentException("A waste outfall discharges to the open air; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),spec.temperature(),controls.pressure,spec.composition());}
+            case RESERVOIR->{
+                // A batch still's pot (W6): its firing and reflux valve, a fact its islands read at their next slice.
+                // A drum's gas blanketing valve and pressure safety valve (batch 2026-11-11-gas-blanketing): their set
+                // pressures, each inside its valve's range, the safety valve's above the blanketing valve's vent pressure.
+                if(spec.blanket()>0||spec.relief()>0){
+                    double blanket=spec.blanket()>0?controls.blanket:0,relief=spec.relief()>0?controls.relief:0;
+                    if(spec.blanket()>0&&(!(blanket>=FluidDeviceSpec.MIN_BLANKET)||!(blanket<=FluidDeviceSpec.MAX_BLANKET)))throw new IllegalArgumentException("Set pressure outside the valve's range");
+                    if(spec.relief()>0&&!FluidDeviceSpec.reliefTakes(relief,blanket))throw new IllegalArgumentException(blanket>0&&FluidDeviceSpec.reliefTakes(relief,0)?"The safety valve's set pressure must lie above the blanketing valve's vent pressure":"Set pressure outside the safety valve's range");
+                    spec=spec.withValves(blanket,relief);break;
+                }
+                if(still!=null)break;
+                if(spec.tower()==null||controls.tower==null)throw new IllegalArgumentException("Reservoir contents are conserved; only cooling tower controls can be edited.");
+                var t=controls.tower;
+                world.model().domain().requireInputTemperature(t.setPoint());
+                spec=spec.withTower(spec.tower().withControl(t.mode(),t.speed(),t.setPoint()));
+            }
+            // A heat side's passage is its unit's datasheet; a fired heater's burners switch and fire to its set point
+            // (batch 2026-10-27-heat-exchanger-design; the edit moves both coils, FluidWorldAuthority.edit). An
+            // exchanger side and an air cooler take a control (W4): a mode, its set point inside the package's
+            // envelope, a low limit and the manual share (an air cooler's fans: their share of full speed, so a
+            // fixed fan speed holds with no controller; GUI_TOOLKIT_PLAN.md section 11).
+            case HEAT_SIDE->{
+                double share=controls.power==Power.ON?1:0;
+                if(heat.burners()){world.model().domain().requireInputTemperature(controls.temperature);heat=heat.withControl(new HeatUnit.Control(HeatUnit.Mode.FIRING,controls.temperature,0,share));}
+                else if(heat.controllable()&&controls.heat!=null) {
+                    var c=controls.heat;
+                    if(c.mode()==HeatUnit.Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires to a set point.");
+                    if(c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE)world.model().domain().requireInputTemperature(c.target());
+                    if(c.lowLimit()>0)world.model().domain().requireInputTemperature(c.lowLimit());
+                    heat=heat.withControl(c);
+                }
+                else if(heat.fans())heat=heat.withControl(heat.control().withShare(share));
+                else throw new IllegalArgumentException("A heat side's passage is its unit's datasheet.");
+            }
+        }
+        // Refused here, before anything is queued, outside the package envelope (the input box, plan decision 9):
+        // the reply with the next bucket reads "Not applied: ..." with the envelope named.
+        switch(d.hydraulicKind()) {
+            case GENERATOR,VOID->spec.validate(world.model(),d.kind());
+            case VALVE->{if(control instanceof FlowControl.Valve valve&&valve.pressureControl())world.model().domain().requireInputPressure(controls.pressure);}
+            default->{}
+        }
+        boolean generatorEnabled=d.kind()==TopologyCompiler.Kind.GENERATOR?controls.power==Power.ON:d.generatorEnabled();
+        // The edit changes what the menu edits and keeps every other field (a rack lane's width and face points, a side's unit).
+        return new EditPlan(d.withGeometry(geometry).withControl(control).withGeneratorEnabled(generatorEnabled).withHeat(heat),spec,still);
     }
 
     /**
@@ -772,17 +892,20 @@ public final class FluidNetwork {
      * A fluid converter's page settings (batch 2026-11-12-fluid-conversion, W5): its mode, its rate (L per process second), its
      * deadband and its four thresholds (fill fractions, a negative value for none), in SI as every control.
      */
-    public record ConverterEditPayload(int menuId,BlockPos position,long identity,com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode mode,double rate,double deadband,double[] thresholds) implements CustomPacketPayload {
+    public record ConverterEditPayload(int menuId,BlockPos position,long identity,long command,com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode mode,double rate,double deadband,double[] thresholds) implements CustomPacketPayload {
+        public ConverterEditPayload(int menuId,BlockPos position,long identity,ConverterUnit.Mode mode,double rate,double deadband,double[] thresholds){
+            this(menuId,position,identity,0,mode,rate,deadband,thresholds);
+        }
         public static final Type<ConverterEditPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"converter_edit"));
         public static final StreamCodec<RegistryFriendlyByteBuf,ConverterEditPayload> STREAM_CODEC=new StreamCodec<>() {
-            public ConverterEditPayload decode(RegistryFriendlyByteBuf b){var menu=b.readVarInt();var at=b.readBlockPos();var id=b.readLong();var mode=b.readEnum(com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode.class);double rate=b.readDouble(),band=b.readDouble();
-                var t=new double[com.wormzjl.icheme.runtime.fluid.ConverterUnit.THRESHOLDS];for(int i=0;i<t.length;i++)t[i]=b.readDouble();return new ConverterEditPayload(menu,at,id,mode,rate,band,t);}
-            public void encode(RegistryFriendlyByteBuf b,ConverterEditPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeEnum(p.mode);b.writeDouble(p.rate);b.writeDouble(p.deadband);for(double v:p.thresholds)b.writeDouble(v);}
+            public ConverterEditPayload decode(RegistryFriendlyByteBuf b){var menu=b.readVarInt();var at=b.readBlockPos();var id=b.readLong();var command=b.readVarLong();var mode=b.readEnum(com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode.class);double rate=b.readDouble(),band=b.readDouble();
+                var t=new double[com.wormzjl.icheme.runtime.fluid.ConverterUnit.THRESHOLDS];for(int i=0;i<t.length;i++)t[i]=b.readDouble();return new ConverterEditPayload(menu,at,id,command,mode,rate,band,t);}
+            public void encode(RegistryFriendlyByteBuf b,ConverterEditPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeVarLong(p.command);b.writeEnum(p.mode);b.writeDouble(p.rate);b.writeDouble(p.deadband);for(double v:p.thresholds)b.writeDouble(v);}
         };
         public ConverterEditPayload{Objects.requireNonNull(mode);thresholds=thresholds.clone();if(thresholds.length!=com.wormzjl.icheme.runtime.fluid.ConverterUnit.THRESHOLDS)throw new IllegalArgumentException("A converter has four level thresholds");}
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
-    public static void converterEdit(FluidDeviceMenu menu,com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode mode,double rate,double deadband,double[] thresholds){PacketDistributor.sendToServer(new ConverterEditPayload(menu.containerId,menu.position(),menu.identity(),mode,rate,deadband,thresholds));}
+    public static void converterEdit(FluidDeviceMenu menu,long command,com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode mode,double rate,double deadband,double[] thresholds){PacketDistributor.sendToServer(new ConverterEditPayload(menu.containerId,menu.position(),menu.identity(),command,mode,rate,deadband,thresholds));}
 
     /**
      * The conversion rules for the client's JEI page (batch 2026-11-15-fluid-interfaces, W5, D10): each loaded rule's id and
@@ -828,25 +951,25 @@ public final class FluidNetwork {
         for(var r:rules.refused())IChemE.LOGGER.warn("fluid_conversion status=REFUSED_ON_CLIENT rule={} reason={} message={}",r.id(),r.reason(),r.message());
         com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime.publishClient(rules);
     }
-    /**
-     * A converter page's Apply (W5): the admission of an edit, then the settings queued for the engine's next tick
-     * ({@code FluidWorldAuthority.converterSettings}, clamped there); the reply comes with the menu's next bucket.
-     */
+    /** Put local and DCS converter edits into the same engine FIFO at receipt. */
     public static void converterEdit(ConverterEditPayload payload,ServerPlayer player) {
-        if(!(player.containerMenu instanceof FluidDeviceMenu menu))return;
-        if(menu.containerId!=payload.menuId||menu.identity()!=payload.identity||!menu.position().equals(payload.position)||!menu.stillValid(player)||menu.debug()||!player.mayBuild()||player.isSpectator()||!player.level().mayInteract(player,payload.position)||!menu.admitEdit(player.server.getTickCount()))return;
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
         FluidWorldAuthority.find(player.server).ifPresent(world->{
+            if(!allowed(world,player,menu,payload.command))return;
             String refusal;
-            try{refusal=world.converterSettings(payload.identity,new com.wormzjl.icheme.runtime.fluid.Converters.Settings(payload.mode,payload.rate,payload.deadband,payload.thresholds));}
-            catch(RuntimeException rejected){refusal=reason(rejected);}
-            world.input(menu,null,refusal);
+            try{
+                var settings=new Converters.Settings(payload.mode,payload.rate,payload.deadband,payload.thresholds);
+                refusal=world.converterSettings(payload.identity,settings,result->world.input(menu,payload.command,null,result,null));
+            }catch(RuntimeException rejected){refusal=reason(rejected);}
+            if(refusal!=null)world.input(menu,payload.command,null,refusal,null);
         });
     }
-    public record StillFuelPayload(int menuId,BlockPos position,long identity,boolean load) implements CustomPacketPayload {
+    public record StillFuelPayload(int menuId,BlockPos position,long identity,long command,boolean load) implements CustomPacketPayload {
         public static final Type<StillFuelPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"still_fuel"));
         public static final StreamCodec<RegistryFriendlyByteBuf,StillFuelPayload> STREAM_CODEC=new StreamCodec<>() {
-            public StillFuelPayload decode(RegistryFriendlyByteBuf b){return new StillFuelPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readBoolean());}
-            public void encode(RegistryFriendlyByteBuf b,StillFuelPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeBoolean(p.load);}
+            public StillFuelPayload decode(RegistryFriendlyByteBuf b){return new StillFuelPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readVarLong(),b.readBoolean());}
+            public void encode(RegistryFriendlyByteBuf b,StillFuelPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeVarLong(p.command);b.writeBoolean(p.load);}
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
@@ -1056,7 +1179,7 @@ public final class FluidNetwork {
     /** Client: the noise watch's poll (fluid-22). */
     public static void requestNoise(){PacketDistributor.sendToServer(new NoiseWatch());}
     /** Client: the open still page's fuel slot: load it from the inventory, or take its stack out (W6). */
-    public static void stillFuel(FluidDeviceMenu menu,boolean load){PacketDistributor.sendToServer(new StillFuelPayload(menu.containerId,menu.position(),menu.identity(),load));}
+    public static void stillFuel(FluidDeviceMenu menu,long command,boolean load){PacketDistributor.sendToServer(new StillFuelPayload(menu.containerId,menu.position(),menu.identity(),command,load));}
     /** Client: asks the server to watch and to stop watching drivers by their origins (W3). */
     public static void requestDrivers(List<BlockPos> watch,List<BlockPos> unwatch){if(!watch.isEmpty()||!unwatch.isEmpty())PacketDistributor.sendToServer(new DriverWatch(watch,unwatch));}
     public static void sendInstrument(ServerPlayer player,InstrumentTarget target,Instrument.Sample sample,long tick){PacketDistributor.sendToPlayer(player,new InstrumentDisplay(target,sample,tick));}

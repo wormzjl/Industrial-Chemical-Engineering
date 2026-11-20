@@ -88,7 +88,13 @@ public final class ControlColumns {
 
     public static List<Column.Row> navigation(
             int page, int pages, String key, BiFunction<String, Object[], String> text) {
+        return navigation(page, page, pages, key, text);
+    }
+
+    public static List<Column.Row> navigation(
+            int page, int requested, int pages, String key, BiFunction<String, Object[], String> text) {
         if (pages <= 1) return List.of();
+        int pendingPage = Math.clamp(requested, 0, pages - 1);
         return List.of(
                 new Column.Line((page + 1) + " / " + pages, Palette.TEXT),
                 new Column.Buttons(
@@ -96,14 +102,14 @@ public final class ControlColumns {
                                 new Column.Button(
                                         key + ":prev",
                                         text.apply("control.previous", new Object[0]),
-                                        page > 0,
+                                        pendingPage > 0,
                                         null,
                                         false,
                                         false),
                                 new Column.Button(
                                         key + ":next",
                                         text.apply("control.next", new Object[0]),
-                                        page + 1 < pages,
+                                        pendingPage + 1 < pages,
                                         null,
                                         false,
                                         false))));

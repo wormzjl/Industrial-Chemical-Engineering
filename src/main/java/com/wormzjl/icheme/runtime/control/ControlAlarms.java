@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -23,7 +24,9 @@ final class ControlAlarms {
     /** The input choices a beacon's screen shows per page. */
     static final int PAGE = 64;
 
-    private record Edit(AlarmBeaconMenu menu, UUID id, long revision, AlarmSettings settings) {}
+    private sealed interface Request permits Edit, Acknowledgement {}
+    private record Edit(AlarmBeaconMenu menu, long sequence, UUID id, long revision, AlarmSettings settings) implements Request {}
+    private record Acknowledgement(UUID id, Consumer<Boolean> outcome) implements Request {}
 
     private final Function<String, ServerLevel> levels;
     private final ControlFacts facts;
@@ -32,8 +35,8 @@ final class ControlAlarms {
     private final Map<UUID, AlarmLaw.Status> status = new HashMap<>();
     /** Each beacon's last sample in its settings' unit, for its screen; absent with no signal. */
     private final Map<UUID, Double> shown = new HashMap<>();
-    private final ArrayDeque<Edit> edits = new ArrayDeque<>();
-    private final Set<UUID> acknowledged = new LinkedHashSet<>();
+    private final ArrayDeque<Request> requests = new ArrayDeque<>();
+    private final List<Acknowledgement> awaitingDecision = new ArrayList<>();
     private final Set<AlarmBeaconMenu> watchers = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<UUID, CompoundTag> published = new HashMap<>();
 
@@ -45,7 +48,7 @@ final class ControlAlarms {
 
     /** Whether there is nothing to do at a cadence: no beacon, no screen, nothing queued. */
     boolean idle() {
-        return facts.alarms().isEmpty() && watchers.isEmpty() && edits.isEmpty() && acknowledged.isEmpty();
+        return facts.alarms().isEmpty() && watchers.isEmpty() && requests.isEmpty() && awaitingDecision.isEmpty();
     }
 
     /**
@@ -90,49 +93,63 @@ final class ControlAlarms {
         status.remove(id);
         shown.remove(id);
         published.remove(id);
-        acknowledged.remove(id);
     }
 
-    /** A hand's acknowledgement of beacon {@code id}: queued, applied at the next cadence (decision A5). */
-    void acknowledge(UUID id) {
-        if (acknowledged.size() < 4096) acknowledged.add(id);
+    /** Admits a hand's acknowledgement and reports the resulting decision at the cadence. */
+    boolean acknowledge(UUID id, Consumer<Boolean> outcome) {
+        if (facts.alarm(id) == null || requests.size() >= 4096) return false;
+        requests.addLast(new Acknowledgement(id, outcome));
+        return true;
     }
 
-    void edit(AlarmBeaconMenu menu, UUID id, long revision, AlarmSettings settings) {
-        if (edits.size() < 4096) edits.addLast(new Edit(menu, id, revision, settings));
-        else menu.answer("BUSY: APPLY AGAIN");
+    void edit(AlarmBeaconMenu menu, long sequence, UUID id, long revision, AlarmSettings settings) {
+        var commands = menu.commands();
+        if (!commands.begin(sequence)) return;
+        var alarm = facts.alarm(id);
+        if (alarm == null || !menu.alarm().equals(id) || !menu.canEdit()) {
+            commands.answer(sequence, alarm == null ? -1 : alarm.revision(), ColumnCommands.CHANGED);
+        } else if (requests.size() >= 4096) {
+            commands.answer(sequence, alarm.revision(), ColumnCommands.BUSY);
+        } else {
+            requests.addLast(new Edit(menu, sequence, id, revision, settings));
+        }
     }
 
     void watch(AlarmBeaconMenu menu) {
         watchers.add(menu);
-        // A replay of the last publication only: opening a screen decides nothing.
+        replay(menu);
+    }
+
+    void replay(AlarmBeaconMenu menu) {
         var cached = published.get(menu.alarm());
-        if (cached != null) menu.publish(cached);
+        if (cached != null) menu.replay(pageView(cached, menu.inputPage()));
     }
 
     void unwatch(AlarmBeaconMenu menu) {
         watchers.remove(menu);
     }
 
-    /** The queued edits, each revision-checked as a controller's; an enabled input must be on the beacon's bus. */
+    /** Applies settings and acknowledgement requests in receipt order. */
     void applyEdits(Map<UUID, ControlInput> inputs) {
-        while (!edits.isEmpty()) {
-            var edit = edits.removeFirst();
+        while (!requests.isEmpty()) {
+            var request = requests.removeFirst();
+            if (request instanceof Acknowledgement ack) {
+                states.computeIfPresent(ack.id(), (id, state) -> AlarmLaw.acknowledge(state));
+                awaitingDecision.add(ack);
+                continue;
+            }
+            var edit = (Edit) request;
             var alarm = facts.alarm(edit.id());
-            var menu = edit.menu();
-            if (alarm == null
-                    || !menu.alarm().equals(edit.id())
-                    || !menu.stillValid(menu.player())
-                    || !menu.player().mayBuild()
-                    || alarm.revision() != edit.revision()) {
-                menu.answer("SETTINGS CHANGED: APPLY AGAIN");
+            var commands = edit.menu().commands();
+            if (alarm == null || !commands.matches(edit.id(), edit.revision(), alarm.revision())) {
+                commands.answer(edit.sequence(), alarm == null ? -1 : alarm.revision(), ColumnCommands.CHANGED);
                 continue;
             }
             var after = edit.settings();
             if (after.enabled() && after.source() == AlarmSettings.Source.INPUT) {
                 var input = inputs.get(after.sensor());
                 if (input == null || !hosts.wired(alarm.id(), input.key().host())) {
-                    menu.answer("NO DATA LINK");
+                    commands.answer(edit.sequence(), alarm.revision(), ColumnCommands.NO_DATA_LINK);
                     continue;
                 }
             }
@@ -141,8 +158,10 @@ final class ControlAlarms {
                     || before.source() != after.source()
                     || before.comparison() != after.comparison()
                     || before.enabled() != after.enabled()) states.remove(alarm.id());
-            facts.alarm(alarm.edit(after));
-            menu.answer("APPLIED");
+            var updated = alarm.edit(after);
+            facts.alarm(updated);
+            commands.advanced(edit.id(), alarm.revision(), updated.revision());
+            commands.answer(edit.sequence(), updated.revision(), ColumnCommands.APPLIED);
         }
     }
 
@@ -161,15 +180,12 @@ final class ControlAlarms {
     }
 
     /**
-     * Every registered beacon decides after the loops: its acknowledgement first, then its sample and {@link AlarmLaw#decide}.
-     * A standing beacon draws the resulting state.
+     * Every registered beacon decides after the loops. A standing beacon draws the resulting state,
+     * and any hand acknowledgements get the result of that decision.
      */
     void run(Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings) {
-        var acks = Set.copyOf(acknowledged);
-        acknowledged.clear();
         for (var alarm : facts.alarms().stream().sorted(Comparator.comparing(a -> a.id().toString())).toList()) {
             var previous = states.getOrDefault(alarm.id(), AlarmLaw.State.NONE);
-            if (acks.contains(alarm.id())) previous = AlarmLaw.acknowledge(previous);
             var sample = sample(alarm, inputs, readings);
             var decision = AlarmLaw.decide(alarm.settings(), sample, previous);
             if (decision.state().equals(AlarmLaw.State.NONE)) states.remove(alarm.id());
@@ -179,6 +195,9 @@ final class ControlAlarms {
             else shown.put(alarm.id(), sample.value());
             draw(alarm);
         }
+        for (var request : awaitingDecision)
+            request.outcome().accept(status(request.id()) == AlarmLaw.Status.ACKNOWLEDGED);
+        awaitingDecision.clear();
     }
 
     /** This beacon's last cadence, OFF before its first decision. */
@@ -243,15 +262,26 @@ final class ControlAlarms {
     void publish(Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings) {
         watchers.removeIf(m -> !m.stillValid(m.player()) || m.player().containerMenu != m);
         for (var menu : watchers) {
-            var view = view(menu, inputs, readings);
+            var view = view(menu.alarm(), inputs, readings);
             if (view == null) continue;
             published.put(menu.alarm(), view);
-            menu.publish(view);
+            menu.publish(pageView(view, menu.inputPage()));
         }
     }
 
-    private CompoundTag view(AlarmBeaconMenu menu, Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings) {
-        var alarm = facts.alarm(menu.alarm());
+    private static CompoundTag pageView(CompoundTag root, int requested) {
+        var view = ControlPublication.without(root, "inputs");
+        var inputs = root.getList("inputs", Tag.TAG_COMPOUND);
+        int pages = ControlPublication.pageCount(inputs, PAGE);
+        view.putInt("inputPages", pages);
+        view.putInt("inputPage", Math.clamp(requested, 0, pages - 1));
+        var sensor = AlarmSettings.load(root.getCompound("settings")).sensor();
+        view.put("inputs", ControlPublication.page(inputs, requested, PAGE, input -> input.getUUID("id").equals(sensor)));
+        return view;
+    }
+
+    private CompoundTag view(UUID id, Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings) {
+        var alarm = facts.alarm(id);
         if (alarm == null) return null;
         var root = alarm.save();
         var st = status.get(alarm.id());
@@ -266,14 +296,8 @@ final class ControlAlarms {
                         .filter(s -> reached.contains(s.key().host()))
                         .sorted(Comparator.comparing(s -> s.label(facts)))
                         .toList();
-        int pages = Math.max(1, (choices.size() + PAGE - 1) / PAGE);
-        int page = Math.clamp(menu.inputPage(), 0, pages - 1);
-        root.putInt("inputPages", pages);
-        root.putInt("inputPage", page);
-        var rows = new ArrayList<>(choices.subList(page * PAGE, Math.min(choices.size(), page * PAGE + PAGE)));
-        choices.stream().filter(s -> s.instance().equals(alarm.settings().sensor()) && !rows.contains(s)).findFirst().ifPresent(rows::add);
         var list = new ListTag();
-        for (var s : rows) {
+        for (var s : choices) {
             var in = new CompoundTag();
             in.putUUID("id", s.instance());
             in.putString("label", s.label(facts));

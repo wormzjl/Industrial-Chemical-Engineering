@@ -6,6 +6,7 @@ import com.wormzjl.icheme.client.gui.common.kit.*;
 import com.wormzjl.icheme.network.AssemblyNetwork;
 import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.runtime.control.*;
+import com.wormzjl.icheme.runtime.fluid.ConverterUnit;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
@@ -22,18 +23,21 @@ import java.util.*;
 /** Client drafts survive scheduled reading updates. */
 public final class ControlPanelScreen extends AbstractContainerScreen<ControlPanelMenu> {
     private int controllerPage, controllerPages = 1;
+    private int requestedControllerPage, requestedDevicePage;
     private ControlColumns.Layout layout;
     private final KitDoor door = new KitDoor();
     private UUID selected;
     private String page = "loop", hovered, signature = "";
     private long sequence = -1;
-    private final Map<UUID, ControlSettings> submitted = new HashMap<>();
     private List<CompoundTag> controllers = List.of();
     private List<CompoundTag> alarms = List.of();
     private final Map<UUID, Draft> drafts = new HashMap<>();
-    private boolean pending;
-    private long ack;
-    private String reply = "";
+    private long requestSequence;
+    private final Map<Long, LoopSubmission> submittedLoops = new LinkedHashMap<>();
+    private final SequencedMap<Long, ConverterSubmission> submittedConverters = new LinkedHashMap<>();
+
+    private record LoopSubmission(UUID target, long generation) {}
+    private record ConverterSubmission(long target, ConverterUnit.Mode mode, long generation, Set<String> fields) {}
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key at the title row's right; none before the first view. */
     private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(
             () -> tourReady() ? ScreenTours.control(page) : null, this::anchor);
@@ -64,7 +68,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         String name, target;
         boolean enabled, dirty;
         UUID sensor;
-        long output, revision;
+        long output, revision, generation, lastRequest;
+        String reply = "";
+        CompoundTag chosenInput;
         Sensor.Unit unit;
         ControlSettings.Action action;
 
@@ -77,6 +83,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             unit = s.unit();
             action = s.action();
             this.revision = revision;
+        }
+
+        void changed() {
+            generation++;
+            dirty = true;
         }
 
         ControlSettings settings() {
@@ -113,7 +124,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         OperationView view;
         long replySequence;
         String reply = "";
-        boolean stopAwaitingView;
     }
 
     private record ColumnSubmission(long host, ColumnCommands.Action action, Map<String, String> drafts) {}
@@ -123,15 +133,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private RotarySwitch.State columnSwitch() {
-        var editor = columnEditors.get(column);
-        boolean waiting = editor != null && editor.stopAwaitingView;
+        boolean waiting = false;
         for (var submitted : submittedColumns.reversed().values()) {
             if (submitted.host() != column) continue;
             waiting = true;
             if (submitted.action() != ColumnCommands.Action.APPLY)
                 return new RotarySwitch.State(submitted.action() == ColumnCommands.Action.START, true);
         }
-        return new RotarySwitch.State(operation != null && operation.running() && (editor == null || !editor.stopAwaitingView), waiting);
+        return new RotarySwitch.State(operation != null && operation.running(), waiting);
     }
 
     private void sendColumn(ColumnCommands.Action action, List<Double> values) {
@@ -152,8 +161,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (snapshot.contains("operation")) {
             var editor = columnEditor(snapshot.getLong("column"));
             editor.view = AssemblyNetwork.decodeOperation(snapshot.getByteArray("operation"));
-            // A later publication owns the position, even if another operator has restarted the column since our STOP.
-            editor.stopAwaitingView = false;
         }
         for (var result : menu.takeColumnReplies()) {
             var submitted = submittedColumns.get(result.sequence());
@@ -166,13 +173,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 editor.reply = applied ? "" : result.text();
             }
             if (!applied) continue;
-            switch (submitted.action()) {
-                case START -> editor.stopAwaitingView = false;
-                case STOP -> editor.stopAwaitingView = editor.view != null && editor.view.running();
-                case APPLY -> {
-                    if (editor.drafts.equals(submitted.drafts())) editor.drafts.clear();
-                }
-            }
+            if (submitted.action() == ColumnCommands.Action.APPLY && editor.drafts.equals(submitted.drafts()))
+                editor.drafts.clear();
         }
     }
 
@@ -206,10 +208,40 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     // A DCS's converter page (batch 2026-11-12-fluid-conversion, W4/W5): the converters its bus reaches, the one chosen and
-    // its entries' drafts. A mode key sends SET_MODE at once; Apply sends the rate, the deadband in Balance and the thresholds.
+    // its entries' drafts. Mode presses and complete Apply forms are separate commands.
     private List<CompoundTag> converters = List.of();
     private long converter;
-    private final Map<String, String> converterDrafts = new HashMap<>();
+    private final Map<Long, ConverterEditor> converterEditors = new HashMap<>();
+
+    private static final class ConverterEditor {
+        final Map<String, String> drafts = new HashMap<>();
+        long generation, lastForm;
+        String reply = "";
+    }
+
+    private ConverterEditor converterEditor(long host) {
+        return converterEditors.computeIfAbsent(host, ignored -> new ConverterEditor());
+    }
+
+    private boolean converterPending() {
+        return submittedConverters.values().stream().anyMatch(request -> request.target() == converter);
+    }
+
+    private ConverterUnit.Mode converterMode(CompoundTag view) {
+        for (var request : submittedConverters.reversed().values())
+            if (request.target() == converter && request.mode() != null) return request.mode();
+        return ConverterUnit.Mode.valueOf(view.getString("mode"));
+    }
+
+    private void sendConverter(ConverterCommands.Command command, Set<String> fields) {
+        var editor = converterEditor(command.host());
+        long request = ++requestSequence;
+        if (command.action() != ConverterCommands.Action.SET_MODE) editor.lastForm = request;
+        editor.reply = "";
+        submittedConverters.put(request, new ConverterSubmission(
+                command.host(), command.mode(), editor.generation, Set.copyOf(fields)));
+        ControlNetwork.converter(menu.containerId, request, command);
+    }
 
     private CompoundTag converterTag() {
         return converters.stream().filter(c -> c.getLong("id") == converter).findFirst().orElse(null);
@@ -246,7 +278,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         for (var a : c.getList("alarms", 8)) words.add(tr("control.alarm." + a.getAsString().toLowerCase(Locale.ROOT)));
         boolean alarm = !c.getList("alarms", 8).isEmpty();
         var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Group(c.getString("label"), null, List.of(new Column.Paragraph(pending || c.getBoolean("pending") ? tr("control.pending") : !reply.isBlank() ? reply : String.join(" / ", words),
+        var editor = converterEditor(converter);
+        boolean pending = converterPending() || c.getBoolean("pending");
+        String reply = editor.reply;
+        rows.add(new Column.Group(c.getString("label"), null, List.of(new Column.Paragraph(pending ? tr("control.pending") : !reply.isBlank() ? reply : String.join(" / ", words),
                 alarm && reply.isBlank() && !pending ? Palette.RED : Palette.TEXT, null))));
         var flow = ClientConfig.flowTime();
         java.util.function.DoubleFunction<String> shown = v -> ProcessUi.number(flow.display(v));
@@ -255,7 +290,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         var thresholds = new ArrayList<String>();
         for (int i = 0; i < ConverterDoor.THRESHOLDS.size(); i++) thresholds.add(i < t.size() && t.getDouble(i) >= 0 ? ProcessUi.number(100 * t.getDouble(i)) : "—");
         String rule = c.getString("rule");
-        var in = new ConverterDoor.Input(!pending, ConverterDoor.Mode.valueOf(c.getString("mode")), flow.unit("L"), shown.apply(c.getDouble("rated")), shown.apply(c.getDouble("rate")),
+        var in = new ConverterDoor.Input(menu.player().mayBuild(), ConverterDoor.Mode.valueOf(converterMode(c).name()), flow.unit("L"), shown.apply(c.getDouble("rated")), shown.apply(c.getDouble("rate")),
                 ProcessUi.number(100 * c.getDouble("deadband")), thresholds,
                 new ConverterDoor.Tank(forge, ProcessUi.number(100 * forge), tr("fluid.converter_tank.forge_amount", ProcessUi.number(c.getLong("stored")), ProcessUi.number(c.getLong("capacity")))),
                 c.getString("fluid").isEmpty() ? null : c.getString("fluid"),
@@ -284,12 +319,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private CompoundTag input() {
         var d = draft();
-        return d == null
-                ? null
-                : tags(selected(), "inputs").stream()
-                        .filter(t -> t.getUUID("id").equals(d.sensor))
-                        .findFirst()
-                        .orElse(null);
+        if (d == null || d.sensor == null) return null;
+        var reading = tags(selected(), "inputs").stream().filter(t -> t.getUUID("id").equals(d.sensor)).findFirst().orElse(null);
+        if (reading != null) d.chosenInput = reading;
+        return d.chosenInput != null && d.chosenInput.getUUID("id").equals(d.sensor) ? d.chosenInput : null;
     }
 
     private static String symbol(String unit) {
@@ -334,6 +367,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                     .toList(),
                             ControlPanelScreen::tr),
                     row.getInt("inputPage"),
+                    requestedDevicePage,
                     row.getInt("inputPages"),
                     "devices");
         if (page.equals("output"))
@@ -350,6 +384,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                     .toList(),
                             ControlPanelScreen::tr),
                     row.getInt("outputPage"),
+                    requestedDevicePage,
                     row.getInt("outputPages"),
                     "devices");
         var input = input();
@@ -372,9 +407,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         .findFirst()
                         .orElse(tr(d.output == 0 ? "control.none" : "control.disconnected"));
         String state =
-                pending
+                loopPending(selected)
                         ? tr("control.pending")
-                        : !reply.isBlank() ? reply : row.getString("status");
+                        : !d.reply.isBlank() ? d.reply : row.getString("status");
         if (state.isBlank()) state = tr("control.waiting");
         var variable =
                 input == null
@@ -416,9 +451,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private static List<Column.Row> withNavigation(
-            List<Column.Row> rows, int page, int pages, String key) {
+            List<Column.Row> rows, int page, int requested, int pages, String key) {
         var out = new ArrayList<>(rows);
-        out.addAll(ControlColumns.navigation(page, pages, key, ControlPanelScreen::tr));
+        out.addAll(ControlColumns.navigation(page, requested, pages, key, ControlPanelScreen::tr));
         return out;
     }
 
@@ -441,6 +476,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 .toList(),
                         ControlPanelScreen::tr),
                 controllerPage,
+                requestedControllerPage,
                 controllerPages,
                 "controllers");
     }
@@ -469,6 +505,31 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 : List.of(page.equals("controllers") ? list : r);
     }
 
+    private boolean loopPending(UUID target) {
+        return submittedLoops.values().stream().anyMatch(request -> request.target().equals(target));
+    }
+
+    private void receiveCommandResults() {
+        for (var result : menu.commands().take()) {
+            var loop = submittedLoops.remove(result.sequence());
+            boolean applied = ColumnCommands.APPLIED.equals(result.text());
+            if (loop != null) {
+                var d = drafts.get(loop.target());
+                if (d == null) continue;
+                if (applied || ColumnCommands.CHANGED.equals(result.text())) d.revision = Math.max(d.revision, result.revision());
+                if (!applied) d.reply = result.text();
+                else if (d.lastRequest == result.sequence() && d.generation == loop.generation()) d.dirty = false;
+                continue;
+            }
+            var sent = submittedConverters.remove(result.sequence());
+            if (sent == null) continue;
+            var editor = converterEditor(sent.target());
+            if (!applied) editor.reply = result.text();
+            else if (editor.lastForm == result.sequence() && editor.generation == sent.generation())
+                sent.fields().forEach(editor.drafts::remove);
+        }
+    }
+
     private void receive() {
         if (sequence == menu.sequence()) return;
         sequence = menu.sequence();
@@ -489,31 +550,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         controllerPage = view.getInt("controllerPage");
         controllerPages = Math.max(1, view.getInt("controllerPages"));
-        if (view.getLong("ack") != ack) {
-            ack = view.getLong("ack");
-            pending = false;
-            reply = view.getString("reply").equals("APPLIED") ? "" : view.getString("reply");
-            if (page.equals("converter") && reply.isEmpty()) converterDrafts.clear();
-            if (view.hasUUID("ackPanel") && view.getString("reply").equals("APPLIED")) {
-                var d = drafts.get(view.getUUID("ackPanel"));
-                if (d != null)
-                    try {
-                        if (d.settings().equals(submitted.remove(view.getUUID("ackPanel"))))
-                            d.dirty = false;
-                    } catch (IllegalArgumentException incomplete) {
-                    }
-            }
-        }
+        receiveCommandResults();
         for (var t : controllers) {
             var id = t.getUUID("id");
             var d = drafts.get(id);
-            if (d == null || !d.dirty)
-                drafts.put(
-                        id,
-                        new Draft(
-                                ControlSettings.load(t.getCompound("settings")),
-                                t.getLong("revision")));
-            else d.revision = t.getLong("revision");
+            if (d != null && (d.dirty || loopPending(id))) continue;
+            var updated = new Draft(ControlSettings.load(t.getCompound("settings")), t.getLong("revision"));
+            if (d != null) updated.reply = d.reply;
+            drafts.put(id, updated);
         }
         if (controllers.stream().noneMatch(t -> t.getUUID("id").equals(selected))) {
             selected = controllers.isEmpty() ? null : controllers.getFirst().getUUID("id");
@@ -584,10 +628,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 b -> apply(),
                                 ControlPanelScreen::skin)
                         .primary(true);
-        apply.active = page.equals("converter") ? converterTag() != null && !pending
+        apply.active = menu.player().mayBuild() && (page.equals("converter") ? converterTag() != null
                 : page.equals("column")
                 ? operation != null && operation.editable()
-                : draft() != null && !pending && !page.equals("controllers");
+                : draft() != null && !page.equals("controllers"));
         addRenderableWidget(apply);
         var help = tour.key(ScreenTours.help(imageWidth).moved(leftPos, topPos), ControlPanelScreen::skin);
         if (help != null) addRenderableWidget(help);
@@ -612,7 +656,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                                 + ":"
                                                 + t.getLong("revision")
                                                 + ":"
+                                                + t.getInt("inputPage")
+                                                + ":"
                                                 + t.getInt("inputPages")
+                                                + ":"
+                                                + t.getInt("outputPage")
                                                 + ":"
                                                 + t.getInt("outputPages")
                                                 + ":"
@@ -638,17 +686,27 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/"
                 + converter
                 + ":"
-                + converters.stream().map(c -> c.getLong("id") + c.getString("mode") + c.getBoolean("pending") + c.getString("rule") + c.getString("fluid").isEmpty()).toList()
-                + "/"
-                + pending;
+                + converters.stream().map(c -> c.getLong("id")).toList()
+                + "/" + (converterTag() == null ? "" : converterFields(converterTag()))
+                + "/" + (converterTag() == null ? "" : converterMode(converterTag()))
+                + "/" + converterPending() + "/" + loopPending(selected);
+    }
+
+    private static List<Object> converterFields(CompoundTag view) {
+        return List.of(view.getDouble("rate"), view.getDouble("deadband"), view.getList("thresholds", Tag.TAG_DOUBLE),
+                view.getString("rule"), view.getString("fluid").isEmpty());
     }
 
     private AbstractWidget field(Column.Field f, Rect r) {
         if (page.equals("converter") && converterTag() != null) {
             var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
             box.setMaxLength(32);
-            box.setValue(converterDrafts.getOrDefault(f.key(), converterValues(converterTag()).getOrDefault(f.key(), "")));
-            box.setResponder(v -> converterDrafts.put(f.key(), v));
+            var editor = converterEditor(converter);
+            box.setValue(editor.drafts.getOrDefault(f.key(), converterValues(converterTag()).getOrDefault(f.key(), "")));
+            box.setResponder(v -> {
+                editor.drafts.put(f.key(), v);
+                editor.generation++;
+            });
             return addRenderableWidget(box);
         }
         if (page.equals("column") && operation != null) {
@@ -675,7 +733,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 v -> {
                     if (f.key().equals("name")) d.name = v;
                     else d.target = v;
-                    d.dirty = true;
+                    d.changed();
                 });
         return addRenderableWidget(box);
     }
@@ -684,29 +742,26 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         var d = draft();
         if (key.startsWith("controllers:") || key.startsWith("devices:")) {
             int direction = key.endsWith("next") ? 1 : -1;
-            if (key.startsWith("controllers:"))
-                ControlNetwork.browse(menu.containerId, controllerPage + direction, 0);
-            else {
+            if (key.startsWith("controllers:")) {
+                requestedControllerPage = Math.clamp(requestedControllerPage + direction, 0, controllerPages - 1);
+                requestedDevicePage = 0;
+            } else {
                 var row = selected();
-                if (row != null)
-                    ControlNetwork.browse(
-                            menu.containerId,
-                            controllerPage,
-                            row.getInt(page.equals("input") ? "inputPage" : "outputPage")
-                                    + direction);
+                if (row == null) return;
+                int pages = Math.max(1, row.getInt(page.equals("input") ? "inputPages" : "outputPages"));
+                requestedDevicePage = Math.clamp(Math.clamp(requestedDevicePage, 0, pages - 1) + direction, 0, pages - 1);
             }
+            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
+            rebuildWidgets();
             return;
         }
         if (key.startsWith("converter:")) {
             converter = Long.parseLong(key.substring(10));
-            converterDrafts.clear();
-            reply = "";
             page = "converter";
         } else if (page.equals("converter") && key.startsWith("converter_mode:")) {
-            if (converterTag() != null && !pending) {
-                var mode = com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode.valueOf(key.substring(15).toUpperCase(Locale.ROOT));
-                ControlNetwork.converter(menu.containerId, new ConverterCommands.Command(converter, ConverterCommands.Action.SET_MODE, mode, List.of()));
-                pending = true;
+            if (converterTag() != null && menu.player().mayBuild()) {
+                var mode = ConverterUnit.Mode.valueOf(key.substring(15).toUpperCase(Locale.ROOT));
+                sendConverter(new ConverterCommands.Command(converter, ConverterCommands.Action.SET_MODE, mode, List.of()), Set.of());
             }
         } else if (key.startsWith("column:")) {
             column = Long.parseLong(key.substring(7));
@@ -726,7 +781,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         } else if (key.equals("input") || key.equals("output")) page = key;
         else if (key.equals("back")) page = "loop";
         else if (d != null) {
-            d.dirty = true;
+            d.changed();
             if (key.equals("on") || key.equals("off")) d.enabled = key.equals("on");
             else if (key.startsWith("sensor:")) {
                 var prior = input();
@@ -777,40 +832,53 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                     ? Double.NaN
                                     : input.getDouble("secondary") / input.getDouble("value");
             if (value != 0 && (!(factor > 0) || !Double.isFinite(factor))) {
-                reply = tr("control.no_conversion");
+                d.reply = tr("control.no_conversion");
                 return;
             }
             d.target =
                     Double.toString(value == 0 ? 0 : toSecondary ? value * factor : value / factor);
             d.unit = unit;
         } catch (NumberFormatException incomplete) {
-            reply = tr("control.invalid");
+            d.reply = tr("control.invalid");
         }
     }
 
+    private static double converterNumber(String text) {
+        return Double.parseDouble(text.replace(",", "").strip());
+    }
+
     private void apply() {
+        if (!menu.player().mayBuild()) return;
         if (page.equals("converter")) {
             var c = converterTag();
-            if (c == null || pending) return;
-            var values = converterValues(c);
-            values.putAll(converterDrafts);
+            if (c == null) return;
+            var editor = converterEditor(converter);
+            var drafts = editor.drafts;
+            var values = new ArrayList<Double>();
+            var fields = new HashSet<String>();
+            boolean balance = converterMode(c) == ConverterUnit.Mode.BALANCE;
             try {
-                double rate = ClientConfig.flowTime().perSecond(Double.parseDouble(values.get("converterRate").replace(",", "")));
-                ControlNetwork.converter(menu.containerId, new ConverterCommands.Command(converter, ConverterCommands.Action.SET_RATE, null, List.of(rate)));
-                if (c.getString("mode").equals("BALANCE"))
-                    ControlNetwork.converter(menu.containerId, new ConverterCommands.Command(converter, ConverterCommands.Action.SET_DEADBAND, null, List.of(Double.parseDouble(values.get("converterDeadband").replace(",", "")) / 100)));
-                var t = new ArrayList<Double>();
-                for (var k : ConverterDoor.THRESHOLDS) {
-                    var v = values.get(k).replace(",", "").strip();
-                    t.add(v.isEmpty() ? -1 : Double.parseDouble(v) / 100);
+                var rate = drafts.get("converterRate");
+                values.add(rate == null ? c.getDouble("rate") : ClientConfig.flowTime().perSecond(converterNumber(rate)));
+                fields.add("converterRate");
+                if (balance) {
+                    var deadband = drafts.get("converterDeadband");
+                    values.add(deadband == null ? c.getDouble("deadband") : converterNumber(deadband) / 100);
+                    fields.add("converterDeadband");
                 }
-                ControlNetwork.converter(menu.containerId, new ConverterCommands.Command(converter, ConverterCommands.Action.SET_THRESHOLDS, null, t));
-            } catch (NumberFormatException e) {
-                reply = tr("control.invalid");
-                rebuildWidgets();
-                return;
+                var thresholds = c.getList("thresholds", Tag.TAG_DOUBLE);
+                for (int i = 0; i < ConverterDoor.THRESHOLDS.size(); i++) {
+                    var key = ConverterDoor.THRESHOLDS.get(i);
+                    var entered = drafts.get(key);
+                    values.add(entered == null ? (i < thresholds.size() ? thresholds.getDouble(i) : -1)
+                            : entered.isBlank() ? -1 : converterNumber(entered) / 100);
+                    fields.add(key);
+                }
+                var action = balance ? ConverterCommands.Action.APPLY_BALANCE : ConverterCommands.Action.APPLY;
+                sendConverter(new ConverterCommands.Command(converter, action, null, values), fields);
+            } catch (IllegalArgumentException invalid) {
+                editor.reply = tr("control.invalid");
             }
-            pending = true;
             rebuildWidgets();
             return;
         }
@@ -826,32 +894,37 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             return;
         }
         var d = draft();
-        if (d == null || pending) return;
-        if (d.enabled
-                && (input() == null
-                        || tags(selected(), "outputs").stream()
-                                .noneMatch(t -> t.getLong("id") == d.output))) {
-            reply = tr("control.no_devices");
+        if (d == null || page.equals("controllers")) return;
+        if (d.enabled && (d.sensor == null || d.output == 0)) {
+            d.reply = tr("control.no_devices");
             return;
         }
         try {
             var settings = d.settings();
-            submitted.put(selected, settings);
-            ControlNetwork.edit(menu.containerId, selected, d.revision, settings);
-            pending = true;
+            long request = ++requestSequence;
+            d.lastRequest = request;
+            d.reply = "";
+            submittedLoops.put(request, new LoopSubmission(selected, d.generation));
+            ControlNetwork.edit(menu.containerId, request, selected, d.revision, settings);
             rebuildWidgets();
         } catch (IllegalArgumentException invalid) {
-            if (minecraft.player != null)
-                minecraft.player.displayClientMessage(
-                        Component.translatable("gui.icheme.control.invalid"), true);
+            d.reply = tr("control.invalid");
         }
     }
 
     @Override
     protected void containerTick() {
         super.containerTick();
+        var priorPage = page;
+        var priorPanel = selected;
+        long priorColumn = column, priorConverter = converter;
         receive();
-        if (!signature.equals(signature())) rebuildWidgets();
+        if (!signature.equals(signature())) {
+            if (priorPage.equals(page) && Objects.equals(priorPanel, selected)
+                    && priorColumn == column && priorConverter == converter)
+                door.rebuildKeepingEntry(this, this::rebuildWidgets);
+            else rebuildWidgets();
+        }
     }
 
     @Override

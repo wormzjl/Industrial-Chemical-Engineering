@@ -35,7 +35,8 @@ public final class StillDoor {
      * A solid still's fuel slot as shown: the item's name (null for an empty slot), its count, and the fire left at the
      * firing it runs at (minutes, "—" while out), its hover's heat (GJ).
      */
-    public record Fuel(@Nullable String item, String count, String left, String heat) {
+    public record Fuel(@Nullable String item, String count, String left, String heat, boolean loadPending) {
+        public Fuel(@Nullable String item,String count,String left,String heat){this(item,count,left,heat,false);}
     }
 
     /**
@@ -73,7 +74,7 @@ public final class StillDoor {
             var slot = new ArrayList<Column.Row>();
             slot.add(new Column.Buttons(List.of(
                     new Column.Button("still_fuel:load", t.get("still_fuel.load"), in.canEdit(), t.get("still_fuel.load.hint")),
-                    new Column.Button("still_fuel:unload", t.get("still_fuel.unload"), in.canEdit() && fuel.item() != null, t.get("still_fuel.unload.hint")))));
+                    new Column.Button("still_fuel:unload", t.get("still_fuel.unload"), in.canEdit() && (fuel.item() != null || fuel.loadPending()), t.get("still_fuel.unload.hint")))));
             // What the slot holds follows the player's loading and the fire; the screen rebuilds when the item changes.
             slot.add(fuel.item() == null ? new Column.Line(t.get("still_fuel.empty"), Palette.MUTED) : new Column.Paragraph(fuel.item(), Palette.TEXT, null));
             slot.add(new Column.Reading("still:fuel_count", t.get("still_fuel.count"), fuel.count(), "", t.get("still_fuel.count.hint")));

@@ -29,9 +29,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private final boolean dcs;
     private CompoundTag snapshot = new CompoundTag();
     private long sequence;
-    private long ack;
-    private UUID answered;
-    private String reply = "";
+    private final ControlMenuCommands commands = new ControlMenuCommands();
     private int controllerPage, devicePage;
     private long column;
     private long lastColumnRequest;
@@ -60,10 +58,13 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         devicePage = Math.max(0, devices);
     }
 
-    public void answer(UUID id, String text) {
-        ack++;
-        answered = id;
-        reply = text;
+    public ControlMenuCommands commands() {
+        return commands;
+    }
+
+    public boolean canEdit() {
+        return player.containerMenu == this && stillValid(player) && player.mayBuild()
+                && player.level().mayInteract(player, pos);
     }
 
     /** Accepts a new request number within this session's outstanding command limit. */
@@ -137,12 +138,18 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     public void publish(CompoundTag tag) {
+        send(tag, true);
+    }
+
+    public void replay(CompoundTag tag) {
+        send(tag, false);
+    }
+
+    private void send(CompoundTag tag, boolean includeResults) {
         if (player instanceof ServerPlayer server) {
             var copy = tag.copy();
-            copy.putLong("ack", ack);
-            if (answered != null) copy.putUUID("ackPanel", answered);
-            copy.putString("reply", reply);
-            if (!columnReplies.isEmpty()) {
+            if (includeResults) commands.write(copy);
+            if (includeResults && !columnReplies.isEmpty()) {
                 var replies = new ListTag();
                 for (var result : columnReplies) {
                     var entry = new CompoundTag();
@@ -154,13 +161,16 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
                 copy.put("columnReplies", replies);
             }
             com.wormzjl.icheme.network.ControlNetwork.send(server, containerId, panel, copy);
-            outstandingColumnRequests -= columnReplies.size();
-            columnReplies.clear();
+            if (includeResults) {
+                outstandingColumnRequests -= columnReplies.size();
+                columnReplies.clear();
+            }
         }
     }
 
     public void receive(CompoundTag tag) {
         snapshot = tag.copy();
+        commands.receive(tag);
         var replies = tag.getList("columnReplies", Tag.TAG_COMPOUND);
         for (int i = 0; i < replies.size(); i++) {
             var entry = replies.getCompound(i);

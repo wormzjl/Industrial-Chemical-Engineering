@@ -51,6 +51,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The running columns (batch 2026-10-28-column-operation): their ports' plans and bookings, and their cycles. */
     private final ColumnOperation columns;
     private final ColumnOperatorQueue columnActions = new ColumnOperatorQueue();
+    private final Map<PhysicalFluidTopology.Position, Long> structureInstances = new HashMap<>();
+    private record OperatorCompletion(Set<UUID> events, Runnable reply) {}
+    private final List<OperatorCompletion> operatorCompletions = new ArrayList<>();
+    private final ArrayDeque<Runnable> operatorReplies = new ArrayDeque<>();
     /** The shaft trains (batch 2026-11-03-rotating-machinery W3): their parts' queued events, speeds and the islands' slice inputs. */
     final ShaftTrains shafts;
     /** The powered units' electric stores (W5). */
@@ -76,12 +80,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final Integrity integrity;
     /** The pollution releases (batch 2026-11-15-pollution-system, WP4); null when their hazard standard could not be built. */
     private Releases releases;
-    /**
-     * Queued topology events apply as one batch at the next tick's hook, or earlier when something reads what they
-     * change (a view, a capture, a filter recovery). A run of events inside one tick (a command placing thousands of
-     * blocks) applies every this many, far inside the ledger's queue bound, so the queue never waits on a whole command.
-     */
-    static final int APPLY_BATCH=1024;
     /** How long an undeliverable recovery (offline player, full inventory, unloaded chunk) waits for its next attempt. */
     private static final int RECOVERY_RETRY_TICKS=20;
     final Set<Long> unboundBindings=new HashSet<>();
@@ -341,9 +339,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** The registry's record of the structure whose origin is {@code origin}, or null. */
     public WorldTopologyLedger.Structure structure(PhysicalFluidTopology.Position origin){owned();return topology.structure(origin);}
+    /** Server-session identity for delayed requests, independent of chunk loading and metadata edits. */
+    public long structureInstance(PhysicalFluidTopology.Position origin) {
+        owned();
+        return structureInstances.getOrDefault(origin, 0L);
+    }
     /** Records the structure whose origin is {@code origin}; null removes it. A load of a chunk of its box queues it for its re-alignment. */
     public void structure(PhysicalFluidTopology.Position origin,WorldTopologyLedger.Structure structure) {
         owned();savedEquipment.invalidate(origin);var old=topology.structure(origin);if(old!=null){chunks.indexStructure(origin,old,false);nozzles.index(origin,old,false);}
+        if (structure == null && old != null) structureInstances.merge(origin, 1L, Math::addExact);
         topology.structure(origin,structure);if(structure!=null){chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);}data.setDirty();
         // The far silhouettes follow the registry (W10): its subscribers see the change at the next presentation bucket.
         if(!Objects.equals(old,structure))silhouettes.changed(origin.dimension());
@@ -772,10 +776,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * acknowledgement with the next bucket. Returns null, or why not.
      */
     public @org.jetbrains.annotations.Nullable String converterSettings(long id,Converters.Settings settings) {
+        return converterSettings(id,settings,ignored->{});
+    }
+
+    public @org.jetbrains.annotations.Nullable String converterSettings(long id,Converters.Settings settings,java.util.function.Consumer<String> outcome) {
         owned();if(closed)return "the fluid world is closed";var r=registrations().get(id);
         if(r==null||converters.unit(id)==null)return "no converter";
         if(converters.unit(id).hopper())return "a liquid hopper has no settings";
-        converters.queue(id,settings.clamped(com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume())));return null;
+        return converters.queue(id,settings.clamped(com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume())),outcome);
     }
     /**
      * Converter {@code id}'s process vessel's fill fraction from its last published view ({@link Converters#fill}), NaN
@@ -1557,6 +1565,70 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();
         return !closed && columnActions.offer(master, kind, action);
     }
+
+    public boolean queueColumnAction(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Action kind, java.util.function.Consumer<Runnable> dispatch) {
+        owned();
+        return !closed && columnActions.offer(master, kind, dispatch);
+    }
+
+    public boolean queueDeviceCommand(long device, java.util.function.Consumer<Runnable> dispatch) {
+        owned();
+        var record = registrations().get(device);
+        if (record == null) return false;
+        var heat = record.device().heat();
+        if (heat != null && heat.partner() > 0 && heat.partner() < device) {
+            var partner = registrations().get(heat.partner());
+            if (partner != null) record = partner;
+        }
+        return queueColumnAction(record.device().position(), ColumnOperatorQueue.Action.APPLY, dispatch);
+    }
+
+    public void afterDeviceEvent(@org.jetbrains.annotations.Nullable WorldTopologyLedger.Event event, Runnable reply) {
+        owned();
+        if (event == null) reply.run();
+        else afterOperatorEvents(Set.of(event.id()), reply);
+    }
+
+    /** Start and Stop add or remove the station ports. Those ledger events must commit before another action can run. */
+    public void afterColumnTransition(PhysicalFluidTopology.Position master, Runnable reply) {
+        owned();
+        var unit = column(master);
+        if (unit == null) {
+            reply.run();
+            return;
+        }
+        var ports = new HashSet<Long>();
+        for (var station : unit.stations()) if (station.device() != 0) ports.add(station.device());
+        var events = new HashSet<UUID>();
+        for (var event : topology.events()) {
+            if (!Collections.disjoint(event.touched(), ports)) events.add(event.id());
+        }
+        afterOperatorEvents(events, reply);
+    }
+
+    private void afterOperatorEvents(Set<UUID> events, Runnable reply) {
+        if (events.isEmpty()) reply.run();
+        else operatorCompletions.add(new OperatorCompletion(events, reply));
+    }
+
+    private void finishOperatorEvents() {
+        if (operatorCompletions.isEmpty()) return;
+        var pending = new HashSet<UUID>();
+        for (var event : topology.events()) pending.add(event.id());
+        var finished = new ArrayList<Runnable>();
+        operatorCompletions.removeIf(completion -> {
+            if (!Collections.disjoint(completion.events(), pending)) return false;
+            finished.add(completion.reply());
+            return true;
+        });
+        finished.forEach(Runnable::run);
+    }
+
+    /** Stages process feedback from a completed action for the next scheduled publication. */
+    public void publishOperatorReply(Runnable reply) {
+        owned();
+        operatorReplies.addLast(reply);
+    }
     /**
      * The calculator input of the design of the column at {@code master}, as built (its shell's diameter), or null where it
      * has no saved operating point. Legacy shell data is read without loading the chunk.
@@ -1575,7 +1647,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The most pipes one line resize changes; a longer line is refused whole. */
     public static final int LINE_LIMIT=4096;
     /** Resizes the pipe line through pipe {@code id} as one event: see {@link PhysicalRegistry#resizeLine}. */
-    public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest){owned();return registry.resizeLine(id,diameter,LINE_LIMIT,largest);}
+    public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
+        return resizeLine(id,diameter,largest,(event,count)->{});
+    }
+
+    public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
+            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
+        owned();
+        return registry.resizeLine(id,diameter,LINE_LIMIT,largest,queued);
+    }
     /** Installs against the projected revision, retaining pending diameter/configuration edits. */
     public boolean installPipeCutoff(long id,PhysicalFluidTopology.Direction facing) {
         owned();return registry.installPipeCutoff(id,facing);
@@ -1612,7 +1692,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * 2026-11-09-batch-distiller): a fact, one queued edit of its joints; its island recompiles on the engine's schedule.
      * Null, or why not.
      */
-    public @org.jetbrains.annotations.Nullable String divert(long id,int outlet){owned();if(closed)return "the fluid world is closed";return placement.divert(id,outlet);}
+    public @org.jetbrains.annotations.Nullable String divert(long id,int outlet) {
+        return divert(id, outlet, event -> {});
+    }
+    public @org.jetbrains.annotations.Nullable String divert(long id,int outlet,java.util.function.Consumer<WorldTopologyLedger.Event> queued) {
+        owned();
+        return closed ? "the fluid world is closed" : placement.divert(id,outlet,queued);
+    }
     /** The open outlet of diverter valve {@code id} (0 to 2), or -1 for none. */
     public int diverterOutlet(long id){owned();return placement.diverterOutlet(id);}
     /** Reading committed static configuration never advances or materialises process state. */
@@ -1671,7 +1757,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if(closed)throw new IllegalStateException("Fluid world is closed");
         var changes=LISTENERS.isEmpty()?List.<DeviceChange>of():changes(edits);
         var event=registry.submit(edits,nextId,recovery);data.setDirty();
-        if(registry.unapplied()>=APPLY_BATCH)applyPending();
         for(var listener:LISTENERS)listener.edited(server,changes);
         return event;
     }
@@ -1739,7 +1824,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
             if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
             else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
         }
+        finishOperatorEvents();
         columnActions.tick(topology.onlineTick(), propertyHold != null);
+        if (topology.onlineTick() % com.wormzjl.icheme.runtime.PresentationMailbox.PERIOD == 0) {
+            while (!operatorReplies.isEmpty()) operatorReplies.removeFirst().run();
+        }
         controls().tick(topology.onlineTick());
         presentation.tick(topology.onlineTick());
         // The watched drivers' states at the presentation cadence (W3): a read of what the trains last decided.
@@ -2017,8 +2106,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * reply its menu receives with its next bucket. Returns nothing to the handler, which sends nothing.
      */
     public void input(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,WorldTopologyLedger.Event event,String refusal) {
-        owned();long now=topology.onlineTick();
-        presentation.input(menu,menu.identity(),refusal!=null?FluidPresentation.Input.refused(now,refusal):event==null?new FluidPresentation.Input(now,null,null,-1):FluidPresentation.Input.queued(now,event.id(),event.tick()));
+        input(menu, 0, event, refusal, "");
+    }
+    public void input(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long command,WorldTopologyLedger.Event event,String refusal,String detail) {
+        owned();
+        var player = menu.serverPlayer();
+        if (command > 0 && (player == null || player.hasDisconnected() || player.containerMenu != menu)) return;
+        presentation.input(menu, menu.identity(), new FluidPresentation.Input(topology.onlineTick(), command, refusal,
+                event == null ? null : event.id(), event == null ? -1 : event.tick(), detail));
     }
     /** Diagnostics: what one menu has been delivered, bucket by bucket. */
     public List<FluidPresentation.Delivery> deliveries(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu){owned();return presentation.deliveries(menu);}
@@ -2193,7 +2288,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         public long replay(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device){
             var data=publishedMenuData.get(device);if(data==null)return -1;
-            com.wormzjl.icheme.network.FluidNetwork.deliver(menu,true,data,"");
+            com.wormzjl.icheme.network.FluidNetwork.deliver(menu,true,data,List.of());
             return data.view().inputRevision();
         }
         /** Binds a loaded block entity that does not yet carry its identity, then hands it the view. Never loads a chunk. */
@@ -2228,9 +2323,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
             return true;
         }
         public void failed(long device,RuntimeException failure){IChemE.LOGGER.error("fluid_presentation device={} status=FAILED detail=The view could not be presented at its bucket",device,failure);}
-        public void deliver(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device,boolean withStatic,FluidView view,String reply) {
+        public void deliver(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device,boolean withStatic,FluidView view,List<FluidPresentation.Reply> replies) {
             var data=publishedMenuData.get(device);
-            if(data!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,data,reply);
+            if(data!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,data,replies);
         }
     }
     /** The world side of {@link PhysicalRegistry}: the runtime's islands, players for recoveries, and what a commit changes here. */

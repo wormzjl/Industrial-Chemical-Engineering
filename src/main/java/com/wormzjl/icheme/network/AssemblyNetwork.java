@@ -37,6 +37,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -432,6 +434,14 @@ public final class AssemblyNetwork {
     }
 
     /** The sessions of the open column GUIs, on the server thread. */
+    private record AssemblyTarget(PhysicalFluidTopology.Position position, long instance) {}
+
+    private static AssemblyTarget target(ServerLevel level, BlockPos origin, @Nullable FluidWorldAuthority world) {
+        var position = new PhysicalFluidTopology.Position(level.dimension().location().toString(),
+                origin.getX(), origin.getY(), origin.getZ());
+        return new AssemblyTarget(position, world == null ? 0 : world.structureInstance(position));
+    }
+
     private static final AssemblyPresentation.Host<AssemblyMenu> HOST = new AssemblyPresentation.Host<>() {
         @Override
         public boolean valid(AssemblyMenu menu) {
@@ -440,8 +450,9 @@ public final class AssemblyNetwork {
         }
 
         @Override
-        public long master(AssemblyMenu menu) {
-            return menu.origin().asLong();
+        public Object master(AssemblyMenu menu) {
+            var player = Objects.requireNonNull(menu.serverPlayer());
+            return target(player.serverLevel(), menu.origin(), FluidWorldAuthority.find(player.server).orElse(null));
         }
 
         @Override
@@ -452,7 +463,7 @@ public final class AssemblyNetwork {
             var world = FluidWorldAuthority.find(player.server).orElse(null);
             if (world == null) return view;
             // The Operation tab's snapshot (C7): the engine's cached cycle and the design's published reference.
-            String refusal = refusals(player.server).get(menu.origin().asLong());
+            String refusal = refusals(player.server).get(target(player.serverLevel(), menu.origin(), world));
             return view.withOperation(AssemblyService.operation(player.serverLevel(), menu.origin(), refusal));
         }
 
@@ -569,33 +580,48 @@ public final class AssemblyNetwork {
 
     private static void validate(ValidatePayload payload, IPayloadContext context) {
         var menu = menu(context, payload.container());
-        queue(menu, payload.sequence(), ColumnOperatorQueue.Action.CHECK, level ->
-                AssemblyService.validate(level, menu.cell()) == null ? "The column structure is unavailable" : null);
+        queue(menu, payload.sequence(), ColumnOperatorQueue.Action.CHECK, (level, answer) ->
+                answer.accept(AssemblyService.validate(level, menu.cell()) == null ? "The column structure is unavailable" : null));
     }
 
     /** A command admitted here keeps its dimension and runs even if the menu closes. */
     private static void queue(@Nullable AssemblyMenu menu, int sequence, ColumnOperatorQueue.Action action,
-                              java.util.function.Function<ServerLevel, String> run) {
+                              BiConsumer<ServerLevel, Consumer<String>> run) {
         if (menu == null || !menu.receiveCommand(sequence)) return;
         var player = Objects.requireNonNull(menu.serverPlayer());
         var level = player.serverLevel();
         var presenter = presentation(player.server);
         var world = FluidWorldAuthority.find(player.server).orElse(null);
-        var origin = menu.origin();
-        var target = new PhysicalFluidTopology.Position(level.dimension().location().toString(), origin.getX(), origin.getY(), origin.getZ());
-        java.util.function.Consumer<String> answer = reason -> {
-            menu.answer(sequence, reason);
-            presenter.changed(menu);
+        var target = target(level, menu.origin(), world);
+        Consumer<String> answer = reason -> {
+            if (player.containerMenu == menu) {
+                menu.answer(sequence, reason);
+                presenter.changed(menu);
+            } else if (world != null && reason != null) {
+                world.publishOperatorReply(() -> {
+                    if (!player.hasDisconnected()) player.displayClientMessage(Component.translatable(reason), false);
+                });
+            }
         };
         if (!player.mayBuild() || player.isSpectator()) answer.accept("You cannot change this column");
-        else if (world == null || !world.queueColumnAction(target, action, () -> answer.accept(run.apply(level))))
-            answer.accept("Column command queue is busy. Try again.");
+        else if (world == null) answer.accept("The fluid world is unavailable");
+        else {
+            boolean admitted = world.queueColumnAction(target.position(), action, done -> {
+                Consumer<String> finish = reason -> {
+                    answer.accept(reason);
+                    done.run();
+                };
+                if (target.instance() != world.structureInstance(target.position())) finish.accept("The column structure was replaced");
+                else run.accept(level, finish);
+            });
+            if (!admitted) answer.accept("Column command queue is busy. Try again.");
+        }
     }
 
     /** The last refused Start of each column, by master, until the next press: the Operation tab's NOT READY reason. */
-    private static final Map<MinecraftServer, Map<Long, String>> REFUSALS = new IdentityHashMap<>();
+    private static final Map<MinecraftServer, Map<AssemblyTarget, String>> REFUSALS = new IdentityHashMap<>();
 
-    private static Map<Long, String> refusals(MinecraftServer server) {
+    private static Map<AssemblyTarget, String> refusals(MinecraftServer server) {
         return REFUSALS.computeIfAbsent(server, s -> new HashMap<>());
     }
 
@@ -613,41 +639,51 @@ public final class AssemblyNetwork {
             case CLEAN -> ColumnOperatorQueue.Action.CLEAN;
             case APPLY -> ColumnOperatorQueue.Action.APPLY;
         };
-        queue(menu, payload.sequence(), kind, level -> {
+        queue(menu, payload.sequence(), kind, (level, answer) -> {
             var player = Objects.requireNonNull(menu.serverPlayer());
             var refusals = refusals(level.getServer());
-            long master = menu.origin().asLong();
-            String refusal = null;
+            var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
+            var origin = menu.origin();
+            var target = target(level, origin, world);
             switch (payload.action()) {
                 case START -> {
-                    refusal = AssemblyService.start(level, menu.origin());
-                    if (refusal == null) refusals.remove(master);
-                    else refusals.put(master, refusal);
+                    String refusal = AssemblyService.start(level, origin);
+                    if (refusal == null) refusals.remove(target);
+                    else refusals.put(target, refusal);
+                    if (refusal == null) world.afterColumnTransition(target.position(), () -> answer.accept(null));
+                    else answer.accept(refusal);
                 }
                 case STOP -> {
                     try {
-                        AssemblyService.stop(level, menu.origin());
+                        AssemblyService.stop(level, origin);
+                        world.afterColumnTransition(target.position(), () -> answer.accept(null));
                     } catch (IllegalArgumentException | IllegalStateException refused) {
-                        refusal = refused.getMessage() == null ? "The column could not stop" : refused.getMessage();
+                        answer.accept(refused.getMessage() == null ? "The column could not stop" : refused.getMessage());
                     }
                 }
-                // Clean (WP8): one queued engine event on the column's unit; its answer, at the engine's tick drain, to the
-                // player while connected.
                 case CLEAN -> {
                     var server = player.server;
                     var uuid = player.getUUID();
-                    AssemblyService.clean(level, menu.origin(), outcome -> {
-                        var to = server.getPlayerList().getPlayer(uuid);
-                        if (to != null && !to.hasDisconnected() && to.connection != null)
-                            to.displayClientMessage(net.minecraft.network.chat.Component.translatable(AssemblyService.cleanKey(outcome)), false);
+                    AssemblyService.clean(level, origin, outcome -> {
+                        String key = AssemblyService.cleanKey(outcome);
+                        if (outcome != com.wormzjl.icheme.runtime.fluid.Integrity.Outcome.CLEANED) {
+                            answer.accept(key);
+                            return;
+                        }
+                        answer.accept(null);
+                        world.publishOperatorReply(() -> {
+                            var to = server.getPlayerList().getPlayer(uuid);
+                            if (to != null && !to.hasDisconnected())
+                                to.displayClientMessage(Component.translatable(key), false);
+                        });
                     });
                 }
                 case APPLY -> {
-                    refusal = AssemblyService.setpoints(level, menu.origin(), payload.values());
-                    if (refusal != null) IChemE.LOGGER.info("column status=SETPOINTS_REFUSED master={} reason={}", menu.origin().toShortString(), refusal);
+                    String refusal = AssemblyService.setpoints(level, origin, payload.values());
+                    if (refusal != null) IChemE.LOGGER.info("column status=SETPOINTS_REFUSED master={} reason={}", origin.toShortString(), refusal);
+                    answer.accept(refusal);
                 }
             }
-            return refusal;
         });
     }
 

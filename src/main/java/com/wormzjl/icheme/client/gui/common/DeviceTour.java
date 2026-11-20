@@ -99,7 +99,7 @@ public final class DeviceTour {
         out.put("close", new Rect(footer.get(0).x(), height - 27, footer.get(0).width(), 18));
         var second = new Rect(footer.get(1).x(), height - 27, footer.get(1).width(), 18);
         if (apply) out.put("apply", second);
-        if (copy) out.put("copy", second);
+        if (copy) out.put("copy", FluidGuiLayout.copy(width,height,apply));
         if (tab.equals("composition") && !templates) {
             var keys = mixtureKeys(width);
             out.put("load_mixture", keys.get(0));

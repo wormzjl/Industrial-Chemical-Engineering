@@ -37,7 +37,7 @@ class AssemblyPresentationTest {
         }
 
         @Override
-        public long master(Viewer viewer) {
+        public Object master(Viewer viewer) {
             return viewer.master();
         }
 
@@ -89,15 +89,22 @@ class AssemblyPresentationTest {
         var a = new Viewer("a", COLUMN);
         host.views.put(COLUMN, AssemblyView.NOT_VALIDATED);
         presentation.open(a, 5);
-        assertEquals(List.of(Map.entry(a, AssemblyView.NOT_VALIDATED)), host.sent);
-        assertTrue(host.validations.isEmpty());
-        // The bucket sends nothing new: the view did not change.
+        assertTrue(host.sent.isEmpty());
         presentation.tick(BUCKET);
-        assertEquals(1, host.sent.size());
+        assertEquals(List.of(Map.entry(a, AssemblyView.NOT_VALIDATED)), host.sent);
+        presentation.close(a);
+        host.views.put(COLUMN, checked(1));
+        host.sent.clear();
+        presentation.open(a, BUCKET + 5);
+        assertEquals(List.of(Map.entry(a, AssemblyView.NOT_VALIDATED)), host.sent,
+                "opening cannot expose a change newer than the last publication");
+        assertTrue(host.validations.isEmpty());
+        presentation.tick(2 * BUCKET);
+        assertEquals(Map.entry(a, checked(1)), host.sent.getLast());
         // A column gone: nothing to replay.
         var gone = new Viewer("gone", OTHER);
-        presentation.open(gone, 6);
-        assertEquals(1, host.sent.size());
+        presentation.open(gone, 2 * BUCKET + 6);
+        assertEquals(2, host.sent.size());
     }
 
     @Test
@@ -113,15 +120,16 @@ class AssemblyPresentationTest {
         presentation.open(a, 1);
         presentation.open(b, 1);
         presentation.open(c, 1);
+        presentation.tick(BUCKET);
         host.sent.clear();
         assertTrue(check(queue, presentation, host, a));
         assertTrue(check(queue, presentation, host, a), "another press is accepted before the engine replies");
         assertTrue(check(queue, presentation, host, b));
-        queue.tick(BUCKET - 1, false);
-        presentation.tick(BUCKET - 1);
+        queue.tick(2 * BUCKET - 1, false);
+        presentation.tick(2 * BUCKET - 1);
         assertTrue(host.validations.isEmpty(), "nothing runs before the bucket");
-        queue.tick(BUCKET, false);
-        presentation.tick(BUCKET);
+        queue.tick(2 * BUCKET, false);
+        presentation.tick(2 * BUCKET);
         assertEquals(List.of(COLUMN), host.validations, "one walk before the other command runs");
         // Both GUIs of the master get the answer; the other master's GUI, unchanged, gets nothing.
         assertEquals(List.of(a, b), host.receivers());
@@ -129,12 +137,12 @@ class AssemblyPresentationTest {
         // The next queued press runs with an equal view, and its answer still comes.
         host.sent.clear();
         host.views.put(COLUMN, checked(1));
-        queue.tick(2 * BUCKET, false);
-        presentation.tick(2 * BUCKET);
-        assertEquals(List.of(COLUMN, COLUMN), host.validations);
-        assertTrue(host.receivers().containsAll(List.of(a, b)));
         queue.tick(3 * BUCKET, false);
         presentation.tick(3 * BUCKET);
+        assertEquals(List.of(COLUMN, COLUMN), host.validations);
+        assertTrue(host.receivers().containsAll(List.of(a, b)));
+        queue.tick(4 * BUCKET, false);
+        presentation.tick(4 * BUCKET);
         assertEquals(List.of(COLUMN, COLUMN, COLUMN), host.validations);
     }
 
@@ -186,17 +194,18 @@ class AssemblyPresentationTest {
         host.views.put(COLUMN, checked(1));
         host.views.put(OTHER, checked(1));
         for (var v : List.of(a, b, c)) presentation.open(v, 1);
+        presentation.tick(BUCKET);
         host.sent.clear();
         var ran = new ArrayList<Viewer>();
         assertTrue(queue.offer(target(a), ColumnOperatorQueue.Action.APPLY, () -> {
             ran.add(a);
             presentation.changed(a);
         }));
-        queue.tick(BUCKET - 1, false);
-        presentation.tick(BUCKET - 1);
+        queue.tick(2 * BUCKET - 1, false);
+        presentation.tick(2 * BUCKET - 1);
         assertTrue(ran.isEmpty(), "nothing runs before the bucket");
-        queue.tick(BUCKET, false);
-        presentation.tick(BUCKET);
+        queue.tick(2 * BUCKET, false);
+        presentation.tick(2 * BUCKET);
         assertEquals(List.of(a), ran);
         assertEquals(List.of(a, b), host.receivers(), "the column's GUIs get the answer, the other column's none");
         assertTrue(host.validations.isEmpty(), "a command walks nothing");

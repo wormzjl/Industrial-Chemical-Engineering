@@ -1160,8 +1160,8 @@ public final class ColumnFailureModesReviewWorld {
         /** The last answer {@code capture}'s open menu was sent. */
         static Answer answer(ControlLoopGameTests.ViewCapture capture) {
             for (int i = capture.views.size() - 1; i >= 0; i--) {
-                var d = capture.views.get(i).data();
-                if (d.contains("ack")) return new Answer(d.getLong("ack"), d.getString("reply"));
+                var d = ControlLoopGameTests.lastCommandReply(capture, capture.views.get(i).panel());
+                if (d.contains("sequence")) return new Answer(d.getLong("sequence"), d.getString("reply"));
             }
             return new Answer(0, "");
         }

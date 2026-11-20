@@ -97,8 +97,6 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private record Pending(@Nullable AssemblyNetwork.Action action, Map<String, OperationColumn.Draft> drafts) {
     }
     private final LinkedHashMap<Integer, Pending> pending = new LinkedHashMap<>();
-    private @Nullable Boolean awaitingRun;
-    private int runAnswer;
     private String refusal = "";
     private int sequence;
     private boolean followingEntries;
@@ -228,7 +226,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     /** Saves the typed name by the rename path (N1): Enter in the entry, and Apply. */
     private void saveName() {
         var column = column();
-        if (column != null && nameEntry.renames()) com.wormzjl.icheme.network.EquipmentNetwork.rename(column.controller(), nameEntry.draft());
+        if (column != null) nameEntry.apply(column.controller());
     }
 
     /** The name's entry in the title strip (N1): the name as typed, saved by Enter or Apply; its hint while empty. */
@@ -358,14 +356,14 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
 
     private RotarySwitch.State switchState() {
         var current = operationView();
-        boolean on = awaitingRun != null ? awaitingRun : current != null && current.running();
+        boolean on = current != null && current.running();
         for (var command : pending.sequencedValues().reversed()) {
             if (command.action() == AssemblyNetwork.Action.START || command.action() == AssemblyNetwork.Action.STOP) {
                 on = command.action() == AssemblyNetwork.Action.START;
                 break;
             }
         }
-        return new RotarySwitch.State(on, !pending.isEmpty() || awaitingRun != null);
+        return new RotarySwitch.State(on, !pending.isEmpty());
     }
 
     private void unitKey(Rect slot, String name, String hint, Runnable change) {
@@ -521,18 +519,13 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                 var command = pending.remove(reply.sequence());
                 if (command == null) continue;
                 if (!reply.refusal().isEmpty()) {
-                    refusal = reply.refusal();
+                    refusal = Component.translatable(reply.refusal()).getString();
                 } else if (command.action() == AssemblyNetwork.Action.APPLY) {
                     command.drafts().forEach((key, draft) -> {
                         if (drafts.get(key) == draft) drafts.remove(key);
                     });
-                } else if ((command.action() == AssemblyNetwork.Action.START || command.action() == AssemblyNetwork.Action.STOP)
-                        && reply.sequence() > runAnswer) {
-                    runAnswer = reply.sequence();
-                    awaitingRun = command.action() == AssemblyNetwork.Action.START;
                 }
             }
-            if (awaitingRun != null && (view.operation() == null || view.operation().running() == awaitingRun)) awaitingRun = null;
             if (view.status() == AssemblyView.Status.COMPLETE && (seen == null || seen.status() != AssemblyView.Status.COMPLETE)) structureTab = false;
             seen = menu.view();
         }
