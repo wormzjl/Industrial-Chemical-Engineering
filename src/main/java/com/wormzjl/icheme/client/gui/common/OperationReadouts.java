@@ -374,13 +374,29 @@ public final class OperationReadouts {
     public static Reading vesselComposition(String name, boolean inventory, @Nullable VesselComposition sample,
                                             @Nullable CompositionPhase selected, Units u, Texts t, int width, Measure m,
                                             Function<String, String> componentName, boolean compact, boolean showPhaseTabs) {
-        boolean narrowInventory = inventory && !showPhaseTabs;
+        var order = componentOrder(MaterialRuntime.active());
+        CompositionCard<StreamKey, CompositionPhase> card = vesselCard(null, name, inventory, sample, selected,
+                u, t, componentName, order, showPhaseTabs, !showPhaseTabs);
+        return new Reading(CompositionCard.layout(List.of(card), width, m, compact), "");
+    }
+
+    /** One keyed card in the vessel's inventory and nozzle list. */
+    public static <K> CompositionCard<K, CompositionPhase> vesselCard(K key, String name, boolean inventory,
+            @Nullable VesselComposition sample, @Nullable CompositionPhase selected, Units u, Texts t,
+            Function<String, String> componentName, Comparator<String> order, boolean compactInventory) {
+        return vesselCard(key, name, inventory, sample, selected, u, t, componentName, order, true, compactInventory);
+    }
+
+    private static <K> CompositionCard<K, CompositionPhase> vesselCard(@Nullable K key, String name, boolean inventory,
+            @Nullable VesselComposition sample, @Nullable CompositionPhase selected, Units u, Texts t,
+            Function<String, String> componentName, Comparator<String> order, boolean showPhaseTabs, boolean compactInventory) {
+        boolean narrowInventory = inventory && compactInventory;
         boolean mass = u.mass() || sample != null && sample.whole().components().isEmpty() && !sample.solids().isEmpty();
         String unit = mass ? "kg" : "kmol";
         if (!inventory) unit = u.time().unit(unit);
         String unavailable = t.get(KEY + (inventory ? "composition.inventory.unavailable" : "composition.unavailable"));
         var tabs = new ArrayList<Phase<CompositionPhase>>();
-        if (showPhaseTabs) {
+        if (showPhaseTabs && (sample != null || key == null)) {
             String whole = t.get(KEY + (inventory ? "composition.inventory.whole" : "composition.whole"));
             tabs.add(new Phase<>(null, whole, "", whole, sample != null));
         }
@@ -389,7 +405,6 @@ public final class OperationReadouts {
         List<CompositionTable> extraTables = List.of();
         if (sample == null || sample.phase(selected) == null) selected = null;
         if (sample != null) {
-            var order = componentOrder(MaterialRuntime.active());
             double total = mass ? sample.mass() : sample.whole().moles();
             quantity = OperationColumn.quantity(vesselAmount(total, u, inventory, mass, narrowInventory), unit);
             temperature = OperationColumn.quantity(OperationColumn.fixed(u.temperature().display(sample.temperature()), 1), u.temperature().symbol());
@@ -434,8 +449,7 @@ public final class OperationReadouts {
         }
         var header = new CompositionCard.Header(name, quantity, temperature, pressure, "", -1, hint);
         var copy = new CompositionCard.Copy(t.get(KEY + "composition.copy.label"), copyHint, sample != null);
-        var card = new CompositionCard<StreamKey, CompositionPhase>(null, header, tabs, selected, "", copy, rows, extraTables);
-        return new Reading(CompositionCard.layout(List.of(card), width, m, compact), "");
+        return new CompositionCard<>(key, header, tabs, selected, "", copy, rows, extraTables);
     }
 
     private static String vesselAmount(double amount, Units u, boolean inventory, boolean mass, boolean narrowInventory) {

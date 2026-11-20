@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.ArrayList;
@@ -49,8 +50,9 @@ class DeviceColumnTest {
 
     /** A vessel's carry-over meters: the gas's alone (a standing drum), or all three (a lying drum with a boot). */
     private static List<DeviceColumn.Meter> carried(boolean liquids) {
-        var gas = new DeviceColumn.Meter("carried_liquid", "26.0", "%", "a hint");
-        return liquids ? List.of(new DeviceColumn.Meter("carried_water", "1.8", "%", "a hint"), new DeviceColumn.Meter("carried_oil", "100.0", "%", "a hint"), gas) : List.of(gas);
+        var gas = new DeviceColumn.Meter("carried_liquid", "26.0", "%", "a hint", true);
+        return liquids ? List.of(new DeviceColumn.Meter("carried_water", "1.8", "%", "a hint", true),
+                new DeviceColumn.Meter("carried_oil", "100.0", "%", "a hint", true), gas) : List.of(gas);
     }
 
     /** A vessel's levels of separation (batch 2026-11-17-dynamic-settling): gas, oil and water; gas and oil; the gas's alone. */
@@ -273,7 +275,7 @@ class DeviceColumnTest {
         assertEquals(Set.of(), texts.missing);
     }
 
-    /** Every plate is one line at every width; nothing is cut; every widget lies inside its row, one per key. */
+    /** Every plate keeps its full title, and every widget lies inside its row, one per key. */
     @Test
     void theColumnFitsTheDoorAtEverySupportedWidth() {
         var texts = new HeatControlColumnTest.Recording();
@@ -286,7 +288,11 @@ class DeviceColumnTest {
                     assertTrue(p.rect().x() >= bounds.x() && p.rect().right() <= bounds.right(), c.name() + " at " + width);
                     for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), c.name() + " a text cut at " + width + ": " + t);
                     for (var s : p.slots().values()) assertTrue(s.inside(p.rect()) && s.w() >= 40, c.name() + " a box at " + width + ": " + s);
-                    if (p.row() instanceof Column.Group g) assertEquals(1, p.texts().size(), c.name() + " a plate in one line at " + width + ": " + g.title());
+                    if (p.row() instanceof Column.Group g) {
+                        String what = c.name() + " plate at " + width + ": " + g.title();
+                        if (g.title().equals(texts.get("device_group.carry_over"))) assertEquals(g.title(), String.join(" ", p.texts()), what);
+                        else assertEquals(1, p.texts().size(), what);
+                    }
                     if (p.row() instanceof Column.Reading r) assertTrue(p.texts().contains(r.unit()), c.name() + " a unit whole at " + width + ": " + r.unit());
                     if (p.row() instanceof Column.Field f) assertTrue(p.texts().contains(f.unit()), c.name() + " a unit whole at " + width + ": " + f.unit());
                     if (p.row() instanceof Column.Gauge g) assertTrue(p.texts().contains(g.unit()), c.name() + " a unit whole at " + width + ": " + g.unit());
@@ -336,11 +342,7 @@ class DeviceColumnTest {
                 }
     }
 
-    /**
-     * Batch 2026-11-17-three-phase-separator, package 4 (owner: "B: own group"): a vessel the separation law acts on has
-     * a Carry-over group of its own, right under Readings, one meter an outlet; any other device has none. The group
-     * moves no widget, and the other inputs carry it along.
-     */
+    /** Gas–liquid separation lists each measured outlet and highlights every positive share. */
     @Test
     void aVesselTheLawActsOnShowsItsCarryOverUnderReadings() {
         var texts = new HeatControlColumnTest.Recording();
@@ -356,13 +358,21 @@ class DeviceColumnTest {
                 }
             assertTrue(readings >= 0 && group == readings + 1, "the group stands right under Readings: " + readings + ", " + group);
             var carry = (Column.Group) rows.get(group);
+            assertEquals("Gas–liquid separation", carry.title());
             assertEquals(texts.get("carry_over.hint"), carry.hint());
-            var ids = carry.rows().stream().map(r -> ((Column.Reading) r).key()).toList();
-            assertEquals(liquids ? List.of("carried:carried_water", "carried:carried_oil", "carried:carried_liquid") : List.of("carried:carried_liquid"), ids);
-            for (var r : carry.rows()) assertEquals("%", ((Column.Reading) r).unit());
+            var expected = carried(liquids);
+            var meters = carry.rows().stream().filter(Column.Reading.class::isInstance).map(Column.Reading.class::cast).toList();
+            assertEquals(expected.stream().map(meter -> "carried:" + meter.key()).toList(), meters.stream().map(Column.Reading::key).toList());
+            assertEquals(expected.stream().map(DeviceColumn.Meter::value).toList(), meters.stream().map(Column.Reading::value).toList());
+            for (var meter : meters) assertEquals("%", meter.unit());
+            var issues = carry.rows().stream().filter(Column.Paragraph.class::isInstance).map(Column.Paragraph.class::cast).toList();
+            assertEquals(expected.stream().map(meter -> new Column.Paragraph(texts.get(meter.key() + ".issue"), Palette.WARN, meter.hint())).toList(), issues);
             for (int width : new int[]{300, 464, 790})
                 assertEquals(widgets(place(plain, texts, width)), widgets(place(plain.withCarried(carried(liquids)), texts, width)), "no widget moves at " + width);
         }
+        var clean = DeviceColumn.gasLiquidSeparation(List.of(new DeviceColumn.Meter("carried_liquid", "0.0", "%", "a hint")), texts);
+        assertEquals(new Column.Reading("carried:carried_liquid", texts.get("carried_liquid"), "0.0", "%", "a hint"), clean.rows().getFirst());
+        assertEquals(1, clean.rows().size());
         var carrying = plain.withCarried(carried(true));
         assertEquals(carrying.carried(), carrying.withFixedDuty("x").carried());
         assertEquals(carrying.carried(), carrying.withIntegrity(null, null).carried());
@@ -371,7 +381,7 @@ class DeviceColumnTest {
 
     /**
      * Batch 2026-11-17-dynamic-settling (owner: "C: bars and section"): a vessel's levels of separation are a Separation
-     * group between Readings and Carry-over, one gauge a phase it holds in the phase's colour; none without them. The
+     * group between Readings and Gas–liquid separation, one gauge a phase it holds in the phase's colour; none without them. The
      * gauges' bars start and end at one x, and their values and units stand in line with the meters'. The group moves no
      * widget, and the other inputs carry it along.
      */
@@ -394,7 +404,7 @@ class DeviceColumnTest {
                         if (g.title().equals(texts.get("device_group.carry_over"))) carryOver = i;
                     }
                 assertTrue(readings >= 0 && group == readings + 1, "the group stands right under Readings: " + readings + ", " + group);
-                assertEquals(carry ? group + 1 : -1, carryOver, "Carry-over right under it");
+                assertEquals(carry ? group + 1 : -1, carryOver, "Gas–liquid separation right under it");
                 var separation = (Column.Group) rows.get(group);
                 assertEquals(texts.get("separation.hint"), separation.hint());
                 var gauges = separation.rows().stream().map(r -> (Column.Gauge) r).toList();

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
@@ -82,6 +83,16 @@ class VesselOverviewTest {
                         assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("wall:life") && r.label().equals("Time to failure")));
                         assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("meter:relief_flow") && r.unit().equals(time.unit("kg"))));
                         assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("carried:carried_liquid") && r.unit().equals("%")));
+                        var plate = column.rows().stream().filter(p -> p.row() instanceof Column.Group group
+                                && group.title().equals("Gas–liquid separation")).findFirst().orElseThrow();
+                        assertEquals("Gas–liquid separation", String.join(" ", plate.texts()));
+                        var issues = column.rows().stream().filter(p -> p.row() instanceof Column.Paragraph line
+                                && line.colour() == Palette.WARN).toList();
+                        assertEquals(3, issues.size());
+                        for (var issue : issues) {
+                            assertEquals(((Column.Paragraph) issue.row()).text(), String.join(" ", issue.texts()));
+                            for (var line : issue.texts()) assertTrue(m.width(line) <= issue.rect().w(), line);
+                        }
                     }
                 }
             }

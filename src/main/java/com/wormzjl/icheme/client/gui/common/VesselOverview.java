@@ -75,7 +75,7 @@ public final class VesselOverview {
             rows.add(new Column.Group(base.title(), base.hint(), condition));
         }
         var carried = meters.carried();
-        if (!carried.isEmpty()) rows.add(DeviceColumn.carryOver(carried, texts));
+        if (!carried.isEmpty()) rows.add(DeviceColumn.gasLiquidSeparation(carried, texts));
         return rows.stream().map(row -> row instanceof Column.Group group
                 ? new Column.Group(group.title(), group.hint(), group.rows(), UNITS_WIDTH) : row).toList();
     }

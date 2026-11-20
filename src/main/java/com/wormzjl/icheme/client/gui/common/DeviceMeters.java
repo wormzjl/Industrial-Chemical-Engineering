@@ -283,16 +283,19 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         return view.state()==null?new double[3][data.components().size()]:view.state().phaseMoles();
     }
     /**
-     * A vessel's Carry-over meters (batch 2026-11-17-three-phase-separator, package 4), percent by volume: the aqueous phase its
+     * A vessel's outlet carry-over meters, percent by volume: the aqueous phase its
      * oil outlet draws per volume of oil, the oil its boot draws per volume of aqueous phase, the share of its gas
-     * outlet's volume drawn as the vessel's contents. Null for an outlet the separation law does not act on: no meter.
+     * outlet's volume drawn as the vessel's contents. Each available positive share is an issue.
      */
     public List<DeviceColumn.Meter> carried(@Nullable Double waterInOil,@Nullable Double oilInWater,@Nullable Double liquidInGas){
         var rows=new ArrayList<DeviceColumn.Meter>();
-        if(waterInOil!=null)rows.add(new DeviceColumn.Meter("carried_water",value(100*waterInOil),"%",tr("carried_water.hint")));
-        if(oilInWater!=null)rows.add(new DeviceColumn.Meter("carried_oil",value(100*oilInWater),"%",tr("carried_oil.hint")));
-        if(liquidInGas!=null)rows.add(new DeviceColumn.Meter("carried_liquid",value(100*liquidInGas),"%",tr("carried_liquid.hint")));
+        if(waterInOil!=null)rows.add(carryOverMeter("carried_water",waterInOil));
+        if(oilInWater!=null)rows.add(carryOverMeter("carried_oil",oilInWater));
+        if(liquidInGas!=null)rows.add(carryOverMeter("carried_liquid",liquidInGas));
         return List.copyOf(rows);
+    }
+    private DeviceColumn.Meter carryOverMeter(String key, double share) {
+        return new DeviceColumn.Meter(key, value(100 * share), "%", tr(key + ".hint"), Double.isFinite(share) && share > 0);
     }
     /**
      * A vessel's levels of separation (batch 2026-11-17-dynamic-settling, law L7), 0 to 1: the gas's, the oil's, the
@@ -305,7 +308,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         if(water!=null)rows.add(new DeviceColumn.Phase("separation_water",water,value(100*water),tr("separation_water.hint")));
         return List.copyOf(rows);
     }
-    /** The Carry-over meters of the view's vessel ({@link FluidView.Tank#carried()}); none where no law acts on it. */
+    /** Outlet carry-over from the cached vessel view ({@link FluidView.Tank#carried()}). */
     public List<DeviceColumn.Meter> carried(){
         var tank=data.view().tank();
         if(tank==null||tank.carried()==null)return List.of();

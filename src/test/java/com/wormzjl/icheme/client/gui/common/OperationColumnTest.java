@@ -12,6 +12,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
@@ -747,6 +748,61 @@ public class OperationColumnTest {
         var unknown = new FluidView.Port("feed", 310.0, null, .04401,
                 new double[][]{{0}, {0}, {1}}, new double[]{0, 0, .0002});
         assertEquals(List.of(CompositionPhase.VAPOR), VesselComposition.stream(unknown, axis, weights, model).availablePhases());
+    }
+
+    @Test
+    void vesselCardsListInventoryAndAllLocalDirectionsWithIndependentCopyAndPhaseControls() {
+        var ids = List.of("Water", "Methane");
+        var weights = List.of(.018, .016);
+        var stock = new FluidView.State(100_000_000, 330, 2, .028, new double[]{0, 1, 1},
+                new double[][]{{0, 0}, {1, 0}, {0, .625}}, SolidInventory.EMPTY, 3);
+        var inventory = VesselComposition.inventory(stock, ids, weights);
+        var entering = VesselComposition.stream(new double[][]{{0, 0}, {0, 0}, {0, 2}}, 330.0, 100_000_000.0, ids, weights);
+        var leaving = VesselComposition.stream(new double[][]{{0, 0}, {3, 0}, {0, 0}}, 330.0, 100_000_000.0, ids, weights);
+        var idle = VesselComposition.stream(new double[3][2], null, null, ids, weights);
+        var order = CompositionTable.componentOrder(MaterialCatalog.bundled());
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        var units = UNITS.get(1);
+        var keys = List.of("inventory", "nozzle/in", "nozzle/out", "idle", "waiting");
+        for (int width : List.of(132, 220, 420)) {
+            boolean compact = CompositionCard.compactFor(width);
+            var cards = List.of(
+                    OperationReadouts.vesselCard(keys.get(0), "Inventory", true, inventory, null,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(1), "In · Side", false, entering, CompositionPhase.VAPOR,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(2), "Out · Side", false, leaving, null,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(3), "Idle", false, idle, null,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(4), "Waiting", false, null, null,
+                            units, texts, Function.identity(), order, compact));
+            var layout = CompositionCard.layout(cards, width, M, compact);
+            var viewport = new Rect(0, 0, width, layout.height());
+            var painted = new Painted(viewport);
+            layout.draw(painted, viewport, 0, M, Skin.PLAIN, null);
+            var copies = painted.words.stream().filter(word -> word.text().equals("Copy"))
+                    .map(word -> layout.actionAt(viewport, 0, word.x(), word.y())).toList();
+            assertEquals(keys, copies.stream().map(CompositionCard.Action::key).toList());
+            assertTrue(copies.subList(0, 4).stream().allMatch(CompositionCard.Action::active));
+            assertFalse(copies.getLast().active());
+            assertTrue(painted.has("0.120 kmol/min") && painted.has("0.180 kmol/min") && painted.has("0.000 kmol/min"));
+            assertTrue(painted.has("No components"));
+            assertEquals("Composition unavailable", copies.getLast().hint());
+            assertTrue(painted.has("Composition unavailable") || painted.has("Composition") && painted.has("unavailable"));
+            var inlet = painted.words.stream().filter(word -> word.text().equals("Vapor"))
+                    .filter(word -> word.y() >= layout.headerOffset("nozzle/in", 48)).findFirst().orElseThrow();
+            var outlet = painted.words.stream().filter(word -> word.text().equals("Aqueous phase"))
+                    .filter(word -> word.y() >= layout.headerOffset("nozzle/out", 48)).findFirst().orElseThrow();
+            assertFalse(layout.actionAt(viewport, 0, inlet.x(), inlet.y()).active());
+            assertTrue(layout.actionAt(viewport, 0, outlet.x(), outlet.y()).active());
+
+            var outletCopy = copies.get(2).slot();
+            var window = new Rect(0, 0, width, 48);
+            int jump = layout.headerOffset("nozzle/out", window.h());
+            assertEquals("nozzle/out", layout.actionAt(window, jump, outletCopy.x(), outletCopy.y() - jump).key());
+        }
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
 
     @Test

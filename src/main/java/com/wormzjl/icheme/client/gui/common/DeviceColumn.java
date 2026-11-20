@@ -36,8 +36,11 @@ public final class DeviceColumn {
         NONE, UNCONFIGURED, PRESSURE, MASS_FLOW, VOLUME_FLOW
     }
 
-    /** A reading: its label's key, its value as shown, its unit, its hover (or null). */
-    public record Meter(String key, String value, String unit, @Nullable String hint) {
+    /** A reading with its label key, formatted value, unit, hover and carry-over issue state. */
+    public record Meter(String key, String value, String unit, @Nullable String hint, boolean issue) {
+        public Meter(String key, String value, String unit, @Nullable String hint) {
+            this(key, value, unit, hint, false);
+        }
     }
 
     /**
@@ -117,11 +120,11 @@ public final class DeviceColumn {
                         List<Column.Row> lead, @Nullable Phases phases, List<Meter> readings, @Nullable Drive drive, @Nullable Power power, @Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim,List<Meter> carried,List<Phase> separation) {
         /** A vessel without a level of separation: no Separation group (batch 2026-11-17-dynamic-settling). */
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim,List<Meter> carried) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,List.of());}
-        /** This input with a vessel's levels of separation, one a phase it holds: the Separation group, between Readings and Carry-over. */
+        /** The vessel's phase separation gauges, between Readings and Gas–liquid separation. */
         public Input withSeparation(List<Phase> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,value);}
-        /** A device whose outlets the separation law does not act on: no Carry-over group. */
+        /** A device without carry-over readings. */
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,List.of());}
-        /** This input with a vessel's carry-over meters: the Carry-over group, under Readings. */
+        /** The vessel's outlet carry-over readings, shown under Gas–liquid separation. */
         public Input withCarried(List<Meter> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,value,separation);}
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,null,null,null);}
         public Input withFixedDuty(String text){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,text,wall,trim,carried,separation);}
@@ -307,7 +310,7 @@ public final class DeviceColumn {
         }
         if (!readings.isEmpty()) rows.add(new Column.Group(t.get("device_group.readings"), null, readings));
         if (!in.separation().isEmpty()) rows.add(separation(in.separation(), t));
-        if (!in.carried().isEmpty()) rows.add(carryOver(in.carried(), t));
+        if (!in.carried().isEmpty()) rows.add(gasLiquidSeparation(in.carried(), t));
         if (in.power() != null) rows.add(power(in.power(), t));
         return rows;
     }
@@ -344,13 +347,13 @@ public final class DeviceColumn {
         };
     }
 
-    /**
-     * A vessel's Carry-over group (batch 2026-11-17-three-phase-separator, package 4; owner: "B: own group"): one meter
-     * for each outlet the separation law acts on, what it draws beside its own phase. A vessel large enough reads 0.
-     */
-    static Column.Group carryOver(List<Meter> carried, HeatControlColumn.Texts t) {
+    /** One percentage reading per measured outlet, with a visible warning for each carry-over issue. */
+    static Column.Group gasLiquidSeparation(List<Meter> carried, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        for (var m : carried) rows.add(new Column.Reading("carried:" + m.key(), t.get(m.key()), m.value(), m.unit(), m.hint()));
+        for (var meter : carried) {
+            rows.add(new Column.Reading("carried:" + meter.key(), t.get(meter.key()), meter.value(), meter.unit(), meter.hint()));
+            if (meter.issue()) rows.add(new Column.Paragraph(t.get(meter.key() + ".issue"), Palette.WARN, meter.hint()));
+        }
         return new Column.Group(t.get("device_group.carry_over"), t.get("carry_over.hint"), rows);
     }
 

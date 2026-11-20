@@ -118,22 +118,18 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private FluidView vesselModelView;
     private DenseLabel.Reading vesselInventoryDense = DenseLabel.Reading.NONE;
     private long vesselInstrumentRevision = Long.MIN_VALUE;
-    private VesselOverviewData.Source vesselSampleSource;
-    private VesselComposition vesselSample;
+    private final Map<String, VesselComposition> vesselSamples = new HashMap<>();
+    private final Map<String, CompositionPhase> vesselPhases = new HashMap<>();
     private String vesselSource = VesselOverviewData.INVENTORY;
     private String vesselNozzle = VesselOverviewData.INVENTORY;
-    private CompositionPhase vesselPhase;
     private VesselFigure.Target vesselFocus;
     private VesselFigure.Layout vesselFigureLayout;
     private VesselFigure.Input drawnVessel;
-    private record VesselCard(VesselOverviewData.Source source, VesselComposition sample, CompositionPhase phase,
-                              int width, boolean compact) {}
-    private VesselCard drawnVesselCard;
     private Rect vesselFigureGlass, vesselTableGlass, vesselTable;
     private final ScrollView vesselTableScroll = new ScrollView();
-    private OperationReadouts.Reading vesselReading;
-    private SkinButton vesselPhaseKey;
-    private boolean vesselReadings, revealVesselPhase;
+    private CompositionCard.Layout<String, CompositionPhase> vesselReading;
+    private int vesselReadingWidth;
+    private boolean vesselReadings, jumpToVesselSource, revealVesselPhase;
 
     private boolean vesselPage() { return vesselOverview != null && page == Page.OVERVIEW; }
     private VesselOverview.Layout vesselLayout() { return VesselOverview.layout(imageWidth, imageHeight); }
@@ -484,9 +480,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         int cursor=focused==null?0:editors.get(focused).getCursorPosition();
         boolean dropdownOpen=componentDropdown!=null&&componentDropdown.expanded();
         vesselModel = null;
-        vesselPhaseKey = null;
         vesselReading = null;
-        drawnVesselCard = null;
         vesselFigureLayout = null;
         door.view().shown(true);
         clearWidgets();editors.clear();nameEntry.forget();labels.clear();componentDropdown=null;
@@ -744,7 +738,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         ProcessUi.restoreCursor(minecraft,this);refresh();if(rebuildNext)rebuild();hovered=null;hoverChoice=null;hoverChoiceText=null;
         // The door column's widgets follow its scroll before they draw.
         door.place(leftPos,topPos);
-        if (vesselPage() && vesselPhaseKey != null) updateVesselPhaseKey();
         // An open tour takes the pointer: the page under it shows no hover.
         if(tour.isOpen()){super.render(g,-1,-1,partialTick);tour.render(g,font,width,height,mouseX,mouseY);return;}
         super.render(g,mouseX,mouseY,partialTick);
@@ -864,8 +857,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 .setTooltip(Tooltip.create(Component.literal(tr("overview.previous_source"))));
         vesselButton("›", new Rect(right - 18, y, 18, 16), () -> cycleVesselSource(1))
                 .setTooltip(Tooltip.create(Component.literal(tr("overview.next_source"))));
-        if (layout.compact())
-            vesselPhaseKey = vesselButton(tr("overview.whole_sample"), new Rect(left + 22, y, right - left - 44, 16), this::cycleVesselPhase);
     }
 
     private SkinButton vesselButton(String text, Rect slot, Runnable action) {
@@ -886,34 +877,31 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 && minecraft.level.getBlockEntity(menu.position()) instanceof EquipmentShellBlockEntity shell ? shell.instruments() : null;
         long installedRevision = installed == null ? Long.MIN_VALUE : installed.revision();
         if (vesselModel == null || vesselModelView != view || vesselInstrumentRevision != installedRevision) {
-            if (vesselModelView != view) vesselSampleSource = null;
+            if (vesselModelView != view) vesselSamples.clear();
             vesselModelView = view;
             vesselInstrumentRevision = installedRevision;
             vesselInventoryDense = data == null ? DenseLabel.Reading.NONE : dense(metersFor(data, null));
             vesselModel = vesselOverview.view(data, installed, vesselInventoryDense,
                     temperatureUnit, pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
+            vesselReading = null;
+            vesselPhases.entrySet().removeIf(entry -> {
+                var source = vesselModel.source(entry.getKey());
+                var sample = source == null ? null : vesselSample(source);
+                return sample == null || sample.phase(entry.getValue()) == null;
+            });
         }
         return vesselModel;
     }
 
-    private VesselOverviewData.Source vesselSource() {
-        var sources = vesselModel().sources();
-        for (var option : sources) if (option.key().equals(vesselSource)) return option;
-        for (var option : sources) if (option.nozzle().equals(vesselNozzle)) return option;
-        return sources.getFirst();
+    private VesselOverviewData.Source vesselSource(VesselOverviewData.Overview model) {
+        var source = model.source(vesselSource);
+        if (source != null) return source;
+        for (var option : model.sources()) if (option.nozzle().equals(vesselNozzle)) return option;
+        return model.sources().getFirst();
     }
 
-    private VesselComposition vesselSample(VesselOverviewData.Source source) {
-        if (!source.equals(vesselSampleSource)) {
-            vesselSampleSource = source;
-            vesselSample = readVesselSample(source);
-        }
-        if (vesselPhase == CompositionPhase.DENSE && (vesselSample == null || vesselSample.phase(vesselPhase) == null)) {
-            vesselPhase = null;
-            vesselTableScroll.reset();
-            revealVesselPhase = false;
-        }
-        return vesselSample;
+    private @Nullable VesselComposition vesselSample(VesselOverviewData.Source source) {
+        return source.sampled() ? vesselSamples.computeIfAbsent(source.key(), ignored -> readVesselSample(source)) : null;
     }
 
     private @Nullable VesselComposition readVesselSample(VesselOverviewData.Source source) {
@@ -931,48 +919,40 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
 
     private void cycleVesselSource(int step) {
-        var sources = vesselModel().sources();
-        int index = sources.indexOf(vesselSource());
-        selectVesselSource(sources.get(Math.floorMod(index + step, sources.size())), null);
+        var model = vesselModel();
+        var sources = model.sources();
+        int index = sources.indexOf(vesselSource(model));
+        jumpToVesselSample(sources.get(Math.floorMod(index + step, sources.size())));
     }
 
-    private void selectVesselSource(VesselOverviewData.Source selected, @Nullable CompositionPhase phase) {
-        vesselSource = selected.key();
-        vesselNozzle = selected.nozzle();
-        vesselPhase = phase;
+    private void focusVesselSample(VesselOverviewData.Source source) {
+        vesselSource = source.key();
+        vesselNozzle = source.nozzle();
         vesselFocus = null;
-        vesselTableScroll.reset();
-        revealVesselPhase = phase != null;
     }
 
-    private void updateVesselPhaseKey() {
-        var sample = vesselSample(vesselSource());
-        var selected = sample != null && sample.phase(vesselPhase) != null ? vesselPhase : null;
-        String name = selected == null ? tr("overview.whole_sample") : assemblyText(selected.nameKey());
-        String shown = font.plainSubstrByWidth(name, vesselPhaseKey.getWidth() - 10);
-        if (!shown.equals(vesselPhaseKey.getMessage().getString()) || vesselPhaseKey.getTooltip() == null) {
-            vesselPhaseKey.setMessage(Component.literal(shown));
-            vesselPhaseKey.setTooltip(Tooltip.create(Component.literal(tr("overview.phase_selector", name))));
-        }
-        vesselPhaseKey.active = sample != null && !sample.availablePhases().isEmpty();
+    private void jumpToVesselSample(VesselOverviewData.Source source) {
+        focusVesselSample(source);
+        jumpToVesselSource = true;
+        revealVesselPhase = false;
     }
 
-    private void cycleVesselPhase() {
-        var sample = vesselSample(vesselSource());
-        if (sample == null) return;
-        var phases = sample.availablePhases();
-        int next = phases.indexOf(vesselPhase) + 1;
-        vesselPhase = next < phases.size() ? phases.get(next) : null;
-        vesselFocus = null;
+    private void selectVesselPhase(VesselOverviewData.Source source, @Nullable CompositionPhase phase) {
+        focusVesselSample(source);
+        if (phase == null) vesselPhases.remove(source.key());
+        else vesselPhases.put(source.key(), phase);
+        vesselReading = null;
         revealVesselPhase = true;
+        jumpToVesselSource = false;
     }
 
     private void renderVessel(GuiCanvas canvas, Skin skin) {
-        var source = vesselSource();
-        var sample = vesselSample(source);
+        var model = vesselModel();
+        var source = vesselSource(model);
+        var vesselPhase = vesselPhases.get(source.key());
         var measure = GuiCanvas.measure(font);
         if (vesselFigureGlass != null) {
-            var input = vesselModel().figure();
+            var input = model.figure();
             if (vesselFigureLayout == null || drawnVessel != input || !vesselFigureLayout.area().equals(vesselFigureGlass)) {
                 vesselFigureLayout = VesselFigure.layout(vesselFigureGlass, input, measure);
                 drawnVessel = input;
@@ -994,24 +974,27 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (vesselTableGlass == null) return;
         var glass = vesselTableGlass;
         boolean compact = vesselLayout().compact();
-        if (!compact) {
-            String title = tr("overview.composition");
-            canvas.text(title, glass.x() + (glass.w() - measure.width(title)) / 2, glass.y() + 5, MUTED);
-        }
+        String title = tr("overview.composition");
+        canvas.text(title, glass.x() + (glass.w() - measure.width(title)) / 2, glass.y() + 5, MUTED);
         var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, Math.max(0, glass.h() - 21));
         vesselTable = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
-        var card = new VesselCard(source, sample, vesselPhase, vesselTable.w(), compact);
-        if (!card.equals(drawnVesselCard)) {
+        if (vesselReading == null || vesselReadingWidth != vesselTable.w()) {
             var units = new OperationColumn.Units(temperatureUnit, pressureUnit, flowRateUnit, mass);
-            vesselReading = OperationReadouts.vesselComposition(source.label(), source.inventory(), sample, vesselPhase,
-                    units, FluidDeviceScreen::assemblyText, vesselTable.w(), measure, this::vesselComponentName, compact || CompositionCard.compactFor(vesselTable.w()), !compact);
-            drawnVesselCard = card;
+            var order = CompositionTable.componentOrder(MaterialRuntime.active());
+            var cards = model.sources().stream().map(option ->
+                    OperationReadouts.vesselCard(option.key(), option.label(), option.inventory(), vesselSample(option),
+                            vesselPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
+                            this::vesselComponentName, order, compact)).toList();
+            vesselReadingWidth = vesselTable.w();
+            vesselReading = CompositionCard.layout(cards, vesselReadingWidth, measure, compact || CompositionCard.compactFor(vesselReadingWidth));
         }
         vesselTableScroll.layout(bounds, bounds.right() - ScrollView.BAR, vesselReading.height());
-        if (revealVesselPhase) {
-            vesselTableScroll.scrollTo(vesselReading.revealOffset(vesselTableScroll.offset(), vesselTable.h()));
-            revealVesselPhase = false;
-        }
+        if (jumpToVesselSource)
+            vesselTableScroll.scrollTo(vesselReading.headerOffset(source.key(), vesselTable.h()));
+        else if (revealVesselPhase)
+            vesselTableScroll.scrollTo(vesselReading.revealOffset(source.key(), vesselTableScroll.offset(), vesselTable.h()));
+        jumpToVesselSource = false;
+        revealVesselPhase = false;
         var hit = vesselReading.actionAt(vesselTable, vesselTableScroll.offset(), hoverX, hoverY);
         canvas.clip(bounds);
         vesselReading.draw(canvas, vesselTable, vesselTableScroll.offset(), measure, skin, hit);
@@ -1019,7 +1002,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         vesselTableScroll.drawBar(canvas, skin);
         if (hit != null && !hit.hint().isBlank()) hovered = hit.hint();
         else if (bounds.contains(hoverX, hoverY)) {
-            String hint = vesselReading.streamHint((int)vesselTableScroll.contentY(hoverY) - vesselTable.y());
+            String hint = vesselReading.headerHint((int)vesselTableScroll.contentY(hoverY) - vesselTable.y());
             if (hint != null) hovered = hint;
         }
     }
@@ -1031,34 +1014,35 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean vesselClick(double x, double y) {
         var action = vesselReading == null ? null : vesselReading.actionAt(vesselTable, vesselTableScroll.offset(), x, y);
         if (action != null) {
-            if (action.active()) {
-                if (action.copy()) copyVesselSample();
-                else {
-                    vesselPhase = action.phase();
-                    vesselFocus = null;
-                    revealVesselPhase = true;
-                }
+            var source = vesselModel().source(action.key());
+            if (action.active() && source != null) {
+                if (action.copy()) copyVesselSample(source);
+                else selectVesselPhase(source, action.phase());
             }
             return true;
         }
         var target = vesselFigureLayout == null ? null : vesselFigureLayout.hit(x, y);
         if (target == null) return false;
-        var sources = vesselModel().sources();
+        var model = vesselModel();
+        var inventory = model.sources().getFirst();
         switch (target.part()) {
             case NOZZLE -> {
-                var selected = vesselSource();
-                if (!selected.nozzle().equals(target.key()))
-                    for (var option : sources) if (option.nozzle().equals(target.key())) {
-                        selectVesselSource(option, null);
-                        break;
-                    }
+                var selected = vesselSource(model);
+                if (selected.nozzle().equals(target.key())) jumpToVesselSample(selected);
+                else for (var option : model.sources()) if (option.nozzle().equals(target.key())) {
+                    jumpToVesselSample(option);
+                    break;
+                }
             }
             case ACCESSORY -> focusVesselAccessory(target.key());
-            case INVENTORY -> selectVesselSource(sources.getFirst(), null);
-            case DENSE -> selectVesselSource(sources.getFirst(), CompositionPhase.DENSE);
-            case VAPOUR -> selectVesselSource(sources.getFirst(), CompositionPhase.VAPOR);
-            case ORGANIC -> selectVesselSource(sources.getFirst(), CompositionPhase.ORGANIC);
-            case AQUEOUS -> selectVesselSource(sources.getFirst(), CompositionPhase.AQUEOUS);
+            case INVENTORY -> {
+                selectVesselPhase(inventory, null);
+                jumpToVesselSample(inventory);
+            }
+            case DENSE -> selectVesselPhase(inventory, CompositionPhase.DENSE);
+            case VAPOUR -> selectVesselPhase(inventory, CompositionPhase.VAPOR);
+            case ORGANIC -> selectVesselPhase(inventory, CompositionPhase.ORGANIC);
+            case AQUEOUS -> selectVesselPhase(inventory, CompositionPhase.AQUEOUS);
             case INSTRUMENT, UNSETTLED -> vesselFocus = target;
         }
         return true;
@@ -1076,8 +1060,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
     }
 
-    private void copyVesselSample() {
-        var source = vesselSource();
+    private void copyVesselSample(VesselOverviewData.Source source) {
         var sample = vesselSample(source);
         if (sample == null) return;
         String name = currentName();
@@ -1286,6 +1269,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         COLUMN=java.util.regex.Pattern.compile("COLUMN: part of the column at (-?[0-9]+), (-?[0-9]+), (-?[0-9]+), running"),
         HELD_DEVICE=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.HELD_DEVICE)+"(-?[0-9]+), (-?[0-9]+), (-?[0-9]+)(?: \\(and ([0-9]+) more\\))?(?: / )?");
     private String clauseText(String clause){
+        if(clause.equals("STEADY"))return tr("status_base.local_steady");
         if(clause.startsWith("STEADY: no flow"))return tr("no_flow");
         if(clause.startsWith("STEADY:"))return tr("flowing");
         if(clause.equals("FULL")||clause.equals("READY"))return tr("ready");
@@ -1312,6 +1296,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private String islandWords(String status){
         String notice=com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.suffix(status);
         String base=status.substring(0,status.length()-notice.length());int cut=base.lastIndexOf(" / ");if(cut>=0)base=base.substring(cut+3);
+        if(base.equals("STEADY"))return tr("status_base.local_steady");
         var since=SINCE.matcher(base);
         if(base.startsWith("STEADY: no flow"))return since.find()?tr("status_base.no_flow",since.group(1)):tr("no_flow");
         if(base.startsWith("STEADY:"))return since.find()?tr("status_base.steady",since.group(1)):tr("flowing");

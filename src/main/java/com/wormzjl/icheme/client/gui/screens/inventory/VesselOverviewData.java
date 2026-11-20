@@ -49,7 +49,12 @@ final class VesselOverviewData {
 
     record Source(String key, String nozzle, String label, boolean inventory, boolean sampled,
                   @Nullable FluidView.Port port) {}
-    record Overview(VesselFigure.Input figure, List<Source> sources) {}
+    record Overview(VesselFigure.Input figure, List<Source> sources) {
+        @Nullable Source source(@Nullable String key) {
+            for (var source : sources) if (source.key().equals(key)) return source;
+            return null;
+        }
+    }
 
     private record Nozzle(String key, String label, String shortLabel, Position position, Side side) {}
 

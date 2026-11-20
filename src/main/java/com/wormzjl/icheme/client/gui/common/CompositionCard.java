@@ -117,6 +117,14 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             return null;
         }
 
+        /** Scroll to the card header when the player picks a sample elsewhere on the panel. */
+        public int headerOffset(K key, int viewportHeight) {
+            int max = Math.max(0, height - viewportHeight);
+            for (var card : cards)
+                if (Objects.equals(card.band().copy().key(), key)) return Math.min(card.y() - 1, max);
+            return 0;
+        }
+
         /** The smallest scroll change that shows the selected table heading and first component. */
         public int revealOffset(@Nullable K key, int offset, int viewportHeight) {
             int max = Math.max(0, height - viewportHeight);
@@ -274,7 +282,12 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         if (stateLeft < INSET) {
             quantityRight = end;
             referenceRight = quantityRight - sizes.quantityWidth() - STATE_GAP;
-            temperatureY += pitch;
+            if (!header.temperature().isEmpty() || !header.pressure().isEmpty()) temperatureY += pitch;
+        }
+        int pressureY = temperatureY;
+        if (!header.temperature().isEmpty() && temperatureRight - m.width(header.temperature()) < INSET) {
+            temperatureRight = end;
+            if (!header.pressure().isEmpty()) pressureY += pitch;
         }
         captions.add(new TextAt(header.quantity(), quantityRight - m.width(header.quantity()), quantityY,
                 header.quantity().equals("—") ? Palette.MUTED : Palette.ACCENT));
@@ -282,11 +295,11 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             captions.add(new TextAt(header.temperature(), temperatureRight - m.width(header.temperature()), temperatureY,
                     header.temperature().equals("—") ? Palette.MUTED : Palette.ACCENT));
         if (!header.pressure().isEmpty())
-            captions.add(new TextAt(header.pressure(), stateRight - m.width(header.pressure()), temperatureY,
+            captions.add(new TextAt(header.pressure(), stateRight - m.width(header.pressure()), pressureY,
                     header.pressure().equals("—") ? Palette.MUTED : Palette.ACCENT));
         if (!header.reference().isEmpty())
             captions.add(new TextAt(header.reference(), referenceRight - m.width(header.reference()), quantityY, Palette.MUTED));
-        int titleHeight = Math.max(compact ? 15 : 19, temperatureY + m.height() + 2);
+        int titleHeight = Math.max(compact ? 15 : 19, pressureY + m.height() + 2);
         var copy = new Action<K, P>(card.key(), null, true, card.copy().available(),
                 new Rect(copyX, y + 1, sizes.copyWidth(), compact ? 13 : 16), card.copy().hint());
         int next = y + titleHeight + (compact ? 1 : 3);
