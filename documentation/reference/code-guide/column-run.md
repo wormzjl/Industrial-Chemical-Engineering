@@ -236,12 +236,12 @@ coefficients; the denominator the reference's `alpha` × design feed rate, feed 
 and pressures and temperatures stay the table's; `DIFFERENTIAL` (`COLUMN:differential`, channel
 `differential_pressure`) reads the live drop. `FluidWorldAuthority.columnInstrument` is read-only.
 
-**The tab.** `AssemblyNetwork.Host.view` adds `AssemblyService.operation(level, origin, refusal, opening)` unless the
-column has no design; the view is `ColumnOperation.view` (a read of the last cycle), else the saved design's set points;
-`NOT_READY` "a vacuum column cannot run yet" for a column with an ejector. Each station shows its rate, temperature,
-pressure, fill and the valve's opening (`FluidNetwork.opening`, a stored read that advances no island); duties booked
-against the table at the set feed (an air condenser adds a FANS duty); `Solve` the trigger, warm or cold, the age; the
-run's `conditions`, `accepted` and `Trays`. Start, Stop and Apply are `OperationPayload` commands on the presentation
+**The tab.** `AssemblyNetwork.Host.view` reads `AssemblyService.operation`, which projects the last cached cycle
+and the saved design. The snapshot includes actual port rates and buffer fill, requested inlet and draw rates,
+and expected product rates at the set feed from the last accepted split. Both flow bases use component amounts.
+Hydraulics compares the final cycle's drop and fouling-adjusted flooding to the optional clean reference at the built
+diameter. The solve metadata records its trigger, route and age since acceptance. Checkpoint replays without an original
+route report Restored. Start, Stop and Apply are sequenced `OperationPayload` commands on the presentation
 bucket; `AssemblyService.setpoints` clamps the feed to the design rate and refuses a wrong count;
 `FluidWorldAuthority.editColumn` queues a set point and calls `ColumnOperation.edited`. A column that never ran gets a
 stopped unit with no stations when its set points are applied. A linked DCS addresses the same operations by saved host

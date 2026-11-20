@@ -41,6 +41,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `GuiCanvas` | The canvas on `GuiGraphics` with the game font: scissor, linear sprite blits, `batch` held as `HeldDraws` says, `release`, `drawOut`, `of(g, font)` one per frame, `measure` | 237 |
 | `FrameBatchEvents` | Calls `GuiCanvas.drawOut` first on the container screen's background and foreground events and `ScreenEvent.BackgroundRendered`, so another mod's draw inside `render` lies over the screen's | 37 |
 | `SkinButton` | The game's button drawn by a skin: `of(spec, slot, action, skin)`, `latched`, `primary`, `due`, `soft`, `icon`, `sign` | 90 |
+| `RotarySwitch`, `RotarySwitchWidget` | Panel-mounted two-position selector. The shared painter takes the skin, acknowledged position and pending state. The widget gets those states from the screen and accepts keyboard and mouse input. | |
 | `SkinField` | The game's `EditBox` drawn by a skin (box and resting value; the game's text and cursor while focused): `onEnter`, `onCommit`, static `clickOutside` | 107 |
 | `FlowsheetPainter` | Flowsheet drawing on a design grid (the assembly block, the heat Control tab, the simulator's sheet): `fit`, lines with arrows, `head`, vessels, shells, valves, labels in a scaled font (`MIN_FONT`) drawn only where they fit (`tag`, `place`); `Look` | 365 |
 | **Shared frame and widgets (`gui/common`; `DisplayUnit` in `science/display`)** | | |

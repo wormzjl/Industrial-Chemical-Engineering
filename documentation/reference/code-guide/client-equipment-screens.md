@@ -34,7 +34,8 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/gui/`](../../../src/main/j
 | `ConstructorColumn` | The constructor's door, `PANEL` wide: the pages' rows (`choose`, `design` (with `material`, the Material selector), `templates`, `imports`, `connections`, `nozzles`, `paint`), each `Page` with its footer; `listed` (an Import line), `label`, `title` (cut to `TITLE`), `withRemoval` (the Deconstruction group) | 701 |
 | `AssemblyColumn` | The assembly door: Structure and Operation tabs, the status once, Check with Check parts and its summary, Selected with Open unit; `footerButtons`; the glass split between the block and the parts list (`split`, `DRAWING_W`, `DRAWING_H`) | 291 |
 | `AssemblyDiagram` | A column assembly's parts (one per blueprint slot) and its ports in a fixed order (slot, role, ordinal, partner), which the laying tool's marks and port colours read | 182 |
-| `OperationColumn` | The Operation page and the DCS column page: `HEIGHT`, `Units`, `Input`; `rows`, `fields`, `values`, `parse`, `applies`, `footerButtons` (Close, Clean where the column has a unit, Apply), `status`; the glass's `tables` (`ports`, `duties`, `solve`, `wear`, `conditions`, `absolutes`), `glass`, `height` | 493 |
+| `OperationColumn` | Placed column panel positions, one molar Setpoints group shared with DCS, exact unit-aware drafts, status and tabular readout values | |
+| `OperationReadouts` | Ports, Hydraulics, Integrity and Solver navigation, measured tables and the stopped-only Clean trays slot | |
 | `CalculatorColumn` | The column door (the simulator's): `Page` (COLUMN, FEED, RESULTS, EQUIPMENT), `View`, `Metric`; `column`, `feed`, `results`, `equipment` (condenser kind and counts, kettle, coolers, `pumpDuties`, `PumpDuty`), `status`, `footer`, `door`, the frame (`width`, `height`, `split`), the drawing (`pitch`, `drawingHeight`, `drawing`, `Hit`) | 1191 |
 
 `AssemblyBlock` (the built column's drawing, `client/gui/flowsheet/`) is in [process-simulator.md](process-simulator.md) and [assembly-service.md](assembly-service.md); `ColumnDiagram` and `TitleStrip` in [client-kit.md](client-kit.md).
@@ -51,7 +52,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/gui/`](../../../src/main/j
 
 **Using a cell** is decided on the server: a column (or a unit its report holds) opens the assembly screen; a structure with a fluid device opens its fluid screen with the Datasheet page; any other unit gets its datasheet (`AssemblyNetwork.datasheet`, opened by `EquipmentClient.openVessel` as `VesselScreen`).
 
-**Assembly Operation page**: on a complete column whose view carries an operation, the door lays out `OperationColumn.rows`; set points are entries kept until Apply; a command is sent once and shown as queued until the answer; the glass holds the port, duty, solve, integrity (the column's wear), conditions and set-feed tables in the client's units; the footer reads Close, Clean (while the column stands) and Apply; without an operation the tab shows a note.
+**Assembly Operation page.** On a complete column the left readout shows Ports, Hydraulics, Integrity or Solver. The Control group mounts the shared rotary selector above one Setpoints panel. On narrow screens the Settings key exposes the same panel beneath the navigation. The unit strip uses the other equipment screens' basis, temperature, pressure and time settings. The editors retain molar quantities and exact SI drafts. Clean trays is in Fouling and acts while stopped. Assembly and DCS send their existing commands through the presentation bucket. Each switch holds its last acknowledged position while the amber pilot is lit.
 
 ## Contracts
 
