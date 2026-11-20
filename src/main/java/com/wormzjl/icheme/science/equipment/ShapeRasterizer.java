@@ -1359,10 +1359,37 @@ public final class ShapeRasterizer {
          */
         private void boot() {
             double rb = boot.diameter() / 2, top = Math.sqrt(Math.max(0, radius * radius - rb * rb)) * apothemFactor - .03, tangent = radius + boot.length();
-            int sides = Math.max(12, 4 * (int) Math.ceil(.75 * Math.PI * boot.diameter()));
+            int sides = detail.sides(Math.max(12, 4 * (int) Math.ceil(.75 * Math.PI * boot.diameter())));
             var f = new Frame(new double[]{axis, boot.station(), axis}, new double[]{-1, 0, 0}, new double[]{0, 0, 1});
-            mesh.prism(f, rb, top, tangent, sides, Material.SHELL);
+            var radial = new Radial(f.origin(), f.axis());
+            double period = Material.SHELL.period(), chord = 2 * rb * DeterministicMath.sin(Math.PI / sides);
+            var along = new Uv(f.along(top), f.axis(), 0, period);
+            double fade = Math.min(.25, Math.max(.10, .45 * rb));
+            for (int i = 0; i < sides; i++) {
+                double a0 = 2 * Math.PI * i / sides, a1 = 2 * Math.PI * (i + 1) / sides;
+                var top0 = f.at(a0, rb, top);
+                var top1 = f.at(a1, rb, top);
+                double d0 = bootContactDepth(top0[2] - axis), d1 = bootContactDepth(top1[2] - axis);
+                var root0 = f.at(a0, rb, d0);
+                var root1 = f.at(a1, rb, d1);
+                var lit0 = f.at(a0, rb, d0 + fade);
+                var lit1 = f.at(a1, rb, d1 + fade);
+                var around = new Uv(top0, neg(unit(sub(top1, top0))), -i * chord, period);
+                // Split the original plane at the barrel and at the end of the shadow. Keep the overlap and the UVs.
+                double slope = (d1 - d0) / (top1[2] - top0[2]);
+                var contact = new Contact(radial, root0, new double[]{-1 / fade, 0, -slope / fade});
+                mesh.add(List.of(top0, top1, root1, root0), f.origin(), contact, Material.SHELL, around, along);
+                mesh.add(List.of(root0, root1, lit1, lit0), f.origin(), contact, Material.SHELL, around, along);
+                mesh.add(List.of(lit0, lit1, f.at(a1, rb, tangent), f.at(a0, rb, tangent)), f.origin(), radial, Material.SHELL, around, along);
+            }
             mesh.head(f, rb, tangent, boot.diameter() / 4, sides, Material.HEAD);
+        }
+
+        /** Downward distance to the faceted barrel at a boot rim point. The two sides are mirror images. */
+        private double bootContactDepth(double across) {
+            double z = Math.abs(across);
+            int side = n / 2 - 1 - (int) (DeterministicMath.asin(z / outer) * n / (2 * Math.PI));
+            return (normalSin[side] * z - outer * apothemFactor) / normalCos[side];
         }
 
         /** Inside a lying drum's boot, at a frame point: its shell under the drum and its bottom head. */

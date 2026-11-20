@@ -18,6 +18,40 @@ import static com.wormzjl.icheme.science.equipment.EquipmentShape.drum;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShapeRasterizerTest {
+    @Test
+    void aDrumBootShadowsTheJointAndKeepsTheStraightWallLitBelowIt() {
+        var shape = drum(4, 10, Orientation.HORIZONTAL, Heading.EAST, 6, List.of(), true);
+        var boot = shape.bootPlace();
+        assertNotNull(boot);
+        double radius = shape.radius(), bootRadius = boot.diameter() / 2;
+        var transform = shape.transform();
+        for (var detail : RenderDetail.values()) {
+            int shadedSides = 0, litSides = 0;
+            for (var polygon : ShapeRasterizer.renderBody(shape, detail)) {
+                if (polygon.material() != Material.SHELL) continue;
+                var positions = polygon.positions();
+                for (int corner = 0; corner < polygon.size(); corner++) {
+                    int i = 3 * corner;
+                    var local = transform.local(new double[]{positions[i], positions[i + 1], positions[i + 2]});
+                    double axial = local[1] - boot.station(), across = local[2] - shape.axis();
+                    double down = shape.axis() - local[0], light = polygon.contactLight(corner);
+                    int side = 1 << ((axial > 0 ? 1 : 0) + (across > 0 ? 2 : 0));
+                    if (light < 1 - 1e-9) {
+                        assertTrue(Math.hypot(axial, across) <= bootRadius + 1e-9);
+                        assertTrue(down < radius + .25);
+                        assertEquals(0, polygon.normals()[i + 1], 1e-9, "the boot's normal stays horizontal");
+                        if (Math.abs(axial) > .02 && Math.abs(across) > .02 && light <= .71) shadedSides |= side;
+                    } else if (down > radius + .25 && Math.abs(Math.hypot(axial, across) - bootRadius) < 1e-9
+                            && Math.abs(axial) > .02 && Math.abs(across) > .02) {
+                        litSides |= side;
+                    }
+                }
+            }
+            assertEquals(0b1111, shadedSides, detail + " shades all quadrants at the joint");
+            assertEquals(0b1111, litSides, detail + " leaves all quadrants lit farther down");
+        }
+    }
+
     /**
      * W5 (batch 2026-11-03-rotating-machinery, reading A58): an air cooler's and an induced-draft tower's terminal box, its
      * FE port, is a cell of its layout at grade on an outside face, with one free block between it and every nozzle's pipe

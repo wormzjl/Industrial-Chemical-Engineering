@@ -115,9 +115,19 @@ public final class Mesh {
      * coordinates in [0, 1] of its material's sprite; one unit normal per vertex from the smooth surface, for lighting.
      * The source facet's pipework mark distinguishes pipe runs and fittings from other parts that use the same steel.
      */
-    public record Polygon(double[] positions, double[] uvs, double[] normals, Material material, boolean pipework) {
+    public record Polygon(double[] positions, double[] uvs, double[] normals, Material material, boolean pipework,
+            double[] contactLights) {
         public Polygon(double[] positions, double[] uvs, double[] normals, Material material) {
             this(positions, uvs, normals, material, false);
+        }
+
+        public Polygon(double[] positions, double[] uvs, double[] normals, Material material, boolean pipework) {
+            this(positions, uvs, normals, material, pipework, null);
+        }
+
+        /** Fraction of the surface's light retained after local contact shading. */
+        public double contactLight(int vertex) {
+            return contactLights == null ? 1 : contactLights[vertex];
         }
 
         public int size() {
@@ -162,7 +172,7 @@ public final class Mesh {
     }
 
     /** How a facet is lit at a point: its own plane, or the normal of the smooth surface it approximates. */
-    sealed interface Shading permits Flat, Radial, Spheroid, Torus, Cone, Sphere, Inward, Interpolated {
+    sealed interface Shading permits Flat, Radial, Spheroid, Torus, Cone, Sphere, Inward, Interpolated, Contact {
         /** Normal at a box point, not necessarily of unit length; null for the facet's own normal. */
         double[] at(double[] p);
 
@@ -189,6 +199,21 @@ public final class Mesh {
 
         public Shading map(Transform t) {
             return new Radial(t.point(centre), t.direction(axis));
+        }
+    }
+
+    /** Local occlusion beside a joint, with the underlying round surface's normals. */
+    record Contact(Radial radial, double[] root, double[] gradient) implements Shading {
+        public double[] at(double[] p) {
+            return radial.at(p);
+        }
+
+        double light(double[] p) {
+            return .70 + .30 * clamp(dot(sub(p, root), gradient));
+        }
+
+        public Shading map(Transform t) {
+            return new Contact(new Radial(t.point(radial.centre), t.direction(radial.axis)), t.point(root), t.direction(gradient));
         }
     }
 
@@ -331,6 +356,8 @@ public final class Mesh {
     /** Whole facet for a large static mesh, with one sprite tile per facet and the same smooth normals. */
     static Polygon whole(Facet facet){
         int count=facet.positions().size();var positions=new double[3*count];var normals=new double[3*count];var uv=new double[2*count];
+        var contact = facet.shading instanceof Contact light ? light : null;
+        double[] contactLights = contact == null ? null : new double[count];
         double minU=Double.POSITIVE_INFINITY,minV=minU,maxU=Double.NEGATIVE_INFINITY,maxV=maxU;
         for(var point:facet.positions()){
             double u=facet.u.at(point),v=facet.v.at(point);
@@ -341,10 +368,11 @@ public final class Mesh {
             var normal=facet.shading.at(point);
             if(normal==null||dot(normal,normal)<EPS*EPS||dot(normal,facet.normal)<=0)normal=facet.normal;
             System.arraycopy(unit(normal),0,normals,3*index,3);
+            if (contact != null) contactLights[index] = contact.light(point);
             uv[2*index]=(facet.u.at(point)-minU)/Math.max(EPS,maxU-minU);
             uv[2*index+1]=1-(facet.v.at(point)-minV)/Math.max(EPS,maxV-minV);
         }
-        return new Polygon(positions, uv, normals, facet.material, facet.run);
+        return new Polygon(positions, uv, normals, facet.material, facet.run, contactLights);
     }
 
     /**
@@ -1156,6 +1184,8 @@ public final class Mesh {
         var positions = new double[m * 3];
         var uvs = new double[m * 2];
         var normals = new double[m * 3];
+        var contact = facet.shading instanceof Contact light ? light : null;
+        double[] contactLights = contact == null ? null : new double[m];
         int[] cell = {x, y, z};
         for (int i = 0; i < m; i++) {
             var p = clipped.get(i);
@@ -1166,8 +1196,9 @@ public final class Mesh {
             var n = facet.shading.at(p);
             if (n == null || dot(n, n) < EPS * EPS || dot(n, facet.normal) <= 0) n = facet.normal;
             System.arraycopy(unit(n), 0, normals, 3 * i, 3);
+            if (contact != null) contactLights[i] = contact.light(p);
         }
-        return new Polygon(positions, uvs, normals, facet.material, facet.run);
+        return new Polygon(positions, uvs, normals, facet.material, facet.run, contactLights);
     }
 
     /**
