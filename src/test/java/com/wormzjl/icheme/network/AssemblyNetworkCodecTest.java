@@ -125,15 +125,23 @@ class AssemblyNetworkCodecTest {
         var running = com.wormzjl.icheme.client.gui.common.OperationColumnTest.loaded(points);
         var fluids = List.of(
                 new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of(
-                        new OperationView.Fraction("nitrogen", .75, .82),
-                        new OperationView.Fraction("water", .25, .18)),
+                        new OperationView.Fraction("Nitrogen", .60, .68),
+                        new OperationView.Fraction("Water", .40, .32)),
                         new OperationView.StreamState(325.15, 125_000, OperationView.ReadingSource.NOZZLE, List.of(
-                                new OperationView.PhaseShare(OperationView.FluidPhase.VAPOR, .75, .82),
-                                new OperationView.PhaseShare(OperationView.FluidPhase.AQUEOUS, .25, .18)))),
+                                new OperationView.PhaseShare(OperationView.FluidPhase.VAPOR, .75, .82, List.of(
+                                        new OperationView.Fraction("Nitrogen", .80, .83),
+                                        new OperationView.Fraction("Water", .20, .17))),
+                                new OperationView.PhaseShare(OperationView.FluidPhase.AQUEOUS, .25, .18, List.of(
+                                        new OperationView.Fraction("Water", 1, 1)))))),
                 new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW, 2, List.of()),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_RETURN, 2, List.of()),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_RETURN, 3, List.of(
+                        new OperationView.Fraction("N-pentane", 1, 1)),
+                        new OperationView.StreamState(340, Double.NaN, OperationView.ReadingSource.COOLER_MODEL, List.of())),
                 new OperationView.Composition(OperationView.CompositionKind.DRAW, 1, List.of(
                         new OperationView.Fraction("pentane", 1, 1)),
-                        new OperationView.StreamState(370, Double.NaN, OperationView.ReadingSource.COLUMN_CYCLE, List.of())),
+                        new OperationView.StreamState(370, Double.NaN, OperationView.ReadingSource.COLUMN_CYCLE, List.of(
+                                new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, 1, 1)))),
                 new OperationView.Composition(OperationView.CompositionKind.EJECTOR_MOTIVE, 0, List.of(
                         new OperationView.Fraction("water", 1, 1))));
         var ejector = new OperationView.Ejector(18_000, 112_000, 670_000, .25, 13.88);

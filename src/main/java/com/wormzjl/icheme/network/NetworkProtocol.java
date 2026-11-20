@@ -26,11 +26,12 @@ package com.wormzjl.icheme.network;
  * replies with their commands. {@code icheme-11} correlates each queued Assembly and DCS column action with its reply.
  * {@code icheme-12} extends command correlation. {@code icheme-13} identifies the column port in a full-outlet condition.
  * {@code icheme-14} carries placed-column stream compositions, air condenser duty and ejector readings.
- * {@code icheme-15} carries stream temperature, pressure, provenance and phase shares in assembly and DCS column views.</p>
+ * {@code icheme-15} carries stream temperature, pressure, provenance and phase shares in assembly and DCS column views.
+ * {@code icheme-16} carries each phase's component fractions and adds the pumparound return stream role.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-15";
+    public static final String VERSION = "icheme-16";
 
     private NetworkProtocol() {
     }

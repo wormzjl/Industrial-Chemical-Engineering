@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
@@ -64,7 +65,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     public enum CompositionKind {
         FEED, OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS, PUMPAROUND_DRAW,
-        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE;
+        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE, PUMPAROUND_RETURN;
 
         public static CompositionKind of(Port port) {
             return switch (port) {
@@ -93,7 +94,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
     }
 
     /** The accepted data behind the composition and intensive readings. */
-    public enum ReadingSource { COLUMN_CYCLE, SOLVED, NOZZLE }
+    public enum ReadingSource { COLUMN_CYCLE, SOLVED, NOZZLE, COOLER_MODEL }
 
     public enum FluidPhase { VAPOR, ORGANIC, AQUEOUS }
 
@@ -120,16 +121,32 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         }
     }
 
-    /** A phase's shares of the total fluid moles and mass. */
-    public record PhaseShare(FluidPhase phase, double moleFraction, double massFraction) {
+    /** The phase's shares of the whole stream and its component fractions, normalized within the phase when available. */
+    public record PhaseShare(FluidPhase phase, double moleFraction, double massFraction, List<Fraction> fractions) {
+        public PhaseShare(FluidPhase phase, double moleFraction, double massFraction) {
+            this(phase, moleFraction, massFraction, List.of());
+        }
+
         public PhaseShare {
             Objects.requireNonNull(phase, "phase");
             if (!(moleFraction >= 0 && moleFraction <= 1) || !(massFraction >= 0 && massFraction <= 1))
                 throw new IllegalArgumentException("Invalid stream phase fraction");
+            fractions = List.copyOf(fractions);
+            if (!fractions.isEmpty()) {
+                var seen = new HashSet<String>();
+                double moles = 0, mass = 0;
+                for (var fraction : fractions) {
+                    if (!seen.add(fraction.component())) throw new IllegalArgumentException("Duplicate phase component");
+                    moles += fraction.moleFraction();
+                    mass += fraction.massFraction();
+                }
+                if (Math.abs(moles - 1) > 1e-8 || Math.abs(mass - 1) > 1e-8)
+                    throw new IllegalArgumentException("Phase component fractions must sum to one");
+            }
         }
     }
 
-    /** The shares of a component among the fluid's moles and mass, each between zero and one. */
+    /** A canonical component ID and its mole and mass shares of the sampled stream or phase, each between zero and one. */
     public record Fraction(String component, double moleFraction, double massFraction) {
         public Fraction {
             Objects.requireNonNull(component, "component");

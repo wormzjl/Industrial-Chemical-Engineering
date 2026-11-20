@@ -14,6 +14,7 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport.SlotReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
+import com.wormzjl.icheme.science.material.MaterialAxis;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
@@ -214,12 +215,7 @@ public final class AssemblyNetwork {
         for (var stream : o.compositions()) {
             b.writeEnum(stream.kind());
             b.writeVarInt(stream.index());
-            b.writeVarInt(stream.fractions().size());
-            for (var fraction : stream.fractions()) {
-                b.writeUtf(fraction.component(), MAX_COMPONENT_ID);
-                b.writeDouble(fraction.moleFraction());
-                b.writeDouble(fraction.massFraction());
-            }
+            writeFractions(b, stream.fractions());
             var state = stream.state();
             b.writeBoolean(state != null);
             if (state != null) {
@@ -231,6 +227,7 @@ public final class AssemblyNetwork {
                     b.writeEnum(share.phase());
                     b.writeDouble(share.moleFraction());
                     b.writeDouble(share.massFraction());
+                    writeFractions(b, share.fractions());
                 }
             }
         }
@@ -288,18 +285,16 @@ public final class AssemblyNetwork {
             for (int i = 0, n = Wire.count(b, MAX_STREAMS, 4, "assembly composition"); i < n; i++) {
                 var kind = b.readEnum(OperationView.CompositionKind.class);
                 int index = b.readVarInt();
-                var fractions = new ArrayList<OperationView.Fraction>();
-                int limit = com.wormzjl.icheme.science.material.MaterialAxis.MAX_CONSERVED_COMPONENTS;
-                for (int j = 0, count = Wire.count(b, limit, 1 + 2 * Double.BYTES, "assembly component fraction"); j < count; j++)
-                    fractions.add(new OperationView.Fraction(b.readUtf(MAX_COMPONENT_ID), b.readDouble(), b.readDouble()));
+                var fractions = readFractions(b);
                 OperationView.StreamState state = null;
                 if (b.readBoolean()) {
                     double temperature = b.readDouble(), pressure = b.readDouble();
                     var source = b.readEnum(OperationView.ReadingSource.class);
                     var phases = new ArrayList<OperationView.PhaseShare>();
                     int maximum = OperationView.FluidPhase.values().length;
-                    for (int j = 0, count = Wire.count(b, maximum, 1 + 2 * Double.BYTES, "assembly phase share"); j < count; j++)
-                        phases.add(new OperationView.PhaseShare(b.readEnum(OperationView.FluidPhase.class), b.readDouble(), b.readDouble()));
+                    for (int j = 0, count = Wire.count(b, maximum, 2 + 2 * Double.BYTES, "assembly phase share"); j < count; j++)
+                        phases.add(new OperationView.PhaseShare(b.readEnum(OperationView.FluidPhase.class), b.readDouble(), b.readDouble(),
+                                readFractions(b)));
                     state = new OperationView.StreamState(temperature, pressure, source, phases);
                 }
                 compositions.add(new OperationView.Composition(kind, index, fractions, state));
@@ -311,6 +306,23 @@ public final class AssemblyNetwork {
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }
+    }
+
+    private static void writeFractions(RegistryFriendlyByteBuf b, List<OperationView.Fraction> fractions) {
+        b.writeVarInt(fractions.size());
+        for (var fraction : fractions) {
+            b.writeUtf(fraction.component(), MAX_COMPONENT_ID);
+            b.writeDouble(fraction.moleFraction());
+            b.writeDouble(fraction.massFraction());
+        }
+    }
+
+    private static List<OperationView.Fraction> readFractions(RegistryFriendlyByteBuf b) {
+        int count = Wire.count(b, MaterialAxis.MAX_CONSERVED_COMPONENTS, 1 + 2 * Double.BYTES, "assembly component fraction");
+        var fractions = new ArrayList<OperationView.Fraction>(count);
+        for (int i = 0; i < count; i++)
+            fractions.add(new OperationView.Fraction(b.readUtf(MAX_COMPONENT_ID), b.readDouble(), b.readDouble()));
+        return fractions;
     }
 
     private static void writeSetpoints(RegistryFriendlyByteBuf b, Setpoints s) {

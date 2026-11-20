@@ -550,14 +550,30 @@ public final class ColumnOperationGameTests {
         log("feed_mol_s={} design_mol_s={} members={}", feed, life.design(), life.members.size());
         life.check(Math.abs(feed - life.design()) <= .01 * life.design(), "The feed runs at the design rate: " + feed + " of " + life.design());
         for (var s : view.streams()) life.check(s.rate() > 0, "Every stream runs: " + s.port() + s.index());
-        var drawSamples = view.compositions().stream()
-                .filter(s -> s.kind() == OperationView.CompositionKind.PUMPAROUND_DRAW).toList();
-        life.check(drawSamples.size() == unit.setpoints().pumparoundsPerFeed().length
-                        && drawSamples.stream().allMatch(s -> !s.fractions().isEmpty() && s.state() != null
-                                && s.state().source() == OperationView.ReadingSource.SOLVED
-                                && s.state().temperature() > 0 && s.state().pressure() > 0
-                                && s.state().phases().equals(List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, 1, 1)))),
-                "Every pumparound has a solved draw-tray reading of its sampled organic liquid");
+        var pumparounds = view.compositions().stream()
+                .filter(s -> s.kind() == OperationView.CompositionKind.PUMPAROUND_DRAW
+                        || s.kind() == OperationView.CompositionKind.PUMPAROUND_RETURN).toList();
+        int pumparoundCount = unit.setpoints().pumparoundsPerFeed().length;
+        life.check(pumparounds.size() == 2 * pumparoundCount, "Every pumparound publishes a draw and a return");
+        for (int i = 0; i < Math.min(pumparoundCount, pumparounds.size() / 2); i++) {
+            var draw = pumparounds.get(2 * i);
+            var returning = pumparounds.get(2 * i + 1);
+            var drawState = draw.state();
+            life.check(draw.kind() == OperationView.CompositionKind.PUMPAROUND_DRAW && draw.index() == i
+                            && !draw.fractions().isEmpty() && drawState != null && drawState.source() == OperationView.ReadingSource.SOLVED
+                            && drawState.temperature() > 0 && drawState.pressure() > 0
+                            && drawState.phases().equals(List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, 1, 1, draw.fractions()))),
+                    "Each pumparound draw uses the solved temperature, pressure and organic composition");
+            var returnState = returning.state();
+            life.check(returning.kind() == OperationView.CompositionKind.PUMPAROUND_RETURN && returning.index() == i,
+                    "Each return follows its own draw");
+            life.check(returnState == null ? returning.fractions().isEmpty()
+                            : drawState != null && returning.fractions().equals(draw.fractions())
+                                    && returnState.source() == OperationView.ReadingSource.COOLER_MODEL
+                                    && returnState.temperature() > 0 && returnState.temperature() <= drawState.temperature() + 1e-9
+                                    && Double.isNaN(returnState.pressure()) && returnState.phases().isEmpty(),
+                    "A return is unknown or comes from its matching cooler model");
+        }
 
         var ports = new HashSet<Long>();
         for (var s : unit.stations()) ports.add(s.device());

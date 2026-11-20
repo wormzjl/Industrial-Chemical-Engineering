@@ -472,8 +472,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var composition=nozzleComposition(s);
             compositions.add(composition==null?cycleComposition(s,actual,step,bookedTable):composition);
         }
-        for(int j=0,n=set.pumparoundsPerFeed().length;j<n;j++)compositions.add(j<r.pumparoundCompositions.size()
-                ?r.pumparoundCompositions.get(j):new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,j,List.of()));
+        for(int j=0,n=set.pumparoundsPerFeed().length;j<n;j++) {
+            var draw=j<r.pumparoundCompositions.size()?r.pumparoundCompositions.get(j)
+                    :new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,j,List.of());
+            compositions.add(draw);
+            compositions.add(pumparoundReturn(u,r,draw));
+        }
         var duties=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Duty>();
         if(t!=null) {
             double f=set.feedRate();
@@ -578,7 +582,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var shares=new ArrayList<OperationView.PhaseShare>();
         OperationView.FluidPhase[] order={OperationView.FluidPhase.ORGANIC,OperationView.FluidPhase.AQUEOUS,OperationView.FluidPhase.VAPOR};
         for(int p=0;p<order.length;p++) {
-            if(phaseTotals[p]>0)shares.add(new OperationView.PhaseShare(order[p],phaseTotals[p]/total,phaseMasses[p]/mass));
+            if(phaseTotals[p]>0)shares.add(new OperationView.PhaseShare(order[p],phaseTotals[p]/total,phaseMasses[p]/mass,
+                    fractions(components,weights,phaseMoles[p])));
         }
         return new OperationView.Composition(kind,index,fractions,new OperationView.StreamState(positiveReading(temperature),
                 positiveReading(pressure),OperationView.ReadingSource.NOZZLE,shares));
@@ -615,11 +620,29 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             }
             var fractions=fractions(axis,weights,moles);
             var phases=fractions.isEmpty()?List.<OperationView.PhaseShare>of()
-                    :List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC,1,1));
+                    :List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC,1,1,fractions));
             var state=new OperationView.StreamState(tray.temperatureKelvin(),tray.pressurePascal(),OperationView.ReadingSource.SOLVED,phases);
             samples.add(new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,samples.size(),fractions,state));
         }
         return List.copyOf(samples);
+    }
+
+    /** A single cooler can report its modeled process outlet against the same draw the cooler used. */
+    private OperationView.Composition pumparoundReturn(ColumnUnit unit,Run run,OperationView.Composition draw) {
+        int index=draw.index();
+        var kind=OperationView.CompositionKind.PUMPAROUND_RETURN;
+        var sides=unit.utilities().pumparound(index);
+        if(sides.size()==1&&index<run.curves.size()&&!draw.fractions().isEmpty()) {
+            long side=sides.getFirst();
+            var coupled=coordinator.coupled.get(PhysicalFluidTopology.sideIdentity(side));
+            var outlet=coupled==null?null:coupled.columnOutlet;
+            if(outlet!=null&&outlet.curve()==run.curves.get(index)
+                    &&coupled.partner==PhysicalFluidTopology.sideIdentity(partnerOf(side))) {
+                var state=new OperationView.StreamState(outlet.temperature(),Double.NaN,OperationView.ReadingSource.COOLER_MODEL,List.of());
+                return new OperationView.Composition(kind,index,draw.fractions(),state);
+            }
+        }
+        return new OperationView.Composition(kind,index,List.of());
     }
 
     /** The port temperature read by the display and by its instrument, from the accepted table and feed enthalpy. */

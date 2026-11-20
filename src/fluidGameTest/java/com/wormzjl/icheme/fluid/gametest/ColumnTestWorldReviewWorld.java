@@ -112,7 +112,10 @@ public final class ColumnTestWorldReviewWorld {
         var waterIn = sample(view, CompositionKind.CONDENSER_WATER_IN);
         var waterOut = sample(view, CompositionKind.CONDENSER_WATER_OUT);
         var draw = sample(view, CompositionKind.PUMPAROUND_DRAW);
+        var returned = sample(view, CompositionKind.PUMPAROUND_RETURN);
         helper.assertTrue(isSample(feed, OperationView.ReadingSource.NOZZLE), "The feed has no accepted nozzle reading: " + feed.state() + " (" + view.engine() + ")");
+        helper.assertTrue(feed.state().phases().stream().allMatch(phase -> !phase.fractions().isEmpty()),
+                "Every accepted feed phase should have its own component fractions");
         helper.assertTrue(isSample(waterIn, OperationView.ReadingSource.NOZZLE)
                         && isSample(waterOut, OperationView.ReadingSource.NOZZLE)
                         && waterOut.state().temperature() > waterIn.state().temperature(),
@@ -120,6 +123,11 @@ public final class ColumnTestWorldReviewWorld {
         helper.assertTrue(isSample(draw, OperationView.ReadingSource.SOLVED)
                         && draw.state().phases().stream().allMatch(phase -> phase.phase() == OperationView.FluidPhase.ORGANIC),
                 "The pumparound has no solved organic phase reading: " + draw.state());
+        var outlet = returned.state();
+        helper.assertTrue(outlet != null && outlet.source() == OperationView.ReadingSource.COOLER_MODEL
+                        && outlet.temperature() <= draw.state().temperature() && Double.isNaN(outlet.pressure())
+                        && outlet.phases().isEmpty() && returned.fractions().equals(draw.fractions()),
+                "The PA cooler has no matching modeled process outlet: " + outlet);
     }
 
     private static OperationView.Composition sample(OperationView view, CompositionKind kind) {

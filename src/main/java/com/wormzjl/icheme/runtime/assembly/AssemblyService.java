@@ -460,8 +460,10 @@ public final class AssemblyService {
                 };
                 for (int i = 0; i < count; i++) fluids.add(new Composition(CompositionKind.of(port), i, List.of()));
             }
-            for (int i = 0, count = view.setpoints().pumparoundsPerFeed().length; i < count; i++)
+            for (int i = 0, count = view.setpoints().pumparoundsPerFeed().length; i < count; i++) {
                 fluids.add(new Composition(CompositionKind.PUMPAROUND_DRAW, i, List.of()));
+                fluids.add(new Composition(CompositionKind.PUMPAROUND_RETURN, i, List.of()));
+            }
         }
         var air = view.airCondenser();
         OperationView.Ejector ejector = null;

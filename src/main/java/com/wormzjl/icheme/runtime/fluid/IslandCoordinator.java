@@ -1113,7 +1113,11 @@ public final class IslandCoordinator {
     }
     void unindexStock(Island island) {
         for(var node:island.graph.reservoirs())if(node.kind()==PassiveNetwork.NodeKind.RESERVOIR)stockOwners.remove(node.id(),island.id);
-        for(long pipe:island.sides)sideOwners.remove(pipe,island.id);
+        for(long pipe:island.sides) {
+            sideOwners.remove(pipe,island.id);
+            var side=coupled.get(pipe);
+            if(side!=null)side.columnOutlet=null;
+        }
     }
     void unindex(Island island){for(var event:island.fences.keySet()){var owners=fenceOwners.get(event);if(owners!=null){owners.remove(island.id);if(owners.isEmpty())fenceOwners.remove(event);}}}
     void removeFence(Island island,UUID event) {
