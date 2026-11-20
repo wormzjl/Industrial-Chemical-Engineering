@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /** The placed column's operation door, shared with its DCS, and the assembly screen's panel positions. */
@@ -285,10 +286,11 @@ public final class OperationColumn {
     /** The operating phase and binding limit. Solver activity and failures are detailed on the Solver tab. */
     public static AssemblyColumn.Status status(OperationView v, HeatControlColumn.Texts t) {
         var binding = v.binding();
+        String name = v.phase() == OperationView.Phase.LIMITED && binding != null ? member(binding, t) : null;
         // The binding member where the condition names one (the outlet that is full, the tray that floods), as the conditions table names it.
         String text = v.phase() == OperationView.Phase.LIMITED && binding != null
-                ? binding.index() >= 0
-                        ? t.get(KEY + "status.limited_member", t.get(KEY + "limit." + limit(binding.condition())), member(binding, t), Math.round(100 * v.alpha()))
+                ? name != null
+                        ? t.get(KEY + "status.limited_member", t.get(KEY + "limit." + limit(binding.condition())), name, Math.round(100 * v.alpha()))
                         : t.get(KEY + "status.limited", t.get(KEY + "limit." + limit(binding.condition())), Math.round(100 * v.alpha()))
                 : t.get(KEY + "status." + v.phase().name().toLowerCase(Locale.ROOT));
         if (v.ruleA()) text = t.get(KEY + "status.rule_a", text);
@@ -320,8 +322,7 @@ public final class OperationColumn {
         var count = new LinkedHashMap<Port, Integer>();
         for (var s : v.streams()) count.merge(s.port(), 1, Integer::sum);
         for (var s : v.streams()) {
-            String name = count.get(s.port()) > 1 || s.port() == Port.DRAW ? t.get(KEY + "port." + s.port().name().toLowerCase(Locale.ROOT) + ".n", s.index() + 1)
-                    : t.get(KEY + "port." + s.port().name().toLowerCase(Locale.ROOT));
+            String name = portName(s.port(), s.index(), count.get(s.port()) > 1, t);
             double target = u.mass() ? s.targetMassRate() : s.targetRate() / 1000;
             double actual = u.mass() ? s.massRate() : s.rate() / 1000;
             String expected = fixed(u.time().display(target), 1);
@@ -330,6 +331,11 @@ public final class OperationColumn {
                     fixed(u.temperature().display(s.temperature()), 1), pressure(s.pressure(), u.pressure()), fixed(100 * s.held(), 0)});
         }
         return out;
+    }
+
+    private static String portName(Port port, int index, boolean repeated, HeatControlColumn.Texts t) {
+        String key = KEY + "port." + port.name().toLowerCase(Locale.ROOT);
+        return repeated || port == Port.DRAW ? t.get(key + ".n", index + 1) : t.get(key);
     }
 
     /**
@@ -367,19 +373,23 @@ public final class OperationColumn {
             // used, the duty a short pumparound cooler takes.
             boolean share = c.rank == Condition.Rank.LIMIT || c == Condition.HIGH_LOAD || c == Condition.TRAYS_FOULED || c == Condition.THIN_WALL || c == Condition.WEEPING
                     || c == Condition.PUMPAROUND_SHORT;
-            out.add(new String[]{t.get(KEY + "condition." + c.name().toLowerCase(Locale.ROOT)), share ? fixed(100 * a.value(), 0) + " %" : "—", member(a, t)});
+            out.add(new String[]{t.get(KEY + "condition." + c.name().toLowerCase(Locale.ROOT)),
+                    share ? fixed(100 * a.value(), 0) + " %" : "—", Objects.requireNonNullElse(member(a, t), "—")});
         }
         return out;
     }
 
-    /** A condition's member: a tray, a steam inlet, a pumparound, a product or a member, numbered from 1; a dash for none. */
-    static String member(Condition.Active a, HeatControlColumn.Texts t) {
-        if (a.index() < 0) return "—";
+    /** A named product outlet or a numbered tray, steam inlet, pumparound or member. */
+    private static @Nullable String member(Condition.Active a, HeatControlColumn.Texts t) {
+        if (a.condition() == Condition.PRODUCT_FULL) {
+            var outlet = a.outlet();
+            return outlet == null ? null : portName(outlet.port(), outlet.index(), false, t);
+        }
+        if (a.index() < 0) return null;
         String kind = switch (a.condition()) {
             case FLOODING, HIGH_LOAD -> "tray";
             case STEAM_SHORT, UNMETERED -> "steam";
             case PUMPAROUND_SHORT -> "pumparound";
-            case PRODUCT_FULL -> "product";
             default -> "member";
         };
         return t.get(KEY + "member." + kind, a.index() + 1);

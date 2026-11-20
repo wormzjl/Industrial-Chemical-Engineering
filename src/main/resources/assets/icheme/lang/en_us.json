@@ -1305,7 +1305,6 @@
   "gui.icheme.assembly.operation.member.tray": "Tray %s",
   "gui.icheme.assembly.operation.member.steam": "Steam %s",
   "gui.icheme.assembly.operation.member.pumparound": "Pumparound %s",
-  "gui.icheme.assembly.operation.member.product": "Product %s",
   "gui.icheme.assembly.operation.member.member": "Member %s",
   "gui.icheme.assembly.operation.column.setpoint": "Set point",
   "gui.icheme.assembly.operation.column.at_feed": "At set feed",

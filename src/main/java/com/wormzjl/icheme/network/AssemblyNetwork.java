@@ -19,6 +19,7 @@ import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.plant.column.SplitTable.PortIndex;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
@@ -148,6 +149,14 @@ public final class AssemblyNetwork {
             b.writeDouble(c.value());
             b.writeVarInt(c.index() + 1);
             b.writeUtf(c.text(), Condition.MAX_TEXT);
+            if (c.condition() == Condition.PRODUCT_FULL) {
+                var outlet = c.outlet();
+                b.writeBoolean(outlet != null);
+                if (outlet != null) {
+                    b.writeEnum(outlet.port());
+                    b.writeVarInt(outlet.index());
+                }
+            }
         }
         b.writeDouble(o.alpha());
         b.writeBoolean(o.resolving() != null);
@@ -205,8 +214,14 @@ public final class AssemblyNetwork {
         try {
             var phase = b.readEnum(OperationView.Phase.class);
             var conditions = new ArrayList<Condition.Active>();
-            for (int i = 0, n = Wire.count(b, MAX_STREAMS, 11, "assembly condition"); i < n; i++)
-                conditions.add(new Condition.Active(b.readEnum(Condition.class), b.readDouble(), b.readVarInt() - 1, b.readUtf(Condition.MAX_TEXT)));
+            for (int i = 0, n = Wire.count(b, MAX_STREAMS, 11, "assembly condition"); i < n; i++) {
+                var condition = b.readEnum(Condition.class);
+                double value = b.readDouble();
+                int index = b.readVarInt() - 1;
+                String text = b.readUtf(Condition.MAX_TEXT);
+                var outlet = condition == Condition.PRODUCT_FULL && b.readBoolean() ? new PortIndex(b.readEnum(Port.class), b.readVarInt()) : null;
+                conditions.add(new Condition.Active(condition, value, index, text, outlet));
+            }
             double alpha = b.readDouble();
             var resolving = b.readBoolean() ? b.readEnum(DriftBands.Trigger.class) : null;
             String engine = b.readUtf(MAX_TEXT);

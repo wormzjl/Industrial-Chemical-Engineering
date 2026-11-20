@@ -157,6 +157,7 @@ class ColumnCycleTest {
         var step = ColumnCycle.step(table, setpoints(), 5, feed, List.of(steam), room, (k, n) -> energy(table, k, n), false);
         assertEquals(Condition.PRODUCT_FULL, bound(step));
         assertEquals(4, step.binding().index(), "the bottoms is the full product");
+        assertEquals(new SplitTable.PortIndex(Port.BOTTOMS, 0), step.binding().outlet());
         assertEquals(10, step.products().get(4).total(), 1e-9, "the bottoms buffer is filled to its room");
         var none = ColumnCycle.step(table, setpoints(), 5, Account.empty(4), List.of(steam), room, (k, n) -> energy(table, k, n), false);
         assertEquals(0, none.feedMoles());
@@ -340,6 +341,7 @@ class ColumnCycleTest {
         assertTrue(full.passing());
         assertEquals(Condition.PRODUCT_FULL, bound(full));
         assertEquals(4, full.binding().index());
+        assertEquals(new SplitTable.PortIndex(Port.BOTTOMS, 0), full.binding().outlet());
         assertEquals(.4, full.alpha(), 1e-12);
         assertEquals(200, full.products().get(4).total(), 1e-9, "the bottoms filled to its room");
         assertEquals(full.feed().energy(), full.products().get(4).energy(), 0);

@@ -17,6 +17,7 @@ import com.wormzjl.icheme.science.plant.column.OperationView.Phase;
 import com.wormzjl.icheme.science.plant.column.OperationView.Stream;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.plant.column.SplitTable.PortIndex;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
@@ -100,7 +101,8 @@ public class OperationColumnTest {
                 case FLOODING -> new Condition.Active(c, .8, 27, "");
                 case HIGH_LOAD -> new Condition.Active(c, 1, 27, "tray 28 at 100 % of flood");
                 case SETPOINT_REFUSED -> new Condition.Active(c, "the setpoint solve failed (no convergence), the table of 5 s ago kept");
-                case STEAM_SHORT, PUMPAROUND_SHORT, PRODUCT_FULL, NO_POWER, UNMETERED -> new Condition.Active(c, .95, 1, "");
+                case PRODUCT_FULL -> new Condition.Active(c, .95, 1, "", new PortIndex(Port.SOUR_WATER, 0));
+                case STEAM_SHORT, PUMPAROUND_SHORT, NO_POWER, UNMETERED -> new Condition.Active(c, .95, 1, "");
                 default -> new Condition.Active(c, c.rank == Condition.Rank.LIMIT ? .9 : 0);
             });
         double[] steam = s.steamPerFeed().clone(), draws = s.drawsPerFeed().clone(), pa = s.pumparoundsPerFeed().clone();
@@ -508,6 +510,7 @@ public class OperationColumnTest {
         assertArrayEquals(new String[]{"High load", "100 %", "Tray 28"}, labelled(conditions, "High load"));
         assertArrayEquals(new String[]{"Set points refused", "—", "—"}, labelled(conditions, "Set points refused"));
         assertArrayEquals(new String[]{"Steam short", "95 %", "Steam 2"}, labelled(conditions, "Steam short"));
+        assertArrayEquals(new String[]{"Outlet full", "95 %", "Sour water"}, labelled(conditions, "Outlet full"));
         assertEquals("95 %", labelled(conditions, "Pumparound cooling short")[1]);
         assertEquals(List.of(), OperationColumn.conditions(List.of(), t));
         assertEquals(Palette.RED, OperationColumn.colour(Condition.Rank.TRIP));
@@ -544,9 +547,15 @@ public class OperationColumnTest {
         var ruleA = new OperationView(Phase.LIMITED, List.of(new Condition.Active(Condition.STEAM_SHORT, .3, 0, Condition.RULE_A)), .3, null,
                 "LIMITED: steam, 30 %", true, true, s, null, List.of(), List.of(), null);
         assertEquals("Limited: steam (Steam 1), 30 % of the feed, every input cut", OperationColumn.status(ruleA, t).text());
-        var outlet = new OperationView(Phase.LIMITED, List.of(new Condition.Active(Condition.PRODUCT_FULL, .45, 2, "")), .45, null,
-                "LIMITED: outlet, 45 %", true, true, s, null, List.of(), List.of(), null);
-        assertEquals("Limited: outlet (Product 3), 45 % of the feed", OperationColumn.status(outlet, t).text());
+        var outlets = Map.of(new PortIndex(Port.OFF_GAS, 0), "Off-gas", new PortIndex(Port.SOUR_WATER, 0), "Sour water",
+                new PortIndex(Port.DISTILLATE, 0), "Distillate", new PortIndex(Port.DRAW, 1), "Draw 2", new PortIndex(Port.BOTTOMS, 0), "Bottoms");
+        for (var entry : outlets.entrySet()) {
+            var condition = new Condition.Active(Condition.PRODUCT_FULL, .45, 2, "", entry.getKey());
+            var outlet = new OperationView(Phase.LIMITED, List.of(condition), .45, null,
+                    "LIMITED: outlet, 45 %", true, true, s, null, List.of(), List.of(), null);
+            assertEquals("Limited: outlet (" + entry.getValue() + "), 45 % of the feed", OperationColumn.status(outlet, t).text());
+            assertArrayEquals(new String[]{"Outlet full", "45 %", entry.getValue()}, OperationColumn.conditions(List.of(condition), t).getLast());
+        }
         var solving = new OperationView(Phase.RUNNING, List.of(new Condition.Active(Condition.OFF_TABLE, "composition")), 1, DriftBands.Trigger.COMPOSITION,
                 "RE-SOLVING: composition; RUNNING", true, true, s, null, List.of(), List.of(), null);
         assertEquals("Running", OperationColumn.status(solving, t).text());

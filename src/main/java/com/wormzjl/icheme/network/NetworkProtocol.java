@@ -23,11 +23,12 @@ package com.wormzjl.icheme.network;
  * 2026-11-17-three-phase-separator; {@code icheme-6} is held by another batch): a vessel's view carries what its outlets
  * carry beside their own phase. {@code icheme-10} carries placed-column actual and target rates, clean design
  * hydraulics and the accepted solve route on the shared Assembly and DCS view, and correlates Assembly Operation
- * replies with their commands. {@code icheme-11} correlates each queued Assembly and DCS column action with its reply.</p>
+ * replies with their commands. {@code icheme-11} correlates each queued Assembly and DCS column action with its reply.
+ * {@code icheme-12} extends command correlation. {@code icheme-13} identifies the column port in a full-outlet condition.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-12";
+    public static final String VERSION = "icheme-13";
 
     private NetworkProtocol() {
     }
