@@ -8,4 +8,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Removed the estimated suffix from composition names in both detail modes. The 24 focused tests and both panel sizes passed (`32c6d5a5a`).
 
+- 2026-11-20. Proposed inline and selected-stream P/T and phase-share summaries. Reviewed accepted stream data and rendered both layouts at standard and minimum sizes. [Stream summary proposal](COLUMN_STREAM_SUMMARY_PLAN.md)
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.
