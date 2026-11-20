@@ -31,7 +31,11 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-20 — Fixed the near-camera reflection streak beneath the shell-and-tube exchanger in `b78dc4978`. Replayed the affected view on the GPU and screened the other equipment and line fixtures. The 570 affected tests passed.
 
+- 2026-11-20 — Smoothed lighting on the horizontal drum barrel, heads and boot. The hard edge in the saved V-101 replay dropped from eight brightness levels to one at normal detail, and low detail now picks up the same underside shadow. Verified 120 selected tests across 17 classes.
+
 ## Documents
+
+- [HORIZONTAL_DRUM_REVIEW.md](HORIZONTAL_DRUM_REVIEW.md) records the saved V-101 lighting, the normal- and low-detail replay and the shell lighting regression checks.
 
 - [CLOSE_CAMERA_REVIEW.md](CLOSE_CAMERA_REVIEW.md) records the heat-exchanger underside reproduction, the horizontal-drum control and the screen of other equipment and line fixtures.
 
