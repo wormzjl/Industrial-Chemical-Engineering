@@ -33,6 +33,8 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-20 — Smoothed lighting on the horizontal drum barrel, heads and boot. The hard edge in the saved V-101 replay dropped from eight brightness levels to one at normal detail, and low detail now picks up the same underside shadow. Verified 120 selected tests across 17 classes.
 
+- 2026-11-20 — Added a contact shadow at the curved joint where the vertical boot meets a horizontal drum. The saved V-101 close-up shows a softer transition at both detail levels. All 395 focused rendering and equipment tests passed.
+
 ## Documents
 
 - [HORIZONTAL_DRUM_REVIEW.md](HORIZONTAL_DRUM_REVIEW.md) records the saved V-101 lighting, the normal- and low-detail replay and the shell lighting regression checks.
