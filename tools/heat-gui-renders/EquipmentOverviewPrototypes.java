@@ -1,3 +1,4 @@
+import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
@@ -43,6 +44,9 @@ final class EquipmentOverviewPrototypes {
                 new GuiPrototypes.Prototype("drum-overview-feed", 608, 284, (d, s) -> overview(d, true, false, false), true),
                 new GuiPrototypes.Prototype("drum-overview-vertical", 464, 254, (d, s) -> overview(d, false, true, false)),
                 new GuiPrototypes.Prototype("drum-overview-unsettled", 608, 284, (d, s) -> overview(d, false, true, true)),
+                new GuiPrototypes.Prototype("drum-overview-accessories", 464, 254, (d, s) -> overview(d, false, false, false, true), true),
+                new GuiPrototypes.Prototype("drum-overview-accessories-minimum", 304, 224, (d, s) -> compactOverview(d, "accessory.blanket.group"), true),
+                new GuiPrototypes.Prototype("drum-overview-accessories-safety-minimum", 304, 224, (d, s) -> compactOverview(d, "accessory.relief.group")),
                 new GuiPrototypes.Prototype("drum-overview-minimum-a", 304, 224, (d, s) -> minimum(d, true), true),
                 new GuiPrototypes.Prototype("drum-overview-minimum-b", 304, 224, (d, s) -> minimum(d, false)));
     }
@@ -50,63 +54,103 @@ final class EquipmentOverviewPrototypes {
     static final int OVERVIEW_TOP = 76;
 
     static void frame(GuiPrototypes.Door d, String title, String tag, String... tabs) {
+        frame(d, title, tag, false, tabs);
+    }
+
+    private static void frame(GuiPrototypes.Door d, String title, String tag, boolean apply, String... tabs) {
         d.title(title);
         d.name(tag, false);
         d.tabs(0, tabs);
         d.skin.status(d.c, new Rect(14, 59, d.w - 28, 9), "Operating", MUTED);
-        d.footer(1, "Close", "Mole", "°C", "kPa", "/min");
+        if (apply) d.footer(2, "Close", "Apply", "Mole", "°C", "kPa", "/min");
+        else d.footer(1, "Close", "Mole", "°C", "kPa", "/min");
     }
 
     private static void overview(GuiPrototypes.Door d, boolean feed, boolean vertical, boolean mixed) {
-        frame(d, "Drum", "V-101", "Overview", "Accessories", "Datasheet");
+        overview(d, feed, vertical, mixed, false);
+    }
+
+    private static void overview(GuiPrototypes.Door d, boolean feed, boolean vertical, boolean mixed, boolean focus) {
+        frame(d, "Drum", "V-101", true, "Overview", "Datasheet");
         int middleWidth = feed || mixed ? 168 : 120;
         Rect readings = new Rect(8, OVERVIEW_TOP, feed ? 130 : 124, d.h - OVERVIEW_TOP - 39);
         Rect vessel = new Rect(readings.right() + 5, readings.y(), middleWidth, readings.h());
         Rect composition = new Rect(vessel.right() + 5, vessel.y(), d.w - 8 - vessel.right() - 5, vessel.h());
-        readings(d, readings);
+        readings(d, readings, focus ? "accessory.blanket.group" : "");
         figure(d, vessel, feed, vertical, mixed);
         composition(d, composition, feed);
     }
 
     private static void minimum(GuiPrototypes.Door d, boolean split) {
-        frame(d, "Drum", "V-101", "Overview", "Accessories", "Datasheet");
         if (split) {
-            tab(d, new Rect(8, OVERVIEW_TOP, 54, 15), "Vessel", true);
-            tab(d, new Rect(65, OVERVIEW_TOP, 54, 15), "Readings", false);
-            figure(d, new Rect(8, OVERVIEW_TOP + 18, 111, d.h - OVERVIEW_TOP - 57), false, false, false);
-            composition(d, new Rect(124, OVERVIEW_TOP, d.w - 132, d.h - OVERVIEW_TOP - 39), false);
-        } else {
-            tab(d, new Rect(8, OVERVIEW_TOP, 94, 16), "Readings", false);
-            tab(d, new Rect(105, OVERVIEW_TOP, 94, 16), "Vessel", true);
-            tab(d, new Rect(202, OVERVIEW_TOP, 94, 16), "Composition", false);
-            figure(d, new Rect(8, OVERVIEW_TOP + 19, d.w - 16, d.h - OVERVIEW_TOP - 58), false, false, false);
+            compactOverview(d, "");
+            return;
         }
+        frame(d, "Drum", "V-101", true, "Overview", "Datasheet");
+        tab(d, new Rect(8, OVERVIEW_TOP, 94, 16), "Readings", false);
+        tab(d, new Rect(105, OVERVIEW_TOP, 94, 16), "Vessel", true);
+        tab(d, new Rect(202, OVERVIEW_TOP, 94, 16), "Composition", false);
+        figure(d, new Rect(8, OVERVIEW_TOP + 19, d.w - 16, d.h - OVERVIEW_TOP - 58), false, false, false);
+    }
+
+    private static void compactOverview(GuiPrototypes.Door d, String focus) {
+        frame(d, "Drum", "V-101", true, "Overview", "Datasheet");
+        boolean settings = !focus.isEmpty();
+        tab(d, new Rect(8, OVERVIEW_TOP, 54, 15), "Vessel", !settings);
+        tab(d, new Rect(65, OVERVIEW_TOP, 54, 15), "Readings", settings);
+        var side = new Rect(8, OVERVIEW_TOP + 18, 111, d.h - OVERVIEW_TOP - 57);
+        if (settings) readings(d, side, focus);
+        else figure(d, side, false, false, false);
+        composition(d, new Rect(124, OVERVIEW_TOP, d.w - 132, d.h - OVERVIEW_TOP - 39), false);
     }
 
     static void tab(GuiPrototypes.Door d, Rect box, String text, boolean active) {
         d.skin.button(d.c, box, text, active ? Skin.Press.CURRENT : Skin.Press.REST, false);
     }
 
-    private static void readings(GuiPrototypes.Door d, Rect area) {
-        var rows = List.of(
-                GuiPrototypes.Door.group("Readings", null,
-                        GuiPrototypes.Door.reading("temperature", "Temp.", "48.0", "°C"),
-                        GuiPrototypes.Door.reading("pressure_top", "Top P", "250.0", "kPa"),
-                        GuiPrototypes.Door.reading("pressure_bottom", "Base P", "258.7", "kPa")),
-                GuiPrototypes.Door.group("Corrosion", null,
-                        GuiPrototypes.Door.reading("rate", "Rate", "0.08", "mm/yr"),
-                        GuiPrototypes.Door.reading("used", "Used", "12.0", "%"),
-                        new Column.Line("Carbon steel", Palette.MUTED)));
-        drawReadings(d, area, rows);
+    private static void readings(GuiPrototypes.Door d, Rect area, String focus) {
+        var texts = GuiPrototypes.TEXTS;
+        var blanket = (Column.Group) DeviceColumn.blanketValve(true, "kPa", "250.0", "250.0", texts).getFirst();
+        var rows = new ArrayList<Column.Row>();
+        rows.add(GuiPrototypes.Door.group("Readings", null,
+                GuiPrototypes.Door.reading("temperature", "Temp.", "48.0", "°C"),
+                GuiPrototypes.Door.reading("pressure_top", "Top P", "250.0", "kPa"),
+                GuiPrototypes.Door.reading("pressure_bottom", "Base P", "258.7", "kPa")));
+        rows.add(new Column.Group(blanket.title(), texts.get("accessory.blanket.hint"), List.of(blanket.rows().getFirst())));
+        rows.addAll(DeviceColumn.reliefValve(true, "kPa", "400.0", null, "0.0", "kg/min", false, texts));
+        rows.add(GuiPrototypes.Door.group("Corrosion", null,
+                GuiPrototypes.Door.reading("rate", "Rate", "0.08", "mm/yr"),
+                GuiPrototypes.Door.reading("used", "Used", "12.0", "%"),
+                new Column.Line("Carbon steel", Palette.MUTED)));
+        drawReadings(d, area, rows, Map.of("blanket", "250.0", "relief", "400.0"), focus.isEmpty() ? "" : texts.get(focus));
     }
 
     static void drawReadings(GuiPrototypes.Door d, Rect area, List<Column.Group> rows) {
+        drawReadings(d, area, rows, Map.of(), "");
+    }
+
+    private static void drawReadings(GuiPrototypes.Door d, Rect area, List<? extends Column.Row> rows,
+                                     Map<String, String> values, String focus) {
         int height = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT).bounds().h();
         int width = height > area.h() ? area.w() - ScrollView.BAR - 3 : area.w();
         var column = Column.place(rows, area.x(), area.y(), width, d.m, Column.Metrics.COMPACT);
         var scroll = scroll(area, column.bounds().h(), d.end);
+        if (!d.end && !focus.isEmpty()) {
+            for (var placed : column.rows()) {
+                if (placed.row() instanceof Column.Group group && group.title().equals(focus)) {
+                    scroll.scrollTo(placed.rect().y() - area.y());
+                    break;
+                }
+            }
+        }
         d.c.clip(area);
         column.draw(d.c, -scroll.offset(), d.skin);
+        for (var row : column.rows()) {
+            if (row.row() instanceof Column.Field field) {
+                var slot = row.slots().get(field.key());
+                if (scroll.visible(slot)) d.skin.field(d.c, scroll.onScreen(slot), values.get(field.key()), "", false);
+            }
+        }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
     }
@@ -153,6 +197,10 @@ final class EquipmentOverviewPrototypes {
         d.c.fill(relief, shellTop - 9, relief + 2, shellTop + 2, MUTED);
         d.c.fill(relief - 3, shellTop - 10, relief + 5, shellTop - 8, Palette.WARN);
         d.c.text("PSV", vertical ? relief + 4 : relief - 15, shellTop - (compact ? 17 : 20), Palette.WARN);
+        int blanket = left + (vertical ? 3 : 16);
+        d.c.fill(blanket, shellTop - 7, blanket + 2, shellTop + 1, MUTED);
+        d.c.fill(blanket - 2, shellTop - 8, blanket + 4, shellTop - 6, ACCENT);
+        if (!compact) d.c.text("GB", blanket - 18, shellTop - (vertical ? 22 : 14), ACCENT);
         int feedY = shellTop + bodyHeight / 2 - (vertical ? 10 : 3);
         d.c.fill(x, feedY - 1, left + 7, feedY + 1, feed ? ACCENT : MUTED);
         arrow(d, left + 6, feedY, 1, 0, feed ? ACCENT : MUTED);
@@ -255,7 +303,6 @@ final class EquipmentOverviewPrototypes {
             }
         }
     }
-
 
     static void sensor(GuiPrototypes.Door d, int x, int y) {
         d.c.fill(x - 2, y - 2, x + 3, y + 3, ACCENT);
@@ -386,7 +433,6 @@ final class EquipmentOverviewPrototypes {
     private static int cellWidth(GuiPrototypes.Door d, String heading, List<String> values) {
         return Math.max(d.m.width(heading), values.stream().mapToInt(d.m::width).max().orElse(0));
     }
-
 
     static void right(GuiPrototypes.Door d, String text, int right, int y, int ink) {
         d.c.text(text, right - d.m.width(text), y, ink);
