@@ -8,8 +8,10 @@ import com.wormzjl.icheme.client.gui.common.AssemblyDiagram.Part;
 import com.wormzjl.icheme.client.gui.common.AssemblyDiagram.Text;
 import com.wormzjl.icheme.client.gui.flowsheet.AssemblyBlock;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.NameEntry;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.ProcessUi;
 import com.wormzjl.icheme.client.gui.common.TitleStrip;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
@@ -17,6 +19,8 @@ import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
@@ -42,12 +46,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * A column's GUI (batch 2026-10-26-multi-machine-framework, plan section 8), a panel door on the GUI kit since batch
@@ -67,10 +70,15 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     /** The drawing: the sheet's column block of the column's component design. */
     private final @Nullable AssemblyBlock block;
     private final List<Slot> slots;
-    private final KitDoor door = new KitDoor();
+    private final KitDoor structureDoor = new KitDoor(), settingsDoor = new KitDoor();
+    private KitDoor door = structureDoor;
     private final ScrollView listView = new ScrollView();
-    /** The Operation page's glass, where its tables are taller than it. */
-    private final ScrollView glassView = new ScrollView();
+    private final Map<OperationReadouts.Page, ScrollView> readoutScroll = new EnumMap<>(OperationReadouts.Page.class);
+    private OperationReadouts.Page readout = OperationReadouts.Page.PORTS;
+    private boolean settingsOnly;
+    private @Nullable OperationReadouts.Reading reading;
+    private @Nullable OperationView readoutSnapshot;
+    private @Nullable SkinButton clean;
     private @Nullable Slot selected;
     private boolean selectPending = true, structureTab, queued;
     private @Nullable AssemblyView seen, pressedAt;
@@ -80,13 +88,15 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private @Nullable AssemblyColumn.PartList list;
     private @Nullable Rect listBox, drawingBox;
     private @Nullable String hovered;
-    /** The Operation page (C7): the entries' texts as typed, the keys the player edited, the entries kept, Apply; an Operation command awaiting its answer. */
-    private final Map<String, String> drafts = new HashMap<>();
-    private final Set<String> edited = new HashSet<>();
+    private final Map<String, OperationColumn.Draft> drafts = new HashMap<>();
     private final Map<String, SkinField> entries = new HashMap<>();
+    private final Map<String, OperationColumn.Units> entryUnits = new HashMap<>();
     private @Nullable SkinButton apply;
-    private boolean commanded, sentApply;
-    private @Nullable AssemblyView commandedAt;
+    private @Nullable AssemblyNetwork.Action pending;
+    private boolean runBeforeCommand;
+    private Map<String, OperationColumn.Draft> submittedDrafts = Map.of();
+    private int sequence;
+    private boolean followingEntries;
 
     public AssemblyScreen(AssemblyMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -193,6 +203,11 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
 
     /** A tour's anchor on the screen: a frame place (AssemblyTour.frame), else a door row's widget, the door scrolled to show it where {@code reveal}; null for none. */
     private @Nullable Rect tourAnchor(String key, boolean reveal) {
+        if (operationView() != null && key.equals("glass") && settingsOnly && reveal) {
+            settingsOnly = false;
+            readout = OperationReadouts.Page.PORTS;
+            refresh();
+        }
         var at = AssemblyTour.frame(imageWidth, imageHeight, operation()).get(key);
         if (at != null) return at.moved(leftPos, topPos);
         if (!door()) return null;
@@ -223,7 +238,27 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     }
 
     private OperationColumn.Input operationInput(OperationView view) {
-        return new OperationColumn.Input(view, commanded, ClientConfig.operationUnits());
+        return new OperationColumn.Input(view, pending != null || queued, ClientConfig.operationUnits());
+    }
+
+    private static Component operationText(String key) {
+        return Component.translatable("gui.icheme." + OperationColumn.KEY + key);
+    }
+
+    private OperationColumn.Layout operationLayout() {
+        return OperationColumn.layout(imageWidth, imageHeight);
+    }
+
+    private boolean settingsOnly() {
+        return operationLayout().compact() && settingsOnly;
+    }
+
+    private boolean showSettings() {
+        return !operationLayout().compact() || settingsOnly;
+    }
+
+    private ScrollView glassView() {
+        return readoutScroll.computeIfAbsent(readout, key -> new ScrollView());
     }
 
     /** An open tour takes the typed characters too: none reaches an entry under it. */
@@ -244,7 +279,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     protected void init() {
         follow();
         // Use the supplied GUI dimensions; the operation and structure doors keep their own scrolling view.
-        imageWidth = Math.max(320, Math.min(760, width - 16));
+        imageWidth = Math.max(304, Math.min(760, width - 16));
         imageHeight = Math.max(220, height - 16);
         super.init();
         var tabs = AssemblyColumn.tabs(operation(), complete(), AssemblyScreen::lang);
@@ -256,13 +291,13 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var operating = operationView();
         var buttons = operating != null ? footerButtons(operating)
                 : names() ? AssemblyColumn.footerButtons(nameEntry.renames(), AssemblyScreen::lang) : AssemblyColumn.footerButtons(AssemblyScreen::lang);
-        // The Operation page's footer holds as many keys as it shows (Clean where the column has a unit); the structure page's, Close and Datasheet, and the name's Apply where it names.
-        var footer = AssemblyColumn.footer(imageWidth, imageHeight, operating != null ? buttons.size() : names() ? 3 : 2);
+        var footer = operating == null ? AssemblyColumn.footer(imageWidth, imageHeight, names() ? 3 : 2)
+                : FluidGuiLayout.footer(imageWidth).stream().map(slot -> new Rect(slot.x(), imageHeight - 27, slot.width(), 18)).toList();
         apply = null;
         for (int i = 0; i < buttons.size(); i++) {
             var button = SkinButton.of(buttons.get(i), footer.get(i).moved(leftPos, topPos), this::act, AssemblyScreen::skin);
             addRenderableWidget(button);
-            if (buttons.get(i).key().equals("apply")) apply = button;
+            if (buttons.get(i).key().equals("apply")) apply = button.primary(true);
         }
         // The theme key shows the contrast sign; its hover names the panel shown.
         String theme = lang(ClientConfig.theme() == ClientConfig.Theme.DARK ? "fluid.theme.dark" : "fluid.theme.light");
@@ -275,6 +310,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         }, AssemblyScreen::skin).icon(Skin.Icon.THEME);
         themeKey.setTooltip(Tooltip.create(Component.literal(theme + "\n").append(Component.translatable("gui.icheme.fluid.theme.hint"))));
         addRenderableWidget(themeKey);
+        door = operating == null ? structureDoor : settingsDoor;
         if (drawing()) {
             var rows = rows();
             door.layout(AssemblyColumn.area(imageWidth, imageHeight), rows, GuiCanvas.measure(font));
@@ -284,13 +320,53 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             door.place(leftPos, topPos);
         }
         entries.clear();
+        entryUnits.clear();
+        clean = null;
+        reading = null;
         if (operating != null) {
-            var rows = OperationColumn.rows(operationInput(operating), AssemblyScreen::lang);
-            door.layout(AssemblyColumn.area(imageWidth, imageHeight), rows, GuiCanvas.measure(font));
-            door.keep(this::entry, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AssemblyScreen::skin)));
-            door.place(leftPos, topPos);
+            var layout = operationLayout();
+            addRenderableWidget(new RotarySwitchWidget(layout.selector().moved(leftPos, topPos), operationText("group.control"),
+                    operationText("off"), operationText("on"), operationText("group.control.hint"), AssemblyScreen::skin, this::switchState,
+                    () -> operationView() != null && !queued, on -> command(on ? AssemblyNetwork.Action.START : AssemblyNetwork.Action.STOP, List.of())));
+            for (var tab : OperationReadouts.tabs(layout, readout, settingsOnly(), AssemblyScreen::lang, GuiCanvas.measure(font)))
+                push(tab.button(), tab.slot());
+            var units = ClientConfig.operationUnits();
+            unitKey(footer.get(2), lang(units.mass() ? "fluid.mass_basis_short" : "fluid.mole_basis_short"), "fluid.table_basis.hint",
+                    () -> ClientConfig.basis(units.mass() ? ClientConfig.Basis.MOLE : ClientConfig.Basis.MASS));
+            unitKey(footer.get(3), units.temperature().symbol(), "column.temperature_unit.hint", () -> ClientConfig.temperature(units.temperature().next()));
+            unitKey(footer.get(4), units.pressure().symbol(), "fluid.pressure_unit.hint", () -> ClientConfig.pressure(units.pressure().next()));
+            unitKey(footer.get(5), units.time().suffix(), "fluid.flow_unit.hint", () -> ClientConfig.flowTime(units.time().next()));
+            if (showSettings()) {
+                var rows = operationRows(operating);
+                door.layout(layout.settings(), rows, GuiCanvas.measure(font));
+                door.keep(this::entry, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AssemblyScreen::skin)));
+                door.place(leftPos, topPos);
+            }
+            if (!settingsOnly() && readout == OperationReadouts.Page.INTEGRITY && operating.wear() != null) {
+                var spec = OperationColumn.clean(operationInput(operating), AssemblyScreen::lang);
+                clean = addRenderableWidget(SkinButton.of(spec, new Rect(0, 0, font.width(spec.text()) + 18, 18), this::act, AssemblyScreen::skin));
+                clean.visible = false;
+            }
         }
         built = signature();
+    }
+
+    private RotarySwitch.State switchState() {
+        var current = operationView();
+        return new RotarySwitch.State(pending == null ? current != null && current.running() : runBeforeCommand, pending != null);
+    }
+
+    private void unitKey(Rect slot, String name, String hint, Runnable change) {
+        var key = new SkinButton(leftPos + slot.x(), topPos + slot.y(), slot.w(), slot.h(), Component.literal(name), button -> {
+            change.run();
+            rebuildWidgets();
+        }, AssemblyScreen::skin).soft(true);
+        key.setTooltip(Tooltip.create(Component.translatable("gui.icheme." + hint)));
+        addRenderableWidget(key);
+    }
+
+    private List<Column.Row> operationRows(OperationView view) {
+        return OperationColumn.rows(operationInput(view), AssemblyScreen::lang, drafts, entryUnits);
     }
 
     /** A set point's LCD entry: what the player typed, else the set point in force; a typed text is kept until Apply. */
@@ -300,12 +376,17 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         box.setMaxLength(12);
         box.setFilter(text -> text.matches("-?[0-9]*[.,]?[0-9]*"));
         var view = operationView();
-        String shown = view == null ? "" : OperationColumn.values(view.setpoints(), ClientConfig.operationUnits()).getOrDefault(f.key(), "");
-        box.setValue(edited.contains(f.key()) ? drafts.getOrDefault(f.key(), shown) : shown);
+        var units = ClientConfig.operationUnits();
+        var draft = drafts.get(f.key());
+        var editUnits = draft == null ? units : draft.displayUnits(units);
+        entryUnits.put(f.key(), editUnits);
+        String shown = view == null ? "" : OperationColumn.values(view.setpoints(), units).getOrDefault(f.key(), "");
+        box.setValue(draft == null ? shown : draft.show(f.key(), units));
         box.setResponder(text -> {
-            if (text.equals(drafts.get(f.key()))) return;
-            drafts.put(f.key(), text);
-            edited.add(f.key());
+            if (followingEntries) return;
+            var now = operationView();
+            if (now != null && text.equals(OperationColumn.values(now.setpoints(), editUnits).get(f.key()))) drafts.remove(f.key());
+            else drafts.put(f.key(), OperationColumn.Draft.edit(f.key(), text, editUnits));
         });
         entries.put(f.key(), box);
         return addRenderableWidget(box);
@@ -328,21 +409,21 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         }
         var operating = operationView();
         if (operating != null) {
-            // The entries' keys and kinds, the switch's states; Apply's state follows the typing without a rebuild (containerTick).
+            out.add(readout + ":" + settingsOnly() + ":" + (operating.wear() != null));
             for (var row : OperationColumn.rows(operationInput(operating), AssemblyScreen::lang))
                 if (row instanceof Column.Group g) for (var r : g.rows()) out.add(r instanceof Column.Field f ? "field " + f.key() + " " + f.label() + " " + f.unit()
                         : r instanceof Column.Reading m ? "meter " + m.key() + " " + m.label() + " " + m.unit() : r.getClass().getSimpleName());
-            for (var b : ConstructorColumn.buttons(OperationColumn.rows(operationInput(operating), AssemblyScreen::lang))) out.add(b.key() + " " + b.active() + " " + b.latched());
-            // The footer's keys (Clean comes and goes with the unit, acts while the column stands); Apply's state is left out.
-            for (var b : footerButtons(operating)) if (!b.key().equals("apply")) out.add("footer " + b.key() + " " + b.active());
         }
         return out;
     }
 
     /** The Operation page's footer keys for {@code operating}. */
     private List<Column.Button> footerButtons(OperationView operating) {
-        var in = operationInput(operating);
-        return OperationColumn.footerButtons(in, OperationColumn.applies(in, drafts), AssemblyScreen::lang);
+        return OperationColumn.footerButtons(canApply(operating) || nameEntry.renames(), AssemblyScreen::lang);
+    }
+
+    private boolean canApply(OperationView operating) {
+        return operating.editable() && pending == null && !queued && OperationColumn.payload(operating.setpoints(), drafts) != null;
     }
 
     /** Rebuilds the widgets where they would show or stand otherwise. */
@@ -361,27 +442,33 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             case "datasheet" -> open(menu.origin().asLong());
             case "tab:structure" -> structureTab = true;
             case "tab:operation" -> structureTab = false;
-            case "start" -> command(AssemblyNetwork.Action.START, List.of());
-            case "stop" -> command(AssemblyNetwork.Action.STOP, List.of());
-            case "clean" -> command(AssemblyNetwork.Action.CLEAN, List.of());
+            case "settings" -> settingsOnly = true;
+            case "clean" -> {
+                var operating = operationView();
+                if (operating != null && OperationColumn.clean(operationInput(operating), AssemblyScreen::lang).active())
+                    command(AssemblyNetwork.Action.CLEAN, List.of());
+            }
             case "apply" -> {
                 // Apply sends the name typed in the title strip (N1), and on the Operation page the set points.
                 saveName();
                 var view = operationView();
-                if (view == null || !OperationColumn.applies(operationInput(view), drafts)) break;
-                var values = OperationColumn.parse(view.setpoints(), drafts, ClientConfig.operationUnits());
-                if (values != null) {
-                    command(AssemblyNetwork.Action.APPLY, values);
-                    sentApply = true;
-                }
+                if (view == null || !canApply(view)) break;
+                var values = OperationColumn.payload(view.setpoints(), drafts);
+                if (values != null) command(AssemblyNetwork.Action.APPLY, values);
             }
             default -> {
+                if (key.startsWith("readout:")) {
+                    glassView().release();
+                    readout = OperationReadouts.Page.valueOf(key.substring(8).toUpperCase(Locale.ROOT));
+                    settingsOnly = false;
+                }
             }
         }
         refresh();
     }
 
     private void press() {
+        if (queued || pending != null) return;
         PacketDistributor.sendToServer(new AssemblyNetwork.ValidatePayload(menu.containerId));
         queued = true;
         pressedAt = menu.view();
@@ -389,9 +476,15 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
 
     /** An Operation command: queued for the engine's next bucket; the switch and Apply stay off until its answer comes. */
     private void command(AssemblyNetwork.Action action, List<Double> values) {
-        PacketDistributor.sendToServer(new AssemblyNetwork.OperationPayload(menu.containerId, action, values));
-        commanded = true;
-        commandedAt = menu.view();
+        if (pending != null || queued) return;
+        var operating = operationView();
+        if (operating == null) return;
+        runBeforeCommand = operating.running();
+        sequence = Math.max(sequence, menu.answered()) + 1;
+        PacketDistributor.sendToServer(new AssemblyNetwork.OperationPayload(menu.containerId, sequence, action, values));
+        pending = action;
+        if (action == AssemblyNetwork.Action.APPLY) submittedDrafts = Map.copyOf(drafts);
+        if (apply != null) apply.active = nameEntry.renames();
     }
 
     private void open(long member) {
@@ -412,13 +505,14 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var view = view();
         if (menu.view() != seen) {
             if (queued && menu.view() != pressedAt) queued = false;
-            if (commanded && menu.view() != commandedAt) {
-                commanded = false;
-                // The answer to Apply shows the set points the column took: the entries follow them again.
-                if (sentApply) {
-                    edited.clear();
-                    drafts.clear();
-                    sentApply = false;
+            if (pending != null && menu.answered() == sequence) {
+                var current = view.operation();
+                boolean refused = !menu.refusal().isEmpty();
+                boolean waitingForStop = pending == AssemblyNetwork.Action.STOP && current != null && current.running();
+                if (refused || !waitingForStop) {
+                    if (pending == AssemblyNetwork.Action.APPLY && !refused) submittedDrafts.forEach(drafts::remove);
+                    submittedDrafts = Map.of();
+                    pending = null;
                 }
             }
             if (view.status() == AssemblyView.Status.COMPLETE && (seen == null || seen.status() != AssemblyView.Status.COMPLETE)) structureTab = false;
@@ -443,10 +537,20 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             return;
         }
         // An entry the player has not edited follows the set points in force; Apply follows what is typed, without a rebuild.
-        var values = OperationColumn.values(operating.setpoints(), ClientConfig.operationUnits());
-        for (var e : entries.entrySet())
-            if (!edited.contains(e.getKey()) && !e.getValue().isFocused() && !e.getValue().getValue().equals(values.get(e.getKey()))) e.getValue().setValue(values.get(e.getKey()));
-        if (apply != null) apply.active = OperationColumn.applies(operationInput(operating), drafts) || nameEntry.renames();
+        var units = ClientConfig.operationUnits();
+        var values = OperationColumn.values(operating.setpoints(), units);
+        followingEntries = true;
+        try {
+            for (var e : entries.entrySet()) {
+                if (drafts.containsKey(e.getKey()) || e.getValue().isFocused()) continue;
+                var shown = entryUnits.get(e.getKey());
+                String value = shown.equals(units) ? values.get(e.getKey()) : OperationColumn.values(operating.setpoints(), shown).get(e.getKey());
+                if (!e.getValue().getValue().equals(value)) e.getValue().setValue(value);
+            }
+        } finally {
+            followingEntries = false;
+        }
+        if (apply != null) apply.active = canApply(operating) || nameEntry.renames();
     }
 
     @Override
@@ -458,11 +562,11 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         skin.page(canvas, new Rect(0, 0, imageWidth, imageHeight));
         skin.hDivider(canvas, 8, imageWidth - 8, imageHeight - AssemblyColumn.DIVIDER);
         var operating = operationView();
-        var box = skin.well(canvas, AssemblyColumn.glass(imageWidth, imageHeight, drawing() || operating != null));
         list = null;
         listBox = null;
         drawingBox = null;
         if (drawing()) {
+            var box = skin.well(canvas, AssemblyColumn.glass(imageWidth, imageHeight, true));
             // The drawing at the left of the glass, the parts list at its right, its bar inside its right edge.
             var split = AssemblyColumn.split(box);
             block.fit(split.drawing());
@@ -483,16 +587,43 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             listBox = lines;
             drawingBox = split.drawing();
         } else if (operating != null) {
-            // The tables on the glass; where they are taller than it (a large design in a short window), it scrolls.
-            int need = OperationColumn.height(operating, ClientConfig.operationUnits(), AssemblyScreen::lang);
-            glassView.layout(box, box.right() - ScrollView.BAR, need);
-            var lines = need > box.h() ? new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h()) : box;
-            canvas.clip(box);
-            OperationColumn.glass(canvas, lines, glassView.offset(), operating, ClientConfig.operationUnits(), AssemblyScreen::lang, GuiCanvas.measure(font));
-            canvas.unclip();
-            glassView.drawBar(canvas, skin);
-        } else AssemblyColumn.note(canvas, lang(view().status() == AssemblyView.Status.NO_DESIGN ? "assembly.no_design" : "assembly.operation"), box);
+            skin.softKeys(canvas, FluidGuiLayout.softKeys(imageWidth, imageHeight));
+            skin.group(canvas, operationLayout().control(), List.of(lang(OperationColumn.KEY + "group.control")));
+            if (!settingsOnly()) drawReadout(canvas, skin, operating);
+        } else {
+            var box = skin.well(canvas, AssemblyColumn.glass(imageWidth, imageHeight, false));
+            AssemblyColumn.note(canvas, lang(view().status() == AssemblyView.Status.NO_DESIGN ? "assembly.no_design" : "assembly.operation"), box);
+        }
         g.pose().popPose();
+    }
+
+    private void drawReadout(GuiCanvas canvas, Skin skin, OperationView operating) {
+        var box = skin.well(canvas, operationLayout().glass());
+        var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
+        var measure = GuiCanvas.measure(font);
+        if (reading == null || operating != readoutSnapshot) {
+            reading = OperationReadouts.layout(readout, operating, ClientConfig.operationUnits(), AssemblyScreen::lang, lines.w(), measure);
+            readoutSnapshot = operating;
+        }
+        var scroll = glassView();
+        scroll.layout(box, box.right() - ScrollView.BAR, reading.height());
+        if (clean != null) {
+            var slot = reading.cleanSlot(lines, scroll.offset(), clean.getWidth());
+            clean.visible = slot != null && slot.inside(lines);
+            if (clean.visible) {
+                clean.setX(leftPos + slot.x());
+                clean.setY(topPos + slot.y());
+            }
+            var spec = OperationColumn.clean(operationInput(operating), AssemblyScreen::lang);
+            if (clean.active != spec.active()) {
+                clean.active = spec.active();
+                clean.setTooltip(Tooltip.create(Component.literal(spec.hint())));
+            }
+        }
+        canvas.clip(box);
+        reading.draw(canvas, lines, scroll.offset(), measure);
+        canvas.unclip();
+        scroll.drawBar(canvas, skin);
     }
 
     @Override
@@ -509,6 +640,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         // The status once, on the message display; its detail (where the structure changed) on hover.
         var operating = operationView();
         var status = operating != null ? OperationColumn.status(operating, AssemblyScreen::lang) : AssemblyColumn.status(view(), AssemblyScreen::position, AssemblyScreen::lang);
+        if (operating != null && pending == null && menu.answered() == sequence && !menu.refusal().isEmpty())
+            status = new AssemblyColumn.Status(menu.refusal(), Palette.WARN, menu.refusal());
         var line = AssemblyColumn.display(imageWidth);
         String words = font.plainSubstrByWidth(status.text(), line.w());
         skin.status(canvas, line, words, status.palette());
@@ -520,15 +653,19 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             var hint = door.draw(canvas, skin, x, y);
             if (hint != null) hovered = hint;
         } else if (operating != null) {
-            door.place(OperationColumn.rows(operationInput(operating), AssemblyScreen::lang), GuiCanvas.measure(font));
-            var hint = door.draw(canvas, skin, x, y);
-            if (hint != null) hovered = hint;
+            if (!settingsOnly() && reading != null && glassView().viewport().contains(x, y) && y < glassView().viewport().y() + 15)
+                hovered = reading.hint();
+            if (showSettings()) {
+                door.place(operationRows(operating), GuiCanvas.measure(font));
+                var hint = door.draw(canvas, skin, x, y);
+                if (hint != null) hovered = hint;
+            }
         }
     }
 
     /** Whether a door column shows: the drawing's, or the Operation page's. */
     private boolean door() {
-        return drawing() || operationView() != null;
+        return drawing() || operationView() != null && showSettings();
     }
 
     @Override
@@ -567,7 +704,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         if (tour.mouseClicked(font, width, height, mx, my)) return true;
         SkinField.clickOutside(this, mx, my);
         double x = mx - leftPos, y = my - topPos;
-        if (door() && door.press(x, y, button) || drawing() && listView.press(x, y, button) || operationView() != null && glassView.press(x, y, button)) return true;
+        if (door() && door.press(x, y, button) || drawing() && listView.press(x, y, button)
+                || operationView() != null && !settingsOnly() && glassView().press(x, y, button)) return true;
         if (drawing() && button == 0) {
             Slot hit = null;
             if (list != null && listBox != null && listBox.contains(x, y)) {
@@ -588,14 +726,15 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        return door.drag(my - topPos) || listView.drag(my - topPos) || glassView.drag(my - topPos) || super.mouseDragged(mx, my, button, dx, dy);
+        return door() && door.drag(my - topPos) || drawing() && listView.drag(my - topPos)
+                || operationView() != null && !settingsOnly() && glassView().drag(my - topPos) || super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         door.release();
         listView.release();
-        glassView.release();
+        glassView().release();
         return super.mouseReleased(mx, my, button);
     }
 
@@ -603,7 +742,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
         if (tour.isOpen()) return true;
         double x = mx - leftPos, y = my - topPos;
-        return door() && door.wheel(x, y, vertical) || drawing() && listView.wheel(x, y, vertical) || operationView() != null && glassView.wheel(x, y, vertical) || super.mouseScrolled(mx, my, horizontal, vertical);
+        return door() && door.wheel(x, y, vertical) || drawing() && listView.wheel(x, y, vertical)
+                || operationView() != null && !settingsOnly() && glassView().wheel(x, y, vertical) || super.mouseScrolled(mx, my, horizontal, vertical);
     }
 
     // Texts (plan section 5.3).

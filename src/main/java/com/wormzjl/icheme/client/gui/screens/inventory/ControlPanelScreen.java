@@ -48,6 +48,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** A tour's anchor on the screen: the title, the list key, Close or Apply, else a door row's widget or group (ScreenTours.controlFrame). */
     private com.wormzjl.icheme.client.gui.common.kit.Rect anchor(String key, boolean reveal) {
+        if (page.equals("column") && key.equals("start")) {
+            var selector = OperationColumn.dcsSelectorSlot(door.columns());
+            return selector == null ? null : TourAnchors.reveal(door.view(), selector, reveal).moved(leftPos, topPos);
+        }
         var frame = ScreenTours.controlFrame(layout, title.getString(), GuiCanvas.measure(font));
         if (key.equals("page") && !door.columns().isEmpty())
             return com.wormzjl.icheme.client.gui.common.TourAnchors.reveal(door.view(), ScreenTours.page(door.columns()), reveal).moved(leftPos, topPos);
@@ -99,6 +103,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private long column;
     private com.wormzjl.icheme.science.plant.column.OperationView operation;
     private final Map<String, String> columnDrafts = new HashMap<>();
+    private boolean stoppingColumn;
+
+    private boolean columnPending() {
+        return pending || stoppingColumn;
+    }
 
     private String columnLabel() {
         return columns.stream().filter(c -> c.getLong("id") == column).map(c -> c.getString("label")).findFirst().orElse("");
@@ -117,11 +126,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private List<Column.Row> columnPage() {
         if (operation == null) return List.of(new Column.Group(columnLabel(), null, List.of(new Column.Paragraph(tr("control.waiting"), Palette.TEXT))));
         var status = OperationColumn.status(operation, ControlPanelScreen::tr);
-        boolean note = pending || !reply.isBlank();
+        boolean note = columnPending() || !reply.isBlank();
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Group(columnLabel(), status.hint(),
-                List.of(new Column.Paragraph(pending ? tr("control.pending") : !reply.isBlank() ? reply : status.text(), note ? Palette.TEXT : status.palette(), status.hint()))));
-        rows.addAll(OperationColumn.rows(new OperationColumn.Input(operation, pending, ClientConfig.operationUnits()), ControlPanelScreen::tr));
+                List.of(new Column.Paragraph(GuiCanvas.measure(font).cut(columnPending() ? tr("control.pending") : !reply.isBlank() ? reply : status.text(), 100),
+                                note ? Palette.TEXT : status.palette(), !reply.isBlank() ? reply : status.hint()))));
+        rows.add(OperationColumn.controlGroup(ControlPanelScreen::tr));
+        rows.addAll(OperationColumn.rows(new OperationColumn.Input(operation, columnPending(), ClientConfig.operationUnits()), ControlPanelScreen::tr));
         return rows;
     }
 
@@ -413,6 +424,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             ack = view.getLong("ack");
             pending = false;
             reply = view.getString("reply").equals("APPLIED") ? "" : view.getString("reply");
+            if (!reply.isEmpty()) stoppingColumn = false;
             if (page.equals("column") && reply.isEmpty()) columnDrafts.clear();
             if (page.equals("converter") && reply.isEmpty()) converterDrafts.clear();
             if (view.hasUUID("ackPanel") && view.getString("reply").equals("APPLIED")) {
@@ -425,6 +437,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                     }
             }
         }
+        if (operation == null || !operation.running()) stoppingColumn = false;
         for (var t : controllers) {
             var id = t.getUUID("id");
             var d = drafts.get(id);
@@ -460,6 +473,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 (spec, slot) ->
                         addRenderableWidget(
                                 SkinButton.of(spec, slot, this::act, ControlPanelScreen::skin)));
+        var selector = OperationColumn.dcsSelectorSlot(door.columns());
+        if (selector != null) {
+            String key = "gui.icheme." + OperationColumn.KEY;
+            var widget = new RotarySwitchWidget(selector, Component.translatable(key + "group.control"),
+                    Component.translatable(key + "off"), Component.translatable(key + "on"), Component.translatable(key + "group.control.hint"), ControlPanelScreen::skin,
+                    () -> new RotarySwitch.State(operation != null && operation.running(), columnPending()),
+                    () -> page.equals("column") && operation != null, on -> act(on ? "start" : "stop"));
+            door.keep(addRenderableWidget(widget), selector);
+        }
         if (layout.chooser() != null) {
             var r = layout.chooser();
             addRenderableWidget(
@@ -498,7 +520,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         .primary(true);
         apply.active = page.equals("converter") ? converterTag() != null && !pending
                 : page.equals("column")
-                ? operation != null && operation.editable() && !pending
+                ? operation != null && operation.editable() && !columnPending()
                 : draft() != null && !pending && !page.equals("controllers");
         addRenderableWidget(apply);
         var help = tour.key(ScreenTours.help(imageWidth).moved(leftPos, topPos), ControlPanelScreen::skin);
@@ -552,7 +574,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + ":"
                 + converters.stream().map(c -> c.getLong("id") + c.getString("mode") + c.getBoolean("pending") + c.getString("rule") + c.getString("fluid").isEmpty()).toList()
                 + "/"
-                + pending;
+                + pending + ":" + stoppingColumn;
     }
 
     private AbstractWidget field(Column.Field f, Rect r) {
@@ -622,13 +644,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         } else if (key.startsWith("column:")) {
             column = Long.parseLong(key.substring(7));
             operation = null;
+            stoppingColumn = false;
             columnDrafts.clear();
             reply = "";
             page = "column";
             ControlNetwork.selectColumn(menu.containerId, column);
         } else if (page.equals("column") && (key.equals("start") || key.equals("stop"))) {
-            if (operation != null && !pending) {
-                ControlNetwork.column(menu.containerId, new ColumnCommands.Command(column, key.equals("start") ? ColumnCommands.Action.START : ColumnCommands.Action.STOP, List.of()));
+            if (operation != null && !columnPending()) {
+                stoppingColumn = key.equals("stop");
+                ControlNetwork.column(menu.containerId, new ColumnCommands.Command(column, stoppingColumn ? ColumnCommands.Action.STOP : ColumnCommands.Action.START, List.of()));
                 pending = true;
             }
         } else if (key.startsWith("controller:")) {
@@ -729,7 +753,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             return;
         }
         if (page.equals("column")) {
-            if (operation == null || pending) return;
+            if (operation == null || columnPending()) return;
             var values = OperationColumn.parse(operation.setpoints(), columnDrafts, ClientConfig.operationUnits());
             if (values == null) {
                 reply = tr("control.invalid");

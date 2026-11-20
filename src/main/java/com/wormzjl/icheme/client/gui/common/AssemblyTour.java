@@ -30,9 +30,11 @@ public final class AssemblyTour {
         out.put("tab:structure", tabs.get(0));
         out.put("tab:operation", tabs.get(1));
         out.put("status", AssemblyColumn.display(width));
-        var glass = AssemblyColumn.glass(width, height, true);
+        var glass = operation ? OperationColumn.layout(width, height).glass() : AssemblyColumn.glass(width, height, true);
         out.put("glass", glass);
-        if (!operation) {
+        if (operation) {
+            out.put("start", OperationColumn.layout(width, height).selector());
+        } else {
             var split = AssemblyColumn.split(glass);
             out.put("drawing", split.drawing());
             out.put("list", split.list());

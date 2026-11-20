@@ -340,6 +340,31 @@ class KitLayoutTest {
         assertEquals(List.of("Mass flow", "kg/min"), flows.texts().subList(0, flows.lead()), "the label's words and the unit, each whole");
     }
 
+    @Test
+    void aWiderSuffixKeepsLongUnitsAfterAlignedValuesWhenLabelsStack() {
+        var settings = new Column.Group("Set points", null, List.of(
+                new Column.Field("feed", "Feed flow", "kmol/min", null),
+                new Column.Field("reflux", "Reflux ratio", "mol/mol", null),
+                new Column.Reading("duty", "Reboiler energy", "31.2", "kJ/mol", null)), 50);
+        for (int width : new int[]{140, 188, 300}) {
+            var placed = Column.place(List.of(settings), 0, 0, width, M, Column.Metrics.COMPACT);
+            var slots = placed.slots();
+            int boxX = slots.get("feed").x();
+            assertEquals(boxX, slots.get("reflux").x());
+            assertEquals(boxX, slots.get("duty").x());
+            assertEquals(width == 140, slots.get("feed").y() > placed.rows().get(1).rect().y());
+            for (var row : placed.rows().subList(1, 4)) {
+                var box = row.slots().values().iterator().next();
+                assertEquals(Column.BOX, box.w());
+                assertEquals(50, row.rect().right() - box.right() - 3);
+                assertTrue(M.width(row.texts().getLast()) <= 50);
+            }
+            assertEquals("kmol/min", placed.rows().get(1).texts().getLast());
+            assertEquals("mol/mol", placed.rows().get(2).texts().getLast());
+            assertEquals("kJ/mol", placed.rows().get(3).texts().getLast());
+        }
+    }
+
     /**
      * Batch 2026-11-17-dynamic-settling (owner: "C: bars and section"): a gauge is a label, a bar in its colour and a value
      * in a meter's box place with its unit after it. A group's bars start after its widest gauge label and end at one x;

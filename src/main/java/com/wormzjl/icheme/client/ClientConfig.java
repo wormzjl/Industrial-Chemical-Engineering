@@ -158,7 +158,7 @@ public final class ClientConfig {
      * assembly screen and the DCS console take them from (finding C16, batch 2026-11-13-codebase-review).
      */
     public static com.wormzjl.icheme.client.gui.common.OperationColumn.Units operationUnits() {
-        return new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(temperature(), pressure(), flowTime());
+        return new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(temperature(), pressure(), flowTime(), basis() == Basis.MASS);
     }
 
     /** The pollution map's layer (batch 2026-11-18-ground-pollution, G3), BOTH before the config has loaded. */
