@@ -25,11 +25,12 @@ package com.wormzjl.icheme.network;
  * hydraulics and the accepted solve route on the shared Assembly and DCS view, and correlates Assembly Operation
  * replies with their commands. {@code icheme-11} correlates each queued Assembly and DCS column action with its reply.
  * {@code icheme-12} extends command correlation. {@code icheme-13} identifies the column port in a full-outlet condition.
- * {@code icheme-14} carries placed-column stream compositions, air condenser duty and ejector readings.</p>
+ * {@code icheme-14} carries placed-column stream compositions, air condenser duty and ejector readings.
+ * {@code icheme-15} carries stream temperature, pressure, provenance and phase shares in assembly and DCS column views.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-14";
+    public static final String VERSION = "icheme-15";
 
     private NetworkProtocol() {
     }

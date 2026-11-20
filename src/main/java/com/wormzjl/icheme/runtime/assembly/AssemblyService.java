@@ -473,17 +473,11 @@ public final class AssemblyService {
             if (air == null && !ColumnBlueprint.CONDENSER.equals(cooled)) air = OperationView.AirCondenser.UNKNOWN;
             var unit = view.running() ? world.column(position(level, origin.asLong())) : null;
             var water = unit == null || unit.condensers().isEmpty() ? installedWater(level, world, report, cooled) : unit.condensers();
-            if (!water.isEmpty()) {
-                // An indirect side exchanges heat with the process and carries the same bulk compounds out as in.
-                var fractions = world.columnCondenserWater(water);
-                fluids.add(new Composition(CompositionKind.CONDENSER_WATER_IN, 0, fractions));
-                fluids.add(new Composition(CompositionKind.CONDENSER_WATER_OUT, 0, fractions));
-            }
+            if (!water.isEmpty()) fluids.addAll(world.columnCondenserWater(water));
             if (design.ejector() && !design.vacuumPump()) {
                 var installed = installedEjector(level, world, report);
                 ejector = installed == null ? OperationView.Ejector.UNKNOWN : installed.reading();
-                fluids.add(new Composition(CompositionKind.EJECTOR_MOTIVE, 0,
-                        installed == null ? List.of() : installed.motive()));
+                fluids.add(installed == null ? new Composition(CompositionKind.EJECTOR_MOTIVE, 0, List.of()) : installed.motive());
             }
         }
         return view.withReadings(fluids, air, ejector);

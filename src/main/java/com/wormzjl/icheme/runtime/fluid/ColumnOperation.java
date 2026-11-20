@@ -20,6 +20,7 @@ import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import java.util.*;
@@ -468,8 +469,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double massRate=actual!=null?mass(actual.moles())/seconds:absentProduct?0:Double.NaN;
             double temperature=portTemperature(t,s.port(),s.index(),product,actual);
             streams.add(new OperationView.Stream(s.port(),s.index(),rate,massRate,target,targetMass,temperature,pressure,held));
-            compositions.add(new OperationView.Composition(OperationView.CompositionKind.of(s.port()),s.index(),
-                    actual==null?List.of():fractions(axis,weights,actual.moles())));
+            var composition=nozzleComposition(s);
+            compositions.add(composition==null?cycleComposition(s,actual,step,bookedTable):composition);
         }
         for(int j=0,n=set.pumparoundsPerFeed().length;j<n;j++)compositions.add(j<r.pumparoundCompositions.size()
                 ?r.pumparoundCompositions.get(j):new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,j,List.of()));
@@ -499,6 +500,94 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 compositions,air,null);
     }
 
+    private @Nullable OperationView.Composition nozzleComposition(ColumnUnit.Station station) {
+        Long owner=registry.owner(station.device());
+        if(owner==null)return null;
+        var result=coordinator.lastResult(owner).orElse(null);
+        if(result==null||!(result.advancedSeconds()>0))return null;
+        var graph=result.graph();
+        for(var pipe:graph.pipes()) {
+            boolean first=graph.reservoirs().get(pipe.first()).id()==station.device();
+            boolean second=graph.reservoirs().get(pipe.second()).id()==station.device();
+            if(!first&&!second)continue;
+            boolean forward=station.port().inlet()?second:first;
+            var transfer=bookedTransfer(result,pipe.id(),forward);
+            if(transfer==null||!(transfer.massKg()>0))continue;
+            var reading=flowingObservation(result,pipe.id(),forward);
+            var local=coordinator.model(owner);
+            var sample=transferredComposition(OperationView.CompositionKind.of(station.port()),station.index(),local.components(),
+                    local.molecularWeights(),transfer.phaseMoles(),reading==null?Double.NaN:reading.temperature(),
+                    reading==null?Double.NaN:forward?reading.firstPressure():reading.secondPressure());
+            if(sample.state()!=null)return sample;
+        }
+        return null;
+    }
+
+    private OperationView.Composition cycleComposition(ColumnUnit.Station station,@Nullable Account actual,
+                                                        @Nullable ColumnCycle.Step step,@Nullable SplitTable table) {
+        var kind=OperationView.CompositionKind.of(station.port());
+        if(actual==null)return new OperationView.Composition(kind,station.index(),List.of());
+        var fractions=fractions(axis,weights,actual.moles());
+        if(fractions.isEmpty()||table==null)return new OperationView.Composition(kind,station.index(),fractions);
+        double temperature=Double.NaN,pressure=Double.NaN;
+        if(station.port()==Port.FEED||step!=null&&step.passing()) {
+            temperature=table.reference().feedTemperature(actual.energy()/actual.total());
+        } else if(station.port()==Port.STEAM) {
+            var steam=table.reference().steamTemperatures();
+            if(station.index()<steam.length)temperature=steam[station.index()];
+        } else {
+            int product=table.product(station.port(),station.index());
+            if(product>=0) {
+                var booked=table.products().get(product);
+                temperature=booked.temperature();
+                pressure=booked.pressure();
+            }
+        }
+        var state=new OperationView.StreamState(positiveReading(temperature),positiveReading(pressure),
+                OperationView.ReadingSource.COLUMN_CYCLE,List.of());
+        return new OperationView.Composition(kind,station.index(),fractions,state);
+    }
+
+    static @Nullable PipeTransfer.Stream bookedTransfer(PassiveIntervalSolver.Result result,long pipe,boolean forward) {
+        for(var transfer:result.pipeTransfers())if(transfer.pipeId()==pipe)return forward?transfer.forward():transfer.reverse();
+        return null;
+    }
+
+    /** End-of-interval intensives apply only while the sampled direction is still flowing. */
+    static @Nullable com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.PipeObservation flowingObservation(
+            PassiveIntervalSolver.Result result,long pipe,boolean forward) {
+        for(var reading:result.observations())if(reading.pipe()==pipe&&reading.flowing()
+                &&(reading.massFlow()>0)==forward)return reading;
+        return null;
+    }
+
+    /** Accepted directional transport, in the pipe transfer's organic/aqueous/vapor order and excluding solids. */
+    static OperationView.Composition transferredComposition(OperationView.CompositionKind kind,int index,List<String> components,
+            double[] weights,double[][] phaseMoles,double temperature,double pressure) {
+        double[] amounts=new double[weights.length];
+        double[] phaseTotals=new double[phaseMoles.length],phaseMasses=new double[phaseMoles.length];
+        for(int p=0;p<phaseMoles.length;p++)for(int c=0;c<weights.length;c++) {
+            double n=phaseMoles[p][c];
+            amounts[c]+=n;
+            phaseTotals[p]+=n;
+            phaseMasses[p]+=n*weights[c];
+        }
+        var fractions=fractions(components,weights,amounts);
+        if(fractions.isEmpty())return new OperationView.Composition(kind,index,fractions);
+        double total=Arrays.stream(phaseTotals).sum(),mass=Arrays.stream(phaseMasses).sum();
+        var shares=new ArrayList<OperationView.PhaseShare>();
+        OperationView.FluidPhase[] order={OperationView.FluidPhase.ORGANIC,OperationView.FluidPhase.AQUEOUS,OperationView.FluidPhase.VAPOR};
+        for(int p=0;p<order.length;p++) {
+            if(phaseTotals[p]>0)shares.add(new OperationView.PhaseShare(order[p],phaseTotals[p]/total,phaseMasses[p]/mass));
+        }
+        return new OperationView.Composition(kind,index,fractions,new OperationView.StreamState(positiveReading(temperature),
+                positiveReading(pressure),OperationView.ReadingSource.NOZZLE,shares));
+    }
+
+    private static double positiveReading(double value) {
+        return value>0&&Double.isFinite(value)?value:Double.NaN;
+    }
+
     /** Fluid-only fractions of a booked account or pipe transfer, in material-axis order. */
     static List<OperationView.Fraction> fractions(List<String> components,double[] weights,double[] moles) {
         double total=0;
@@ -518,11 +607,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var samples=new ArrayList<OperationView.Composition>();
         for(var pa:input.pumparounds()) {
             var tray=inspection.nodes().get(pa.drawTray());var moles=new double[axis.size()];
-            for(int c=0;c<basis.componentCount();c++) {
-                int k=axis.indexOf(basis.componentId(c));
-                if(k>=0&&!SplitTable.WATER.equals(axis.get(k)))moles[k]+=tray.liquidFractions().get(c);
+            if(tray.liquidMolPerSecond()>0) {
+                for(int c=0;c<basis.componentCount();c++) {
+                    int k=axis.indexOf(basis.componentId(c));
+                    if(k>=0&&!SplitTable.WATER.equals(axis.get(k)))moles[k]+=tray.liquidFractions().get(c);
+                }
             }
-            samples.add(new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,samples.size(),fractions(axis,weights,moles)));
+            var fractions=fractions(axis,weights,moles);
+            var phases=fractions.isEmpty()?List.<OperationView.PhaseShare>of()
+                    :List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC,1,1));
+            var state=new OperationView.StreamState(tray.temperatureKelvin(),tray.pressurePascal(),OperationView.ReadingSource.SOLVED,phases);
+            samples.add(new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,samples.size(),fractions,state));
         }
         return List.copyOf(samples);
     }

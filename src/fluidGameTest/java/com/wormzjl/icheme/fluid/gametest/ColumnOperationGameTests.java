@@ -553,8 +553,11 @@ public final class ColumnOperationGameTests {
         var drawSamples = view.compositions().stream()
                 .filter(s -> s.kind() == OperationView.CompositionKind.PUMPAROUND_DRAW).toList();
         life.check(drawSamples.size() == unit.setpoints().pumparoundsPerFeed().length
-                        && drawSamples.stream().allMatch(s -> !s.fractions().isEmpty()),
-                "Every pumparound has a solved draw-tray composition");
+                        && drawSamples.stream().allMatch(s -> !s.fractions().isEmpty() && s.state() != null
+                                && s.state().source() == OperationView.ReadingSource.SOLVED
+                                && s.state().temperature() > 0 && s.state().pressure() > 0
+                                && s.state().phases().equals(List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, 1, 1)))),
+                "Every pumparound has a solved draw-tray reading of its sampled organic liquid");
 
         var ports = new HashSet<Long>();
         for (var s : unit.stations()) ports.add(s.device());
@@ -618,6 +621,12 @@ public final class ColumnOperationGameTests {
         life.check(coolingWater.size() == 2 && !coolingWater.getFirst().fractions().isEmpty()
                         && coolingWater.getFirst().fractions().equals(coolingWater.getLast().fractions()),
                 "The installed condenser publishes the same actual components at its water inlet and outlet");
+        var inletState = coolingWater.getFirst().state();
+        var outletState = coolingWater.getLast().state();
+        life.check(inletState != null && outletState != null
+                        && inletState.source() == OperationView.ReadingSource.NOZZLE && outletState.source() == OperationView.ReadingSource.NOZZLE
+                        && inletState.temperature() > 0 && outletState.temperature() > inletState.temperature(),
+                "The inlet and outlet carry separate port readings, with warmer water leaving the condenser");
     }
 
     /** The column at its outlet's limit with the feed all but cut; a column that stops instead fails the test. */

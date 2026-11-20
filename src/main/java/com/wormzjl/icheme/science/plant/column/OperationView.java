@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
@@ -78,12 +79,53 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         }
     }
 
-    /** The fluid's composition across all its phases, on a zero-based stream index. Empty means unavailable. */
-    public record Composition(CompositionKind kind, int index, List<Fraction> fractions) {
+    /** The fluid across all its phases, on a zero-based stream index. Empty fractions or a null state mean unavailable. */
+    public record Composition(CompositionKind kind, int index, List<Fraction> fractions, @Nullable StreamState state) {
+        public Composition(CompositionKind kind, int index, List<Fraction> fractions) {
+            this(kind, index, fractions, null);
+        }
+
         public Composition {
             Objects.requireNonNull(kind, "kind");
             if (index < 0) throw new IllegalArgumentException("A stream's index is 0 or more");
             fractions = List.copyOf(fractions);
+        }
+    }
+
+    /** The accepted data behind the composition and intensive readings. */
+    public enum ReadingSource { COLUMN_CYCLE, SOLVED, NOZZLE }
+
+    public enum FluidPhase { VAPOR, ORGANIC, AQUEOUS }
+
+    /** Temperature in K and absolute pressure in Pa. NaN or empty phase shares mean unavailable. */
+    public record StreamState(double temperature, double pressure, ReadingSource source, List<PhaseShare> phases) {
+        public StreamState {
+            Objects.requireNonNull(source, "source");
+            if (!validReading(temperature) || !validReading(pressure))
+                throw new IllegalArgumentException("Invalid stream temperature or pressure");
+            phases = List.copyOf(phases);
+            var seen = EnumSet.noneOf(FluidPhase.class);
+            double moles = 0, mass = 0;
+            for (var phase : phases) {
+                if (!seen.add(phase.phase())) throw new IllegalArgumentException("Duplicate stream phase");
+                moles += phase.moleFraction();
+                mass += phase.massFraction();
+            }
+            if (!phases.isEmpty() && (Math.abs(moles - 1) > 1e-8 || Math.abs(mass - 1) > 1e-8))
+                throw new IllegalArgumentException("Stream phase fractions must sum to one");
+        }
+
+        private static boolean validReading(double value) {
+            return Double.isNaN(value) || value > 0 && Double.isFinite(value);
+        }
+    }
+
+    /** A phase's shares of the total fluid moles and mass. */
+    public record PhaseShare(FluidPhase phase, double moleFraction, double massFraction) {
+        public PhaseShare {
+            Objects.requireNonNull(phase, "phase");
+            if (!(moleFraction >= 0 && moleFraction <= 1) || !(massFraction >= 0 && massFraction <= 1))
+                throw new IllegalArgumentException("Invalid stream phase fraction");
         }
     }
 

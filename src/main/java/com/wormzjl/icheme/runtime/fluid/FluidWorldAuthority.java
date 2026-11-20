@@ -1562,28 +1562,81 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
     }
 
-    /** Condenser utility fluid moving through the installed sides in their inlet-to-outlet direction, pooled by molar flow. */
-    public List<OperationView.Fraction> columnCondenserWater(List<Long> sides) {
+    /** The accepted transport across each end of the condenser utility, with parallel flow rates pooled. */
+    public List<OperationView.Composition> columnCondenserWater(List<Long> sides) {
         owned();
         var coordinator=runtime.coordinator();
-        double[] rates=new double[componentNames.size()];
+        var inlet=new CondenserEnd(OperationView.CompositionKind.CONDENSER_WATER_IN);
+        var outlet=new CondenserEnd(OperationView.CompositionKind.CONDENSER_WATER_OUT);
         for(long side:sides) {
             Long owner=registry.owner(side);
-            if(owner==null)return List.of();
+            if(owner==null)return List.of(inlet.unavailable(),outlet.unavailable());
             var result=coordinator.lastResult(owner).orElse(null);
-            if(result==null||!(result.advancedSeconds()>0))return List.of();
-            var fluid=bookedForward(result,PhysicalFluidTopology.sideIdentity(side));
-            if(fluid==null)return List.of();
-            // An island may be on a smaller component axis than the global model.
-            var moles=IslandSets.amounts(fluid.componentMoles(),coordinator.model(owner),model);
-            for(int c=0;c<moles.length;c++)rates[c]+=moles[c]/result.advancedSeconds();
+            if(result==null||!(result.advancedSeconds()>0))return List.of(inlet.unavailable(),outlet.unavailable());
+            long passageId=PhysicalFluidTopology.sideIdentity(side);
+            var passage=result.graph().pipes().stream().filter(pipe->pipe.id()==passageId).findFirst().orElse(null);
+            if(passage==null)return List.of(inlet.unavailable(),outlet.unavailable());
+            var flow=ColumnOperation.bookedTransfer(result,passageId,true);
+            if(flow==null||!(flow.massKg()>0))continue;
+            var local=coordinator.model(owner);
+            inlet.add(result,local,passage.first(),passageId,true);
+            outlet.add(result,local,passage.second(),passageId,false);
         }
-        return ColumnOperation.fractions(componentNames,model.molecularWeights(),rates);
+        return List.of(inlet.reading(),outlet.reading());
     }
 
-    public record ColumnEjector(OperationView.Ejector reading,List<OperationView.Fraction> motive) {
-        public ColumnEjector {motive=List.copyOf(motive);}
+    private final class CondenserEnd {
+        private final OperationView.CompositionKind kind;
+        private final double[][] rates=new double[3][componentNames.size()];
+        private boolean sampled,missing;
+        private double temperature=Double.NaN,pressure=Double.NaN;
+
+        private CondenserEnd(OperationView.CompositionKind kind) {
+            this.kind=kind;
+        }
+
+        private void add(PassiveIntervalSolver.Result result,FluidThermodynamics local,int node,long passage,boolean entering) {
+            var graph=result.graph();
+            var state=graph.reservoirs().get(node).state();
+            boolean moved=false;
+            for(var pipe:graph.pipes()) {
+                if(pipe.id()==passage||pipe.first()!=node&&pipe.second()!=node)continue;
+                boolean forward=(pipe.second()==node)==entering;
+                var stream=ColumnOperation.bookedTransfer(result,pipe.id(),forward);
+                if(stream==null||!(stream.massKg()>0))continue;
+                var phases=stream.phaseMoles();
+                boolean fluid=false;
+                for(int p=0;p<phases.length;p++) {
+                    // An island may be on a smaller component axis than the global model.
+                    var amounts=IslandSets.amounts(phases[p],local,model);
+                    for(int c=0;c<amounts.length;c++) {
+                        rates[p][c]+=amounts[c]/result.advancedSeconds();
+                        fluid|=amounts[c]>0;
+                    }
+                }
+                if(!fluid)continue;
+                moved=true;
+                var observation=ColumnOperation.flowingObservation(result,pipe.id(),forward);
+                double t=observation==null?Double.NaN:state.temperature();
+                double p=observation==null?Double.NaN:state.pressure();
+                temperature=!sampled||temperature==t?t:Double.NaN;
+                pressure=!sampled||pressure==p?p:Double.NaN;
+                sampled=true;
+            }
+            missing|=!moved;
+        }
+
+        private OperationView.Composition reading() {
+            if(missing)return unavailable();
+            return ColumnOperation.transferredComposition(kind,0,componentNames,model.molecularWeights(),rates,temperature,pressure);
+        }
+
+        private OperationView.Composition unavailable() {
+            return new OperationView.Composition(kind,0,List.of());
+        }
     }
+
+    public record ColumnEjector(OperationView.Ejector reading,OperationView.Composition motive) {}
 
     /** The installed steam ejector's readings and motive composition from its island's last accepted interval. */
     public @org.jetbrains.annotations.Nullable ColumnEjector columnEjector(long id) {
@@ -1601,20 +1654,18 @@ public final class FluidWorldAuthority implements AutoCloseable {
             } else if(observation.pipe()==nozzle)motive=observation.firstPressure();
         }
         double massRate=Double.NaN,molarRate=Double.NaN;
-        List<OperationView.Fraction> fractions=List.of();
-        var steam=bookedForward(result,nozzle);
+        var composition=new OperationView.Composition(OperationView.CompositionKind.EJECTOR_MOTIVE,0,List.of());
+        var steam=ColumnOperation.bookedTransfer(result,nozzle,true);
         if(steam!=null&&result.advancedSeconds()>0) {
             var local=coordinator.model(owner);var moles=steam.componentMoles();
             massRate=steam.massKg()/result.advancedSeconds();
             molarRate=Arrays.stream(moles).sum()/result.advancedSeconds();
-            fractions=ColumnOperation.fractions(local.components(),local.molecularWeights(),moles);
+            var observation=ColumnOperation.flowingObservation(result,nozzle,true);
+            composition=ColumnOperation.transferredComposition(OperationView.CompositionKind.EJECTOR_MOTIVE,0,
+                    local.components(),local.molecularWeights(),steam.phaseMoles(),
+                    observation==null?Double.NaN:observation.temperature(),observation==null?Double.NaN:observation.firstPressure());
         }
-        return new ColumnEjector(new OperationView.Ejector(suction,discharge,motive,massRate,molarRate),fractions);
-    }
-
-    private static @org.jetbrains.annotations.Nullable PipeTransfer.Stream bookedForward(PassiveIntervalSolver.Result result,long pipe) {
-        for(var transfer:result.pipeTransfers())if(transfer.pipeId()==pipe)return transfer.forward();
-        return null;
+        return new ColumnEjector(new OperationView.Ejector(suction,discharge,motive,massRate,molarRate),composition);
     }
     /**
      * The column unit a control loop with output {@code output} plans the feed of (W6.3): the unit at {@code master} (the

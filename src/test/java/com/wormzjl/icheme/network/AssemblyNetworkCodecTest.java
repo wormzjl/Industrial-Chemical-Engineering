@@ -126,8 +126,14 @@ class AssemblyNetworkCodecTest {
         var fluids = List.of(
                 new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of(
                         new OperationView.Fraction("nitrogen", .75, .82),
-                        new OperationView.Fraction("water", .25, .18))),
+                        new OperationView.Fraction("water", .25, .18)),
+                        new OperationView.StreamState(325.15, 125_000, OperationView.ReadingSource.NOZZLE, List.of(
+                                new OperationView.PhaseShare(OperationView.FluidPhase.VAPOR, .75, .82),
+                                new OperationView.PhaseShare(OperationView.FluidPhase.AQUEOUS, .25, .18)))),
                 new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW, 2, List.of()),
+                new OperationView.Composition(OperationView.CompositionKind.DRAW, 1, List.of(
+                        new OperationView.Fraction("pentane", 1, 1)),
+                        new OperationView.StreamState(370, Double.NaN, OperationView.ReadingSource.COLUMN_CYCLE, List.of())),
                 new OperationView.Composition(OperationView.CompositionKind.EJECTOR_MOTIVE, 0, List.of(
                         new OperationView.Fraction("water", 1, 1))));
         var ejector = new OperationView.Ejector(18_000, 112_000, 670_000, .25, 13.88);

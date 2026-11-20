@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.network.SimulatorResults;
+import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
@@ -9,6 +10,8 @@ import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
 import com.wormzjl.icheme.testworld.ColumnTestWorld;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.world.level.block.ProcessSimulatorBlock;
@@ -74,13 +77,60 @@ public final class ColumnTestWorldReviewWorld {
             ended[1] = ok;
         }, true);
         ColumnTestWorld.begin(start);
+        long[] deadline = {0}, nextSample = {0};
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
                 .thenExecute(() -> {
-                    rig.plant.release();
-                    if (!ended[1]) helper.fail("The column test world's start stopped at " + start.state());
+                    if (!ended[1]) {
+                        rig.plant.release();
+                        helper.fail("The column test world's start stopped at " + start.state());
+                    }
+                    deadline[0] = rig.plant.world.onlineTick() + 1600;
+                })
+                .thenWaitUntil(() -> {
+                    rig.paced();
+                    long now = rig.plant.world.onlineTick();
+                    if (now >= deadline[0]) return;
+                    helper.assertTrue(now >= nextSample[0], "Waiting for the next accepted stream samples");
+                    nextSample[0] = now + 20;
+                    assertStreamReadings(helper, rig);
+                })
+                .thenExecute(() -> {
+                    try {
+                        assertStreamReadings(helper, rig);
+                    } finally {
+                        rig.plant.release();
+                    }
                 })
                 .thenSucceed();
+    }
+
+    private static void assertStreamReadings(GameTestHelper helper, CrudeUnitPlant.Rig rig) {
+        var view = AssemblyService.operation(helper.getLevel(), rig.plant.column.origin(), null);
+        if (view == null) throw new IllegalStateException("The running plant has no Operation readings");
+        var feed = sample(view, CompositionKind.FEED);
+        var waterIn = sample(view, CompositionKind.CONDENSER_WATER_IN);
+        var waterOut = sample(view, CompositionKind.CONDENSER_WATER_OUT);
+        var draw = sample(view, CompositionKind.PUMPAROUND_DRAW);
+        helper.assertTrue(isSample(feed, OperationView.ReadingSource.NOZZLE), "The feed has no accepted nozzle reading: " + feed.state() + " (" + view.engine() + ")");
+        helper.assertTrue(isSample(waterIn, OperationView.ReadingSource.NOZZLE)
+                        && isSample(waterOut, OperationView.ReadingSource.NOZZLE)
+                        && waterOut.state().temperature() > waterIn.state().temperature(),
+                "The cooling water did not report separate inlet and outlet conditions: " + waterIn.state() + " / " + waterOut.state());
+        helper.assertTrue(isSample(draw, OperationView.ReadingSource.SOLVED)
+                        && draw.state().phases().stream().allMatch(phase -> phase.phase() == OperationView.FluidPhase.ORGANIC),
+                "The pumparound has no solved organic phase reading: " + draw.state());
+    }
+
+    private static OperationView.Composition sample(OperationView view, CompositionKind kind) {
+        return view.compositions().stream().filter(composition -> composition.kind() == kind).findFirst().orElseThrow(
+                () -> new IllegalStateException("Missing stream " + kind));
+    }
+
+    private static boolean isSample(OperationView.Composition sample, OperationView.ReadingSource source) {
+        var state = sample.state();
+        return !sample.fractions().isEmpty() && state != null && state.source() == source
+                && state.temperature() > 0 && state.pressure() > 0 && !state.phases().isEmpty();
     }
 
     private static void assertSimulatorCase(GameTestHelper helper, CrudeUnitPlant.Rig rig) {

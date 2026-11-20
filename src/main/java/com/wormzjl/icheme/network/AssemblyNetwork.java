@@ -220,6 +220,19 @@ public final class AssemblyNetwork {
                 b.writeDouble(fraction.moleFraction());
                 b.writeDouble(fraction.massFraction());
             }
+            var state = stream.state();
+            b.writeBoolean(state != null);
+            if (state != null) {
+                b.writeDouble(state.temperature());
+                b.writeDouble(state.pressure());
+                b.writeEnum(state.source());
+                b.writeVarInt(state.phases().size());
+                for (var share : state.phases()) {
+                    b.writeEnum(share.phase());
+                    b.writeDouble(share.moleFraction());
+                    b.writeDouble(share.massFraction());
+                }
+            }
         }
         b.writeBoolean(o.airCondenser() != null);
         if (o.airCondenser() != null) b.writeDouble(o.airCondenser().dutyWatts());
@@ -272,14 +285,24 @@ public final class AssemblyNetwork {
                 solve = new OperationView.Solve(trigger, b.readEnum(OperationView.Solve.Route.class), b.readDouble());
             }
             var compositions = new ArrayList<OperationView.Composition>();
-            for (int i = 0, n = Wire.count(b, MAX_STREAMS, 3, "assembly composition"); i < n; i++) {
+            for (int i = 0, n = Wire.count(b, MAX_STREAMS, 4, "assembly composition"); i < n; i++) {
                 var kind = b.readEnum(OperationView.CompositionKind.class);
                 int index = b.readVarInt();
                 var fractions = new ArrayList<OperationView.Fraction>();
                 int limit = com.wormzjl.icheme.science.material.MaterialAxis.MAX_CONSERVED_COMPONENTS;
                 for (int j = 0, count = Wire.count(b, limit, 1 + 2 * Double.BYTES, "assembly component fraction"); j < count; j++)
                     fractions.add(new OperationView.Fraction(b.readUtf(MAX_COMPONENT_ID), b.readDouble(), b.readDouble()));
-                compositions.add(new OperationView.Composition(kind, index, fractions));
+                OperationView.StreamState state = null;
+                if (b.readBoolean()) {
+                    double temperature = b.readDouble(), pressure = b.readDouble();
+                    var source = b.readEnum(OperationView.ReadingSource.class);
+                    var phases = new ArrayList<OperationView.PhaseShare>();
+                    int maximum = OperationView.FluidPhase.values().length;
+                    for (int j = 0, count = Wire.count(b, maximum, 1 + 2 * Double.BYTES, "assembly phase share"); j < count; j++)
+                        phases.add(new OperationView.PhaseShare(b.readEnum(OperationView.FluidPhase.class), b.readDouble(), b.readDouble()));
+                    state = new OperationView.StreamState(temperature, pressure, source, phases);
+                }
+                compositions.add(new OperationView.Composition(kind, index, fractions, state));
             }
             var air = b.readBoolean() ? new OperationView.AirCondenser(b.readDouble()) : null;
             var ejector = b.readBoolean() ? new OperationView.Ejector(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
