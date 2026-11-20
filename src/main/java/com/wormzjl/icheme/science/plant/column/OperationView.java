@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
@@ -33,13 +34,20 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
     }
 
     /**
-     * A port: its rate, mol/s; its temperature, K (NaN unknown); the pressure at the port, Pa; its buffer's fill, 0 to 1;
-     * its boundary valve's opening, 0 to 1 (NaN unknown).
+     * A port: the last cycle's rates and the comparison rates, mol/s and kg/s; its temperature, K; its port pressure,
+     * Pa; and its buffer fill as a fraction of its aim. NaN represents an unavailable reading. Feed mass target uses
+     * the design feed composition, steam uses water, and side draw mass targets use the accepted product composition.
      */
-    public record Stream(Port port, int index, double rate, double temperature, double pressure, double held, double opening) {
+    public record Stream(Port port, int index, double rate, double massRate, double targetRate, double targetMassRate,
+                         double temperature, double pressure, double held) {
         public Stream {
             Objects.requireNonNull(port, "port");
             if (index < 0) throw new IllegalArgumentException("A port's index is 0 or more");
+        }
+
+        /** Whether the comparison rate is an expectation from the accepted split, rather than a requested setpoint. */
+        public boolean targetExpected() {
+            return !port.inlet() && port != Port.DRAW;
         }
     }
 
@@ -59,24 +67,38 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         }
     }
 
-    /** The table in force: the trigger that asked it (null where a reload lost it), whether it solved warm, its age, s. */
-    public record Solve(@Nullable DriftBands.Trigger trigger, boolean warm, double age) {
+    /** The table in force: its trigger, route and age in seconds of online play since acceptance. */
+    public record Solve(@Nullable DriftBands.Trigger trigger, Route route, double age) {
+        public enum Route { WARM, COLD, RESTORED }
+
+        public Solve {
+            Objects.requireNonNull(route, "route");
+        }
+
     }
 
     /**
-     * The trays (W7): the pressure drop over them, Pa, and the worst tray's fraction of its flood limit, at the feed the last
-     * cycle took ({@code drop}, {@code flood}) and at the set feed on the table in force ({@code dropAtSet}, {@code floodAtSet}),
-     * with the worst tray's number as the player counts (1 the top tray); NaN and 0 where the table has no hydraulics.
+     * Total drop over the tray stack, Pa, and peak tray flooding as a fraction of capacity, at the last cycle's load
+     * and from the accepted clean design. Each limiting tray is numbered as displayed. NaN and tray 0 mean unavailable.
      */
-    public record Trays(double drop, double flood, double dropAtSet, double floodAtSet, int tray) {
-        public static final Trays NONE = new Trays(Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0);
+    public record Trays(double drop, double flood, double designDrop, double designFlood, int tray, int designTray) {
+        public static final Trays NONE = new Trays(Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0, 0);
 
         public Trays {
-            if (tray < 0) throw new IllegalArgumentException("A tray number is 0 (none) or more");
+            if (tray < 0 || designTray < 0) throw new IllegalArgumentException("A tray number is 0 (none) or more");
+        }
+
+        public static Trays design(@Nullable DesignHydraulics design) {
+            return design == null ? NONE : new Trays(Double.NaN, Double.NaN, design.totalPressureDropPascal(),
+                    design.maximumFloodFraction(), 0, design.maximumFloodTray());
+        }
+
+        public Trays withActual(double actualDrop, double actualFlood, int actualTray) {
+            return new Trays(actualDrop, actualFlood, designDrop, designFlood, actualTray, designTray);
         }
 
         public boolean known() {
-            return Double.isFinite(dropAtSet) || Double.isFinite(floodAtSet);
+            return Double.isFinite(drop) || Double.isFinite(flood) || Double.isFinite(designDrop) || Double.isFinite(designFlood);
         }
     }
 

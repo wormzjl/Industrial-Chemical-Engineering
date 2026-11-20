@@ -1,7 +1,11 @@
 package com.wormzjl.icheme.science.flowsheet.sizing;
 
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.science.column.v3.V3TestInputs;
+import com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsSummary;
 import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.NozzleBore;
@@ -44,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * S2's gate on real runs (batch 2026-11-02-process-simulator, {@code SIZING_PLAN.md} sections 3.5 and 3.11): the door's surface against
@@ -59,6 +64,25 @@ final class SheetSizingTest {
     private static final List<String> AXIS = MODEL.components();
     private static final int WATER = AXIS.size() - 1, NITROGEN = AXIS.indexOf(FluidMaterialCatalog.NITROGEN);
     private static final double[] DRY_CRUDE = dryCrude();
+
+    @Test
+    void columnDesignUsesTheKnownCleanResultAtTheSelectedDiameter() {
+        var accepted = V3TestInputs.methaneCduInput().withColumnDiameter(8);
+        var layout = ColumnDesign.layout(accepted, ColumnComponents.Choices.DEFAULT);
+        var summary = new V3TrayHydraulicsSummary(8, 23_000, 575, .72, 13, true, 0, 240, 460);
+        var load = new ColumnSizing.Load(accepted, layout, 8, summary, 0, 0, 1.2);
+        var trials = new ColumnSizing.Trials(load, CATALOG, () -> fail("saving the design does not solve"), null);
+
+        var known = trials.withDesignHydraulics(load.size(8));
+        var reference = known.layout().operating().hydraulicsAt(8);
+        assertNotNull(reference);
+        assertEquals(23_000, reference.totalPressureDropPascal());
+        assertEquals(.72, reference.maximumFloodFraction(), "the clean result keeps the original feed, without sizing spare");
+        assertEquals(14, reference.maximumFloodTray());
+        var resized = trials.withDesignHydraulics(new ColumnSizing.Size(7.5, known.layout()));
+        assertNull(resized.layout().operating().hydraulics());
+        assertEquals(0, trials.solves());
+    }
 
     private static double[] dryCrude() {
         var crude = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.worldCrude();

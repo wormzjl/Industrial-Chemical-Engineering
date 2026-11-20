@@ -295,7 +295,7 @@ public final class ColumnSoakReviewWorld {
     }
 
     private static void columnAt(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position master, int tick, PrintWriter out) {
-        var v = world.columnView(master, id -> Double.NaN);
+        var v = world.columnView(master);
         if (v == null) return;
         var c = new StringBuilder();
         for (var a : v.conditions()) c.append(a.condition()).append('[').append(String.format(Locale.ROOT, "%.4g", a.value())).append("] ").append(a.text()).append(" | ");

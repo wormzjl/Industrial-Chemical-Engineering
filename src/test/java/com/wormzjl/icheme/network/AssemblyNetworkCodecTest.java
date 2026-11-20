@@ -36,10 +36,12 @@ class AssemblyNetworkCodecTest {
     private static AssemblyView roundTrip(AssemblyView view) {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            var payload = new AssemblyNetwork.StatePayload(7, view);
+            var payload = new AssemblyNetwork.StatePayload(7, view, 0, "");
             AssemblyNetwork.StatePayload.STREAM_CODEC.encode(buffer, payload);
             var read = AssemblyNetwork.StatePayload.STREAM_CODEC.decode(buffer);
             assertEquals(7, read.container());
+            assertEquals(0, read.answered());
+            assertEquals("", read.refusal());
             assertEquals(0, buffer.readableBytes());
             return read.view();
         } finally {
@@ -97,8 +99,12 @@ class AssemblyNetworkCodecTest {
         assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length + 1)), "trailing bytes read as none");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            for (var payload : List.of(new AssemblyNetwork.OperationPayload(3, AssemblyNetwork.Action.APPLY, List.of(33.3, 318.15, 2.5, 0.0, .05, -63000.0)),
-                    new AssemblyNetwork.OperationPayload(3, AssemblyNetwork.Action.START, List.of()), new AssemblyNetwork.OperationPayload(3, AssemblyNetwork.Action.STOP, List.of()))) {
+            var answered = new AssemblyNetwork.StatePayload(7, complete.withOperation(loaded), 13, "No steam inlet");
+            AssemblyNetwork.StatePayload.STREAM_CODEC.encode(buffer, answered);
+            assertEquals(answered, AssemblyNetwork.StatePayload.STREAM_CODEC.decode(buffer));
+            for (var payload : List.of(new AssemblyNetwork.OperationPayload(3, 1, AssemblyNetwork.Action.APPLY, List.of(33.3, 318.15, 2.5, 0.0, .05, -63000.0)),
+                    new AssemblyNetwork.OperationPayload(3, 2, AssemblyNetwork.Action.START, List.of()),
+                    new AssemblyNetwork.OperationPayload(3, 3, AssemblyNetwork.Action.STOP, List.of()))) {
                 AssemblyNetwork.OperationPayload.STREAM_CODEC.encode(buffer, payload);
                 assertEquals(payload, AssemblyNetwork.OperationPayload.STREAM_CODEC.decode(buffer));
             }

@@ -698,7 +698,8 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     /** Sends the column as its door stands; the server checks it again ({@code ColumnDesign.of}) and stores it, and its answer comes back to this door. */
     private void saveDesign(SheetContext x) {
         var input = ColumnDoors.input(x, door.id());
-        if (input != null) ProcessSimulatorNetwork.sendDesign(menu.containerId, input, ColumnDoors.choices(editor.unit(door.id())));
+        if (input != null) ProcessSimulatorNetwork.sendDesign(menu.containerId, input, ColumnDoors.choices(editor.unit(door.id())),
+                ColumnDoors.designHydraulics(x, door.id(), input));
     }
 
     private void readColumnTemplates() {

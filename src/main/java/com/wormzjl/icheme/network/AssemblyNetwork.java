@@ -158,10 +158,12 @@ public final class AssemblyNetwork {
             b.writeEnum(s.port());
             b.writeVarInt(s.index());
             b.writeDouble(s.rate());
+            b.writeDouble(s.massRate());
+            b.writeDouble(s.targetRate());
+            b.writeDouble(s.targetMassRate());
             b.writeDouble(s.temperature());
             b.writeDouble(s.pressure());
             b.writeDouble(s.held());
-            b.writeDouble(s.opening());
         }
         b.writeVarInt(o.duties().size());
         for (var d : o.duties()) {
@@ -172,9 +174,10 @@ public final class AssemblyNetwork {
         }
         b.writeDouble(o.trays().drop());
         b.writeDouble(o.trays().flood());
-        b.writeDouble(o.trays().dropAtSet());
-        b.writeDouble(o.trays().floodAtSet());
+        b.writeDouble(o.trays().designDrop());
+        b.writeDouble(o.trays().designFlood());
         b.writeVarInt(o.trays().tray());
+        b.writeVarInt(o.trays().designTray());
         // The trays' fouling and the wall (WP8 of batch 2026-11-16-fouling-corrosion), where the column has a unit.
         b.writeBoolean(o.wear() != null);
         if (o.wear() != null) {
@@ -188,7 +191,7 @@ public final class AssemblyNetwork {
         if (solve == null) return;
         b.writeBoolean(solve.trigger() != null);
         if (solve.trigger() != null) b.writeEnum(solve.trigger());
-        b.writeBoolean(solve.warm());
+        b.writeEnum(solve.route());
         b.writeDouble(solve.age());
     }
 
@@ -206,17 +209,22 @@ public final class AssemblyNetwork {
             var setpoints = readSetpoints(b);
             var accepted = b.readBoolean() ? readSetpoints(b) : null;
             var streams = new ArrayList<OperationView.Stream>();
-            for (int i = 0, n = Wire.count(b, MAX_STREAMS, 42, "assembly stream"); i < n; i++)
-                streams.add(new OperationView.Stream(b.readEnum(Port.class), b.readVarInt(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()));
+            for (int i = 0, n = Wire.count(b, MAX_STREAMS, 58, "assembly stream"); i < n; i++) {
+                var port = b.readEnum(Port.class);
+                int index = b.readVarInt();
+                double rate = b.readDouble(), massRate = b.readDouble(), targetRate = b.readDouble(), targetMassRate = b.readDouble();
+                streams.add(new OperationView.Stream(port, index, rate, massRate, targetRate, targetMassRate,
+                        b.readDouble(), b.readDouble(), b.readDouble()));
+            }
             var duties = new ArrayList<OperationView.Duty>();
             for (int i = 0, n = Wire.count(b, MAX_STREAMS, 18, "assembly duty"); i < n; i++)
                 duties.add(new OperationView.Duty(b.readEnum(OperationView.DutyKind.class), b.readVarInt(), b.readDouble(), b.readDouble()));
-            var trays = new OperationView.Trays(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readVarInt());
+            var trays = new OperationView.Trays(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readVarInt(), b.readVarInt());
             var wear = b.readBoolean() ? new OperationView.Wear(b.readDouble(), b.readDouble(), b.readDouble(), b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class)) : null;
             OperationView.Solve solve = null;
             if (b.readBoolean()) {
                 var trigger = b.readBoolean() ? b.readEnum(DriftBands.Trigger.class) : null;
-                solve = new OperationView.Solve(trigger, b.readBoolean(), b.readDouble());
+                solve = new OperationView.Solve(trigger, b.readEnum(OperationView.Solve.Route.class), b.readDouble());
             }
             return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear);
         } catch (IllegalArgumentException invalid) {
@@ -271,11 +279,20 @@ public final class AssemblyNetwork {
         }
     }
 
-    /** Server to client: the view of the column whose GUI is open in container {@code container}. */
-    public record StatePayload(int container, AssemblyView view) implements CustomPacketPayload {
+    /** Server to client: the column view and the last Operation command answered for this GUI. */
+    public record StatePayload(int container, AssemblyView view, int answered, String refusal) implements CustomPacketPayload {
         public static final Type<StatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "assembly_state"));
-        public static final StreamCodec<RegistryFriendlyByteBuf, StatePayload> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, StatePayload::container, VIEW,
-                StatePayload::view, StatePayload::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, StatePayload> STREAM_CODEC = StreamCodec.of((b, p) -> {
+            b.writeVarInt(p.container());
+            VIEW.encode(b, p.view());
+            b.writeVarInt(p.answered());
+            b.writeUtf(p.refusal(), MAX_TEXT);
+        }, b -> new StatePayload(b.readVarInt(), VIEW.decode(b), b.readVarInt(), b.readUtf(MAX_TEXT)));
+
+        public StatePayload {
+            if (answered < 0) throw new IllegalArgumentException("An Assembly answer sequence is 0 or more");
+            if (refusal.length() > MAX_TEXT) refusal = refusal.substring(0, MAX_TEXT);
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -303,17 +320,19 @@ public final class AssemblyNetwork {
     }
 
     /**
-     * Client to server: an Operation tab command in the GUI of container {@code container}; for Apply, the set points in SI:
+     * Client to server: an Operation tab command numbered within the GUI of container {@code container}; for Apply, the set points in SI:
      * the feed rate (mol/s), the condenser temperature (K), the reflux ratio, the reboiler duty per feed (J/mol), then each
      * steam ratio, draw ratio and pumparound duty per feed (J/mol), as many as the column's set points hold.
      */
-    public record OperationPayload(int container, Action action, List<Double> values) implements CustomPacketPayload {
+    public record OperationPayload(int container, int sequence, Action action, List<Double> values) implements CustomPacketPayload {
         public static final Type<OperationPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "assembly_operation"));
         public static final StreamCodec<RegistryFriendlyByteBuf, OperationPayload> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, OperationPayload::container,
+                ByteBufCodecs.VAR_INT, OperationPayload::sequence,
                 ByteBufCodecs.idMapper(i -> Action.values()[Math.floorMod(i, Action.values().length)], Action::ordinal), OperationPayload::action,
                 ByteBufCodecs.DOUBLE.apply(ByteBufCodecs.list(MAX_VALUES)), OperationPayload::values, OperationPayload::new);
 
         public OperationPayload {
+            if (sequence <= 0) throw new IllegalArgumentException("An Assembly command needs a positive sequence");
             values = List.copyOf(values);
         }
 
@@ -379,7 +398,8 @@ public final class AssemblyNetwork {
         registrar.playToClient(WatchedPayload.TYPE, WatchedPayload.STREAM_CODEC,
                 (payload, context) -> com.wormzjl.icheme.client.AssemblyToolClient.received(payload.master(), payload.view().orElse(null)));
         registrar.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (payload, context) -> {
-            if (context.player().containerMenu instanceof AssemblyMenu menu && menu.containerId == payload.container()) menu.accept(payload.view());
+            if (context.player().containerMenu instanceof AssemblyMenu menu && menu.containerId == payload.container())
+                menu.accept(payload.view(), payload.answered(), payload.refusal());
         });
         registrar.playToClient(DatasheetPayload.TYPE, DatasheetPayload.STREAM_CODEC,
                 (payload, context) -> com.wormzjl.icheme.client.EquipmentClient.openVessel(payload.cell()));
@@ -405,9 +425,9 @@ public final class AssemblyNetwork {
             if (view == null || view.status() == AssemblyView.Status.NO_DESIGN) return view;
             var world = FluidWorldAuthority.find(player.server).orElse(null);
             if (world == null) return view;
-            // The Operation tab's snapshot (C7): the engine's cached cycle, each boundary valve's opening as its own screen reads it.
+            // The Operation tab's snapshot (C7): the engine's cached cycle and the design's published reference.
             String refusal = refusals(player.server).get(menu.origin().asLong());
-            return view.withOperation(AssemblyService.operation(player.serverLevel(), menu.origin(), refusal, valve -> FluidNetwork.opening(world, valve)));
+            return view.withOperation(AssemblyService.operation(player.serverLevel(), menu.origin(), refusal));
         }
 
         @Override
@@ -417,7 +437,7 @@ public final class AssemblyNetwork {
 
         @Override
         public void send(AssemblyMenu menu, AssemblyView view) {
-            PacketDistributor.sendToPlayer(Objects.requireNonNull(menu.serverPlayer()), new StatePayload(menu.containerId, view));
+            PacketDistributor.sendToPlayer(Objects.requireNonNull(menu.serverPlayer()), new StatePayload(menu.containerId, view, menu.answered(), menu.refusal()));
             // The field guide's build and start steps (batch 2026-11-12-tutorial-system, P5 stage B): what this player was shown, a read.
             com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.assemblyShown(menu.serverPlayer(), view);
         }
@@ -547,19 +567,31 @@ public final class AssemblyNetwork {
     private static void operate(OperationPayload payload, IPayloadContext context) {
         var menu = menu(context, payload.container());
         var engine = menu == null ? Optional.<FluidWorldAuthority>empty() : FluidWorldAuthority.find(menu.serverPlayer().server);
-        if (engine.isEmpty()) return;
+        if (engine.isEmpty() || payload.sequence() <= menu.answered()) return;
         presentation(menu.serverPlayer().server).act(menu, engine.get().onlineTick(), m -> {
+            if (payload.sequence() <= m.answered()) return;
             var player = Objects.requireNonNull(m.serverPlayer());
+            if (!player.mayBuild() || player.isSpectator()) {
+                m.answer(payload.sequence(), "You cannot change this column");
+                return;
+            }
             var level = player.serverLevel();
             var refusals = refusals(player.server);
             long master = m.origin().asLong();
+            String refusal = null;
             switch (payload.action()) {
                 case START -> {
-                    String refused = AssemblyService.start(level, m.origin());
-                    if (refused == null) refusals.remove(master);
-                    else refusals.put(master, refused);
+                    refusal = AssemblyService.start(level, m.origin());
+                    if (refusal == null) refusals.remove(master);
+                    else refusals.put(master, refusal);
                 }
-                case STOP -> AssemblyService.stop(level, m.origin());
+                case STOP -> {
+                    try {
+                        AssemblyService.stop(level, m.origin());
+                    } catch (IllegalArgumentException | IllegalStateException refused) {
+                        refusal = refused.getMessage() == null ? "The column could not stop" : refused.getMessage();
+                    }
+                }
                 // Clean (WP8): one queued engine event on the column's unit; its answer, at the engine's tick drain, to the
                 // player while connected.
                 case CLEAN -> {
@@ -572,10 +604,11 @@ public final class AssemblyNetwork {
                     });
                 }
                 case APPLY -> {
-                    String refused = AssemblyService.setpoints(level, m.origin(), payload.values());
-                    if (refused != null) IChemE.LOGGER.info("column status=SETPOINTS_REFUSED master={} reason={}", m.origin().toShortString(), refused);
+                    refusal = AssemblyService.setpoints(level, m.origin(), payload.values());
+                    if (refusal != null) IChemE.LOGGER.info("column status=SETPOINTS_REFUSED master={} reason={}", m.origin().toShortString(), refusal);
                 }
             }
+            m.answer(payload.sequence(), refusal);
         });
     }
 

@@ -107,7 +107,7 @@ public final class ColumnOperationGameTests {
         }
 
         OperationView view() {
-            return rig.plant.world.columnView(rig.plant.position(rig.plant.column.origin()), id -> Double.NaN);
+            return rig.plant.world.columnView(rig.plant.position(rig.plant.column.origin()));
         }
 
         ColumnUnit unit() {

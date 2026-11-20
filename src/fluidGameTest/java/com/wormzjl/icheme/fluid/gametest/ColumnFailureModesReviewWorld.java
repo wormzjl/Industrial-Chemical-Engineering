@@ -322,7 +322,7 @@ public final class ColumnFailureModesReviewWorld {
         }
 
         OperationView view() {
-            return AssemblyService.operation(plant().level, plant().column.origin(), null, id -> com.wormzjl.icheme.network.FluidNetwork.opening(plant().world, id));
+            return AssemblyService.operation(plant().level, plant().column.origin(), null);
         }
 
         Set<EquipmentAlarm> alarms() {
@@ -951,7 +951,8 @@ public final class ColumnFailureModesReviewWorld {
             if (v == null) return;
             log("state plant={} when={} t={} words={} alpha={} feed_mol_s={} engine=\"{}\" conditions={}", x.label, when, now(), words(x), v.alpha(), feedRate(v), v.engine(),
                     v.conditions().stream().map(c -> c.condition() + "(" + String.format(Locale.ROOT, "%.3g", c.value()) + "," + c.index() + ")").toList());
-            log("streams plant={} when={} {}", x.label, when, v.streams().stream().map(st -> st.port() + "" + st.index() + "=" + String.format(Locale.ROOT, "%.4g mol/s held %.3f open %.3f", st.rate(), st.held(), st.opening())).toList());
+            log("streams plant={} when={} {}", x.label, when, v.streams().stream().map(st -> st.port() + "" + st.index() + "="
+                    + String.format(Locale.ROOT, "%.4g mol/s, %.4g kg/s, held %.3f", st.rate(), st.massRate(), st.held())).toList());
             log("duties plant={} when={} {}", x.label, when, v.duties().stream().map(d -> d.kind() + "" + d.index() + "=" + String.format(Locale.ROOT, "%.4g/%.4g", d.booked(), d.solved())).toList());
             var lines = new StringBuilder();
             for (var e : x.rig.lines.entrySet()) {
@@ -1100,7 +1101,7 @@ public final class ColumnFailureModesReviewWorld {
             String engine = v.engine();
             int cut = engine.indexOf("; RECONSTRUCTED");
             var trays = v.trays();
-            String now = words(x) + " | " + (cut < 0 ? engine : engine.substring(0, cut)) + " | flood " + String.format(Locale.ROOT, "%.2f/%.2f@%d", trays.flood(), trays.floodAtSet(), trays.tray()) + " | "
+            String now = words(x) + " | " + (cut < 0 ? engine : engine.substring(0, cut)) + " | actual/design flood " + String.format(Locale.ROOT, "%.2f/%.2f@%d", trays.flood(), trays.designFlood(), trays.tray()) + " | "
                     + v.conditions().stream().filter(c -> c.condition() != Condition.ADVISORY).map(c -> c.condition() + "(" + String.format(Locale.ROOT, "%.3g", c.value()) + "," + c.index() + ")").toList();
             if (now.equals(traced.put(x.label, now))) return;
             log("trace plant={} when={} t={} alpha={} {}", x.label, when, now(), String.format(Locale.ROOT, "%.3f", v.alpha()), now);

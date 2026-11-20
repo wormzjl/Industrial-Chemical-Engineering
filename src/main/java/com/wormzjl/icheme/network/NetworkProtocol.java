@@ -21,11 +21,13 @@ package com.wormzjl.icheme.network;
  * edit and view (same batch, W9). {@code icheme-5} (batch 2026-11-16-fouling-corrosion, WP3; {@code icheme-4} is held by another
  * batch): the constructor's design carries its material of construction. {@code icheme-7} (batch
  * 2026-11-17-three-phase-separator; {@code icheme-6} is held by another batch): a vessel's view carries what its outlets
- * carry beside their own phase.</p>
+ * carry beside their own phase. {@code icheme-10} carries placed-column actual and target rates, clean design
+ * hydraulics and the accepted solve route on the shared Assembly and DCS view, and correlates Assembly Operation
+ * replies with their commands.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-9";
+    public static final String VERSION = "icheme-10";
 
     private NetworkProtocol() {
     }

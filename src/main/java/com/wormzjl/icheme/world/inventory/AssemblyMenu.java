@@ -30,6 +30,8 @@ public final class AssemblyMenu extends AbstractContainerMenu {
     private final long selected;
     private final @Nullable ServerPlayer serverPlayer;
     private @Nullable AssemblyView view;
+    private int answered;
+    private String refusal = "";
 
     public AssemblyMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, buffer.readBlockPos(), buffer.readBlockPos(), buffer.readBlockPos(), buffer.readDouble(), buffer.readLong());
@@ -75,9 +77,26 @@ public final class AssemblyMenu extends AbstractContainerMenu {
         return view;
     }
 
-    /** Client: a view delivered for this menu. */
-    public void accept(AssemblyView view) {
+    /** The last Operation command this session answered, 0 before the first. */
+    public int answered() {
+        return answered;
+    }
+
+    /** The last Operation command's refusal, empty on acceptance. */
+    public String refusal() {
+        return refusal;
+    }
+
+    /** Server: record the answer for the same bucket as the new view. */
+    public void answer(int sequence, @Nullable String reason) {
+        answered = sequence;
+        refusal = reason == null ? "" : reason;
+    }
+
+    /** Client: a view and its acknowledged command delivered together for this menu. */
+    public void accept(AssemblyView view, int sequence, String refusal) {
         this.view = view;
+        answer(sequence, refusal);
     }
 
     @Override

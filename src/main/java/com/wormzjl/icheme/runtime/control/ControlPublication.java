@@ -350,8 +350,7 @@ final class ControlPublication {
             if (host != menu.column()) continue;
             var level = world.serverLevel(master.dimension());
             if (level == null) continue;
-            var view = com.wormzjl.icheme.runtime.assembly.AssemblyService.operation(level, origin, null,
-                    valve -> com.wormzjl.icheme.network.FluidNetwork.opening(world, valve));
+            var view = com.wormzjl.icheme.runtime.assembly.AssemblyService.operation(level, origin, null);
             if (view != null) {
                 root.putLong("column", host);
                 root.putByteArray("operation", com.wormzjl.icheme.network.AssemblyNetwork.encodeOperation(view));

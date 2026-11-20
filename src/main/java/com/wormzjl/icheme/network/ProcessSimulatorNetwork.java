@@ -4,6 +4,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import com.wormzjl.icheme.science.equipment.SentDesign;
 import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
@@ -11,6 +12,7 @@ import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.inventory.ProcessSimulatorMenu;
 import com.wormzjl.icheme.world.level.block.entity.ProcessSimulatorBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.SentDesignTags;
+import io.netty.handler.codec.DecoderException;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -70,12 +72,22 @@ public final class ProcessSimulatorNetwork {
     }
 
     /** A column's design, for the block a constructor imports from. The server checks it again. */
-    public record SaveDesign(int container, V3ColumnInput input, ColumnComponents.Choices choices) implements CustomPacketPayload {
+    public record SaveDesign(int container, V3ColumnInput input, ColumnComponents.Choices choices,
+                             @Nullable DesignHydraulics hydraulics) implements CustomPacketPayload {
         public static final Type<SaveDesign> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "simulator_save_design"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SaveDesign> STREAM_CODEC = new StreamCodec<>() {
             @Override
             public SaveDesign decode(RegistryFriendlyByteBuf buffer) {
-                return new SaveDesign(buffer.readVarInt(), ColumnWire.readInput(buffer), ColumnWire.readChoices(buffer));
+                int container = buffer.readVarInt();
+                var input = ColumnWire.readInput(buffer);
+                var choices = ColumnWire.readChoices(buffer);
+                if (!buffer.readBoolean()) return new SaveDesign(container, input, choices);
+                try {
+                    var hydraulics = new DesignHydraulics(buffer.readDouble(), buffer.readDouble(), buffer.readDouble(), buffer.readVarInt());
+                    return new SaveDesign(container, input, choices, hydraulics);
+                } catch (IllegalArgumentException invalid) {
+                    throw new DecoderException(invalid.getMessage(), invalid);
+                }
             }
 
             @Override
@@ -83,8 +95,20 @@ public final class ProcessSimulatorNetwork {
                 buffer.writeVarInt(payload.container);
                 ColumnWire.writeInput(buffer, payload.input);
                 ColumnWire.writeChoices(buffer, payload.choices);
+                var hydraulics = payload.hydraulics;
+                buffer.writeBoolean(hydraulics != null);
+                if (hydraulics != null) {
+                    buffer.writeDouble(hydraulics.diameter());
+                    buffer.writeDouble(hydraulics.totalPressureDropPascal());
+                    buffer.writeDouble(hydraulics.maximumFloodFraction());
+                    buffer.writeVarInt(hydraulics.maximumFloodTray());
+                }
             }
         };
+
+        public SaveDesign(int container, V3ColumnInput input, ColumnComponents.Choices choices) {
+            this(container, input, choices, null);
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -196,7 +220,7 @@ public final class ProcessSimulatorNetwork {
         var block = held(player, design.container);
         if (block == null) return;
         try {
-            block.saveDesign(ColumnDesign.of(design.input, design.choices));
+            block.saveDesign(ColumnDesign.of(design.input, design.choices, design.hydraulics));
             PacketDistributor.sendToPlayer(player, new Answer(design.container, DESIGN_SAVED, ""));
         } catch (IllegalArgumentException refused) {
             String why = String.valueOf(refused.getMessage());
@@ -248,8 +272,8 @@ public final class ProcessSimulatorNetwork {
         for (int i = 0; i < parts.size(); i++) PacketDistributor.sendToServer(new SheetPart(container, i, parts.size(), parts.get(i)));
     }
 
-    public static void sendDesign(int container, V3ColumnInput input, ColumnComponents.Choices choices) {
-        PacketDistributor.sendToServer(new SaveDesign(container, input, choices));
+    public static void sendDesign(int container, V3ColumnInput input, ColumnComponents.Choices choices, @Nullable DesignHydraulics hydraulics) {
+        PacketDistributor.sendToServer(new SaveDesign(container, input, choices, hydraulics));
     }
 
     public static void sendDesigns(int container, List<SentDesign> designs) {

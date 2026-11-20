@@ -10,6 +10,8 @@ import static com.wormzjl.icheme.network.ColumnCodecs.writeResult;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.science.column.v3.*;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import io.netty.handler.codec.DecoderException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -31,6 +33,24 @@ class ColumnWireTest {
             new V3PumparoundSpec(3, 4, -600_000.0, V3PumparoundSpec.Split.UNIFORM));
 
     // ---- Side draws and steam feeds
+
+    @Test
+    void saveDesignRoundTripsOptionalCleanHydraulics() {
+        var input = sideDrawInput(1).withColumnDiameter(6);
+        var choice = ColumnComponents.Choices.DEFAULT;
+        var codec = ProcessSimulatorNetwork.SaveDesign.STREAM_CODEC;
+        for (var payload : List.of(new ProcessSimulatorNetwork.SaveDesign(2, input, choice),
+                new ProcessSimulatorNetwork.SaveDesign(2, input, choice, new DesignHydraulics(6, 12_450, .74, 3)))) {
+            RegistryFriendlyByteBuf buffer = buffer();
+            try {
+                codec.encode(buffer, payload);
+                assertEquals(payload, codec.decode(buffer));
+                assertEquals(0, buffer.readableBytes());
+            } finally {
+                buffer.release();
+            }
+        }
+    }
 
     @Test
     void roundedServerDefaultPublishesAndSolvesTheQualifiedLiteratureSideDraws() throws Exception {

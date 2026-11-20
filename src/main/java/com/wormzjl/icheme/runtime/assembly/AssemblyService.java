@@ -14,6 +14,8 @@ import com.wormzjl.icheme.science.assembly.ExchangerBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import net.minecraft.core.BlockPos;
@@ -414,29 +416,29 @@ public final class AssemblyService {
      * it never ran, stopped on its design's set points, or not ready where it cannot run (a vacuum column, owner Q11) or its
      * last Start was refused ({@code refusal}). Null where its design has no operating point.
      */
-    public static @Nullable com.wormzjl.icheme.science.plant.column.OperationView operation(ServerLevel level, BlockPos origin, @Nullable String refusal,
-                                                                                               java.util.function.LongToDoubleFunction opening) {
+    public static @Nullable OperationView operation(ServerLevel level, BlockPos origin, @Nullable String refusal) {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
         if (world == null) return null;
         var master = position(level, origin.asLong());
-        var view = world.columnView(master, opening);
+        var view = world.columnView(master);
         if (view != null && (view.running() || refusal == null)) return view;
-        var trays = designTrays(world, master);
+        var shape = SavedEquipment.at(world, master);
+        var trays = shape == null ? null : shape.trays();
         var point = trays == null ? null : trays.operating();
-        var setpoints = view != null ? view.setpoints() : point == null ? null : com.wormzjl.icheme.science.plant.column.Setpoints.of(point);
+        var setpoints = view != null ? view.setpoints() : point == null ? null : Setpoints.of(point);
         if (setpoints == null) return null;
-        var phase = com.wormzjl.icheme.science.plant.column.OperationView.Phase.STOPPED;
+        var phase = OperationView.Phase.STOPPED;
         String engine = "STOPPED";
         if (vacuum(trays)) {
-            phase = com.wormzjl.icheme.science.plant.column.OperationView.Phase.NOT_READY;
+            phase = OperationView.Phase.NOT_READY;
             engine = com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text();
         } else if (refusal != null) {
-            phase = com.wormzjl.icheme.science.plant.column.OperationView.Phase.NOT_READY;
+            phase = OperationView.Phase.NOT_READY;
             engine = refusal;
         }
-        var idle = com.wormzjl.icheme.science.plant.column.OperationView.idle(phase, engine, setpoints, !vacuum(trays));
-        return view == null ? idle : new com.wormzjl.icheme.science.plant.column.OperationView(phase, List.of(), 0, null, engine, false, !vacuum(trays), setpoints, null,
-                List.of(), List.of(), null);
+        var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
+        return new OperationView(phase, List.of(), 0, null, engine, false, !vacuum(trays), setpoints, null,
+                List.of(), List.of(), null, hydraulics, view == null ? null : view.wear());
     }
 
     /** The trays of the column whose structure stands at {@code origin}, or null. */

@@ -1,11 +1,13 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.fluid.SimulationTime;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.Refusal;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
@@ -20,6 +22,7 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The running columns in the network (batch 2026-10-28-column-operation, C4, plan sections 4.3, 4.4, 5 and 9): the islands'
@@ -138,6 +141,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** What the last cycle and the solves found (W1): the step's conditions, then the solve's and the notices. */
         List<Condition.Active> conditions=List.of();
         ColumnCycle.Step last;
+        /** Duration and tray capacity used for the last step, before this cycle's wear is booked. Presentation only. */
+        double lastSeconds,lastTrayCapacity;
         /** The solve in flight, the tick of the last one asked, the warm seed. */
         Pending pending;long lastSolve=Long.MIN_VALUE/2;V3NeuralSeed seed;
         /** The job of the solve in flight while the service refuses it, asked again at each decision point (R-ST4); null once taken. Memory only. */
@@ -390,42 +395,71 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public ColumnCycle.Step last(long unit){var r=runs.get(unit);return r==null?null:r.last;}
     /**
      * The Operation tab's view of unit {@code unit} at online tick {@code now} (C7, plan section 13): a read of its run's last
-     * cycle and table, no solve. Each port's rate over that cycle, its temperature (the table's; the feed's moved along the
-     * table's slope to the enthalpy taken), the pressure its port holds, its account against its aim (an inlet: 30 s of its
-     * set rate; an outlet: its buffer of design production), its valve's opening as {@code opening} reads it (NaN unknown);
+     * cycle and table, no solve. Each port's rate over that cycle and its set or expected rate; its temperature (the
+     * table's; the feed's moved along the table's slope to the enthalpy taken), the pressure its port holds, and its account
+     * against its aim (an inlet: 30 s of its set rate; an outlet: its buffer of design production);
      * the duties booked over the cycle against the table's at the set feed, a pumparound's against its set point's (L2 of
      * batch 2026-11-17-column-cold-feed: the duty the cycle asks of its cooler). Null where the ledger has no such unit.
      */
-    public com.wormzjl.icheme.science.plant.column.OperationView view(long unit,long now,java.util.function.LongToDoubleFunction opening) {
+    OperationView view(long unit,long now) {
+        return view(unit,now,null,0);
+    }
+
+    OperationView view(long unit,long now,@Nullable ColumnOperatingPoint design,double diameter) {
         var u=topology.column(unit);if(u==null)return null;
         var r=u.running()?runs.get(unit):null;var set=u.setpoints();
-        if(r==null)return new com.wormzjl.icheme.science.plant.column.OperationView(com.wormzjl.icheme.science.plant.column.OperationView.Phase.STOPPED,List.of(),0,null,
-                "STOPPED",false,true,set,null,List.of(),List.of(),null,com.wormzjl.icheme.science.plant.column.OperationView.Trays.NONE,wear(u,0));
-        var t=r.table;var step=r.last!=null&&!r.last.tripped()?r.last:null;double seconds=cycleSeconds();
+        var trays=OperationView.Trays.design(design==null?null:design.hydraulicsAt(diameter));
+        if(r==null)return new OperationView(OperationView.Phase.STOPPED,List.of(),0,null,
+                "STOPPED",false,true,set,null,List.of(),List.of(),null,trays,wear(u,0));
+        var t=r.table;var step=r.last!=null&&!r.last.tripped()?r.last:null;
+        double seconds=r.lastSeconds;
         // The cycle demands its inlets at the accepted set points (W2); the view shows the requested ones beside them where they differ.
         var demanded=running(u,t);var accepted=t!=null&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
         var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
-        var streams=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Stream>();
+        var streams=new ArrayList<OperationView.Stream>();
+        double[][] referenceProducts=t==null?null:referenceProducts(t);
+        int water=axis.indexOf(SplitTable.WATER);
+        double[] steamTargets=set.steamPerFeed(),drawTargets=set.drawsPerFeed(),steamDemand=demanded.steamPerFeed();
         for(var s:stations) {
-            var registration=s.device()==0?null:topology.active().get(s.device());
-            double rate=0,temperature=Double.NaN,held=Double.NaN,pressure=registration==null?Double.NaN:registration.spec().pressure();
+            var registration=topology.active().get(s.device());
+            double held=Double.NaN,pressure=registration==null?Double.NaN:registration.spec().pressure();
+            double target=Double.NaN,targetMass=Double.NaN;
+            Account actual=null;
+            int product=t==null||s.port().inlet()?-1:t.product(s.port(),s.index());
             if(s.port().inlet()) {
-                var taken=step==null?null:s.port()==Port.FEED?step.feed():s.index()<step.steam().size()?step.steam().get(s.index()):null;
-                if(taken!=null)rate=taken.total()/seconds;
-                if(t!=null)temperature=s.port()==Port.FEED?t.reference().feedTemperature(taken!=null&&taken.total()>0?taken.energy()/taken.total():Double.NaN)
-                        :s.index()<t.reference().steamTemperatures().length?t.reference().steamTemperatures()[s.index()]:Double.NaN;
-                double aim=inletAimSeconds()*(s.port()==Port.FEED?demanded.feedRate():s.index()<demanded.steamPerFeed().length?demanded.feedRate()*demanded.steamPerFeed()[s.index()]:0);
+                boolean feed=s.port()==Port.FEED;
+                if(step!=null)actual=feed?step.feed():s.index()<step.steam().size()?step.steam().get(s.index()):null;
+                double aim=inletAimSeconds()*(feed?demanded.feedRate():s.index()<steamDemand.length?demanded.feedRate()*steamDemand[s.index()]:0);
                 if(aim>0)held=s.account().total()/aim;
-            } else if(t!=null) {
-                int k=t.product(s.port(),s.index());
-                if(k>=0) {
-                    var p=t.products().get(k);temperature=p.temperature();
-                    if(step!=null&&k<step.products().size())rate=step.products().get(k).total()/seconds;
-                    double capacity=set.designFeedRate()*bufferSeconds()*t.perFeed(k);
+                if(feed) {
+                    target=set.feedRate();
+                    targetMass=target==0?0:target*designFeedMolarMass(design);
+                } else if(s.index()<steamTargets.length) {
+                    target=set.feedRate()*steamTargets[s.index()];
+                    targetMass=target==0?0:water<0?Double.NaN:target*weights[water];
+                }
+            } else {
+                if(product>=0) {
+                    if(step!=null&&product<step.products().size())actual=step.products().get(product);
+                    double capacity=set.designFeedRate()*bufferSeconds()*t.perFeed(product);
                     if(capacity>0)held=s.account().total()/capacity;
                 }
+                if(s.port()==Port.DRAW) {
+                    if(s.index()<drawTargets.length) {
+                        target=set.feedRate()*drawTargets[s.index()];
+                        targetMass=target==0?0:product<0?Double.NaN:target*molar(referenceProducts[product]);
+                        if(target>0&&targetMass==0)targetMass=Double.NaN;
+                    }
+                } else if(referenceProducts!=null) {
+                    target=product<0?0:set.feedRate()*Arrays.stream(referenceProducts[product]).sum();
+                    targetMass=product<0?0:set.feedRate()*mass(referenceProducts[product]);
+                }
             }
-            streams.add(new com.wormzjl.icheme.science.plant.column.OperationView.Stream(s.port(),s.index(),rate,temperature,pressure,held,opening.applyAsDouble(s.valve())));
+            boolean absentProduct=!s.port().inlet()&&step!=null&&product<0;
+            double rate=actual!=null?actual.total()/seconds:absentProduct?0:Double.NaN;
+            double massRate=actual!=null?mass(actual.moles())/seconds:absentProduct?0:Double.NaN;
+            double temperature=portTemperature(t,s.port(),s.index(),product,actual);
+            streams.add(new OperationView.Stream(s.port(),s.index(),rate,massRate,target,targetMass,temperature,pressure,held));
         }
         var duties=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Duty>();
         if(t!=null) {
@@ -440,12 +474,48 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(!Double.isNaN(atSet))duties.add(new com.wormzjl.icheme.science.plant.column.OperationView.Duty(com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.FANS,0,
                     step==null||Double.isNaN(r.fanPower)?0:r.fanPower,com.wormzjl.icheme.science.equipment.HeatSides.fanPower(u.airSurface(),atSet)));
         }
-        var solve=t==null?null:new com.wormzjl.icheme.science.plant.column.OperationView.Solve(r.solvedBy,r.warm,SimulationTime.playSeconds(Math.max(0,now-r.tableTick)));
-        // The trays at the feed taken (W7): the live drop as the channel reads it, the worst tray's flood fraction.
-        var trays=com.wormzjl.icheme.science.plant.column.OperationView.Trays.NONE;
-        if(t!=null&&t.flood().known()){double taken=step==null?0:step.feedMoles()/seconds;trays=new com.wormzjl.icheme.science.plant.column.OperationView.Trays(drop(t,taken),t.flood().fraction(taken),drop(t,set.feedRate()),t.flood().fraction(set.feedRate()),t.flood().tray()+1);}
-        return new com.wormzjl.icheme.science.plant.column.OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
+        var route=r.solvedBy==null?OperationView.Solve.Route.RESTORED:r.warm?OperationView.Solve.Route.WARM:OperationView.Solve.Route.COLD;
+        var solve=t==null?null:new OperationView.Solve(r.solvedBy,route,SimulationTime.playSeconds(Math.max(0,now-r.applied)));
+        if(t!=null&&t.flood().known()&&step!=null&&!step.passing()) {
+            double taken=step.feedMoles()/seconds;
+            trays=trays.withActual(drop(t,taken),t.flood().fraction(taken)/r.lastTrayCapacity,t.flood().tray()+1);
+        }
+        return new OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
                 r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r.wallRate));
+    }
+
+    /** The port temperature read by the display and by its instrument, from the accepted table and feed enthalpy. */
+    private static double portTemperature(@Nullable SplitTable table,Port port,int index,int product,@Nullable Account actual) {
+        if(table==null)return Double.NaN;
+        if(port==Port.FEED)
+            return table.reference().feedTemperature(actual!=null&&actual.total()>0?actual.energy()/actual.total():Double.NaN);
+        if(port==Port.STEAM) {
+            var steam=table.reference().steamTemperatures();
+            return index<steam.length?steam[index]:Double.NaN;
+        }
+        return product>=0?table.products().get(product).temperature():Double.NaN;
+    }
+
+    /** Product component moles per mole of feed for the accepted table's reference composition and steam. */
+    private double[][] referenceProducts(SplitTable table) {
+        var pooled=table.reference().feedFractions();
+        int water=axis.indexOf(SplitTable.WATER);
+        if(water>=0)for(double ratio:table.reference().steamRatios())pooled[water]+=ratio;
+        return table.split(pooled);
+    }
+
+    /** Molar mass of the original design's feed on the network axis, kg/mol, or NaN when unavailable. */
+    private double designFeedMolarMass(@Nullable ColumnOperatingPoint design) {
+        if(design==null)return Double.NaN;
+        double mass=0;
+        for(int c=0;c<design.components().size();c++) {
+            double rate=design.feed().get(c);
+            if(rate==0)continue;
+            int k=axis.indexOf(design.components().get(c));
+            if(k<0)return Double.NaN;
+            mass+=rate*weights[k];
+        }
+        return mass/design.feedRate();
     }
     /** {@code u}'s trays and wall as its page shows them (WP8): its facts, the wall's rate {@code rate} mm/y. */
     private static com.wormzjl.icheme.science.plant.column.OperationView.Wear wear(ColumnUnit u,double rate) {
@@ -491,9 +561,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 else value=r.probes.vapourPerFeed()*r.last.feedMoles()/cycleSeconds();return Double.isFinite(value)?new InstrumentSample(value,tick):null;
             }
             Port port;try{port=Port.valueOf(parts[1]);}catch(IllegalArgumentException e){return null;}
-            var stream=view(unit,topology.onlineTick(),id->Double.NaN).streams().stream().filter(p->p.port()==port&&p.index()==index).findFirst().orElse(null);if(stream==null)return null;
-            if(kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE)value=stream.pressure();
-            else if(kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.TEMPERATURE)value=stream.temperature();
+            var station=u.station(port,index);if(!u.running()||station==null||station.device()==0)return null;
+            if(kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE) {
+                var registration=topology.active().get(station.device());
+                if(registration!=null)value=registration.spec().pressure();
+            } else if(kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.TEMPERATURE) {
+                int product=port.inlet()?-1:r.table.product(port,index);
+                value=portTemperature(r.table,port,index,product,port==Port.FEED&&!r.last.tripped()?r.last.feed():null);
+            }
             else {ColumnCycle.Account account=null;if(port==Port.FEED)account=r.last.feed();else if(port==Port.STEAM&&index<r.last.steam().size())account=r.last.steam().get(index);else {int k=r.table.product(port,index);if(k>=0&&k<r.last.products().size())account=r.last.products().get(k);}if(account!=null)value=mass(account.moles())/cycleSeconds();}
         }
         return Double.isFinite(value)?new InstrumentSample(value,tick):null;
@@ -923,14 +998,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         ColumnCycle.ProductEnergy priced=(k,n)->{double e=0;var h=energy[k];for(int i=0;i<n.length;i++)e+=n[i]*h[i];return e;};
         // A state whose solve stands refused (W2) passes a cycle that trips to the bottoms (L1): no solve of it is coming.
         boolean refused=r.refused!=null&&feedAvailable.total()>0&&inside(r.refused,set,attempted(set,feedAvailable,steam),designDemand);
-        var b=ColumnCycle.step(t,set,cycleSeconds(),feedAvailable,steam,room,rooms,priced,false,refused);
+        double seconds=cycleSeconds();
+        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false,refused);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
         if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
-        var step=r.ruleA?ColumnCycle.step(t,set,cycleSeconds(),feedAvailable,steam,room,rooms,priced,true,refused):b;
+        var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true,refused):b;
         r.last=step;
+        r.lastSeconds=seconds;
+        r.lastTrayCapacity=rooms.trays();
         // The fans at the feed the cycle took, and their power by the cube of their speed (HeatSides.fanPower). Banks without
         // power (W5) hold what natural draught holds; the powered ones the rest. A passing cycle owes the condenser nothing.
-        double natural=Math.min(u.airSurface(),surface(u,r.unpoweredFans)),driven=u.airSurface()-natural,airTaken=step.passing()?0:step.feedMoles()/cycleSeconds();
+        double natural=Math.min(u.airSurface(),surface(u,r.unpoweredFans)),driven=u.airSurface()-natural,airTaken=step.passing()?0:step.feedMoles()/seconds;
         if(natural>0)airTaken=Math.max(0,airTaken-t.airFeed(0,natural));
         r.fans=natural>0&&!(driven>0)?(Double.isNaN(t.fans(u.airSurface(),airTaken))?Double.NaN:0):t.fans(driven,airTaken);
         r.fanPower=Double.isNaN(r.fans)?Double.NaN:com.wormzjl.icheme.science.equipment.HeatSides.fanPower(driven,r.fans);
@@ -964,7 +1042,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         totals=new ColumnUnit.Totals(totals.taken().plus(in),totals.produced().plus(out),totals.reboiler()+step.reboiler(),totals.condenser()+step.condenser(),totals.pumparounds()+pumparounds);
         // The trays foul and the wall is lost with the solid share of what the cycle took (WP8, plan section 13.1), booked in
         // the same update as the totals.
-        var settings=integrity.get();double seconds=cycleSeconds();
+        var settings=integrity.get();
         r.share=com.wormzjl.icheme.science.integrity.ColumnWear.share(solids.massKg(),mass(step.feed().moles()));
         double fouling=settings.fouling()?com.wormzjl.icheme.science.integrity.ColumnWear.foul(u.trayFouling(),r.share,seconds,settings.asymptoteProcessHours()*3600):u.trayFouling();
         r.wallRate=(settings.corrosion()?corrosion(r,u):0)+(settings.erosion()?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0);

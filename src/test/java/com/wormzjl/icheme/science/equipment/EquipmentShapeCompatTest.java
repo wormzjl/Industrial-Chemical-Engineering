@@ -33,6 +33,8 @@ class EquipmentShapeCompatTest {
             List.of(new ColumnOperatingPoint.Steam(33.3, 533.15)), List.of(13.6), List.of(new ColumnOperatingPoint.Pumparound(-1.284e6,
             com.wormzjl.icheme.science.column.v3.V3PumparoundSpec.Split.UNIFORM)));
 
+    private static final ColumnOperatingPoint.DesignHydraulics HYDRAULICS = new ColumnOperatingPoint.DesignHydraulics(3, 12_450, .74, 15);
+
     /** One shape of every kind at its default size, and a lying drum. */
     static List<EquipmentShape> everyKind() {
         var shapes = new ArrayList<EquipmentShape>();
@@ -49,6 +51,9 @@ class EquipmentShapeCompatTest {
         // Shape fields 4 (batch 2026-10-28-column-operation): the operating point the calculator saved with the design.
         shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)), COMPONENTS, TURNS,
                 OPERATING), Heading.WEST, EquipmentShape.minimumSkirt(3)));
+        // Shape fields 15: a placed column's clean hydraulic reference.
+        shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)), COMPONENTS, TURNS,
+                OPERATING.withHydraulics(HYDRAULICS)), Heading.WEST, EquipmentShape.minimumSkirt(3)));
         // Shape fields 6 (batch 2026-11-02-process-simulator, S3b): two condenser shells, three kettles and two units on the pumparound's cooler.
         var parallel = new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, true,
                 new ColumnComponents.Units(2, 3, List.of(2)));
@@ -464,6 +469,8 @@ class EquipmentShapeCompatTest {
     void aColumnsOperatingPointReadsByNameAndAnUnreadableOneIsRepairedAway() {
         var built = everyKind().stream().filter(s -> s.trays() != null && s.trays().operating() != null).findFirst().orElseThrow();
         var tag = saved(built);
+        assertFalse(tag.getCompound("Operating").contains("Hydraulics"));
+        assertNull(EquipmentShellBlockEntity.readShape(tag).shape().trays().operating().hydraulics());
         assertEquals("UNIFORM", tag.getCompound("Operating").getList("PumparoundSplits", net.minecraft.nbt.Tag.TAG_STRING).getString(0), "splits saved by name");
         var split = tag.copy();
         split.getCompound("Operating").getList("PumparoundSplits", net.minecraft.nbt.Tag.TAG_STRING).set(0, net.minecraft.nbt.StringTag.valueOf("SPRAY"));
@@ -482,6 +489,17 @@ class EquipmentShapeCompatTest {
         assertNull(EquipmentShellBlockEntity.readShape(noComponents).shape().trays().operating());
     }
 
+    @Test
+    void anUnreadableHydraulicReferenceLeavesTheOperatingPointIntact() {
+        var referenced = everyKind().stream().filter(s -> s.trays() != null && s.trays().operating() != null
+                && s.trays().operating().hydraulics() != null).findFirst().orElseThrow();
+        var tag = saved(referenced);
+        tag.getCompound("Operating").getCompound("Hydraulics").putInt("MaximumFloodTray", referenced.trays().trays() + 2);
+        var read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(OPERATING, read.shape().trays().operating());
+        assertEquals(List.of("design hydraulics (limiting tray outside the tray stack) -> unavailable"), read.repairs());
+    }
+
     /**
      * A constructor builds a column from an imported design only (plan section 4.5): the import sets the form, the
      * diameter, the trays and components and a skirt at least the column's least; a design the player sends keeps the
@@ -492,13 +510,16 @@ class EquipmentShapeCompatTest {
         var fresh = EquipmentConstructorBlockEntity.Design.DEFAULT;
         assertFalse(new EquipmentConstructorBlockEntity.Design(fresh.diameter(), fresh.tangentLength(), VesselPlacement.Form.COLUMN, EquipmentShape.minimumSkirt(2),
                 fresh.placement(), fresh.trays(), fresh.connections(), fresh.paint(), fresh.bank(), false, 0).buildable(), "no import, no column");
-        var column = new ColumnDesign(new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)), COMPONENTS).withOperating(OPERATING), 6);
+        var reference = new ColumnOperatingPoint.DesignHydraulics(6, 12_450, .74, 15);
+        var point = OPERATING.withHydraulics(reference);
+        var column = new ColumnDesign(new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)), COMPONENTS).withOperating(point), 6);
         var imported = fresh.imported(column);
         assertTrue(imported.buildable());
         assertEquals(VesselPlacement.Form.COLUMN, imported.form());
         var shape = imported.shape(net.minecraft.core.Direction.SOUTH);
         assertEquals(6, shape.diameter());
         assertEquals(column.trays(), shape.trays(), "the trays carry the components and the operating point into the shape");
+        assertEquals(reference, shape.trays().operating().hydraulicsAt(shape.diameter()));
         assertTrue(imported.support() >= EquipmentShape.minimumSkirt(6));
         assertEquals(fresh.placement(), imported.placement());
         // The player's edit (a drum diameter, other trays) keeps the imported column.
@@ -627,9 +648,9 @@ class EquipmentShapeCompatTest {
      * column's components; 3: a column's turned nozzles; 4: a column's operating point; 5: a tower's cell bank; 6: a
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
-     * drum's demister).
+     * drum's demister; 15: a column's clean hydraulic reference).
      */
-    private static final int SHAPE_FIELDS = 14;
+    private static final int SHAPE_FIELDS = 15;
 
     /** A column's components as an image written before the member counts shows them. */
     private static final java.util.regex.Pattern COMPONENTS_BEFORE_UNITS = java.util.regex.Pattern.compile(
@@ -708,6 +729,9 @@ class EquipmentShapeCompatTest {
                     if (!expected.contains("material=")) expected = expected.substring(0, expected.length() - 1) + ", material=CARBON_STEEL]";
                     // Shape fields 14: a shape saved before the demister has none.
                     if (!expected.contains("demister=")) expected = expected.substring(0, expected.length() - 1) + ", demister=false]";
+                    // Shape fields 15: an operating point saved without a clean reference reads as unavailable.
+                    if (expected.contains("operating=ColumnOperatingPoint[") && !expected.contains(", hydraulics="))
+                        expected = expected.replace("]], connections=", ", hydraulics=null]], connections=");
                     if(!expected.contains("baseSpeed="))expected=expected.replaceAll("(exhaust=[0-9.Ee+-]+)\\]","$1, baseSpeed=0.0]");
                     assertEquals(expected, read.shape().toString(), file.toString());
                 }

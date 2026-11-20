@@ -1296,7 +1296,7 @@ public final class CrudeUnitPlant {
 
         /** Whether the column is past its first solve: running, limited, upset or not ready. */
         public boolean past() {
-            var view = plant.world.columnView(plant.position(plant.column.origin()), id -> Double.NaN);
+            var view = plant.world.columnView(plant.position(plant.column.origin()));
             return view != null && view.phase() != OperationView.Phase.STARTING;
         }
 
@@ -1306,7 +1306,7 @@ public final class CrudeUnitPlant {
          */
         public boolean report(int n) {
             long ticks = plant.world.onlineTick();
-            var view = plant.world.columnView(plant.position(plant.column.origin()), id -> Double.NaN);
+            var view = plant.world.columnView(plant.position(plant.column.origin()));
             if (view == null) {
                 IChemE.LOGGER.info("review_operation t={} view=none", ticks);
                 return false;
@@ -1360,7 +1360,7 @@ public final class CrudeUnitPlant {
                 if (chargePump != null) chargeCheck(ticks, n);
             }
             if (view.solve() != null)
-                IChemE.LOGGER.info("review_operation t={} solve trigger={} warm={} age_s={}", ticks, view.solve().trigger(), view.solve().warm(),
+                IChemE.LOGGER.info("review_operation t={} solve trigger={} route={} age_s={}", ticks, view.solve().trigger(), view.solve().route(),
                         String.format(Locale.ROOT, "%.0f", view.solve().age()));
             IChemE.LOGGER.info("review_operation t={} report={} solved_table={}", ticks, n, solved);
             return solved;

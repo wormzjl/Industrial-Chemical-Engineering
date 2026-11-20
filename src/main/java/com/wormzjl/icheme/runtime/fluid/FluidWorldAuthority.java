@@ -1520,8 +1520,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return null;
     }
     /** The Operation tab's view of the column at {@code master} (C7): cached cycle data, no solve; null where it has no unit. */
-    public com.wormzjl.icheme.science.plant.column.OperationView columnView(PhysicalFluidTopology.Position master,java.util.function.LongToDoubleFunction opening) {
-        owned();var u=column(master);return u==null?null:columns.view(u.id(),topology.onlineTick(),opening);
+    public com.wormzjl.icheme.science.plant.column.OperationView columnView(PhysicalFluidTopology.Position master) {
+        owned();var u=column(master);if(u==null)return null;
+        var shape=SavedEquipment.at(this,master);
+        var trays=shape==null?null:shape.trays();
+        var point=trays==null?null:trays.operating();
+        return columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
     }
     /**
      * The column unit a control loop with output {@code output} plans the feed of (W6.3): the unit at {@code master} (the

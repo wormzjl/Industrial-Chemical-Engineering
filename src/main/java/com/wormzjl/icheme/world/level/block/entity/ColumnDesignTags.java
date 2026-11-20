@@ -49,7 +49,8 @@ public final class ColumnDesignTags {
         int[] trays = tag.getIntArray("Trays");
         if (trays.length > ColumnTrays.MAX_ENCODED) throw new IllegalArgumentException("design trays overlong");
         var operating = savedOperating(tag, "Operating");
-        return new ColumnDesign(ColumnTrays.decode(trays).withComponents(saved(tag).resolve(repairs)).withOperating(operating == null ? null : operating.resolve()),
+        var layout = ColumnTrays.decode(trays).withComponents(saved(tag).resolve(repairs));
+        return new ColumnDesign(layout.withOperating(operating == null ? null : operating.resolve(layout.trays(), repairs)),
                 tag.getDouble("Diameter"));
     }
 
@@ -79,6 +80,15 @@ public final class ColumnDesignTags {
         var splits = new ListTag();
         for (var p : point.pumparounds()) splits.add(StringTag.valueOf(p.split().name()));
         tag.put("PumparoundSplits", splits);
+        if (point.hydraulics() != null) {
+            var reference = point.hydraulics();
+            var hydraulics = new CompoundTag();
+            hydraulics.putDouble("Diameter", reference.diameter());
+            hydraulics.putDouble("TotalPressureDrop", reference.totalPressureDropPascal());
+            hydraulics.putDouble("MaximumFloodFraction", reference.maximumFloodFraction());
+            hydraulics.putInt("MaximumFloodTray", reference.maximumFloodTray());
+            tag.put("Hydraulics", hydraulics);
+        }
         return tag;
     }
 
@@ -91,11 +101,16 @@ public final class ColumnDesignTags {
         if (!parent.contains(key)) return null;
         var tag = parent.contains(key, Tag.TAG_COMPOUND) ? parent.getCompound(key) : new CompoundTag();
         int limit = com.wormzjl.icheme.science.column.v3.V3ComponentBasis.MAX_COMPONENTS + 1;
+        var hydraulics = tag.getCompound("Hydraulics");
+        var reference = tag.contains("Hydraulics") ? new ShapeRepair.SavedHydraulics(number(hydraulics, "Diameter"),
+                number(hydraulics, "TotalPressureDrop"), number(hydraulics, "MaximumFloodFraction"),
+                hydraulics.contains("MaximumFloodTray", Tag.TAG_INT) ? hydraulics.getInt("MaximumFloodTray") : 0) : null;
         return new ShapeRepair.SavedOperating(tag.getString("Package"), tag.getString("Assay"), strings(tag, "Components", limit), readDoubles(tag, "Feed", limit),
                 number(tag, "FeedTemperature"), number(tag, "TopPressure"), number(tag, "StageDrop"), number(tag, "CondenserTemperature"),
                 number(tag, "RefluxRatio"), number(tag, "ReboilerDuty"), readDoubles(tag, "SteamFlows", ColumnTrays.MAX_STEAM + 1),
                 readDoubles(tag, "SteamTemperatures", ColumnTrays.MAX_STEAM + 1), readDoubles(tag, "Draws", ColumnTrays.MAX_DRAWS + 1),
-                readDoubles(tag, "PumparoundDuties", ColumnTrays.MAX_PUMPAROUNDS + 1), strings(tag, "PumparoundSplits", ColumnTrays.MAX_PUMPAROUNDS + 1));
+                readDoubles(tag, "PumparoundDuties", ColumnTrays.MAX_PUMPAROUNDS + 1), strings(tag, "PumparoundSplits", ColumnTrays.MAX_PUMPAROUNDS + 1),
+                reference);
     }
 
     private static ListTag doubles(double[] values) {
