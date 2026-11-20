@@ -33,3 +33,5 @@ Use the same pressure and temperature choices across the readouts. The mass togg
 - Add narrowly targeted regressions for the real differences: flow basis conversion from mixed streams, requested and accepted values displayed correctly, design missing and mismatched diameter, effective flood fraction with fouling, exact untouched setpoints across unit changes, and switch acknowledgement or refusal. Select the affected existing classes for the subsequent implementation. Render the final screen before shipping.
 
 The proposals use illustrative values. The shipped screen and the proposed 624 × 344, 464 × 254 and 304 × 224 panels were rendered offline in both themes. A 304 × 224 panel fits inside the 320 × 240 minimum window. The selector preview shows stopped, running, start queued and stop queued. Output is under `tmp/column-operation-design/`.
+
+The owner selected the metal-cased selector in `tmp/column-operation-design/proposal/column-operation-design-selector.png`. Use that rendering as the reference for the shared run control.
