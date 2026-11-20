@@ -29,7 +29,8 @@ class PhysicalFluidTopologyTest {
         var receiver=PhysicalFluidTopology.Device.builder(burnerId,position,Kind.RESERVOIR,NORTH,bore,valve).ports(List.of(port)).heat(heat).build();
         var stock=Map.of(burnerId,reservoir(burnerId),sinkId,nitrogenAt(sinkId,0,PassiveNetwork.NodeKind.VOID,Burners.PRESSURE));
 
-        var disconnected=PhysicalFluidTopology.compile(List.of(receiver),stock).islands().getFirst().graph();
+        var disconnectedTopology=PhysicalFluidTopology.compile(List.of(receiver),stock);
+        var disconnected=disconnectedTopology.islands().getFirst().graph();
         var burnerPipe=disconnected.pipes().getFirst();
         assertEquals(1,disconnected.pipes().size());
         assertEquals(valve,burnerPipe.control());
@@ -38,6 +39,10 @@ class PhysicalFluidTopologyTest {
         assertEquals(sinkId,disconnected.reservoirs().get(burnerPipe.second()).id());
         assertFalse(burnerPipe.blocked(1));
         assertTrue(burnerPipe.blocked(-1));
+        int isolatedReceiver=burnerPipe.first();
+        assertTrue(TankOutlets.of(model,disconnected,isolatedReceiver,null,disconnectedTopology.tankFaces().getOrDefault(burnerId,Map.of())).isEmpty(),
+                "the internal firebox valve has no outlet row");
+        assertEquals(stock.get(burnerId).state().pressure(),TankOutlets.tank(model,disconnected,isolatedReceiver,null).topPressure());
 
         for(long supplyId:List.of(1L,4L)) {
             var supplied=new HashMap<>(stock);
@@ -51,6 +56,13 @@ class PhysicalFluidTopologyTest {
             assertFalse(inlet.blocked(charging));
             assertTrue(inlet.blocked(-charging));
             assertTrue(graph.pipes().stream().anyMatch(p->p.id()==burnerPipe.id()&&p.control().equals(valve)));
+            int receiverNode=charging>0?inlet.second():inlet.first();
+            var outlets=TankOutlets.of(model,graph,receiverNode,null,compiled.tankFaces().get(burnerId));
+            assertEquals(1,outlets.size(),"only the physical fuel nozzle has an outlet row");
+            assertEquals(inlet.id(),outlets.getFirst().pipeId());
+            assertEquals(WEST,outlets.getFirst().face());
+            assertThrows(IllegalStateException.class,()->TankOutlets.of(model,graph,receiverNode,null,Map.of()),
+                    "a missing face on the connected fuel nozzle is refused");
         }
 
         var held=PhysicalFluidTopology.compile(List.of(receiver.withHeld(true)),stock).islands().getFirst().graph().pipes().getFirst();

@@ -14,7 +14,7 @@ import java.util.*;
 public final class TankOutlets {
     private TankOutlets() {}
     /**
-     * The outlets of node {@code node} of {@code graph}, one per connection with an end there, in connection order.
+     * The physical outlets of node {@code node} of {@code graph}, in connection order.
      * {@code result} (null: no interval completed) is the last interval's; a connection it has no transfer for reads as no
      * flow. {@code faces} is the tank's connections by face as the compile of {@code graph} recorded them
      * ({@link PhysicalFluidTopology.Compiled#tankFaces()}); a connection without one means the two disagree and is refused.
@@ -24,6 +24,9 @@ public final class TankOutlets {
         var tank=graph.reservoirs().get(node);var outlets=new ArrayList<FluidView.Outlet>();
         double[] weights=model.molecularWeights();double seconds=result==null?0:result.advancedSeconds();
         for(var pipe:graph.pipes()) {
+            // The buffered receiver's valve to its internal firebox has no physical nozzle.
+            if(pipe.first()==node&&pipe.control() instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER
+                    &&graph.reservoirs().get(pipe.second()).id()==PhysicalFluidTopology.burnerSinkIdentity(tank.id()))continue;
             for(int end=0;end<2;end++) {
                 if((end==0?pipe.first():pipe.second())!=node)continue;
                 var port=end==0?pipe.firstPort():pipe.secondPort();
