@@ -26,4 +26,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Implemented phase inspection, whole-stream process clipboard Copy, and paired PA cards. A matching single cooler publishes its modeled process outlet temperature and bulk composition. Verified the layouts in both themes and the stream sources on a fresh headless column preset. The shared snapshot is now `icheme-16`. [Review](COLUMN_DESIGNER_READOUTS_REVIEW.md)
 
+- 2026-11-20. Sorted compositions by normal boiling point, added stream and component rates, and exported full-stream JSON to the system clipboard with molar and mass rates. Verified with focused tests, standard and minimum software renders, and a fresh headless column preset. The shared snapshot is now `icheme-17`. [Review](COLUMN_DESIGNER_READOUTS_REVIEW.md)
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.

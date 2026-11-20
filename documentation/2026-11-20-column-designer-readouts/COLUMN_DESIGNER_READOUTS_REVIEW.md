@@ -9,9 +9,9 @@
 
 ## Stream state and visual separation
 
-Each stream has a framed section with an aligned temperature and absolute-pressure header. A marker uses its schematic nozzle color where mapped. The Whole stream tab shows the bulk table. Vapor, Organic phase and Aqueous phase each open an inset table where that phase has component fractions. The mass or mole selector applies to phase shares and component rows. Copy puts the whole composition with available conditions on the shared process clipboard.
+Each stream has a framed section with an aligned flow, temperature and absolute-pressure header. A marker uses its schematic nozzle color where mapped. The Whole stream tab shows the bulk table. Vapor, Organic phase and Aqueous phase each open an inset table where that phase has component fractions. Both tables sort by normal boiling point and show the component's share and rate in the selected basis. Copy puts whole-stream JSON on the system clipboard with available total and component rates in SI units. It also fills the shared process clipboard.
 
-Port readings describe the most recent accepted directional transport and the corresponding end-of-interval conditions. An absent or reversed end observation leaves its intensives unavailable. The Column cycle fallback keeps booked amounts and available references, marked Ref. The pumparound draw uses the solved tray sample. Condenser water inlet and outlet each read their own transfers. Parallel branches pool component and phase flows and report each intensive where the contributing readings agree. The shared Assembly and DCS snapshot uses wire version `icheme-16`.
+Port readings describe the most recent accepted directional transport and the corresponding end-of-interval conditions. Rates divide the accepted amounts by the interval in process seconds. An absent or reversed end observation leaves its intensives unavailable. The Column cycle fallback keeps booked amounts, rates and available references, marked Ref. The pumparound draw uses the solved tray sample and the circulation of a matching cooler model when available. Condenser water inlet and outlet each read their own transfers. Parallel branches pool component and phase flows and report each intensive where the contributing readings agree. The shared Assembly and DCS snapshot uses wire version `icheme-17`.
 
 ## Petroleum cut names
 
@@ -30,5 +30,7 @@ Saved column layouts append optional `DesignerSpecs` keyed by assembly slot. Equ
 - The headless `review-column-test-world` pass checked the simulator's placement and stored case, validated the exported sizing, and completed plant startup. No client was launched.
 - The phase-inspection pass added regressions for phase-local fractions, controls and scrolling, exact clipboard values, the shared codec, and the cooler projection. Twelve software sheets show both themes, including minimum width and scrolled states.
 - A fresh headless `review-column-test-world` passed with accepted feed phase composition, a solved PA draw, and a modeled PA outlet. The earlier run exposed a missing readout for a zero-transfer interval. The accepted curve and proxy circulation were present, so zero accepted heat now projects to the inlet temperature.
+
+- The stream-rate and JSON pass covered boiling-point order in both flow bases, phase-specific rate calculations, full-composition JSON, and the shared snapshot codec. Twelve sheets checked the updated GUI at standard and minimum sizes in both themes. A fresh headless column preset verified accepted feed and utility flow and modeled PA circulation.
 
 The first headless run exposed a fuel-buffer presentation defect. The burner receiver has an internal metering edge to the firebox, which has no block face. The tank outlet view now omits that internal edge and still requires faces for physical connections.

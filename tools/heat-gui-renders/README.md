@@ -151,3 +151,4 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - 2026-11-20 — `SimulatorRender` draws the Basis page in both information levels and both themes. Use `-Donly=information-detail` to render it without running the flowsheet.
 - 2026-11-20 — `GuiPrototypes` and `HeatDiagramRender` draw the shipped rotary selector on equipment panels, including the batch still, shaft machines, control loops, alarm beacon and motion preview.
 - 2026-11-20 — `OperationPrototypes` draws the shipped whole-stream and phase composition tables, Copy, and paired PA process-side cards with modeled and unavailable outlet readings. Use `-Donly=operation-compositions` for both themes at standard and minimum size.
+- 2026-11-20 — The composition sheets use catalog IDs and display boiling-point order, total stream flow and component flow in both bases.
