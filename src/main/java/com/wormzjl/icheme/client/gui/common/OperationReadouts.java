@@ -9,6 +9,9 @@ import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
@@ -18,6 +21,7 @@ import com.wormzjl.icheme.science.plant.column.OperationView.PhaseShare;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -182,7 +186,7 @@ public final class OperationReadouts {
         }
     }
 
-    private record StreamInfo(StreamKey key, String name, String temperature, String pressure, String reference, int rgb,
+    private record StreamInfo(StreamKey key, String name, String flow, String temperature, String pressure, String reference, int rgb,
                               List<PhaseReading> tabs, @Nullable FluidPhase selected, String hint, boolean copyable,
                               String copyLabel, String copyHint, String unavailablePhases) {
     }
@@ -365,7 +369,7 @@ public final class OperationReadouts {
                         int dy = stackedRow && i > 0 ? line.cells().getFirst().size() * PITCH : 0;
                         int colour = header ? (i == 0 && band != null && band.phaseInset() ? Palette.ACCENT : Palette.MUTED)
                                 : i == 0 ? line.colour() : Palette.ACCENT;
-                        int right = stackedRow ? box.right() + 3 : x + table.widths()[i];
+                        int right = x + table.widths()[i];
                         for (var cell : line.cells().get(i)) {
                             c.text(cell, i == 0 ? x : right - PAD - m.width(cell), y + dy, colour);
                             dy += PITCH;
@@ -434,10 +438,11 @@ public final class OperationReadouts {
             }
             case COMPOSITIONS -> {
                 hint = t.get(KEY + "readout.compositions.hint");
+                var componentOrder = componentOrder(MaterialRuntime.active());
                 var streams = v.compositions().stream().filter(stream -> Group.of(stream.kind()) == group);
                 if (group == Group.PA) streams = streams.sorted(Comparator.comparingInt(Composition::index)
                         .thenComparing(stream -> stream.kind() == CompositionKind.PUMPAROUND_RETURN));
-                streams.forEach(stream -> tables.add(composition(stream, u, t, componentName, diagram, selections)));
+                streams.forEach(stream -> tables.add(composition(stream, u, t, componentName, componentOrder, diagram, selections)));
                 if (tables.isEmpty()) tables.add(new Table(List.<String[]>of(new String[]{t.get(KEY + "composition.no_streams")})));
             }
             case HYDRAULICS -> {
@@ -479,10 +484,24 @@ public final class OperationReadouts {
         return new Reading(placed, y - TABLE_GAP + 2, cleanY, hint);
     }
 
+    /** Normal boiling point on the network material basis. Unrecognized IDs follow the known components. */
+    public static Comparator<String> componentOrder(MaterialCatalog catalog) {
+        var network = catalog.requirePackage(FluidMaterialCatalog.networkPackage(catalog));
+        var boilingPoints = new HashMap<String, Double>();
+        for (var property : network.properties())
+            boilingPoints.put(property.component(), property.normalBoilingPoint());
+        boilingPoints.putIfAbsent("Water", network.water().boilingTemperature());
+        return Comparator.<String>comparingDouble(id -> boilingPoints.getOrDefault(network.canonicalId(id), Double.POSITIVE_INFINITY))
+                .thenComparing(Comparator.naturalOrder());
+    }
+
     private static Table composition(Composition stream, Units u, Texts t, Function<String, String> componentName,
-                                     @Nullable AssemblyDiagram diagram, Map<StreamKey, FluidPhase> selections) {
+                                     Comparator<String> componentOrder, @Nullable AssemblyDiagram diagram,
+                                     Map<StreamKey, FluidPhase> selections) {
         var key = new StreamKey(stream.kind(), stream.index());
         var selected = phaseDetail(stream, selections.get(key));
+        var state = stream.state();
+        double totalRate = state == null ? Double.NaN : u.mass() ? state.massFlow() : state.molarFlow() / 1000;
         boolean hasSample = !stream.fractions().isEmpty();
         boolean returnUnavailable = stream.kind() == CompositionKind.PUMPAROUND_RETURN && !hasSample;
         String unavailable = t.get(KEY + (returnUnavailable ? "composition.return_unavailable" : "composition.unavailable"));
@@ -493,16 +512,20 @@ public final class OperationReadouts {
             String basis = t.get(KEY + (u.mass() ? "composition.mass" : "composition.mole"));
             String heading = selected == null ? t.get(KEY + "composition.component")
                     : t.get(KEY + "composition.phase.heading." + selected.phase().name().toLowerCase(Locale.ROOT));
-            rows.add(new String[]{heading, basis});
+            rows.add(new String[]{heading, basis, u.flow()});
             ToDoubleFunction<OperationView.Fraction> amount = u.mass()
                     ? OperationView.Fraction::massFraction : OperationView.Fraction::moleFraction;
             var fractions = selected == null ? stream.fractions() : selected.fractions();
-            fractions.stream().sorted(Comparator.comparingDouble(amount).reversed().thenComparing(OperationView.Fraction::component))
-                    .forEach(fraction -> rows.add(new String[]{componentName.apply(fraction.component()),
-                            OperationColumn.fixed(amount.applyAsDouble(fraction) * 100, 3)}));
+            double phaseRate = selected == null ? totalRate : totalRate * (u.mass() ? selected.massFraction() : selected.moleFraction());
+            fractions.stream().sorted(Comparator.comparing(OperationView.Fraction::component, componentOrder))
+                    .forEach(fraction -> {
+                        double share = amount.applyAsDouble(fraction);
+                        rows.add(new String[]{componentName.apply(fraction.component()), OperationColumn.fixed(share * 100, 3),
+                                flowNumber(u.time().display(phaseRate * share))});
+                    });
         }
         int rgb = diagram == null ? -1 : PortColours.composition(diagram, stream.kind(), stream.index());
-        var state = stream.state();
+        String flow = OperationColumn.quantity(flowNumber(u.time().display(totalRate)), u.flow());
         String temperature = "—", pressure = "—", reference = "", hint = "";
         var tabs = new ArrayList<PhaseReading>();
         if (!returnUnavailable) {
@@ -512,7 +535,7 @@ public final class OperationReadouts {
         if (state != null) {
             temperature = OperationColumn.quantity(OperationColumn.fixed(u.temperature().display(state.temperature()), 1), u.temperature().symbol());
             pressure = OperationColumn.quantity(OperationColumn.pressure(state.pressure(), u.pressure()), u.pressure().symbol());
-            if (state.source() != OperationView.ReadingSource.NOZZLE && !(temperature.equals("—") && pressure.equals("—")))
+            if (state.source() != OperationView.ReadingSource.NOZZLE && !(flow.equals("—") && temperature.equals("—") && pressure.equals("—")))
                 reference = t.get(KEY + "composition.reference");
             hint = t.get(KEY + "composition.source." + state.source().name().toLowerCase(Locale.ROOT));
             if (hasSample) {
@@ -521,10 +544,14 @@ public final class OperationReadouts {
             }
         }
         String unavailablePhases = tabs.size() == 1 && hasSample ? t.get(KEY + "composition.phase.unavailable") : "";
-        var info = new StreamInfo(key, key.name(t), temperature, pressure, reference, rgb, List.copyOf(tabs),
+        var info = new StreamInfo(key, key.name(t), flow, temperature, pressure, reference, rgb, List.copyOf(tabs),
                 selected == null ? null : selected.phase(), hint, hasSample, t.get(KEY + "composition.copy.label"),
                 hasSample ? t.get(KEY + "composition.copy.hint") : unavailable, unavailablePhases);
         return new Table(rows, new int[0], false, info);
+    }
+
+    private static String flowNumber(double rate) {
+        return rate > 0 && rate < .0005 ? "<0.001" : OperationColumn.fixed(rate, 3);
     }
 
     private static boolean present(PhaseShare phase) {
@@ -549,21 +576,22 @@ public final class OperationReadouts {
         return new PhaseReading(phase.phase(), label, number + "%", hint, available);
     }
 
-    private record StreamHeader(int referenceWidth, int temperatureWidth, int pressureWidth, int copyWidth, boolean stacked) {
+    private record StreamHeader(int referenceWidth, int flowWidth, int temperatureWidth, int pressureWidth, int copyWidth, boolean stacked) {
         static StreamHeader measure(List<Table> tables, int width, Measure m) {
-            int reference = 0, temperature = 0, pressure = 0, copy = 42, name = 0;
+            int reference = 0, flow = 0, temperature = 0, pressure = 0, copy = 42, name = 0;
             for (var table : tables) {
                 var stream = table.stream();
                 if (stream == null) continue;
                 reference = Math.max(reference, m.width(stream.reference()));
+                flow = Math.max(flow, m.width(stream.flow()));
                 temperature = Math.max(temperature, m.width(stream.temperature()));
                 pressure = Math.max(pressure, m.width(stream.pressure()));
                 copy = Math.max(copy, m.width(stream.copyLabel()) + 12);
                 name = Math.max(name, m.width(stream.name()) + (stream.rgb() < 0 ? 0 : 9));
             }
-            int quantities = temperature + pressure + STATE_GAP + (reference > 0 ? reference + STATE_GAP : 0);
+            int quantities = flow + temperature + pressure + 2 * STATE_GAP + (reference > 0 ? reference + STATE_GAP : 0);
             boolean stacked = name + quantities + copy + 2 * (STATE_GAP + STREAM_INSET) > width;
-            return new StreamHeader(reference, temperature, pressure, copy, stacked);
+            return new StreamHeader(reference, flow, temperature, pressure, copy, stacked);
         }
     }
 
@@ -575,27 +603,30 @@ public final class OperationReadouts {
         int copyX = end - header.copyWidth();
         int stateRight = header.stacked() ? end : copyX - STATE_GAP;
         int temperatureRight = stateRight - header.pressureWidth() - STATE_GAP;
-        int referenceRight = temperatureRight - header.temperatureWidth() - STATE_GAP;
+        int flowRight = temperatureRight - header.temperatureWidth() - STATE_GAP;
+        int referenceRight = flowRight - header.flowWidth() - STATE_GAP;
         int stateLeft = header.referenceWidth() > 0 ? referenceRight - header.referenceWidth()
-                : temperatureRight - header.temperatureWidth();
+                : flowRight - header.flowWidth();
         int nameRight = (header.stacked() ? copyX : stateLeft) - STATE_GAP;
         var names = m.wrap(stream.name(), nameRight - nameX);
         for (int row = 0; row < names.size(); row++)
             captions.add(new TextAt(names.get(row), nameX, titleY + row * pitch, Palette.TEXT));
-        int temperatureY = header.stacked() ? titleY + pitch * names.size() : titleY;
-        int pressureY = temperatureY;
+        int flowY = header.stacked() ? titleY + pitch * names.size() : titleY;
+        int temperatureY = flowY;
         if (stateLeft < STREAM_INSET) {
-            temperatureRight = end;
-            referenceRight = temperatureRight - header.temperatureWidth() - STATE_GAP;
-            pressureY += pitch;
+            flowRight = end;
+            referenceRight = flowRight - header.flowWidth() - STATE_GAP;
+            temperatureY += pitch;
         }
+        captions.add(new TextAt(stream.flow(), flowRight - m.width(stream.flow()), flowY,
+                stream.flow().equals("—") ? Palette.MUTED : Palette.ACCENT));
         captions.add(new TextAt(stream.temperature(), temperatureRight - m.width(stream.temperature()), temperatureY,
                 stream.temperature().equals("—") ? Palette.MUTED : Palette.ACCENT));
-        captions.add(new TextAt(stream.pressure(), stateRight - m.width(stream.pressure()), pressureY,
+        captions.add(new TextAt(stream.pressure(), stateRight - m.width(stream.pressure()), temperatureY,
                 stream.pressure().equals("—") ? Palette.MUTED : Palette.ACCENT));
         if (!stream.reference().isEmpty())
-            captions.add(new TextAt(stream.reference(), referenceRight - m.width(stream.reference()), temperatureY, Palette.MUTED));
-        int titleHeight = Math.max(compact ? 15 : 19, pressureY + m.height() + 2);
+            captions.add(new TextAt(stream.reference(), referenceRight - m.width(stream.reference()), flowY, Palette.MUTED));
+        int titleHeight = Math.max(compact ? 15 : 19, temperatureY + m.height() + 2);
         var copy = new StreamAction(stream.key(), null, true, stream.copyable(),
                 new Rect(copyX, y + 1, header.copyWidth(), compact ? 13 : 16), stream.copyHint());
         int next = y + titleHeight + (compact ? 1 : 3);
@@ -669,11 +700,12 @@ public final class OperationReadouts {
         var primary = table.portDetails() ? rows.stream().map(row -> Arrays.copyOf(row, 3)).toList() : rows;
         int tableWidth = band == null ? width : width - 2 * band.tableInset();
         int[] widths = OperationColumn.widths(primary, tableWidth, m);
-        if (band != null && widths.length == 2 && widths[0] + widths[1] > tableWidth)
-            widths[0] = tableWidth - widths[1];
+        int tailWidth = Arrays.stream(widths).skip(1).sum();
+        if (band != null && widths.length > 1 && widths[0] + tailWidth > tableWidth && tailWidth + PAD < tableWidth)
+            widths[0] = tableWidth - tailWidth;
         else
             fit(widths, tableWidth);
-        boolean stacked = band != null && widths.length == 2 && rows.stream().skip(1)
+        boolean stacked = band != null && widths.length > 1 && rows.stream().skip(1)
                 .anyMatch(row -> Arrays.stream(row[0].split(" ")).anyMatch(word -> m.width(word) > widths[0] - PAD));
         var lines = new ArrayList<Line>();
         int height = 0;
@@ -681,10 +713,10 @@ public final class OperationReadouts {
             var cells = new ArrayList<List<String>>();
             boolean stackedRow = row > 0 && stacked;
             for (int col = 0; col < widths.length; col++) {
-                int room = stackedRow ? tableWidth : widths[col];
+                int room = stackedRow && col == 0 ? tableWidth : widths[col];
                 cells.add(m.wrap(primary.get(row)[col], room - PAD));
             }
-            int pitch = (stackedRow ? cells.stream().mapToInt(List::size).sum()
+            int pitch = (stackedRow ? cells.getFirst().size() + cells.stream().skip(1).mapToInt(List::size).max().orElse(0)
                     : cells.stream().mapToInt(List::size).max().orElse(1)) * PITCH;
             List<String> detail = List.of();
             if (row > 0 && table.portDetails()) {

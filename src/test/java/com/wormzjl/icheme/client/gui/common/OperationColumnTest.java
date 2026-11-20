@@ -436,7 +436,7 @@ public class OperationColumnTest {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var mole = UNITS.getFirst();
         var mass = UNITS.getLast();
-        var samples = List.of(new OperationView.Fraction("Methane", .8, .3), new OperationView.Fraction("Hexane", .2, .7));
+        var samples = List.of(new OperationView.Fraction("Methane", .8, .3), new OperationView.Fraction("Ethane", .2, .7));
         var view = loaded(designs().getLast()).withReadings(List.of(
                 new OperationView.Composition(OperationView.CompositionKind.FEED, 0, samples),
                 new OperationView.Composition(OperationView.CompositionKind.SOUR_WATER, 0, samples),
@@ -446,11 +446,11 @@ public class OperationColumnTest {
                 null, null);
         var input = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.INPUT);
         assertTrue(input.has("Feed") && input.has("Mole %") && input.has("80.000"));
-        assertTrue(input.y("Methane") < input.y("Hexane"));
+        assertTrue(input.y("Methane") < input.y("Ethane"));
         assertFalse(input.has("Aqueous phase") || input.has("Stripping steam 1"));
         var output = draw(Page.COMPOSITIONS, view, mass, t, InformationDetail.NORMAL, Group.OUTPUT);
         assertTrue(output.has("Aqueous phase") && output.has("Mass %") && output.has("70.000"));
-        assertTrue(output.y("Hexane") < output.y("Methane"));
+        assertTrue(output.y("Methane") < output.y("Ethane"), "changing the basis keeps the boiling-point order");
         assertTrue(draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.PA).has("PA 2 draw"));
         var utilities = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.UTILITIES);
         assertTrue(utilities.has("Stripping steam 1") && utilities.has("Cooling water outlet")
@@ -474,7 +474,8 @@ public class OperationColumnTest {
                 new OperationView.Fraction("crude_pc01", .30, .20),
                 new OperationView.Fraction("crude_pc02", .29, .30),
                 new OperationView.Fraction("crude_pc12", .39, .49),
-                new OperationView.Fraction("Methane", .02, .01)));
+                new OperationView.Fraction("Methane", .02, .01)),
+                new StreamState(633.25, 250100, ReadingSource.NOZZLE, List.of(), 710, 27));
         var view = loaded(designs().getLast()).withReadings(List.of(feed), null, null);
         int width = 420;
         for (var detail : InformationDetail.values()) {
@@ -489,6 +490,11 @@ public class OperationColumnTest {
             assertEquals(painted.y("49.000"), painted.y("Crude oil, NBP above 750.0°C"));
             assertFalse(painted.words.stream().anyMatch(word -> word.text().contains("(estimated)")));
             assertEquals(painted.y("1.000"), painted.y("Methane"));
+            assertTrue(painted.y("Methane") < painted.y("Crude oil, NBP below 84.3°C"));
+            assertTrue(painted.y("Crude oil, NBP below 84.3°C") < painted.y("Crude oil, NBP 84.3–134.5°C"));
+            assertTrue(painted.y("Crude oil, NBP 84.3–134.5°C") < painted.y("Crude oil, NBP above 750.0°C"));
+            assertEquals(painted.y("Methane"), painted.y("0.270"));
+            assertEquals(painted.y("Crude oil, NBP below 84.3°C"), painted.y("5.400"));
         }
     }
 
@@ -532,21 +538,23 @@ public class OperationColumnTest {
     void compositionSelectionUsesPhaseFractionsAndFallsBackWhenThatPhaseDisappears() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var key = new StreamKey(CompositionKind.FEED, 0);
-        var bulk = List.of(new Fraction("Bulk methane", .6, .2), new Fraction("N-decane", .3, .67), new Fraction("Water", .1, .13));
+        var bulk = List.of(new Fraction("Methane", .6, .2), new Fraction("N-decane", .255, .603),
+                new Fraction("N-pentane", .045, .067), new Fraction("Water", .1, .13));
         var phases = List.of(
-                new PhaseShare(FluidPhase.VAPOR, .6, .2, List.of(new Fraction("Bulk methane", 1, 1))),
+                new PhaseShare(FluidPhase.VAPOR, .6, .2, List.of(new Fraction("Methane", 1, 1))),
                 new PhaseShare(FluidPhase.ORGANIC, .3, .67, List.of(new Fraction("N-decane", .85, .9), new Fraction("N-pentane", .15, .1))),
                 new PhaseShare(FluidPhase.AQUEOUS, .1, .13));
         var view = loaded(designs().getLast()).withReadings(List.of(new Composition(key.kind(), key.index(), bulk,
-                new StreamState(365.15, 250_000, ReadingSource.NOZZLE, phases))), null, null);
+                new StreamState(365.15, 250_000, ReadingSource.NOZZLE, phases, 100, 5))), null, null);
         for (var units : List.of(UNITS.getFirst(), UNITS.getLast())) {
             for (int width : List.of(200, 272, 420)) {
                 boolean compact = width == 272;
                 var whole = OperationReadouts.layout(Page.COMPOSITIONS, view, units, t, width, M, InformationDetail.NORMAL,
                         Group.INPUT, Function.identity(), null, Map.of(), compact);
                 var overview = paint(whole, width);
-                assertTrue(overview.has("Component") && overview.has("Bulk methane"));
+                assertTrue(overview.has("Component") && overview.has("Methane"));
                 assertTrue(overview.has(units.mass() ? "67%" : "30%"));
+                assertTrue(overview.has(units.mass() ? "5.000 kg/s" : "360.000 kmol/h"));
                 assertFalse(overview.fills.contains(Palette.TEAL));
                 var organic = overview.action(whole, "Organic phase");
                 assertEquals(key, organic.stream());
@@ -566,7 +574,10 @@ public class OperationColumnTest {
                 assertTrue(inset.hasStartingWith("Organic phase") && inset.has("N-pentane"));
                 assertTrue(inset.has(units.mass() ? "90.000" : "85.000"));
                 assertTrue(inset.has(units.mass() ? "10.000" : "15.000"));
-                assertFalse(inset.has("Bulk methane"));
+                assertFalse(inset.has("Methane"));
+                assertTrue(inset.y("N-pentane") < inset.y("N-decane"), "known boiling point before an unknown component");
+                assertEquals(inset.y("N-pentane"), inset.y(units.mass() ? "0.335" : "16.200"));
+                assertEquals(inset.y("N-decane"), inset.y(units.mass() ? "3.015" : "91.800"));
                 assertTrue(inset.fills.contains(Palette.TEAL));
                 assertTrue(inset.action(selected, "Whole stream").active());
                 assertFalse(inset.action(selected, "Organic phase").active());
@@ -575,7 +586,7 @@ public class OperationColumnTest {
                 int viewportHeight = 38;
                 int offset = selected.revealOffset(key, 0, viewportHeight);
                 assertTrue(offset > 0);
-                assertTrue(inset.y("N-decane") + OperationColumn.PITCH <= offset + viewportHeight);
+                assertTrue(inset.y("N-pentane") + OperationColumn.PITCH <= offset + viewportHeight);
                 assertEquals(offset, selected.revealOffset(key, offset, viewportHeight));
                 var tab = organic.slot();
                 var scrolled = new Rect(5, 10, width, viewportHeight);
@@ -590,7 +601,7 @@ public class OperationColumnTest {
         var refreshed = OperationReadouts.layout(Page.COMPOSITIONS, next, UNITS.getFirst(), t, 272, M,
                 InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, Map.of(key, FluidPhase.ORGANIC), true);
         var fallback = paint(refreshed, 272);
-        assertTrue(fallback.has("Component") && fallback.has("Bulk methane") && fallback.has("Phase split unavailable"));
+        assertTrue(fallback.has("Component") && fallback.has("Methane") && fallback.has("Phase split unavailable"));
         assertFalse(fallback.fills.contains(Palette.TEAL));
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
