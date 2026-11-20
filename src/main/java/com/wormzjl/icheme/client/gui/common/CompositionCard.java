@@ -239,7 +239,8 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         }
     }
 
-    private record HeaderWidths(int referenceWidth, int quantityWidth, int temperatureWidth, int pressureWidth, int copyWidth, boolean stacked) {
+    private record HeaderWidths(int referenceWidth, int quantityWidth, int temperatureWidth, int pressureWidth,
+                                int copyWidth, int summaryRight, boolean stacked) {
         static HeaderWidths measure(List<? extends CompositionCard<?, ?>> cards, int width, Measure m) {
             int reference = 0, quantity = 0, temperature = 0, pressure = 0, copy = 42, name = 0;
             for (var card : cards) {
@@ -251,11 +252,17 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
                 copy = Math.max(copy, m.width(card.copy().label()) + 12);
                 name = Math.max(name, m.width(header.name()) + (header.rgb() < 0 ? 0 : 9));
             }
-            int quantities = quantity + temperature + pressure
+            int summaryWidth = quantity + temperature + pressure
                     + (temperature > 0 ? STATE_GAP : 0) + (pressure > 0 ? STATE_GAP : 0)
                     + (reference > 0 ? reference + STATE_GAP : 0);
-            boolean stacked = name + quantities + copy + 2 * (STATE_GAP + INSET) > width;
-            return new HeaderWidths(reference, quantity, temperature, pressure, copy, stacked);
+            int end = width - INSET;
+            int minSummaryRight = INSET + name + STATE_GAP + summaryWidth;
+            int maxSummaryRight = end - copy - STATE_GAP;
+            boolean stacked = minSummaryRight > maxSummaryRight;
+            int centeredRight = (width + summaryWidth) / 2;
+            int summaryRight = stacked ? Math.min(centeredRight, end)
+                    : Math.clamp(centeredRight, minSummaryRight, maxSummaryRight);
+            return new HeaderWidths(reference, quantity, temperature, pressure, copy, summaryRight, stacked);
         }
     }
 
@@ -267,7 +274,7 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         int nameX = INSET + (header.rgb() < 0 ? 0 : 9);
         int titleY = compact ? 3 : 5, pitch = m.height() + 2;
         int copyX = end - sizes.copyWidth();
-        int stateRight = sizes.stacked() ? end : copyX - STATE_GAP;
+        int stateRight = sizes.summaryRight();
         int temperatureRight = stateRight - sizes.pressureWidth() - (sizes.pressureWidth() > 0 ? STATE_GAP : 0);
         int quantityRight = temperatureRight - sizes.temperatureWidth() - (sizes.temperatureWidth() > 0 ? STATE_GAP : 0);
         int referenceRight = quantityRight - sizes.quantityWidth() - STATE_GAP;

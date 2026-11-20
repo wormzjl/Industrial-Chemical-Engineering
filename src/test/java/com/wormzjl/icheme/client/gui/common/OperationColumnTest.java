@@ -542,6 +542,49 @@ public class OperationColumnTest {
     }
 
     @Test
+    void compositionReadingsShareCenteredColumnsWithinTheHeader() {
+        var inventory = new CompositionCard.Header("Inventory", "284.599 kg", "25.7 °C", "102.9 kPa", "", -1, "");
+        var outlet = new CompositionCard.Header("Outlet", "1.0 kg/s", "0.9 °C", "—", "", -1, "");
+        var copy = new CompositionCard.Copy("Copy", "Copy composition", true);
+        var table = CompositionTable.message("No components");
+        var cards = List.of(
+                new CompositionCard<String, CompositionPhase>("inventory", inventory, List.of(), null, "", copy, table, List.of()),
+                new CompositionCard<String, CompositionPhase>("outlet", outlet, List.of(), null, "", copy, table, List.of()));
+        for (int width : List.of(132, 237, 301, 420)) {
+            var layout = CompositionCard.layout(cards, width, M);
+            var box = new Rect(0, 0, width, layout.height());
+            var painted = new Painted(box);
+            layout.draw(painted, box, 0, M, Skin.PLAIN, null);
+
+            var first = List.of(inventory.quantity(), inventory.temperature(), inventory.pressure()).stream().map(painted::word).toList();
+            var second = List.of(outlet.quantity(), outlet.temperature(), outlet.pressure()).stream().map(painted::word).toList();
+            for (int i = 0; i < first.size(); i++)
+                assertEquals(first.get(i).x() + M.width(first.get(i).text()), second.get(i).x() + M.width(second.get(i).text()));
+
+            var quantity = first.getFirst();
+            var pressure = first.getLast();
+            int summaryRight = pressure.x() + M.width(pressure.text());
+            var title = painted.word(inventory.name());
+            var copyLabel = painted.word("Copy");
+            var action = layout.actionAt(box, 0, copyLabel.x(), copyLabel.y());
+            assertEquals("inventory", action.key());
+            if (width >= 301) {
+                assertEquals(title.y(), quantity.y());
+                assertTrue(title.x() + M.width(title.text()) < quantity.x());
+                assertTrue(summaryRight < action.slot().x());
+            } else {
+                assertTrue(title.y() < quantity.y());
+            }
+            if (width == 132) {
+                assertTrue(quantity.y() < pressure.y());
+            } else {
+                assertEquals(quantity.y(), pressure.y());
+                if (width != 301) assertTrue(Math.abs(quantity.x() + summaryRight - width) <= 1);
+            }
+        }
+    }
+
+    @Test
     void compositionSelectionUsesPhaseFractionsAndFallsBackWhenThatPhaseDisappears() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var key = new StreamKey(CompositionKind.FEED, 0);
@@ -1220,12 +1263,16 @@ public class OperationColumnTest {
             return words.stream().anyMatch(word -> word.text().startsWith(text));
         }
 
+        private Word word(String text) {
+            return words.stream().filter(word -> word.text().equals(text)).findFirst().orElseThrow();
+        }
+
         private int y(String text) {
-            return words.stream().filter(word -> word.text().equals(text)).findFirst().orElseThrow().y();
+            return word(text).y();
         }
 
         private OperationReadouts.StreamAction action(OperationReadouts.Reading reading, String label) {
-            var word = words.stream().filter(w -> w.text().equals(label)).findFirst().orElseThrow();
+            var word = word(label);
             return reading.actionAt(box, 0, word.x(), word.y());
         }
 
