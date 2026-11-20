@@ -9,6 +9,7 @@ Status — In progress since 2026-11-20. The worktree contains the Column Operat
 - 2026-11-20 — The owner selected the metal-cased rotary selector shown in the four-state preview. It remains in the original Control position above Setpoints.
 - 2026-11-20 — The owner kept the enclosure and removed the metallic faceplate from the design. The legends now sit directly on the graphite case.
 - 2026-11-20 — Implemented the four Operation views, one Setpoints panel, and the shared selector in Assembly and DCS. The owner chose the direct panel mount for the implemented selector. The finished renders use the shipped painter.
+- 2026-11-20 — Recorded the project rule for immediate input and queued engine changes. Assembly and DCS now accept successive column commands while earlier requests await acknowledgement.
 - [COLUMN_OPERATION_GUI_PLAN.md](COLUMN_OPERATION_GUI_PLAN.md) records the evidence, proposed layout and implementation checks.
 - [COLUMN_OPERATION_GUI_REVIEW.md](COLUMN_OPERATION_GUI_REVIEW.md) records the implemented behavior and verification.
 

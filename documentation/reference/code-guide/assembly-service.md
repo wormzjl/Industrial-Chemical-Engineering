@@ -35,7 +35,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 |---|---|---|
 | [`runtime/assembly/AssemblyService`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyService.java) | Static, one queue per server: `designed(shape)`, `view`, `watched`, `entry` (reads), `holder`, `cellOf`, `request`, `validate`, `tick`; the reverts `edited` (with `redesigned`), `placed`, `removed`, `chunkLoaded`, `controllerLoaded`, `metered`; `published`; the `walks(server)` counter; for a column's run `start`, `stop`, `setpoints`, `operation`, `dismantled` | 515 |
 | [`runtime/assembly/AssemblyStore`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyStore.java) | Per-level `SavedData` `DATA_NAME` (`icheme_assemblies`), `FORMAT`, state: `Entry(status, report, codes, changedAt)`, `Status` NOT_VALIDATED, CHECKED, COMPLETE; indexes by position and by chunk (`mastersAt`, `mastersInChunk`); `put`, `revert`, `forget`, `taken(except)`, `rebuilding()`; bounds `MAX_MASTERS`, `MAX_SLOTS`, `MAX_PORTS`, `MAX_FOOTPRINT` | 292 |
-| [`runtime/assembly/AssemblyPresentation`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyPresentation.java) | The column screens' sessions on a `PresentationMailbox`: `open`, `validate`, `act` (Start, Stop or Apply, queued as Validate is), `close` (a command queued before still runs), `tick`; `Host` | 101 |
+| [`runtime/assembly/AssemblyPresentation`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyPresentation.java) | Column screen subscriptions, cached replay, scheduled views and forced publication of command replies | |
+| [`runtime/fluid/ColumnOperatorQueue`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperatorQueue.java) | Shared Assembly and DCS operator queue. Dispatches one action per physical column per scheduled bucket after the ledger and cleaning drains. | |
 | [`runtime/assembly/AssemblyWatch`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyWatch.java) | The laying tool's watch within `RANGE`: `start`, `stop`, `tick`; `Host` | 81 |
 | `runtime/assembly/ColumnStarts` (pp) | `build(level, world, origin)` gives a `Built(request, refusal)`: the boundary valves of a complete report as `FluidWorldAuthority.PortSpot`s, the design's set points, the nozzles, the condenser's water sides, the air condenser's bare tube, the members (`ColumnUnit.Members`) and the shape's material of construction | 151 |
 | `runtime/assembly/ExchangerLines` (pp) | `design(world, origin)` reads each side's registered control. `publish(world, origin, entry)` resolves the valve and its signal and sets each side's `FluidWorldAuthority.Lines`. | |
@@ -57,18 +58,18 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    fake player opens nothing.
 2. **Open.** The menu opens; the session subscribes and gets the stored view at once (`AssemblyService.view`:
    NO_DESIGN for a column without components, NOT_VALIDATED with no entry, else the entry). Nothing is walked.
-3. **Check.** `icheme:assembly_validate` → `AssemblyPresentation.validate` queues one command (a second before the
-   bucket is refused). On the bucket, `AssemblyService.validate` runs the check ([machine-assemblies.md](machine-assemblies.md)),
+3. **Check.** `icheme:assembly_validate` submits a sequenced command to `ColumnOperatorQueue`. On its bucket,
+   `AssemblyService.validate` runs the check ([machine-assemblies.md](machine-assemblies.md)),
    each master at most once, and `AssemblyStore.put` keeps the entry; every open screen of that master gets the view,
    other sessions only when it changed. An exchanger side's Check lines: `icheme:fluid_check_lines` →
    `FluidNetwork.checkLines` → `AssemblyService.request` at the side's cell, run on the next server tick; after it
    `ExchangerLines.publish`.
 4. **Revert.** A change a report relied on → its entry NOT_VALIDATED with `changedAt` and the place of the change; the
    screens show it at the next bucket (table below).
-5. **Start, Stop, Apply.** `icheme:assembly_operation` → `AssemblyPresentation.act`, queued as Validate is →
-   `AssemblyService.start` (→ `ColumnStarts.build` → `FluidWorldAuthority.startColumn`), `stop`, `setpoints`; every open
-   screen of the column gets the answer. The DCS routes its queued commands through the same service at the column's
-   saved master position. [Wired control and FE power](wired-control-power.md#a-column-on-the-dcs).
+5. **Operation.** `icheme:assembly_operation` joins the same queue and dispatches `AssemblyService.start`, `stop`,
+   `setpoints` or `clean`. The initiating menu receives sequenced replies. Other open menus receive the published
+   column state. DCS Start, Stop and Apply join the same queue at the built master position.
+   [Wired control and FE power](wired-control-power.md#a-column-on-the-dcs).
 
 ## Contracts
 

@@ -52,7 +52,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/gui/`](../../../src/main/j
 
 **Using a cell** is decided on the server: a column (or a unit its report holds) opens the assembly screen; a structure with a fluid device opens its fluid screen with the Datasheet page; any other unit gets its datasheet (`AssemblyNetwork.datasheet`, opened by `EquipmentClient.openVessel` as `VesselScreen`).
 
-**Assembly Operation page.** On a complete column the left readout shows Ports, Hydraulics, Integrity or Solver. The Control group mounts the shared rotary selector above one Setpoints panel. On narrow screens the Settings key exposes the same panel beneath the navigation. The unit strip uses the other equipment screens' basis, temperature, pressure and time settings. The editors retain molar quantities and exact SI drafts. Clean trays is in Fouling and acts while stopped. Assembly and DCS send their existing commands through the presentation bucket. Each switch holds its last acknowledged position while the amber pilot is lit.
+**Assembly Operation page.** On a complete column the left readout shows Ports, Hydraulics, Integrity or Solver. The Control group mounts the shared rotary selector above one Setpoints panel. On narrow screens the Settings key exposes the same panel beneath the navigation. The unit strip uses the other equipment screens' basis, temperature, pressure and time settings. The editors retain molar quantities and exact SI drafts. Clean trays is in Fouling and can be queued after Stop. Assembly and DCS submit commands immediately and keep accepting input while the engine processes them. The switch shows the latest requested position and lights the amber pilot until the request is settled.
 
 ## Contracts
 
