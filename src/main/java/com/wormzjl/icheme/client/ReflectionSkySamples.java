@@ -1,27 +1,25 @@
 package com.wormzjl.icheme.client;
 
+import com.wormzjl.icheme.client.model.DrumSurfaceLight;
 import com.wormzjl.icheme.client.model.ReflectionMesh;
-import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import net.minecraft.core.BlockPos;
 
 import java.util.function.LongToIntFunction;
 
 /** The world light samples used to choose and shade one region's reflection triangles. */
 final class ReflectionSkySamples {
-    static final int PERIOD = 20;
     private static final int ALPHA_PER_LEVEL = 255 / 15;
-
-    private final long[] positions;
-    private final byte[] levels;
-    private long lastTick;
-    private int remainder;
-    private int next;
 
     static int vertexAlpha(BlockPos origin, ReflectionMesh mesh, int vertex, LongToIntFunction skyAt, boolean pipelineCell) {
         var positions = mesh.positions();
         int offset = 3 * vertex;
         if (pipelineCell || mesh.pipework(vertex)) {
             return pipeAlpha(origin, positions[offset], positions[offset + 1], positions[offset + 2], skyAt);
+        }
+        if (mesh.drumSkin(vertex)) {
+            int light = DrumSurfaceLight.sample(origin, positions[offset], positions[offset + 1], positions[offset + 2],
+                    pos -> skyAt.applyAsInt(pos) << 20);
+            return Math.round((light >>> 16) * (255f / 240));
         }
         return exteriorAlpha(origin, positions, mesh.normals(), offset, skyAt);
     }
@@ -58,27 +56,4 @@ final class ReflectionSkySamples {
         return (int) Math.round(ALPHA_PER_LEVEL * sky);
     }
 
-    ReflectionSkySamples(Long2IntMap samples, long tick, int phase) {
-        positions = samples.keySet().toLongArray();
-        levels = new byte[positions.length];
-        for (int i = 0; i < positions.length; i++) levels[i] = (byte) samples.get(positions[i]);
-        lastTick = tick;
-        remainder = Math.floorMod(phase, PERIOD);
-    }
-
-    /** Check each sampled block once per period, spreading small regions across different ticks. */
-    boolean changed(long tick, LongToIntFunction skyAt) {
-        if (tick == lastTick) return false;
-        long elapsed = tick < lastTick ? PERIOD : Math.min(PERIOD, tick - lastTick);
-        lastTick = tick;
-        long budget = remainder + elapsed * positions.length;
-        int checks = (int) (budget / PERIOD);
-        remainder = (int) (budget % PERIOD);
-        for (int i = 0; i < checks; i++) {
-            int index = next;
-            if (++next == positions.length) next = 0;
-            if (skyAt.applyAsInt(positions[index]) != levels[index]) return true;
-        }
-        return false;
-    }
 }

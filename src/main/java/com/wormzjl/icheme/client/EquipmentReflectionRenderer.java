@@ -74,7 +74,7 @@ public final class EquipmentReflectionRenderer {
         List<Member> members = List.of();
         @Nullable PipeReflectionIndex.Region pipes;
         @Nullable VertexBuffer buffer;
-        @Nullable ReflectionSkySamples sky;
+        @Nullable RegionLightSamples sky;
         @Nullable AABB box;
         double size;
         int triangles, vertices, bufferBytes;
@@ -404,7 +404,7 @@ public final class EquipmentReflectionRenderer {
                 region.vertices = state.vertexCount();
                 region.bufferBytes = state.vertexCount() * state.format().getVertexSize() + state.indexCount() * state.indexType().bytes;
                 // Pre-merge interior samples are needed too: a new shadow can restore the tiled triangles.
-                region.sky = new ReflectionSkySamples(skyLights, tick, c.hashCode());
+                region.sky = new RegionLightSamples(skyLights, tick, c.hashCode());
                 region.box = packed.bounds().move(c);
                 region.size = region.pipes == null ? size : Math.max(size,
                         Math.max(region.box.getXsize(), Math.max(region.box.getYsize(), region.box.getZsize())));

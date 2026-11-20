@@ -1,7 +1,9 @@
 package com.wormzjl.icheme.client;
 
+import com.wormzjl.icheme.client.model.DrumSurfaceLight;
 import com.wormzjl.icheme.client.model.FluidDeviceModel;
 import com.wormzjl.icheme.client.model.ReflectionMesh;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.LineGeometry;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
@@ -65,6 +67,34 @@ class ReflectionSkySamplesTest {
         assertEquals(128, ReflectionSkySamples.vertexAlpha(FIRST, mesh, 3, besideWall, false));
     }
 
+    @ParameterizedTest
+    @EnumSource(RenderDetail.class)
+    void aHorizontalDrumSharesShellLightBetweenTheSolidAndSatinPasses(RenderDetail detail) {
+        var shape = EquipmentShape.drum(4, 10, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 6,
+                List.of(), true);
+        var mesh = ReflectionMesh.of(shape, detail);
+        LongToIntFunction sky = pos -> BlockPos.getX(pos) < FIRST.getX() + 2 ? 8 : 15;
+        var positions = mesh.positions();
+        int v = 0, shadow = 0, daylight = 0, transition = 0;
+        for (var polygon : ReflectionMesh.polygons(shape, detail)) {
+            boolean skin = polygon.material() == Mesh.Material.SHELL || polygon.material() == Mesh.Material.HEAD;
+            for (int corner = 0; corner < 3 * (polygon.size() - 2); corner++, v++) {
+                assertEquals(skin, mesh.drumSkin(v), polygon.material().name());
+                if (!skin) continue;
+                int offset = 3 * v;
+                int packed = DrumSurfaceLight.sample(FIRST, positions[offset], positions[offset + 1], positions[offset + 2],
+                        pos -> sky.applyAsInt(pos) << 20);
+                int alpha = ReflectionSkySamples.vertexAlpha(FIRST, mesh, v, sky, false);
+                assertEquals(Math.round((packed >>> 16) * (255f / 240)), alpha);
+                if (alpha == 136) shadow++;
+                else if (alpha == 255) daylight++;
+                else transition++;
+            }
+        }
+        assertEquals(mesh.vertices(), v);
+        assertTrue(shadow > 0 && daylight > 0 && transition > 0);
+    }
+
     @Test
     void tracksOnlyBlockCentresWithNonzeroInterpolationWeight() {
         var samples = new Long2IntOpenHashMap();
@@ -79,8 +109,8 @@ class ReflectionSkySamplesTest {
         long support = FIRST.below().asLong();
         assertTrue(samples.containsKey(support));
         assertEquals(2, samples.size());
-        var monitor = new ReflectionSkySamples(samples, 0, 0);
-        assertTrue(monitor.changed(ReflectionSkySamples.PERIOD, packed -> packed == support ? 9 : samples.get(packed)));
+        var monitor = new RegionLightSamples(samples, 0, 0);
+        assertTrue(monitor.changed(RegionLightSamples.PERIOD, packed -> packed == support ? 9 : samples.get(packed)));
     }
 
     private static ReflectionMesh straightPipe(RenderDetail detail) {
@@ -128,32 +158,33 @@ class ReflectionSkySamplesTest {
     }
 
     @Test
-    void detectsAnInteriorShadowWhileTheTopAndCornersStayLit() {
+    void detectsLocalBlockLightChangesWhileSkylightStaysHigh() {
         long interior = 17;
         var samples = new Long2IntOpenHashMap();
-        for (long pos : new long[]{4, 5, 6, 7, 16, interior}) samples.put(pos, 15);
-        var monitor = new ReflectionSkySamples(samples, 0, 0);
-        LongToIntFunction newLight = pos -> pos == interior ? 8 : 15;
+        for (long pos : new long[]{4, 5, 6, 7, 16, interior}) samples.put(pos, 0xfe);
+        var monitor = new RegionLightSamples(samples, 0, 0);
+        LongToIntFunction newLight = pos -> pos == interior ? 0xf8 : 0xfe;
 
+        assertFalse(monitor.changed(RegionLightSamples.PERIOD, samples::get));
         boolean changed = false;
-        for (long tick = 1; tick <= ReflectionSkySamples.PERIOD && !changed; tick++)
-            changed = monitor.changed(tick, newLight);
+        for (long tick = 1; tick <= RegionLightSamples.PERIOD && !changed; tick++)
+            changed = monitor.changed(RegionLightSamples.PERIOD + tick, newLight);
         assertTrue(changed);
     }
 
     @Test
     void spreadsReadsOverGameTicksAndSkipsAdditionalFramesInTheSameTick() {
-        int count = 2 * ReflectionSkySamples.PERIOD;
+        int count = 2 * RegionLightSamples.PERIOD;
         var samples = new Long2IntOpenHashMap();
         for (int i = 0; i < count; i++) samples.put(i, 15);
-        var monitor = new ReflectionSkySamples(samples, 100, 5);
+        var monitor = new RegionLightSamples(samples, 100, 5);
         int[] reads = new int[count];
         LongToIntFunction steadyLight = pos -> {
             reads[(int) pos]++;
             return 15;
         };
 
-        for (int i = 1; i <= ReflectionSkySamples.PERIOD; i++) {
+        for (int i = 1; i <= RegionLightSamples.PERIOD; i++) {
             assertFalse(monitor.changed(100 + i, steadyLight));
             assertFalse(monitor.changed(100 + i, steadyLight));
             assertEquals(2 * i, java.util.Arrays.stream(reads).sum());

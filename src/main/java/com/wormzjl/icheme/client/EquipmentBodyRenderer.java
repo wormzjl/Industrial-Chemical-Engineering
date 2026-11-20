@@ -3,9 +3,11 @@ package com.wormzjl.icheme.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.client.model.DrumSurfaceLight;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
 import com.wormzjl.icheme.client.model.PipeMillFinish;
 import com.wormzjl.icheme.client.model.PolygonBake;
+import com.wormzjl.icheme.client.model.ReflectionMesh;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.Paint;
@@ -13,7 +15,9 @@ import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.LoadedEquipment;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -32,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.LongToIntFunction;
 
 /**
  * Render thread only: coarse equipment bodies (and the normal tower shells), each drawn whole, independent of its
@@ -48,9 +53,10 @@ public final class EquipmentBodyRenderer {
 
     private record Key(EquipmentShape shape,Paint paint,RenderDetail detail) {}
     /** Position-independent body geometry. The pipe colours get their world tone when a region is uploaded. */
-    private record Body(PolygonBake.Triangles standard, @Nullable PolygonBake.Triangles mill) {
+    private record Body(PolygonBake.Triangles standard, @Nullable PolygonBake.Triangles mill,
+                        @Nullable PolygonBake.Triangles drumSkin) {
         int vertices() {
-            return standard.vertices() + (mill == null ? 0 : mill.vertices());
+            return standard.vertices() + (mill == null ? 0 : mill.vertices()) + (drumSkin == null ? 0 : drumSkin.vertices());
         }
     }
     /** A structure in a region, as its region's mesh holds it. */
@@ -61,9 +67,10 @@ public final class EquipmentBodyRenderer {
         boolean dirty;
         List<Member> members=List.of();
         VertexBuffer buffer;
+        @Nullable RegionLightSamples drumLight;
         AABB box;
         Region(BlockPos corner){this.corner=corner;}
-        void close(){if(buffer!=null)buffer.close();buffer=null;}
+        void close(){if(buffer!=null)buffer.close();buffer=null;drumLight=null;}
     }
     private static final class Light {int value;long due=Long.MIN_VALUE;}
 
@@ -86,6 +93,7 @@ public final class EquipmentBodyRenderer {
     /** What the last region map was built from: the frame's hash of every member and its count; -1 after {@link #release} (C14). */
     private static long seenHash;
     private static int seenCount=-1;
+    private static long lightTick = Long.MIN_VALUE;
     private EquipmentBodyRenderer() {}
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
@@ -121,6 +129,15 @@ public final class EquipmentBodyRenderer {
         }
         if(hash!=seenHash||count!=seenCount){seenHash=hash;seenCount=count;regions(structures,detail);}
 
+        if (detail == RenderDetail.LOW && tick != lightTick) {
+            lightTick = tick;
+            var cursor = new BlockPos.MutableBlockPos();
+            LongToIntFunction read = pos -> compactLight(mc.level, cursor.set(pos));
+            for (var region : REGIONS.values()) {
+                if (!region.dirty && region.drumLight != null && region.drumLight.changed(tick, read)) region.dirty = true;
+            }
+        }
+
         // Merge at most one changed region this frame, one in view first.
         var frustum=event.getFrustum();Region next=null;
         for(var region:REGIONS.values()){
@@ -128,7 +145,7 @@ public final class EquipmentBodyRenderer {
             if(region.box!=null&&frustum.isVisible(region.box)){next=region;break;}
             if(next==null)next=region;
         }
-        if(next!=null)merge(next,detail);
+        if(next!=null)merge(next,detail,mc.level,tick);
 
         var camera=event.getCamera().getPosition();var type=RenderType.solid();
         net.minecraft.client.renderer.ShaderInstance shader=null;
@@ -176,8 +193,8 @@ public final class EquipmentBodyRenderer {
         return h;
     }
 
-    /** One region's mesh from its members' bodies, offset from the region's corner, each lit at its own top. */
-    private static void merge(Region region,RenderDetail detail){
+    /** Upload the region's bodies using the top light on each body and surface light on the horizontal drum skins. */
+    private static void merge(Region region,RenderDetail detail,ClientLevel level,long tick){
         region.dirty=false;
         var bodies=new ArrayList<Body>(region.members.size());int vertices=0;
         double x0=Double.MAX_VALUE,y0=Double.MAX_VALUE,z0=Double.MAX_VALUE,x1=-Double.MAX_VALUE,y1=-Double.MAX_VALUE,z1=-Double.MAX_VALUE;
@@ -192,20 +209,36 @@ public final class EquipmentBodyRenderer {
         region.close();
         if(vertices==0)return;
         var c=region.corner;
+        var sampled = new Long2IntOpenHashMap();
+        var cursor = new BlockPos.MutableBlockPos();
+        LongToIntFunction read = pos -> compactLight(level, cursor.set(pos));
+        LongToIntFunction light = pos -> {
+            int packed = sampled.computeIfAbsent(pos, read);
+            return (packed & 0xf0) << 16 | (packed & 0x0f) << 4;
+        };
         try(var bytes=new ByteBufferBuilder(vertices*DefaultVertexFormat.BLOCK.getVertexSize())){
             var builder=new BufferBuilder(bytes,VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.BLOCK);
             for(int i=0;i<bodies.size();i++){
                 var b=bodies.get(i);var m=region.members.get(i);
-                append(builder, b.standard(), m, c, false);
-                if (b.mill() != null) append(builder, b.mill(), m, c, true);
+                append(builder, b.standard(), m, c, false, null);
+                if (b.mill() != null) append(builder, b.mill(), m, c, true, null);
+                if (b.drumSkin() != null) append(builder, b.drumSkin(), m, c, false, light);
             }
             var mesh=builder.build();if(mesh==null)return;
             var buffer=new VertexBuffer(VertexBuffer.Usage.STATIC);buffer.bind();buffer.upload(mesh);VertexBuffer.unbind();
             region.buffer=buffer;region.box=new AABB(x0,y0,z0,x1,y1,z1);
+            if (!sampled.isEmpty()) region.drumLight = new RegionLightSamples(sampled, tick, c.hashCode());
         }
     }
 
-    private static void append(BufferBuilder builder, PolygonBake.Triangles body, Member member, BlockPos corner, boolean mill) {
+    /** Keep two 4-bit light levels in the tracker, which stores just one byte per sampled position. */
+    private static int compactLight(ClientLevel level, BlockPos pos) {
+        int light = LevelRenderer.getLightColor(level, pos);
+        return (light >>> 16) & 0xf0 | (light >>> 4) & 0x0f;
+    }
+
+    private static void append(BufferBuilder builder, PolygonBake.Triangles body, Member member, BlockPos corner,
+                               boolean mill, @Nullable LongToIntFunction surfaceLight) {
         var origin = member.origin();
         float dx = origin.getX() - corner.getX(), dy = origin.getY() - corner.getY(), dz = origin.getZ() - corner.getZ();
         var positions = body.positions();
@@ -217,8 +250,9 @@ public final class EquipmentBodyRenderer {
             float x = positions[i], y = positions[i + 1], z = positions[i + 2];
             int colour = colours[vertex];
             if (mill) colour = PipeMillFinish.colour(colour, origin.getX() + (double) x, origin.getY() + (double) y, origin.getZ() + (double) z, false);
+            int light = surfaceLight == null ? member.light() : DrumSurfaceLight.sample(origin, x, y, z, surfaceLight);
             builder.addVertex(x + dx, y + dy, z + dz).setColor(colour).setUv(uvs[2 * vertex], uvs[2 * vertex + 1])
-                    .setLight(member.light()).setNormal(normals[i], normals[i + 1], normals[i + 2]);
+                    .setLight(light).setNormal(normals[i], normals[i + 1], normals[i + 2]);
         }
     }
 
@@ -233,14 +267,24 @@ public final class EquipmentBodyRenderer {
             var p=polygon.positions();
             return (int)Math.min(255,EquipmentShellModel.shade(polygon,index,builtSheen)*ShapeRasterizer.towerStain(shape,new double[]{p[3*index],p[3*index+1],p[3*index+2]}));
         };
+        PolygonBake.Triangles drumSkin = null;
+        if (shape.saddles()) {
+            var skin = polygons.stream().filter(p -> ReflectionMesh.isDrumSkinMaterial(p.material())).toList();
+            drumSkin = PolygonBake.triangles(skin, tints, EquipmentShellModel.ATLAS, shade);
+            if (drumSkin == null) return null;
+            polygons = polygons.stream().filter(p -> !ReflectionMesh.isDrumSkinMaterial(p.material())).toList();
+        }
         if (builtMillSprite == null || polygons.stream().noneMatch(EquipmentShellModel::millPipe)) {
             var standard = PolygonBake.triangles(polygons, tints, EquipmentShellModel.ATLAS, shade);
-            return standard == null ? null : new Body(standard, null);
+            return standard == null ? null : new Body(standard, null, drumSkin);
         }
         var standard = PolygonBake.triangles(polygons.stream().filter(p -> !EquipmentShellModel.millPipe(p)).toList(), tints, EquipmentShellModel.ATLAS, shade);
         var mill = PolygonBake.triangles(polygons.stream().filter(EquipmentShellModel::millPipe).toList(), tints, MILL_ATLAS, shade);
-        return standard == null || mill == null ? null : new Body(standard, mill);
+        return standard == null || mill == null ? null : new Body(standard, mill, drumSkin);
     }
 
-    public static void release(){REGIONS.values().forEach(Region::close);REGIONS.clear();BODIES.clear();seenCount=-1;}
+    public static void release(){
+        REGIONS.values().forEach(Region::close);REGIONS.clear();BODIES.clear();seenCount=-1;
+        lightTick = Long.MIN_VALUE;
+    }
 }

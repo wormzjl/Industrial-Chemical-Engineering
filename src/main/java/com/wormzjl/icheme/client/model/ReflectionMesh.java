@@ -22,21 +22,23 @@ import java.util.function.IntUnaryOperator;
 public final class ReflectionMesh {
     private final float[] positions, normals;
     private final byte[] classes;
-    private final @Nullable BitSet pipework;
+    private final @Nullable BitSet pipework, drumSkin;
     private final List<FlatFace> flatFaces;
 
     private record FlatFace(int first, int end, int[] corners) {}
     private record Boundary(int first, int end, List<double[]> corners) {}
 
     public ReflectionMesh(float[] positions, float[] normals, byte[] classes) {
-        this(positions, normals, classes, null, List.of());
+        this(positions, normals, classes, null, null, List.of());
     }
 
-    private ReflectionMesh(float[] positions, float[] normals, byte[] classes, @Nullable BitSet pipework, List<FlatFace> flatFaces) {
+    private ReflectionMesh(float[] positions, float[] normals, byte[] classes, @Nullable BitSet pipework,
+            @Nullable BitSet drumSkin, List<FlatFace> flatFaces) {
         this.positions = positions;
         this.normals = normals;
         this.classes = classes;
         this.pipework = pipework;
+        this.drumSkin = drumSkin;
         this.flatFaces = flatFaces;
     }
 
@@ -46,6 +48,14 @@ public final class ReflectionMesh {
 
     /** Whether the source polygon was tagged as pipework, including within a whole-equipment mesh. */
     public boolean pipework(int vertex) { return pipework != null && pipework.get(vertex); }
+
+    /** The shell and heads of a horizontal drum share the solid body's sampled light. */
+    public boolean drumSkin(int vertex) { return drumSkin != null && drumSkin.get(vertex); }
+
+    /** The painted shell, its formed head and a boot drawn from the same materials. */
+    public static boolean isDrumSkinMaterial(Mesh.Material material) {
+        return material == Mesh.Material.SHELL || material == Mesh.Material.HEAD;
+    }
 
     public static final ReflectionMesh EMPTY = new ReflectionMesh(new float[0], new float[0], new byte[0]);
     /** The side of the square whose structures' meshes merge into one draw, blocks (as {@code EquipmentBodyRenderer}'s). */
@@ -66,7 +76,7 @@ public final class ReflectionMesh {
 
     /** The mesh of {@code shape} at {@code detail}. */
     public static ReflectionMesh of(EquipmentShape shape, RenderDetail detail) {
-        var builder = new Builder(ReflectionClass::of);
+        var builder = new Builder(ReflectionClass::of, shape.saddles());
         ShapeRasterizer.visitBodyTiles(shape, detail, true, material -> ReflectionClass.of(material) != null, builder::addFace);
         return builder.build();
     }
@@ -89,6 +99,7 @@ public final class ReflectionMesh {
 
     static final class Builder {
         private final Function<Mesh.Material, ReflectionClass> finish;
+        private final boolean horizontalDrum;
         private final List<Mesh.Polygon> polygons = new ArrayList<>();
         private final List<Boundary> boundaries = new ArrayList<>();
         private int vertices;
@@ -98,7 +109,12 @@ public final class ReflectionMesh {
         }
 
         Builder(Function<Mesh.Material, ReflectionClass> finish) {
+            this(finish, false);
+        }
+
+        private Builder(Function<Mesh.Material, ReflectionClass> finish, boolean horizontalDrum) {
             this.finish = finish;
+            this.horizontalDrum = horizontalDrum;
         }
 
         void addFace(List<Mesh.Polygon> tiles, List<double[]> corners) {
@@ -113,17 +129,18 @@ public final class ReflectionMesh {
         }
 
         ReflectionMesh build() {
-            return pack(polygons, vertices, boundaries, finish);
+            return pack(polygons, vertices, boundaries, finish, horizontalDrum);
         }
     }
 
     private static ReflectionMesh pack(List<Mesh.Polygon> polygons, int vertices, List<Boundary> boundaries,
-            Function<Mesh.Material, ReflectionClass> finish) {
+            Function<Mesh.Material, ReflectionClass> finish, boolean horizontalDrum) {
         if (vertices == 0) return EMPTY;
         var positions = new float[3 * vertices];
         var normals = new float[3 * vertices];
         var classes = new byte[vertices];
         BitSet pipework = null;
+        BitSet drumSkin = horizontalDrum ? new BitSet() : null;
         int v = 0;
         for (var polygon : polygons) {
             var type = finish.apply(polygon.material());
@@ -142,13 +159,14 @@ public final class ReflectionMesh {
                 if (pipework == null) pipework = new BitSet();
                 pipework.set(first, v);
             }
+            if (drumSkin != null && isDrumSkinMaterial(polygon.material())) drumSkin.set(first, v);
         }
         var flatFaces = new ArrayList<FlatFace>(boundaries.size());
         for (var boundary : boundaries) {
             int[] corners = cornerIndices(boundary, positions, normals);
             if (corners != null) flatFaces.add(new FlatFace(boundary.first, boundary.end, corners));
         }
-        return new ReflectionMesh(positions, normals, classes, pipework, flatFaces);
+        return new ReflectionMesh(positions, normals, classes, pipework, drumSkin, flatFaces);
     }
 
     /** Reuse the exact uploaded positions. Retain the tiles if clipping dropped a corner or the face is warped. */
