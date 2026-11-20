@@ -150,3 +150,4 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - 2026-11-20 — `OperationPrototypes` draws Solver in Normal and Detailed at 464 × 254 and 320 × 240 with a setpoint refusal, a flooding warning and property package advisories. Use `-Donly=operation-solver`.
 - 2026-11-20 — `SimulatorRender` draws the Basis page in both information levels and both themes. Use `-Donly=information-detail` to render it without running the flowsheet.
 - 2026-11-20 — `GuiPrototypes` and `HeatDiagramRender` draw the shipped rotary selector on equipment panels, including the batch still, shaft machines, control loops, alarm beacon and motion preview.
+- 2026-11-20 — `OperationPrototypes` draws the shipped whole-stream and phase composition tables, Copy, and paired PA process-side cards with modeled and unavailable outlet readings. Use `-Donly=operation-compositions` for both themes at standard and minimum size.

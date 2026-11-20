@@ -218,6 +218,13 @@ ceiling alone bounds it; the reboiler's side reads `ExchangerRelay.Read.heating`
 bottoms' temperature plus the approach. A kettle's tube side takes `HeatUnit.Mode.COLUMN`, and the column sets its feed
 valve to heatRate/(h(inlet) − h(floor)).
 
+**PA composition readouts.** The draw card uses the accepted solved tray's organic liquid. For an attached single cooler,
+`ExchangerCoupling.booked` can retain a modeled process outlet temperature from the same dispatched curve, circulation and
+accepted utility heat. `ColumnOperation` publishes it only with the matching draw curve and bulk composition. The PA return
+card labels this reference and leaves pressure and phases unavailable. Zero accepted heat leaves the modeled temperature
+at the inlet value. Replay can retain the last matched reference for the same draw curve. Phase selection and Copy use
+the scheduled snapshot, with no process command.
+
 **The members' power.** `ColumnStarts` collects the air condenser's fan sides and the movers of `REFLUX_PUMP` and each
 `pumparoundPump(i)`; `startColumn` keeps those it holds (`ColumnUnit.Members`). While `energy.machinesNeedPower` is on,
 a member pump whose casing's train has no driver refuses Start (`ColumnPower.undriven`, `Refusal.NO_DRIVER`). Each

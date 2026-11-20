@@ -24,4 +24,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Designed paired process-side PA draw and return cards, with a separate unavailable-return state for the duty model. Rendered the pair in both themes and checked the standard and minimum window layouts.
 
+- 2026-11-20. Implemented phase inspection, whole-stream process clipboard Copy, and paired PA cards. A matching single cooler publishes its modeled process outlet temperature and bulk composition. Verified the layouts in both themes and the stream sources on a fresh headless column preset. The shared snapshot is now `icheme-16`. [Review](COLUMN_DESIGNER_READOUTS_REVIEW.md)
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.

@@ -6,6 +6,7 @@ import com.wormzjl.icheme.client.gui.common.OperationColumn;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.StreamKey;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
@@ -32,6 +33,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /** The placed-column screen through its shipped layout and painters, with illustrative operating data. */
@@ -52,12 +54,16 @@ final class OperationPrototypes {
                 crudeCuts("operation-compositions-crude-cuts-minimum", 304, 224),
                 composition("operation-compositions-input", 464, 254, Group.INPUT, UNITS),
                 composition("operation-compositions-input-minimum", 304, 224, Group.INPUT, UNITS),
+                phaseInspection("operation-compositions-phase", 464, 254),
+                phaseInspection("operation-compositions-phase-minimum", 304, 224),
                 composition("operation-compositions-output-mass", 464, 254, Group.OUTPUT,
                         new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)),
                 composition("operation-compositions-stream-sections", 624, 360, Group.OUTPUT,
                         new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true)),
                 composition("operation-compositions-stream-sections-minimum", 304, 224, Group.OUTPUT, UNITS),
                 composition("operation-compositions-pa", 464, 254, Group.PA, UNITS),
+                new GuiPrototypes.Prototype("operation-compositions-pa-pair", 624, 344,
+                        (d, s) -> door(d, pairedPumparound(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.PA), true),
                 composition("operation-compositions-utilities-minimum", 304, 224, Group.UTILITIES, UNITS),
                 new GuiPrototypes.Prototype("operation-hydraulics", 624, 344, (d, s) -> door(d, flooding(), Page.HYDRAULICS, false, false, UNITS)),
                 new GuiPrototypes.Prototype("operation-integrity-stopped", 624, 344, (d, s) -> door(d, stopped(), Page.INTEGRITY, false, false, UNITS)),
@@ -79,6 +85,12 @@ final class OperationPrototypes {
                 (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, units, InformationDetail.NORMAL, group), true);
     }
 
+    private static GuiPrototypes.Prototype phaseInspection(String name, int width, int height) {
+        var selection = Map.of(new StreamKey(CompositionKind.FEED, 0), FluidPhase.ORGANIC);
+        return new GuiPrototypes.Prototype(name, width, height,
+                (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.INPUT, selection), true);
+    }
+
     private static GuiPrototypes.Prototype crudeCuts(String name, int width, int height) {
         return new GuiPrototypes.Prototype(name, width, height, (d, s) -> {
             var catalog = MaterialCatalog.bundled();
@@ -96,9 +108,15 @@ final class OperationPrototypes {
         var feed = List.of(new Fraction("Light naphtha", .316, .224), new Fraction("Heavy naphtha", .284, .272),
                 new Fraction("Kerosene", .20, .221), new Fraction("Gas oil", .15, .253), new Fraction("Water", .05, .03));
         var water = List.of(new Fraction("Water", 1, 1));
+        var pumparound = List.of(new Fraction("Kerosene", .65, .58), new Fraction("Gas oil", .35, .42));
         var feedState = new StreamState(353.15, 250_000, ReadingSource.NOZZLE, List.of(
-                new PhaseShare(FluidPhase.VAPOR, .13, .06), new PhaseShare(FluidPhase.ORGANIC, .82, .91),
-                new PhaseShare(FluidPhase.AQUEOUS, .05, .03)));
+                new PhaseShare(FluidPhase.VAPOR, .13, .06, List.of(new Fraction("Light naphtha", 1, 1))),
+                new PhaseShare(FluidPhase.ORGANIC, .82, .91, List.of(
+                        new Fraction("Light naphtha", .186 / .82, .164 / .91),
+                        new Fraction("Heavy naphtha", .284 / .82, .272 / .91),
+                        new Fraction("Kerosene", .20 / .82, .221 / .91),
+                        new Fraction("Gas oil", .15 / .82, .253 / .91))),
+                new PhaseShare(FluidPhase.AQUEOUS, .05, .03, water)));
         return crude(2, 3, 3).withReadings(List.of(
                 new Composition(CompositionKind.FEED, 0, feed, feedState),
                 new Composition(CompositionKind.OFF_GAS, 0, List.of(new Fraction("Methane", .75, .615),
@@ -107,9 +125,10 @@ final class OperationPrototypes {
                 new Composition(CompositionKind.DISTILLATE, 0,
                         List.of(new Fraction("Light naphtha", .98, .975), new Fraction("Heavy naphtha", .02, .025)),
                         state(332.15, 250_000, FluidPhase.ORGANIC, ReadingSource.NOZZLE)),
-                new Composition(CompositionKind.PUMPAROUND_DRAW, 0,
-                        List.of(new Fraction("Kerosene", .65, .58), new Fraction("Gas oil", .35, .42)),
-                        state(463.15, 263_000, FluidPhase.ORGANIC, ReadingSource.SOLVED)),
+                new Composition(CompositionKind.PUMPAROUND_DRAW, 0, pumparound,
+                        new StreamState(463.15, 263_000, ReadingSource.SOLVED,
+                                List.of(new PhaseShare(FluidPhase.ORGANIC, 1, 1, pumparound)))),
+                new Composition(CompositionKind.PUMPAROUND_RETURN, 0, List.of()),
                 new Composition(CompositionKind.STRIPPING_STEAM, 0, water, state(673.15, 350_000, FluidPhase.VAPOR, ReadingSource.NOZZLE)),
                 new Composition(CompositionKind.STRIPPING_STEAM, 1, water,
                         new StreamState(668.15, Double.NaN, ReadingSource.COLUMN_CYCLE, List.of())),
@@ -117,6 +136,15 @@ final class OperationPrototypes {
                 new Composition(CompositionKind.CONDENSER_WATER_OUT, 0, water, state(306.15, 278_000, FluidPhase.AQUEOUS, ReadingSource.NOZZLE)),
                 new Composition(CompositionKind.EJECTOR_MOTIVE, 0, water, state(515.15, 430_000, FluidPhase.VAPOR, ReadingSource.NOZZLE))),
                 new OperationView.AirCondenser(-3_400_000), new OperationView.Ejector(24_000, 104_000, 430_000, .38, 21.1));
+    }
+
+    /** An accepted cooler model supplies outlet temperature and bulk parts, with no outlet pressure or phase sample. */
+    private static OperationView pairedPumparound() {
+        var view = withReadings();
+        var draw = view.compositions().stream().filter(s -> s.kind() == CompositionKind.PUMPAROUND_DRAW).findFirst().orElseThrow();
+        var returned = new Composition(CompositionKind.PUMPAROUND_RETURN, 0, draw.fractions(),
+                new StreamState(433.15, Double.NaN, ReadingSource.COOLER_MODEL, List.of()));
+        return view.withReadings(List.of(draw, returned), view.airCondenser(), view.ejector());
     }
 
     private static StreamState state(double temperature, double pressure, FluidPhase phase, ReadingSource source) {
@@ -216,6 +244,11 @@ final class OperationPrototypes {
 
     private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
                              OperationColumn.Units units, InformationDetail detail, Group group) {
+        door(d, view, page, settings, pending, units, detail, group, Map.of());
+    }
+
+    private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
+                             OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, FluidPhase> selections) {
         var t = GuiPrototypes.DIALOG;
         d.title(t.get(AssemblyColumn.KEY + "title"));
         var tabs = AssemblyColumn.tabs(true, true, t);
@@ -236,7 +269,7 @@ final class OperationPrototypes {
                 t.get(OperationColumn.KEY + "off"), t.get(OperationColumn.KEY + "on"), false);
         for (var tab : OperationReadouts.tabs(layout, page, settings, t, d.m))
             d.skin.button(d.c, tab.slot(), tab.button().text(), tab.button().latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
-        if (!settings) drawReadout(d, page, in, on, layout, detail, group);
+        if (!settings) drawReadout(d, page, in, on, layout, detail, group, selections);
         if (!layout.compact() || settings) drawSettings(d, in, layout.settings());
         var keys = OperationColumn.footerButtons(OperationColumn.applies(in, java.util.Map.of()), t);
         var footer = FluidGuiLayout.footer(d.w);
@@ -255,7 +288,7 @@ final class OperationPrototypes {
     }
 
     private static void drawReadout(GuiPrototypes.Door d, Page page, OperationColumn.Input in, boolean on, OperationColumn.Layout layout,
-                                    InformationDetail detail, Group group) {
+                                    InformationDetail detail, Group group, Map<StreamKey, FluidPhase> selections) {
         var t = GuiPrototypes.DIALOG;
         var box = d.well(layout.glass());
         if (page == Page.COMPOSITIONS) {
@@ -266,12 +299,14 @@ final class OperationPrototypes {
         var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
         var diagram = page == Page.COMPOSITIONS ? AssemblyDiagram.of(GuiPrototypes.COUNTED) : null;
         var reading = OperationReadouts.layout(page, in.view(), in.units(), t, lines.w(), d.m, detail, group,
-                Function.identity(), diagram);
+                Function.identity(), diagram, selections, layout.compact());
         var glassView = new ScrollView();
         glassView.layout(box, box.right() - ScrollView.BAR, reading.height());
+        if (!selections.isEmpty())
+            glassView.scrollTo(reading.revealOffset(selections.keySet().iterator().next(), glassView.offset(), box.h()));
         while (d.end && glassView.offset() < glassView.max()) glassView.wheel(box.x() + 2, box.y() + 2, -1);
         d.c.clip(box);
-        reading.draw(d.c, lines, glassView.offset(), d.m);
+        reading.draw(d.c, lines, glassView.offset(), d.m, d.skin, null);
         d.c.unclip();
         glassView.drawBar(d.c, d.skin);
         var spec = OperationColumn.clean(in, on, t);
