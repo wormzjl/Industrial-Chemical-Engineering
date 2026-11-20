@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +57,17 @@ public final class SheetClipboard {
         double[] parts = stream.amountsView();
         for (int i = 0; i < parts.length && i < axis.size(); i++) if (parts[i] > 0) amounts.put(axis.get(i), parts[i]);
         return new Held(source, amounts, stream.temperature(), stream.pressure());
+    }
+
+    /** A published column stream, in mole fractions and SI, regardless of which phase is displayed. */
+    public static @Nullable Held columnStream(String source, OperationView.Composition stream) {
+        var amounts = new LinkedHashMap<String, Double>();
+        for (var fraction : stream.fractions()) {
+            if (fraction.moleFraction() > 0) amounts.merge(fraction.component(), fraction.moleFraction(), Double::sum);
+        }
+        if (amounts.isEmpty()) return null;
+        var state = stream.state();
+        return new Held(source, amounts, state == null ? Double.NaN : state.temperature(), state == null ? Double.NaN : state.pressure());
     }
 
     /** A feed as set on the sheet. */

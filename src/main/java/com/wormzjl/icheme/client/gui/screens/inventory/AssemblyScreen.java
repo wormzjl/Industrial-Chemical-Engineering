@@ -7,6 +7,7 @@ import com.wormzjl.icheme.client.gui.common.AssemblyDiagram;
 import com.wormzjl.icheme.client.gui.common.AssemblyDiagram.Part;
 import com.wormzjl.icheme.client.gui.common.AssemblyDiagram.Text;
 import com.wormzjl.icheme.client.gui.flowsheet.AssemblyBlock;
+import com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.InformationDetail;
@@ -68,6 +69,7 @@ import java.util.Map;
  */
 public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> {
     private static final String KEY = AssemblyDiagram.KEY;
+    private static final String COPY_FEEDBACK = OperationColumn.KEY + "composition.copy.";
 
     /** The parts' names and places, which the list and the hovers read. */
     private final @Nullable AssemblyDiagram diagram;
@@ -81,6 +83,10 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private final Map<OperationReadouts.Page, ScrollView> readoutScroll = new EnumMap<>(OperationReadouts.Page.class);
     private OperationReadouts.Page readout = OperationReadouts.Page.BASIC_INFO;
     private OperationReadouts.Group compositionGroup = OperationReadouts.Group.INPUT;
+    private final Map<OperationReadouts.StreamKey, OperationView.FluidPhase> compositionPhases = new HashMap<>();
+    private @Nullable OperationReadouts.StreamKey revealComposition;
+    private String copyFeedback = "";
+    private int copyFeedbackTicks;
     private boolean settingsOnly;
     private @Nullable OperationReadouts.Reading reading;
     private @Nullable OperationView readoutSnapshot;
@@ -486,10 +492,12 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             default -> {
                 if (key.startsWith("readout:")) {
                     glassView().release();
+                    revealComposition = null;
                     readout = OperationReadouts.Page.valueOf(key.substring(8).toUpperCase(Locale.ROOT));
                     settingsOnly = false;
                 } else if (key.startsWith("composition:")) {
                     glassView().reset();
+                    revealComposition = null;
                     compositionGroup = OperationReadouts.Group.valueOf(key.substring(12).toUpperCase(Locale.ROOT));
                 }
             }
@@ -535,6 +543,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                 if (command == null) continue;
                 if (!reply.refusal().isEmpty()) {
                     refusal = Component.translatable(reply.refusal()).getString();
+                    copyFeedbackTicks = 0;
                 } else if (command.action() == AssemblyNetwork.Action.APPLY) {
                     command.drafts().forEach((key, draft) -> {
                         if (drafts.get(key) == draft) drafts.remove(key);
@@ -553,6 +562,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (copyFeedbackTicks > 0) copyFeedbackTicks--;
         follow();
         refresh();
         var operating = operationView();
@@ -615,7 +625,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         } else if (operating != null) {
             skin.softKeys(canvas, FluidGuiLayout.softKeys(imageWidth, imageHeight));
             skin.group(canvas, operationLayout().control(), List.of(lang(OperationColumn.KEY + "group.control")));
-            if (!settingsOnly()) drawReadout(canvas, skin, operating);
+            if (!settingsOnly()) drawReadout(canvas, skin, operating, mouseX - leftPos, mouseY - topPos);
         } else {
             var box = skin.well(canvas, AssemblyColumn.glass(imageWidth, imageHeight, false));
             AssemblyColumn.note(canvas, lang(view().status() == AssemblyView.Status.NO_DESIGN ? "assembly.no_design" : "assembly.operation"), box);
@@ -627,20 +637,27 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         return ProcessUi.materialName(MaterialRuntime.active().name(id), InformationDetail.NORMAL);
     }
 
-    private void drawReadout(GuiCanvas canvas, Skin skin, OperationView operating) {
+    private void drawReadout(GuiCanvas canvas, Skin skin, OperationView operating, int mouseX, int mouseY) {
         var box = skin.well(canvas, operationLayout().glass());
         if (readout == OperationReadouts.Page.COMPOSITIONS) box = OperationReadouts.compositionScroll(box);
         var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
         var measure = GuiCanvas.measure(font);
         var detail = ClientConfig.informationDetail();
         if (reading == null || operating != readoutSnapshot || detail != readoutDetail) {
+            if (operating != readoutSnapshot)
+                compositionPhases.entrySet().removeIf(entry -> !entry.getKey().phaseAvailable(operating, entry.getValue()));
             reading = OperationReadouts.layout(readout, operating, ClientConfig.operationUnits(), AssemblyScreen::lang,
-                    lines.w(), measure, detail, compositionGroup, AssemblyScreen::componentName, diagram);
+                    lines.w(), measure, detail, compositionGroup, AssemblyScreen::componentName, diagram,
+                    compositionPhases, operationLayout().compact());
             readoutSnapshot = operating;
             readoutDetail = detail;
         }
         var scroll = glassView();
         scroll.layout(box, box.right() - ScrollView.BAR, reading.height());
+        if (revealComposition != null && readout == OperationReadouts.Page.COMPOSITIONS) {
+            scroll.scrollTo(reading.revealOffset(revealComposition, scroll.offset(), box.h()));
+            revealComposition = null;
+        }
         if (clean != null) {
             var slot = reading.cleanSlot(lines, scroll.offset(), clean.getWidth());
             clean.visible = slot != null && slot.inside(lines);
@@ -656,7 +673,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             }
         }
         canvas.clip(box);
-        reading.draw(canvas, lines, scroll.offset(), measure);
+        reading.draw(canvas, lines, scroll.offset(), measure, skin, compositionAction(mouseX, mouseY));
         canvas.unclip();
         scroll.drawBar(canvas, skin);
     }
@@ -676,7 +693,9 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var operating = operationView();
         var status = operating != null ? OperationColumn.status(operating, AssemblyScreen::lang, ClientConfig.informationDetail())
                 : AssemblyColumn.status(view(), AssemblyScreen::position, AssemblyScreen::lang);
-        if (!refusal.isEmpty()) status = new AssemblyColumn.Status(refusal, Palette.WARN, refusal);
+        if (operating != null && !settingsOnly() && readout == OperationReadouts.Page.COMPOSITIONS && copyFeedbackTicks > 0)
+            status = new AssemblyColumn.Status(copyFeedback, Palette.ACCENT, copyFeedback);
+        else if (!refusal.isEmpty()) status = new AssemblyColumn.Status(refusal, Palette.WARN, refusal);
         else if (operating != null && !pending.isEmpty())
             status = new AssemblyColumn.Status(lang(OperationColumn.KEY + "status.queued", status.text(), pending.size()), status.palette(), status.hint());
         var line = AssemblyColumn.display(imageWidth);
@@ -692,8 +711,10 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         } else if (operating != null) {
             if (!settingsOnly() && reading != null && glassView().viewport().contains(x, y)) {
                 var scroll = glassView();
-                if (readout == OperationReadouts.Page.COMPOSITIONS)
-                    hovered = reading.streamHint(y - scroll.viewport().y() + scroll.offset());
+                if (readout == OperationReadouts.Page.COMPOSITIONS) {
+                    var action = compositionAction(x, y);
+                    hovered = action == null ? reading.streamHint(y - scroll.viewport().y() + scroll.offset()) : action.hint();
+                }
                 if (hovered == null && y < scroll.viewport().y() + 15) hovered = reading.hint();
             }
             if (showSettings()) {
@@ -740,6 +761,43 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         if (part != null) hovered = stateText(part).getString();
     }
 
+    private @Nullable OperationReadouts.StreamAction compositionAction(double x, double y) {
+        if (readout != OperationReadouts.Page.COMPOSITIONS || settingsOnly() || reading == null) return null;
+        var scroll = glassView();
+        return reading.actionAt(scroll.viewport(), scroll.offset(), x, y);
+    }
+
+    private boolean pressComposition(double x, double y) {
+        var action = compositionAction(x, y);
+        if (action == null) return false;
+        if (!action.active()) return true;
+        if (action.copy()) {
+            copyComposition(action.stream());
+        } else if (compositionPhases.get(action.stream()) != action.phase()) {
+            if (action.phase() == null) compositionPhases.remove(action.stream());
+            else compositionPhases.put(action.stream(), action.phase());
+            revealComposition = action.stream();
+            reading = null;
+        }
+        return true;
+    }
+
+    /** Copy the complete snapshot stream shown in the card, including any published reference conditions. */
+    private void copyComposition(OperationReadouts.StreamKey key) {
+        if (readoutSnapshot == null) return;
+        var source = key.sample(readoutSnapshot);
+        if (source == null) return;
+        String name = key.name(AssemblyScreen::lang);
+        var held = SheetClipboard.columnStream(name, source);
+        if (held == null) return;
+        SheetClipboard.copy(held);
+        boolean temperature = Double.isFinite(held.temperature()), pressure = Double.isFinite(held.pressure());
+        String feedback = temperature ? (pressure ? "ok" : "missing_pressure")
+                : (pressure ? "missing_temperature" : "missing_conditions");
+        copyFeedback = lang(COPY_FEEDBACK + feedback, name);
+        copyFeedbackTicks = 80;
+    }
+
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (tour.mouseClicked(font, width, height, mx, my)) return true;
@@ -747,6 +805,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         double x = mx - leftPos, y = my - topPos;
         if (door() && door.press(x, y, button) || drawing() && listView.press(x, y, button)
                 || operationView() != null && !settingsOnly() && glassView().press(x, y, button)) return true;
+        if (button == 0 && operationView() != null && pressComposition(x, y)) return true;
         if (drawing() && button == 0) {
             Slot hit = null;
             if (list != null && listBox != null && listBox.contains(x, y)) {

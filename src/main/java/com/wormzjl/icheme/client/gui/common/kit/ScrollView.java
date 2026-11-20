@@ -51,6 +51,11 @@ public final class ScrollView {
         offset = 0;
     }
 
+    /** Set a content offset, bounded by the current layout. */
+    public void scrollTo(int offset) {
+        this.offset = Math.clamp(offset, 0, max());
+    }
+
     /** Where content rect {@code r} lies on screen. */
     public Rect onScreen(Rect r) {
         return r.moved(0, -offset);

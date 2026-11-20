@@ -34,6 +34,7 @@ public final class PortColours {
             case STRIPPING_STEAM -> assembly(diagram, ColumnBlueprint.COLUMN, Role.STEAM, index);
             case DRAW -> assembly(diagram, ColumnBlueprint.COLUMN, Role.DRAW, index);
             case PUMPAROUND_DRAW -> assembly(diagram, ColumnBlueprint.COLUMN, Role.PUMPAROUND_DRAW, index);
+            case PUMPAROUND_RETURN -> assembly(diagram, ColumnBlueprint.COLUMN, Role.RETURN, index);
             case OFF_GAS -> assembly(diagram, ColumnBlueprint.RECEIVER, Role.VAPOUR_OUTLET, 0);
             case SOUR_WATER -> assembly(diagram, ColumnBlueprint.RECEIVER, Role.BOOT_DRAIN, 0);
             case DISTILLATE -> assembly(diagram, ColumnBlueprint.RECEIVER, Role.LIQUID_OUTLET, 0);

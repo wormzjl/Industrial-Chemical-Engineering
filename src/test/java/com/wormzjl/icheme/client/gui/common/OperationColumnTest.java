@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.common;
 import com.wormzjl.icheme.client.PortColours;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.StreamKey;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
@@ -512,7 +513,7 @@ public class OperationColumnTest {
             var box = new Rect(0, 0, width, mass.height());
             var painted = new Painted(box);
             mass.draw(painted, box, 0, M);
-            assertTrue(painted.has("59.0 °C") && painted.has("250.0 kPa") && painted.has("100 mass %"));
+            assertTrue(painted.has("59.0 °C") && painted.has("250.0 kPa") && painted.has("100%"));
             assertTrue(painted.has("80.0 °C") && painted.has("244.0 kPa") && painted.has("91%") && painted.has("3%"));
             assertTrue(painted.has("Ref.") && painted.has("300.0 °C") && painted.has("—"));
             assertTrue(painted.has("Phase split unavailable"));
@@ -523,7 +524,120 @@ public class OperationColumnTest {
             assertTrue(painted.fills.contains(0xff000000 | PortColours.assembly(diagram, ColumnBlueprint.RECEIVER, Role.LIQUID_OUTLET, 0)));
         }
         var mole = draw(Page.COMPOSITIONS, view, UNITS.getFirst(), t, InformationDetail.NORMAL, Group.OUTPUT);
-        assertTrue(mole.has("65%") && mole.has("15%") && mole.has("100 mole %"));
+        assertTrue(mole.has("65%") && mole.has("15%") && mole.has("100%"));
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void compositionSelectionUsesPhaseFractionsAndFallsBackWhenThatPhaseDisappears() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var key = new StreamKey(CompositionKind.FEED, 0);
+        var bulk = List.of(new Fraction("Bulk methane", .6, .2), new Fraction("N-decane", .3, .67), new Fraction("Water", .1, .13));
+        var phases = List.of(
+                new PhaseShare(FluidPhase.VAPOR, .6, .2, List.of(new Fraction("Bulk methane", 1, 1))),
+                new PhaseShare(FluidPhase.ORGANIC, .3, .67, List.of(new Fraction("N-decane", .85, .9), new Fraction("N-pentane", .15, .1))),
+                new PhaseShare(FluidPhase.AQUEOUS, .1, .13));
+        var view = loaded(designs().getLast()).withReadings(List.of(new Composition(key.kind(), key.index(), bulk,
+                new StreamState(365.15, 250_000, ReadingSource.NOZZLE, phases))), null, null);
+        for (var units : List.of(UNITS.getFirst(), UNITS.getLast())) {
+            for (int width : List.of(200, 272, 420)) {
+                boolean compact = width == 272;
+                var whole = OperationReadouts.layout(Page.COMPOSITIONS, view, units, t, width, M, InformationDetail.NORMAL,
+                        Group.INPUT, Function.identity(), null, Map.of(), compact);
+                var overview = paint(whole, width);
+                assertTrue(overview.has("Component") && overview.has("Bulk methane"));
+                assertTrue(overview.has(units.mass() ? "67%" : "30%"));
+                assertFalse(overview.fills.contains(Palette.TEAL));
+                var organic = overview.action(whole, "Organic phase");
+                assertEquals(key, organic.stream());
+                assertEquals(FluidPhase.ORGANIC, organic.phase());
+                assertTrue(organic.active());
+                var aqueous = overview.action(whole, "Aqueous phase");
+                assertFalse(aqueous.active());
+                assertTrue(aqueous.hint().contains("Phase composition unavailable"));
+                if (compact) {
+                    assertTrue(overview.y("Whole stream") < overview.y("Aqueous phase"));
+                    assertEquals(overview.y("Organic phase"), overview.y(units.mass() ? "67%" : "30%"));
+                }
+
+                var selected = OperationReadouts.layout(Page.COMPOSITIONS, view, units, t, width, M, InformationDetail.NORMAL,
+                        Group.INPUT, Function.identity(), null, Map.of(key, FluidPhase.ORGANIC), compact);
+                var inset = paint(selected, width);
+                assertTrue(inset.hasStartingWith("Organic phase") && inset.has("N-pentane"));
+                assertTrue(inset.has(units.mass() ? "90.000" : "85.000"));
+                assertTrue(inset.has(units.mass() ? "10.000" : "15.000"));
+                assertFalse(inset.has("Bulk methane"));
+                assertTrue(inset.fills.contains(Palette.TEAL));
+                assertTrue(inset.action(selected, "Whole stream").active());
+                assertFalse(inset.action(selected, "Organic phase").active());
+                assertEquals(overview.action(whole, "Copy"), inset.action(selected, "Copy"));
+
+                int viewportHeight = 38;
+                int offset = selected.revealOffset(key, 0, viewportHeight);
+                assertTrue(offset > 0);
+                assertTrue(inset.y("N-decane") + OperationColumn.PITCH <= offset + viewportHeight);
+                assertEquals(offset, selected.revealOffset(key, offset, viewportHeight));
+                var tab = organic.slot();
+                var scrolled = new Rect(5, 10, width, viewportHeight);
+                assertEquals(organic, whole.actionAt(scrolled, tab.y(), scrolled.x() + tab.x(), scrolled.y()));
+                assertNull(whole.actionAt(scrolled, tab.bottom(), scrolled.x() + tab.x(), scrolled.y() - 1));
+            }
+        }
+        assertTrue(key.phaseAvailable(view, FluidPhase.ORGANIC));
+        var next = view.withReadings(List.of(new Composition(key.kind(), key.index(), bulk,
+                new StreamState(369.15, 245_000, ReadingSource.NOZZLE, List.of()))), null, null);
+        assertFalse(key.phaseAvailable(next, FluidPhase.ORGANIC));
+        var refreshed = OperationReadouts.layout(Page.COMPOSITIONS, next, UNITS.getFirst(), t, 272, M,
+                InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, Map.of(key, FluidPhase.ORGANIC), true);
+        var fallback = paint(refreshed, 272);
+        assertTrue(fallback.has("Component") && fallback.has("Bulk methane") && fallback.has("Phase split unavailable"));
+        assertFalse(fallback.fills.contains(Palette.TEAL));
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void pumparoundCardsPairNozzleColoursAndKeepUnavailableReturnsInactive() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var trays = new ColumnTrays(20, 10, List.of(), List.of(),
+                List.of(new ColumnTrays.Pumparound(8, 6), new ColumnTrays.Pumparound(15, 13)),
+                new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD,
+                        List.of(ColumnComponents.Pump.STANDARD, ColumnComponents.Pump.STANDARD), false, false));
+        var diagram = AssemblyDiagram.of(trays);
+        var components = List.of(new Fraction("Gas oil", 1, 1));
+        var solvedDraw = new Composition(CompositionKind.PUMPAROUND_DRAW, 0, components,
+                new StreamState(463.15, 263_000, ReadingSource.SOLVED,
+                        List.of(new PhaseShare(FluidPhase.ORGANIC, 1, 1, components))));
+        var acceptedReturn = new Composition(CompositionKind.PUMPAROUND_RETURN, 1, components,
+                new StreamState(433.15, 252_000, ReadingSource.NOZZLE,
+                        List.of(new PhaseShare(FluidPhase.ORGANIC, 1, 1, components))));
+        var view = loaded(designs().getLast()).withReadings(List.of(acceptedReturn,
+                new Composition(CompositionKind.PUMPAROUND_DRAW, 1, components),
+                new Composition(CompositionKind.PUMPAROUND_RETURN, 0, List.of()), solvedDraw,
+                new Composition(CompositionKind.CONDENSER_WATER_IN, 0, components)), null, null);
+        var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, 272, M, InformationDetail.NORMAL,
+                Group.PA, Function.identity(), diagram, Map.of(), true);
+        var painted = paint(reading, 272);
+        assertTrue(painted.y("PA 1 draw") < painted.y("PA 1 return"));
+        assertTrue(painted.y("PA 1 return") < painted.y("PA 2 draw"));
+        assertTrue(painted.y("PA 2 draw") < painted.y("PA 2 return"));
+        assertTrue(painted.has("Ref.") && painted.has("190.0 °C") && painted.has("263.0 kPa"));
+        assertTrue(painted.has("160.0 °C") && painted.has("252.0 kPa"));
+        assertTrue(painted.has("No process return sample"));
+        assertFalse(painted.has("Cooling water inlet"));
+        var copies = painted.words.stream().filter(word -> word.text().equals("Copy"))
+                .map(word -> reading.actionAt(painted.box, 0, word.x(), word.y())).toList();
+        assertTrue(copies.stream().allMatch(OperationReadouts.StreamAction::copy));
+        assertEquals(List.of(true, false, true, true), copies.stream().map(OperationReadouts.StreamAction::active).toList());
+        assertEquals(new StreamKey(CompositionKind.PUMPAROUND_RETURN, 0), copies.get(1).stream());
+        assertEquals("No process return sample", copies.get(1).hint());
+        assertEquals(acceptedReturn, copies.get(3).stream().sample(view));
+        for (int index = 0; index < trays.pumparounds().size(); index++) {
+            int drawColour = PortColours.assembly(diagram, ColumnBlueprint.COLUMN, Role.PUMPAROUND_DRAW, index);
+            int returnColour = PortColours.assembly(diagram, ColumnBlueprint.COLUMN, Role.RETURN, index);
+            assertNotEquals(drawColour, returnColour);
+            assertTrue(drawColour >= 0 && painted.fills.contains(0xff000000 | drawColour));
+            assertTrue(returnColour >= 0 && painted.fills.contains(0xff000000 | returnColour));
+        }
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
@@ -746,14 +860,17 @@ public class OperationColumnTest {
     private static Painted draw(Page page, OperationView view, OperationColumn.Units units,
                                 HeatControlColumn.Texts t, InformationDetail detail, Group group) {
         int width = 420;
-        var reading = OperationReadouts.layout(page, view, units, t, width, M, detail, group);
+        return paint(OperationReadouts.layout(page, view, units, t, width, M, detail, group), width);
+    }
+
+    private static Painted paint(OperationReadouts.Reading reading, int width) {
         var box = new Rect(0, 0, width, reading.height());
         var painted = new Painted(box);
         reading.draw(painted, box, 0, M);
         return painted;
     }
 
-    private record Word(String text, int y) {
+    private record Word(String text, int x, int y) {
     }
 
     private static final class Painted implements Canvas {
@@ -777,6 +894,11 @@ public class OperationColumnTest {
             return words.stream().filter(word -> word.text().equals(text)).findFirst().orElseThrow().y();
         }
 
+        private OperationReadouts.StreamAction action(OperationReadouts.Reading reading, String label) {
+            var word = words.stream().filter(w -> w.text().equals(label)).findFirst().orElseThrow();
+            return reading.actionAt(box, 0, word.x(), word.y());
+        }
+
         @Override
         public Measure measure() {
             return M;
@@ -785,7 +907,7 @@ public class OperationColumnTest {
         @Override
         public void text(String text, int x, int y, int argb) {
             assertTrue(new Rect(x, y, M.width(text), M.height()).inside(box), text + " leaves " + box);
-            words.add(new Word(text, y));
+            words.add(new Word(text, x, y));
         }
 
         @Override

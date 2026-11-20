@@ -16,6 +16,7 @@ import com.wormzjl.icheme.science.flowsheet.Note;
 import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.world.inventory.ProcessSimulatorMenu;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -336,6 +337,26 @@ class SimulatorBlockTest {
         assertEquals(Map.of("A", 3.0, "B", 5.0), held.amounts());
         assertEquals(313.15, held.temperature());
         assertEquals(101325, held.pressure());
+    }
+
+    @Test
+    void aColumnCopyUsesBulkMoleFractionsAndPastesOnlyTheAvailableConditions() {
+        var organic = new OperationView.Fraction("n_decane", 1, 1);
+        var bulk = List.of(new OperationView.Fraction("n_decane", .12500000003, .56),
+                new OperationView.Fraction("methane", .87499999997, .44));
+        var state = new OperationView.StreamState(365.132, Double.NaN, OperationView.ReadingSource.NOZZLE,
+                List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, .12500000003, .56, List.of(organic)),
+                        new OperationView.PhaseShare(OperationView.FluidPhase.VAPOR, .87499999997, .44)));
+        var composition = new OperationView.Composition(OperationView.CompositionKind.FEED, 0, bulk, state);
+        var held = SheetClipboard.columnStream("Feed", composition);
+        assertNotNull(held);
+        assertEquals(Map.of("n_decane", .12500000003, "methane", .87499999997), held.amounts());
+        var feed = new Flowsheet.Feed(300, 2e5, Map.of("methane", 10.0), List.of());
+        var pasted = SheetClipboard.paste(held, feed, List.of("n_decane", "methane"), true);
+        assertEquals(365.132, pasted.feed().temperature());
+        assertEquals(2e5, pasted.feed().pressure());
+        assertEquals(1.2500000003, pasted.feed().amounts().get("n_decane"), 1e-12);
+        assertNull(SheetClipboard.columnStream("No sample", new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of())));
     }
 
     @Test
