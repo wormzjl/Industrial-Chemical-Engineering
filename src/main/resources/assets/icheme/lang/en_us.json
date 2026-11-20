@@ -3644,6 +3644,7 @@
   "gui.icheme.flowsheet.ejector.motive": "The motive steam lies at or below the discharge.",
   "gui.icheme.flowsheet.ejector.motive_short": "Motive steam %s is short of the %s the load needs.",
   "gui.icheme.flowsheet.ejector.motive_water": "The motive stream is not mostly water: the law is fitted on steam.",
+  "gui.icheme.flowsheet.ejector.motive_water_short": "The motive stream is not mostly water.",
   "gui.icheme.flowsheet.ejector.motive_pressure": "Motive steam comes in at %s, under the door's %s.",
   "gui.icheme.flowsheet.turbine.drop": "The exhaust lies at or above the inlet.",
   "gui.icheme.flowsheet.port.free_outlet": "%s is free: what leaves there leaves the sheet.",

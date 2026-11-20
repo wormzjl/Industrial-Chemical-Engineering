@@ -381,7 +381,7 @@ public final class UnitDoors {
         var calculation = unit.id();
         for (var note : NoteText.all(results.run()))
             if (note.severity() != com.wormzjl.icheme.science.flowsheet.Note.Severity.INFO && (note.subject().equals(calculation) || note.subject().startsWith(calculation + "/")))
-                return new SheetState.Status(NoteText.text(note, x.t(), x.editor().sheet(), x.units()), note.severity() == com.wormzjl.icheme.science.flowsheet.Note.Severity.ERROR ? Palette.RED : Palette.WARN);
+                return new SheetState.Status(NoteText.text(note, x.t(), x.editor().sheet(), x.units(), x.informationDetail()), note.severity() == com.wormzjl.icheme.science.flowsheet.Note.Severity.ERROR ? Palette.RED : Palette.WARN);
         double duty = results.reading(unit.id(), "duty");
         return new SheetState.Status(switch (unit.type()) {
             case "exchanger", "kettle" -> x.text("door.status.exchanger", SheetUnits.megawatts(duty), SheetUnits.number(1, results.reading(unit.id(), "approach")));

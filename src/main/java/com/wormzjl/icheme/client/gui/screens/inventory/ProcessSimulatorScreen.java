@@ -286,7 +286,8 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
             statedServer = server;
             differing = RevisionNotice.differing(clientRevisions, server);
         }
-        return new SheetContext(editor, stated.running(host.running()), units(), ProcessSimulatorScreen::lang, GuiCanvas.measure(font), fluids, host, differing);
+        return new SheetContext(editor, stated.running(host.running()), units(), ProcessSimulatorScreen::lang, GuiCanvas.measure(font),
+                fluids, host, differing, ClientConfig.informationDetail());
     }
 
     private void open(SheetGestures.Selection target) {
@@ -616,7 +617,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     private String signature(SheetContext x, @Nullable Door shown) {
         var text = new StringBuilder().append(tab).append(dialog).append(door).append(doorView.tab).append(doorView.connection).append(doorView.index).append(doorView.phase).append(doorView.results).append(doorView.metric);
         text.append(gestures.selected()).append(gestures.naming() == null ? "" : gestures.naming().target()).append(category).append(resultsState.view).append(host.running() == null).append(editor.canUndo()).append(editor.canRedo()).append(SimulatorPage.runDue(x, host));
-        text.append(x.units());
+        text.append(x.units()).append(x.informationDetail());
         if (shown != null) for (var rows : shown.columns()) text.append(rows.size()).append(SimulatorPage.keys(rows));
         if (shown != null) text.append(shown.glass().slots(new Rect(0, 0, 400, 400)).stream().map(Door.Slot::key).toList());
         if (tab == SimulatorFrame.Tab.SIZING) {

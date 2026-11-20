@@ -257,16 +257,19 @@ public final class SimulatorPage {
         if (x.differing().isEmpty()) return said(x, tab, results, gestures, editor, compact, holder);
         // The status line does not wrap, so a notice takes the short form of what stands before it.
         var said = said(x, tab, results, gestures, editor, true, holder);
-        return new SheetState.Status(said.text() + " " + (compact ? x.text("status.data_differs_short") : x.text("status.data_differs", String.join(", ", x.differing()))), said.tone());
+        String notice = !compact && x.informationDetail().detailed()
+                ? x.text("status.data_differs", String.join(", ", x.differing()))
+                : x.text("status.data_differs_short");
+        return new SheetState.Status(said.text() + " " + notice, said.tone());
     }
 
     private static SheetState.Status said(SheetContext x, SimulatorFrame.Tab tab, ResultsPage.State results, SheetGestures gestures, SheetEditor editor, boolean compact, @Nullable String holder) {
         var refusal = editor.refusal();
         if (refusal != null) {
             String why = x.t().get(refusal.key(), refusal.arguments().toArray());
-            return new SheetState.Status(x.state().running() ? x.state().status(x.t(), x.units(), compact).text() + " " + why : why, Palette.WARN);
+            return new SheetState.Status(x.state().running() ? x.state().status(x.t(), x.units(), compact, x.informationDetail()).text() + " " + why : why, Palette.WARN);
         }
-        if (x.state().running()) return x.state().status(x.t(), x.units(), compact);
+        if (x.state().running()) return x.state().status(x.t(), x.units(), compact, x.informationDetail());
         var told = x.host().said();
         if (told != null) return new SheetState.Status(x.text(told.key(), told.arguments().toArray()), told.warn() ? Palette.WARN : Palette.ACCENT);
         String lifted = gestures.lifted();
@@ -275,7 +278,7 @@ public final class SimulatorPage {
         if (tab == SimulatorFrame.Tab.BASIS) return new SheetState.Status(BasisPage.status(x), Palette.ACCENT);
         if (tab == SimulatorFrame.Tab.SIZING) return SizingPage.status(x);
         if (tab == SimulatorFrame.Tab.METALLURGY) return MaterialsPage.status(x);
-        var status = x.state().status(x.t(), x.units(), compact);
+        var status = x.state().status(x.t(), x.units(), compact, x.informationDetail());
         return holder == null ? status : new SheetState.Status(x.text("status.reader", holder, Door.lower(status.text())), status.tone());
     }
 
