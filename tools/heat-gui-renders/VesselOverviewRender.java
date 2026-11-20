@@ -53,6 +53,8 @@ final class VesselOverviewRender {
         }
         out.add(new GuiPrototypes.Prototype(PREFIX + "drum-wide", 720, 320,
                 (d, s) -> draw(d, drum(false, false), false, false, true), true));
+        out.add(new GuiPrototypes.Prototype(PREFIX + "drum-upright-tall", 720, 540,
+                (d, s) -> draw(d, drum(true, false), false, false, true), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "drum-streams", 720, 720,
                 (d, s) -> draw(d, drum(false, false), false, false, true), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "dense-composition", 620, 160,
@@ -165,8 +167,9 @@ final class VesselOverviewRender {
             var v = s.view().state().phaseVolumes();
             var t = GuiPrototypes.TEXTS;
             var contents = new VesselFigure.Contents(true, v[2] > 0, false, v[0], v[1], 0, s.bands(), s.roofHeight());
-            String level = "L " + metres(g.heightAt(v[0] + v[1]));
-            String split = v[0] > 0 && v[1] > 0 && s.bands().isEmpty() ? "I " + metres(g.heightAt(v[1])) : "";
+            String level = t.get("overview.fill_height", metres(g.heightAt(v[0] + v[1])));
+            String split = v[0] > 0 && v[1] > 0 && s.bands().isEmpty()
+                    ? t.get("overview.interface_height", metres(g.heightAt(v[1]))) : "";
             var words = new VesselFigure.Texts(t.get("overview.inventory"), t.get("overview.vapour"), t.get("overview.organic"),
                     t.get("overview.aqueous"), t.get("phase.dense"), t.get("overview.unsettled"), t.get("overview.empty"),
                     t.get("overview.waiting"), level, split, t.get("overview.bottom_datum"));
@@ -178,7 +181,7 @@ final class VesselOverviewRender {
     }
 
     private static String metres(double value) {
-        return String.format(Locale.ROOT, "%.2f m", value);
+        return String.format(Locale.ROOT, "%.2f\u00a0m", value);
     }
 
     private static void drawReadings(GuiPrototypes.Door d, Sample s, Rect area, boolean mass, boolean focusAccessory) {
