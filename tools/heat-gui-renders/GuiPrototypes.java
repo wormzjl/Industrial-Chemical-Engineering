@@ -107,6 +107,7 @@ public final class GuiPrototypes {
         out.addAll(List.of(pipelineTool(), gauge(), thermometer(), vessel(), unit()));
         out.addAll(alarmBeacons());
         out.addAll(OperationPrototypes.operation());
+        out.addAll(EquipmentOverviewPrototypes.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
