@@ -21,6 +21,9 @@ From the repository root on Windows:
 # Show both nozzles at the largest selectable pipe diameter on a two-by-two air cooler bank.
 .\tools\equipment-drawings\update.ps1 -Only AIR_COOLER_BANK_MAX_PIPE
 
+# Draw the lower access on a 7.5 m column with a low feed.
+.\tools\equipment-drawings\update.ps1 -Only COLUMN_LOWER_ACCESS
+
 # Regenerate every constructor kind and the inline/accessory reference models.
 .\tools\equipment-drawings\update.ps1
 ```

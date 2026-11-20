@@ -15,7 +15,15 @@ public class EngineeringExport {
    var kind=form.kind();
    var size=ConstructorDefaults.sizes(form);EquipmentShape s;
    if(kind==EquipmentShape.Kind.DRUM){double d=size.diameter();int sup=EquipmentShape.defaultSupport(d,form.orientation());s=EquipmentShape.drum(d,size.length(),form.orientation(),heading,sup);}
-   else if(kind==EquipmentShape.Kind.COLUMN){double d=size.diameter();s=EquipmentShape.column(d,new ColumnTrays(32,18,List.of(10,24),List.of(33),List.of(new ColumnTrays.Pumparound(26,20))),heading,EquipmentShape.minimumSkirt(d));}
+   else if(kind==EquipmentShape.Kind.COLUMN){
+    double d=size.diameter(),small=EquipmentShape.MIN_DIAMETER,large=EquipmentShape.MAX_COLUMN_DIAMETER;
+    emit(form.name(),EquipmentShape.column(d,new ColumnTrays(32,18,List.of(10,24),List.of(33),List.of(new ColumnTrays.Pumparound(26,20))),heading,EquipmentShape.minimumSkirt(d)));
+    emit("COLUMN_SMALLEST",EquipmentShape.column(small,ColumnTrays.simple(20,10),heading,EquipmentShape.minimumSkirt(small)));
+    emit("COLUMN_LARGEST",EquipmentShape.column(large,ColumnTrays.simple(20,10),heading,EquipmentShape.minimumSkirt(large)));
+    emit("COLUMN_LOWER_ACCESS",EquipmentShape.column(7.5,new ColumnTrays(40,37,List.of(10,18,28),List.of(41),
+      List.of(new ColumnTrays.Pumparound(10,8),new ColumnTrays.Pumparound(18,16),new ColumnTrays.Pumparound(28,26))),heading,4));
+    continue;
+   }
    else if(kind.storage())s=new EquipmentShape(kind,size.diameter(),size.length(),UnitDesign.of(kind).orientation(),heading,UnitDesign.of(kind).minSupport(size.diameter(),size.length()),null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE);
    else {int support=UnitDesign.of(kind).minSupport(size.diameter(),size.length());s=EquipmentShape.unit(kind,size.diameter(),size.length(),heading,support);}
    if(kind==EquipmentShape.Kind.MOTOR||kind==EquipmentShape.Kind.GENERATOR){emit(kind.name()+"_SMALL",EquipmentShape.unit(kind,250,1,heading,0));emit(kind.name()+"_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));if(kind==EquipmentShape.Kind.GENERATOR)emit("GENERATOR_TURBO",EquipmentShape.unit(kind,400000,1,heading,0).withDuty(MachineDuty.generator(400000,2)));}
