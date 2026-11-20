@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
@@ -146,6 +147,48 @@ class TankOutletsTest {
         var readings=TankOutlets.tank(model,empty,null);
         assertEquals(25,readings.capacity());assertNull(readings.topPressure());assertNull(readings.bottomPressure());assertEquals(0,readings.level(null));
     }
+
+    @Test void twoConnectedVesselsReportOnlyTheirOwnAcceptedReleases() {
+        var drumDevice = at(1, 0, 64, 0, Kind.RESERVOIR);
+        var pipeDevice = at(2, 1, 64, 0, Kind.PIPE);
+        var tankDevice = at(3, 2, 64, 0, Kind.RESERVOIR);
+        var drum = PassiveNetwork.emptyVessel(1, 64, 5, 2, model);
+        var tank = PassiveNetwork.emptyVessel(3, 64, 25, 5, true, model);
+        var compiled = PhysicalFluidTopology.compile(List.of(drumDevice, pipeDevice, tankDevice), Map.of(1L, drum, 3L, tank));
+        assertEquals(1, compiled.islands().size());
+        var graph = compiled.islands().getFirst().graph();
+        assertEquals(1, graph.pipes().size());
+
+        int nitrogen = component("Nitrogen"), water = component("Water");
+        double[] molesVented = new double[model.componentCount()];
+        double[] molesSpilled = new double[model.componentCount()];
+        molesVented[nitrogen] = -2 / model.molecularWeights()[nitrogen];
+        molesSpilled[water] = -4 / model.molecularWeights()[water];
+        var vent = new ConservativeTransport.BoundaryTransfer(3, molesVented, 0, SolidInventory.EMPTY, 0,
+                ConservativeTransport.BoundaryTransfer.Kind.VENT);
+        var spill = new ConservativeTransport.BoundaryTransfer(3, molesSpilled, 0, SolidInventory.EMPTY, 0,
+                ConservativeTransport.BoundaryTransfer.Kind.SPILL);
+        double[] rates = new double[graph.pipes().size()];
+        var result = new PassiveIntervalSolver.Result(graph, 2, rates, 1, 0, 0, List.of(vent, spill), Map.of(),
+                List.of(), rates, rates, List.of());
+        String releases = IslandCoordinator.releaseLine(Optional.of(result), model);
+        assertEquals("; venting 1.00 kg/s; spilling 2.00 kg/s", releases);
+
+        String status = ViewBuilder.deviceSolveStatus("FULL" + releases + "; outside data range: at another device");
+        var drumReading = TankOutlets.tank(model, graph, node(graph, 1), result);
+        var tankReading = TankOutlets.tank(model, graph, node(graph, 3), result);
+        assertEquals("FULL", ViewBuilder.withVesselReleases(status, drumReading));
+        assertEquals("FULL / venting 1.00 kg/s; spilling 2.00 kg/s", ViewBuilder.withVesselReleases(status, tankReading));
+    }
+
+    @Test void localViewsRetainSharedSolverStatesWithoutForeignDetails() {
+        assertEquals("HELD", ViewBuilder.deviceSolveStatus("HELD (phases): in reservoir 3"));
+        assertEquals("WAITING", ViewBuilder.deviceSolveStatus("WAITING: an exchanger's other side changed"));
+        assertEquals("STEADY", ViewBuilder.deviceSolveStatus("STEADY: replaying 8 kg/s since 5.0 s of play"));
+        assertEquals("STEADY: no flow", ViewBuilder.deviceSolveStatus("STEADY: no flow since 5.0 s of play"));
+        assertEquals(FluidPropertyReloadGuard.HOLD, ViewBuilder.deviceSolveStatus(FluidPropertyReloadGuard.HOLD));
+    }
+
     @Test void theLeadingPhaseIsTheOneThatCarriedTheMostMass() {
         double[] w={.016,.028,.018};double[][] n=new double[3][3];
         n[2][1]=1;n[1][2]=10;// 0.028 kg of gas, 0.18 kg of water: an overflow at a top port

@@ -136,6 +136,13 @@ public final class TankOutlets {
         rates[0]=Math.max(0,rates[0]);rates[1]=Math.max(0,rates[1]);
         return rates;
     }
+    /** The release rates reported on a status line, in kg/s. */
+    static String releaseLine(double vent, double spill) {
+        var line = new StringJoiner("; ");
+        if (vent > 0) line.add(String.format(Locale.ROOT, "venting %.3g kg/s", vent));
+        if (spill > 0) line.add(String.format(Locale.ROOT, "spilling %.3g kg/s", spill));
+        return line.toString();
+    }
     /** The phase that carried the most mass in what a connection drew, or {@link FluidView.Outlet#NONE} if it drew none. */
     static int leading(PipeTransfer.Stream stream,double[] weights) {
         var n=stream.phaseMoles();int leading=FluidView.Outlet.NONE;double largest=0;

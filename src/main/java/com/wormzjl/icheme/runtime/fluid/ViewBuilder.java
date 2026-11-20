@@ -11,7 +11,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.ViewIndex;
 
 /**
  * The views and status lines the presentation host reads, for {@link FluidWorldAuthority} (code base review R8): a
- * device's {@link FluidView} from its island as presented, with its status line (the held devices beside it, a device in
+ * device's {@link FluidView} from its island as presented, with its status line (its local faults, a device in
  * no island, a mover's refusal, a line's junctions) and its groups (the drive, the pump, the still's page), over one
  * index per presented island per bucket. Every read is of committed or cached state: queued events are not applied, a
  * certified island is previewed, never materialised, and nothing solves.
@@ -102,22 +102,20 @@ final class ViewBuilder {
     /** A device's view, as a presentation read: queued events are not applied (they apply on the engine's tick), and a
      * certified island is previewed at now, never materialised, booked or woken by it (code base review R5). */
     /** A device in no island: the column that holds it and runs it (C7, plan section 13), or why it has none. */
-    /** The held registrations beside the network ({@link PhysicalRegistry#heldBeside}), derived again when the registry's facts change. */
-    private PhysicalRegistry.HeldBeside heldBeside=PhysicalRegistry.HeldBeside.NONE;
+    /** Held devices and the contacts of held pipes, derived again when the registry's facts change. */
+    private Map<Long,List<Long>> heldBeside=Map.of();
     private long heldBesideVersion=-1;
     /**
-     * The status clause that names the held registrations beside device {@code id}, or beside its island {@code owner}
-     * (registry first, REGISTRY_FIRST_PLAN.md 4.5): the position of the one of lowest identity and how many more, ending in
-     * " / "; empty when none is. Its words are the client's (FluidDeviceScreen).
+     * The status clause for the held device itself or pipes that would meet it. The client's screen translates it.
      */
-    private String heldClause(long id,Long owner) {
+    private String heldClause(long id) {
         if(heldBesideVersion!=authority.topology.version()) {
             heldBesideVersion=authority.topology.version();var held=new ArrayList<WorldTopologyLedger.Registration>();
             for(var r:authority.topology.active().values())if(r.device().held())held.add(r);
             held.sort(Comparator.comparingLong(r->r.device().id()));
-            heldBeside=held.isEmpty()?PhysicalRegistry.HeldBeside.NONE:authority.registry.heldBeside(held);
+            heldBeside=authority.registry.heldBeside(held);
         }
-        var near=heldBeside.of(id,owner);if(near.isEmpty())return "";
+        var near=heldBeside.getOrDefault(id,List.of());if(near.isEmpty())return "";
         var first=authority.topology.active().get(near.getFirst());if(first==null)return "";
         var p=first.device().position();
         return FluidWorldAuthority.HELD_DEVICE+p.x()+", "+p.y()+", "+p.z()+(near.size()>1?" (and "+(near.size()-1)+" more)":"")+" / ";
@@ -126,6 +124,23 @@ final class ViewBuilder {
         var u=d.suspendedBy()==0?null:authority.topology.column(d.suspendedBy());
         if(u!=null)return "COLUMN: part of the column at "+u.master().x()+", "+u.master().y()+", "+u.master().z()+", running";
         return !authority.topology.active().containsKey(id)?"WAITING: topology event":Objects.requireNonNullElse(authority.registry.diagnostic(id),"NO FLOW: no hydraulic boundary");
+    }
+
+    /** Only the shared solve state applies to every member. Detailed diagnostics belong to the island snapshot. */
+    static String deviceSolveStatus(String islandStatus) {
+        if (islandStatus.equals(FluidPropertyReloadGuard.HOLD)) return islandStatus;
+        if (islandStatus.startsWith("STEADY: no flow")) return "STEADY: no flow";
+        if (islandStatus.startsWith("STEADY:")) return "STEADY";
+        if (islandStatus.startsWith("HELD")) return "HELD";
+        if (islandStatus.startsWith("WAITING:")) return "WAITING";
+        if (islandStatus.startsWith("REVALIDATING:")) return "REVALIDATING";
+        int notice = islandStatus.indexOf(';');
+        return notice < 0 ? islandStatus : islandStatus.substring(0, notice);
+    }
+
+    static String withVesselReleases(String status, FluidView.Tank tank) {
+        String releases = TankOutlets.releaseLine(tank.ventKgPerSecond(), tank.spillKgPerSecond());
+        return releases.isEmpty() ? status : status + " / " + releases;
     }
     /** The bucket the indexes belong to (its island cache, by identity), and the indexes. */
     private Map<Long,IslandCoordinator.Snapshot> indexedFor;
@@ -177,13 +192,13 @@ final class ViewBuilder {
     }
     FluidView view(long id,Map<Long,IslandCoordinator.Snapshot> islands) {
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.viewBuilds);var registration=authority.registrations().get(id);if(registration==null)return new FluidView(id,0,0,authority.topology.onlineTick(),"REMOVED",null,0,List.of());
-        Long owner=authority.registry.owner(id);if(owner==null)return new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id,null)+islandless(registration.device(),id),null,0,List.of(),null,0,List.of(),null);
+        Long owner=authority.registry.owner(id);if(owner==null)return new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of(),null,0,List.of(),null);
         var ix=index(owner,islands);var snapshot=ix.snapshot;FluidView.State state=null;int nodeIndex=-1;boolean empty=false;
         Integer at=ix.nodes.get(id);
         if(at!=null){nodeIndex=at;var node=snapshot.graph().reservoirs().get(at);empty=node.empty();if(!empty)state=FluidView.State.from(node.state(),node.kind()==PassiveNetwork.NodeKind.RESERVOIR?node.inventory().volume():node.state().volume());}
         InlineFilter filter=null;if(registration.device().filter()){state=null;Integer p=ix.pipes.get(PhysicalFluidTopology.filterIdentity(id));if(p!=null)filter=snapshot.graph().pipes().get(p).filter();}
         var mappings=registration.device().actuator()?PipePresentation.actuatorMappings(registration.device(),snapshot.graph()):authority.registry.pipeViews(id);
-        var history=new ArrayList<PipeTransfer>();double flow=0;Double devicePressureChange=null;String status=snapshot.status();
+        var history=new ArrayList<PipeTransfer>();double flow=0;Double devicePressureChange=null;String status=deviceSolveStatus(snapshot.status());
         // Decision D54: a placed tank holds nothing until something fills it.
         if(empty)status="EMPTY: holds nothing / "+status;
         if(snapshot.lastResult().isPresent()) {
@@ -256,7 +271,7 @@ final class ViewBuilder {
         if(authority.registry.diagnostic(id)!=null)status=authority.registry.diagnostic(id)+" / "+status;
         var active=authority.topology.active().get(id);if(active==null||active.revision()!=registration.revision())status="WAITING: configuration event / "+status;
         if(authority.unboundBindings.contains(id))status="UNBOUND: saved inventory retained / "+status;
-        status=heldClause(id,owner)+status;
+        status=heldClause(id)+status;
         var routes=new ArrayList<FluidView.PipeRoute>();
         for(var historyEntry:history){Integer p=ix.pipes.get(historyEntry.pipeId());if(p==null)continue;var pipe=snapshot.graph().pipes().get(p);
             routes.add(new FluidView.PipeRoute(pipe.id(),nodeLabel(snapshot.graph().reservoirs().get(pipe.first()).id()),nodeLabel(snapshot.graph().reservoirs().get(pipe.second()).id())));
@@ -272,7 +287,8 @@ final class ViewBuilder {
                 var device=active.device();
                 tank=tank.withNozzles(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.tankNozzleAttached(device,contact)));
             }
-            view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts))).withTank(tank);
+            view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts)))
+                    .withTank(tank).withStatus(withVesselReleases(status,tank));
         }
         if(registration.device().kind()==TopologyCompiler.Kind.PIPE||registration.device().filter()||registration.device().actuator()||registration.device().kind()==TopologyCompiler.Kind.HEAT_SIDE)
             view=view.withPipeInfo(PipePresentation.withBulkSpeed(

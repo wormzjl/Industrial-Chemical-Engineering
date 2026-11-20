@@ -85,6 +85,25 @@ class PhysicalRegistryTest {
         return result;
     }
 
+    @Test void aHeldPipeIsReportedAtItsOwnContactsWithinTheIsland() {
+        var w = new World(0);
+        long drum = w.queue(0, 0, Kind.RESERVOIR);
+        long pipe = w.queue(1, 0, Kind.PIPE);
+        long otherTank = w.queue(2, 0, Kind.RESERVOIR);
+        long heldPipe = w.ledger.nextIdentity();
+        var candidate = w.record(heldPipe, 3, 0, Kind.PIPE, PhysicalFluidTopology.Direction.EAST);
+        var held = new WorldTopologyLedger.Registration(candidate.device().withHeld(true), candidate.spec(), 0);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(heldPipe, held)), heldPipe+1, null);
+        w.apply();
+
+        assertEquals(w.owner(drum), w.owner(otherTank), "The connected tanks share the same hydraulic island");
+        var notices = w.registry.heldBeside(List.of(held));
+        assertEquals(List.of(heldPipe), notices.get(otherTank));
+        assertEquals(List.of(heldPipe), notices.get(heldPipe));
+        assertFalse(notices.containsKey(drum));
+        assertFalse(notices.containsKey(pipe));
+    }
+
     @Test void anEventTouchingOneIslandCompilesAndReplacesOnlyThatIsland() {
         var w=new World(0);w.lines(50);FluidRuntimeDiagnostics.reset();FluidRuntimeDiagnostics.ENABLED=true;
         long tank=w.registry.at(new PhysicalFluidTopology.Position(DIM,16,Y,16)).orElseThrow().device().id();

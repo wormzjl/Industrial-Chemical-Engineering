@@ -187,7 +187,7 @@ public final class FluidPresentationGameTests {
             .thenSucceed();
     }
 
-    /** The certificate's no-flow and replaying status lines reach an open menu with its island's bucket once the island certifies. */
+    /** A device's steady status reaches an open menu with its island's bucket once the island certifies. */
     @GameTest(template="empty",timeoutTicks=12000,batch="fluid-presentation-status")
     public static void aCertifiedIslandsStatusLineArrivesWithItsBucket(GameTestHelper helper) {
         var level=helper.getLevel();var world=FluidWorldAuthority.find(level.getServer()).orElseThrow();
@@ -212,8 +212,8 @@ public final class FluidPresentationGameTests {
         helper.succeedWhen(()->{
             if(removed[0]){assertCleaned(helper,world,tankId);assertCleaned(helper,world,lineIds);return;}
             // The lone tank is placed, so it holds nothing (decision D54): its line reads "EMPTY: holds nothing / STEADY: ...".
-            var resting=world.deliveries(rest).stream().filter(d->d.status().startsWith("EMPTY: holds nothing / STEADY: no flow since")).findFirst();
-            var replaying=world.deliveries(steady).stream().filter(d->d.status().startsWith("STEADY: replaying")&&d.status().contains("kg/s since")&&d.status().contains(", next check at")).findFirst();
+            var resting=world.deliveries(rest).stream().filter(d->d.status().equals("EMPTY: holds nothing / STEADY: no flow")).findFirst();
+            var replaying=world.deliveries(steady).stream().filter(d->d.status().equals("STEADY")).findFirst();
             helper.assertTrue(resting.isPresent(),"Waiting for no flow on the lone tank's menu: "+world.deliveries(rest).stream().map(FluidPresentation.Delivery::status).reduce((x,y)->y).orElse("none"));
             helper.assertTrue(replaying.isPresent(),"Waiting for STEADY on the line's menu: "+world.deliveries(steady).stream().map(FluidPresentation.Delivery::status).reduce((x,y)->y).orElse("none"));
             // A certified island's view is previewed at its bucket (it materialises nothing): no lag.

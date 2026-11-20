@@ -1063,10 +1063,9 @@ public final class IslandCoordinator {
      * the atmosphere over the interval's seconds; empty for none. Non-blocking, like the data-range notice it precedes.
      */
     static String releaseLine(Optional<PassiveIntervalSolver.Result> last,FluidThermodynamics model) {
-        var rates=TankOutlets.released(model,last.orElse(null),null);var line=new StringBuilder();
-        if(rates[0]>0)line.append(String.format(Locale.ROOT,"; venting %.3g kg/s",rates[0]));
-        if(rates[1]>0)line.append(String.format(Locale.ROOT,"; spilling %.3g kg/s",rates[1]));
-        return line.toString();
+        var rates=TankOutlets.released(model,last.orElse(null),null);
+        String line=TankOutlets.releaseLine(rates[0],rates[1]);
+        return line.isEmpty()?"":"; "+line;
     }
     private void schedule(long tick,IslandScheduler.Kind kind,long id,long generation) {
         scheduler.schedule(tick,kind,id,generation);
