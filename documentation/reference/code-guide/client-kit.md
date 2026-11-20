@@ -41,7 +41,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `GuiCanvas` | The canvas on `GuiGraphics` with the game font: scissor, linear sprite blits, `batch` held as `HeldDraws` says, `release`, `drawOut`, `of(g, font)` one per frame, `measure` | 237 |
 | `FrameBatchEvents` | Calls `GuiCanvas.drawOut` first on the container screen's background and foreground events and `ScreenEvent.BackgroundRendered`, so another mod's draw inside `render` lies over the screen's | 37 |
 | `SkinButton` | The game's button drawn by a skin: `of(spec, slot, action, skin)`, `latched`, `primary`, `due`, `soft`, `icon`, `sign` | 90 |
-| `RotarySwitch`, `RotarySwitchWidget` | Panel-mounted two-position selector. The shared painter takes the skin, visible position and pending state. Mouse and keyboard input stay active during pending commands while the screen accepts requests. | |
+| `RotarySwitch`, `RotarySwitchWidget` | Panel-mounted two-position selector. A `Column.Selector` gives `KitDoor` one centred widget slot. Its position and action come from the form. The amber pilot follows the associated pending request. | |
 | `SkinField` | The game's `EditBox` drawn by a skin (box and resting value; the game's text and cursor while focused): `onEnter`, `onCommit`, static `clickOutside` | 107 |
 | `FlowsheetPainter` | Flowsheet drawing on a design grid (the assembly block, the heat Control tab, the simulator's sheet): `fit`, lines with arrows, `head`, vessels, shells, valves, labels in a scaled font (`MIN_FONT`) drawn only where they fit (`tag`, `place`); `Look` | 365 |
 | **Shared frame and widgets (`gui/common`; `DisplayUnit` in `science/display`)** | | |
@@ -66,7 +66,7 @@ The dev-client bridge mod is [`src/mcpCompat`](../../../src/mcpCompat/java/com/w
 
 A kit screen, from open to close:
 
-1. `init` builds the rows from the screen's state (a builder's `rows`/`columns`), lays out the door (`KitDoor.layout`, `placeAll`) and keeps a widget at each slot (`KitDoor.keep`: a `SkinField` for a `Field` or `Wide`, a `SkinButton` for a `Button` or a `Setting`'s steppers).
+1. `init` builds the rows from the screen's state (a builder's `rows`/`columns`), lays out the door (`KitDoor.layout`, `placeAll`) and keeps a widget at each slot (`KitDoor.keep`: a `SkinField` for a `Field` or `Wide`, a `SkinButton` for a `Button` or a `Setting`'s steppers, a `RotarySwitchWidget` for a `Selector`).
 2. Each frame: `GuiCanvas.of(g, font)`, the rows placed again for their texts (equal rows and measure return the same columns, `placeAll`), `KitDoor.draw` through the `Skin`, the hover's hint; screens that batch their frame draw it in one `GuiCanvas` batch, and `FrameBatchEvents` sends out what it holds at the frame's end.
 3. Input: `DoorInput.press` (the tour, then `SkinField.clickOutside`, then the door's bar) and the screen's own handlers; `KitDoor.action` for a `Choice`; `DoorInput.wheel` scrolls the view (`KitWidgets` moves the kept widgets); keys go first to a focused entry (`ProcessUi.textKeyPressed`).
 4. A display key or the theme key changes `ClientConfig` (saved at once) and redraws; a screen's Apply sends SI values through its own server path ([client-screens.md](client-screens.md)).

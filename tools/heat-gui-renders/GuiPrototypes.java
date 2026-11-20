@@ -21,6 +21,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
@@ -485,7 +486,7 @@ public final class GuiPrototypes {
     /** The contents' phase tabs as the device screen names them ({@code DeviceColumn.phaseKey}, the dense row's "Dense"), then the table. */
     static void denseContents(Door d, Rect box, int phase, int dense, List<String[]> table) {
         int n = 4, tw = (box.w() - 3 * (n - 1)) / n;
-        for (int i = 0; i < n; i++) d.skin.button(d.c, new Rect(box.x() + i * (tw + 3), box.y(), tw, 16), TEXTS.get("phase_tab." + DeviceColumn.phaseKey(i, false, dense)), i == phase ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        for (int i = 0; i < n; i++) d.skin.button(d.c, new Rect(box.x() + i * (tw + 3), box.y(), tw, 16), DeviceColumn.phaseTab(DeviceColumn.phaseKey(i, dense), tw, d.c.measure(), TEXTS), i == phase ? Skin.Press.CURRENT : Skin.Press.REST, false);
         d.table(new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20), new int[]{box.w() - 120, 60, 60}, table);
     }
 
@@ -646,6 +647,9 @@ public final class GuiPrototypes {
             } else if (p.row() instanceof Column.Wide wide) {
                 var r=p.slots().get(wide.key());
                 if(view.visible(r))d.skin.field(d.c,view.onScreen(r),drafts.getOrDefault(wide.key(),""),"",false);
+            } else if (p.row() instanceof Column.Selector selector) {
+                var r = p.slots().get(selector.key());
+                if (view.visible(r)) drawSelector(d, selector, view.onScreen(r));
             } else if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) {
                     var r = p.slots().get(spec.key());
@@ -1452,6 +1456,9 @@ public final class GuiPrototypes {
             if (p.row() instanceof Column.Field f) {
                 var r = p.slots().get(f.key());
                 if (view.visible(r)) d.skin.field(d.c, view.onScreen(r), drafts.getOrDefault(f.key(), ""), "", false);
+            } else if (p.row() instanceof Column.Selector selector) {
+                var r = p.slots().get(selector.key());
+                if (view.visible(r)) drawSelector(d, selector, view.onScreen(r));
             } else if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) {
                     var r = p.slots().get(spec.key());
@@ -1468,6 +1475,10 @@ public final class GuiPrototypes {
     }
 
     /** A composition on the glass: the phase tabs latched, the table. */
+    private static void drawSelector(Door d, Column.Selector selector, Rect slot) {
+        RotarySwitch.draw(d.c, d.skin, slot, selector.state(false), selector.off().text(), selector.on().text(), false);
+    }
+
     static void contents(Door d, Rect box, int phase, List<String[]> table) {
         String[] phases = {"Org", "Aq", "Gas", "Solid"};
         int n = phases.length, tw = (box.w() - 3 * (n - 1)) / n;
@@ -2020,6 +2031,7 @@ public final class GuiPrototypes {
             for (var p : column.rows()) {
                 if (p.row() instanceof Column.Field f) skin.field(c, p.slots().get(f.key()), values.getOrDefault(f.key(), ""), "off", false);
                 else if (p.row() instanceof Column.Wide wide) skin.field(c, p.slots().get(wide.key()), values.getOrDefault(wide.key(), ""), "", false);
+                else if (p.row() instanceof Column.Selector selector) drawSelector(this, selector, p.slots().get(selector.key()));
                 else if (p.row() instanceof Column.Buttons b)
                     for (var spec : b.buttons())
                         skin.button(c, p.slots().get(spec.key()), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);

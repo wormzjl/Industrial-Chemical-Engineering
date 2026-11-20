@@ -35,7 +35,7 @@ and `SkinField` hold Minecraft classes and belong to the screens.
 
 - `Column.place(rows, x, y, width, measure, Column.Metrics.COMPACT)`. Rows: `Group` (a framed function group under a
   plate), `Line`, `Paragraph`, `Choice` (a mark and a title, an action key), `Field` (an entry), `Reading` (a meter),
-  `Buttons` of `Button` (`latched` for a selector position, `soft` for a display key), `Bar`, `Split` (a share bar
+  `Buttons` of `Button` (`latched` for a mode position, `soft` for a display key), `Selector` (a two-position rotary control), `Bar`, `Split` (a share bar
   with one legend line a share), `Gap`, `Setting` (an LCD entry with − and + steppers before its box, for values the
   player steps; its box stays in line with the other entries).
 - `Skin`: `Skin.PLAIN` and `PanelSkin.LIGHT` / `PanelSkin.DARK` (the client's theme, `ClientConfig.skin()`).
@@ -61,8 +61,10 @@ and `SkinField` hold Minecraft classes and belong to the screens.
 ## The panel rules
 
 1. Function groups in frames under flat plates of one or two words. Sentences go to hovers, never on the door.
-2. A device that runs has an Off and On switch, then its target. Selector positions are latched. A reader sees the
-   switch latched, with nothing active. A latched key whose press has a meaning of its own still acts (the
+2. Mount an equipment's two-position operating switch directly on the panel using the shared rotary selector, then
+   show its target. A reader sees the selector at its current position. An editor sees their draft position, and the
+   amber pilot means the associated command is queued. Keep it interactive while a command is queued. A latched mode
+   key whose press has a meaning of its own still acts (the
    constructor's current kind opens its design; owner report 2026-10-28); `SkinButton` draws it latched.
 3. No cut text: wrap, stack buttons, keep units whole. No noise: no timestamps, no raw engine lines on the door, no
    status said twice. The status is said once, on the message display; the engine's own line goes in its hover.

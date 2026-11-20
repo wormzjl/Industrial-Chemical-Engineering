@@ -149,3 +149,4 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - 2026-11-18 — The fired-heater sheet shows all four furnace ports, both duties, one burner control and the selected tab. The vessel corrosion sheet uses the remaining allowance, corrosion rate and time to wall failure labels.
 - 2026-11-20 — `OperationPrototypes` draws Solver in Normal and Detailed at 464 × 254 and 320 × 240 with a setpoint refusal, a flooding warning and property package advisories. Use `-Donly=operation-solver`.
 - 2026-11-20 — `SimulatorRender` draws the Basis page in both information levels and both themes. Use `-Donly=information-detail` to render it without running the flowsheet.
+- 2026-11-20 — `GuiPrototypes` and `HeatDiagramRender` draw the shipped rotary selector on equipment panels, including the batch still, shaft machines, control loops, alarm beacon and motion preview.

@@ -42,7 +42,7 @@ final class ColumnOperationDesign {
             new Port("Feed", 42.6, 165, "364.0", "250.0", "109", false),
             new Port("Steam", 19.8, 18.015, "256.2", "250.0", "107", false),
             new Port("Off-gas", 3.0, 30, "59.0", "250.0", "68", true),
-            new Port("Sour water", 19.6, 18.015, "59.0", "250.0", "68", true),
+            new Port("Aqueous phase", 19.6, 18.015, "59.0", "250.0", "68", true),
             new Port("Distillate", 6.5, 90, "59.0", "250.0", "68", true),
             new Port("Draw 1", 8.6, 120, "153.6", "250.0", "68", false),
             new Port("Draw 2", 7.9, 155, "230.6", "250.0", "68", false),
