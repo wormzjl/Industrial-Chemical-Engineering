@@ -1,6 +1,6 @@
 # Equipment overview design
 
-Date: 2026-11-20. Status: design for owner review. The drum is the first equipment kind. The previews use illustrative data and the game's bitmap font and panel kit.
+Date: 2026-11-20. Status: implemented on the batch branch for the three vessel kinds. The mixed-band drawing awaits committed band data. See the implementation review. The drum is the first equipment kind. The previews use illustrative data and the game's bitmap font and panel kit.
 
 ## Proposed overview
 

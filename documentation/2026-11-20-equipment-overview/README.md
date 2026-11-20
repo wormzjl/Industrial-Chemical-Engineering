@@ -2,9 +2,13 @@
 
 Purpose: establish the shared equipment Overview layout using the column's composition view and the drum as the pilot.
 
-Status: Planned. The drum, floating-roof tank and storage sphere designs are ready for owner review.
+Status: In progress since 2026-11-20. The drum, floating-roof tank and storage sphere are implemented on the batch branch. The mixed-band display awaits the committed dynamic-settling publication.
+
+Lanes: client and runtime presentation, with render tools and documentation. Class: GUI and presentation, with solver references intact.
 
 ## Documents and tools
+
+- [EQUIPMENT_OVERVIEW_REVIEW.md](EQUIPMENT_OVERVIEW_REVIEW.md) records the production scope, presentation protocol, verification, and settling-data dependency.
 
 - [EQUIPMENT_OVERVIEW_PLAN.md](EQUIPMENT_OVERVIEW_PLAN.md) covers the three-area layout, drum data and figure, shared composition and copy, compact choices and rollout.
 - [Equipment overview renders](../../tools/heat-gui-renders/README.md) describes the headless previews for both themes. Generate them from the worktree with the normal GUI prototype tool with the drum and storage filters.
@@ -22,3 +26,5 @@ Status: Planned. The drum, floating-roof tank and storage sphere designs are rea
 - 2026-11-20. Added floating-roof tank and storage sphere designs, separated the shared tab rail and message display, and drew a drum with an illustrative unsettled organic and aqueous band. Checked both themes at standard and minimum sizes.
 
 - 2026-11-20. Moved fitted accessory settings below Readings on the main-page design and rendered blanketing and safety valve settings in the standard and compact layouts.
+
+- 2026-11-20. Built and verified the drum and both storage-vessel overviews, inline accessory controls, and shared composition card on the scheduled exact-nozzle snapshot. The wire is now `icheme-18`. The fresh fluid world passed its 137 required tests.

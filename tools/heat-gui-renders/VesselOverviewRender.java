@@ -1,0 +1,245 @@
+import com.wormzjl.icheme.client.gui.common.DeviceColumn;
+import com.wormzjl.icheme.client.gui.common.DeviceMeters;
+import com.wormzjl.icheme.client.gui.common.OperationColumn;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts;
+import com.wormzjl.icheme.client.gui.common.VesselComposition;
+import com.wormzjl.icheme.client.gui.common.VesselFigure;
+import com.wormzjl.icheme.client.gui.common.VesselOverview;
+import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
+import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import static com.wormzjl.icheme.client.gui.common.VesselFigure.Flow.*;
+import static com.wormzjl.icheme.client.gui.common.VesselFigure.Part.*;
+import static com.wormzjl.icheme.client.gui.common.VesselFigure.Side.*;
+import static com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.*;
+
+/** Illustrative publications drawn through the shipped vessel Overview layout, figure, readings and composition. */
+final class VesselOverviewRender {
+    private static final String PREFIX = "vessel-overview-built-";
+    private static final List<String> COMPONENTS = List.of("Methane", "Propane", "N-butane", "Water", "crude_pc02", "crude_pc04", "crude_pc06");
+    private static final List<Double> WEIGHTS = List.of(.01604, .04410, .05812, .01802, .112, .189, .288);
+
+    private VesselOverviewRender() {}
+
+    private record Sample(String title, String tag, VesselGeometry geometry, FluidView view, double shellHeight,
+                          double bootCenter, double roofHeight, List<VesselFigure.Marker> markers,
+                          List<VesselFigure.Band> bands, boolean accessories) {}
+
+    static List<GuiPrototypes.Prototype> sheets() {
+        var out = new ArrayList<GuiPrototypes.Prototype>();
+        for (boolean compact : new boolean[]{false, true}) {
+            String suffix = compact ? "-minimum" : "";
+            out.add(sheet("drum-boot" + suffix, compact, (d, s) -> draw(d, drum(false, false), !compact, false, false)));
+            out.add(sheet("drum-upright" + suffix, compact, (d, s) -> draw(d, drum(true, false), false, false, false)));
+            out.add(sheet("floating-roof" + suffix, compact, (d, s) -> draw(d, floating(compact), false, false, false)));
+            out.add(sheet("sphere" + suffix, compact, (d, s) -> draw(d, sphere(), false, false, true)));
+        }
+        out.add(sheet("drum-unsettled", false, (d, s) -> draw(d, drum(true, true), false, false, false)));
+        out.add(sheet("drum-accessories-minimum", true, (d, s) -> draw(d, drum(false, false), false, true, false)));
+        return out;
+    }
+
+    private static GuiPrototypes.Prototype sheet(String name, boolean compact,
+                                                 java.util.function.BiConsumer<GuiPrototypes.Door, Skin> draw) {
+        return new GuiPrototypes.Prototype(PREFIX + name, compact ? 304 : 464, compact ? 224 : 254, draw, true);
+    }
+
+    private static Sample drum(boolean upright, boolean mixed) {
+        var g = upright ? VesselGeometry.round(VERTICAL_DRUM, 2.4, 4.8, 0, 0)
+                : VesselGeometry.round(HORIZONTAL_DRUM, 2.4, 5.6, .84, .58).withDemister(true);
+        double mixFrom = upright ? g.volumeAt(.72) : 0;
+        double water = mixed ? mixFrom + 1.43 : upright ? mixFrom : g.volumeAt(-.18);
+        double liquid = g.volumeAt(upright ? 2.8 : 1.05);
+        var markers = new ArrayList<VesselFigure.Marker>();
+        markers.add(marker("vapour", NOZZLE, upright ? .5 : .79, 1, TOP, OUT, "Vapor out"));
+        markers.add(marker("feed", NOZZLE, upright ? .02 : .07, .58, LEFT, IN, "Feed"));
+        markers.add(marker("product", NOZZLE, .91, upright ? .23 : 0, upright ? RIGHT : BOTTOM, OUT, "Liquid out"));
+        if (!upright) markers.add(marker("water", NOZZLE, .62, -g.bootDepth() / g.height(), BOTTOM, OUT, "Aqueous drain"));
+        markers.add(marker("pressure", INSTRUMENT, upright ? .12 : .2, .88, LEFT, IDLE, "PT"));
+        markers.add(marker("body_level", INSTRUMENT, upright ? .91 : .27, .12, LEFT, IDLE, "LT"));
+        if (!upright) markers.add(marker("level_boot", INSTRUMENT, .57, -.19, LEFT, IDLE, "LT-B"));
+        markers.add(marker("blanket", ACCESSORY, upright ? .26 : .34, .94, TOP, IDLE, "GB"));
+        markers.add(marker("relief", ACCESSORY, upright ? .71 : .60, .99, TOP, IDLE, "PSV"));
+        var bands = mixed ? List.of(new VesselFigure.Band("settling", mixFrom, 2.10, 1.43,
+                List.of("Unsettled liquids", "3.53 m³", "Organic 2.10 m³", "Aqueous 1.43 m³"))) : List.<VesselFigure.Band>of();
+        double[][] moles = {{0, 660, 91, 112, 5758, 16800, 5920}, {0, 0, 0, 4382, 0, 0, 0},
+                {1320, 2380, 50, 0, 0, 0, 0}};
+        return new Sample("Drum", upright ? "V-102" : "V-101", g,
+                view(g, liquid - water, water, g.capacity() - liquid, moles, 321.15, 250_000, 258_700, .12, false),
+                g.height(), .62, Double.NaN, markers, bands, true);
+    }
+
+    private static Sample floating(boolean landed) {
+        var g = VesselGeometry.round(CYLINDER, 10, 6, 0, 0);
+        double level = landed ? .90 : 4.20;
+        double water = g.volumeAt(.24);
+        var markers = List.of(
+                marker("front", NOZZLE, .5, .07, FRONT, IN, "Front"),
+                marker("rear", NOZZLE, .5, .07, REAR, OUT, "Rear"),
+                marker("overflow", NOZZLE, .5, 1, FRONT, UNATTACHED, "Overflow"),
+                marker("lt", INSTRUMENT, .2, .18, LEFT, IDLE, "LT"),
+                new VesselFigure.Marker("level_gauge", INSTRUMENT, new VesselFigure.Position(.63, .05), RIGHT, IDLE,
+                        "LG", List.of("Sight gauge"), new VesselFigure.Position(.63, 1.05)));
+        double oilShare = (level - .24) / (4.20 - .24);
+        double[][] moles = {{0, 0, 0, 0, 0, 800_000 * oilShare, 560_000 * oilShare}, {0, 0, 0, 1_045_000, 0, 0, 0},
+                {0, 0, 0, 0, 0, 0, 0}};
+        return new Sample("Floating-roof tank", "TK-101", g,
+                view(g, g.volumeAt(level) - water, water, 0, moles, 294.15, 101_325, landed ? 109_200 : 135_000, .09, true),
+                7, .5, Math.max(level, 1.8), markers, List.of(), false);
+    }
+
+    private static Sample sphere() {
+        var g = VesselGeometry.round(SPHERE, 6, 0, 0, 0);
+        double liquid = g.volumeAt(2.75);
+        var markers = List.of(
+                marker("vapour", NOZZLE, .50, 1, TOP, IDLE, "Vapor out"),
+                marker("liquid", NOZZLE, .50, -.06, FRONT, OUT, "Liquid out"),
+                marker("pressure", INSTRUMENT, .13, .98, TOP, IDLE, "PT"),
+                marker("level", INSTRUMENT, .87, .98, TOP, IDLE, "LT"));
+        double[][] moles = {{0, 328_000, 177_000, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0},
+                {0, 15_200, 2_700, 0, 0, 0, 0}};
+        return new Sample("Storage sphere", "TK-102", g,
+                view(g, liquid, 0, g.capacity() - liquid, moles, 297.15, 620_000, 634_200, .07, false),
+                6, .5, Double.NaN, markers, List.of(), false);
+    }
+
+    private static VesselFigure.Marker marker(String key, VesselFigure.Part part, double u, double v,
+                                               VesselFigure.Side side, VesselFigure.Flow flow, String title) {
+        return new VesselFigure.Marker(key, part, new VesselFigure.Position(u, v), side, flow, title, List.of(title));
+    }
+
+    private static FluidView view(VesselGeometry g, double oil, double water, double gas, double[][] moles,
+                                  double temperature, double pressure, double basePressure, double used, boolean open) {
+        double mass = 0;
+        for (var phase : moles) for (int i = 0; i < phase.length; i++) mass += phase[i] * WEIGHTS.get(i);
+        var state = new FluidView.State(pressure, temperature, oil + water + gas, mass,
+                new double[]{oil, water, gas}, moles, SolidInventory.EMPTY, g.capacity());
+        return new FluidView(1, 0, 0, 0, "Operating", state, 0, List.of())
+                .withTank(new FluidView.Tank(g.height(), open, 0, 0, g.capacity(), pressure, basePressure, g))
+                .withIntegrity(new FluidView.Integrity(used, .08, "uniform", 10_800.0, "carbon_steel"), null);
+    }
+
+    private static void draw(GuiPrototypes.Door d, Sample s, boolean feed, boolean showReadings, boolean mass) {
+        d.title(s.title());
+        d.name(s.tag(), false);
+        d.tabs(0, "Overview", "Datasheet");
+        d.status("Operating", Palette.MUTED);
+        String basis = mass ? "Mass" : "Mole";
+        if (s.accessories()) d.footer(2, "Close", "Apply", basis, "°C", "kPa", "/min");
+        else d.footer(1, "Close", basis, "°C", "kPa", "/min");
+        var places = VesselOverview.layout(d.w, d.h);
+        if (places.compact()) {
+            EquipmentOverviewPrototypes.tab(d, places.vesselTab(), GuiPrototypes.TEXTS.get("overview.vessel"), !showReadings);
+            EquipmentOverviewPrototypes.tab(d, places.readingsTab(), GuiPrototypes.TEXTS.get("device_group.readings"), showReadings);
+        }
+        if (!places.compact() || showReadings) drawReadings(d, s, places.readings(), mass, showReadings);
+        if (!showReadings) {
+            var g = s.geometry();
+            var v = s.view().state().phaseVolumes();
+            var t = GuiPrototypes.TEXTS;
+            var contents = new VesselFigure.Contents(true, v[2] > 0, false, v[0], v[1], 0, s.bands(), s.roofHeight());
+            String level = "L " + metres(g.heightAt(v[0] + v[1]));
+            String split = v[0] > 0 && v[1] > 0 && s.bands().isEmpty() ? "I " + metres(g.heightAt(v[1])) : "";
+            var words = new VesselFigure.Texts(t.get("overview.inventory"), t.get("overview.vapour"), t.get("overview.organic"),
+                    t.get("overview.aqueous"), t.get("phase.dense"), t.get("overview.unsettled"), t.get("overview.empty"),
+                    t.get("overview.waiting"), level, split, t.get("overview.bottom_datum"));
+            var figure = new VesselFigure.Input(g, contents, s.markers(), words, s.shellHeight(), s.bootCenter());
+            VesselFigure.draw(d.c, VesselFigure.layout(d.well(places.figure()), figure, d.m),
+                    feed ? new VesselFigure.Target(NOZZLE, "feed") : null);
+        }
+        drawComposition(d, s, places, feed, mass);
+    }
+
+    private static String metres(double value) {
+        return String.format(Locale.ROOT, "%.2f m", value);
+    }
+
+    private static void drawReadings(GuiPrototypes.Door d, Sample s, Rect area, boolean mass, boolean focusAccessory) {
+        var u = OperationPrototypes.UNITS;
+        var data = new DeviceMeters.Data(TopologyCompiler.Kind.RESERVOIR, s.view(), COMPONENTS, WEIGHTS, false, null, false, List.of());
+        var meters = new DeviceMeters(data, null, DeviceMeters.PhaseRatioBasis.VOLUME,
+                u.temperature(), u.pressure(), u.time(), mass, GuiPrototypes.TEXTS);
+        var accessories = s.accessories() ? VesselOverview.accessories(true, 250_000.0, 400_000.0,
+                new FluidView.Relief(0, false), u.pressure(), u.time(), GuiPrototypes.TEXTS) : List.<Column.Row>of();
+        var wall = new DeviceColumn.Wall("88.0", "0.08", "180.0", "Uniform corrosion", "Carbon steel");
+        var rows = VesselOverview.rows(meters, accessories, wall, GuiPrototypes.TEXTS);
+        var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
+        if (column.bounds().h() > area.h())
+            column = Column.place(rows, area.x(), area.y(), area.w() - ScrollView.BAR - 3, d.m, Column.Metrics.COMPACT);
+        var scroll = scroll(d, area, column.bounds().h());
+        if (focusAccessory && !d.end) {
+            String title = GuiPrototypes.TEXTS.get("accessory.blanket.group");
+            for (var placed : column.rows()) {
+                if (placed.row() instanceof Column.Group group && group.title().equals(title)) {
+                    scroll.scrollTo(placed.rect().y() - area.y());
+                    break;
+                }
+            }
+        }
+        var values = Map.of("blanket", "250.0", "relief", "400.0");
+        d.c.clip(area);
+        column.draw(d.c, -scroll.offset(), d.skin);
+        for (var placed : column.rows()) {
+            if (placed.row() instanceof Column.Field field) {
+                var slot = placed.slots().get(field.key());
+                if (scroll.visible(slot)) d.skin.field(d.c, scroll.onScreen(slot), values.getOrDefault(field.key(), ""), "", false);
+            }
+        }
+        d.c.unclip();
+        scroll.drawBar(d.c, d.skin);
+    }
+
+    private static void drawComposition(GuiPrototypes.Door d, Sample s, VesselOverview.Layout places, boolean feed, boolean mass) {
+        var outer = places.composition();
+        var glass = d.well(outer);
+        boolean compact = places.compact();
+        var t = GuiPrototypes.TEXTS;
+        if (!compact) {
+            String title = t.get("overview.composition");
+            d.c.text(title, glass.x() + (glass.w() - d.m.width(title)) / 2, glass.y() + 5, Palette.MUTED);
+        }
+        var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, glass.h() - 21);
+        var table = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
+        var u = OperationPrototypes.UNITS;
+        var units = new OperationColumn.Units(u.temperature(), u.pressure(), u.time(), mass);
+        var catalog = MaterialCatalog.bundled();
+        var sample = feed ? VesselComposition.stream(new double[][]{
+                {0, .014, .023, 0, .108, .117, .16}, {0, 0, 0, .035, 0, 0, 0}, {.026, .021, 0, 0, 0, 0, 0}},
+                322.15, 256_000.0, COMPONENTS, WEIGHTS)
+                : VesselComposition.inventory(s.view().state(), COMPONENTS, WEIGHTS);
+        var selected = feed ? FluidPhase.ORGANIC : null;
+        var reading = OperationReadouts.vesselComposition(feed ? "Feed" : t.get("overview.inventory"), !feed, sample,
+                selected, units, GuiPrototypes.DIALOG, table.w(), d.m,
+                id -> catalog.name(id).english().replace(" (estimated)", ""), true, !compact);
+        var scroll = scroll(d, bounds, reading.height());
+        d.c.clip(bounds);
+        reading.draw(d.c, table, scroll.offset(), d.m, d.skin);
+        d.c.unclip();
+        scroll.drawBar(d.c, d.skin);
+        int y = outer.y() + 6, left = outer.x() + 7, right = outer.right() - 7;
+        EquipmentOverviewPrototypes.tab(d, new Rect(left, y, 18, 16), "‹", false);
+        EquipmentOverviewPrototypes.tab(d, new Rect(right - 18, y, 18, 16), "›", false);
+        if (compact)
+            EquipmentOverviewPrototypes.tab(d, new Rect(left + 22, y, right - left - 44, 16), t.get("overview.whole_sample"), false);
+    }
+
+    private static ScrollView scroll(GuiPrototypes.Door d, Rect area, int contentHeight) {
+        var view = new ScrollView();
+        view.layout(area, area.right() - ScrollView.BAR, contentHeight);
+        if (d.end) view.scrollTo(view.max());
+        return view;
+    }
+}

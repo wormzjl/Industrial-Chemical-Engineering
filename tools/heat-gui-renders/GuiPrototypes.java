@@ -109,6 +109,7 @@ public final class GuiPrototypes {
         out.addAll(OperationPrototypes.operation());
         out.addAll(EquipmentOverviewPrototypes.sheets());
         out.addAll(StorageOverviewPrototypes.sheets());
+        out.addAll(VesselOverviewRender.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
