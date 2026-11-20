@@ -27,4 +27,4 @@ The `sections/` software previews show Off-gas, Aqueous phase and Distillate tog
 - Cooling water inlet and outlet use the respective accepted endpoint readings. With parallel units, a shared header can supply its own state. Distinct branch pressures do not produce a representative average. Existing combined cooling water composition alone does not provide separate endpoint state.
 - Ejector motive steam uses the accepted upstream state at its nozzle and the accepted motive transfer. A steam or aqueous-component label alone does not identify the stream's phase.
 
-Approval of a layout is pending. The prototype copies and previews are in the worktree's `tmp/column-composition-summary/`. The revised sheets are in its `revised/` folder.
+The owner approved the framed stream sections on 2026-11-20. Mixed phases use the aligned columns. The prototype copies and previews are in the worktree's `tmp/column-composition-summary/`. The revised sheets are in its `revised/` folder.
