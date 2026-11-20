@@ -4,6 +4,7 @@ Status — Planned, 2026-11-20. The owner asked for diagnosis and design before 
 
 - 2026-11-20 — Traced live port, hydraulics, integrity and solver data. The owner kept the original single Setpoints panel, with units after the numbers. Rendered that layout and two physical switch options through the GUI kit.
 - 2026-11-20 — The owner requested an industrial-realism switch. Replaced the first switch options with two mounts for a maintained rotary selector and rendered them in both themes.
+- 2026-11-20 — Refined option A and restored it to the original right-hand Control position above Setpoints. Reviewed the light and dark renders at standard and minimum widths and both queued states.
 - [COLUMN_OPERATION_GUI_PLAN.md](COLUMN_OPERATION_GUI_PLAN.md) records the evidence, proposed layout and implementation checks.
 
 Code areas — `AssemblyScreen`, `OperationColumn`, `ColumnOperation`, `AssemblyNetwork`, the shared DCS settings and the panel kit. The design renderer is under `tools/heat-gui-renders/`.
