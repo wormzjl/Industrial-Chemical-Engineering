@@ -33,13 +33,13 @@ public final class StreamDoors {
     }
 
     /**
-     * The phase keys, named in full (the owner, 2026-11-04: "these names should not be shortened"): the glass gives each at least
-     * 62 px. The key of the phase that holds one dense fluid reads "Dense" (S5 of batch 2026-11-15-supercritical-fluids).
+     * The phase translation keys for Contents. The key of the phase that holds one dense fluid reads "Dense"
+     * (S5 of batch 2026-11-15-supercritical-fluids).
      */
     private static List<String> phaseKeys(SheetContext x, Flowsheet.Stream stream) {
         var props = x.props(stream);
         int dense = props == null ? -1 : props.phases().dense();
-        return List.of(x.text(dense == 0 ? "phase.dense" : "phase.organic"), x.text(dense == 1 ? "phase.dense" : "phase.aqueous"), x.text(dense == 2 ? "phase.dense" : "phase.gas"), x.text("phase.solid"));
+        return List.of(dense == 0 ? "phase.dense" : "phase.organic", dense == 1 ? "phase.dense" : "phase.aqueous", dense == 2 ? "phase.dense" : "phase.gas", "phase.solid");
     }
 
     /**
@@ -68,7 +68,19 @@ public final class StreamDoors {
             @Override public List<Door.Slot> slots(Rect box) {
                 var slots = new ArrayList<Door.Slot>();
                 int n = keys.size(), tw = (box.w() - 3 * (n - 1)) / n;
-                for (int i = 0; i < n; i++) slots.add(Door.Slot.key("phase/" + i, new Rect(box.x() + i * (tw + 3), box.y(), tw, 16), keys.get(i), i == view.phase));
+                for (int i = 0; i < n; i++) {
+                    var at = new Rect(box.x() + i * (tw + 3), box.y(), tw, 16);
+                    String key = "phase/" + i;
+                    String phaseKey = keys.get(i);
+                    String full = x.text(phaseKey);
+                    if (phaseKey.equals("phase.aqueous") && x.m().width(full) > tw - 6) {
+                        String shorter = x.t().get("fluid.phase_short.1");
+                        String label = x.m().width(shorter) <= tw - 6 ? shorter : x.t().get("fluid.phase_tab.1");
+                        slots.add(new Door.Slot(key, at, label, full, true, i == view.phase));
+                    } else {
+                        slots.add(Door.Slot.key(key, at, full, i == view.phase));
+                    }
+                }
                 return slots;
             }
         };

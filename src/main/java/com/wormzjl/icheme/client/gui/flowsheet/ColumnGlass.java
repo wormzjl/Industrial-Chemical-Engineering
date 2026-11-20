@@ -127,7 +127,11 @@ final class ColumnGlass {
     /** The content as the glass {@code box} shows it: its whole width where it fits the glass's height, else beside the bar. */
     static Equipment equipment(SheetContext x, Flowsheet.Unit unit, ColumnDoor door, List<CalculatorColumn.PumpDuty> pumps, Rect box, com.wormzjl.icheme.client.gui.common.kit.Measure m) {
         var whole = equipment(x, unit, door, pumps, box.w(), m);
-        return whole.height() <= box.h() ? whole : equipment(x, unit, door, pumps, box.w() - ScrollView.BAR - 2, m);
+        if (whole.height() <= box.h()) return whole;
+        var stacked = equipment(x, unit, door, pumps, box.w() - ScrollView.BAR - 2, m);
+        // A narrower grid can move a column to the next line, leaving more space for names and reducing wrapping.
+        // If those rows fit, keep that arrangement and let the glass use the space where the bar would have gone.
+        return stacked.height() > box.h() ? stacked : new Equipment(box.w(), stacked.duties(), stacked.points());
     }
 
     private static Equipment equipment(SheetContext x, Flowsheet.Unit unit, ColumnDoor door, List<CalculatorColumn.PumpDuty> pumps, int width, com.wormzjl.icheme.client.gui.common.kit.Measure m) {

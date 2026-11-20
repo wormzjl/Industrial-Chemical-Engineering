@@ -55,7 +55,6 @@ class DeviceMetersTest {
         assertArrayEquals(new double[]{0.002, 0, 0, 0}, phases.amounts(), 1e-15);
         assertFalse(phases.customSolidsExcluded());
         assertEquals("phase_ratio.hint", phases.hint());
-        assertFalse(phases.aqueousWater());
         assertNull(m.level());
         assertNull(m.suction());
         assertNull(m.drive());
@@ -81,7 +80,6 @@ class DeviceMetersTest {
         assertEquals("mole", phases.basis());
         assertArrayEquals(new double[]{100, 50, 0, 0}, phases.amounts(), 1e-12);
         assertEquals("phase_ratio.tank_hint\nphase_ratio.mole_hint", phases.hint());
-        assertTrue(phases.aqueousWater());
         assertNull(m.suction());
         assertNull(m.drive());
     }
@@ -231,7 +229,6 @@ class DeviceMetersTest {
         assertEquals("mass", phases.basis());
         assertArrayEquals(new double[]{0, 450, 0, 0}, phases.amounts(), 1e-9);
         assertEquals("phase_ratio.hint", phases.hint());
-        assertTrue(phases.aqueousWater());
     }
 
     /** The meters are a builder's: no Minecraft class, and nothing of the screens. */

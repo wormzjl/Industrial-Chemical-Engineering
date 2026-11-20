@@ -541,7 +541,7 @@ class SimulatorBlockTest {
         var open = x.openOutlets(units.getFirst());
         assertEquals(java.util.Set.of("water"), open.keySet(), "the water leaves by the port with no stream on it; the empty oil outlet says nothing");
         assertEquals(100, open.get("water").moles(), 1e-6);
-        assertEquals("Free water (open)", x.text("door.open_outlet", StreamDoors.portName(x, "water")));
+        assertEquals("Aqueous phase (open)", x.text("door.open_outlet", StreamDoors.portName(x, "water")));
     }
 
     @Test

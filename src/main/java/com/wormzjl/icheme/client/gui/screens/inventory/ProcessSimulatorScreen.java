@@ -536,7 +536,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         for (var slot : shown.glass().slots(SimulatorFrame.inner(DoorFrame.glass(shown, w, h)))) {
             var at = slot.rect().moved(left, top);
             if (slot.button()) {
-                add(new Column.Button(slot.key(), slot.text(), !slot.latched(), null, slot.latched()), at);
+                add(new Column.Button(slot.key(), slot.text(), !slot.latched(), slot.hint(), slot.latched()), at);
                 continue;
             }
             var box = new SkinField(font, at.x(), at.y(), at.w(), at.h(), Component.literal(slot.key()), ProcessSimulatorScreen::skin);

@@ -374,7 +374,7 @@ public class OperationColumnTest {
         assertEquals("16.0", labelled(ports, "Draw 1")[1], "a side draw target has no expectation mark");
         assertEquals("~29.7", labelled(ports, "Distillate")[1]);
         assertEquals("~2.9", labelled(ports, "Off-gas")[1]);
-        assertEquals("—", labelled(ports, "Sour water")[1]);
+        assertEquals("—", labelled(ports, "Aqueous phase")[1]);
         assertEquals("120", labelled(ports, "Bottoms")[5], "buffer fill is shown independently of flow");
 
         var mass = new OperationColumn.Units(u.temperature(), u.pressure(), u.time(), true);
@@ -512,7 +512,7 @@ public class OperationColumnTest {
         assertArrayEquals(new String[]{"High load", "100 %", "Tray 28"}, labelled(conditions, "High load"));
         assertArrayEquals(new String[]{"Set points refused", "—", "—"}, labelled(conditions, "Set points refused"));
         assertArrayEquals(new String[]{"Steam short", "95 %", "Steam 2"}, labelled(conditions, "Steam short"));
-        assertArrayEquals(new String[]{"Outlet full", "95 %", "Sour water"}, labelled(conditions, "Outlet full"));
+        assertArrayEquals(new String[]{"Outlet full", "95 %", "Aqueous phase"}, labelled(conditions, "Outlet full"));
         assertEquals("95 %", labelled(conditions, "Pumparound cooling short")[1]);
         assertEquals(List.of(), OperationColumn.conditions(List.of(), t));
         assertEquals(Palette.RED, OperationColumn.colour(Condition.Rank.TRIP));
@@ -549,7 +549,7 @@ public class OperationColumnTest {
         var ruleA = new OperationView(Phase.LIMITED, List.of(new Condition.Active(Condition.STEAM_SHORT, .3, 0, Condition.RULE_A)), .3, null,
                 "LIMITED: steam, 30 %", true, true, s, null, List.of(), List.of(), null);
         assertEquals("Limited: steam (Steam 1), 30 % of the feed, every input cut", OperationColumn.status(ruleA, t).text());
-        var outlets = Map.of(new PortIndex(Port.OFF_GAS, 0), "Off-gas", new PortIndex(Port.SOUR_WATER, 0), "Sour water",
+        var outlets = Map.of(new PortIndex(Port.OFF_GAS, 0), "Off-gas", new PortIndex(Port.SOUR_WATER, 0), "Aqueous phase",
                 new PortIndex(Port.DISTILLATE, 0), "Distillate", new PortIndex(Port.DRAW, 1), "Draw 2", new PortIndex(Port.BOTTOMS, 0), "Bottoms");
         for (var entry : outlets.entrySet()) {
             var condition = new Condition.Active(Condition.PRODUCT_FULL, .45, 2, "", entry.getKey());

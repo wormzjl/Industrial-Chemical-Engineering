@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Format;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.ArrayList;
@@ -41,49 +42,28 @@ public final class DeviceColumn {
 
     /**
      * The phases' split: its basis (volume, mole or mass), the four phases' amounts, whether custom solids are left out, its
-     * hover, whether the aqueous liquid is named water ({@link #aqueousIsWater}), and the phase that holds one dense fluid
+     * hover, and the phase that holds one dense fluid
      * ({@link DenseLabel#row}: 0, 1 or 2; -1 for none), which reads "Dense fluid", and that share's colour (ARGB; 0 for its
      * phase's own, {@link #PHASE_COLOURS}): the vapour's blended to the liquid's by the fluid's liquid-like weight (P2 of batch
      * 2026-11-16-supercritical-followups, item 12), one colour on both sides of the slot rule's reduced density 1.
      */
-    public record Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, boolean aqueousWater, int dense, int denseColour) {
-        public Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, boolean aqueousWater, int dense) {
-            this(basis, amounts, customSolidsExcluded, hint, aqueousWater, dense, 0);
-        }
-
+    public record Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, int dense, int denseColour) {
         public Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint) {
-            this(basis, amounts, customSolidsExcluded, hint, false);
-        }
-
-        public Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, boolean aqueousWater) {
-            this(basis, amounts, customSolidsExcluded, hint, aqueousWater, -1);
+            this(basis, amounts, customSolidsExcluded, hint, -1, 0);
         }
     }
 
-    /** The share of water, by moles, from which the aqueous liquid reads "Water" instead of "Aqueous". */
-    public static final double WATER_LABEL_SHARE = 0.99;
-
-    /** Whether the aqueous liquid of these amounts (one per component) is named water: water at least 99 % of it by moles. */
-    public static boolean aqueousIsWater(double[] aqueous, int water) {
-        if (aqueous == null || water < 0 || water >= aqueous.length) return false;
-        double total = 0;
-        for (double a : aqueous) total += Math.max(0, a);
-        return total > 0 && aqueous[water] >= WATER_LABEL_SHARE * total;
+    /** The phase's key suffix, or "dense" where it holds one dense fluid ({@link DenseLabel#row}). */
+    public static String phaseKey(int phase, int dense) {
+        return phase == dense ? "dense" : Integer.toString(phase);
     }
 
-    /** The key suffix of phase {@code phase}: the aqueous liquid's is "water" while it is named water. */
-    public static String phaseKey(int phase, boolean aqueousWater) {
-        return phaseKey(phase, aqueousWater, -1);
-    }
-
-    /**
-     * The key suffix of phase {@code phase}: "dense" for the phase {@code dense} that holds one dense fluid (S5 of batch
-     * 2026-11-15-supercritical-fluids, {@link DenseLabel#row}; -1 for none), else the aqueous liquid's "water" while it is
-     * named water, else the phase's number.
-     */
-    public static String phaseKey(int phase, boolean aqueousWater, int dense) {
-        if (phase == dense) return "dense";
-        return phase == 1 && aqueousWater ? "water" : Integer.toString(phase);
+    /** The longest phase name that fits on the button. The hover uses the full phase name. */
+    public static String phaseTab(String key, int width, Measure measure, HeatControlColumn.Texts t) {
+        String full = t.get("phase." + key);
+        if (measure.width(full) <= width - 6) return full;
+        String shortened = t.get("phase_short." + key);
+        return measure.width(shortened) <= width - 6 ? shortened : t.get("phase_tab." + key);
     }
 
     /** A sensor a control valve's Sensor group lists: its label ("FT-0012 / FLOW"), its hover (where it is), whether it is selected, its action key. */
@@ -452,7 +432,7 @@ public final class DeviceColumn {
         for (double a : ph.amounts()) total += Math.max(0, a);
         var shares = new ArrayList<Column.Share>();
         for (int i = 0; i < 4; i++) {
-            String label = i == 3 && ph.basis().equals("mole") ? t.get("phase_ratio.crystals") : t.get("phase_short." + phaseKey(i, ph.aqueousWater(), ph.dense()));
+            String label = i == 3 && ph.basis().equals("mole") ? t.get("phase_ratio.crystals") : t.get("phase_short." + phaseKey(i, ph.dense()));
             shares.add(new Column.Share(label, total > 0 ? Format.number(100 * ph.amounts()[i] / total) + " %" : "—", ph.amounts()[i], i == ph.dense() && ph.denseColour() != 0 ? ph.denseColour() : PHASE_COLOURS[i]));
         }
         var rows = new ArrayList<Column.Row>();

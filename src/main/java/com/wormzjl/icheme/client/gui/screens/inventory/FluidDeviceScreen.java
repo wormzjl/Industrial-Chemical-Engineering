@@ -512,9 +512,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             }
             tabsY=118;
         }
+        var measure=GuiCanvas.measure(font);
+        int dense=deviceMeters().dense();
         for(int i=0;i<4;i++){
-            int selected=i;String key=DeviceColumn.phaseKey(i,aqueousWater(),deviceMeters().dense());
-            var tab=button(tr((tableWidth()<240?"phase_tab.":"phase.")+key),tableX()+i*(w+4),tabsY,w,()->{phase=selected;phaseSelected=true;scroll.reset();rebuild();});
+            int selected=i;String key=DeviceColumn.phaseKey(i,dense);
+            var tab=button(DeviceColumn.phaseTab(key,w,measure,FluidDeviceScreen::tr),tableX()+i*(w+4),tabsY,w,()->{phase=selected;phaseSelected=true;scroll.reset();rebuild();});
             tab.active=phase!=i;tab.setTooltip(Tooltip.create(Component.literal(tr("phase."+key))));
         }
         configureScroll(phase==3?shownSolids().size():present().size());
@@ -647,9 +649,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         double share=fans()&&!powerOn?0:heatMode==HeatUnit.Mode.OFF?fields.get(manual).value()/100:menu.clientData().controls().heat().share();
         return new HeatUnit.Control(heatMode,target,lowLimit,share);
     }
-    // The shown amounts and whether their aqueous liquid is named water, as the door column's meters read them (DeviceMeters).
+    // The shown amounts, as the door column's meters read them.
     private double[][] amounts(){return deviceMeters().amounts();}
-    private boolean aqueousWater(){return deviceMeters().aqueousWater();}
     private List<Integer> present(){
         double[] values=amounts()[Math.min(2,phase)];var ids=new ArrayList<Integer>();
         for(int i=0;i<values.length;i++)if(values[i]>0)ids.add(i);return ids;

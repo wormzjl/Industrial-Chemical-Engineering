@@ -274,7 +274,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         var solids=port!=null?SolidInventory.EMPTY:info!=null?info.contents().solids():state!=null?state.solids():SolidInventory.EMPTY;
         String hint=tr(generator()?"phase_ratio.generator_hint":tank()?"phase_ratio.tank_hint":"phase_ratio.hint");
         if(phaseBasis==PhaseRatioBasis.MOLAR)hint+="\n"+tr("phase_ratio.mole_hint");
-        return new DeviceColumn.Phases(phaseBasis.key(),phaseBasis.amounts(volumes,amounts(),solids,data.components(),data.molecularWeights()),phaseBasis.excludesCustomSolids(solids),hint,aqueousWater(),dense,denseColour());
+        return new DeviceColumn.Phases(phaseBasis.key(),phaseBasis.amounts(volumes,amounts(),solids,data.components(),data.molecularWeights()),phaseBasis.excludesCustomSolids(solids),hint,dense,denseColour());
     }
     public double[][] amounts(){
         var view=data.view();
@@ -282,11 +282,9 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         if(view.pipeInfo()!=null)return view.pipeInfo().contents().phaseMoles();
         return view.state()==null?new double[3][data.components().size()]:view.state().phaseMoles();
     }
-    /** Whether the shown aqueous liquid is named water (plan N7, {@link DeviceColumn#aqueousIsWater}). */
-    public boolean aqueousWater(){return DeviceColumn.aqueousIsWater(amounts()[1],data.components().indexOf("Water"));}
     /**
-     * A vessel's Carry-over meters (batch 2026-11-17-three-phase-separator, package 4), percent by volume: the water its
-     * oil outlet draws per volume of oil, the oil its water outlet draws per volume of water, the share of its gas
+     * A vessel's Carry-over meters (batch 2026-11-17-three-phase-separator, package 4), percent by volume: the aqueous phase its
+     * oil outlet draws per volume of oil, the oil its boot draws per volume of aqueous phase, the share of its gas
      * outlet's volume drawn as the vessel's contents. Null for an outlet the separation law does not act on: no meter.
      */
     public List<DeviceColumn.Meter> carried(@Nullable Double waterInOil,@Nullable Double oilInWater,@Nullable Double liquidInGas){
@@ -298,7 +296,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     }
     /**
      * A vessel's levels of separation (batch 2026-11-17-dynamic-settling, law L7), 0 to 1: the gas's, the oil's, the
-     * water's. Null for a phase the vessel does not hold: no gauge. The view does not carry them yet.
+     * aqueous phase's. Null for a phase the vessel does not hold: no gauge. The view does not carry them yet.
      */
     public List<DeviceColumn.Phase> separation(@Nullable Double gas,@Nullable Double oil,@Nullable Double water){
         var rows=new ArrayList<DeviceColumn.Phase>();
