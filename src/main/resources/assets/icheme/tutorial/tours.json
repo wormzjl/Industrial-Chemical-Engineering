@@ -106,9 +106,21 @@
   "fluid_device.tower": {
     "stops": [
       { "anchor": "title" },
-      { "anchor": "tower:manual" },
-      { "anchor": "towerSpeed" },
-      { "anchor": "towerTemperature" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "group:tower_control" },
+      { "anchor": "group:device_group.readings" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.cooler": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "group:heat_group.control" },
       { "anchor": "group:device_group.readings" },
       { "anchor": "status" }
     ]
