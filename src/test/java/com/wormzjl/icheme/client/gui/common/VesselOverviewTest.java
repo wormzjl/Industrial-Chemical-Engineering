@@ -1,11 +1,14 @@
 package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
+import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -35,6 +38,55 @@ class VesselOverviewTest {
                 } else assertTrue(layout.readings().right() < layout.figure().x());
             }
         }
+    }
+
+    @Test
+    void leftPaneAlignsValuesAndKeepsUnitsBesideThemWithOrWithoutScrollRoom() {
+        var view = new FluidView(1, 1, 1, 1, "OPERATING", null, 0, List.of())
+                .withTank(new FluidView.Tank(2, false, 0, 0, 3, 250_000.0, 260_000.0,
+                        VesselGeometry.prism(3, 2), new FluidView.CarryOver(.02, .03, .04)))
+                .withIntegrity(new FluidView.Integrity(.12, .08, "", null, "steel"), null);
+        var data = new DeviceMeters.Data(TopologyCompiler.Kind.RESERVOIR, view, List.of("Water"), List.of(.018),
+                true, null, false, List.of());
+        var texts = new HeatControlColumnTest.Recording();
+        var m = Measure.fixed(6);
+        for (var pressure : PressureUnit.values()) for (var time : FlowRateUnit.values()) {
+            var meters = new DeviceMeters(data, null, DeviceMeters.PhaseRatioBasis.VOLUME,
+                    TemperatureUnit.CELSIUS, pressure, time, false, texts);
+            for (boolean editable : new boolean[]{false, true}) {
+                var settings = VesselOverview.accessories(editable, 250_000.0, 400_000.0,
+                        new FluidView.Relief(.01, true), pressure, time, texts);
+                var rows = VesselOverview.rows(meters, settings, new DeviceColumn.Wall("88", "0.08", "90", "—", "Steel"), texts);
+                for (int width : new int[]{300, 464, 640}) {
+                    int pane = VesselOverview.layout(width, 254).readings().w();
+                    for (int available : new int[]{pane, pane - ScrollView.BAR - 4}) {
+                        var column = Column.place(rows, 0, 0, available, m, Column.Metrics.COMPACT);
+                        int alignedX = column.rows().stream().filter(p -> p.row() instanceof Column.Reading)
+                                .findFirst().orElseThrow().slots().values().iterator().next().x();
+                        for (var placed : column.rows()) {
+                            String unit = switch (placed.row()) {
+                                case Column.Field f -> f.unit();
+                                case Column.Reading r -> r.unit();
+                                default -> null;
+                            };
+                            if (unit == null) continue;
+                            var box = placed.slots().values().iterator().next();
+                            assertEquals(alignedX, box.x(), placed.row().toString());
+                            assertEquals(unit, placed.texts().getLast(), placed.row().toString());
+                            assertTrue(box.right() + 3 + m.width(unit) <= placed.rect().right(), placed.row().toString());
+                        }
+                        var metersByKey = column.rows().stream().map(Column.Placed::row)
+                                .filter(Column.Reading.class::isInstance).map(Column.Reading.class::cast).toList();
+                        assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("wall:rate") && r.unit().equals("mm/y")));
+                        assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("wall:used") && r.label().equals("Corrosion")));
+                        assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("wall:life") && r.label().equals("Time to failure")));
+                        assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("meter:relief_flow") && r.unit().equals(time.unit("kg"))));
+                        assertTrue(metersByKey.stream().anyMatch(r -> r.key().equals("carried:carried_liquid") && r.unit().equals("%")));
+                    }
+                }
+            }
+        }
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
 
     @Test

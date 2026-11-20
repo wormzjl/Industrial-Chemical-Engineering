@@ -12,6 +12,11 @@ public final class VesselOverview {
     public static final int BODY_TOP = 76;
     private static final int EDGE = 8;
     private static final int GAP = 5;
+    private static final int READINGS_WIDTH = 152, COMPACT_READINGS_WIDTH = 124;
+    private static final int FIGURE_WIDTH = 114;
+    private static final int WIDE_MINIMUM = 2 * (EDGE + GAP + READINGS_WIDTH) + FIGURE_WIDTH + 1;
+    /** Room for mm/y and the longest relief-flow suffix, kg/min, in the same slot on every row. */
+    private static final int UNITS_WIDTH = 36;
 
     private VesselOverview() {}
 
@@ -26,14 +31,18 @@ public final class VesselOverview {
     public static Layout layout(int width, int height) {
         int bottom = Math.max(BODY_TOP, height - 51);
         int bodyHeight = bottom - BODY_TOP;
-        if (width < 424) {
-            int sideWidth = 111;
-            var side = new Rect(EDGE, BODY_TOP + 18, sideWidth, Math.max(0, bodyHeight - 18));
+        if (width < WIDE_MINIMUM) {
+            var side = new Rect(EDGE, BODY_TOP + 18, COMPACT_READINGS_WIDTH, Math.max(0, bodyHeight - 18));
             var composition = new Rect(side.right() + GAP, BODY_TOP, width - side.right() - GAP - EDGE, bodyHeight);
-            return new Layout(side, side, composition, new Rect(EDGE, BODY_TOP, 54, 15), new Rect(65, BODY_TOP, 54, 15));
+            int tabGap = 3;
+            int vesselWidth = (side.w() - tabGap) / 2;
+            var vessel = new Rect(side.x(), BODY_TOP, vesselWidth, 15);
+            var readings = new Rect(vessel.right() + tabGap, BODY_TOP, side.right() - vessel.right() - tabGap, 15);
+            return new Layout(side, side, composition, vessel, readings);
         }
-        var readings = new Rect(EDGE, BODY_TOP, 124, bodyHeight);
-        int figureWidth = 120 + Math.min(48, Math.max(0, width - 464) / 3);
+        int readingsWidth = READINGS_WIDTH + Math.min(16, Math.max(0, width - 464) / 8);
+        var readings = new Rect(EDGE, BODY_TOP, readingsWidth, bodyHeight);
+        int figureWidth = FIGURE_WIDTH + Math.min(48, Math.max(0, width - 464) / 3);
         var figure = new Rect(readings.right() + GAP, BODY_TOP, figureWidth, bodyHeight);
         var composition = new Rect(figure.right() + GAP, BODY_TOP, width - figure.right() - GAP - EDGE, bodyHeight);
         return new Layout(readings, figure, composition, null, null);
@@ -65,8 +74,10 @@ public final class VesselOverview {
                     DeviceMeters.value(100 * integrity.usedShare()), "%", texts.get("overview.wall_used.hint")));
             rows.add(new Column.Group(base.title(), base.hint(), condition));
         }
-        if (!meters.carried().isEmpty()) rows.add(DeviceColumn.carryOver(meters.carried(), texts));
-        return List.copyOf(rows);
+        var carried = meters.carried();
+        if (!carried.isEmpty()) rows.add(DeviceColumn.carryOver(carried, texts));
+        return rows.stream().map(row -> row instanceof Column.Group group
+                ? new Column.Group(group.title(), group.hint(), group.rows(), UNITS_WIDTH) : row).toList();
     }
 
     /** Keep the pressure on Readings and the independent settings under their own plates. */
