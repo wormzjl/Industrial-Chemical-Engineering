@@ -534,7 +534,7 @@ public final class ShapeRasterizer {
      * ({@link UnitDesign#layoutRevision()}): 1 when declared (batch 2026-11-13-codebase-review, E20), bumped by a change
      * of their box, shell or interior cells or nozzles at any size.
      */
-    public static final int DRUM_LAYOUT_REVISION = 1, COLUMN_LAYOUT_REVISION = 1;
+    public static final int DRUM_LAYOUT_REVISION = 1, COLUMN_LAYOUT_REVISION = 2;
 
     /**
      * The declared revision of the layout the code places for {@code shape} (owner request 2026-10-18: a placed vessel

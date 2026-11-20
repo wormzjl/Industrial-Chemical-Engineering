@@ -181,7 +181,8 @@ final class ColumnStructure {
      * or as near it as clears the nozzles: its cage clear of every nozzle's room over its climb, its decks' ends clear of
      * every cut, the manway still between the decks' ends. Each deck is cut round the nozzles at its level, its cut ends
      * railed; of the pieces, those a player reaches stay: the ones beside a ladder, under the next ladder's foot or under
-     * the manway. The lifting davit stands on the top deck as near its place as clears the nozzles.
+     * the manway. A sump and low feed share the second landing when its ladder can extend to grade within one climb.
+     * The lifting davit stands on the top deck as near its place as clears the nozzles.
      */
     static Plan plan(EquipmentShape s) {
         var levels = levels(s);
@@ -197,14 +198,20 @@ final class ColumnStructure {
             if (k > 0) near.addAll(cuts.get(k - 1));
             angles[k] = rooms.ladder(k % 2 == 0 ? LADDER_A : LADDER_B, k == 0 ? 0 : list.get(k - 1) + DECK, list.get(k) + DECK + LANDING, near, clear);
         }
+        // Keep the nozzle reservations and the ladder sides above the ground flight. Merge two low manway landings
+        // at most half a normal climb apart, where the second ladder can reach grade at its original angle.
+        int first = 0;
+        if (count > 2 && list.get(1) <= MAX_CLIMB && list.get(1) - list.get(0) <= MAX_CLIMB / 2
+                && manway(s, levels, list.get(0)) && manway(s, levels, list.get(1))
+                && rooms.cageClear(angles[1], 0, list.get(1) + DECK + LANDING)) first = 1;
         var platforms = new ArrayList<Platform>();
         var ladders = new ArrayList<Ladder>();
         int firstTop = 0;
-        for (int k = 0; k < count; k++) {
+        for (int k = first; k < count; k++) {
             int level = list.get(k);
             double in = angles[k];
             boolean manway = manway(s, levels, level);
-            ladders.add(new Ladder(in, k == 0 ? 0 : list.get(k - 1) + DECK, level + DECK + LANDING));
+            ladders.add(new Ladder(in, k == first ? 0 : list.get(k - 1) + DECK, level + DECK + LANDING));
             if (k == count - 1) {
                 firstTop = platforms.size();
                 platforms.addAll(rooms.cut(new Platform(level, in + clear, in + 2 * Math.PI - clear, true, false, false, manway), cuts.get(k), Double.NaN));

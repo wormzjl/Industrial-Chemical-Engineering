@@ -17,13 +17,27 @@ import static org.junit.jupiter.api.Assertions.*;
  * round them.
  */
 class ColumnStructureTest {
-    /** A small column, a crude-like one with draws, pumparounds and steam, a slim one, and the widest on its tallest skirt. */
+    private static final EquipmentShape CRUDE_WITH_LOW_FEED = EquipmentShape.column(7.5,
+            new ColumnTrays(40, 37, List.of(10, 18, 28), List.of(41), List.of(new ColumnTrays.Pumparound(10, 8),
+                    new ColumnTrays.Pumparound(18, 16), new ColumnTrays.Pumparound(28, 26))), Heading.NORTH, 4);
+
+    /** A small column, crude columns with mid and low feeds, a slim one, and the widest on its tallest skirt. */
     private static final List<EquipmentShape> COLUMNS = List.of(
             EquipmentShape.column(3, ColumnTrays.simple(12, 6), Heading.SOUTH, 4),
             EquipmentShape.column(6, new ColumnTrays(40, 20, List.of(10, 25), List.of(41),
                     List.of(new ColumnTrays.Pumparound(12, 10), new ColumnTrays.Pumparound(30, 28))), Heading.NORTH, 5),
             EquipmentShape.column(1, ColumnTrays.simple(20, 10), Heading.EAST, 3),
-            EquipmentShape.column(15, ColumnTrays.simple(30, 15), Heading.WEST, 16));
+            EquipmentShape.column(15, ColumnTrays.simple(30, 15), Heading.WEST, 16), CRUDE_WITH_LOW_FEED);
+
+    @Test
+    void theSumpAndLowFeedShareOneLandingFromGrade() {
+        var plan = ColumnStructure.plan(CRUDE_WITH_LOW_FEED);
+        var levels = byLevel(plan);
+        assertEquals(List.of(9, 16, 24, 31), List.copyOf(levels.keySet()));
+        assertEquals(1, levels.firstEntry().getValue().stream().filter(Platform::manway).count());
+        assertEquals(0, plan.ladders().getFirst().base());
+        assertTrue(plan.ladders().getFirst().angle() < BACK, "the extended flight keeps its original diagonal");
+    }
 
     @Test
     void platformsStandUnderTheManwaysWithinAClimbOfEachOther() {
@@ -55,10 +69,12 @@ class ColumnStructureTest {
                 }
                 k++;
             }
-            // Each ladder at its back diagonal's side of the back, alternating.
+            // Each ladder at its back diagonal's side of the back, alternating from the first landing.
+            boolean onLeft = ladders.getFirst().angle() > BACK;
             for (int j = 0; j < ladders.size(); j++) {
                 double a = ladders.get(j).angle();
-                assertTrue(j % 2 == 0 ? a > BACK && a <= Math.PI : a >= 0 && a < BACK, shape + " ladder " + j + " at " + a);
+                assertTrue(onLeft ? a > BACK && a <= Math.PI : a >= 0 && a < BACK, shape + " ladder " + j + " at " + a);
+                onLeft = !onLeft;
             }
             assertTrue(levels.lastEntry().getValue().stream().anyMatch(Platform::manway), shape + ": the top ring carries the top manway");
             assertTrue(plan.platforms().stream().filter(Platform::manway).count() >= 2, shape + ": top and bottom manways");

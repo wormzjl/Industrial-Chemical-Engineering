@@ -39,6 +39,8 @@ class EquipmentLayoutGoldenTest {
             }
         for (double diameter : sizes(EquipmentShape.MIN_DIAMETER, EquipmentShape.MAX_COLUMN_DIAMETER))
             shapes.add(EquipmentShape.column(diameter, ColumnTrays.simple(20, 10), Heading.NORTH, EquipmentShape.minimumSkirt(diameter)));
+        // The low-feed tower consolidates its two lowest manway landings without moving a process port.
+        shapes.add(EquipmentShape.column(7.5, ColumnTrays.simple(40, 37), Heading.NORTH, 4));
         for (var kind : Kind.values()) {
             if (!kind.designed()) continue;
             if (kind == Kind.AIR_COOLER) {
