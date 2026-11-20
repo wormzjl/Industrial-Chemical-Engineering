@@ -18,8 +18,20 @@ import java.util.Locale;
 final class ColumnOperationDesign {
     private ColumnOperationDesign() {}
 
+    private static final int CONTROL_HEIGHT = 32;
+    private static final int SELECTOR_WIDTH = 85;
+
     private enum Readout { PORTS, HYDRAULICS, INTEGRITY, SOLVER }
-    private enum Switch { OFF, ON, PENDING }
+    private enum Switch {
+        OFF(false, false), ON(true, false), START_QUEUED(false, true), STOP_QUEUED(true, true);
+
+        final boolean on, waiting;
+
+        Switch(boolean on, boolean waiting) {
+            this.on = on;
+            this.waiting = waiting;
+        }
+    }
 
     private record Port(String name, double actual, double molarMass, String temperature, String pressure, String fill,
                         boolean expected) {}
@@ -41,10 +53,10 @@ final class ColumnOperationDesign {
         sheet(out, "ports-mole", 464, 254, Readout.PORTS, false, false, Switch.ON, true);
         sheet(out, "hydraulics", 464, 254, Readout.HYDRAULICS, false, true, Switch.ON, false);
         sheet(out, "integrity", 464, 254, Readout.INTEGRITY, false, true, Switch.OFF, false);
-        sheet(out, "solver", 464, 254, Readout.SOLVER, false, true, Switch.PENDING, false);
+        sheet(out, "solver", 464, 254, Readout.SOLVER, false, true, Switch.START_QUEUED, false);
         sheet(out, "narrow-readings", 304, 224, Readout.PORTS, false, true, Switch.ON, true);
         sheet(out, "narrow-settings", 304, 224, Readout.PORTS, true, true, Switch.ON, true);
-        switchOptions(out);
+        selectorStates(out);
     }
 
     private static void sheet(Path out, String name, int w, int h, Readout readout,
@@ -69,8 +81,7 @@ final class ColumnOperationDesign {
         d.name("C-101", false);
         boolean narrow = d.w < 420;
         if (narrow) {
-            buttons(d, new Rect(9, 29, d.w - 105, 18), showSettings ? 2 : 1, "Structure", "Operation", "Settings");
-            selector(d, new Rect(d.w - 95, 24, 85, 29), position, false);
+            buttons(d, new Rect(9, 29, d.w - 18, 18), showSettings ? 2 : 1, "Structure", "Operation", "Settings");
         } else {
             var mainTabs = AssemblyColumn.tabSlots(d.w);
             button(d, mainTabs.get(0), "Structure", false);
@@ -79,19 +90,23 @@ final class ColumnOperationDesign {
         d.status(switch (position) {
             case OFF -> "Stopped";
             case ON -> "Limited · cooling";
-            case PENDING -> "Start requested";
+            case START_QUEUED -> "Start requested";
+            case STOP_QUEUED -> "Stop requested";
         }, position == Switch.OFF ? Palette.MUTED : Palette.WARN);
 
         if (narrow) {
-            var body = new Rect(7, AssemblyColumn.TOP, d.w - 14, d.h - AssemblyColumn.TOP - AssemblyColumn.FOOT);
+            int top = AssemblyColumn.TOP + CONTROL_HEIGHT;
+            var body = new Rect(7, top, d.w - 14, d.h - top - AssemblyColumn.FOOT);
+            selector(d, new Rect(body.right() - SELECTOR_WIDTH, AssemblyColumn.TOP, SELECTOR_WIDTH, CONTROL_HEIGHT), position);
             if (showSettings) settings(d, body, true);
             else readings(d, body, readout, mass, position);
         } else {
             int panelWidth = 188;
             var area = new Rect(d.w - 10 - panelWidth, AssemblyColumn.TOP,
                     panelWidth, d.h - AssemblyColumn.TOP - AssemblyColumn.FOOT);
-            selector(d, new Rect(area.x() + (area.w() - 85) / 2, 24, 85, 29), position, false);
-            settings(d, area, d.w < 500);
+            selector(d, new Rect(area.x() + (area.w() - SELECTOR_WIDTH) / 2, area.y(),
+                    SELECTOR_WIDTH, CONTROL_HEIGHT), position);
+            settings(d, new Rect(area.x(), area.y() + CONTROL_HEIGHT, area.w(), area.h() - CONTROL_HEIGHT), d.w < 500);
             readings(d, new Rect(5, area.y() - 3, area.x() - 11, area.h() + 3), readout, mass, position);
         }
 
@@ -133,63 +148,48 @@ final class ColumnOperationDesign {
         }
     }
 
-    private static void switchOptions(Path out) throws Exception {
-        var sample = new GuiPrototypes.Prototype("switch-options", 327, 201, (d, skin) -> {
-            d.skin.title(d.c, 10, 10, "Run selector");
-            d.skin.group(d.c, new Rect(9, 31, 309, 75), List.of("A  Panel-mounted selector"));
-            d.skin.group(d.c, new Rect(9, 113, 309, 75), List.of("B  Engraved mounting plate"));
+    private static void selectorStates(Path out) throws Exception {
+        var sample = new GuiPrototypes.Prototype("selector", 368, 107, (d, skin) -> {
+            d.skin.title(d.c, 10, 10, "Panel-mounted run selector");
+            d.skin.group(d.c, new Rect(9, 32, 350, 65), List.of("Control"));
             for (var state : Switch.values()) {
-                int x = 13 + 101 * state.ordinal();
-                selector(d, new Rect(x, 49, 99, 31), state, false);
-                selector(d, new Rect(x, 131, 99, 31), state, true);
+                int x = 12 + 86 * state.ordinal();
+                selector(d, new Rect(x, 45, SELECTOR_WIDTH, CONTROL_HEIGHT), state);
                 String caption = switch (state) {
                     case OFF -> "Stopped";
                     case ON -> "Running";
-                    case PENDING -> "Start queued";
+                    case START_QUEUED -> "Start queued";
+                    case STOP_QUEUED -> "Stop queued";
                 };
-                Skin.centred(d.c, new Rect(x, 82, 99, 18), caption, d.skin.tone(Palette.MUTED));
-                Skin.centred(d.c, new Rect(x, 164, 99, 18), caption, d.skin.tone(Palette.MUTED));
+                Skin.centred(d.c, new Rect(x, 78, SELECTOR_WIDTH, 18), caption, d.skin.tone(Palette.MUTED));
             }
         });
-        HeatDiagramRender.grid(out.resolve("column-operation-design-switch-options.png"),
+        HeatDiagramRender.grid(out.resolve("column-operation-design-selector.png"),
                 List.of("Light panel", "Dark panel"), List.of(GuiPrototypes.render(sample, PanelSkin.LIGHT, false),
                         GuiPrototypes.render(sample, PanelSkin.DARK, false)));
     }
 
     /** A black 90-degree maintained selector with a steel mounting collar and a single white position mark. */
-    private static void selector(GuiPrototypes.Door d, Rect r, Switch position, boolean plate) {
+    private static void selector(GuiPrototypes.Door d, Rect r, Switch position) {
         int x = r.x() + r.w() / 2;
         int y = r.y() + r.h() / 2;
-        int direction = position == Switch.ON ? 1 : -1;
         var c = d.c;
         c.batch(() -> {
-            if (plate) {
-                c.fill(x - 42, y - 13, x + 43, y + 14, 0xFF61696C);
-                c.fill(x - 41, y - 12, x + 42, y + 13, 0xFF32383B);
-                c.hLine(x - 41, x + 41, y - 12, 0xFF737B7C);
-                c.hLine(x - 41, x + 41, y + 12, 0xFF1E2326);
-                for (int edge : new int[]{x - 38, x + 38}) {
-                    c.fill(edge - 1, y + 8, edge + 2, y + 11, 0xFF929897);
-                    c.hLine(edge - 1, edge + 1, y + 9, 0xFF424849);
-                }
-            }
-            disc(c, x + 1, y + 1, 12, 0xFF282D2D, 0xFF1A1E1E);
-            disc(c, x, y, 12, 0xFF777D7D, 0xFF4C5152);
-            disc(c, x, y - 1, 11, plate ? 0xFFAEB4B3 : 0xFFC8CCCA, 0xFF73797A);
-            disc(c, x, y - 1, 9, 0xFF202528, 0xFF121719);
-            disc(c, x, y - 1, 8, 0xFF353A3C, 0xFF24292A);
-            handle(c, x, y - 1, direction);
-            if (position == Switch.PENDING) {
-                disc(c, x + 25, y + 8, 3, 0xFF908B79, 0xFF4C473D);
-                disc(c, x + 25, y + 8, 2, 0xFFFFDC8F, 0xFFD99D45);
-            }
+            disc(c, x, y + 1, 13, 0xC02B2D2B, 0xC0131615);
+            disc(c, x, y, 13, 0xFF727875, 0xFF444A49);
+            disc(c, x, y, 12, 0xFFC5C9C4, 0xFF828885);
+            disc(c, x, y, 10, 0xFF212623, 0xFF303735);
+            disc(c, x, y, 9, 0xFF363C38, 0xFF191E1D);
+            handle(c, x, y, position.on ? 1 : -1);
+            disc(c, x + 24, y + 8, 3, 0xFF73736B, 0xFF30352E);
+            disc(c, x + 24, y + 8, 2, position.waiting ? 0xFFF6D78B : 0xFF4C4331,
+                    position.waiting ? 0xFFBE8533 : 0xFF27251B);
         });
-        int legend = plate ? 0xFFD9DED9 : d.skin.tone(Palette.TEXT);
-        c.text("OFF", x - 17 - d.m.width("OFF"), y - 9, legend);
-        c.text("ON", x + 17, y - 9, legend);
-        int ticks = plate ? 0xFF9DA5A5 : d.skin.tone(Palette.MUTED);
-        c.fill(x - 16, y - 8, x - 14, y - 7, ticks);
-        c.fill(x + 14, y - 8, x + 16, y - 7, ticks);
+        d.skin.text(c, "OFF", x - 17 - d.m.width("OFF"), y - 8, Palette.TEXT);
+        d.skin.text(c, "ON", x + 17, y - 8, Palette.TEXT);
+        int ticks = d.skin.tone(Palette.MUTED);
+        c.fill(x - 12, y - 12, x - 10, y - 11, ticks);
+        c.fill(x + 11, y - 12, x + 13, y - 11, ticks);
     }
 
     private static void disc(Canvas c, int x, int y, int radius, int top, int bottom) {
@@ -218,8 +218,8 @@ final class ColumnOperationDesign {
     }
 
     private static int shade(int top, int bottom, double share) {
-        int color = 0xFF000000;
-        for (int shift = 0; shift < 24; shift += 8) {
+        int color = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
             int a = top >> shift & 255;
             int b = bottom >> shift & 255;
             color |= (int) Math.round(a + (b - a) * share) << shift;
@@ -246,9 +246,12 @@ final class ColumnOperationDesign {
     private static void settings(GuiPrototypes.Door d, Rect r, boolean maximum) {
         d.skin.group(d.c, r, List.of("Setpoints"));
         var fields = fields(maximum);
-        var viewport = new Rect(r.x() + 5, r.y() + 18, r.w() - 10, r.h() - 23);
         int pitch = 17;
-        var scroll = scroll(d, viewport, fields.size() * pitch);
+        int content = fields.size() * pitch;
+        int room = r.h() - 23;
+        int height = content > room ? room / pitch * pitch : room;
+        var viewport = new Rect(r.x() + 5, r.y() + 18, r.w() - 10, height);
+        var scroll = scroll(d, viewport, content);
         int label = viewport.x() + 3;
         int scrollbar = scroll.max() == 0 ? 0 : ScrollView.BAR + 3;
         int suffix = viewport.right() - scrollbar - 47;

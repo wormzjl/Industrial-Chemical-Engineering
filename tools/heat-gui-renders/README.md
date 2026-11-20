@@ -8,7 +8,8 @@ Purpose: software renders of IChemE screens so their layout can be judged offlin
 
 The placed column's Operation proposal uses `GuiPrototypes` with `-Donly=column-operation-design` and
 `tmp/column-operation-design/proposal` as the output directory. It draws both themes at three panel sizes,
-including the narrow settings view and both mounts for the rotary run selector. Readouts are illustrative.
+including the narrow settings view and all four positions and acknowledgement states for the rotary run selector.
+Readouts are illustrative.
 
 Batch: `2026-10-27-heat-exchanger-design`, the heat GUI task (`HEAT_GUI_PLAN.md` section 4), branch `claude/heat-gui-redesign-abb1db`; then `2026-10-28-gui-toolkit` (`GuiPrototypes.java`, the kit's renders). Status: in use since 2026-10-28; it draws the shipped screen code, so it stays as a check of later GUI work.
 
