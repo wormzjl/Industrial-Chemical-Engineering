@@ -143,6 +143,10 @@ public final class OperationReadouts {
     }
 
     public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m) {
+        return layout(page, v, u, t, width, m, InformationDetail.NORMAL);
+    }
+
+    public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m, InformationDetail detail) {
         var tables = new ArrayList<Table>();
         String hint = "";
         switch (page) {
@@ -153,12 +157,12 @@ public final class OperationReadouts {
                 boolean compact = Arrays.stream(OperationColumn.widths(ports, width, m)).sum() > width;
                 tables.add(new Table(ports, new int[0], compact));
                 if (!v.duties().isEmpty()) tables.add(new Table(OperationColumn.duties(v, t)));
-                addConditions(tables, v, t, page);
+                addConditions(tables, v, t, page, detail);
             }
             case HYDRAULICS -> {
                 hint = t.get(KEY + "readout.hydraulics.hint");
                 tables.add(new Table(OperationColumn.hydraulics(v, u, t)));
-                addConditions(tables, v, t, page);
+                addConditions(tables, v, t, page, detail);
             }
             case INTEGRITY -> {
                 hint = t.get(KEY + "readout.integrity.hint");
@@ -171,7 +175,7 @@ public final class OperationReadouts {
             case SOLVER -> {
                 hint = t.get(KEY + "readout.solver.hint");
                 tables.add(new Table(OperationColumn.solve(v, t)));
-                addConditions(tables, v, t, page);
+                addConditions(tables, v, t, page, detail);
                 var differences = OperationColumn.differences(v, u, t);
                 if (!differences.isEmpty()) tables.add(new Table(differences));
             }
@@ -225,8 +229,9 @@ public final class OperationReadouts {
         }
     }
 
-    private static void addConditions(List<Table> tables, OperationView view, Texts t, Page page) {
-        var conditions = view.conditions().stream().filter(a -> page(a.condition()) == page).toList();
+    private static void addConditions(List<Table> tables, OperationView view, Texts t, Page page, InformationDetail detail) {
+        var conditions = view.conditions().stream()
+                .filter(a -> page(a.condition()) == page && OperationColumn.showsCondition(a, detail)).toList();
         addConditionTable(tables, conditions, t);
         if (page == Page.SOLVER) {
             for (var condition : conditions) {

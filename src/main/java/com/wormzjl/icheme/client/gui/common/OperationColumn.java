@@ -285,6 +285,10 @@ public final class OperationColumn {
 
     /** The operating phase and binding limit. Solver activity and failures are detailed on the Solver tab. */
     public static AssemblyColumn.Status status(OperationView v, HeatControlColumn.Texts t) {
+        return status(v, t, InformationDetail.NORMAL);
+    }
+
+    public static AssemblyColumn.Status status(OperationView v, HeatControlColumn.Texts t, InformationDetail detail) {
         var binding = v.binding();
         String name = v.phase() == OperationView.Phase.LIMITED && binding != null ? member(binding, t) : null;
         // The binding member where the condition names one (the outlet that is full, the tray that floods), as the conditions table names it.
@@ -300,7 +304,31 @@ public final class OperationColumn {
             case LIMITED, NOT_READY -> Palette.WARN;
             case UPSET -> Palette.RED;
         };
-        return new AssemblyColumn.Status(text, palette, v.engine());
+        String hint = v.engine();
+        if (!detail.detailed()) {
+            for (var condition : v.conditions()) {
+                if (!showsCondition(condition, detail) && !condition.text().isEmpty()) {
+                    hint = withoutAdvisory(hint, condition.text());
+                }
+            }
+        }
+        return new AssemblyColumn.Status(text, palette, hint);
+    }
+
+    static boolean showsCondition(Condition.Active condition, InformationDetail detail) {
+        return condition.condition() != Condition.ADVISORY || detail.showsColumnAdvisory(condition.text());
+    }
+
+    private static String withoutAdvisory(String hint, String text) {
+        String clause = "; " + text;
+        for (int start = hint.indexOf("; "); start >= 0; start = hint.indexOf("; ", start + 2)) {
+            // The wire can truncate the engine line in the middle of an advisory.
+            int end = Math.min(hint.length(), start + clause.length());
+            if (hint.regionMatches(start, clause, 0, end - start) && (end == hint.length() || hint.startsWith("; ", end))) {
+                return hint.substring(0, start) + hint.substring(end);
+            }
+        }
+        return hint;
     }
 
     /** A LIMIT's word as its key: {@code limit.<word>}. */

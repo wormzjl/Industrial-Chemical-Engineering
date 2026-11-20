@@ -9,6 +9,7 @@ import com.wormzjl.icheme.client.gui.common.AssemblyDiagram.Text;
 import com.wormzjl.icheme.client.gui.flowsheet.AssemblyBlock;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.NameEntry;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
@@ -79,6 +80,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private boolean settingsOnly;
     private @Nullable OperationReadouts.Reading reading;
     private @Nullable OperationView readoutSnapshot;
+    private @Nullable InformationDetail readoutDetail;
     private @Nullable SkinButton clean;
     private @Nullable Slot selected;
     private boolean selectPending = true, structureTab;
@@ -612,9 +614,11 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var box = skin.well(canvas, operationLayout().glass());
         var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
         var measure = GuiCanvas.measure(font);
-        if (reading == null || operating != readoutSnapshot) {
-            reading = OperationReadouts.layout(readout, operating, ClientConfig.operationUnits(), AssemblyScreen::lang, lines.w(), measure);
+        var detail = ClientConfig.informationDetail();
+        if (reading == null || operating != readoutSnapshot || detail != readoutDetail) {
+            reading = OperationReadouts.layout(readout, operating, ClientConfig.operationUnits(), AssemblyScreen::lang, lines.w(), measure, detail);
             readoutSnapshot = operating;
+            readoutDetail = detail;
         }
         var scroll = glassView();
         scroll.layout(box, box.right() - ScrollView.BAR, reading.height());
@@ -651,7 +655,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         if (nameHover != null) hovered = nameHover;
         // The status once, on the message display; its detail (where the structure changed) on hover.
         var operating = operationView();
-        var status = operating != null ? OperationColumn.status(operating, AssemblyScreen::lang) : AssemblyColumn.status(view(), AssemblyScreen::position, AssemblyScreen::lang);
+        var status = operating != null ? OperationColumn.status(operating, AssemblyScreen::lang, ClientConfig.informationDetail())
+                : AssemblyColumn.status(view(), AssemblyScreen::position, AssemblyScreen::lang);
         if (!refusal.isEmpty()) status = new AssemblyColumn.Status(refusal, Palette.WARN, refusal);
         else if (operating != null && !pending.isEmpty())
             status = new AssemblyColumn.Status(lang(OperationColumn.KEY + "status.queued", status.text(), pending.size()), status.palette(), status.hint());

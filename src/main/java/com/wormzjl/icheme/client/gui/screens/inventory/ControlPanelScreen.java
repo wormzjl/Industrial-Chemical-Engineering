@@ -194,7 +194,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     /** The column page: the column's status, then its Operation door (Control and the set points), as its tab defines them. */
     private List<Column.Row> columnPage() {
         if (operation == null) return List.of(new Column.Group(columnLabel(), null, List.of(new Column.Paragraph(tr("control.waiting"), Palette.TEXT))));
-        var status = OperationColumn.status(operation, ControlPanelScreen::tr);
+        var status = OperationColumn.status(operation, ControlPanelScreen::tr, ClientConfig.informationDetail());
         boolean waiting = columnSwitch().waiting();
         String columnReply = columnEditor(column).reply;
         boolean note = waiting || !columnReply.isBlank();

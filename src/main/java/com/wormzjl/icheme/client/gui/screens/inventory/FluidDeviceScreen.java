@@ -736,6 +736,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         // A refused mover's reason ("ERROR: pump inlet dry ...") and a hold read in the warning colour.
         var view=data.view();
+        String status=FluidStatus.forDisplay(view.status(),ClientConfig.informationDetail());
         skin.hDivider(canvas,8,imageWidth-8,imageHeight-49);
         String waiting=pending.isEmpty()?"":tr("pending_count",pending.size());
         String notice=message.isBlank()?waiting:waiting.isBlank()?message:waiting+" · "+message;
@@ -746,18 +747,18 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if(page==Page.CONTROL&&view.heat()!=null){
             // The status in words, in the player's unit; the engine's own line on hover.
-            doorStatus(canvas,skin,controlStatus(),warning(view.status())?WARN:ACCENT);
-            if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=view.status();
+            doorStatus(canvas,skin,controlStatus(status),warning(status)?WARN:ACCENT);
+            if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=status;
             renderControl(g);
             return;
         }
         // The status in words, once, on the message display (a pipe's reversed interval first); the engine's own line on hover.
-        String words=(pipe()&&view.pipeInfo().changedDirection()?tr("reversed_interval")+" ":"")+statusText(view.status());
+        String words=(pipe()&&view.pipeInfo().changedDirection()?tr("reversed_interval")+" ":"")+statusText(status);
         // A control valve with no signal says so in place of the engine's words (ValveSignal), the engine's line still on hover.
         boolean noSignal=data.valve()!=null&&data.valve().noSignal();
         if(noSignal)words=tr("valve_no_signal");
-        doorStatus(canvas,skin,words,noSignal||warning(view.status())?WARN:MUTED);
-        if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=noSignal?tr("valve_no_signal.hint")+"\n"+view.status():words.equals(view.status())?words:words+"\n"+view.status();
+        doorStatus(canvas,skin,words,noSignal||warning(status)?WARN:MUTED);
+        if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=noSignal?tr("valve_no_signal.hint")+"\n"+status:words.equals(status)?words:words+"\n"+status;
         skin.vDivider(canvas,side()+13,controlTop(),controlBottom());
         for(var label:labels)text(g,label.text(),label.x(),label.y(),MUTED,label.width());
         renderDevice(canvas,skin);
@@ -1298,8 +1299,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var p=lines.part(slot);return p==null?"NOT_VALIDATED":p.state();
     }
     /** The Control tab's status in words, in the player's unit: what the control does now, then the island's state. */
-    private String controlStatus(){
-        var data=menu.clientData();var view=data.view();String status=view.status();var heat=view.heat();
+    private String controlStatus(String status){
+        var data=menu.clientData();var view=data.view();var heat=view.heat();
         if(warning(status)||status.contains("WAITING")||status.contains("UNBOUND"))return statusText(status);
         String unit=temperatureUnit.symbol(),doing="";
         if(burners()){
@@ -1322,7 +1323,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 default->heat.limit().equals("LOW_LIMIT")?tr("heat_status.low_limit",low):tr("heat_status.manual");
             };
         }
-        String island=islandWords(status);
+        String island=islandWords(view.status());
         return doing.isEmpty()?island:island.isEmpty()?doing:doing+" · "+island;
     }
     /** The words of a controller's LIMITED clause, as the server names its actuator at that end. */

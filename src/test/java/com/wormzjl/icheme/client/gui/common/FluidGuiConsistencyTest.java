@@ -13,6 +13,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluidGuiConsistencyTest {
+    @Test void fluidStatusKeepsOperatingClausesAroundAnExtrapolationNotice(){
+        String running="DUTY INSUFFICIENT / STEADY: 90 s; release to air";
+        String notice="; outside data range: Methane liquid viscosity extrapolated below 90.69 K (+2 more)";
+        String alarms=" / CONTROL_CONFLICT: holding last accepted opening / NO POWER";
+        assertEquals(running,FluidStatus.forDisplay(running+notice,InformationDetail.NORMAL));
+        assertEquals(running+alarms,FluidStatus.forDisplay(running+notice+alarms,InformationDetail.NORMAL));
+        assertEquals(running+notice+alarms,FluidStatus.forDisplay(running+notice+alarms,InformationDetail.DETAILED));
+        String held="HELD (phases): pump inlet dry";
+        assertEquals(held,FluidStatus.forDisplay(held,InformationDetail.NORMAL));
+    }
+
     @Test void sharedDeviceFramesFitThePlayersSmallestGuiWindow(){
         for(int width=320;width<=1600;width+=7)for(int height=240;height<=900;height+=31){
             assertTrue(FluidGuiLayout.imageWidth(width)<=width-16);

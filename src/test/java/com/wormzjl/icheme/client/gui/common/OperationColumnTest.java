@@ -8,6 +8,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
@@ -100,6 +101,7 @@ public class OperationColumnTest {
             if (c.rank != Condition.Rank.TRIP) conditions.add(switch (c) {
                 case FLOODING -> new Condition.Active(c, .8, 27, "");
                 case HIGH_LOAD -> new Condition.Active(c, 1, 27, "tray 28 at 100 % of flood");
+                case ADVISORY -> new Condition.Active(c, "Warning: water carry-over at tray 8");
                 case SETPOINT_REFUSED -> new Condition.Active(c, "the setpoint solve failed (no convergence), the table of 5 s ago kept");
                 case PRODUCT_FULL -> new Condition.Active(c, .95, 1, "", new PortIndex(Port.SOUR_WATER, 0));
                 case STEAM_SHORT, PUMPAROUND_SHORT, NO_POWER, UNMETERED -> new Condition.Active(c, .95, 1, "");
@@ -564,9 +566,52 @@ public class OperationColumnTest {
         assertEquals("LIMITED: condenser, 86 %", limited.hint());
     }
 
+    @Test
+    void solverReadoutAndStatusHoverRespectTheInformationLevel() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var conditions = List.of(
+                new Condition.Active(Condition.SETPOINT_REFUSED, "Setpoints refused: old table remains"),
+                new Condition.Active(Condition.ADVISORY, "THERMAL_FIT: ideal gas heat capacity; valid to 900 K"),
+                new Condition.Active(Condition.ADVISORY, "Warning: predicted tray flooding"),
+                new Condition.Active(Condition.ADVISORY, "Warning: tray 8 uses continued properties outside the package data range"));
+        String engine = ColumnStatus.line(true, conditions, 1, Double.NaN, Double.NaN);
+        var view = new OperationView(Phase.RUNNING, conditions, 1, null, engine, true, true,
+                setpoints(1, 1, 1, false), null, List.of(), List.of(), null);
+
+        assertEquals("RUNNING; Setpoints refused: old table remains; Warning: predicted tray flooding",
+                OperationColumn.status(view, t, InformationDetail.NORMAL).hint());
+        assertEquals(engine, OperationColumn.status(view, t, InformationDetail.DETAILED).hint());
+        var normal = draw(Page.SOLVER, view, UNITS.getFirst(), t, InformationDetail.NORMAL);
+        var detailed = draw(Page.SOLVER, view, UNITS.getFirst(), t, InformationDetail.DETAILED);
+        for (var painted : List.of(normal, detailed)) {
+            assertTrue(painted.has(conditions.get(0).text()));
+            assertTrue(painted.has(conditions.get(2).text()));
+        }
+        assertFalse(normal.has(conditions.get(1).text()));
+        assertTrue(detailed.has(conditions.get(1).text()));
+        assertFalse(normal.hasStartingWith("Warning: tray 8 uses continued properties"));
+        assertTrue(detailed.hasStartingWith("Warning: tray 8 uses continued properties"));
+    }
+
+    @Test
+    void normalStatusHidesAnAdvisoryTruncatedByTheWire() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        String note = "THERMAL_FIT: heat capacity model; analytic enthalpy relative to 298.15 K";
+        var conditions = List.of(new Condition.Active(Condition.ADVISORY, note));
+        String engine = "RUNNING; cooling water 10 kg/s; THERMAL_FIT: heat capacity model; analytic";
+        var view = new OperationView(Phase.RUNNING, conditions, 1, null, engine, true, true,
+                setpoints(0, 0, 0, false), null, List.of(), List.of(), null);
+        assertEquals("RUNNING; cooling water 10 kg/s", OperationColumn.status(view, t, InformationDetail.NORMAL).hint());
+        assertEquals(engine, OperationColumn.status(view, t, InformationDetail.DETAILED).hint());
+    }
+
     private static Painted draw(Page page, OperationView view, OperationColumn.Units units, HeatControlColumn.Texts t) {
+        return draw(page, view, units, t, InformationDetail.NORMAL);
+    }
+
+    private static Painted draw(Page page, OperationView view, OperationColumn.Units units, HeatControlColumn.Texts t, InformationDetail detail) {
         int width = 420;
-        var reading = OperationReadouts.layout(page, view, units, t, width, M);
+        var reading = OperationReadouts.layout(page, view, units, t, width, M, detail);
         var box = new Rect(0, 0, width, reading.height());
         var painted = new Painted(box);
         reading.draw(painted, box, 0, M);
@@ -586,6 +631,10 @@ public class OperationColumnTest {
 
         private boolean has(String text) {
             return words.stream().anyMatch(word -> word.text().equals(text));
+        }
+
+        private boolean hasStartingWith(String text) {
+            return words.stream().anyMatch(word -> word.text().startsWith(text));
         }
 
         private int y(String text) {
