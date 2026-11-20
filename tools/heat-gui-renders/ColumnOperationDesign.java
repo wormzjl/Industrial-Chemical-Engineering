@@ -188,25 +188,25 @@ final class ColumnOperationDesign {
             disc(c, x + 27, y + 8, 2, position.waiting ? 0xFFF6D78B : 0xFF4C4331,
                     position.waiting ? 0xFFBE8533 : 0xFF27251B);
         });
-        int legend = 0xFF252B2A;
+        int legend = 0xFFE7EBE5;
         c.text("OFF", x - 21 - d.m.width("OFF"), y - 7, legend);
         c.text("ON", x + 21, y - 7, legend);
-        c.fill(x - 12, y - 12, x - 10, y - 11, legend);
-        c.fill(x + 11, y - 12, x + 13, y - 11, legend);
+        c.fill(x - 12, y - 12, x - 10, y - 11, 0xFFAAB3AE);
+        c.fill(x + 11, y - 12, x + 13, y - 11, 0xFFAAB3AE);
     }
 
-    /** A shallow die-cast case with a satin lid, lower return and two slotted lid screws. */
+    /** A shallow die-cast case with a dark face, satin sidewall and two corner screws. */
     private static void selectorCase(Canvas c, int x, int y) {
         c.fill(x - 44, y + 14, x + 45, y + 17, 0x66252B2A);
-        c.fill(x - 46, y - 13, x + 47, y + 14, 0xFF535A59);
-        c.fill(x - 44, y - 15, x + 45, y + 16, 0xFF737A78);
+        c.fill(x - 46, y - 13, x + 47, y + 14, 0xFF4D5655);
+        c.fill(x - 44, y - 15, x + 45, y + 16, 0xFF697471);
         for (int row = -13; row <= 12; row++) {
             int inset = row == -13 || row == 12 ? 44 : 45;
-            int face = shade(0xFFBFC3C0, 0xFF9CA19D, (row + 13) / 25.0);
+            int face = shade(0xFF4B5355, 0xFF373F40, (row + 13) / 25.0);
             c.hLine(x - inset, x + inset, y + row, face);
         }
-        c.hLine(x - 43, x + 43, y - 14, 0xFFD0D3CE);
-        c.hLine(x - 43, x + 43, y + 14, 0xFF5E6663);
+        c.hLine(x - 43, x + 43, y - 14, 0xFF96A19B);
+        c.hLine(x - 43, x + 43, y + 14, 0xFF515A57);
         screw(c, x - 41, y - 10);
         screw(c, x + 41, y + 9);
     }
