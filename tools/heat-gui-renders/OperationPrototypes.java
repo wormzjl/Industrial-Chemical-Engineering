@@ -14,6 +14,7 @@ import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.plant.column.SplitTable.PortIndex;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
@@ -32,6 +33,8 @@ final class OperationPrototypes {
                 new GuiPrototypes.Prototype("operation-ports", 624, 344, (d, s) -> door(d, crude(2, 3, 3), Page.PORTS, false, false, UNITS)),
                 new GuiPrototypes.Prototype("operation-ports-mass", 464, 254, (d, s) -> door(d, crude(2, 3, 3), Page.PORTS, false, false,
                         new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)), true),
+                new GuiPrototypes.Prototype("operation-outlet-limit", 464, 254, (d, s) -> door(d, outletLimited(), Page.PORTS, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-outlet-limit-narrow", 304, 224, (d, s) -> door(d, outletLimited(), Page.PORTS, false, false, UNITS), true),
                 new GuiPrototypes.Prototype("operation-hydraulics", 624, 344, (d, s) -> door(d, flooding(), Page.HYDRAULICS, false, false, UNITS)),
                 new GuiPrototypes.Prototype("operation-integrity-stopped", 624, 344, (d, s) -> door(d, stopped(), Page.INTEGRITY, false, false, UNITS)),
                 new GuiPrototypes.Prototype("operation-solver", 624, 344, (d, s) -> door(d, flooding(), Page.SOLVER, false, false, UNITS), true),
@@ -68,6 +71,14 @@ final class OperationPrototypes {
 
     private static OperationView.Stream stream(Port port, int index, double rate, double target, double kgPerMole, double temperature, double pressure, double fill) {
         return new OperationView.Stream(port, index, rate, rate * kgPerMole, target, target * kgPerMole, temperature, pressure, fill);
+    }
+
+    private static OperationView outletLimited() {
+        var base = crude(1, 3, 1);
+        var condition = new Condition.Active(Condition.PRODUCT_FULL, base.alpha(), 2, "", new PortIndex(Port.DISTILLATE, 0));
+        return new OperationView(OperationView.Phase.LIMITED, List.of(condition), base.alpha(), null,
+                "LIMITED: outlet, 86 %", true, true, base.setpoints(), null, base.streams(), base.duties(),
+                base.solve(), base.trays(), base.wear());
     }
 
     /**

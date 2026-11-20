@@ -22,3 +22,11 @@ The focused checks passed across 31 selected classes and 409 distinct tests in t
 Check parts, Start, Stop, Apply and Clean trays submit to the server immediately. Both column panels share one ordered queue per built location. One command per column runs at each engine bucket, allowing the ledger to finish Stop and the wear event to finish Clean before a later command reaches them. Accepted requests run after the menu closes. Replies identify their commands, and edits made after an Apply remain available for the next one. Process readings still come from the published snapshot.
 
 The Assembly and DCS wire revision is `icheme-11`. All 182 focused tests passed across 14 classes, including consecutive admissions, Stop–Clean–Start order, independent columns, held events, closed sessions, sequenced replies and continued input while the lamp is lit. GameTest sources compiled. Both themes and the minimum panel size were checked in the software renders.
+
+## Outlet names
+
+A full product buffer names the affected port in the Operation status and in the Ports tab's `Outlet full` row. Assembly and DCS share the port-label formatter with the actual and target readings. Fixed outlets read Off-gas, Sour water, Distillate or Bottoms. Side outlets use the design's draw name, such as Draw 2.
+
+The former product number came from the accepted split table's row position. The cycle now also reports the product's port role and draw index, including when the feed passes directly to the bottoms. The `icheme-13` Operation payload carries that identity. The cycle applies its existing throughput and accounting laws.
+
+Offline renders checked the status and the scrolled condition table at 464 × 254 and 304 × 224 in both themes. All 144 focused tests passed across seven classes, covering both cycle paths, the port labels and the shared Assembly and DCS snapshot codec. GameTest sources compiled.
