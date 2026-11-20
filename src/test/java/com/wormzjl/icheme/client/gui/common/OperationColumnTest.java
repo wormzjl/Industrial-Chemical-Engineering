@@ -613,6 +613,44 @@ public class OperationColumnTest {
     }
 
     @Test
+    void columnFeedAndVesselNozzleDrawTheSameCompositionAtTheSameWidth() {
+        var vapor = new Fraction("Methane", 1, 1);
+        var water = new Fraction("Water", 1, 1);
+        var fractions = List.of(new Fraction("Methane", .25, .08 / .38), new Fraction("Water", .75, .30 / .38));
+        var state = new StreamState(313.15, 225_000, ReadingSource.NOZZLE, List.of(
+                new PhaseShare(FluidPhase.VAPOR, .25, .08 / .38, List.of(vapor)),
+                new PhaseShare(FluidPhase.AQUEOUS, .75, .30 / .38, List.of(water))), 20, .38);
+        var feed = new Composition(CompositionKind.FEED, 0, fractions, state);
+        var column = loaded(designs().getLast()).withReadings(List.of(feed), null, null);
+        var vessel = VesselComposition.stream(new double[][]{{0, 0}, {0, 15}, {5, 0}}, 313.15, 225_000.0,
+                List.of("Methane", "Water"), List.of(.016, .020));
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        var units = UNITS.getLast();
+        var key = new StreamKey(CompositionKind.FEED, 0);
+        for (int width : List.of(172, 420)) {
+            boolean compact = CompositionCard.compactFor(width);
+            for (var selections : List.of(Map.<StreamKey, FluidPhase>of(), Map.of(key, FluidPhase.VAPOR))) {
+                var selected = selections.get(key);
+                var columnReading = OperationReadouts.layout(Page.COMPOSITIONS, column, units, words, width, M,
+                        InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, selections, compact);
+                var vesselReading = OperationReadouts.vesselComposition("Feed", false, vessel, selected, units, words,
+                        width, M, Function.identity(), compact, true);
+                var columnCard = paint(columnReading, width);
+                var vesselCard = paint(vesselReading, width);
+                assertEquals(columnReading.height(), vesselReading.height());
+                assertEquals(columnCard.words, vesselCard.words);
+                assertEquals(columnCard.fills, vesselCard.fills);
+                assertEquals(columnCard.action(columnReading, "Vapor").slot(), vesselCard.action(vesselReading, "Vapor").slot());
+                assertEquals(columnCard.action(columnReading, "Copy").slot(), vesselCard.action(vesselReading, "Copy").slot());
+                assertEquals(selected == null, vesselCard.action(vesselReading, "Vapor").active());
+                if (compact) assertEquals(vesselCard.y("Vapor"), vesselCard.y("21.1%"));
+                else assertTrue(vesselCard.y("Vapor") < vesselCard.y("21.1%"));
+            }
+        }
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
     void vesselInventoryKeepsAmountsAndMassOnlySolidsWithTheSharedCard() {
         var dust = new SolidMaterial("test:dust", "1", 1200, 820);
         var solids = new SolidInventory(List.of(

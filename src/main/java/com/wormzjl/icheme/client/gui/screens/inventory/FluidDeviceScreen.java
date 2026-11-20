@@ -994,7 +994,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (!card.equals(drawnVesselCard)) {
             var units = new OperationColumn.Units(temperatureUnit, pressureUnit, flowRateUnit, mass);
             vesselReading = OperationReadouts.vesselComposition(source.label(), source.inventory(), sample, vesselPhase,
-                    units, FluidDeviceScreen::assemblyText, vesselTable.w(), measure, this::vesselComponentName, true, !compact);
+                    units, FluidDeviceScreen::assemblyText, vesselTable.w(), measure, this::vesselComponentName, compact || CompositionCard.compactFor(vesselTable.w()), !compact);
             drawnVesselCard = card;
         }
         vesselTableScroll.layout(bounds, bounds.right() - ScrollView.BAR, vesselReading.height());

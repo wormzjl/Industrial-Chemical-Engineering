@@ -15,7 +15,6 @@ import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,7 +32,7 @@ public final class OperationColumn {
     /** The Operation page's design height, GUI px (owner's choice B: 640 by 360 at 1920 by 1080 and 2560 by 1440). */
     public static final int HEIGHT = 360;
     /** A table line's pitch on the glass, and the gap between tables. */
-    public static final int PITCH = 12, TABLE_GAP = 8;
+    public static final int PITCH = CompositionTable.PITCH, TABLE_GAP = CompositionTable.GAP;
 
     /** The client's display units. */
     public record Units(TemperatureUnit temperature, PressureUnit pressure, FlowRateUnit time, boolean mass) {
@@ -504,7 +503,7 @@ public final class OperationColumn {
     }
 
     /** A table's cell pad (the text's room in its cell is its width less this), and the widest a number cell grows. */
-    public static final int PAD = 5, CELL_MAX = 60;
+    public static final int PAD = CompositionTable.PAD, CELL_MAX = CompositionTable.CELL_MAX;
 
     /**
      * A table's columns on a glass {@code w} wide: each as wide as its widest text and its pad; the room left widens the
@@ -512,17 +511,7 @@ public final class OperationColumn {
      * where the needs fit (the gates hold that at every width the Operation page takes).
      */
     public static int[] widths(List<String[]> rows, int w, Measure m) {
-        int n = rows.getFirst().length;
-        int[] out = new int[n];
-        for (var row : rows) for (int i = 0; i < n; i++) out[i] = Math.max(out[i], m.width(row[i]) + PAD);
-        int left = w - Arrays.stream(out).sum();
-        for (int i = 1; i < n && left > 0; i++) {
-            int grow = Math.min(left / (n - i), Math.max(0, CELL_MAX - out[i]));
-            out[i] += grow;
-            left -= grow;
-        }
-        if (left > 0) out[0] += left;
-        return out;
+        return CompositionTable.widths(rows, w, m);
     }
 
     /** {@link #table(Canvas, Rect, int[], List, Measure, int[])} with every name in the text colour. */
