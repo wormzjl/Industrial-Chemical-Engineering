@@ -9,7 +9,7 @@
 
 ## Petroleum cut names
 
-The column screen used only the translated base name. All twelve Tia Juana cuts share the base label Crude oil, while their component descriptors carry distinct normal boiling ranges. Compositions now uses the same formatter as the Process Simulator. Both detail modes show the range and Detailed marks estimated cuts. The focused regression checks the displayed labels and associated percentages for a lower, bounded and upper cut alongside methane.
+The column screen used only the translated base name. All twelve Tia Juana cuts share the base label Crude oil, while their component descriptors carry distinct normal boiling ranges. Compositions now uses the same formatter as the Process Simulator. Both detail modes show the range without an estimated suffix. The focused regression checks the displayed labels and associated percentages for a lower, bounded and upper cut alongside methane.
 
 ## Data and replay
 

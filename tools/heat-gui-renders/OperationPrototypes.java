@@ -73,9 +73,9 @@ final class OperationPrototypes {
         return new GuiPrototypes.Prototype(name, width, height, (d, s) -> {
             var catalog = MaterialCatalog.bundled();
             var feed = List.of(
-                    new Fraction(catalog.name("crude_pc01").english(), .39, .20),
-                    new Fraction(catalog.name("crude_pc02").english(), .35, .30),
-                    new Fraction(catalog.name("crude_pc12").english(), .26, .50));
+                    new Fraction(catalog.name("crude_pc01").english().replace(" (estimated)", ""), .39, .20),
+                    new Fraction(catalog.name("crude_pc02").english().replace(" (estimated)", ""), .35, .30),
+                    new Fraction(catalog.name("crude_pc12").english().replace(" (estimated)", ""), .26, .50));
             var view = crude(2, 3, 3).withReadings(List.of(new Composition(CompositionKind.FEED, 0, feed)), null, null);
             var units = new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true);
             door(d, view, Page.COMPOSITIONS, false, false, units, InformationDetail.DETAILED, Group.INPUT);

@@ -6,4 +6,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Restored full petroleum-cut names in Compositions by reusing the shared material formatter. The focused tests and both panel sizes passed (`f712764e4`).
 
+- 2026-11-20. Removed the estimated suffix from composition names in both detail modes. The 24 focused tests and both panel sizes passed (`32c6d5a5a`).
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.
