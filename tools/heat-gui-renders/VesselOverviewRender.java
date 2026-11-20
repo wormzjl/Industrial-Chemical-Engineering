@@ -53,6 +53,8 @@ final class VesselOverviewRender {
         }
         out.add(new GuiPrototypes.Prototype(PREFIX + "drum-wide", 720, 320,
                 (d, s) -> draw(d, drum(false, false), false, false, true), true));
+        out.add(new GuiPrototypes.Prototype(PREFIX + "drum-streams", 720, 720,
+                (d, s) -> draw(d, drum(false, false), false, false, true), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "dense-composition", 620, 160,
                 (d, s) -> drawDenseComposition(d)));
         out.add(sheet("drum-unsettled", false, (d, s) -> draw(d, drum(true, true), false, false, false)));
@@ -135,8 +137,12 @@ final class VesselOverviewRender {
         for (var phase : moles) for (int i = 0; i < phase.length; i++) mass += phase[i] * WEIGHTS.get(i);
         var state = new FluidView.State(pressure, temperature, oil + water + gas, mass,
                 new double[]{oil, water, gas}, moles, SolidInventory.EMPTY, g.capacity());
+        var carried = switch (g.form()) {
+            case HORIZONTAL_DRUM, VERTICAL_DRUM -> new FluidView.CarryOver(.012, 0.0, .006);
+            default -> null;
+        };
         return new FluidView(1, 0, 0, 0, "Operating", state, 0, List.of())
-                .withTank(new FluidView.Tank(g.height(), open, 0, 0, g.capacity(), pressure, basePressure, g))
+                .withTank(new FluidView.Tank(g.height(), open, 0, 0, g.capacity(), pressure, basePressure, g, carried))
                 .withIntegrity(new FluidView.Integrity(used, .08, "uniform", 10_800.0, "carbon_steel"), null);
     }
 
@@ -215,33 +221,55 @@ final class VesselOverviewRender {
         var glass = d.well(outer);
         boolean compact = places.compact();
         var t = GuiPrototypes.TEXTS;
-        if (!compact) {
-            String title = t.get("overview.composition");
-            d.c.text(title, glass.x() + (glass.w() - d.m.width(title)) / 2, glass.y() + 5, Palette.MUTED);
-        }
+        String title = t.get("overview.composition");
+        d.c.text(title, glass.x() + (glass.w() - d.m.width(title)) / 2, glass.y() + 5, Palette.MUTED);
         var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, glass.h() - 21);
         var table = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
         var u = OperationPrototypes.UNITS;
         var units = new OperationColumn.Units(u.temperature(), u.pressure(), u.time(), mass);
         var catalog = MaterialCatalog.bundled();
-        var sample = feed ? VesselComposition.stream(new double[][]{
-                {0, .014, .023, 0, .108, .117, .16}, {0, 0, 0, .035, 0, 0, 0}, {.026, .021, 0, 0, 0, 0, 0}},
-                322.15, 256_000.0, COMPONENTS, WEIGHTS)
-                : VesselComposition.inventory(s.view().state(), COMPONENTS, WEIGHTS);
-        var selected = feed ? CompositionPhase.ORGANIC : null;
-        var reading = OperationReadouts.vesselComposition(feed ? "Feed" : t.get("overview.inventory"), !feed, sample,
-                selected, units, GuiPrototypes.DIALOG, table.w(), d.m,
-                id -> catalog.name(id).english().replace(" (estimated)", ""), compact || CompositionCard.compactFor(table.w()), !compact);
+        var order = OperationReadouts.componentOrder(catalog);
+        java.util.function.Function<String, String> names = id -> catalog.name(id).english().replace(" (estimated)", "");
+        var words = GuiPrototypes.DIALOG;
+        var cards = new ArrayList<CompositionCard<String, CompositionPhase>>();
+        var inventory = VesselComposition.inventory(s.view().state(), COMPONENTS, WEIGHTS);
+        cards.add(OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true, inventory, null,
+                units, words, names, order, compact));
+        for (var marker : s.markers()) {
+            if (marker.part() != NOZZLE) continue;
+            String label = marker.tooltip().getFirst();
+            if (marker.flow() == IN) label = t.get("overview.direction_in", label);
+            else if (marker.flow() == OUT) label = t.get("overview.direction_out", label);
+            var selected = feed && marker.key().equals("feed") ? CompositionPhase.ORGANIC : null;
+            cards.add(OperationReadouts.vesselCard(marker.key(), label, false, stream(s, marker), selected,
+                    units, words, names, order, compact));
+        }
+        var reading = CompositionCard.layout(cards, table.w(), d.m, compact || CompositionCard.compactFor(table.w()));
         var scroll = scroll(d, bounds, reading.height());
+        if (feed && !d.end) scroll.scrollTo(reading.headerOffset("feed", table.h()));
         d.c.clip(bounds);
-        reading.draw(d.c, table, scroll.offset(), d.m, d.skin);
+        reading.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
         int y = outer.y() + 6, left = outer.x() + 7, right = outer.right() - 7;
         EquipmentOverviewPrototypes.tab(d, new Rect(left, y, 18, 16), "‹", false);
         EquipmentOverviewPrototypes.tab(d, new Rect(right - 18, y, 18, 16), "›", false);
-        if (compact)
-            EquipmentOverviewPrototypes.tab(d, new Rect(left + 22, y, right - left - 44, 16), t.get("overview.whole_sample"), false);
+    }
+
+    private static VesselComposition stream(Sample sample, VesselFigure.Marker marker) {
+        if (marker.flow() == UNATTACHED) return null;
+        if (marker.flow() == IDLE)
+            return VesselComposition.stream(new double[3][COMPONENTS.size()], null, null, COMPONENTS, WEIGHTS);
+        double[][] amounts = new double[3][COMPONENTS.size()];
+        switch (marker.key()) {
+            case "feed" -> amounts = new double[][]{{0, .014, 0, 0, .108, 0, 0},
+                    {0, 0, 0, .035, 0, 0, 0}, {.026, 0, 0, 0, 0, 0, 0}};
+            case "vapour" -> { amounts[2][0] = .026; amounts[2][1] = .012; amounts[0][4] = .0002; }
+            case "water" -> amounts[1][3] = .035;
+            default -> { amounts[0][4] = .108; amounts[0][5] = .017; }
+        }
+        var state = sample.view().state();
+        return VesselComposition.stream(amounts, state.temperature(), state.pressure(), COMPONENTS, WEIGHTS);
     }
 
     /** Two accepted samples held in different storage rows use the same dense tab. */
