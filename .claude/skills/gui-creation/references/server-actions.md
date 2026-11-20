@@ -21,7 +21,10 @@ A packet handler never forces a process update, and neither does opening a menu.
 - Once accepted, a command runs on its bucket even if the screen closed first (owner 2026-10-28, "Run it after
   close"). Closing ends the subscription, not the input. Its action does not check the screen again, and nothing may
   bring back drop-on-close in `PresentationMailbox`.
-- Allow subsequent valid inputs while earlier commands await acknowledgement. Submit each process command to the server queue at once, preserve execution order for its target and correlate each answer with its command. Show pending intent immediately and keep engine readouts tied to published snapshots.
+- Allow subsequent valid inputs while earlier commands await acknowledgement. Submit each process command to the server
+  queue at once and correlate each answer with its request. Show pending intent immediately and keep engine readouts tied
+  to published snapshots. The latest valid same-interval setting wins for its target. Independent edits and intentional
+  ordered operations retain their meaning. See the [engine schedule](../../../../documentation/reference/rules/engine-schedule.md).
 - The fluid route sends no reply from the handler: it queues a ledger event, and the engine composes the reply with
   the menu's next bucket.
 - The screen must not say something is done before its bucket. "Saved: the constructor imports this design" appears

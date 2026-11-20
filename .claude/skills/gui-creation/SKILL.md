@@ -11,9 +11,9 @@ The owner's rules for every screen, from batch `documentation/2026-10-28-gui-too
 ## Workflow
 
 1. Read `documentation/2026-10-28-gui-toolkit/README.md` and `GUI_REVIEW.md` for the current state.
-2. Prototype first: draw the screen with `tools/heat-gui-renders/GuiPrototypes.java` (both doors, opened and scrolled
-   to the end) and show the owner. Where the choice is open, render two to four options side by side and let the
-   owner pick; build only the picked one.
+2. Prototype a new design with `tools/heat-gui-renders/GuiPrototypes.java` and show both themes, including the scrolled
+   ends. Where the owner has already approved the layout and asked to port it, reuse that layout and render the port
+   for verification. Show choices when the design itself is still open.
 3. Build the rows in a builder class with no Minecraft classes (as `HeatControlColumn`, `DeviceColumn`,
    `DialogColumns`, `ConstructorColumn`, `AssemblyColumn`, `CalculatorColumn`), so the gates and the render tool place
    the same rows the screen draws. A drawing with hit tests goes in its own Minecraft-free class (`AssemblyBlock`, `HeatFlowsheet`).
@@ -27,6 +27,7 @@ The steps for each kind of job are in `references/`. Read the one the job needs:
 | A prototype, an option sheet, a builder, a key, a page, a dialog, a device row, a drawing, the finish | `references/recipes.md` |
 | A press that changes something on the server | `references/server-actions.md` |
 | A page that does not fit, a screen's scale, a design height | `references/fit-and-scale.md` |
+| An equipment Overview, a process-port sample or a composition card | `references/equipment-overviews.md` |
 
 ## The kit (`client/gui/common/kit/`)
 
@@ -103,7 +104,9 @@ mean two things, ask. When a fix changes what the player sees, or rests on an as
 - In a column, every entry's and meter's box is `Column.BOX` (46 px) wide at one place in its row, and its unit sits
   after it in one place, `Column.UNIT` (23 px). Boxes and units stand in line down the whole column, whatever unit a
   row holds. Never size a box from its own unit or value.
-- A unit wider than its place (kmol/min, m³/min, kPa/m) is the label's last line ("Flow" over "kmol/min").
+- Keep units immediately after the value or entry, including long units such as kmol/min, m³/min and mm/y. Give the
+  column a shared unit slot large enough for those rows. Fit by widening the pane, wrapping the label, or reflowing
+  the panes at the compact width.
 - A group's labels stand all beside their boxes (two lines at most, words whole) or all above them. Never mix.
 - Buttons in a row share its width; where a text does not fit, every button of the row stacks to the full width.
 - Shared frame parts come from one layout class (`client/gui/common/FluidGuiLayout`: `footer`, `softKeys`, `tabs`,
@@ -113,8 +116,9 @@ mean two things, ask. When a fix changes what the player sees, or rests on an as
 
 ## Stable widgets
 
-- Rows with widgets (switches, set points, selectors, display keys) come before rows whose texts follow the plant
-  (levels, openings, readings). The screen then places widgets at a rebuild and the texts again each frame.
+- Keep the rows before a widget stable as values change. Controls usually precede live rows. Equipment Overview
+  accessory controls sit below the fixed Readings group. The screen places widgets at a rebuild and reads texts again
+  each frame.
 - A widget never moves while the plant's values change (`DeviceColumnTest.aWidgetKeepsItsSlotWhileTheReadingsChange`).
 - A warning that follows what the player types (no range, no size) is the column's last row, and the panel is sized
   for the rows with it, so neither the panel nor a widget moves while the player types (`DialogColumnsTest`).
