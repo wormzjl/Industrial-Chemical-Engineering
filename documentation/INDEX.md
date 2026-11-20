@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-20-furnace-fuel-buffer/](2026-11-20-furnace-fuel-buffer/README.md) | One minute of rated furnace firing on methane | In progress since 2026-11-20 |
 | [2026-11-20-information-detail/](2026-11-20-information-detail/README.md) | Client-wide information levels for process GUIs | In progress since 2026-11-20 |
 | [2026-11-20-equipment-gui-controls/](2026-11-20-equipment-gui-controls/README.md) | Equipment rotary selectors and aqueous phase labels | In progress since 2026-11-20 |
 | [2026-11-20-interaction-queue-audit/](2026-11-20-interaction-queue-audit/README.md) | Immediate input and queued engine actions | In progress since 2026-11-20 |
