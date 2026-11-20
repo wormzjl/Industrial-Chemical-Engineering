@@ -84,10 +84,14 @@ public final class GuiPrototypes {
             ColumnOperationDesign.render(out);
             return;
         }
-        // The pollution map sheets alone need no material catalog either.
-        var all = System.getProperty("only", "").startsWith("pollution-map") ? pollutionMap() : prototypes();
+        String only = System.getProperty("only", "");
+        // A focused render can skip the unrelated equipment fixtures.
+        List<Prototype> all;
+        if (only.startsWith("pollution-map")) all = pollutionMap();
+        else if (only.startsWith("boundary-overview-built")) all = BoundaryOverviewRender.sheets();
+        else all = prototypes();
         for (var p : all) {
-            if (!p.file().startsWith(System.getProperty("only", ""))) continue;
+            if (!p.file().startsWith(only)) continue;
             var titles = new ArrayList<>(List.of("Light panel (3a)", "Dark panel (3c)"));
             var pages = new ArrayList<>(List.of(render(p, PanelSkin.LIGHT, false), render(p, PanelSkin.DARK, false)));
             if (p.scrolls()) {
@@ -110,6 +114,7 @@ public final class GuiPrototypes {
         out.addAll(EquipmentOverviewPrototypes.sheets());
         out.addAll(StorageOverviewPrototypes.sheets());
         out.addAll(VesselOverviewRender.sheets());
+        out.addAll(BoundaryOverviewRender.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
