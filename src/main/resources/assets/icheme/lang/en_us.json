@@ -1294,7 +1294,7 @@
   "gui.icheme.assembly.operation.composition.return_unavailable": "No process return sample",
   "gui.icheme.assembly.operation.composition.whole": "Whole stream",
   "gui.icheme.assembly.operation.composition.copy.label": "Copy",
-  "gui.icheme.assembly.operation.composition.copy.hint": "Copy whole-stream composition and available temperature and pressure to the process clipboard.",
+  "gui.icheme.assembly.operation.composition.copy.hint": "Copy the whole stream as JSON, including available temperature, pressure and flow rates.",
   "gui.icheme.assembly.operation.composition.copy.ok": "Copied %s.",
   "gui.icheme.assembly.operation.composition.copy.missing_temperature": "Copied %s. Temperature unavailable.",
   "gui.icheme.assembly.operation.composition.copy.missing_pressure": "Copied %s. Pressure unavailable.",

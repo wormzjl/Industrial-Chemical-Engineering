@@ -1,9 +1,14 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +31,7 @@ public final class SheetClipboard {
     public record Pasted(Flowsheet.Feed feed, int placed, List<String> left) {
     }
 
+    private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final double FLOW_WHEN_NONE = 100 * SheetUnits.KMOL_PER_HOUR;
     private static @Nullable Held held;
 
@@ -68,6 +74,43 @@ public final class SheetClipboard {
         if (amounts.isEmpty()) return null;
         var state = stream.state();
         return new Held(source, amounts, state == null ? Double.NaN : state.temperature(), state == null ? Double.NaN : state.pressure());
+    }
+
+    /** The published bulk composition and available stream conditions as clipboard JSON, in the display's component order. */
+    public static String columnStreamJson(String source, OperationView.Composition stream, Comparator<String> componentOrder) {
+        var json = new JsonObject();
+        json.addProperty("source", source);
+        json.addProperty("kind", stream.kind().name());
+        json.addProperty("index", stream.index());
+        var state = stream.state();
+        double molarFlow = Double.NaN, massFlow = Double.NaN;
+        if (state != null) {
+            addFinite(json, "temperature_kelvin", state.temperature());
+            addFinite(json, "pressure_pascal", state.pressure());
+            molarFlow = state.molarFlow();
+            massFlow = state.massFlow();
+            addFinite(json, "molar_flow_mol_s", molarFlow);
+            addFinite(json, "mass_flow_kg_s", massFlow);
+        }
+
+        var fractions = new ArrayList<>(stream.fractions());
+        fractions.sort(Comparator.comparing(OperationView.Fraction::component, componentOrder));
+        var components = new JsonArray();
+        for (var fraction : fractions) {
+            var component = new JsonObject();
+            component.addProperty("id", fraction.component());
+            component.addProperty("mole_fraction", fraction.moleFraction());
+            component.addProperty("mass_fraction", fraction.massFraction());
+            addFinite(component, "molar_flow_mol_s", molarFlow * fraction.moleFraction());
+            addFinite(component, "mass_flow_kg_s", massFlow * fraction.massFraction());
+            components.add(component);
+        }
+        json.add("components", components);
+        return JSON.toJson(json);
+    }
+
+    private static void addFinite(JsonObject json, String key, double value) {
+        if (Double.isFinite(value)) json.addProperty(key, value);
     }
 
     /** A feed as set on the sheet. */

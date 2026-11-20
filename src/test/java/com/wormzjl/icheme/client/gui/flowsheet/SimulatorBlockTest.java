@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.wormzjl.icheme.client.gui.screens.inventory.SimulatorBlockHost;
 import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.column.v3.V3ColumnDisplayResult;
@@ -22,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -357,6 +359,61 @@ class SimulatorBlockTest {
         assertEquals(2e5, pasted.feed().pressure());
         assertEquals(1.2500000003, pasted.feed().amounts().get("n_decane"), 1e-12);
         assertNull(SheetClipboard.columnStream("No sample", new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of())));
+    }
+
+    @Test
+    void columnClipboardJsonKeepsExactBulkValuesInBoilingPointOrder() {
+        var water = new OperationView.Fraction("water", .87499999997, .44);
+        var decane = new OperationView.Fraction("n_decane", .12500000003, .56);
+        var state = new OperationView.StreamState(365.132, 211234.5678, OperationView.ReadingSource.NOZZLE, List.of(
+                new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, decane.moleFraction(), decane.massFraction(),
+                        List.of(new OperationView.Fraction(decane.component(), 1, 1))),
+                new OperationView.PhaseShare(OperationView.FluidPhase.AQUEOUS, water.moleFraction(), water.massFraction(),
+                        List.of(new OperationView.Fraction(water.component(), 1, 1)))), 10.234567891, .43123456789);
+        var composition = new OperationView.Composition(OperationView.CompositionKind.DRAW, 2, List.of(decane, water), state);
+        var boilingPoints = Map.of("water", 373.15, "n_decane", 447.27);
+        String source = "Column \"A\"\ndraw\\3";
+        var json = JsonParser.parseString(SheetClipboard.columnStreamJson(source, composition,
+                Comparator.comparingDouble(boilingPoints::get))).getAsJsonObject();
+
+        assertEquals(source, json.get("source").getAsString());
+        assertEquals("DRAW", json.get("kind").getAsString());
+        assertEquals(2, json.get("index").getAsInt());
+        assertEquals(state.temperature(), json.get("temperature_kelvin").getAsDouble());
+        assertEquals(state.pressure(), json.get("pressure_pascal").getAsDouble());
+        assertEquals(state.molarFlow(), json.get("molar_flow_mol_s").getAsDouble());
+        assertEquals(state.massFlow(), json.get("mass_flow_kg_s").getAsDouble());
+        var rows = json.getAsJsonArray("components");
+        assertEquals(2, rows.size());
+        var waterRow = rows.get(0).getAsJsonObject();
+        assertEquals(water.component(), waterRow.get("id").getAsString());
+        assertEquals(water.moleFraction(), waterRow.get("mole_fraction").getAsDouble());
+        assertEquals(water.massFraction(), waterRow.get("mass_fraction").getAsDouble());
+        assertEquals(state.molarFlow() * water.moleFraction(), waterRow.get("molar_flow_mol_s").getAsDouble());
+        assertEquals(state.massFlow() * water.massFraction(), waterRow.get("mass_flow_kg_s").getAsDouble());
+        assertEquals(decane.component(), rows.get(1).getAsJsonObject().get("id").getAsString());
+    }
+
+    @Test
+    void columnClipboardJsonKeepsEveryComponentAndOmitsOnlyUnavailableReadings() {
+        var fractions = new ArrayList<OperationView.Fraction>();
+        for (int i = 0; i < 65; i++) fractions.add(new OperationView.Fraction("component_" + i, 1.0 / 65, 1.0 / 65));
+        var state = new OperationView.StreamState(Double.NaN, 1e5, OperationView.ReadingSource.COLUMN_CYCLE, List.of(),
+                0, Double.NaN);
+        var composition = new OperationView.Composition(OperationView.CompositionKind.FEED, 0, fractions, state);
+        var json = JsonParser.parseString(SheetClipboard.columnStreamJson("Feed", composition, Comparator.naturalOrder())).getAsJsonObject();
+
+        assertFalse(json.has("temperature_kelvin"));
+        assertFalse(json.has("mass_flow_kg_s"));
+        assertEquals(1e5, json.get("pressure_pascal").getAsDouble());
+        assertEquals(0, json.get("molar_flow_mol_s").getAsDouble());
+        var rows = json.getAsJsonArray("components");
+        assertEquals(65, rows.size());
+        for (var row : rows) {
+            var component = row.getAsJsonObject();
+            assertEquals(0, component.get("molar_flow_mol_s").getAsDouble());
+            assertFalse(component.has("mass_flow_kg_s"));
+        }
     }
 
     @Test

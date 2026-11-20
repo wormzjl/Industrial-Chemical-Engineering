@@ -789,7 +789,9 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         if (source == null) return;
         String name = key.name(AssemblyScreen::lang);
         var held = SheetClipboard.columnStream(name, source);
-        if (held == null) return;
+        if (held == null || minecraft == null) return;
+        minecraft.keyboardHandler.setClipboard(SheetClipboard.columnStreamJson(name, source,
+                OperationReadouts.componentOrder(MaterialRuntime.active())));
         SheetClipboard.copy(held);
         boolean temperature = Double.isFinite(held.temperature()), pressure = Double.isFinite(held.pressure());
         String feedback = temperature ? (pressure ? "ok" : "missing_pressure")
