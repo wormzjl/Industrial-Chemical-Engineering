@@ -550,6 +550,11 @@ public final class ColumnOperationGameTests {
         log("feed_mol_s={} design_mol_s={} members={}", feed, life.design(), life.members.size());
         life.check(Math.abs(feed - life.design()) <= .01 * life.design(), "The feed runs at the design rate: " + feed + " of " + life.design());
         for (var s : view.streams()) life.check(s.rate() > 0, "Every stream runs: " + s.port() + s.index());
+        var drawSamples = view.compositions().stream()
+                .filter(s -> s.kind() == OperationView.CompositionKind.PUMPAROUND_DRAW).toList();
+        life.check(drawSamples.size() == unit.setpoints().pumparoundsPerFeed().length
+                        && drawSamples.stream().allMatch(s -> !s.fractions().isEmpty()),
+                "Every pumparound has a solved draw-tray composition");
 
         var ports = new HashSet<Long>();
         for (var s : unit.stations()) ports.add(s.device());
@@ -606,6 +611,13 @@ public final class ColumnOperationGameTests {
         log("condenser_W={} condenser_K={} water_kg_s={} warm_K={} expected_K={}", duty, life.unit().setpoints().condenserTemperature(), flow, warm, expected);
         life.check(duty < 0 && flow > 0, "The condenser rejects heat to running water: " + duty + " W, " + flow + " kg/s");
         life.check(Math.abs(warm - expected) <= HEAT_TOLERANCE * expected, "The water warms by Q/(m c_p): " + warm + " K, " + expected + " K expected");
+        var snapshot = AssemblyService.operation(rig.plant.level, rig.plant.column.origin(), null);
+        var coolingWater = snapshot.compositions().stream().filter(s ->
+                s.kind() == OperationView.CompositionKind.CONDENSER_WATER_IN
+                || s.kind() == OperationView.CompositionKind.CONDENSER_WATER_OUT).toList();
+        life.check(coolingWater.size() == 2 && !coolingWater.getFirst().fractions().isEmpty()
+                        && coolingWater.getFirst().fractions().equals(coolingWater.getLast().fractions()),
+                "The installed condenser publishes the same actual components at its water inlet and outlet");
     }
 
     /** The column at its outlet's limit with the feed all but cut; a column that stops instead fails the test. */

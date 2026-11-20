@@ -210,25 +210,39 @@ public final class SheetSizing {
      * its block's material. A kind with no fluid device, whose material does not matter, stays carbon steel.
      */
     public static List<SentDesign> designs(Flowsheet sheet, Sized sized, Function<String, com.wormzjl.icheme.science.integrity.Metallurgy> material) {
-        var names = new HashMap<String, String>();
-        for (var unit : sheet.units()) names.put(unit.id(), unit.name());
+        var units = new HashMap<String, Flowsheet.Unit>();
+        for (var unit : sheet.units()) units.put(unit.id(), unit);
         var out = new ArrayList<SentDesign>();
         for (var entry : sized.units().entrySet()) {
             String id = entry.getKey();
-            var held = sheet.sizing().unit(id).size();
-            UnitSize size = held != null ? held : entry.getValue().size();
-            // A pump goes with its duty and its design speed, as the Build list shows it (owner item 3).
-            var shape = size == null ? null : size instanceof PumpSizing.Size pump
-                    ? PumpSizing.built(pump, PumpSizing.Duty.of(entry.getValue().rating())) : UnitSize.built(size);
+            var size = exportSize(sheet, id, entry.getValue());
+            var shape = exportShape(size, entry.getValue().rating());
             if (shape == null) continue;
             int slash = id.indexOf('/');
             String block = slash < 0 ? id : id.substring(0, slash), member = slash < 0 ? "" : id.substring(slash + 1);
             if (shape.column() || shape.fluidDevice()) shape = shape.withMaterial(material.apply(block));
-            var column = size instanceof ColumnSizing.Size c ? new ColumnDesign(c.layout(), c.diameter()) : null;
-            out.add(new SentDesign(names.getOrDefault(block, block), member, size.count(), shape, column));
+            var source = units.get(block);
+            ColumnDesign column = null;
+            if (size instanceof ColumnSizing.Size c) {
+                var specs = ColumnMemberSizingSpecs.of(sheet, sized, block, c, shape, source);
+                column = new ColumnDesign(c.layout().withDesignSpecs(specs), c.diameter());
+                shape = EquipmentShape.column(column.diameter(), column.trays(), shape.front(), shape.support()).withMaterial(shape.material());
+            }
+            out.add(new SentDesign(source == null ? block : source.name(), member, size.count(), shape, column));
             if (out.size() == SentDesign.MAX) break;
         }
         return out;
+    }
+
+    static @Nullable UnitSize exportSize(Flowsheet sheet, String id, SizedUnit sized) {
+        var held = sheet.sizing().unit(id).size();
+        return held == null ? sized.size() : held;
+    }
+
+    static @Nullable EquipmentShape exportShape(@Nullable UnitSize size, Rating rating) {
+        // A pump goes with its duty and its design speed, as the Build list shows it.
+        return size == null ? null : size instanceof PumpSizing.Size pump
+                ? PumpSizing.built(pump, PumpSizing.Duty.of(rating)) : UnitSize.built(size);
     }
 
     /**

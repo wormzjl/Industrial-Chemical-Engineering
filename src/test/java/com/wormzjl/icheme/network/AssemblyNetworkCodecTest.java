@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.BlockPos;
@@ -115,6 +116,28 @@ class AssemblyNetworkCodecTest {
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();
+        }
+    }
+
+    @Test void compositionsAndAuxiliaryReadingsCrossWithOrWithoutAnAcceptedSolve() {
+        var points = com.wormzjl.icheme.client.gui.common.OperationColumnTest.setpoints(2, 4, 4, true);
+        var idle = OperationView.idle(OperationView.Phase.NOT_READY, "waiting", points);
+        var running = com.wormzjl.icheme.client.gui.common.OperationColumnTest.loaded(points);
+        var fluids = List.of(
+                new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of(
+                        new OperationView.Fraction("nitrogen", .75, .82),
+                        new OperationView.Fraction("water", .25, .18))),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW, 2, List.of()),
+                new OperationView.Composition(OperationView.CompositionKind.EJECTOR_MOTIVE, 0, List.of(
+                        new OperationView.Fraction("water", 1, 1))));
+        var ejector = new OperationView.Ejector(18_000, 112_000, 670_000, .25, 13.88);
+        for (var snapshot : List.of(
+                idle.withReadings(fluids, OperationView.AirCondenser.UNKNOWN, OperationView.Ejector.UNKNOWN),
+                running.withReadings(fluids, new OperationView.AirCondenser(-260_000), ejector))) {
+            assertEquals(snapshot, roundTrip(AssemblyView.NO_DESIGN.withOperation(snapshot)).operation());
+            var bytes = AssemblyNetwork.encodeOperation(snapshot);
+            assertEquals(snapshot, AssemblyNetwork.decodeOperation(bytes));
+            assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length - 1)));
         }
     }
 

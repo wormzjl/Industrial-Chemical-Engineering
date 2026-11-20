@@ -581,6 +581,12 @@ class ColumnRunTest {
         var designedFeed=withDesign.streams().getFirst();
         assertEquals(feed.targetRate()*(weights[other]+3*weights[water])/4,designedFeed.targetMassRate(),1e-12);
         assertEquals(feed.massRate(),designedFeed.massRate(),0,"the design composition does not affect the actual rate");
+        var feedComposition=withDesign.compositions().stream()
+                .filter(s->s.kind()==OperationView.CompositionKind.FEED).findFirst().orElseThrow();
+        var productComposition=withDesign.compositions().stream()
+                .filter(s->s.kind()==OperationView.CompositionKind.DISTILLATE).findFirst().orElseThrow();
+        assertEquals(List.of(new OperationView.Fraction(com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.NITROGEN,1,1)),feedComposition.fractions());
+        assertEquals(feedComposition.fractions(),productComposition.fractions(),"the booked product carries the same nitrogen");
         assertEquals(18_300,withDesign.trays().designDrop(),0);
         assertEquals(.72,withDesign.trays().designFlood(),0);
         assertEquals(4,withDesign.trays().designTray());
@@ -1454,12 +1460,14 @@ class ColumnRunTest {
         airSurface=40;
         var r=rig(0);r.world().runTo(3000);
         String status=r.ops().status(r.unit());var last=r.ops().last(r.unit());
-        var fans=r.ops().view(r.unit(),r.world().ledger.onlineTick()).duties().stream().filter(d->d.kind()==OperationView.DutyKind.FANS).findFirst().orElseThrow();
+        var view=r.ops().view(r.unit(),r.world().ledger.onlineTick());
+        var fans=view.duties().stream().filter(d->d.kind()==OperationView.DutyKind.FANS).findFirst().orElseThrow();
         double speed=r.ops().run(r.unit()).table.fans(40,last.feedMoles()/CYCLE_SECONDS);
         System.out.printf(Locale.ROOT,"U2_FANS speed=%.4f booked=%.1f W solved=%.1f W | %s%n",speed,fans.booked(),fans.solved(),status);
         assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),status);
         assertTrue(speed>0&&speed<1,"the fans run below full speed: "+speed);
         assertEquals(com.wormzjl.icheme.science.equipment.HeatSides.fanPower(40,speed),fans.booked(),1e-9*fans.booked());
+        assertEquals(last.condenser()/CYCLE_SECONDS,view.airCondenser().dutyWatts(),0,"the air duty is thermal cooling, apart from fan power");
         assertEquals(.4,r.ops().run(r.unit()).table.fans(40,.5),1e-12,"40 % of full speed at the set feed");
         assertEquals(com.wormzjl.icheme.science.equipment.HeatSides.fanPower(40,1)*.4*.4*.4,fans.solved(),1e-9*fans.solved(),"the power by the cube of the speed");
         assertTrue(status.contains(String.format(Locale.ROOT,"air fans %.0f %%",100*speed)),status);

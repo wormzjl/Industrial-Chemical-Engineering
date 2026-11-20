@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.SplitTable;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
 import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
@@ -141,6 +142,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** What the last cycle and the solves found (W1): the step's conditions, then the solve's and the notices. */
         List<Condition.Active> conditions=List.of();
         ColumnCycle.Step last;
+        /** The table that booked the last step, for its product order and condenser heat split. */
+        SplitTable lastTable;
         /** Duration and tray capacity used for the last step, before this cycle's wear is booked. Presentation only. */
         double lastSeconds,lastTrayCapacity;
         /** The solve in flight, the tick of the last one asked, the warm seed. */
@@ -183,6 +186,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
          * none until its first solve, and its coolers read the ceiling alone.
          */
         List<com.wormzjl.icheme.science.fluid.network.HeatCurve> curves=List.of(),curvesBefore=List.of();
+        /** Draw-tray oil compositions sampled by the accepted solve, for display only. */
+        List<OperationView.Composition> pumparoundCompositions=List.of();
         /** The draw curves in force with the table at {@code tick}. */
         List<com.wormzjl.icheme.science.fluid.network.HeatCurve> curvesAt(long tick){return before!=null&&tick<applied?curvesBefore:curves;}
         /**
@@ -412,11 +417,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(r==null)return new OperationView(OperationView.Phase.STOPPED,List.of(),0,null,
                 "STOPPED",false,true,set,null,List.of(),List.of(),null,trays,wear(u,0));
         var t=r.table;var step=r.last!=null&&!r.last.tripped()?r.last:null;
+        var bookedTable=step==null?null:r.lastTable;
         double seconds=r.lastSeconds;
         // The cycle demands its inlets at the accepted set points (W2); the view shows the requested ones beside them where they differ.
         var demanded=running(u,t);var accepted=t!=null&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
         var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
         var streams=new ArrayList<OperationView.Stream>();
+        var compositions=new ArrayList<OperationView.Composition>();
         double[][] referenceProducts=t==null?null:referenceProducts(t);
         int water=axis.indexOf(SplitTable.WATER);
         double[] steamTargets=set.steamPerFeed(),drawTargets=set.drawsPerFeed(),steamDemand=demanded.steamPerFeed();
@@ -439,8 +446,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     targetMass=target==0?0:water<0?Double.NaN:target*weights[water];
                 }
             } else {
+                int bookedProduct=bookedTable==null?-1:bookedTable.product(s.port(),s.index());
+                if(bookedProduct>=0)actual=step.products().get(bookedProduct);
                 if(product>=0) {
-                    if(step!=null&&product<step.products().size())actual=step.products().get(product);
                     double capacity=set.designFeedRate()*bufferSeconds()*t.perFeed(product);
                     if(capacity>0)held=s.account().total()/capacity;
                 }
@@ -455,12 +463,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     targetMass=product<0?0:set.feedRate()*mass(referenceProducts[product]);
                 }
             }
-            boolean absentProduct=!s.port().inlet()&&step!=null&&product<0;
+            boolean absentProduct=!s.port().inlet()&&step!=null&&actual==null;
             double rate=actual!=null?actual.total()/seconds:absentProduct?0:Double.NaN;
             double massRate=actual!=null?mass(actual.moles())/seconds:absentProduct?0:Double.NaN;
             double temperature=portTemperature(t,s.port(),s.index(),product,actual);
             streams.add(new OperationView.Stream(s.port(),s.index(),rate,massRate,target,targetMass,temperature,pressure,held));
+            compositions.add(new OperationView.Composition(OperationView.CompositionKind.of(s.port()),s.index(),
+                    actual==null?List.of():fractions(axis,weights,actual.moles())));
         }
+        for(int j=0,n=set.pumparoundsPerFeed().length;j<n;j++)compositions.add(j<r.pumparoundCompositions.size()
+                ?r.pumparoundCompositions.get(j):new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,j,List.of()));
         var duties=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Duty>();
         if(t!=null) {
             double f=set.feedRate();
@@ -480,8 +492,39 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double taken=step.feedMoles()/seconds;
             trays=trays.withActual(drop(t,taken),t.flood().fraction(taken)/r.lastTrayCapacity,t.flood().tray()+1);
         }
+        var air=u.airSurface()>0?new OperationView.AirCondenser(
+                bookedTable==null?Double.NaN:step.condenser()*(1-bookedTable.waterShare())/seconds):null;
         return new OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
-                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r.wallRate));
+                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r.wallRate),
+                compositions,air,null);
+    }
+
+    /** Fluid-only fractions of a booked account or pipe transfer, in material-axis order. */
+    static List<OperationView.Fraction> fractions(List<String> components,double[] weights,double[] moles) {
+        double total=0;
+        for(double n:moles)total+=n;
+        double mass=PortAccounts.mass(weights,moles);
+        if(!(total>0)||!(mass>0)||!Double.isFinite(total)||!Double.isFinite(mass))return List.of();
+        var fractions=new ArrayList<OperationView.Fraction>();
+        for(int c=0;c<moles.length;c++)if(moles[c]>0)
+            fractions.add(new OperationView.Fraction(components.get(c),moles[c]/total,moles[c]*weights[c]/mass));
+        return List.copyOf(fractions);
+    }
+
+    /** The accepted oil liquid at each draw tray. A prescribed duty has no independently tracked return stream. */
+    private List<OperationView.Composition> pumparoundCompositions(@Nullable V3ColumnInspection inspection) {
+        if(inspection==null)return List.of();
+        var input=inspection.input();var basis=input.componentBasis();
+        var samples=new ArrayList<OperationView.Composition>();
+        for(var pa:input.pumparounds()) {
+            var tray=inspection.nodes().get(pa.drawTray());var moles=new double[axis.size()];
+            for(int c=0;c<basis.componentCount();c++) {
+                int k=axis.indexOf(basis.componentId(c));
+                if(k>=0&&!SplitTable.WATER.equals(axis.get(k)))moles[k]+=tray.liquidFractions().get(c);
+            }
+            samples.add(new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,samples.size(),fractions(axis,weights,moles)));
+        }
+        return List.copyOf(samples);
     }
 
     /** The port temperature read by the display and by its instrument, from the accepted table and feed enthalpy. */
@@ -748,6 +791,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         String refused=p.outcome instanceof ColumnSolve.Solved s?missingStation(u,s.table()):null;
         if(p.outcome instanceof ColumnSolve.Solved s&&refused==null) {
             r.before=r.table;r.table=s.table();r.curvesBefore=r.curves;r.curves=s.drawCurves();r.enthalpy=s.enthalpy();r.seed=s.seed();r.probes=probes(s.inspection(),s.table());r.rebuildProbes=false;r.tableTick=p.tick;r.applied=tick;r.solvedCondenser=s.solvedCondenser();r.solvedBy=p.trigger;r.warm=s.route().contains("warm");
+            r.pumparoundCompositions=pumparoundCompositions(s.inspection());
             r.routed=s.note().isEmpty()?null:new Condition.Active(Condition.FEED_WATER_ROUTED,s.note());
             r.advisories=s.advisories().stream().map(a->new Condition.Active(Condition.ADVISORY,a)).toList();
             r.refused=null;r.retried=false;r.frozen=null;
@@ -1004,6 +1048,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
         var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true,refused):b;
         r.last=step;
+        r.lastTable=t;
         r.lastSeconds=seconds;
         r.lastTrayCapacity=rooms.trays();
         // The fans at the feed the cycle took, and their power by the cube of their speed (HeatSides.fanPower). Banks without

@@ -7,14 +7,19 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
 import com.wormzjl.icheme.science.assembly.AssemblyMatcher;
+import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.assembly.ExchangerBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
+import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
@@ -421,9 +426,9 @@ public final class AssemblyService {
         if (world == null) return null;
         var master = position(level, origin.asLong());
         var view = world.columnView(master);
-        if (view != null && (view.running() || refusal == null)) return view;
         var shape = SavedEquipment.at(world, master);
         var trays = shape == null ? null : shape.trays();
+        if (view != null && (view.running() || refusal == null)) return readouts(level, world, origin, trays, view);
         var point = trays == null ? null : trays.operating();
         var setpoints = view != null ? view.setpoints() : point == null ? null : Setpoints.of(point);
         if (setpoints == null) return null;
@@ -437,8 +442,83 @@ public final class AssemblyService {
             engine = refusal;
         }
         var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
-        return new OperationView(phase, List.of(), 0, null, engine, false, !vacuum(trays), setpoints, null,
+        var idle = new OperationView(phase, List.of(), 0, null, engine, false, !vacuum(trays), setpoints, null,
                 List.of(), List.of(), null, hydraulics, view == null ? null : view.wear());
+        return readouts(level, world, origin, trays, idle);
+    }
+
+    /** Adds installed utility readings from already booked intervals and the streams of a column yet to start. */
+    private static OperationView readouts(ServerLevel level, FluidWorldAuthority world, BlockPos origin, @Nullable ColumnTrays trays,
+                                          OperationView view) {
+        var fluids = new ArrayList<>(view.compositions());
+        if (!view.running()) {
+            for (var port : Port.values()) {
+                int count = switch (port) {
+                    case STEAM -> view.setpoints().steamPerFeed().length;
+                    case DRAW -> view.setpoints().drawsPerFeed().length;
+                    default -> 1;
+                };
+                for (int i = 0; i < count; i++) fluids.add(new Composition(CompositionKind.of(port), i, List.of()));
+            }
+            for (int i = 0, count = view.setpoints().pumparoundsPerFeed().length; i < count; i++)
+                fluids.add(new Composition(CompositionKind.PUMPAROUND_DRAW, i, List.of()));
+        }
+        var air = view.airCondenser();
+        OperationView.Ejector ejector = null;
+        var design = trays == null ? null : trays.components();
+        if (design != null) {
+            var entry = AssemblyStore.of(level).entry(origin.asLong());
+            var report = entry == null ? null : entry.report();
+            var cooled = ColumnBlueprint.waterCooled(design.condenser());
+            if (air == null && !ColumnBlueprint.CONDENSER.equals(cooled)) air = OperationView.AirCondenser.UNKNOWN;
+            var unit = view.running() ? world.column(position(level, origin.asLong())) : null;
+            var water = unit == null || unit.condensers().isEmpty() ? installedWater(level, world, report, cooled) : unit.condensers();
+            if (!water.isEmpty()) {
+                // An indirect side exchanges heat with the process and carries the same bulk compounds out as in.
+                var fractions = world.columnCondenserWater(water);
+                fluids.add(new Composition(CompositionKind.CONDENSER_WATER_IN, 0, fractions));
+                fluids.add(new Composition(CompositionKind.CONDENSER_WATER_OUT, 0, fractions));
+            }
+            if (design.ejector() && !design.vacuumPump()) {
+                var installed = installedEjector(level, world, report);
+                ejector = installed == null ? OperationView.Ejector.UNKNOWN : installed.reading();
+                fluids.add(new Composition(CompositionKind.EJECTOR_MOTIVE, 0,
+                        installed == null ? List.of() : installed.motive()));
+            }
+        }
+        return view.withReadings(fluids, air, ejector);
+    }
+
+    /** The tube sides of the exchangers in the checked condenser or trim slot, before the column owns them. */
+    private static List<Long> installedWater(ServerLevel level, FluidWorldAuthority world, @Nullable AssemblyReport report,
+                                             @Nullable Blueprint.Slot slot) {
+        if (report == null || slot == null) return List.of();
+        var sides = new ArrayList<Long>();
+        for (var s : report.slots()) {
+            if (!s.slot().equals(slot) || s.state() != AssemblyReport.State.OK) continue;
+            for (long origin : s.units()) {
+                var at = position(level, origin);
+                var shape = SavedEquipment.at(world, at);
+                if (shape == null || shape.kind() != EquipmentShape.Kind.EXCHANGER) continue;
+                for (long side : EquipmentStructure.heatSides(world, at, shape))
+                    if (world.registrations().get(side).device().heat().side() == HeatSides.Side.TUBE) sides.add(side);
+            }
+        }
+        return sides;
+    }
+
+    private static @Nullable FluidWorldAuthority.ColumnEjector installedEjector(ServerLevel level, FluidWorldAuthority world,
+                                                                               @Nullable AssemblyReport report) {
+        if (report == null) return null;
+        for (var s : report.slots()) {
+            if (!s.slot().equals(ColumnBlueprint.EJECTOR) || s.state() != AssemblyReport.State.OK || s.member() == AssemblyReport.NONE) continue;
+            var at = position(level, s.member());
+            var shape = SavedEquipment.at(world, at);
+            if (shape == null || shape.kind() != EquipmentShape.Kind.EJECTOR) continue;
+            for (long id : EquipmentStructure.registrationsAtNodes(world, at, shape))
+                if (id > 0) return world.columnEjector(id);
+        }
+        return null;
     }
 
     /** The trays of the column whose structure stands at {@code origin}, or null. */

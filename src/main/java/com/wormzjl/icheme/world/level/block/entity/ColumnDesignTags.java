@@ -1,12 +1,22 @@
 package com.wormzjl.icheme.world.level.block.entity;
 
+import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerType;
 import com.wormzjl.icheme.science.equipment.ShapeRepair;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -20,6 +30,8 @@ import org.jetbrains.annotations.Nullable;
  * through {@link ShapeRepair}.
  */
 public final class ColumnDesignTags {
+    static final String DESIGNER_SPECS = "DesignerSpecs";
+
     private ColumnDesignTags() {
     }
 
@@ -28,6 +40,7 @@ public final class ColumnDesignTags {
         tag.putIntArray("Trays", design.trays().encode());
         tag.putDouble("Diameter", design.diameter());
         if (design.trays().operating() != null) tag.put("Operating", writeOperating(design.trays().operating()));
+        writeSpecs(tag, design.trays().designSpecs());
         return tag;
     }
 
@@ -49,9 +62,62 @@ public final class ColumnDesignTags {
         int[] trays = tag.getIntArray("Trays");
         if (trays.length > ColumnTrays.MAX_ENCODED) throw new IllegalArgumentException("design trays overlong");
         var operating = savedOperating(tag, "Operating");
-        var layout = ColumnTrays.decode(trays).withComponents(saved(tag).resolve(repairs));
+        var layout = withSpecs(ColumnTrays.decode(trays).withComponents(saved(tag).resolve(repairs)), tag, repairs);
         return new ColumnDesign(layout.withOperating(operating == null ? null : operating.resolve(layout.trays(), repairs)),
                 tag.getDouble("Diameter"));
+    }
+
+    static void writeSpecs(CompoundTag tag, ColumnDesignSpecs specs) {
+        if (specs.parts().isEmpty()) return;
+        var list = new ListTag();
+        var slots = new ArrayList<>(specs.parts().keySet());
+        slots.sort(Comparator.comparing(Slot::part).thenComparingInt(Slot::index));
+        for (var slot : slots) {
+            var part = specs.parts().get(slot);
+            var entry = new CompoundTag();
+            entry.putString("Part", slot.part());
+            entry.putInt("Index", slot.index());
+            entry.putString("Kind", part.kind().name());
+            if (part.exchangerType() != null) entry.putString("Exchanger", part.exchangerType().name());
+            entry.putString("Material", part.material().name());
+            var values = new CompoundTag();
+            part.values().forEach((key, value) -> values.putDouble(key.name(), value));
+            entry.put("Values", values);
+            list.add(entry);
+        }
+        tag.put(DESIGNER_SPECS, list);
+    }
+
+    static ColumnTrays withSpecs(ColumnTrays trays, CompoundTag tag, Consumer<String> repairs) {
+        if (!tag.contains(DESIGNER_SPECS)) return trays;
+        try {
+            return trays.withDesignSpecs(readSpecs(tag));
+        } catch (IllegalArgumentException invalid) {
+            repairs.accept("designer specifications unavailable: " + invalid.getMessage());
+            return trays;
+        }
+    }
+
+    private static ColumnDesignSpecs readSpecs(CompoundTag tag) {
+        if (!(tag.get(DESIGNER_SPECS) instanceof ListTag list) || list.size() > ColumnDesignSpecs.MAX_PARTS)
+            throw new IllegalArgumentException("invalid parts list");
+        var parts = new HashMap<Slot, ColumnDesignSpecs.Part>();
+        for (var element : list) {
+            if (!(element instanceof CompoundTag entry) || !entry.contains("Part", Tag.TAG_STRING)
+                    || !entry.contains("Index", Tag.TAG_INT) || !entry.contains("Values", Tag.TAG_COMPOUND))
+                throw new IllegalArgumentException("invalid designer part");
+            var slot = new Slot(entry.getString("Part"), entry.getInt("Index"));
+            var kind = EquipmentShape.Kind.valueOf(entry.getString("Kind"));
+            var exchanger = entry.contains("Exchanger") ? ExchangerType.valueOf(entry.getString("Exchanger")) : null;
+            var material = Metallurgy.valueOf(entry.getString("Material"));
+            var valuesTag = entry.getCompound("Values");
+            if (valuesTag.size() > Value.values().length) throw new IllegalArgumentException("too many designer values");
+            var values = new EnumMap<Value, Double>(Value.class);
+            for (var key : valuesTag.getAllKeys()) values.put(Value.valueOf(key), number(valuesTag, key));
+            if (parts.putIfAbsent(slot, new ColumnDesignSpecs.Part(kind, exchanger, material, values)) != null)
+                throw new IllegalArgumentException("duplicate designer part");
+        }
+        return new ColumnDesignSpecs(parts);
     }
 
     /**

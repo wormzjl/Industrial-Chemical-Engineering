@@ -24,10 +24,14 @@ import org.jetbrains.annotations.Nullable;
  * @param duties    the duties the last cycle booked against the last solve's
  * @param solve     the table in force, or null before the first
  * @param wear      the trays' fouling and the wall (WP8 of batch 2026-11-16-fouling-corrosion), or null where the column has no unit
+ * @param compositions the fluid compositions of the column's streams, with empty fractions where no fluid was sampled
+ * @param airCondenser the air section's booked thermal duty, or null for a column without an air condenser
+ * @param ejector the ejector's network readings, or null for a column without a steam ejector
  */
 public record OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
                             boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
-                            Trays trays, @Nullable Wear wear) {
+                            Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
+                            @Nullable Ejector ejector) {
     /** The statuses of plan section 13; a solve in flight is said beside them ({@link #resolving}). */
     public enum Phase {
         NOT_READY, STOPPED, STARTING, RUNNING, LIMITED, UPSET
@@ -55,6 +59,53 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         CONDENSER, REBOILER, PUMPAROUND,
         /** An air condenser's fans, W of electric power (U2): at the last cycle's feed, and at the set feed on the table in force. */
         FANS
+    }
+
+    public enum CompositionKind {
+        FEED, OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS, PUMPAROUND_DRAW,
+        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE;
+
+        public static CompositionKind of(Port port) {
+            return switch (port) {
+                case FEED -> FEED;
+                case STEAM -> STRIPPING_STEAM;
+                case OFF_GAS -> OFF_GAS;
+                case SOUR_WATER -> SOUR_WATER;
+                case DISTILLATE -> DISTILLATE;
+                case DRAW -> DRAW;
+                case BOTTOMS -> BOTTOMS;
+            };
+        }
+    }
+
+    /** The fluid's composition across all its phases, on a zero-based stream index. Empty means unavailable. */
+    public record Composition(CompositionKind kind, int index, List<Fraction> fractions) {
+        public Composition {
+            Objects.requireNonNull(kind, "kind");
+            if (index < 0) throw new IllegalArgumentException("A stream's index is 0 or more");
+            fractions = List.copyOf(fractions);
+        }
+    }
+
+    /** The shares of a component among the fluid's moles and mass, each between zero and one. */
+    public record Fraction(String component, double moleFraction, double massFraction) {
+        public Fraction {
+            Objects.requireNonNull(component, "component");
+            if (component.isBlank() || !(moleFraction >= 0 && moleFraction <= 1)
+                    || !(massFraction >= 0 && massFraction <= 1))
+                throw new IllegalArgumentException("Invalid fluid composition fraction");
+        }
+    }
+
+    /** The last column cycle's air condenser duty, W (negative for cooling, NaN when unavailable). */
+    public record AirCondenser(double dutyWatts) {
+        public static final AirCondenser UNKNOWN = new AirCondenser(Double.NaN);
+    }
+
+    /** The ejector's last accepted fluid-network readings, Pa, kg/s and mol/s (NaN when unavailable). */
+    public record Ejector(double suctionPressure, double dischargePressure, double motivePressure,
+                          double motiveMassRate, double motiveMolarRate) {
+        public static final Ejector UNKNOWN = new Ejector(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
     }
 
     /**
@@ -120,6 +171,14 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         }
     }
 
+    /** A view before stream compositions or auxiliary readings are attached. */
+    public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine, boolean running, boolean editable,
+                         Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
+                         Trays trays, @Nullable Wear wear) {
+        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear,
+                List.of(), null, null);
+    }
+
     /** A view without the wear (a column with no unit). */
     public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine, boolean running, boolean editable,
                          Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve, Trays trays) {
@@ -140,6 +199,12 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         Objects.requireNonNull(setpoints, "setpoints");
         streams = List.copyOf(streams);
         duties = List.copyOf(duties);
+        compositions = List.copyOf(compositions);
+    }
+
+    public OperationView withReadings(List<Composition> fluids, @Nullable AirCondenser air, @Nullable Ejector steamEjector) {
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties,
+                solve, trays, wear, fluids, air, steamEjector);
     }
 
     /** A column with no unit yet: stopped or not ready, on its design's set points, which a column that can run takes (W7). */

@@ -1,8 +1,11 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import net.minecraft.nbt.CompoundTag;
@@ -45,6 +48,12 @@ class EquipmentShapeCompatTest {
         // Shape fields 2: a column built from a calculator's design carries its components.
         shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)),
                 COMPONENTS), Heading.NORTH, EquipmentShape.minimumSkirt(3)));
+        // Shape fields 16: the Process Designer's pump duty and motor rating remain with the column.
+        var pump = new ColumnDesignSpecs.Part(Kind.PUMP, null, Metallurgy.STAINLESS_STEEL,
+                Map.of(Value.DESIGN_FLOW, 152.4, Value.HEAD, 42.1, Value.SHAFT_POWER, 21_800., Value.MOTOR_RATING, 30_000.));
+        var sizing = new ColumnDesignSpecs(Map.of(ColumnBlueprint.pumparoundPump(1), pump));
+        shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21),
+                List.of(new ColumnTrays.Pumparound(8, 6)), COMPONENTS).withDesignSpecs(sizing), Heading.NORTH, EquipmentShape.minimumSkirt(3)));
         // Shape fields 3 (finding F3): side nozzles the player turned.
         shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)), COMPONENTS, TURNS),
                 Heading.EAST, EquipmentShape.minimumSkirt(3)));
@@ -648,9 +657,9 @@ class EquipmentShapeCompatTest {
      * column's components; 3: a column's turned nozzles; 4: a column's operating point; 5: a tower's cell bank; 6: a
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
-     * drum's demister; 15: a column's clean hydraulic reference).
+     * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot).
      */
-    private static final int SHAPE_FIELDS = 15;
+    private static final int SHAPE_FIELDS = 16;
 
     /** A column's components as an image written before the member counts shows them. */
     private static final java.util.regex.Pattern COMPONENTS_BEFORE_UNITS = java.util.regex.Pattern.compile(

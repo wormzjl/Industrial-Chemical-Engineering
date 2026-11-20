@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.*;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.still.BatchStill;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
@@ -1559,6 +1560,61 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
         return columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+    }
+
+    /** Condenser utility fluid moving through the installed sides in their inlet-to-outlet direction, pooled by molar flow. */
+    public List<OperationView.Fraction> columnCondenserWater(List<Long> sides) {
+        owned();
+        var coordinator=runtime.coordinator();
+        double[] rates=new double[componentNames.size()];
+        for(long side:sides) {
+            Long owner=registry.owner(side);
+            if(owner==null)return List.of();
+            var result=coordinator.lastResult(owner).orElse(null);
+            if(result==null||!(result.advancedSeconds()>0))return List.of();
+            var fluid=bookedForward(result,PhysicalFluidTopology.sideIdentity(side));
+            if(fluid==null)return List.of();
+            // An island may be on a smaller component axis than the global model.
+            var moles=IslandSets.amounts(fluid.componentMoles(),coordinator.model(owner),model);
+            for(int c=0;c<moles.length;c++)rates[c]+=moles[c]/result.advancedSeconds();
+        }
+        return ColumnOperation.fractions(componentNames,model.molecularWeights(),rates);
+    }
+
+    public record ColumnEjector(OperationView.Ejector reading,List<OperationView.Fraction> motive) {
+        public ColumnEjector {motive=List.copyOf(motive);}
+    }
+
+    /** The installed steam ejector's readings and motive composition from its island's last accepted interval. */
+    public @org.jetbrains.annotations.Nullable ColumnEjector columnEjector(long id) {
+        owned();
+        var coordinator=runtime.coordinator();Long owner=registry.owner(id);
+        if(owner==null)return null;
+        var result=coordinator.lastResult(owner).orElse(null);
+        if(result==null)return null;
+        long mover=PhysicalFluidTopology.ejectorIdentity(id),nozzle=PhysicalFluidTopology.motiveIdentity(id);
+        double suction=Double.NaN,discharge=Double.NaN,motive=Double.NaN;
+        for(var observation:result.observations()) {
+            if(observation.pipe()==mover) {
+                suction=observation.firstPressure();
+                discharge=observation.secondPressure();
+            } else if(observation.pipe()==nozzle)motive=observation.firstPressure();
+        }
+        double massRate=Double.NaN,molarRate=Double.NaN;
+        List<OperationView.Fraction> fractions=List.of();
+        var steam=bookedForward(result,nozzle);
+        if(steam!=null&&result.advancedSeconds()>0) {
+            var local=coordinator.model(owner);var moles=steam.componentMoles();
+            massRate=steam.massKg()/result.advancedSeconds();
+            molarRate=Arrays.stream(moles).sum()/result.advancedSeconds();
+            fractions=ColumnOperation.fractions(local.components(),local.molecularWeights(),moles);
+        }
+        return new ColumnEjector(new OperationView.Ejector(suction,discharge,motive,massRate,molarRate),fractions);
+    }
+
+    private static @org.jetbrains.annotations.Nullable PipeTransfer.Stream bookedForward(PassiveIntervalSolver.Result result,long pipe) {
+        for(var transfer:result.pipeTransfers())if(transfer.pipeId()==pipe)return transfer.forward();
+        return null;
     }
     /**
      * The column unit a control loop with output {@code output} plans the feed of (W6.3): the unit at {@code master} (the

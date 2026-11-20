@@ -678,6 +678,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             if (shape.trays().components() != null) tag.put("Components", ColumnDesignTags.writeComponents(shape.trays().components()));
             if (!shape.trays().turns().isEmpty()) tag.put("Turns", ColumnDesignTags.writeTurns(shape.trays().turns()));
             if (shape.trays().operating() != null) tag.put("Operating", ColumnDesignTags.writeOperating(shape.trays().operating()));
+            ColumnDesignTags.writeSpecs(tag, shape.trays().designSpecs());
         } else {
             if (shape.drum()) {
                 tag.putIntArray("Connections", EquipmentShape.Connection.encode(shape.connections()));
@@ -710,6 +711,12 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      */
     public static ShapeRepair.Read readShape(CompoundTag tag) {
         var read=ShapeRepair.read(saved(tag));
+        if (read.shape() != null && read.shape().column() && tag.contains(ColumnDesignTags.DESIGNER_SPECS)) {
+            var shape = read.shape();
+            var repairs = new java.util.ArrayList<>(read.repairs());
+            var trays = ColumnDesignTags.withSpecs(shape.trays(), tag, repairs::add);
+            read = new ShapeRepair.Read(EquipmentShape.column(shape.diameter(), trays, shape.front(), shape.support()), read.retired(), repairs);
+        }
         if (read.shape() != null && tag.contains("Material")) {
             // Shape fields 13: absent is carbon steel with no repair; a name this build does not have reads carbon steel, a repair.
             var repairs = new java.util.ArrayList<>(read.repairs());

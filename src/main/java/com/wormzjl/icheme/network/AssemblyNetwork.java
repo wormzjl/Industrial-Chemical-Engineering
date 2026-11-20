@@ -111,6 +111,8 @@ public final class AssemblyNetwork {
 
     /** Bounds an operation's read checks: ports, duties, the values of a set point list. */
     static final int MAX_STREAMS = 32, MAX_VALUES = 64;
+    /** Stable component ids in MaterialCatalog are at most 128 characters. */
+    private static final int MAX_COMPONENT_ID = 128;
 
     /** {@code o} in this codec's bytes, for the control publication's column page (W6.2): one encoding of the view. */
     public static byte[] encodeOperation(OperationView o) {
@@ -202,11 +204,34 @@ public final class AssemblyNetwork {
         }
         var solve = o.solve();
         b.writeBoolean(solve != null);
-        if (solve == null) return;
-        b.writeBoolean(solve.trigger() != null);
-        if (solve.trigger() != null) b.writeEnum(solve.trigger());
-        b.writeEnum(solve.route());
-        b.writeDouble(solve.age());
+        if (solve != null) {
+            b.writeBoolean(solve.trigger() != null);
+            if (solve.trigger() != null) b.writeEnum(solve.trigger());
+            b.writeEnum(solve.route());
+            b.writeDouble(solve.age());
+        }
+        b.writeVarInt(o.compositions().size());
+        for (var stream : o.compositions()) {
+            b.writeEnum(stream.kind());
+            b.writeVarInt(stream.index());
+            b.writeVarInt(stream.fractions().size());
+            for (var fraction : stream.fractions()) {
+                b.writeUtf(fraction.component(), MAX_COMPONENT_ID);
+                b.writeDouble(fraction.moleFraction());
+                b.writeDouble(fraction.massFraction());
+            }
+        }
+        b.writeBoolean(o.airCondenser() != null);
+        if (o.airCondenser() != null) b.writeDouble(o.airCondenser().dutyWatts());
+        var ejector = o.ejector();
+        b.writeBoolean(ejector != null);
+        if (ejector != null) {
+            b.writeDouble(ejector.suctionPressure());
+            b.writeDouble(ejector.dischargePressure());
+            b.writeDouble(ejector.motivePressure());
+            b.writeDouble(ejector.motiveMassRate());
+            b.writeDouble(ejector.motiveMolarRate());
+        }
     }
 
     private static @Nullable OperationView readOperation(RegistryFriendlyByteBuf b) {
@@ -246,7 +271,20 @@ public final class AssemblyNetwork {
                 var trigger = b.readBoolean() ? b.readEnum(DriftBands.Trigger.class) : null;
                 solve = new OperationView.Solve(trigger, b.readEnum(OperationView.Solve.Route.class), b.readDouble());
             }
-            return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear);
+            var compositions = new ArrayList<OperationView.Composition>();
+            for (int i = 0, n = Wire.count(b, MAX_STREAMS, 3, "assembly composition"); i < n; i++) {
+                var kind = b.readEnum(OperationView.CompositionKind.class);
+                int index = b.readVarInt();
+                var fractions = new ArrayList<OperationView.Fraction>();
+                int limit = com.wormzjl.icheme.science.material.MaterialAxis.MAX_CONSERVED_COMPONENTS;
+                for (int j = 0, count = Wire.count(b, limit, 1 + 2 * Double.BYTES, "assembly component fraction"); j < count; j++)
+                    fractions.add(new OperationView.Fraction(b.readUtf(MAX_COMPONENT_ID), b.readDouble(), b.readDouble()));
+                compositions.add(new OperationView.Composition(kind, index, fractions));
+            }
+            var air = b.readBoolean() ? new OperationView.AirCondenser(b.readDouble()) : null;
+            var ejector = b.readBoolean() ? new OperationView.Ejector(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
+            return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear,
+                    compositions, air, ejector);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }

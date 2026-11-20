@@ -1,20 +1,27 @@
 package com.wormzjl.icheme.world.level.block.entity;
 
 import com.wormzjl.icheme.client.gui.flowsheet.SizingCoverageTest;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.SentDesign;
 import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.TagParser;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -59,6 +66,30 @@ class SentDesignTagsTest {
         var read = SentDesignTags.read(SentDesignTags.write(designs, List.of()));
         assertTrue(read.whole(), read.repairs().toString());
         assertEquals(designs, read.designs());
+    }
+
+    @Test
+    void designerSizingSurvivesTheTransferConstructorAndPlacedShape() {
+        var old = designs().stream().filter(d -> d.column() != null).findFirst().orElseThrow();
+        var values = Map.of(Value.DESIGN_FLOW, 152.4, Value.HEAD, 42.1, Value.SHAFT_POWER, 21_800., Value.MOTOR_RATING, 30_000.);
+        var pump = new ColumnDesignSpecs.Part(EquipmentShape.Kind.PUMP, null, Metallurgy.STAINLESS_STEEL, values);
+        var specs = new ColumnDesignSpecs(Map.of(ColumnBlueprint.REFLUX_PUMP, pump));
+        var sent = SentDesign.column(old.tag(), new ColumnDesign(old.column().trays().withDesignSpecs(specs), old.column().diameter()));
+
+        var carried = SentDesignTags.read(SentDesignTags.unwrap(SentDesignTags.wrap(List.of(sent))));
+        assertTrue(carried.whole(), carried.repairs().toString());
+        assertEquals(List.of(sent), carried.designs());
+        var draft = EquipmentConstructorBlockEntity.Design.DEFAULT.landed(carried.designs().getFirst());
+        var placed = draft.shape(Direction.NORTH);
+        var saved = new CompoundTag();
+        EquipmentShellBlockEntity.writeShape(saved, placed);
+        var read = EquipmentShellBlockEntity.readShape(saved);
+        assertEquals(List.of(), read.repairs());
+        assertEquals(placed, read.shape());
+        assertEquals(specs, read.shape().trays().designSpecs());
+
+        saved.remove("DesignerSpecs");
+        assertEquals(ColumnDesignSpecs.EMPTY, EquipmentShellBlockEntity.readShape(saved).shape().trays().designSpecs());
     }
 
     /** A design written with no count and no member is one unit, the block's own; a calculator's untagged design reads with no tag. */
