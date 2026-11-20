@@ -14,4 +14,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Reworked the phase summary as aligned phase columns and a conditions-and-phase table. Checked both themes and sizes.
 
+- 2026-11-20. Added multi-stream previews with individually framed sections and an open-sided header variant. Reused the schematic port colors for the stream markers.
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.

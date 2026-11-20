@@ -11,6 +11,14 @@ Both options keep the Input, Output, PA and Utilities groups and use the table's
 
 Display only fluid phases present in the sample, using Vapor, Organic phase and Aqueous phase. Single-phase examples read Vapor 100% or Organic phase 100%. Keep phase names and percentages associated at every width. The footer's mass or mole selector sets the basis for both percent displays. Use the existing temperature and pressure selectors. Missing samples read as unavailable.
 
+## Stream separation
+
+Compare the layouts on a group with several streams. The recommended version gives each stream a thin frame, its own full-width header and a visible gap above the next stream. The header carries the stream name and aligned temperature and pressure. Its phase split and components sit inside the same frame.
+
+The second version uses the same header and gap with open-sided tables. In both versions a small marker beside the stream name uses the corresponding schematic port color where a port identity exists. The stream name, header and spacing convey the boundary by themselves.
+
+The `sections/` software previews show Off-gas, Aqueous phase and Distillate together, with standard and minimum-size checks for the framed version. The examples are illustrative.
+
 ## Reading sources
 
 - The current process component rows describe the last booked column cycle. Its accounts retain component amounts and energy. Some current port pressures are imposed model boundaries and current temperatures can be solved or enthalpy-based references. Qualify model values as such and use the same accepted cycle's table for product references.
