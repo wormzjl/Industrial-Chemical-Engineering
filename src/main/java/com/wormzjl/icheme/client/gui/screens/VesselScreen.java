@@ -183,7 +183,7 @@ public final class VesselScreen extends Screen {
 
     /** Saves the typed name by the rename path (N1): Enter in the entry, and Apply. */
     private void saveName() {
-        if (nameEntry.renames()) com.wormzjl.icheme.network.EquipmentNetwork.rename(vessel.controller(), nameEntry.draft());
+        nameEntry.apply(vessel.controller());
     }
 
     @Override

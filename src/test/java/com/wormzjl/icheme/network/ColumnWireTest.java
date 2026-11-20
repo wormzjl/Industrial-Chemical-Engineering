@@ -39,8 +39,8 @@ class ColumnWireTest {
         var input = sideDrawInput(1).withColumnDiameter(6);
         var choice = ColumnComponents.Choices.DEFAULT;
         var codec = ProcessSimulatorNetwork.SaveDesign.STREAM_CODEC;
-        for (var payload : List.of(new ProcessSimulatorNetwork.SaveDesign(2, input, choice),
-                new ProcessSimulatorNetwork.SaveDesign(2, input, choice, new DesignHydraulics(6, 12_450, .74, 3)))) {
+        for (var payload : List.of(new ProcessSimulatorNetwork.SaveDesign(2, 24, input, choice, null),
+                new ProcessSimulatorNetwork.SaveDesign(2, 25, input, choice, new DesignHydraulics(6, 12_450, .74, 3)))) {
             RegistryFriendlyByteBuf buffer = buffer();
             try {
                 codec.encode(buffer, payload);

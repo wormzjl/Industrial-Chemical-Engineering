@@ -1,6 +1,12 @@
 package com.wormzjl.icheme.network;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.runtime.fluid.ColumnOperatorQueue;
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.Integrity;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.world.level.block.EquipmentDeconstruction;
+import com.wormzjl.icheme.world.level.block.EquipmentRepair;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
@@ -14,6 +20,7 @@ import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.Design;
 import com.wormzjl.icheme.world.level.block.entity.ProcessSimulatorBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.SentDesignTags;
 import net.minecraft.ChatFormatting;
@@ -34,6 +41,9 @@ import net.neoforged.neoforge.network.registration.HandlerThread;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * The equipment payloads, on the mod's protocol {@link NetworkProtocol#VERSION} (before it: equipment-23; the protocol
@@ -76,7 +86,17 @@ public final class EquipmentNetwork {
      */
     public record ConstructorPayload(BlockPos position, double diameter, int tangentLength, int form, int support, int forward, int right, int up,
                                      int[] trays, int[] connections, int[] paint, int[] bank, boolean boot, int outlet, int[] turns, Action action, int[] towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
-                                     com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister) implements CustomPacketPayload {
+                                     com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, long afterImport, int editedFields) implements CustomPacketPayload {
+        public ConstructorPayload(BlockPos position, double diameter, int tangentLength, int form, int support,
+                                  int forward, int right, int up, int[] trays, int[] connections, int[] paint, int[] bank,
+                                  boolean boot, int outlet, int[] turns, Action action, int[] towerBank, MachineDuty duty,
+                                  com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
+                                  com.wormzjl.icheme.science.equipment.BatchStillOptions still,
+                                  com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister) {
+            this(position, diameter, tangentLength, form, support, forward, right, up, trays, connections, paint, bank,
+                    boot, outlet, turns, action, towerBank, duty, exchangerType, still, material, demister, 0, 0);
+        }
+
         /** A design without a demister (shape fields 14). */
         public ConstructorPayload(BlockPos position,double diameter,int tangentLength,int form,int support,int forward,int right,int up,int[] trays,int[] connections,int[] paint,int[] bank,boolean boot,int outlet,int[] turns,Action action,int[] towerBank,MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,com.wormzjl.icheme.science.integrity.Metallurgy material) {
             this(position,diameter,tangentLength,form,support,forward,right,up,trays,connections,paint,bank,boot,outlet,turns,action,towerBank,duty,exchangerType,still,material,false);
@@ -97,7 +117,7 @@ public final class EquipmentNetwork {
                 return new ConstructorPayload(b.readBlockPos(), b.readDouble(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                         b.readVarInt(), b.readVarIntArray(ColumnTrays.MAX_ENCODED), b.readVarIntArray(3 * EquipmentShape.MAX_CONNECTIONS), b.readVarIntArray(2), b.readVarIntArray(2), b.readBoolean(), b.readVarInt(),
                         b.readVarIntArray(3 * ColumnTrays.MAX_TURNS), b.readEnum(Action.class), b.readVarIntArray(2), readDuty(b),com.wormzjl.icheme.science.equipment.ExchangerType.valueOf(b.readUtf(64)),readStill(b),
-                        com.wormzjl.icheme.science.integrity.Metallurgy.byName(b.readUtf(64)), b.readBoolean());
+                        com.wormzjl.icheme.science.integrity.Metallurgy.byName(b.readUtf(64)), b.readBoolean(), b.readVarLong(), b.readVarInt());
             }
 
             public void encode(RegistryFriendlyByteBuf b, ConstructorPayload p) {
@@ -122,27 +142,77 @@ public final class EquipmentNetwork {
                 b.writeEnum(p.still.heater());b.writeEnum(p.still.condenser());b.writeVarInt(p.still.stages());
                 b.writeUtf(p.material.name(), 64);
                 b.writeBoolean(p.demister);
+                b.writeVarLong(p.afterImport);
+                b.writeVarInt(p.editedFields);
             }
         };
 
-        public static ConstructorPayload of(BlockPos position, EquipmentConstructorBlockEntity.Design design, Action action) {
+        private enum Field {
+            FORM(Design::form), DIAMETER(Design::diameter, true), LENGTH(Design::tangentLength, true), SUPPORT(Design::support, true),
+            FORWARD(d -> d.placement().forward()), RIGHT(d -> d.placement().right()), UP(d -> d.placement().up()),
+            TRAYS(Design::trays), CONNECTIONS(Design::connections, true), PAINT(Design::paint), BANK(Design::bank),
+            BOOT(Design::boot, true), OUTLET(Design::outlet, true), TURNS(Design::turns), TOWER(Design::towerBank),
+            DUTY(Design::duty, true), EXCHANGER(Design::exchangerType), STILL(Design::still),
+            MATERIAL(Design::material), DEMISTER(Design::demister);
+
+            private final Function<Design, ?> value;
+            private final boolean withForm;
+
+            Field(Function<Design, ?> value) { this(value, false); }
+            Field(Function<Design, ?> value, boolean withForm) {
+                this.value = value;
+                this.withForm = withForm;
+            }
+
+            int bit() { return 1 << ordinal(); }
+        }
+
+        public static ConstructorPayload of(BlockPos position, Design design, Action action) {
+            return of(position, design, action, 0, design);
+        }
+
+        /** The guarded write identifies the accepted import and marks the fields edited since its preview. */
+        public static ConstructorPayload of(BlockPos position, Design design, Action action, long afterImport, Design base) {
+            int edited = 0;
+            if (afterImport != 0) {
+                boolean changedForm = base.form() != design.form();
+                for (var field : Field.values())
+                    if (changedForm && field.withForm || !Objects.equals(field.value.apply(base), field.value.apply(design)))
+                        edited |= field.bit();
+            }
             var p = design.placement();
             return new ConstructorPayload(position, design.diameter(), design.tangentLength(), design.form().ordinal(), design.support(), p.forward(), p.right(), p.up(),
                     design.trays().encode(), EquipmentShape.Connection.encode(design.connections()), design.paint().encode(), design.bank().encode(), design.boot(), design.outlet(),
-                    ColumnTrays.encodeTurns(design.turns()), action,design.towerBank().encode(), design.duty(),design.exchangerType(),design.still(),design.material(),design.demister());
+                    ColumnTrays.encodeTurns(design.turns()), action, design.towerBank().encode(), design.duty(), design.exchangerType(), design.still(), design.material(), design.demister(),
+                    afterImport, edited);
         }
 
         /**
-         * The design this payload sends, with {@code stored}'s imported column: only an import sets it (plan section 4.5).
+         * Applies the draft to {@code stored}. A guarded write applies only edits made after the selected import.
+         * The imported column and name always come from the server.
          *
          * @throws IllegalArgumentException for a field out of range
          */
-        public EquipmentConstructorBlockEntity.Design design(EquipmentConstructorBlockEntity.Design stored) {
+        public Design design(Design stored) {
             var forms = VesselPlacement.Form.values();
             if (form < 0 || form >= forms.length) throw new IllegalArgumentException("Unknown form " + form);
-            return stored.keepingColumn(new EquipmentConstructorBlockEntity.Design(diameter, tangentLength, forms[form], support, new VesselPlacement(forward, right, up),
-                    ColumnTrays.decode(trays), EquipmentShape.Connection.decode(connections), Paint.decode(paint), ProcessUnit.Bank.decode(bank), boot, outlet, null,
-                    ColumnTrays.decodeTurns(turns),com.wormzjl.icheme.science.equipment.TowerBank.decode(towerBank), duty).withExchangerType(exchangerType).withStill(still).withMaterial(material == null ? com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL : material).withDemister(demister));
+            var offsets = stored.placement();
+            var placement = new VesselPlacement(value(Field.FORWARD, forward, offsets.forward()),
+                    value(Field.RIGHT, right, offsets.right()), value(Field.UP, up, offsets.up()));
+            return new Design(value(Field.DIAMETER, diameter, stored.diameter()), value(Field.LENGTH, tangentLength, stored.tangentLength()),
+                    value(Field.FORM, forms[form], stored.form()), value(Field.SUPPORT, support, stored.support()), placement,
+                    value(Field.TRAYS, ColumnTrays.decode(trays), stored.trays()),
+                    value(Field.CONNECTIONS, EquipmentShape.Connection.decode(connections), stored.connections()),
+                    value(Field.PAINT, Paint.decode(paint), stored.paint()), value(Field.BANK, ProcessUnit.Bank.decode(bank), stored.bank()),
+                    value(Field.BOOT, boot, stored.boot()), value(Field.OUTLET, outlet, stored.outlet()), stored.column(),
+                    value(Field.TURNS, ColumnTrays.decodeTurns(turns), stored.turns()),
+                    value(Field.TOWER, com.wormzjl.icheme.science.equipment.TowerBank.decode(towerBank), stored.towerBank()), stored.name(),
+                    value(Field.DUTY, duty, stored.duty()), value(Field.EXCHANGER, exchangerType, stored.exchangerType()),
+                    value(Field.STILL, still, stored.still()), value(Field.MATERIAL, material, stored.material()), value(Field.DEMISTER, demister, stored.demister()));
+        }
+
+        private <T> T value(Field field, T sent, T stored) {
+            return afterImport == 0 || (editedFields & field.bit()) != 0 ? sent : stored;
         }
 
         @Override
@@ -152,13 +222,12 @@ public final class EquipmentNetwork {
     }
 
     /**
-     * Server to client, the answer to every import: what happened, and the constructor's design after it (the
-     * {@link EquipmentConstructorBlockEntity#writeDesign} tags), absent when nothing was imported.
+     * Server to client: the matched request's outcome and the available authoritative draft after it.
      */
-    public record ImportAnswer(BlockPos position, Component message, Optional<CompoundTag> design) implements CustomPacketPayload {
+    public record ImportAnswer(BlockPos position, long request, boolean imported, Component message, Optional<CompoundTag> design) implements CustomPacketPayload {
         public static final Type<ImportAnswer> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_import_answer"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ImportAnswer> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, ImportAnswer::position,
-                ComponentSerialization.TRUSTED_STREAM_CODEC, ImportAnswer::message, ByteBufCodecs.OPTIONAL_COMPOUND_TAG, ImportAnswer::design, ImportAnswer::new);
+                ByteBufCodecs.VAR_LONG, ImportAnswer::request, ByteBufCodecs.BOOL, ImportAnswer::imported, ComponentSerialization.TRUSTED_STREAM_CODEC, ImportAnswer::message, ByteBufCodecs.OPTIONAL_COMPOUND_TAG, ImportAnswer::design, ImportAnswer::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -166,10 +235,10 @@ public final class EquipmentNetwork {
         }
     }
 
-    /** Client to server, sent after the screen's draft ({@link Action#KEEP}): the designs the nearest process simulator holds, please. */
-    public record ImportList(BlockPos position) implements CustomPacketPayload {
+    /** Client to server: requests the designs the nearest process simulator holds. */
+    public record ImportList(BlockPos position, long request) implements CustomPacketPayload {
         public static final Type<ImportList> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_import_list"));
-        public static final StreamCodec<RegistryFriendlyByteBuf, ImportList> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, ImportList::position, ImportList::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, ImportList> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, ImportList::position, ByteBufCodecs.VAR_LONG, ImportList::request, ImportList::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -181,10 +250,10 @@ public final class EquipmentNetwork {
      * Server to client, the answer to every {@link ImportList}: the designs as {@link SentDesignTags} writes them under {@code Designs}, the
      * calculator's saved design first; none, with why in {@code message}, when there is no simulator or it holds nothing.
      */
-    public record ImportListAnswer(BlockPos position, Component message, CompoundTag designs) implements CustomPacketPayload {
+    public record ImportListAnswer(BlockPos position, long request, Component message, CompoundTag designs) implements CustomPacketPayload {
         public static final Type<ImportListAnswer> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_import_list_answer"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ImportListAnswer> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, ImportListAnswer::position,
-                ComponentSerialization.TRUSTED_STREAM_CODEC, ImportListAnswer::message, ByteBufCodecs.COMPOUND_TAG, ImportListAnswer::designs, ImportListAnswer::new);
+                ByteBufCodecs.VAR_LONG, ImportListAnswer::request, ComponentSerialization.TRUSTED_STREAM_CODEC, ImportListAnswer::message, ByteBufCodecs.COMPOUND_TAG, ImportListAnswer::designs, ImportListAnswer::new);
 
         /** The designs it carries; a design this build cannot read is left out. */
         public List<SentDesign> listed() {
@@ -199,13 +268,13 @@ public final class EquipmentNetwork {
 
     /**
      * Client to server, sent after the screen's draft ({@link Action#KEEP}): land design {@code index} of the list the screen showed on the
-     * draft. Its tag and member must still name that design, else the list changed meanwhile and nothing lands. Answered by {@link ImportAnswer}.
+     * draft. The server checks the whole selected design against its own current list. Answered by {@link ImportAnswer}.
      */
-    public record ImportChoice(BlockPos position, int index, String tag, String member, String name) implements CustomPacketPayload {
+    public record ImportChoice(BlockPos position, long request, int index, CompoundTag expected, String name) implements CustomPacketPayload {
         public static final Type<ImportChoice> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_import_choice"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ImportChoice> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, ImportChoice::position,
-                ByteBufCodecs.VAR_INT, ImportChoice::index, ByteBufCodecs.stringUtf8(SentDesign.MAX_TAG), ImportChoice::tag, ByteBufCodecs.stringUtf8(SentDesign.MAX_TAG),
-                ImportChoice::member, ByteBufCodecs.stringUtf8(Rename.MAX_TEXT), ImportChoice::name, ImportChoice::new);
+                ByteBufCodecs.VAR_LONG, ImportChoice::request, ByteBufCodecs.VAR_INT, ImportChoice::index,
+                ByteBufCodecs.COMPOUND_TAG, ImportChoice::expected, ByteBufCodecs.stringUtf8(Rename.MAX_TEXT), ImportChoice::name, ImportChoice::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -213,11 +282,29 @@ public final class EquipmentNetwork {
         }
     }
 
-    public record Deconstruct(BlockPos position, BlockPos origin, int shape, long request) implements CustomPacketPayload {
+    private static final StreamCodec<RegistryFriendlyByteBuf, VesselPlacement> PLACEMENT = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, VesselPlacement::forward, ByteBufCodecs.VAR_INT, VesselPlacement::right,
+            ByteBufCodecs.VAR_INT, VesselPlacement::up, EquipmentNetwork::boundedPlacement);
+
+    private static VesselPlacement boundedPlacement(int forward, int right, int up) {
+        return new VesselPlacement(Math.clamp(forward, 1, VesselPlacement.MAX_FORWARD), Math.clamp(right, -VesselPlacement.MAX_SHIFT, VesselPlacement.MAX_SHIFT),
+                Math.clamp(up, -VesselPlacement.MAX_SHIFT, VesselPlacement.MAX_SHIFT));
+    }
+
+    private interface Maintenance {
+        BlockPos position();
+        BlockPos origin();
+        int shape();
+        long request();
+        VesselPlacement placement();
+    }
+
+    public record Deconstruct(BlockPos position, BlockPos origin, int shape, long request, VesselPlacement placement)
+            implements CustomPacketPayload, Maintenance {
         public static final Type<Deconstruct> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_deconstruct"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Deconstruct> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, Deconstruct::position, BlockPos.STREAM_CODEC, Deconstruct::origin,
-                ByteBufCodecs.INT, Deconstruct::shape, ByteBufCodecs.VAR_LONG, Deconstruct::request, Deconstruct::new);
+                ByteBufCodecs.INT, Deconstruct::shape, ByteBufCodecs.VAR_LONG, Deconstruct::request, PLACEMENT, Deconstruct::placement, Deconstruct::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -234,11 +321,12 @@ public final class EquipmentNetwork {
      * constructor's removal group shows, as {@link Deconstruct} names it. The server checks it again and queues one engine
      * event; {@link RepairAnswer} comes from that event's reply.
      */
-    public record Repair(BlockPos position, BlockPos origin, int shape, long request) implements CustomPacketPayload {
+    public record Repair(BlockPos position, BlockPos origin, int shape, long request, VesselPlacement placement)
+            implements CustomPacketPayload, Maintenance {
         public static final Type<Repair> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_repair"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Repair> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, Repair::position, BlockPos.STREAM_CODEC, Repair::origin,
-                ByteBufCodecs.INT, Repair::shape, ByteBufCodecs.VAR_LONG, Repair::request, Repair::new);
+                ByteBufCodecs.INT, Repair::shape, ByteBufCodecs.VAR_LONG, Repair::request, PLACEMENT, Repair::placement, Repair::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -255,16 +343,22 @@ public final class EquipmentNetwork {
      * carries the screen's placement line ({@code forward}, {@code right}, {@code up}), which the server bounds and looks
      * along, so that asking needs no save of the draft.
      */
-    public record StructureState(BlockPos position, BlockPos origin, int shape, int forward, int right, int up) implements CustomPacketPayload {
+    public record StructureState(BlockPos position, BlockPos origin, int shape, int forward, int right, int up, long request) implements CustomPacketPayload {
         public static final Type<StructureState> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_structure_state"));
-        public static final StreamCodec<RegistryFriendlyByteBuf, StructureState> STREAM_CODEC = StreamCodec.composite(
-                BlockPos.STREAM_CODEC, StructureState::position, BlockPos.STREAM_CODEC, StructureState::origin,
-                ByteBufCodecs.INT, StructureState::shape, ByteBufCodecs.VAR_INT, StructureState::forward, ByteBufCodecs.VAR_INT, StructureState::right,
-                ByteBufCodecs.VAR_INT, StructureState::up, StructureState::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, StructureState> STREAM_CODEC = StreamCodec.of(
+                (b, p) -> {
+                    b.writeBlockPos(p.position);
+                    b.writeBlockPos(p.origin);
+                    b.writeInt(p.shape);
+                    b.writeVarInt(p.forward);
+                    b.writeVarInt(p.right);
+                    b.writeVarInt(p.up);
+                    b.writeVarLong(p.request);
+                },
+                b -> new StructureState(b.readBlockPos(), b.readBlockPos(), b.readInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarLong()));
         /** The placement line, bounded as the constructor's steppers bound it. */
         public VesselPlacement placement() {
-            return new VesselPlacement(Math.clamp(forward, 1, VesselPlacement.MAX_FORWARD), Math.clamp(right, -VesselPlacement.MAX_SHIFT, VesselPlacement.MAX_SHIFT),
-                    Math.clamp(up, -VesselPlacement.MAX_SHIFT, VesselPlacement.MAX_SHIFT));
+            return boundedPlacement(forward, right, up);
         }
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
@@ -276,11 +370,11 @@ public final class EquipmentNetwork {
      * Server to client (WP4): structure {@code origin}'s worst used wall allowance, 0 to 1 ({@code EquipmentRepair.NO_WALL}
      * for no booked wall), and its words ({@code THIN WALL}, {@code WEEPING}, {@code LEAKING}, {@code FAILED}, {@code WRECKED}).
      */
-    public record StructureStateAnswer(BlockPos position, BlockPos origin, float used, String words) implements CustomPacketPayload {
+    public record StructureStateAnswer(BlockPos position, BlockPos origin, float used, String words, long request) implements CustomPacketPayload {
         public static final Type<StructureStateAnswer> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_structure_state_answer"));
         public static final StreamCodec<RegistryFriendlyByteBuf, StructureStateAnswer> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, StructureStateAnswer::position, BlockPos.STREAM_CODEC, StructureStateAnswer::origin,
-                ByteBufCodecs.FLOAT, StructureStateAnswer::used, ByteBufCodecs.stringUtf8(MAX_WORDS), StructureStateAnswer::words, StructureStateAnswer::new);
+                ByteBufCodecs.FLOAT, StructureStateAnswer::used, ByteBufCodecs.stringUtf8(MAX_WORDS), StructureStateAnswer::words, ByteBufCodecs.VAR_LONG, StructureStateAnswer::request, StructureStateAnswer::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -290,16 +384,17 @@ public final class EquipmentNetwork {
      * settings. The server makes the design from it ({@link ColumnDesign#of}, an air cooler and standard pumps), as a
      * calculator's Save design does, and answers as an import does ({@link ImportAnswer}).
      */
-    public record TemplatePayload(BlockPos position, String name, V3ColumnInput input) implements CustomPacketPayload {
+    public record TemplatePayload(BlockPos position, long request, String name, V3ColumnInput input) implements CustomPacketPayload {
         public static final int MAX_NAME = 128;
         public static final Type<TemplatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_template"));
         public static final StreamCodec<RegistryFriendlyByteBuf, TemplatePayload> STREAM_CODEC = new StreamCodec<>() {
             public TemplatePayload decode(RegistryFriendlyByteBuf b) {
-                return new TemplatePayload(b.readBlockPos(), b.readUtf(MAX_NAME), ColumnWire.readInput(b));
+                return new TemplatePayload(b.readBlockPos(), b.readVarLong(), b.readUtf(MAX_NAME), ColumnWire.readInput(b));
             }
 
             public void encode(RegistryFriendlyByteBuf b, TemplatePayload p) {
                 b.writeBlockPos(p.position);
+                b.writeVarLong(p.request);
                 b.writeUtf(p.name, MAX_NAME);
                 ColumnWire.writeInput(b, p.input);
             }
@@ -317,12 +412,27 @@ public final class EquipmentNetwork {
      * and writes it on the device's block entities, which send it to the clients as they send paint. No engine event: a
      * name is a drawing fact, not process state.
      */
-    public record Rename(BlockPos position, String name) implements CustomPacketPayload {
+    public record Rename(BlockPos position, String name, long request) implements CustomPacketPayload {
         /** The longest text the wire takes; the name is cut to {@link com.wormzjl.icheme.science.equipment.DeviceName#MAX} after. */
         public static final int MAX_TEXT = 128;
         public static final Type<Rename> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "device_rename"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Rename> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Rename::position,
-                ByteBufCodecs.stringUtf8(MAX_TEXT), Rename::name, Rename::new);
+                ByteBufCodecs.stringUtf8(MAX_TEXT), Rename::name, ByteBufCodecs.VAR_LONG, Rename::request, Rename::new);
+
+        public Rename(BlockPos position, String name) {
+            this(position, name, 0);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record RenameAnswer(long request, boolean applied) implements CustomPacketPayload {
+        public static final Type<RenameAnswer> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "device_rename_answer"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, RenameAnswer> STREAM_CODEC =
+                StreamCodec.composite(ByteBufCodecs.VAR_LONG, RenameAnswer::request, ByteBufCodecs.BOOL, RenameAnswer::applied, RenameAnswer::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -332,7 +442,11 @@ public final class EquipmentNetwork {
 
     /** Client: name the device at {@code position}. */
     public static void rename(BlockPos position, String name) {
-        PacketDistributor.sendToServer(new Rename(position, name));
+        rename(position, name, 0);
+    }
+
+    public static void rename(BlockPos position, String name, long request) {
+        PacketDistributor.sendToServer(new Rename(position, name, request));
     }
 
     /**
@@ -342,21 +456,28 @@ public final class EquipmentNetwork {
      */
     private static void rename(Rename rename, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) return;
+        boolean applied = rename(player, rename);
+        if (rename.request() != 0) PacketDistributor.sendToPlayer(player, new RenameAnswer(rename.request(), applied));
+    }
+
+    private static boolean rename(ServerPlayer player, Rename rename) {
         var level = player.serverLevel();
         var at = rename.position();
-        if (!level.isLoaded(at) || !player.mayBuild() || player.isSpectator() || !level.mayInteract(player, at)) return;
+        if (!level.isLoaded(at) || !player.mayBuild() || player.isSpectator() || !level.mayInteract(player, at)) return false;
         double reach = com.wormzjl.icheme.world.inventory.FluidDeviceMenu.REACH;
         if (level.getBlockEntity(at) instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity device) {
-            if (device.nameable() && player.distanceToSqr(at.getCenter()) <= reach * reach) device.rename(rename.name());
-            return;
+            if (!device.nameable() || player.distanceToSqr(at.getCenter()) > reach * reach) return false;
+            device.rename(rename.name());
+            return true;
         }
         var vessel = EquipmentStructure.find(level, at);
-        if (vessel == null) return;
+        if (vessel == null) return false;
         var shape = vessel.shape();
         reach += Math.max(shape.sizeX(), Math.max(shape.sizeY(), shape.sizeZ()));
-        if (player.distanceToSqr(at.getCenter()) > reach * reach) return;
-        if (!EquipmentStructure.rename(level, vessel, rename.name()))
-            player.displayClientMessage(Component.translatable("message.icheme.device.rename_unloaded"), true);
+        if (player.distanceToSqr(at.getCenter()) > reach * reach) return false;
+        if (EquipmentStructure.rename(level, vessel, rename.name())) return true;
+        player.displayClientMessage(Component.translatable("message.icheme.device.rename_unloaded"), true);
+        return false;
     }
 
     /** A design point on the wire: its numbers, its drive, its steam class (0 for none, else its ordinal plus one). */
@@ -397,6 +518,8 @@ public final class EquipmentNetwork {
         registrar.playToServer(ImportList.TYPE, ImportList.STREAM_CODEC, EquipmentNetwork::importList);
         registrar.playToServer(ImportChoice.TYPE, ImportChoice.STREAM_CODEC, EquipmentNetwork::importChoice);
         registrar.playToServer(Rename.TYPE, Rename.STREAM_CODEC, EquipmentNetwork::rename);
+        registrar.playToClient(RenameAnswer.TYPE, RenameAnswer.STREAM_CODEC, (answer, context) ->
+                com.wormzjl.icheme.client.gui.common.NameEntry.answered(answer.request(), answer.applied()));
         registrar.playToServer(Deconstruct.TYPE, Deconstruct.STREAM_CODEC, EquipmentNetwork::deconstruct);
         registrar.playToServer(Repair.TYPE, Repair.STREAM_CODEC, EquipmentNetwork::repair);
         registrar.playToServer(StructureState.TYPE, StructureState.STREAM_CODEC, EquipmentNetwork::structureState);
@@ -413,15 +536,15 @@ public final class EquipmentNetwork {
         registrar.playToClient(DeconstructAnswer.TYPE, DeconstructAnswer.STREAM_CODEC, (reply, context) ->
                 com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen.deconstructed(reply));
         registrar.playToClient(ImportListAnswer.TYPE, ImportListAnswer.STREAM_CODEC, (answer, context) -> com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen.listed(
-                answer.position(), answer.message(), answer.listed()));
+                answer.position(), answer.request(), answer.message(), answer.listed()));
         registrar.playToClient(ImportAnswer.TYPE, ImportAnswer.STREAM_CODEC, (answer, context) -> com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen.answered(
-                answer.position(), answer.message(), answer.design().map(tag -> EquipmentConstructorBlockEntity.readDesign(tag, EquipmentConstructorBlockEntity.Design.fresh(), repair -> {
+                answer.position(), answer.request(), answer.imported(), answer.message(), answer.design().map(tag -> EquipmentConstructorBlockEntity.readDesign(tag, EquipmentConstructorBlockEntity.Design.fresh(), repair -> {
                 }))));
     }
 
     /** Client: send a constructor's design, and what to do with it. */
-    public static void send(BlockPos position, EquipmentConstructorBlockEntity.Design design, Action action) {
-        PacketDistributor.sendToServer(ConstructorPayload.of(position, design, action));
+    public static void send(BlockPos position, Design design, Action action, long afterImport, Design base) {
+        PacketDistributor.sendToServer(ConstructorPayload.of(position, design, action, afterImport, base));
     }
 
     /** The constructor a player may edit at {@code position}, or null. */
@@ -434,62 +557,88 @@ public final class EquipmentNetwork {
     }
 
     private static void deconstruct(Deconstruct request, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) return;
-        Component message;
-        boolean done = false;
-        var constructor = editable(player, request.position());
-        if (constructor == null) message = Component.translatable("message.icheme.equipment.deconstruct.not_editable");
-        else try {
-            int cells = com.wormzjl.icheme.world.level.block.EquipmentDeconstruction.remove(player, constructor, request.origin(), request.shape());
-            message = Component.translatable("message.icheme.equipment.deconstruct.done", request.origin().toShortString(), cells);
-            done = true;
-        } catch (IllegalStateException refused) {
-            String reason = java.util.Set.of("not_editable", "changed", "unloaded", "protected").contains(refused.getMessage()) ? refused.getMessage() : "changed";
-            message = Component.translatable("message.icheme.equipment.deconstruct." + reason);
-        }
-        PacketDistributor.sendToPlayer(player, new DeconstructAnswer(request.position(), request.request(), done, message));
+        if (context.player() instanceof ServerPlayer player) maintenance(player, request);
     }
 
     public static void sendDeconstruct(Deconstruct request) { PacketDistributor.sendToServer(request); }
 
-    /**
-     * Repair (WP4): the structure is checked again as a removal is ({@code EquipmentDeconstruction.checked}, no break
-     * events), then one engine event is queued. The handler only queues: the answer is sent from the event's reply, at the
-     * engine's tick drain, to the player if still connected. An accepted repair plays at the structure.
-     */
     private static void repair(Repair request, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) return;
+        if (context.player() instanceof ServerPlayer player) maintenance(player, request);
+    }
+
+    private static void maintenance(ServerPlayer player, Maintenance request) {
         var constructor = editable(player, request.position());
-        var world = com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.find(player.server).orElse(null);
+        var server = player.server;
+        var world = FluidWorldAuthority.find(server).orElse(null);
         if (constructor == null || world == null) {
-            answerRepair(player, request, false, "message.icheme.equipment.repair.not_editable");
+            answerMaintenance(player, request, false, maintenanceMessage(request, "not_editable"));
             return;
         }
         EquipmentStructure.Vessel vessel;
         try {
-            vessel = com.wormzjl.icheme.world.level.block.EquipmentDeconstruction.checked(player, constructor, request.origin(), request.shape(), false).vessel();
+            vessel = EquipmentDeconstruction.checked(player, constructor, request.placement(), request.origin(), request.shape(), false).vessel();
         } catch (IllegalStateException refused) {
-            String reason = java.util.Set.of("not_editable", "changed", "unloaded", "protected").contains(refused.getMessage()) ? refused.getMessage() : "changed";
-            answerRepair(player, request, false, "message.icheme.equipment.repair." + reason);
+            answerMaintenance(player, request, false, maintenanceMessage(request, refusalReason(refused)));
             return;
         }
         var level = player.serverLevel();
-        var server = player.server;
+        var at = vessel.origin();
+        var key = new PhysicalFluidTopology.Position(level.dimension().location().toString(), at.getX(), at.getY(), at.getZ());
+        long instance = world.structureInstance(key);
         var uuid = player.getUUID();
-        var shape = vessel.shape();
-        var centre = vessel.origin().getCenter().add((shape.sizeX() - 1) / 2.0, (shape.sizeY() - 1) / 2.0, (shape.sizeZ() - 1) / 2.0);
-        com.wormzjl.icheme.world.level.block.EquipmentRepair.repair(world, level, vessel, outcome -> {
-            boolean done = outcome == com.wormzjl.icheme.runtime.fluid.Integrity.Outcome.REPAIRED;
-            if (done) level.playSound(null, centre.x, centre.y, centre.z, net.minecraft.sounds.SoundEvents.SMITHING_TABLE_USE, net.minecraft.sounds.SoundSource.BLOCKS, 1, 1);
-            var to = server.getPlayerList().getPlayer(uuid);
-            if (to != null) answerRepair(to, request, done, com.wormzjl.icheme.world.level.block.EquipmentRepair.key(outcome));
+        boolean repair = request instanceof Repair;
+        var action = repair ? ColumnOperatorQueue.Action.REPAIR : ColumnOperatorQueue.Action.REMOVE;
+        boolean queued = world.queueColumnAction(key, action, complete -> {
+            Consumer<Component> refused = message -> {
+                world.publishOperatorReply(() -> answerMaintenance(server.getPlayerList().getPlayer(uuid), request, false, message));
+                complete.run();
+            };
+            if (world.structureInstance(key) != instance) {
+                refused.accept(maintenanceMessage(request, "changed"));
+                return;
+            }
+            try {
+                if (repair) {
+                    EquipmentDeconstruction.checked(player, level, vessel, false);
+                    EquipmentRepair.repair(world, level, vessel, outcome -> {
+                        boolean done = outcome == Integrity.Outcome.REPAIRED;
+                        if (done) {
+                            var shape = vessel.shape();
+                            var centre = at.getCenter().add((shape.sizeX() - 1) / 2.0, (shape.sizeY() - 1) / 2.0, (shape.sizeZ() - 1) / 2.0);
+                            level.playSound(null, centre.x, centre.y, centre.z, net.minecraft.sounds.SoundEvents.SMITHING_TABLE_USE, net.minecraft.sounds.SoundSource.BLOCKS, 1, 1);
+                        }
+                        var message = Component.translatable(EquipmentRepair.key(outcome));
+                        world.publishOperatorReply(() -> answerMaintenance(server.getPlayerList().getPlayer(uuid), request, done, message));
+                        complete.run();
+                    });
+                } else {
+                    int cells = EquipmentDeconstruction.remove(player, level, vessel);
+                    var message = maintenanceMessage(request, "done", at.toShortString(), cells);
+                    world.publishOperatorReply(() -> answerMaintenance(server.getPlayerList().getPlayer(uuid), request, true, message));
+                    complete.run();
+                }
+            } catch (IllegalStateException invalid) {
+                refused.accept(maintenanceMessage(request, refusalReason(invalid)));
+            }
         });
+        if (!queued) answerMaintenance(player, request, false, maintenanceMessage(request, "queue_full"));
     }
 
-    /** A repair's answer, dropped when the player has left (WP2 hit a send to a player with no connection). */
-    private static void answerRepair(ServerPlayer player, Repair request, boolean done, String key) {
-        if (player.isRemoved() || player.hasDisconnected() || player.connection == null) return;
-        PacketDistributor.sendToPlayer(player, new RepairAnswer(request.position(), request.request(), done, Component.translatable(key)));
+    private static String refusalReason(IllegalStateException refused) {
+        String reason = refused.getMessage();
+        return "not_editable".equals(reason) || "unloaded".equals(reason) || "protected".equals(reason) ? reason : "changed";
+    }
+
+    private static Component maintenanceMessage(Maintenance request, String key, Object... args) {
+        return Component.translatable("message.icheme.equipment." + (request instanceof Repair ? "repair." : "deconstruct.") + key, args);
+    }
+
+    private static void answerMaintenance(ServerPlayer player, Maintenance request, boolean done, Component message) {
+        if (player == null || player.isRemoved() || player.hasDisconnected() || player.connection == null) return;
+        if (request instanceof Repair)
+            PacketDistributor.sendToPlayer(player, new RepairAnswer(request.position(), request.request(), done, message));
+        else
+            PacketDistributor.sendToPlayer(player, new DeconstructAnswer(request.position(), request.request(), done, message));
     }
 
     /**
@@ -506,7 +655,7 @@ public final class EquipmentNetwork {
         if (vessel == null || !vessel.origin().equals(request.origin()) || com.wormzjl.icheme.world.level.block.EquipmentDeconstruction.stamp(vessel) != request.shape()) return;
         var state = com.wormzjl.icheme.world.level.block.EquipmentRepair.state(world, level, vessel);
         String words = state.words().length() > MAX_WORDS ? state.words().substring(0, MAX_WORDS) : state.words();
-        PacketDistributor.sendToPlayer(player, new StructureStateAnswer(request.position(), request.origin(), state.used(), words));
+        PacketDistributor.sendToPlayer(player, new StructureStateAnswer(request.position(), request.origin(), state.used(), words, request.request()));
     }
 
     public static void sendRepair(Repair request) { PacketDistributor.sendToServer(request); }
@@ -608,6 +757,11 @@ public final class EquipmentNetwork {
         if (!(context.player() instanceof ServerPlayer player)) return;
         var constructor = editable(player, payload.position());
         if (constructor == null) return;
+        if (payload.afterImport() != 0 && !constructor.acceptedImport(player.getUUID(), payload.afterImport())) {
+            if (payload.action() == Action.BUILD)
+                player.sendSystemMessage(Component.translatable("message.icheme.equipment.import_changed").withStyle(ChatFormatting.RED));
+            return;
+        }
         EquipmentConstructorBlockEntity.Design design;
         try {
             design = payload.design(constructor.design());
@@ -615,7 +769,7 @@ public final class EquipmentNetwork {
             player.sendSystemMessage(Component.translatable("message.icheme.equipment.invalid", invalid.getMessage()).withStyle(ChatFormatting.RED));
             return;
         }
-        constructor.apply(design);
+        constructor.apply(design, payload.afterImport() != 0);
         if (payload.action() == Action.BUILD) build(player, constructor, design);
     }
 
@@ -660,7 +814,7 @@ public final class EquipmentNetwork {
         var at = request.position();
         var constructor = editable(player, at);
         if (constructor == null) {
-            PacketDistributor.sendToPlayer(player, new ImportListAnswer(at, Component.translatable("message.icheme.equipment.not_editable"), new CompoundTag()));
+            PacketDistributor.sendToPlayer(player, new ImportListAnswer(at, request.request(), Component.translatable("message.icheme.equipment.not_editable"), new CompoundTag()));
             return;
         }
         var simulator = constructor.simulator(IMPORT_REACH);
@@ -668,39 +822,53 @@ public final class EquipmentNetwork {
         var listed = SentDesignTags.wrap(designs);
         var message = simulator.isEmpty() ? Component.translatable("message.icheme.equipment.no_calculator", IMPORT_REACH)
                 : designs.isEmpty() ? Component.translatable("message.icheme.equipment.no_design") : Component.empty();
-        PacketDistributor.sendToPlayer(player, new ImportListAnswer(at, message, listed));
+        PacketDistributor.sendToPlayer(player, new ImportListAnswer(at, request.request(), message, listed));
     }
 
-    /** Lands the chosen design of the nearest process simulator on the constructor's design, which the screen just sent; always answered. */
+    /** Lands a choice only if it still matches the item the screen listed and previewed. */
     private static void importChoice(ImportChoice choice, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) return;
         var at = choice.position();
         var constructor = editable(player, at);
         if (constructor == null) {
-            answer(player, at, Component.translatable("message.icheme.equipment.not_editable"), null);
+            answer(player, at, choice.request(), false, Component.translatable("message.icheme.equipment.not_editable"), null);
             return;
         }
         var simulator = constructor.simulator(IMPORT_REACH);
         if (simulator.isEmpty()) {
-            answer(player, at, Component.translatable("message.icheme.equipment.no_calculator", IMPORT_REACH), null);
+            answer(player, at, choice.request(), false, Component.translatable("message.icheme.equipment.no_calculator", IMPORT_REACH), constructor.design());
             return;
         }
         var designs = simulator.get().listed();
         int i = choice.index();
-        if (i < 0 || i >= designs.size() || !designs.get(i).tag().equals(choice.tag()) || !designs.get(i).member().equals(choice.member())) {
-            answer(player, at, Component.translatable("message.icheme.equipment.import_changed"), null);
+        if (i < 0 || i >= designs.size() || !selected(designs.get(i)).equals(choice.expected())) {
+            answer(player, at, choice.request(), false, Component.translatable("message.icheme.equipment.import_changed"), constructor.design());
             return;
         }
         var sent = designs.get(i);
         EquipmentConstructorBlockEntity.Design design;
         try {
-            design = constructor.design().landed(sent).withName(sent.tag().isEmpty() ? com.wormzjl.icheme.science.equipment.DeviceName.NONE : choice.name());
+            design = importDesign(constructor.design(), sent, choice.name());
         } catch (IllegalArgumentException refused) {
-            answer(player, at, Component.translatable("message.icheme.equipment.invalid", refused.getMessage()), null);
+            answer(player, at, choice.request(), false, Component.translatable("message.icheme.equipment.invalid", refused.getMessage()), constructor.design());
             return;
         }
-        constructor.apply(design);
-        answer(player, at, imported(sent), design);
+        constructor.applyImport(design, player.getUUID(), choice.request());
+        answer(player, at, choice.request(), true, imported(sent), design);
+    }
+
+    private static CompoundTag selected(SentDesign sent) {
+        return SentDesignTags.wrap(List.of(sent));
+    }
+
+    /** The same landing operation projects the client draft and applies the checked server design. */
+    public static EquipmentConstructorBlockEntity.Design importDesign(EquipmentConstructorBlockEntity.Design draft, SentDesign sent, String name) {
+        return draft.landed(sent).withName(sent.tag().isEmpty() ? com.wormzjl.icheme.science.equipment.DeviceName.NONE : name);
+    }
+
+    /** Constructs a column template on both the client draft and the server's own design. */
+    public static EquipmentConstructorBlockEntity.Design templateDesign(EquipmentConstructorBlockEntity.Design draft, V3ColumnInput input) {
+        return draft.imported(ColumnDesign.of(input, ColumnComponents.Choices.DEFAULT.fit(input.pumparounds().size())));
     }
 
     /** What an import says: a column as the calculator counts it (its trays with the condenser and reboiler), a unit by its name, its kind and how many to build. */
@@ -731,20 +899,21 @@ public final class EquipmentNetwork {
         return Component.translatable("gui.icheme.vessel.title." + shape.kind().name().toLowerCase(java.util.Locale.ROOT));
     }
 
-    /** Client: ask for the designs of the process simulator nearest the constructor at {@code position}, after its draft. */
-    public static void sendImportList(BlockPos position) {
-        PacketDistributor.sendToServer(new ImportList(position));
+    /** Client: ask for the designs of the process simulator nearest the constructor at {@code position}. */
+    public static void sendImportList(BlockPos position, long request) {
+        PacketDistributor.sendToServer(new ImportList(position, request));
     }
 
     /** Client: land {@code sent}, design {@code index} of the list, on the constructor at {@code position}, after its draft. */
-    public static void sendImportChoice(BlockPos position, int index, SentDesign sent, String name) {
-        PacketDistributor.sendToServer(new ImportChoice(position, index, sent.tag(), sent.member(), name));
+    public static void sendImportChoice(BlockPos position, long request, int index, SentDesign sent, String name) {
+        String shown = name.length() > Rename.MAX_TEXT ? name.substring(0, Rename.MAX_TEXT) : name;
+        PacketDistributor.sendToServer(new ImportChoice(position, request, index, selected(sent), shown));
     }
 
     /** Client: send a column template for the constructor at {@code position}, after its draft. */
-    public static void sendTemplate(BlockPos position, String name, V3ColumnInput input) {
+    public static void sendTemplate(BlockPos position, long request, String name, V3ColumnInput input) {
         String shown = name.length() > TemplatePayload.MAX_NAME ? name.substring(0, TemplatePayload.MAX_NAME) : name;
-        PacketDistributor.sendToServer(new TemplatePayload(position, shown, input));
+        PacketDistributor.sendToServer(new TemplatePayload(position, request, shown, input));
     }
 
     /** Makes the template's column design and sets it on the constructor's design, as an import does; always answered. */
@@ -753,30 +922,31 @@ public final class EquipmentNetwork {
         var at = payload.position();
         var constructor = editable(player, at);
         if (constructor == null) {
-            answer(player, at, Component.translatable("message.icheme.equipment.not_editable"), null);
+            answer(player, at, payload.request(), false, Component.translatable("message.icheme.equipment.not_editable"), null);
             return;
         }
-        ColumnDesign column;
+        EquipmentConstructorBlockEntity.Design design;
         try {
-            column = ColumnDesign.of(payload.input(), ColumnComponents.Choices.DEFAULT.fit(payload.input().pumparounds().size()));
+            design = templateDesign(constructor.design(), payload.input());
         } catch (IllegalArgumentException refused) {
-            answer(player, at, Component.translatable("message.icheme.equipment.template_refused", payload.name(), refused.getMessage()), null);
+            answer(player, at, payload.request(), false, Component.translatable("message.icheme.equipment.template_refused", payload.name(), refused.getMessage()), constructor.design());
             return;
         }
-        var design = constructor.design().imported(column);
-        constructor.apply(design);
+        constructor.applyImport(design, player.getUUID(), payload.request());
+        var column = design.column();
         // The calculator's numbering: its trays and the condenser and reboiler.
-        answer(player, at, Component.translatable("message.icheme.equipment.template", payload.name(), column.trays().trays() + 2, column.trays().feed() + 1, column.diameter()), design);
+        answer(player, at, payload.request(), true, Component.translatable("message.icheme.equipment.template", payload.name(), column.trays().trays() + 2, column.trays().feed() + 1, column.diameter()), design);
     }
 
-    /** Answers an import: the message, and the constructor's design when one was imported (null: nothing was). */
-    private static void answer(ServerPlayer player, BlockPos at, Component message, EquipmentConstructorBlockEntity.@org.jetbrains.annotations.Nullable Design design) {
+    /** The outcome and the current draft, where the player was permitted to read it. */
+    private static void answer(ServerPlayer player, BlockPos at, long request, boolean imported, Component message,
+                               EquipmentConstructorBlockEntity.@org.jetbrains.annotations.Nullable Design design) {
         Optional<CompoundTag> tags = Optional.empty();
         if (design != null) {
             var tag = new CompoundTag();
             EquipmentConstructorBlockEntity.writeDesign(tag, design);
             tags = Optional.of(tag);
         }
-        PacketDistributor.sendToPlayer(player, new ImportAnswer(at, message, tags));
+        PacketDistributor.sendToPlayer(player, new ImportAnswer(at, request, imported, message, tags));
     }
 }

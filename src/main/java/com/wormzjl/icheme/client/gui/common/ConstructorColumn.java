@@ -159,8 +159,8 @@ public final class ConstructorColumn {
 
     /** The physical removal target; null means no structure crosses the placement line. */
     /**
-     * The physical removal target; null means no structure crosses the placement line. {@code waiting}: a Deconstruct or
-     * Repair waits for its answer (both keys are off). {@code used}: the structure's worst used wall allowance, 0 to 1, or
+     * The physical removal target; null means no structure crosses the placement line. {@code waiting}: a Deconstruct
+     * awaits its outcome, so each action on that target is unavailable. {@code used}: the structure's worst used wall allowance, 0 to 1, or
      * NaN while unknown or for no wall (batch 2026-11-16-fouling-corrosion, WP4); {@code words} its state words, empty for none.
      */
     public record Removal(@Nullable String target, String position, int cells, boolean waiting, @Nullable String message, boolean warn, double used, String words) {
@@ -356,9 +356,15 @@ public final class ConstructorColumn {
      * {@code design:<index>}.
      */
     public static Page imports(List<Listed> designs, HeatControlColumn.Texts t) {
+        return imports(designs, false, null, t);
+    }
+
+    public static Page imports(List<Listed> designs, boolean pending, @Nullable String refusal, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         for (int i = 0; i < designs.size(); i++) rows.add(new Column.Buttons(List.of(new Column.Button("design:" + i, designs.get(i).name(), true, designs.get(i).hint()))));
-        if (designs.isEmpty()) rows.add(new Column.Line(t.get(KEY + "imports.none"), Palette.MUTED));
+        if (pending) rows.add(new Column.Paragraph(t.get(KEY + "importing"), Palette.MUTED));
+        else if (refusal != null) rows.add(new Column.Paragraph(refusal, Palette.WARN));
+        else if (designs.isEmpty()) rows.add(new Column.Line(t.get(KEY + "imports.none"), Palette.MUTED));
         return new Page(List.of(new Column.Group(t.get(KEY + "group.imports"), t.get(KEY + "group.imports.hint"), rows)), List.of(), false);
     }
 

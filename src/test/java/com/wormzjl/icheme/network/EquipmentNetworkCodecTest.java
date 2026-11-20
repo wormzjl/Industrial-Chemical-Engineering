@@ -64,27 +64,27 @@ class EquipmentNetworkCodecTest {
         // icheme-3: the steam classes gained LP, first, so their ordinals moved; the conversion rules sync and the alarm beacon's payloads (batch 2026-11-15-fluid-interfaces).
         // icheme-5: the constructor's design carries its material of construction (batch 2026-11-16-fouling-corrosion, WP3).
         // icheme-7: a vessel's view carries its carry-over (batch 2026-11-17-three-phase-separator); icheme-6 is another batch's.
-        assertEquals("icheme-11", NetworkProtocol.VERSION);
-        var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99);
+        assertEquals("icheme-12", NetworkProtocol.VERSION);
+        var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 
     }
 
     /** The removal group's Repair and its structure state (batch 2026-11-16-fouling-corrosion, WP4, still icheme-5). */
     @Test void repairAndStructureStateRoundTrip() {
-        assertEquals("icheme-11", NetworkProtocol.VERSION);
-        var repair = new EquipmentNetwork.Repair(AT, AT.north(5), -778, 12);
+        assertEquals("icheme-12", NetworkProtocol.VERSION);
+        var repair = new EquipmentNetwork.Repair(AT, AT.north(5), -778, 12, new VesselPlacement(4, 2, -1));
         assertEquals(repair, roundTrip(EquipmentNetwork.Repair.STREAM_CODEC, repair));
         // RepairAnswer carries a Component, as DeconstructAnswer does: its codec needs the game's bootstrap, so it is not round-tripped here.
-        var ask = new EquipmentNetwork.StructureState(AT, AT.north(5), 4321, 5, -2, 1);
+        var ask = new EquipmentNetwork.StructureState(AT, AT.north(5), 4321, 5, -2, 1, 18);
         assertEquals(ask, roundTrip(EquipmentNetwork.StructureState.STREAM_CODEC, ask));
         assertEquals(new VesselPlacement(5, -2, 1), ask.placement());
         assertEquals(new VesselPlacement(VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT, VesselPlacement.MAX_SHIFT),
-                new EquipmentNetwork.StructureState(AT, AT, 0, 99, -99, 99).placement(), "the server bounds the line it looks along");
-        assertEquals(1, new EquipmentNetwork.StructureState(AT, AT, 0, -3, 0, 0).placement().forward());
-        var state = new EquipmentNetwork.StructureStateAnswer(AT, AT.north(5), .72f, "LEAKING · FAILED");
+                new EquipmentNetwork.StructureState(AT, AT, 0, 99, -99, 99, 19).placement(), "the server bounds the line it looks along");
+        assertEquals(1, new EquipmentNetwork.StructureState(AT, AT, 0, -3, 0, 0, 20).placement().forward());
+        var state = new EquipmentNetwork.StructureStateAnswer(AT, AT.north(5), .72f, "LEAKING · FAILED", 18);
         assertEquals(state, roundTrip(EquipmentNetwork.StructureStateAnswer.STREAM_CODEC, state));
-        var none = new EquipmentNetwork.StructureStateAnswer(AT, AT, -1, "");
+        var none = new EquipmentNetwork.StructureStateAnswer(AT, AT, -1, "", 19);
         assertEquals(none, roundTrip(EquipmentNetwork.StructureStateAnswer.STREAM_CODEC, none));
     }
 
@@ -126,11 +126,16 @@ class EquipmentNetworkCodecTest {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             ConstructorPayload.STREAM_CODEC.encode(buffer, ConstructorPayload.of(AT, DRAFT, Action.KEEP));
-            // The material's name is followed by the demister's byte (icheme-7).
-            buffer.writerIndex(buffer.writerIndex() - 2 - "CARBON_STEEL".length());
+            // Replace the UTF field and preserve the demister, zero import request, and zero field mask.
+            int materialStart = buffer.writerIndex() - "CARBON_STEEL".length() - 4;
+            buffer.writerIndex(materialStart);
             buffer.writeUtf("TITANIUM", 64);
             buffer.writeBoolean(false);
-            assertEquals(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, ConstructorPayload.STREAM_CODEC.decode(buffer).material());
+            buffer.writeVarLong(0);
+            buffer.writeVarInt(0);
+            var decoded = ConstructorPayload.STREAM_CODEC.decode(buffer);
+            assertEquals(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, decoded.material());
+            assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();
         }
@@ -162,8 +167,9 @@ class EquipmentNetworkCodecTest {
     void aColumnTemplateCrossesWithItsNameAndInput() {
         var c = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
         var input = com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(c.presets().column(c.presets().network().defaultColumnPreset()), c);
-        var read = roundTrip(EquipmentNetwork.TemplatePayload.STREAM_CODEC, new EquipmentNetwork.TemplatePayload(AT, "Medium crude (default)", input));
+        var read = roundTrip(EquipmentNetwork.TemplatePayload.STREAM_CODEC, new EquipmentNetwork.TemplatePayload(AT, 71, "Medium crude (default)", input));
         assertEquals(AT, read.position());
+        assertEquals(71, read.request());
         assertEquals("Medium crude (default)", read.name());
         assertEquals(input, read.input());
     }
@@ -171,9 +177,10 @@ class EquipmentNetworkCodecTest {
     @Test
     void aDraftCrossesWithWhatToDoWithIt() {
         for (var action : Action.values()) {
-            var read = roundTrip(ConstructorPayload.STREAM_CODEC, ConstructorPayload.of(AT, DRAFT, action));
+            var read = roundTrip(ConstructorPayload.STREAM_CODEC, ConstructorPayload.of(AT, DRAFT, action, 48, STORED));
             assertEquals(AT, read.position());
             assertEquals(action, read.action());
+            assertEquals(48, read.afterImport());
             // The payload carries no column: the server keeps its own.
             assertEquals(DRAFT, read.design(STORED));
         }
@@ -208,24 +215,57 @@ class EquipmentNetworkCodecTest {
         assertNotEquals(DRAFT.placement(), STORED.imported(next).placement());
     }
 
-    /** The list request and the choice cross whole: the choice names its design by place, tag and member, and carries the name the page listed (N1). */
+    /** Each list request and each full design choice carries its own identity. */
     @Test
     void theListAndTheChoiceCross() {
-        assertEquals(AT, roundTrip(EquipmentNetwork.ImportList.STREAM_CODEC, new EquipmentNetwork.ImportList(AT)).position());
-        var choice = new EquipmentNetwork.ImportChoice(AT, 3, "T-101", "pa 2 cooler", "T-101 PA 2 cooler");
+        var list = new EquipmentNetwork.ImportList(AT, 40);
+        assertEquals(list, roundTrip(EquipmentNetwork.ImportList.STREAM_CODEC, list));
+        var choice = new EquipmentNetwork.ImportChoice(AT, 41, 3,
+                SentDesignTags.wrap(List.of(SentDesign.column("T-101", STORED.column()))), "T-101");
         assertEquals(choice, roundTrip(EquipmentNetwork.ImportChoice.STREAM_CODEC, choice));
+    }
+
+    @Test
+    void anImportResultKeepsLaterEditsAndUsesItsOwnColumn() {
+        var predicted = STORED;
+        var edited = DRAFT;
+        var confirmed = Design.DEFAULT.imported(new ColumnDesign(STORED.column().trays(), 8)).withName("T-102");
+        var rebased = predicted.rebase(edited, confirmed);
+        assertEquals(edited.placement(), rebased.placement());
+        assertEquals(edited.paint(), rebased.paint());
+        assertEquals(edited.turns(), rebased.turns());
+        assertEquals(confirmed.column(), rebased.column());
+        assertEquals(confirmed.support(), rebased.support());
+        assertEquals(confirmed.name(), rebased.name());
+        var build = ConstructorPayload.of(AT, edited, Action.BUILD, 41, predicted);
+        assertEquals(rebased, roundTrip(ConstructorPayload.STREAM_CODEC, build).design(confirmed));
+    }
+
+    @Test
+    void renameAndSimulatorAnswersCarryTheirRequest() {
+        var rename = new EquipmentNetwork.Rename(AT, "V-101", 85);
+        assertEquals(rename, roundTrip(EquipmentNetwork.Rename.STREAM_CODEC, rename));
+        var renamed = new EquipmentNetwork.RenameAnswer(85, true);
+        assertEquals(renamed, roundTrip(EquipmentNetwork.RenameAnswer.STREAM_CODEC, renamed));
+        byte[] bytes = {1, 2, 3};
+        var part = roundTrip(ProcessSimulatorNetwork.SheetPart.STREAM_CODEC, new ProcessSimulatorNetwork.SheetPart(7, 86, 0, 1, bytes));
+        assertEquals(86, part.request());
+        assertArrayEquals(bytes, part.data());
+        var answer = new ProcessSimulatorNetwork.Answer(7, 86, ProcessSimulatorNetwork.SAVED, "");
+        assertEquals(answer, roundTrip(ProcessSimulatorNetwork.Answer.STREAM_CODEC, answer));
     }
 
     /** What Send to block sends reads back on the server as the client wrote it; the list the constructor gets reads back the same way. */
     @Test
     void aSimulatorsDesignsReadBackAsSent() {
         var sent = sent();
-        var read = roundTrip(ProcessSimulatorNetwork.SendDesigns.STREAM_CODEC, ProcessSimulatorNetwork.SendDesigns.of(7, sent));
+        var read = roundTrip(ProcessSimulatorNetwork.SendDesigns.STREAM_CODEC, ProcessSimulatorNetwork.SendDesigns.of(7, 44, sent));
         assertEquals(7, read.container());
+        assertEquals(44, read.request());
         var whole = SentDesignTags.read(read.designs().getList("Designs", net.minecraft.nbt.Tag.TAG_COMPOUND));
         assertTrue(whole.whole(), whole.repairs().toString());
         assertEquals(sent, whole.designs());
-        assertEquals(sent, new EquipmentNetwork.ImportListAnswer(AT, net.minecraft.network.chat.Component.empty(), read.designs()).listed());
+        assertEquals(sent, new EquipmentNetwork.ImportListAnswer(AT, 40, net.minecraft.network.chat.Component.empty(), read.designs()).listed());
     }
 
     /** Every size the stage proposes, as Send to block stores it. */

@@ -32,6 +32,7 @@ import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
+import com.wormzjl.icheme.world.level.block.EquipmentDeconstruction;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.Design;
@@ -48,11 +49,15 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
+import java.util.function.UnaryOperator;
 
 import static com.wormzjl.icheme.science.equipment.UnitDesign.number;
 
@@ -173,21 +178,26 @@ public final class EquipmentConstructorScreen extends Screen {
                 (n, kind) -> Component.translatable("gui.icheme.device.named", n, kind).getString());
     }
     private ShapeRasterizer.Layout layout;
-    /** Set by Import until the server answers ({@link #answered}). */
-    private boolean importing;
+    private static long nextDesignRequest;
+    private long listRequest, lastImport;
+    private @Nullable Design predictedImport, beforeImport;
     /** Why the last import brought no design, on the status line until the next edit; null otherwise. */
     private @Nullable Component refused;
     /** The column templates the Templates page lists, read again each time it opens. */
     private ColumnTemplates.Library templates = new ColumnTemplates.Library(List.of(), 0);
     /** The designs the Import page lists, as the server last answered. */
     private List<SentDesign> imports = List.of();
-    private static long nextDeconstructionRequest;
-    private long deconstructionRequest;
-    private boolean deconstructing;
-    /** A Repair waits for its answer (batch 2026-11-16-fouling-corrosion, WP4). */
-    private boolean repairing;
+    private record Target(BlockPos origin, int shape) {
+        static @Nullable Target of(@Nullable EquipmentStructure.Vessel vessel) {
+            return vessel == null ? null : new Target(vessel.origin(), EquipmentDeconstruction.stamp(vessel));
+        }
+    }
+
+    private record Maintenance(Target target, boolean removal) {}
+    private final Map<Long, Maintenance> maintenance = new LinkedHashMap<>();
     /** The structure whose state was last asked for (its origin and stamp), and its answer: the worst used wall allowance (NaN while unknown) and its words. */
-    private @Nullable String stateAsked;
+    private @Nullable Target stateAsked;
+    private long stateRequest;
     private double stateUsed = Double.NaN;
     private String stateWords = "";
     private int targetAge;
@@ -331,7 +341,8 @@ public final class EquipmentConstructorScreen extends Screen {
                     !form.designed()&&!form.column()?connectionInput():null,form.column()?nozzleInput():null,EquipmentConstructorScreen::tr);
             case PAINT -> ConstructorColumn.paint(channel, EquipmentConstructorScreen::tr);
             case TEMPLATES -> ConstructorColumn.templates(templateKeys(), templates.unreadable(), EquipmentConstructorScreen::tr);
-            case IMPORTS -> ConstructorColumn.imports(importKeys(), EquipmentConstructorScreen::tr);
+            case IMPORTS -> ConstructorColumn.imports(importKeys(), listRequest != 0,
+                    refused == null ? null : refused.getString(), EquipmentConstructorScreen::tr);
         };
         if (page != Page.CHOOSE && page != Page.DESIGN) return panel;
         String target = null, at = "";
@@ -346,8 +357,11 @@ public final class EquipmentConstructorScreen extends Screen {
             var layout = ShapeRasterizer.layout(shape);
             cells = layout.shell().size() + layout.interior().size();
         }
-        return ConstructorColumn.withRemoval(panel, new ConstructorColumn.Removal(target, at, cells, deconstructing || repairing,
-                deconstructionMessage == null ? null : deconstructionMessage.getString(), deconstructionFailed, stateUsed, stateWords), EquipmentConstructorScreen::tr);
+        var pending = pendingMaintenance();
+        String message = pending != null ? tr(pending.removal() ? ConstructorColumn.KEY + "deconstruct.pending" : ConstructorColumn.KEY + "repair.pending")
+                : deconstructionMessage != null ? deconstructionMessage.getString() : null;
+        return ConstructorColumn.withRemoval(panel, new ConstructorColumn.Removal(target, at, cells, pending != null && pending.removal(),
+                message, pending == null && deconstructionFailed, stateUsed, stateWords), EquipmentConstructorScreen::tr);
     }
 
     private ConstructorColumn.Connections connectionInput(){
@@ -462,6 +476,7 @@ public final class EquipmentConstructorScreen extends Screen {
     }
 
     private void show(Page next) {
+        if (next != Page.IMPORTS) listRequest = 0;
         page = next;
         rebuildWidgets();
     }
@@ -469,6 +484,7 @@ public final class EquipmentConstructorScreen extends Screen {
     /** A press on a key of the door, by its key ({@link ConstructorColumn}): a stepper's ends in - or +, a selector's names its position after a colon. */
     private void act(String key) {
         deconstructionMessage = null;
+        refused = null;
         if (key.endsWith("-") || key.endsWith("+")) {
             step(key.substring(0, key.length() - 1), key.endsWith("+") ? 1 : -1);
             return;
@@ -830,76 +846,88 @@ public final class EquipmentConstructorScreen extends Screen {
         show(Page.DESIGN);
     }
 
-    /** Sends the draft, then asks for the nearest process simulator's designs: the server answers with them ({@link #listed}). */
+    /** Opens the list immediately. A late answer cannot take the player back to it. */
     private void listImports() {
-        importing = true;
+        listRequest = ++nextDesignRequest;
         refused = null;
-        saved = design();
-        EquipmentNetwork.send(position, saved, EquipmentNetwork.Action.KEEP);
-        EquipmentNetwork.sendImportList(position);
+        imports = List.of();
+        EquipmentNetwork.sendImportList(position, listRequest);
+        show(Page.IMPORTS);
     }
 
-    /** Sends the draft, then lands design {@code index} of the listed ones on it: the server answers as an import does ({@link #answered}); the design page waits for it. */
     private void land(int index) {
         if (index < 0 || index >= imports.size()) return;
         var sent = imports.get(index);
-        importing = true;
-        refused = null;
-        saved = design();
-        EquipmentNetwork.send(position, saved, EquipmentNetwork.Action.KEEP);
-        EquipmentNetwork.sendImportChoice(position, index, sent, ConstructorColumn.label(sent, EquipmentConstructorScreen::tr));
-        show(Page.DESIGN);
+        String name = ConstructorColumn.label(sent, EquipmentConstructorScreen::tr);
+        long request = prepareImport(draft -> EquipmentNetwork.importDesign(draft, sent, name));
+        EquipmentNetwork.sendImportChoice(position, request, index, sent, name);
     }
 
-    /**
-     * The server's list of designs. An open screen for that constructor stops waiting: it lists them on the Import page, or shows why there
-     * are none on its status line. Nothing lands until the player picks one.
-     */
-    public static void listed(BlockPos at, Component message, List<SentDesign> designs) {
-        var minecraft = Minecraft.getInstance();
-        if (!(minecraft.screen instanceof EquipmentConstructorScreen screen) || !screen.position.equals(at)) return;
-        screen.importing = false;
-        if (designs.isEmpty()) {
-            screen.refused = message;
-            return;
-        }
+    public static void listed(BlockPos at, long request, Component message, List<SentDesign> designs) {
+        if (!(Minecraft.getInstance().screen instanceof EquipmentConstructorScreen screen) || !screen.position.equals(at)
+                || screen.page != Page.IMPORTS || screen.listRequest != request) return;
+        screen.listRequest = 0;
+        screen.refused = designs.isEmpty() ? message : null;
         screen.imports = List.copyOf(designs);
-        screen.show(Page.IMPORTS);
+        screen.rebuildWidgets();
     }
 
-    /**
-     * Sends the draft, then column template {@code index}: the server makes its design ({@code ColumnDesign.of}) and
-     * answers as an import does ({@link #answered}); the design page waits for it.
-     */
     private void loadTemplate(int index) {
         if (index < 0 || index >= templates.templates().size()) return;
         var template = templates.templates().get(index);
         if (!template.usable()) return;
-        importing = true;
-        refused = null;
-        saved = design();
-        EquipmentNetwork.send(position, saved, EquipmentNetwork.Action.KEEP);
-        EquipmentNetwork.sendTemplate(position, template.name(), template.input());
-        show(Page.DESIGN);
+        long request = prepareImport(draft -> EquipmentNetwork.templateDesign(draft, template.input()));
+        EquipmentNetwork.sendTemplate(position, request, template.name(), template.input());
     }
 
-    /**
-     * The server's answer to an import or a template. An open screen for that constructor stops waiting: it takes the imported design
-     * whole (the draft it sent with the calculator's column), or shows why there is none on its status line. The message
-     * goes to chat when a design came, or when no such screen is open.
-     */
-    public static void answered(BlockPos at, Component message, Optional<Design> design) {
+    private long prepareImport(UnaryOperator<Design> land) {
+        refused = null;
+        saveDraft();
+        lastImport = ++nextDesignRequest;
+        beforeImport = saved;
+        try {
+            load(land.apply(saved));
+        } catch (IllegalArgumentException refused) {
+            // Keep the editable draft visible. The server sends the reason using its authoritative design.
+        }
+        predictedImport = design();
+        saved = predictedImport;
+        show(Page.DESIGN);
+        return lastImport;
+    }
+
+    /** Matches the import's own screen and draft. Independent edits and navigation continue while it is pending. */
+    public static void answered(BlockPos at, long request, boolean imported, Component message, Optional<Design> design) {
         var minecraft = Minecraft.getInstance();
-        if (minecraft.screen instanceof EquipmentConstructorScreen screen && screen.position.equals(at)) {
-            screen.importing = false;
-            if (design.isEmpty()) {
-                screen.refused = message;
-                return;
+        if (minecraft.screen instanceof EquipmentConstructorScreen screen && screen.position.equals(at)
+                && screen.lastImport == request && screen.predictedImport != null) {
+            var prediction = screen.predictedImport;
+            var authoritative = design.orElse(screen.beforeImport);
+            screen.predictedImport = null;
+            screen.beforeImport = null;
+            if (!imported && design.isPresent()) screen.lastImport = 0;
+            if (authoritative != null) {
+                var edited = screen.design();
+                try {
+                    var rebased = prediction.rebase(edited, authoritative);
+                    if (!rebased.equals(edited)) screen.load(rebased);
+                } catch (IllegalArgumentException invalid) {
+                    // A dimension or outlet edit may require exactly the shape the server refused.
+                    screen.load(prediction.keepingPlacementAndPaint(edited, authoritative));
+                }
+                screen.saved = authoritative;
             }
-            screen.load(design.get());
+            screen.refused = imported ? null : message;
             screen.rebuildWidgets();
         }
-        if (minecraft.player != null) minecraft.player.displayClientMessage(design.isPresent() ? message : message.copy().withStyle(ChatFormatting.RED), false);
+        if (minecraft.player != null)
+            minecraft.player.displayClientMessage(imported ? message : message.copy().withStyle(ChatFormatting.RED), false);
+    }
+
+    private void saveDraft() {
+        var draft = design();
+        if (!draft.equals(saved)) EquipmentNetwork.send(position, draft, EquipmentNetwork.Action.KEEP, lastImport, saved);
+        saved = draft;
     }
 
     private int minimumSupport() {
@@ -914,7 +942,6 @@ public final class EquipmentConstructorScreen extends Screen {
      * layout follows the shape; Build acts while the draft is buildable.
      */
     private void follow() {
-        refused = null;
         support = Math.max(support, minimumSupport());
         fitConnections();
         updateRemovalTarget();
@@ -934,9 +961,10 @@ public final class EquipmentConstructorScreen extends Screen {
     }
 
     private void updateRemovalTarget() {
-        if (deconstructing || repairing) return;
-        removalTarget = minecraft == null || minecraft.level == null ? null : com.wormzjl.icheme.world.level.block.EquipmentDeconstruction.target(
+        var before = Target.of(removalTarget);
+        removalTarget = minecraft == null || minecraft.level == null ? null : EquipmentDeconstruction.target(
                 minecraft.level, position, facing, new VesselPlacement(forward, right, up));
+        if (!Objects.equals(before, Target.of(removalTarget))) deconstructionMessage = null;
         askState(false);
     }
 
@@ -953,8 +981,7 @@ public final class EquipmentConstructorScreen extends Screen {
             stateWords = "";
             return;
         }
-        int stamp = com.wormzjl.icheme.world.level.block.EquipmentDeconstruction.stamp(target);
-        String key = target.origin().asLong() + ":" + stamp;
+        var key = Target.of(target);
         if (!again && key.equals(stateAsked)) return;
         if (!key.equals(stateAsked)) {
             stateUsed = Double.NaN;
@@ -962,74 +989,80 @@ public final class EquipmentConstructorScreen extends Screen {
         }
         stateAsked = key;
         if (minecraft == null || minecraft.getConnection() == null) return;
-        EquipmentNetwork.sendStructureState(new EquipmentNetwork.StructureState(position, target.origin(), stamp, forward, right, up));
+        stateRequest = ++nextDesignRequest;
+        EquipmentNetwork.sendStructureState(new EquipmentNetwork.StructureState(position, target.origin(), key.shape(), forward, right, up, stateRequest));
     }
 
     /** The server's answer to {@link #askState}: kept while it names the structure shown. */
     public static void structureState(EquipmentNetwork.StructureStateAnswer answer) {
         if (!(Minecraft.getInstance().screen instanceof EquipmentConstructorScreen screen) || !screen.position.equals(answer.position())) return;
         var target = screen.removalTarget;
-        if (target == null || !target.origin().equals(answer.origin())) return;
+        if (target == null || screen.stateRequest != answer.request() || !target.origin().equals(answer.origin())) return;
         screen.stateUsed = answer.used() >= 0 ? answer.used() : Double.NaN;
         screen.stateWords = answer.words();
         screen.refresh();
     }
 
-    private void repair() {
-        if (removalTarget == null || deconstructing || repairing) return;
-        var target = removalTarget;
-        saved = design();
-        EquipmentNetwork.send(position, saved, EquipmentNetwork.Action.KEEP);
-        deconstructionRequest = ++nextDeconstructionRequest;
-        repairing = true;
-        deconstructionMessage = null;
-        EquipmentNetwork.sendRepair(new EquipmentNetwork.Repair(position, target.origin(),
-                com.wormzjl.icheme.world.level.block.EquipmentDeconstruction.stamp(target), deconstructionRequest));
-        refresh();
+    private @Nullable Maintenance pendingMaintenance() {
+        var target = Target.of(removalTarget);
+        Maintenance latest = null;
+        for (var request : maintenance.values())
+            if (request.target().equals(target)) latest = request;
+        return latest;
     }
 
-    /** A Repair's answer: on the group's status row while the screen waits for it, else as a chat line. */
-    public static void repaired(EquipmentNetwork.RepairAnswer answer) {
-        var client = Minecraft.getInstance();
-        if (client.screen instanceof EquipmentConstructorScreen screen && screen.position.equals(answer.position())
-                && screen.repairing && screen.deconstructionRequest == answer.request()) {
-            screen.repairing = false;
-            screen.deconstructionMessage = answer.message();
-            screen.deconstructionFailed = !answer.done();
-            screen.updateRemovalTarget();
-            screen.askState(true);
-            screen.refresh();
-        } else if (client.player != null) client.player.displayClientMessage(answer.message(), false);
+    private void repair() {
+        maintain(false);
     }
 
     private void deconstruct() {
-        if (removalTarget == null || deconstructing || repairing) return;
-        // Keep the shown target: a changed world must be reviewed rather than silently removing the next unit.
-        var target = removalTarget;
-        saved = design();
-        EquipmentNetwork.send(position, saved, EquipmentNetwork.Action.KEEP);
-        deconstructionRequest = ++nextDeconstructionRequest;
-        deconstructing = true;
+        maintain(true);
+    }
+
+    private void maintain(boolean removal) {
+        var target = Target.of(removalTarget);
+        var pending = pendingMaintenance();
+        if (target == null || pending != null && pending.removal()) return;
+        long request = ++nextDesignRequest;
+        maintenance.put(request, new Maintenance(target, removal));
         deconstructionMessage = null;
-        EquipmentNetwork.sendDeconstruct(new EquipmentNetwork.Deconstruct(position, target.origin(),
-                com.wormzjl.icheme.world.level.block.EquipmentDeconstruction.stamp(target), deconstructionRequest));
+        var placement = new VesselPlacement(forward, right, up);
+        if (removal) EquipmentNetwork.sendDeconstruct(new EquipmentNetwork.Deconstruct(position, target.origin(), target.shape(), request, placement));
+        else EquipmentNetwork.sendRepair(new EquipmentNetwork.Repair(position, target.origin(), target.shape(), request, placement));
         refresh();
     }
 
+    public static void repaired(EquipmentNetwork.RepairAnswer answer) {
+        maintained(answer.position(), answer.request(), answer.done(), answer.message());
+    }
+
     public static void deconstructed(EquipmentNetwork.DeconstructAnswer answer) {
+        maintained(answer.position(), answer.request(), answer.done(), answer.message());
+    }
+
+    /** Match the request to the target captured on the press. Report outcomes for other targets in chat. */
+    private static void maintained(BlockPos at, long request, boolean done, Component message) {
         var client = Minecraft.getInstance();
-        if (client.screen instanceof EquipmentConstructorScreen screen && screen.position.equals(answer.position())
-                && screen.deconstructing && screen.deconstructionRequest == answer.request()) {
-            screen.deconstructing = false;
-            screen.deconstructionMessage = answer.message();
-            screen.deconstructionFailed = !answer.done();
-            screen.updateRemovalTarget();
-            screen.refresh();
-        } else if (client.player != null) client.player.displayClientMessage(answer.message(), false);
+        if (client.screen instanceof EquipmentConstructorScreen screen && screen.position.equals(at)) {
+            var pending = screen.maintenance.remove(request);
+            if (pending != null) {
+                boolean current = pending.target().equals(Target.of(screen.removalTarget));
+                screen.updateRemovalTarget();
+                boolean visible = current && pending.target().equals(Target.of(screen.removalTarget)) && screen.pendingMaintenance() == null;
+                if (current && !pending.removal()) screen.askState(true);
+                if (visible) {
+                    screen.deconstructionMessage = message;
+                    screen.deconstructionFailed = !done;
+                }
+                screen.refresh();
+                if (visible) return;
+            }
+        }
+        if (client.player != null) client.player.displayClientMessage(message, false);
     }
 
     private void build() {
-        EquipmentNetwork.send(position, design(), EquipmentNetwork.Action.BUILD);
+        EquipmentNetwork.send(position, design(), EquipmentNetwork.Action.BUILD, lastImport, saved);
         sent = true;
         onClose();
     }
@@ -1037,7 +1070,7 @@ public final class EquipmentConstructorScreen extends Screen {
     @Override
     public void tick() {
         if (constructor() == null) onClose();
-        else if (!deconstructing && !repairing && ++targetAge >= 20) {
+        else if (++targetAge >= 20) {
             targetAge = 0;
             updateRemovalTarget();
             refresh();
@@ -1048,7 +1081,7 @@ public final class EquipmentConstructorScreen extends Screen {
     @Override
     public void removed() {
         if (editedPaint != null && paintPlayer != null) ClientConfig.rememberEquipmentPaint(paintPlayer, editedPaint);
-        if (!sent && !design().equals(saved)) EquipmentNetwork.send(position, design(), EquipmentNetwork.Action.KEEP);
+        if (!sent) saveDraft();
         sent = true;
 
     }
@@ -1075,7 +1108,7 @@ public final class EquipmentConstructorScreen extends Screen {
         var clash = clash();
         var unplaced = unplaced();
         String k = ConstructorColumn.KEY;
-        if (importing) return new Status(tr(k + "importing"), false);
+        if (listRequest != 0 || predictedImport != null) return new Status(tr(k + "importing"), false);
         if (refused != null) return new Status(refused.getString(), true);
         if (!design().buildable()) return new Status(tr(k + "import_needed"), true);
         if (clash != null) return new Status(clashText(clash), true);

@@ -243,6 +243,43 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                     drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : still, shape.material(), drum ? shape.demister() : demister);
         }
 
+        /** Preserves placement and paint when shape-dependent edits cannot be applied to a different form. */
+        public Design keepingPlacementAndPaint(Design edited, Design result) {
+            return new Design(result.diameter, result.tangentLength, result.form, result.support,
+                    merge(placement, edited.placement, result.placement), result.trays, result.connections,
+                    merge(paint, edited.paint, result.paint), result.bank, result.boot, result.outlet, result.column,
+                    result.turns, result.towerBank, result.name, result.duty, result.exchangerType, result.still, result.material, result.demister);
+        }
+
+        /** Applies edits made since this preview to the server's actual import result. */
+        public Design rebase(Design edited, Design result) {
+            if (equals(result)) return edited;
+            if (equals(edited)) return result;
+            boolean formChanged = edited.form != form;
+            var offsets = new VesselPlacement(
+                    merge(placement.forward(), edited.placement.forward(), result.placement.forward()),
+                    merge(placement.right(), edited.placement.right(), result.placement.right()),
+                    merge(placement.up(), edited.placement.up(), result.placement.up()));
+            return new Design(
+                    formChanged ? edited.diameter : merge(diameter, edited.diameter, result.diameter),
+                    formChanged ? edited.tangentLength : merge(tangentLength, edited.tangentLength, result.tangentLength),
+                    merge(form, edited.form, result.form),
+                    formChanged ? edited.support : merge(support, edited.support, result.support),
+                    offsets, merge(trays, edited.trays, result.trays),
+                    formChanged ? edited.connections : merge(connections, edited.connections, result.connections),
+                    merge(paint, edited.paint, result.paint), merge(bank, edited.bank, result.bank),
+                    formChanged ? edited.boot : merge(boot, edited.boot, result.boot),
+                    formChanged ? edited.outlet : merge(outlet, edited.outlet, result.outlet),
+                    result.column, merge(turns, edited.turns, result.turns), merge(towerBank, edited.towerBank, result.towerBank),
+                    result.name, merge(duty, edited.duty, result.duty), merge(exchangerType, edited.exchangerType, result.exchangerType),
+                    merge(still, edited.still, result.still), merge(material, edited.material, result.material),
+                    merge(demister, edited.demister, result.demister));
+        }
+
+        private static <T> T merge(T before, T edited, T result) {
+            return Objects.equals(before, edited) ? result : edited;
+        }
+
         /** {@code edited}, a design the player sent, with this design's imported column: only an import sets it. */
         public Design keepingColumn(Design edited) {
             return new Design(edited.diameter, edited.tangentLength, edited.form, edited.support, edited.placement, edited.trays, edited.connections, edited.paint,
@@ -273,6 +310,19 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
     private static final Set<EquipmentConstructorBlockEntity> CLIENT_LOADED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private Design design = Design.fresh();
+    private @org.jetbrains.annotations.Nullable java.util.UUID lastImporter;
+    private long lastImport;
+
+    /** Records the import that a subsequent KEEP or Build may depend on. Only this loaded constructor instance accepts it. */
+    public void applyImport(Design design, java.util.UUID player, long request) {
+        apply(design);
+        lastImporter = player;
+        lastImport = request;
+    }
+
+    public boolean acceptedImport(java.util.UUID player, long request) {
+        return request == lastImport && player.equals(lastImporter);
+    }
 
     public EquipmentConstructorBlockEntity(BlockPos position, BlockState state) {
         super(ModBlockEntities.EQUIPMENT_CONSTRUCTOR.get(), position, state);
@@ -311,7 +361,16 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
     /** Server: store a design the player chose and show it to every client that sees the constructor. */
     public void apply(Design design) {
+        apply(design, false);
+    }
+
+    /** A guarded edit was based on this constructor's accepted import. Another changed draft supersedes that import. */
+    public void apply(Design design, boolean keepImport) {
         if (design.equals(this.design)) return;
+        if (!keepImport) {
+            lastImporter = null;
+            lastImport = 0;
+        }
         this.design = design;
         setChanged();
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
