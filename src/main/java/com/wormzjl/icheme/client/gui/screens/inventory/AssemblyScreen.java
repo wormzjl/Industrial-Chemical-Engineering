@@ -635,7 +635,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var detail = ClientConfig.informationDetail();
         if (reading == null || operating != readoutSnapshot || detail != readoutDetail) {
             reading = OperationReadouts.layout(readout, operating, ClientConfig.operationUnits(), AssemblyScreen::lang,
-                    lines.w(), measure, detail, compositionGroup, AssemblyScreen::componentName);
+                    lines.w(), measure, detail, compositionGroup, AssemblyScreen::componentName, diagram);
             readoutSnapshot = operating;
             readoutDetail = detail;
         }
@@ -690,8 +690,12 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             var hint = door.draw(canvas, skin, x, y);
             if (hint != null) hovered = hint;
         } else if (operating != null) {
-            if (!settingsOnly() && reading != null && glassView().viewport().contains(x, y) && y < glassView().viewport().y() + 15)
-                hovered = reading.hint();
+            if (!settingsOnly() && reading != null && glassView().viewport().contains(x, y)) {
+                var scroll = glassView();
+                if (readout == OperationReadouts.Page.COMPOSITIONS)
+                    hovered = reading.streamHint(y - scroll.viewport().y() + scroll.offset());
+                if (hovered == null && y < scroll.viewport().y() + 15) hovered = reading.hint();
+            }
             if (showSettings()) {
                 door.place(operationRows(operating), GuiCanvas.measure(font));
                 var hint = door.draw(canvas, skin, x, y);

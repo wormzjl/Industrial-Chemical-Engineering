@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.client.gui.common;
 
+import com.wormzjl.icheme.client.PortColours;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
@@ -9,6 +10,10 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
@@ -16,8 +21,15 @@ import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Duty;
 import com.wormzjl.icheme.science.plant.column.OperationView.DutyKind;
+import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
+import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
+import com.wormzjl.icheme.science.plant.column.OperationView.Fraction;
+import com.wormzjl.icheme.science.plant.column.OperationView.PhaseShare;
+import com.wormzjl.icheme.science.plant.column.OperationView.ReadingSource;
 import com.wormzjl.icheme.science.plant.column.OperationView.Phase;
 import com.wormzjl.icheme.science.plant.column.OperationView.Stream;
+import com.wormzjl.icheme.science.plant.column.OperationView.StreamState;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.SplitTable.PortIndex;
@@ -26,9 +38,11 @@ import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -436,7 +450,7 @@ public class OperationColumnTest {
         var output = draw(Page.COMPOSITIONS, view, mass, t, InformationDetail.NORMAL, Group.OUTPUT);
         assertTrue(output.has("Aqueous phase") && output.has("Mass %") && output.has("70.000"));
         assertTrue(output.y("Hexane") < output.y("Methane"));
-        assertTrue(draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.PA).has("PA 2 draw (solved liquid)"));
+        assertTrue(draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.PA).has("PA 2 draw"));
         var utilities = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.UTILITIES);
         assertTrue(utilities.has("Stripping steam 1") && utilities.has("Cooling water outlet")
                 && utilities.has("Composition unavailable"));
@@ -475,6 +489,42 @@ public class OperationColumnTest {
             assertFalse(painted.words.stream().anyMatch(word -> word.text().contains("(estimated)")));
             assertEquals(painted.y("1.000"), painted.y("Methane"));
         }
+    }
+
+    @Test
+    void compositionFramesKeepConditionsPhasesAndComponentsWithTheirOwnStreams() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var diagram = AssemblyDiagram.of(ColumnTrays.simple(20, 10).withComponents(
+                new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(), false, false)));
+        var samples = List.of(
+                new Composition(CompositionKind.OFF_GAS, 0, List.of(new Fraction("Methane", 1, 1)),
+                        new StreamState(332.15, 250_000, ReadingSource.NOZZLE, List.of(new PhaseShare(FluidPhase.VAPOR, 1, 1)))),
+                new Composition(CompositionKind.DISTILLATE, 0, List.of(new Fraction("Hexane", .8, .9), new Fraction("Water", .2, .1)),
+                        new StreamState(353.15, 244_000, ReadingSource.NOZZLE, List.of(
+                                new PhaseShare(FluidPhase.VAPOR, .20, .06), new PhaseShare(FluidPhase.ORGANIC, .65, .91),
+                                new PhaseShare(FluidPhase.AQUEOUS, .15, .03)))),
+                new Composition(CompositionKind.BOTTOMS, 0, List.of(new Fraction("Gas oil", 1, 1)),
+                        new StreamState(573.15, Double.NaN, ReadingSource.COLUMN_CYCLE, List.of())));
+        var view = loaded(designs().getLast()).withReadings(samples, null, null);
+        for (int width : List.of(200, 280, 420)) {
+            var mass = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, width, M, InformationDetail.NORMAL,
+                    Group.OUTPUT, Function.identity(), diagram);
+            var box = new Rect(0, 0, width, mass.height());
+            var painted = new Painted(box);
+            mass.draw(painted, box, 0, M);
+            assertTrue(painted.has("59.0 °C") && painted.has("250.0 kPa") && painted.has("100 mass %"));
+            assertTrue(painted.has("80.0 °C") && painted.has("244.0 kPa") && painted.has("91%") && painted.has("3%"));
+            assertTrue(painted.has("Ref.") && painted.has("300.0 °C") && painted.has("—"));
+            assertTrue(painted.has("Phase split unavailable"));
+            assertTrue(painted.y("Off-gas") < painted.y("Methane") && painted.y("Methane") + 12 < painted.y("Distillate"));
+            assertEquals("Last accepted port transfer.", mass.streamHint(painted.y("Distillate")));
+            assertEquals("Last booked column cycle. Ref. shows the model conditions.", mass.streamHint(painted.y("Bottoms")));
+            assertTrue(painted.fills.contains(0xff000000 | PortColours.assembly(diagram, ColumnBlueprint.RECEIVER, Role.VAPOUR_OUTLET, 0)));
+            assertTrue(painted.fills.contains(0xff000000 | PortColours.assembly(diagram, ColumnBlueprint.RECEIVER, Role.LIQUID_OUTLET, 0)));
+        }
+        var mole = draw(Page.COMPOSITIONS, view, UNITS.getFirst(), t, InformationDetail.NORMAL, Group.OUTPUT);
+        assertTrue(mole.has("65%") && mole.has("15%") && mole.has("100 mole %"));
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
     @Test
@@ -709,6 +759,7 @@ public class OperationColumnTest {
     private static final class Painted implements Canvas {
         private final Rect box;
         private final List<Word> words = new ArrayList<>();
+        private final Set<Integer> fills = new HashSet<>();
 
         private Painted(Rect box) {
             this.box = box;
@@ -745,6 +796,7 @@ public class OperationColumnTest {
         @Override
         public void fill(int x0, int y0, int x1, int y1, int argb) {
             assertTrue(new Rect(x0, y0, x1 - x0, y1 - y0).inside(box), "a table rule leaves " + box);
+            fills.add(argb);
         }
 
         @Override

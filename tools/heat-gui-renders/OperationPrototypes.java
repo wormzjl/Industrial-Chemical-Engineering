@@ -1,4 +1,5 @@
 import com.wormzjl.icheme.client.gui.common.AssemblyColumn;
+import com.wormzjl.icheme.client.gui.common.AssemblyDiagram;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
@@ -17,6 +18,10 @@ import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
 import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
 import com.wormzjl.icheme.science.plant.column.OperationView.Fraction;
+import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
+import com.wormzjl.icheme.science.plant.column.OperationView.PhaseShare;
+import com.wormzjl.icheme.science.plant.column.OperationView.ReadingSource;
+import com.wormzjl.icheme.science.plant.column.OperationView.StreamState;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
@@ -27,6 +32,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /** The placed-column screen through its shipped layout and painters, with illustrative operating data. */
 final class OperationPrototypes {
@@ -45,8 +51,12 @@ final class OperationPrototypes {
                 crudeCuts("operation-compositions-crude-cuts", 464, 254),
                 crudeCuts("operation-compositions-crude-cuts-minimum", 304, 224),
                 composition("operation-compositions-input", 464, 254, Group.INPUT, UNITS),
+                composition("operation-compositions-input-minimum", 304, 224, Group.INPUT, UNITS),
                 composition("operation-compositions-output-mass", 464, 254, Group.OUTPUT,
                         new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)),
+                composition("operation-compositions-stream-sections", 624, 360, Group.OUTPUT,
+                        new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true)),
+                composition("operation-compositions-stream-sections-minimum", 304, 224, Group.OUTPUT, UNITS),
                 composition("operation-compositions-pa", 464, 254, Group.PA, UNITS),
                 composition("operation-compositions-utilities-minimum", 304, 224, Group.UTILITIES, UNITS),
                 new GuiPrototypes.Prototype("operation-hydraulics", 624, 344, (d, s) -> door(d, flooding(), Page.HYDRAULICS, false, false, UNITS)),
@@ -83,21 +93,34 @@ final class OperationPrototypes {
     }
 
     private static OperationView withReadings() {
-        var feed = List.of(new Fraction("Light naphtha", .3379, .2317), new Fraction("Heavy naphtha", .3004, .2823),
-                new Fraction("Kerosene", .2040, .2291), new Fraction("Gas oil", .1577, .2569));
+        var feed = List.of(new Fraction("Light naphtha", .316, .224), new Fraction("Heavy naphtha", .284, .272),
+                new Fraction("Kerosene", .20, .221), new Fraction("Gas oil", .15, .253), new Fraction("Water", .05, .03));
         var water = List.of(new Fraction("Water", 1, 1));
+        var feedState = new StreamState(353.15, 250_000, ReadingSource.NOZZLE, List.of(
+                new PhaseShare(FluidPhase.VAPOR, .13, .06), new PhaseShare(FluidPhase.ORGANIC, .82, .91),
+                new PhaseShare(FluidPhase.AQUEOUS, .05, .03)));
         return crude(2, 3, 3).withReadings(List.of(
-                new Composition(CompositionKind.FEED, 0, feed),
-                new Composition(CompositionKind.SOUR_WATER, 0, water),
+                new Composition(CompositionKind.FEED, 0, feed, feedState),
+                new Composition(CompositionKind.OFF_GAS, 0, List.of(new Fraction("Methane", .75, .615),
+                        new Fraction("Ethane", .25, .385)), state(332.15, 250_000, FluidPhase.VAPOR, ReadingSource.NOZZLE)),
+                new Composition(CompositionKind.SOUR_WATER, 0, water, state(332.15, 250_000, FluidPhase.AQUEOUS, ReadingSource.NOZZLE)),
                 new Composition(CompositionKind.DISTILLATE, 0,
-                        List.of(new Fraction("Light naphtha", .98, .975), new Fraction("Heavy naphtha", .02, .025))),
-                new Composition(CompositionKind.PUMPAROUND_DRAW, 0, feed),
-                new Composition(CompositionKind.STRIPPING_STEAM, 0, water),
-                new Composition(CompositionKind.STRIPPING_STEAM, 1, water),
-                new Composition(CompositionKind.CONDENSER_WATER_IN, 0, water),
-                new Composition(CompositionKind.CONDENSER_WATER_OUT, 0, water),
-                new Composition(CompositionKind.EJECTOR_MOTIVE, 0, water)),
+                        List.of(new Fraction("Light naphtha", .98, .975), new Fraction("Heavy naphtha", .02, .025)),
+                        state(332.15, 250_000, FluidPhase.ORGANIC, ReadingSource.NOZZLE)),
+                new Composition(CompositionKind.PUMPAROUND_DRAW, 0,
+                        List.of(new Fraction("Kerosene", .65, .58), new Fraction("Gas oil", .35, .42)),
+                        state(463.15, 263_000, FluidPhase.ORGANIC, ReadingSource.SOLVED)),
+                new Composition(CompositionKind.STRIPPING_STEAM, 0, water, state(673.15, 350_000, FluidPhase.VAPOR, ReadingSource.NOZZLE)),
+                new Composition(CompositionKind.STRIPPING_STEAM, 1, water,
+                        new StreamState(668.15, Double.NaN, ReadingSource.COLUMN_CYCLE, List.of())),
+                new Composition(CompositionKind.CONDENSER_WATER_IN, 0, water, state(292.15, 295_000, FluidPhase.AQUEOUS, ReadingSource.NOZZLE)),
+                new Composition(CompositionKind.CONDENSER_WATER_OUT, 0, water, state(306.15, 278_000, FluidPhase.AQUEOUS, ReadingSource.NOZZLE)),
+                new Composition(CompositionKind.EJECTOR_MOTIVE, 0, water, state(515.15, 430_000, FluidPhase.VAPOR, ReadingSource.NOZZLE))),
                 new OperationView.AirCondenser(-3_400_000), new OperationView.Ejector(24_000, 104_000, 430_000, .38, 21.1));
+    }
+
+    private static StreamState state(double temperature, double pressure, FluidPhase phase, ReadingSource source) {
+        return new StreamState(temperature, pressure, source, List.of(new PhaseShare(phase, 1, 1)));
     }
 
     /** A crude column with the given steam inlets, draws and pumparounds, at 86% of its 45 kmol/min feed. */
@@ -241,7 +264,9 @@ final class OperationPrototypes {
             box = OperationReadouts.compositionScroll(box);
         }
         var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
-        var reading = OperationReadouts.layout(page, in.view(), in.units(), t, lines.w(), d.m, detail, group);
+        var diagram = page == Page.COMPOSITIONS ? AssemblyDiagram.of(GuiPrototypes.COUNTED) : null;
+        var reading = OperationReadouts.layout(page, in.view(), in.units(), t, lines.w(), d.m, detail, group,
+                Function.identity(), diagram);
         var glassView = new ScrollView();
         glassView.layout(box, box.right() - ScrollView.BAR, reading.height());
         while (d.end && glassView.offset() < glassView.max()) glassView.wheel(box.x() + 2, box.y() + 2, -1);

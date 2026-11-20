@@ -2,8 +2,10 @@ package com.wormzjl.icheme.client;
 
 import com.wormzjl.icheme.client.gui.common.AssemblyDiagram;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.PortClass;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
 
 /**
  * Port colours shared by the assembly GUI and the laying tool. Assembly nozzles keep their individual design colour
@@ -23,6 +25,28 @@ public final class PortColours {
             if (mark.slot().equals(slot) && mark.role() == role && (mark.ordinal() < 0 || mark.ordinal() == ordinal)) return assemblyColour(i);
         }
         return -1;
+    }
+
+    /** The schematic port corresponding to a column composition stream, if marked in this design. */
+    public static int composition(AssemblyDiagram diagram, CompositionKind kind, int index) {
+        return switch (kind) {
+            case FEED -> assembly(diagram, ColumnBlueprint.COLUMN, Role.FEED, index);
+            case STRIPPING_STEAM -> assembly(diagram, ColumnBlueprint.COLUMN, Role.STEAM, index);
+            case DRAW -> assembly(diagram, ColumnBlueprint.COLUMN, Role.DRAW, index);
+            case PUMPAROUND_DRAW -> assembly(diagram, ColumnBlueprint.COLUMN, Role.PUMPAROUND_DRAW, index);
+            case OFF_GAS -> assembly(diagram, ColumnBlueprint.RECEIVER, Role.VAPOUR_OUTLET, 0);
+            case SOUR_WATER -> assembly(diagram, ColumnBlueprint.RECEIVER, Role.BOOT_DRAIN, 0);
+            case DISTILLATE -> assembly(diagram, ColumnBlueprint.RECEIVER, Role.LIQUID_OUTLET, 0);
+            case BOTTOMS -> diagram.part(ColumnBlueprint.REBOILER) == null
+                    ? assembly(diagram, ColumnBlueprint.COLUMN, Role.BOTTOMS, 0)
+                    : assembly(diagram, ColumnBlueprint.REBOILER, Role.LIQUID_OUTLET, 0);
+            case CONDENSER_WATER_IN, CONDENSER_WATER_OUT -> {
+                var slot = diagram.part(ColumnBlueprint.TRIM_CONDENSER) == null
+                        ? ColumnBlueprint.CONDENSER : ColumnBlueprint.TRIM_CONDENSER;
+                yield assembly(diagram, slot, kind == CompositionKind.CONDENSER_WATER_IN ? Role.TUBE_INLET : Role.TUBE_OUTLET, 0);
+            }
+            case EJECTOR_MOTIVE -> assembly(diagram, ColumnBlueprint.EJECTOR, Role.MOTIVE, 0);
+        };
     }
 
     /** A distinct RGB per square in the design's fixed order, independent of its report or connection state. */
