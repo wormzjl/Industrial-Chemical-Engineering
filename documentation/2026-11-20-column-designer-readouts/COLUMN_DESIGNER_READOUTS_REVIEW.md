@@ -7,6 +7,10 @@
 - Structure keeps the schematic, parts list and selection. The selected equipment shows its Process Designer dimensions and ratings by assembly slot, including pump shaft duty and motor rating when available. The Open unit shortcut is removed. Older exports and unsized members show an unavailable notice.
 - A fresh IChemE column test world places the Process Simulator in front of the plant, facing spawn. Its stored case and steady-state results come from the same sizing run as the plant. The rig's cold-start heater capacity is sized separately.
 
+## Petroleum cut names
+
+The column screen used only the translated base name. All twelve Tia Juana cuts share the base label Crude oil, while their component descriptors carry distinct normal boiling ranges. Compositions now uses the same formatter as the Process Simulator. Both detail modes show the range and Detailed marks estimated cuts. The focused regression checks the displayed labels and associated percentages for a lower, bounded and upper cut alongside methane.
+
 ## Data and replay
 
 Operation uses existing accepted network and column readings on the scheduled publication path. Opening the GUI replays the last publication. An indirect condenser carries the same bulk composition at both water ends. Pumparounds expose solved liquid from the draw tray; the column model has no separately tracked return stream. Replay after reload can populate the draw after the next accepted inspection. No solver or engine checkpoint format changes.

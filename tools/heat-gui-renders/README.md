@@ -1,6 +1,6 @@
 # heat-gui-renders
 
-Run `GuiPrototypes` with `-Donly=operation` and the class path `build/classes/java/main;build/classes/java/test;build/resources/main;<gson-2.10.1.jar>` for the shipped column Operation layout. The renders cover all five readout tabs, the four composition groups, mass display, the smallest Basic info, Compositions and Settings pages, and both themes. Run `-Donly=assembly` for the selected pump and condenser design specs. Use `tmp/column-designer-readouts` for output.
+Run `GuiPrototypes` with `-Donly=operation` and the class path `build/classes/java/main;build/classes/java/test;build/resources/main;<gson-2.10.1.jar>` for the shipped column Operation layout. The renders cover all five readout tabs, the four composition groups, mass display, the smallest Basic info, Compositions and Settings pages, and both themes. Use `-Donly=operation-compositions-crude-cuts` to render the bundled cut names at standard and minimum widths. Run `-Donly=assembly` for the selected pump and condenser design specs. Use `tmp/column-designer-readouts` for output.
 
 Use `-Donly=operation-outlet-limit` for a distillate outlet limit at standard and minimum panel sizes. The sheets show both themes and the Ports tab scrolled to its `Outlet full` row.
 

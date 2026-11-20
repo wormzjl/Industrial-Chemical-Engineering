@@ -19,6 +19,7 @@ import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
 import com.wormzjl.icheme.science.plant.column.OperationView.Fraction;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.SplitTable.PortIndex;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
@@ -41,6 +42,8 @@ final class OperationPrototypes {
                         new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)), true),
                 new GuiPrototypes.Prototype("operation-outlet-limit", 464, 254, (d, s) -> door(d, outletLimited(), Page.BASIC_INFO, false, false, UNITS), true),
                 new GuiPrototypes.Prototype("operation-outlet-limit-narrow", 304, 224, (d, s) -> door(d, outletLimited(), Page.BASIC_INFO, false, false, UNITS), true),
+                crudeCuts("operation-compositions-crude-cuts", 464, 254),
+                crudeCuts("operation-compositions-crude-cuts-minimum", 304, 224),
                 composition("operation-compositions-input", 464, 254, Group.INPUT, UNITS),
                 composition("operation-compositions-output-mass", 464, 254, Group.OUTPUT,
                         new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)),
@@ -64,6 +67,19 @@ final class OperationPrototypes {
     private static GuiPrototypes.Prototype composition(String name, int width, int height, Group group, OperationColumn.Units units) {
         return new GuiPrototypes.Prototype(name, width, height,
                 (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, units, InformationDetail.NORMAL, group), true);
+    }
+
+    private static GuiPrototypes.Prototype crudeCuts(String name, int width, int height) {
+        return new GuiPrototypes.Prototype(name, width, height, (d, s) -> {
+            var catalog = MaterialCatalog.bundled();
+            var feed = List.of(
+                    new Fraction(catalog.name("crude_pc01").english(), .39, .20),
+                    new Fraction(catalog.name("crude_pc02").english(), .35, .30),
+                    new Fraction(catalog.name("crude_pc12").english(), .26, .50));
+            var view = crude(2, 3, 3).withReadings(List.of(new Composition(CompositionKind.FEED, 0, feed)), null, null);
+            var units = new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true);
+            door(d, view, Page.COMPOSITIONS, false, false, units, InformationDetail.DETAILED, Group.INPUT);
+        }, true);
     }
 
     private static OperationView withReadings() {
