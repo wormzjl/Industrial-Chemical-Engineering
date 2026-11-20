@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.client.gui.common;
 
+import com.google.gson.JsonParser;
 import com.wormzjl.icheme.client.PortColours;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
@@ -11,11 +12,16 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.fluid.state.ParticleSize;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
 import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
@@ -604,6 +610,126 @@ public class OperationColumnTest {
         assertTrue(fallback.has("Component") && fallback.has("Methane") && fallback.has("Phase split unavailable"));
         assertFalse(fallback.fills.contains(Palette.TEAL));
         assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void vesselInventoryKeepsAmountsAndMassOnlySolidsWithTheSharedCard() {
+        var dust = new SolidMaterial("test:dust", "1", 1200, 820);
+        var solids = new SolidInventory(List.of(
+                new SolidInventory.Population(dust, ParticleSize.micrometres("100"), 1.5),
+                new SolidInventory.Population(dust, ParticleSize.micrometres("250"), .5)));
+        var state = new FluidView.State(200_000, 313.15, 2, 4.64, new double[]{.8, .2, 1},
+                new double[][]{{0, 0, 10}, {50, 0, 0}, {0, 40, 0}}, solids, 3);
+        var sample = VesselComposition.inventory(state, List.of("Water", "Methane", "N-decane"), List.of(.020, .016, .10));
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (int width : List.of(172, 280)) {
+            var whole = OperationReadouts.vesselComposition("Inventory", true, sample, null, UNITS.getFirst(),
+                    words, width, M, Function.identity(), width == 172);
+            var painted = paint(whole, width);
+            assertTrue(painted.has("0.100 kmol") && painted.has("40.0 °C") && painted.has("2.00 bar"));
+            assertTrue(painted.y("Methane") < painted.y("Water"));
+            assertEquals(painted.y("Methane"), painted.y("40.000"));
+            assertEquals(painted.y("Water"), painted.y("50.000"));
+            assertEquals(painted.y("N-decane"), painted.y("10.000"));
+            assertEquals(painted.y("test:dust"), painted.y("2.000"));
+            assertTrue(painted.y("Solids") < painted.y("test:dust"));
+            var organic = painted.action(whole, "Organic phase");
+            assertEquals(FluidPhase.ORGANIC, organic.phase());
+            assertTrue(organic.active());
+
+            var phase = OperationReadouts.vesselComposition("Inventory", true, sample, organic.phase(), UNITS.getLast(),
+                    words, width, M, Function.identity(), width == 172);
+            var selected = paint(phase, width);
+            assertTrue(selected.has("4.640 kg") && selected.has("N-decane"));
+            assertEquals(selected.y("N-decane"), selected.y("1.000"));
+            assertFalse(selected.has("Methane") || selected.has("Water") || selected.has("test:dust"));
+            assertTrue(selected.action(phase, "Whole inventory").active());
+            assertTrue(selected.action(phase, "Copy").active());
+        }
+        var order = OperationReadouts.componentOrder(MaterialCatalog.bundled());
+        var exported = JsonParser.parseString(SheetClipboard.vesselCompositionJson("Inventory", sample, order)).getAsJsonObject();
+        assertEquals(100, exported.get("molar_amount_mol").getAsDouble());
+        assertEquals(4.64, exported.get("mass_kg").getAsDouble(), 1e-12);
+        assertFalse(exported.has("mass_flow_kg_s"));
+        var components = exported.getAsJsonArray("components");
+        var methane = components.get(0).getAsJsonObject();
+        assertEquals("Methane", methane.get("id").getAsString());
+        assertEquals(.4, methane.get("mole_fraction").getAsDouble(), 1e-12);
+        assertEquals(.64 / 4.64, methane.get("mass_fraction").getAsDouble(), 1e-12);
+        assertEquals(3, exported.getAsJsonArray("phases").size());
+        var solid = exported.getAsJsonArray("solids").get(0).getAsJsonObject();
+        assertEquals("test:dust", solid.get("id").getAsString());
+        assertEquals(2, solid.get("mass_kg").getAsDouble());
+        assertFalse(solid.has("molar_amount_mol") || solid.has("mole_fraction"));
+        assertEquals(Map.of("Water", 50.0, "Methane", 40.0, "N-decane", 10.0),
+                SheetClipboard.vesselComposition("Inventory", sample).amounts());
+        var empty = OperationReadouts.vesselComposition("Inventory", true, VesselComposition.emptyInventory(), null,
+                UNITS.getLast(), words, 172, M, Function.identity(), true);
+        var emptyCard = paint(empty, 172);
+        assertTrue(emptyCard.has("0.000 kg") && emptyCard.has("No components") && emptyCard.action(empty, "Copy").active());
+        double stock = 22578.284;
+        var stockState = new FluidView.State(200_000, 313.15, 2, stock, new double[]{0, 2, 0},
+                new double[][]{{0}, {stock / .02}, {0}}, SolidInventory.EMPTY, 3);
+        var stockSample = VesselComposition.inventory(stockState, List.of("Water"), List.of(.02));
+        var compact = OperationReadouts.vesselComposition("Inventory", true, stockSample, null, UNITS.getLast(), words,
+                144, M, Function.identity(), true, false);
+        var compactCard = paint(compact, 144);
+        assertTrue(compactCard.has("Name") && compactCard.has("22578 kg") && compactCard.has("22578"));
+        assertFalse(compactCard.has("40.0 °C") || compactCard.has("200.0 kPa"));
+        assertEquals("Temperature 40.0 °C · Pressure 200.0 kPa", compact.streamHint(compactCard.y("Inventory")));
+        var stockJson = JsonParser.parseString(SheetClipboard.vesselCompositionJson("Inventory", stockSample, order)).getAsJsonObject();
+        assertEquals(stock, stockJson.get("mass_kg").getAsDouble(), 1e-9);
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
+    void vesselNozzleKeepsIndependentConditionsAndDistinguishesIdleFromUnavailable() {
+        var axis = List.of("Water", "Methane");
+        var weights = List.of(.020, .016);
+        var dust = new SolidMaterial("test:dust", "1", 1200, 820);
+        var solids = new SolidInventory(List.of(new SolidInventory.Population(dust, ParticleSize.micrometres("100"), .25)));
+        var stream = VesselComposition.stream(new double[][]{{0, 0}, {10, 0}, {0, 5}}, null, 125_000.0, axis, weights, solids);
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        int width = 172;
+        var units = UNITS.get(1);
+        assertEquals(List.of(FluidPhase.VAPOR, FluidPhase.AQUEOUS), stream.availablePhases());
+        var vapor = OperationReadouts.vesselComposition("Outlet", false, stream, FluidPhase.VAPOR, units,
+                words, width, M, Function.identity(), true);
+        var drawn = paint(vapor, width);
+        assertTrue(drawn.has("0.900 kmol/min") && drawn.has("125000 Pa") && drawn.has("—"));
+        assertEquals(drawn.y("Methane"), drawn.y("0.300"));
+        assertFalse(drawn.has("Water") || drawn.has("test:dust"));
+        var compact = OperationReadouts.vesselComposition("Outlet", false, stream, FluidPhase.VAPOR, units,
+                words, width, M, Function.identity(), true, false);
+        var compactCard = paint(compact, width);
+        assertTrue(compact.height() < vapor.height());
+        assertEquals(compactCard.y("Methane"), compactCard.y("0.300"));
+        assertFalse(compactCard.has("Whole stream"));
+        assertTrue(compactCard.has("125000 Pa"));
+        assertTrue(compactCard.action(compact, "Copy").active());
+
+        var idle = VesselComposition.stream(new double[3][axis.size()], 313.15, null, axis, weights);
+        var idleRead = OperationReadouts.vesselComposition("Outlet", false, idle, null, units,
+                words, width, M, Function.identity(), true);
+        var idleCard = paint(idleRead, width);
+        assertTrue(idleCard.has("0.000 kmol/min") && idleCard.has("313.2 K"));
+        assertTrue(idleCard.has("No components") && idleCard.action(idleRead, "Copy").active());
+        var unavailable = OperationReadouts.vesselComposition("Outlet", false, null, null, units,
+                words, width, M, Function.identity(), true);
+        var missingCard = paint(unavailable, width);
+        assertFalse(missingCard.has("0.000 kmol/min") || missingCard.action(unavailable, "Copy").active());
+        assertTrue(missingCard.has("Composition unavailable"));
+
+        var order = OperationReadouts.componentOrder(MaterialCatalog.bundled());
+        var exported = JsonParser.parseString(SheetClipboard.vesselCompositionJson("Outlet", stream, order)).getAsJsonObject();
+        assertEquals(15, exported.get("molar_flow_mol_s").getAsDouble());
+        assertEquals(.53, exported.get("mass_flow_kg_s").getAsDouble(), 1e-12);
+        assertEquals(.25, exported.getAsJsonArray("solids").get(0).getAsJsonObject().get("mass_flow_kg_s").getAsDouble());
+        assertEquals(125_000, exported.get("pressure_pascal").getAsDouble());
+        assertFalse(exported.has("temperature_kelvin"));
+        assertFalse(exported.has("molar_amount_mol"));
+        assertEquals(2, exported.getAsJsonArray("components").size());
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
     }
 
     @Test

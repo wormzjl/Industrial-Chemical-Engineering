@@ -4,9 +4,11 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.wormzjl.icheme.client.gui.common.VesselComposition;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -76,6 +78,13 @@ public final class SheetClipboard {
         return new Held(source, amounts, state == null ? Double.NaN : state.temperature(), state == null ? Double.NaN : state.pressure());
     }
 
+    /** The full fluid composition can also be pasted into a simulator sheet. */
+    public static @Nullable Held vesselComposition(String source, VesselComposition sample) {
+        var amounts = new LinkedHashMap<String, Double>();
+        for (var component : sample.whole().components()) amounts.merge(component.id(), component.moles(), Double::sum);
+        return amounts.isEmpty() ? null : new Held(source, amounts, sample.temperature(), sample.pressure());
+    }
+
     /** The published bulk composition and available stream conditions as clipboard JSON, in the display's component order. */
     public static String columnStreamJson(String source, OperationView.Composition stream, Comparator<String> componentOrder) {
         var json = new JsonObject();
@@ -85,28 +94,88 @@ public final class SheetClipboard {
         var state = stream.state();
         double molarFlow = Double.NaN, massFlow = Double.NaN;
         if (state != null) {
-            addFinite(json, "temperature_kelvin", state.temperature());
-            addFinite(json, "pressure_pascal", state.pressure());
+            addConditions(json, state.temperature(), state.pressure());
             molarFlow = state.molarFlow();
             massFlow = state.massFlow();
-            addFinite(json, "molar_flow_mol_s", molarFlow);
-            addFinite(json, "mass_flow_kg_s", massFlow);
+            QuantityFields.FLOW.write(json, molarFlow, massFlow);
         }
 
         var fractions = new ArrayList<>(stream.fractions());
         fractions.sort(Comparator.comparing(OperationView.Fraction::component, componentOrder));
         var components = new JsonArray();
         for (var fraction : fractions) {
-            var component = new JsonObject();
-            component.addProperty("id", fraction.component());
-            component.addProperty("mole_fraction", fraction.moleFraction());
-            component.addProperty("mass_fraction", fraction.massFraction());
-            addFinite(component, "molar_flow_mol_s", molarFlow * fraction.moleFraction());
-            addFinite(component, "mass_flow_kg_s", massFlow * fraction.massFraction());
+            var component = componentJson(fraction.component(), fraction.moleFraction(), fraction.massFraction());
+            QuantityFields.FLOW.write(component, molarFlow * fraction.moleFraction(), massFlow * fraction.massFraction());
             components.add(component);
         }
         json.add("components", components);
         return JSON.toJson(json);
+    }
+
+    /** Full vessel sample in SI and normal-boiling-point order, independent of the card's basis or phase selection. */
+    public static String vesselCompositionJson(String source, VesselComposition sample, Comparator<String> componentOrder) {
+        var fields = sample.kind() == VesselComposition.Kind.INVENTORY ? QuantityFields.AMOUNT : QuantityFields.FLOW;
+        var json = new JsonObject();
+        json.addProperty("source", source);
+        json.addProperty("kind", sample.kind().name());
+        addConditions(json, sample.temperature(), sample.pressure());
+        double mass = sample.mass(), moles = sample.whole().moles();
+        fields.write(json, moles, mass);
+        json.add("components", vesselComponents(sample.whole(), mass, componentOrder, fields));
+        var phases = new JsonArray();
+        for (var phase : FluidPhase.values()) {
+            var parts = sample.phase(phase);
+            if (parts == null) continue;
+            var phaseJson = new JsonObject();
+            phaseJson.addProperty("phase", phase.name());
+            addFinite(phaseJson, "mole_fraction", parts.moles() / moles);
+            addFinite(phaseJson, "mass_fraction", parts.mass() / mass);
+            fields.write(phaseJson, parts.moles(), parts.mass());
+            phaseJson.add("components", vesselComponents(parts, parts.mass(), componentOrder, fields));
+            phases.add(phaseJson);
+        }
+        json.add("phases", phases);
+        var solids = new JsonArray();
+        for (var solid : sample.solids()) {
+            var component = componentJson(solid.id(), Double.NaN, solid.mass() / mass);
+            fields.write(component, Double.NaN, solid.mass());
+            solids.add(component);
+        }
+        json.add("solids", solids);
+        return JSON.toJson(json);
+    }
+
+    private static JsonArray vesselComponents(VesselComposition.Contents parts, double mass, Comparator<String> order, QuantityFields fields) {
+        var rows = new JsonArray();
+        parts.components().stream().sorted(Comparator.comparing(VesselComposition.Component::id, order)).forEach(part -> {
+            var component = componentJson(part.id(), part.moles() / parts.moles(), part.mass() / mass);
+            fields.write(component, part.moles(), part.mass());
+            rows.add(component);
+        });
+        return rows;
+    }
+
+    private static JsonObject componentJson(String id, double moleFraction, double massFraction) {
+        var component = new JsonObject();
+        component.addProperty("id", id);
+        addFinite(component, "mole_fraction", moleFraction);
+        addFinite(component, "mass_fraction", massFraction);
+        return component;
+    }
+
+    private record QuantityFields(String molar, String mass) {
+        private static final QuantityFields AMOUNT = new QuantityFields("molar_amount_mol", "mass_kg");
+        private static final QuantityFields FLOW = new QuantityFields("molar_flow_mol_s", "mass_flow_kg_s");
+
+        void write(JsonObject json, double molarValue, double massValue) {
+            addFinite(json, molar, molarValue);
+            addFinite(json, mass, massValue);
+        }
+    }
+
+    private static void addConditions(JsonObject json, double temperature, double pressure) {
+        addFinite(json, "temperature_kelvin", temperature);
+        addFinite(json, "pressure_pascal", pressure);
     }
 
     private static void addFinite(JsonObject json, String key, double value) {
