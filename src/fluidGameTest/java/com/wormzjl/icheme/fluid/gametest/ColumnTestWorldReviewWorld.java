@@ -1,7 +1,20 @@
 package com.wormzjl.icheme.fluid.gametest;
 
+import com.wormzjl.icheme.network.SimulatorResults;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
+import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.testworld.ColumnTestWorld;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.world.level.block.ProcessSimulatorBlock;
+import com.wormzjl.icheme.world.level.block.entity.ProcessSimulatorBlockEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -9,6 +22,8 @@ import net.minecraft.tags.WorldPresetTags;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.LinkedHashMap;
 
 /**
  * The column test world's preset path without a client (COLUMN_TEST_WORLD.md): the preset is loaded from the mod's
@@ -48,10 +63,11 @@ public final class ColumnTestWorldReviewWorld {
                 settings.getLayersInfo(), settings.getBiome().unwrapKey().map(k -> k.location().toString()).orElse("?"));
 
         // The plant through the preset's entry, at clear ground of the test grid (the rig's own search).
-        var options = CrudeUnitPlant.review(com.wormzjl.icheme.science.material.MaterialRuntime.active());
+        var options = CrudeUnitPlant.review(MaterialRuntime.active());
         var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
-        var rig = ColumnTestWorld.build(helper.getLevel(), base, options);
+        var rig = ColumnTestWorld.build(helper.getLevel(), base);
         if (!rig.plant.base.equals(base)) throw new IllegalStateException("The preset's build stands at " + rig.plant.base.toShortString() + ", not on the ground at " + base.toShortString());
+        assertSimulatorCase(helper, rig);
         boolean[] ended = {false, false};
         var start = new ColumnTestWorld.Start(rig, ok -> {
             ended[0] = true;
@@ -65,5 +81,40 @@ public final class ColumnTestWorldReviewWorld {
                     if (!ended[1]) helper.fail("The column test world's start stopped at " + start.state());
                 })
                 .thenSucceed();
+    }
+
+    private static void assertSimulatorCase(GameTestHelper helper, CrudeUnitPlant.Rig rig) {
+        var plant = rig.plant;
+        var at = new BlockPos(plant.base.getX() + 2, plant.base.getY(), plant.low.getZ() - 2);
+        if (!(plant.level.getBlockEntity(at) instanceof ProcessSimulatorBlockEntity simulator))
+            throw new IllegalStateException("No process simulator in front of the plant");
+        helper.assertTrue(simulator.getBlockState().getValue(ProcessSimulatorBlock.FACING) == Direction.NORTH, "The simulator does not face the spawn");
+
+        SheetBody.Contents body;
+        try {
+            body = SheetBody.unpack(simulator.store().replay());
+        } catch (SheetBody.Refused refused) {
+            throw new IllegalStateException("The process simulator did not replay a case", refused);
+        }
+        var sheet = FlowsheetFile.read(body.sheet());
+        var tower = sheet.units().stream().filter(unit -> unit.type().equals("column")).findFirst().orElseThrow();
+        var door = ColumnDoor.of(tower.params());
+        helper.assertTrue(door.stages() == rig.input.stageCount() && door.diameter() == plant.column.shape().diameter()
+                && door.units().condenser() == rig.condensers.size(), "The simulator's column does not match the placed design");
+        var crude = sheet.streams().stream().filter(stream -> stream.id().equals(CrudeUnitPlant.CRUDE)).findFirst().orElseThrow();
+        var feed = crude.feed();
+        var expectedAmounts = new LinkedHashMap<String, Double>();
+        var flows = rig.input.feedComponentMolarFlowsMolPerSecond();
+        for (int c = 0; c < flows.length; c++) expectedAmounts.merge(rig.input.componentBasis().componentId(c), flows[c], Double::sum);
+        helper.assertTrue(crude.to().unit().equals(CrudeUnitPlant.CHARGE_PUMP) && feed != null && feed.temperature() == CrudeUnitPlant.CRUDE_TEMPERATURE
+                && feed.pressure() == CrudeUnitPlant.CRUDE_SUPPLY && feed.amounts().equals(expectedAmounts), "The simulator's crude supply does not match the placed plant");
+        var charge = sheet.streams().stream().filter(stream -> stream.id().equals(CrudeUnitPlant.CHARGE)).findFirst().orElseThrow();
+        helper.assertTrue(charge.from().unit().equals(CrudeUnitPlant.HEATER) && charge.to().equals(new Flowsheet.End(tower.id(), ColumnUnit.FEED)),
+                "The fired heater does not feed the simulator's column");
+        var model = FluidThermodynamics.forNetwork(MaterialRuntime.active(), sheet.basis().packageId());
+        var results = SimulatorResults.read(body.results(), sheet, model);
+        helper.assertTrue(results != null && results.sheet().equals(sheet) && results.run().status() == FlowsheetRun.Status.STEADY,
+                "The simulator's matching steady-state results were not stored");
+        helper.assertFalse(plant.column.shape().trays().designSpecs().parts().isEmpty(), "The placed column has no design specifications");
     }
 }
