@@ -89,6 +89,7 @@ public final class GuiPrototypes {
         List<Prototype> all;
         if (only.startsWith("pollution-map")) all = pollutionMap();
         else if (only.startsWith("boundary-overview-built")) all = BoundaryOverviewRender.sheets();
+        else if (only.startsWith("cooling-overview-built")) all = CoolingOverviewRender.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -115,6 +116,7 @@ public final class GuiPrototypes {
         out.addAll(StorageOverviewPrototypes.sheets());
         out.addAll(VesselOverviewRender.sheets());
         out.addAll(BoundaryOverviewRender.sheets());
+        out.addAll(CoolingOverviewRender.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
