@@ -39,7 +39,7 @@ class AssemblyTourTest {
                 for (boolean op : new boolean[]{false, true}) {
                     var area = op ? layout.settings() : AssemblyColumn.area(width, height);
                     var rows = op ? OperationColumn.rows(new OperationColumn.Input(running, false, units), t)
-                            : AssemblyColumn.rows(AssemblyColumn.input(15, null, false, "Condenser", true), t);
+                            : AssemblyColumn.rows(AssemblyColumn.input(15, null, false, "Condenser", null), t);
                     var anchors = new HashMap<>(AssemblyTour.frame(width, height, op));
                     anchors.putAll(AssemblyTour.door(Column.place(rows, area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT)));
                     if (op) {

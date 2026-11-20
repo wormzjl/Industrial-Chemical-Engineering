@@ -80,7 +80,7 @@
       { "anchor": "list" },
       { "anchor": "check" },
       { "anchor": "status" },
-      { "anchor": "open" },
+      { "anchor": "design_specs" },
       { "anchor": "tab:operation" }
     ]
   },

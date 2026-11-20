@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.common;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look;
+import com.wormzjl.icheme.client.gui.common.kit.Format;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -10,9 +11,12 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.SlotReport;
 import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.LongFunction;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
  * theme key; the Structure and Operation tabs, the page shown latched; the status said once, on the message display; the
  * HMI glass at the left, with the drawing (the simulator's column block, {@code AssemblyBlock}) and the parts list (each part's mark and word teal
  * connected, yellow misplaced, red missing, every second part on a band); the door column at the right, with Check (Check
- * parts, a summary line) and Selected (the part, Open unit); Close and Datasheet on the footer. Each group's widget rows
+ * parts, a summary line) and Selected (the part's name); Close and Datasheet on the footer. Each group's widget rows
  * come before its texts, and the summary is one line in every state, so no widget moves while the engine's answers come.
  * Texts are keys under {@code gui.icheme.}. No Minecraft classes: the screen, the gates and the render tool place the
  * same door.
@@ -131,20 +135,23 @@ public final class AssemblyColumn {
 
     /**
      * What the door column reads: the parts the design asks for; the parts to fix (misplaced or missing; -1 before a
-     * report); whether a check is queued; the selected part's name (null: none) and whether its unit opens.
+     * report); whether a check is queued; and the selected part's name (null: none).
      */
-    public record Input(int parts, int fix, boolean queued, @Nullable String selected, boolean opens) {
+    public record Input(int parts, int fix, boolean queued, @Nullable String selected, ColumnDesignSpecs.@Nullable Part specification) {
+        public Input(int parts, int fix, boolean queued, @Nullable String selected) {
+            this(parts, fix, queued, selected, null);
+        }
     }
 
     /** The door column's input from {@code report} (null before the first). */
-    public static Input input(int parts, @Nullable AssemblyReport report, boolean queued, @Nullable String selected, boolean opens) {
-        return new Input(parts, report == null ? -1 : report.misplaced() + report.missing(), queued, selected, opens);
+    public static Input input(int parts, @Nullable AssemblyReport report, boolean queued, @Nullable String selected,
+                              ColumnDesignSpecs.@Nullable Part specification) {
+        return new Input(parts, report == null ? -1 : report.misplaced() + report.missing(), queued, selected, specification);
     }
 
     /**
-     * Check: Check parts (it sends the check; it waits while one is queued and stands off once every part is in place),
-     * then the summary line in one line: the parts to check, to fix or in place, or the check queued. Selected: the part
-     * (or none), then Open unit. Keys: the buttons {@code check} and {@code open}.
+     * The Check group shows Check parts and the summary of parts or the queued check. The Selected group shows the
+     * selected part's name when there is one.
      */
     public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t) {
         String summary = in.queued() ? t.get(KEY + "queued") : in.fix() < 0 ? t.get(KEY + "check.parts", in.parts())
@@ -152,10 +159,64 @@ public final class AssemblyColumn {
         var check = new Column.Group(t.get(KEY + "group.check"), t.get(KEY + "group.check.hint"), List.of(
                 new Column.Buttons(List.of(new Column.Button("check", t.get(KEY + "validate"), in.fix() != 0, null))),
                 new Column.Line(summary, in.queued() ? Palette.MUTED : Palette.TEXT)));
-        var selected = new Column.Group(t.get(KEY + "group.selected"), t.get(KEY + "group.selected.hint"), List.of(
-                new Column.Line(in.selected() == null ? t.get(KEY + "selected.none") : in.selected(), in.selected() == null ? Palette.MUTED : Palette.TEXT),
-                new Column.Buttons(List.of(new Column.Button("open", t.get(KEY + "open_unit"), in.opens(), t.get(KEY + "open_unit.hint"))))));
-        return List.of(check, selected);
+        var selectedRows = new ArrayList<Column.Row>();
+        selectedRows.add(new Column.Line(in.selected() == null ? t.get(KEY + "selected.none") : in.selected(),
+                in.selected() == null ? Palette.MUTED : Palette.TEXT));
+        if (in.selected() != null && in.specification() == null)
+            selectedRows.add(new Column.Paragraph(t.get(KEY + "spec.unavailable"), Palette.MUTED, null));
+        var selected = new Column.Group(t.get(KEY + "group.selected"), t.get(KEY + "group.selected.hint"), selectedRows);
+        return in.specification() == null ? List.of(check, selected) : List.of(check, selected, specs(in.specification(), t));
+    }
+
+    private static Column.Group specs(ColumnDesignSpecs.Part part, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        String source = t.get(KEY + "group.design_specs.hint");
+        rows.add(new Column.Paragraph(t.get("vessel.title." + part.kind().name().toLowerCase(Locale.ROOT)), Palette.TEXT, null));
+        if (part.exchangerType() != null)
+            rows.add(new Column.Paragraph(t.get("exchanger.type." + part.exchangerType().key()), Palette.TEXT, null));
+        rows.add(new Column.Paragraph(DialogColumns.material(part.material(), t), Palette.TEXT, null));
+        part.values().forEach((key, value) -> {
+            if (key == Value.WATER_BOOT || key == Value.DEMISTER) {
+                if (value > 0) rows.add(new Column.Paragraph(t.get(specKey(key)), Palette.TEXT, null));
+            } else {
+                rows.add(specReading(key, value, t));
+            }
+        });
+        switch (part.kind()) {
+            case PUMP, PLUNGER_PUMP, LIQUID_RING_PUMP, DRY_SCREW_PUMP -> {
+                if (!part.values().containsKey(Value.MOTOR_RATING))
+                    rows.add(new Column.Reading(specKey(Value.MOTOR_RATING), t.get(specKey(Value.MOTOR_RATING)),
+                            "—", "kW", t.get(KEY + "spec.unavailable")));
+            }
+            default -> { }
+        }
+        return new Column.Group(t.get(KEY + "group.design_specs"), source, rows);
+    }
+
+    private static String specKey(Value key) {
+        return KEY + "spec." + key.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Column.Reading specReading(Value key, double value, HeatControlColumn.Texts t) {
+        String unit = switch (key) {
+            case DIAMETER, TANGENT_LENGTH, BUNDLE_DIAMETER, TUBE_LENGTH, BAY_WIDTH, BAY_LENGTH, DISCHARGE_BORE, SUCTION_BORE, HEAD, NPSH -> "m";
+            case TOTAL_AREA -> "m²";
+            case LIQUID_HOLD -> "min";
+            case DESIGN_FLOW, SUCTION_LOAD, SUCTION_CAPACITY -> "m³/h";
+            case SPEED -> "rpm";
+            case SHAFT_POWER, PEAK_SHAFT_POWER, MOTOR_RATING, FAN_POWER -> "kW";
+            case MOTIVE_STEAM -> "kg/h";
+            default -> "";
+        };
+        String number = switch (key) {
+            case COUNT, TRAYS, FEED_TRAY, BAYS_ACROSS, BAYS_ALONG, MODEL, SPEED -> Long.toString(Math.round(value));
+            case DIAMETER, BUNDLE_DIAMETER, DISCHARGE_BORE, SUCTION_BORE -> String.format(Locale.ROOT, "%.2f", value);
+            default -> {
+                double shown = unit.equals("kW") ? value / 1000 : value;
+                yield Math.abs(shown) >= 10000 ? String.format(Locale.ROOT, "%.3g", shown) : Format.number(shown);
+            }
+        };
+        return new Column.Reading(specKey(key), t.get(specKey(key)), number, unit, null);
     }
 
     /** The tabs: Structure and Operation (keys {@code tab:structure}, {@code tab:operation}), the page shown latched; Operation only for a complete structure. */

@@ -11,8 +11,9 @@ import java.util.Map;
  * tab's tour ({@code assembly.structure}) and the Operation tab's ({@code assembly.operation}), and the anchors a stop may
  * name, in the screen's own coordinates (its left and top at 0): the tabs by their keys ({@code tab:structure},
  * {@code tab:operation}), the message display ({@code status}), the glass ({@code glass}) and, on the Structure tab, its
- * drawing and parts list ({@code drawing}, {@code list}); a door row's widget by its key ({@code check}, {@code open},
- * {@code start}). No Minecraft class: the screen resolves the same map, and the gate checks every stop against it.
+ * drawing, parts list and design specifications ({@code drawing}, {@code list}, {@code design_specs}). A door row's
+ * widget is anchored by its key ({@code check}, {@code start}).
+ * No Minecraft class: the screen resolves the same map, and the gate checks every stop against it.
  */
 public final class AssemblyTour {
     private AssemblyTour() {
@@ -38,6 +39,7 @@ public final class AssemblyTour {
             var split = AssemblyColumn.split(glass);
             out.put("drawing", split.drawing());
             out.put("list", split.list());
+            out.put("design_specs", AssemblyColumn.area(width, height));
         }
         return out;
     }

@@ -11,8 +11,11 @@ import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 import org.jetbrains.annotations.Nullable;
 
 import static com.wormzjl.icheme.client.gui.common.OperationColumn.KEY;
@@ -26,7 +29,7 @@ public final class OperationReadouts {
     }
 
     public enum Page {
-        PORTS, HYDRAULICS, INTEGRITY, SOLVER;
+        BASIC_INFO, COMPOSITIONS, HYDRAULICS, INTEGRITY, SOLVER;
 
         private String suffix() {
             return name().toLowerCase(Locale.ROOT);
@@ -36,34 +39,88 @@ public final class OperationReadouts {
     public record Tab(Column.Button button, Rect slot) {
     }
 
+    public enum Group {
+        INPUT, OUTPUT, PA, UTILITIES;
+
+        private static Group of(OperationView.CompositionKind kind) {
+            return switch (kind) {
+                case FEED -> INPUT;
+                case OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS -> OUTPUT;
+                case PUMPAROUND_DRAW -> PA;
+                case CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE -> UTILITIES;
+            };
+        }
+    }
+
     public static List<Tab> tabs(OperationColumn.Layout layout, Page selected, boolean settings, Texts t, Measure m) {
         var names = new ArrayList<String>();
         for (var page : Page.values()) names.add(t.get(KEY + "readout." + page.suffix()));
         if (layout.compact()) names.add(t.get(KEY + "readout.settings"));
         Rect nav = layout.navigation();
         var tabs = new ArrayList<Tab>();
-        if (layout.compact()) {
-            addTabs(tabs, names, 0, 2, new Rect(nav.x(), nav.y(), nav.w(), 18), selected, settings, m);
-            addTabs(tabs, names, 2, names.size(), new Rect(nav.x(), nav.y() + 22, nav.w(), 18), selected, settings, m);
+        if (layout.compact() && nav.w() < 230) {
+            var labels = new ArrayList<>(names);
+            labels.set(Page.HYDRAULICS.ordinal(), t.get(KEY + "readout.hydraulics.short"));
+            labels.set(Page.INTEGRITY.ordinal(), t.get(KEY + "readout.integrity.short"));
+            labels.set(Page.values().length, t.get(KEY + "readout.settings.short"));
+            addTabs(tabs, labels, names, new int[]{0, 2, 4}, row(nav, 0), selected, settings, m);
+            addTabs(tabs, labels, names, new int[]{1, 3, 5}, row(nav, 1), selected, settings, m);
+        } else if (nav.h() > 18) {
+            int split = layout.compact() ? 3 : 2;
+            addTabs(tabs, names, names, indexes(0, split), row(nav, 0), selected, settings, m);
+            addTabs(tabs, names, names, indexes(split, names.size()), row(nav, 1), selected, settings, m);
         } else {
-            addTabs(tabs, names, 0, names.size(), nav, selected, settings, m);
+            addTabs(tabs, names, names, indexes(0, names.size()), nav, selected, settings, m);
         }
         return List.copyOf(tabs);
     }
 
-    private static void addTabs(List<Tab> tabs, List<String> names, int from, int to, Rect nav, Page selected, boolean settings, Measure m) {
+    private static int[] indexes(int from, int to) {
+        return java.util.stream.IntStream.range(from, to).toArray();
+    }
+
+    private static Rect row(Rect nav, int line) {
+        return new Rect(nav.x(), nav.y() + 22 * line, nav.w(), 18);
+    }
+
+    /** The four stream groups in a fixed strip, with the selected group's tables scrolling underneath. */
+    public static List<Tab> compositionTabs(Rect well, Group selected, Texts t, Measure m) {
+        var tabs = new ArrayList<Tab>();
+        int width = (well.w() - 12) / Group.values().length;
+        for (var group : Group.values()) {
+            String suffix = group.name().toLowerCase(Locale.ROOT);
+            String name = t.get(KEY + "composition.group." + suffix);
+            var at = new Rect(well.x() + group.ordinal() * (width + 4), well.y(), width, 18);
+            tabs.add(new Tab(new Column.Button("composition:" + suffix, m.cut(name, width - 6),
+                    group != selected, name, group == selected), at));
+        }
+        return List.copyOf(tabs);
+    }
+
+    /** Shared with the light and dark panel skins' well insets. */
+    public static Rect compositionWell(Rect glass) {
+        return new Rect(glass.x() + 6, glass.y() + 6, glass.w() - 12, glass.h() - 13);
+    }
+
+    public static Rect compositionScroll(Rect well) {
+        return new Rect(well.x(), well.y() + 22, well.w(), well.h() - 22);
+    }
+
+    private static void addTabs(List<Tab> tabs, List<String> labels, List<String> names, int[] indices,
+                                Rect nav, Page selected, boolean settings, Measure m) {
         int gap = 4;
-        int available = nav.w() - gap * (to - from - 1);
-        int[] widths = names.subList(from, to).stream().mapToInt(name -> Math.max(40, m.width(name) + 8)).toArray();
+        int available = nav.w() - gap * (indices.length - 1);
+        int[] widths = Arrays.stream(indices).map(i -> Math.max(40, m.width(labels.get(i)) + 8)).toArray();
         fit(widths, available);
         int x = nav.x();
-        for (int i = from; i < to; i++) {
+        for (int j = 0; j < indices.length; j++) {
+            int i = indices[j];
             boolean isSettings = i == Page.values().length;
             String key = isSettings ? "settings" : "readout:" + Page.values()[i].suffix();
             boolean latched = isSettings ? settings : !settings && selected.ordinal() == i;
             String name = names.get(i);
-            int width = widths[i - from];
-            tabs.add(new Tab(new Column.Button(key, m.cut(name, width - 6), !latched, name, latched), new Rect(x, nav.y(), width, nav.h())));
+            int width = widths[j];
+            tabs.add(new Tab(new Column.Button(key, m.cut(labels.get(i), width - 6), !latched, name, latched), new Rect(x, nav.y(), width, nav.h())));
             x += width + gap;
         }
     }
@@ -147,17 +204,34 @@ public final class OperationReadouts {
     }
 
     public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m, InformationDetail detail) {
+        return layout(page, v, u, t, width, m, detail, Group.INPUT);
+    }
+
+    public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m, InformationDetail detail, Group group) {
+        return layout(page, v, u, t, width, m, detail, group, Function.identity());
+    }
+
+    public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m,
+                                 InformationDetail detail, Group group, Function<String, String> componentName) {
         var tables = new ArrayList<Table>();
         String hint = "";
         switch (page) {
-            case PORTS -> {
+            case BASIC_INFO -> {
                 var ports = OperationColumn.ports(v, u, t);
-                hint = t.get(KEY + "readout.ports.hint");
+                hint = t.get(KEY + "readout.basic_info.hint");
                 tables.add(new Table(List.<String[]>of(new String[]{t.get(KEY + "column.port_rates", u.flow())})));
                 boolean compact = Arrays.stream(OperationColumn.widths(ports, width, m)).sum() > width;
                 tables.add(new Table(ports, new int[0], compact));
-                if (!v.duties().isEmpty()) tables.add(new Table(OperationColumn.duties(v, t)));
+                if (!v.duties().isEmpty() || v.airCondenser() != null) tables.add(new Table(OperationColumn.duties(v, t)));
+                if (v.ejector() != null) tables.add(new Table(OperationColumn.ejector(v.ejector(), u, t)));
                 addConditions(tables, v, t, page, detail);
+            }
+            case COMPOSITIONS -> {
+                hint = t.get(KEY + "readout.compositions.hint");
+                for (var stream : v.compositions()) {
+                    if (Group.of(stream.kind()) == group) tables.add(new Table(composition(stream, u, t, componentName)));
+                }
+                if (tables.isEmpty()) tables.add(new Table(List.<String[]>of(new String[]{t.get(KEY + "composition.no_streams")})));
             }
             case HYDRAULICS -> {
                 hint = t.get(KEY + "readout.hydraulics.hint");
@@ -193,6 +267,23 @@ public final class OperationReadouts {
             }
         }
         return new Reading(placed, y - TABLE_GAP + 2, cleanY, hint);
+    }
+
+    private static List<String[]> composition(OperationView.Composition stream, Units u, Texts t,
+                                              Function<String, String> componentName) {
+        var rows = new ArrayList<String[]>();
+        String name = t.get(KEY + "composition.stream." + stream.kind().name().toLowerCase(Locale.ROOT), stream.index() + 1);
+        if (stream.fractions().isEmpty()) {
+            rows.add(new String[]{name});
+            rows.add(new String[]{t.get(KEY + "composition.unavailable")});
+            return rows;
+        }
+        ToDoubleFunction<OperationView.Fraction> amount = u.mass()
+                ? OperationView.Fraction::massFraction : OperationView.Fraction::moleFraction;
+        rows.add(new String[]{name, t.get(KEY + (u.mass() ? "composition.mass" : "composition.mole"))});
+        stream.fractions().stream().sorted(Comparator.comparingDouble(amount).reversed().thenComparing(OperationView.Fraction::component))
+                .forEach(fraction -> rows.add(new String[]{componentName.apply(fraction.component()), OperationColumn.fixed(amount.applyAsDouble(fraction) * 100, 3)}));
+        return rows;
     }
 
     private static PlacedTable place(Table table, int y, int width, Measure m) {
@@ -255,7 +346,7 @@ public final class OperationReadouts {
             case FLOODING, HIGH_LOAD -> Page.HYDRAULICS;
             case TRAYS_FOULED, THIN_WALL, WEEPING, LEAKING -> Page.INTEGRITY;
             case OFF_TABLE, SOLVE_REFUSED, SETPOINT_REFUSED, ADVISORY, CLOSURE, PASSING, FEED_WATER_ROUTED, FROZEN -> Page.SOLVER;
-            default -> Page.PORTS;
+            default -> Page.BASIC_INFO;
         };
     }
 }

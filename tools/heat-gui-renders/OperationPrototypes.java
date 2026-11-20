@@ -3,6 +3,7 @@ import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -13,6 +14,9 @@ import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
+import com.wormzjl.icheme.science.plant.column.OperationView.Fraction;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
@@ -32,24 +36,52 @@ final class OperationPrototypes {
 
     static List<GuiPrototypes.Prototype> operation() {
         return List.of(
-                new GuiPrototypes.Prototype("operation-ports", 624, 344, (d, s) -> door(d, crude(2, 3, 3), Page.PORTS, false, false, UNITS)),
-                new GuiPrototypes.Prototype("operation-ports-mass", 464, 254, (d, s) -> door(d, crude(2, 3, 3), Page.PORTS, false, false,
+                new GuiPrototypes.Prototype("operation-basic-info", 624, 344, (d, s) -> door(d, withReadings(), Page.BASIC_INFO, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-basic-info-mass", 464, 254, (d, s) -> door(d, crude(2, 3, 3), Page.BASIC_INFO, false, false,
                         new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)), true),
-                new GuiPrototypes.Prototype("operation-outlet-limit", 464, 254, (d, s) -> door(d, outletLimited(), Page.PORTS, false, false, UNITS), true),
-                new GuiPrototypes.Prototype("operation-outlet-limit-narrow", 304, 224, (d, s) -> door(d, outletLimited(), Page.PORTS, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-outlet-limit", 464, 254, (d, s) -> door(d, outletLimited(), Page.BASIC_INFO, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-outlet-limit-narrow", 304, 224, (d, s) -> door(d, outletLimited(), Page.BASIC_INFO, false, false, UNITS), true),
+                composition("operation-compositions-input", 464, 254, Group.INPUT, UNITS),
+                composition("operation-compositions-output-mass", 464, 254, Group.OUTPUT,
+                        new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)),
+                composition("operation-compositions-pa", 464, 254, Group.PA, UNITS),
+                composition("operation-compositions-utilities-minimum", 304, 224, Group.UTILITIES, UNITS),
                 new GuiPrototypes.Prototype("operation-hydraulics", 624, 344, (d, s) -> door(d, flooding(), Page.HYDRAULICS, false, false, UNITS)),
                 new GuiPrototypes.Prototype("operation-integrity-stopped", 624, 344, (d, s) -> door(d, stopped(), Page.INTEGRITY, false, false, UNITS)),
                 solver("operation-solver", 464, 254, InformationDetail.NORMAL),
                 solver("operation-solver-detailed", 464, 254, InformationDetail.DETAILED),
                 solver("operation-solver-narrow", 320, 240, InformationDetail.NORMAL),
                 solver("operation-solver-narrow-detailed", 320, 240, InformationDetail.DETAILED),
-                new GuiPrototypes.Prototype("operation-minimum-ports", 304, 224, (d, s) -> door(d, crude(2, 4, 4), Page.PORTS, false, true, UNITS), true),
-                new GuiPrototypes.Prototype("operation-minimum-settings", 304, 224, (d, s) -> door(d, stopped(), Page.PORTS, true, true, UNITS), true));
+                new GuiPrototypes.Prototype("operation-minimum-basic-info", 304, 224, (d, s) -> door(d, crude(2, 4, 4), Page.BASIC_INFO, false, true, UNITS), true),
+                new GuiPrototypes.Prototype("operation-minimum-settings", 304, 224, (d, s) -> door(d, stopped(), Page.BASIC_INFO, true, true, UNITS), true));
     }
 
     private static GuiPrototypes.Prototype solver(String name, int width, int height, InformationDetail detail) {
         return new GuiPrototypes.Prototype(name, width, height,
                 (d, s) -> door(d, solverAdvisories(), Page.SOLVER, false, false, UNITS, detail), true);
+    }
+
+    private static GuiPrototypes.Prototype composition(String name, int width, int height, Group group, OperationColumn.Units units) {
+        return new GuiPrototypes.Prototype(name, width, height,
+                (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, units, InformationDetail.NORMAL, group), true);
+    }
+
+    private static OperationView withReadings() {
+        var feed = List.of(new Fraction("Light naphtha", .3379, .2317), new Fraction("Heavy naphtha", .3004, .2823),
+                new Fraction("Kerosene", .2040, .2291), new Fraction("Gas oil", .1577, .2569));
+        var water = List.of(new Fraction("Water", 1, 1));
+        return crude(2, 3, 3).withReadings(List.of(
+                new Composition(CompositionKind.FEED, 0, feed),
+                new Composition(CompositionKind.SOUR_WATER, 0, water),
+                new Composition(CompositionKind.DISTILLATE, 0,
+                        List.of(new Fraction("Light naphtha", .98, .975), new Fraction("Heavy naphtha", .02, .025))),
+                new Composition(CompositionKind.PUMPAROUND_DRAW, 0, feed),
+                new Composition(CompositionKind.STRIPPING_STEAM, 0, water),
+                new Composition(CompositionKind.STRIPPING_STEAM, 1, water),
+                new Composition(CompositionKind.CONDENSER_WATER_IN, 0, water),
+                new Composition(CompositionKind.CONDENSER_WATER_OUT, 0, water),
+                new Composition(CompositionKind.EJECTOR_MOTIVE, 0, water)),
+                new OperationView.AirCondenser(-3_400_000), new OperationView.Ejector(24_000, 104_000, 430_000, .38, 21.1));
     }
 
     /** A crude column with the given steam inlets, draws and pumparounds, at 86% of its 45 kmol/min feed. */
@@ -140,6 +172,11 @@ final class OperationPrototypes {
 
     private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
                              OperationColumn.Units units, InformationDetail detail) {
+        door(d, view, page, settings, pending, units, detail, Group.INPUT);
+    }
+
+    private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
+                             OperationColumn.Units units, InformationDetail detail, Group group) {
         var t = GuiPrototypes.DIALOG;
         d.title(t.get(AssemblyColumn.KEY + "title"));
         var tabs = AssemblyColumn.tabs(true, true, t);
@@ -160,7 +197,7 @@ final class OperationPrototypes {
                 t.get(OperationColumn.KEY + "off"), t.get(OperationColumn.KEY + "on"), false);
         for (var tab : OperationReadouts.tabs(layout, page, settings, t, d.m))
             d.skin.button(d.c, tab.slot(), tab.button().text(), tab.button().latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
-        if (!settings) drawReadout(d, page, in, on, layout, detail);
+        if (!settings) drawReadout(d, page, in, on, layout, detail, group);
         if (!layout.compact() || settings) drawSettings(d, in, layout.settings());
         var keys = OperationColumn.footerButtons(OperationColumn.applies(in, java.util.Map.of()), t);
         var footer = FluidGuiLayout.footer(d.w);
@@ -179,11 +216,16 @@ final class OperationPrototypes {
     }
 
     private static void drawReadout(GuiPrototypes.Door d, Page page, OperationColumn.Input in, boolean on, OperationColumn.Layout layout,
-                                    InformationDetail detail) {
+                                    InformationDetail detail, Group group) {
         var t = GuiPrototypes.DIALOG;
         var box = d.well(layout.glass());
+        if (page == Page.COMPOSITIONS) {
+            for (var tab : OperationReadouts.compositionTabs(box, group, t, d.m))
+                d.skin.button(d.c, tab.slot(), tab.button().text(), tab.button().latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+            box = OperationReadouts.compositionScroll(box);
+        }
         var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
-        var reading = OperationReadouts.layout(page, in.view(), in.units(), t, lines.w(), d.m, detail);
+        var reading = OperationReadouts.layout(page, in.view(), in.units(), t, lines.w(), d.m, detail, group);
         var glassView = new ScrollView();
         glassView.layout(box, box.right() - ScrollView.BAR, reading.height());
         while (d.end && glassView.offset() < glassView.max()) glassView.wheel(box.x() + 2, box.y() + 2, -1);

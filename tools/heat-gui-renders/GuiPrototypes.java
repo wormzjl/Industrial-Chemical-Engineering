@@ -30,13 +30,18 @@ import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerType;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1055,6 +1060,13 @@ public final class GuiPrototypes {
     static final ColumnTrays ASSEMBLY = new ColumnTrays(20, 10, List.of(6), List.of(), List.of(new ColumnTrays.Pumparound(8, 6)),
             new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, true));
 
+    static final ColumnTrays SIZED_ASSEMBLY = ASSEMBLY.withDesignSpecs(new ColumnDesignSpecs(Map.of(
+            ColumnBlueprint.REFLUX_PUMP, new ColumnDesignSpecs.Part(EquipmentShape.Kind.PUMP, null, Metallurgy.STAINLESS_STEEL,
+                    Map.of(Value.COUNT, 1., Value.DISCHARGE_BORE, .15, Value.DESIGN_FLOW, 152.4, Value.HEAD, 42.1,
+                            Value.NPSH, 2.8, Value.SPEED, 2950., Value.SHAFT_POWER, 21.8e3, Value.MOTOR_RATING, 30e3)),
+            ColumnBlueprint.CONDENSER, new ColumnDesignSpecs.Part(EquipmentShape.Kind.EXCHANGER, ExchangerType.CROSSFLOW,
+                    Metallurgy.STAINLESS_STEEL, Map.of(Value.COUNT, 1., Value.DIAMETER, 2., Value.TUBE_LENGTH, 6., Value.TOTAL_AREA, 1800.)))));
+
     /**
      * S3b: the same column asking for three condenser shells, two kettles and two shells on its PA cooler. Two condenser shells
      * stand in parallel (a count fault), the kettles are in place, and one PA cooler shell is another size.
@@ -1101,7 +1113,9 @@ public final class GuiPrototypes {
     /** Nothing selected after a check; then the reflux pump selected while the next check is queued; then S3b's members in parallel, the condenser selected. */
     static List<Prototype> assembly() {
         return List.of(new Prototype("assembly", 464, 254, (d, s) -> assemblyDoor(d, null, false)),
-                new Prototype("assembly-selected", 464, 254, (d, s) -> assemblyDoor(d, ColumnBlueprint.REFLUX_PUMP, true)),
+                new Prototype("assembly-selected", 464, 254, (d, s) -> assemblyDoor(d, SIZED_ASSEMBLY, assemblyReport(), ColumnBlueprint.REFLUX_PUMP, true), true),
+                new Prototype("assembly-selected-small", 320, 240, (d, s) -> assemblyDoor(d, SIZED_ASSEMBLY, assemblyReport(), ColumnBlueprint.REFLUX_PUMP, false), true),
+                new Prototype("assembly-condenser-specs", 464, 254, (d, s) -> assemblyDoor(d, SIZED_ASSEMBLY, assemblyReport(), ColumnBlueprint.CONDENSER, false), true),
                 // At a 1600 by 900 window's size, where the block's labels draw (scale 0.5 and up).
                 new Prototype("assembly-wide", 760, 400, (d, s) -> assemblyDoor(d, ASSEMBLY, assemblyReport(), ColumnBlueprint.REFLUX_PUMP, false)),
                 new Prototype("assembly-member-counts", 760, 400, (d, s) -> assemblyDoor(d, COUNTED, countedReport(), ColumnBlueprint.CONDENSER, false)),
@@ -1167,15 +1181,12 @@ public final class GuiPrototypes {
         // The door column, narrowed for its bar where it is taller than its area (KitDoor).
         String name = selected == null ? null : AssemblyColumn.text(diagram.part(selected).name(), t);
         // N1 (the owner 2026-11-03): a player who may build names the column in the title strip, sent with the footer's Apply.
-        var rows = AssemblyColumn.rows(AssemblyColumn.input(slots.size(), report, queued, name, selected != null), t);
-        var door = AssemblyColumn.area(d.w, d.h);
-        int tall = Column.place(rows, door.x(), door.y(), door.w(), d.m, Column.Metrics.COMPACT).bounds().h();
-        d.column(rows, door.x(), door.y(), tall > door.h() ? door.w() - ScrollView.BAR - 4 : door.w(), Map.of());
+        var spec = selected == null ? null : trays.designSpecs().parts().get(selected);
+        var rows = AssemblyColumn.rows(AssemblyColumn.input(slots.size(), report, queued, name, spec), t);
+        doorColumn(d, rows, AssemblyColumn.area(d.w, d.h), Map.of(), selected == null ? "assembly" : "assembly selected");
         var footer = AssemblyColumn.footer(d.w, d.h, 3);
         var keys = AssemblyColumn.footerButtons(true, t);
         for (int i = 0; i < keys.size(); i++) d.skin.button(d.c, footer.get(i), keys.get(i).text(), keys.get(i).key().equals("apply") ? Skin.Press.PRIMARY : Skin.Press.REST, false);
-        if (d.skin == PanelSkin.LIGHT)
-            System.out.printf(java.util.Locale.ROOT, "%-24s column %3d px in a %d px view%n", "assembly" + (selected == null ? "" : " selected"), tall, door.h());
     }
 
     // ---- The equipment constructor: the shipped ConstructorColumn on its door left of the world (GUI_REVIEW.md order 3) ----

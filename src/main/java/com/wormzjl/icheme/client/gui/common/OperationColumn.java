@@ -59,10 +59,11 @@ public final class OperationColumn {
         var control = new Rect(width - 10 - controlWidth, top, controlWidth, RotarySwitch.HEIGHT + 14);
         int switchX = control.x() + (controlWidth - RotarySwitch.WIDTH) / 2;
         var selector = new Rect(switchX, top + 12, RotarySwitch.WIDTH, RotarySwitch.HEIGHT);
-        int settingsTop = control.bottom() + 4;
-        var settings = new Rect(settingsX, settingsTop, settingsWidth, bottom - settingsTop);
         int navWidth = control.x() - 16;
-        var navigation = new Rect(8, compact ? top + 3 : top, navWidth, compact ? 40 : 18);
+        int navRows = compact || navWidth < 350 ? 2 : 1;
+        var navigation = new Rect(8, compact ? top + 3 : top, navWidth, 18 + (navRows - 1) * 22);
+        int settingsTop = compact ? Math.max(control.bottom() + 4, navigation.bottom() + 3) : control.bottom() + 4;
+        var settings = new Rect(settingsX, settingsTop, settingsWidth, bottom - settingsTop);
         int glassTop = compact ? settingsTop : navigation.bottom() + 3;
         var glass = new Rect(5, glassTop, compact ? width - 10 : navWidth + 5, bottom - glassTop);
         return new Layout(control, selector, settings, glass, navigation, compact);
@@ -382,7 +383,19 @@ public final class OperationColumn {
             boolean fans = d.kind() == OperationView.DutyKind.FANS;
             out.add(new String[]{name, fans ? fixed(d.solved() / 1e3, 1) : fixed(d.solved() / 1e6, 2), fans ? fixed(d.booked() / 1e3, 1) : fixed(d.booked() / 1e6, 2)});
         }
+        if (v.airCondenser() != null)
+            out.add(new String[]{t.get(KEY + "duty.air_condenser"), "—", fixed(v.airCondenser().dutyWatts() / 1e6, 2)});
         return out;
+    }
+
+    static List<String[]> ejector(OperationView.Ejector e, Units u, HeatControlColumn.Texts t) {
+        double rate = u.mass() ? e.motiveMassRate() : e.motiveMolarRate() / 1000;
+        String p = u.pressure().symbol();
+        return List.of(new String[]{t.get(KEY + "ejector.title"), t.get(KEY + "column.actual")},
+                new String[]{t.get(KEY + "ejector.suction"), quantity(pressure(e.suctionPressure(), u.pressure()), p)},
+                new String[]{t.get(KEY + "ejector.discharge"), quantity(pressure(e.dischargePressure(), u.pressure()), p)},
+                new String[]{t.get(KEY + "ejector.motive_pressure"), quantity(pressure(e.motivePressure(), u.pressure()), p)},
+                new String[]{t.get(KEY + "ejector.motive_flow"), quantity(fixed(u.time().display(rate), 1), u.flow())});
     }
 
     /**

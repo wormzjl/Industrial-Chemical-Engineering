@@ -64,9 +64,11 @@ final class StageBRender {
             anchors.putAll(AssemblyTour.door(placed(OperationColumn.rows(new OperationColumn.Input(view, false, OperationPrototypes.UNITS), t), w, h, d)));
         } else {
             var report = GuiPrototypes.assemblyReport();
-            GuiPrototypes.assemblyDoor(d, GuiPrototypes.ASSEMBLY, report, ColumnBlueprint.REFLUX_PUMP, false);
-            var slots = ColumnBlueprint.of(GuiPrototypes.ASSEMBLY).slots();
-            anchors.putAll(AssemblyTour.door(placed(AssemblyColumn.rows(AssemblyColumn.input(slots.size(), report, false, "Reflux pump", true), t), w, h, d)));
+            var trays = GuiPrototypes.SIZED_ASSEMBLY;
+            GuiPrototypes.assemblyDoor(d, trays, report, ColumnBlueprint.REFLUX_PUMP, false);
+            var slots = ColumnBlueprint.of(trays).slots();
+            var spec = trays.designSpecs().parts().get(ColumnBlueprint.REFLUX_PUMP);
+            anchors.putAll(AssemblyTour.door(placed(AssemblyColumn.rows(AssemblyColumn.input(slots.size(), report, false, "Reflux pump", spec), t), w, h, d)));
         }
         // The help key left of the theme key, as AssemblyScreen places both (TitleStrip.keys(width, 2)).
         skin.iconKey(c, TitleStrip.keys(w, 2).get(1), Skin.Icon.HELP, false);

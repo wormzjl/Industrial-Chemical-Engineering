@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.client.gui.common;
 
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
@@ -164,7 +165,7 @@ public class OperationColumnTest {
             var view = stopped(designs().getFirst(), new OperationView.Wear(.4, .07, 12.34, material));
             OperationReadouts.layout(Page.INTEGRITY, view, UNITS.getFirst(), t, 260, M);
         }
-        OperationReadouts.tabs(OperationColumn.layout(304, 224), Page.PORTS, false, t, M);
+        OperationReadouts.tabs(OperationColumn.layout(304, 224), Page.BASIC_INFO, false, t, M);
         OperationColumn.footerButtons(true, t);
         for (String key : List.of("group.control", "group.control.hint", "off", "on", "hint.invalid")) {
             t.get(OperationColumn.KEY + key);
@@ -220,7 +221,7 @@ public class OperationColumnTest {
                 }
                 for (var page : Page.values()) {
                     var tabs = OperationReadouts.tabs(layout, page, false, t, M);
-                    assertEquals(layout.compact() ? 5 : 4, tabs.size());
+                    assertEquals(layout.compact() ? 6 : 5, tabs.size());
                     assertEquals("readout:" + page.name().toLowerCase(java.util.Locale.ROOT),
                             tabs.stream().filter(tab -> tab.button().latched()).map(tab -> tab.button().key()).findFirst().orElseThrow());
                     assertEquals(1, tabs.stream().filter(tab -> tab.button().latched()).count());
@@ -235,7 +236,7 @@ public class OperationColumnTest {
                     }
                 }
                 if (layout.compact()) {
-                    var settings = OperationReadouts.tabs(layout, Page.PORTS, true, t, M);
+                    var settings = OperationReadouts.tabs(layout, Page.BASIC_INFO, true, t, M);
                     assertEquals("settings", settings.getLast().button().key());
                     assertEquals(List.of("settings"), settings.stream().filter(tab -> tab.button().latched()).map(tab -> tab.button().key()).toList());
                 }
@@ -272,7 +273,7 @@ public class OperationColumnTest {
                 var scroll = new ScrollView();
                 scroll.layout(box, box.right(), reading.height());
                 assertEquals(Math.max(0, reading.height() - box.h()), scroll.max());
-                if (size.w() == 304 && page == Page.PORTS) assertTrue(scroll.max() > 0);
+                if (size.w() == 304 && page == Page.BASIC_INFO) assertTrue(scroll.max() > 0);
             }
         }
     }
@@ -392,9 +393,61 @@ public class OperationColumnTest {
         var fans = new OperationView(Phase.RUNNING, List.of(), 1, null, "", true, true, designs().getFirst(), null, List.of(),
                 List.of(new Duty(DutyKind.FANS, 0, 144700, 361200)), null);
         assertArrayEquals(new String[]{"Air fans, kW", "361.2", "144.7"}, OperationColumn.duties(fans, t).get(1));
-        var painted = draw(Page.PORTS, view, mass, t);
+        var painted = draw(Page.BASIC_INFO, view, mass, t);
         assertTrue(painted.has("Port flow (kg/h)") && painted.has("Duty"));
         assertFalse(painted.has("Limiting tray") || painted.has("Last solve"));
+    }
+
+    @Test
+    void installedCoolingAndEjectorUseTheBasicInfoReadout() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var units = UNITS.getLast();
+        var base = loaded(designs().getLast());
+        assertFalse(draw(Page.BASIC_INFO, base, units, t).has("Steam ejector"));
+        var ejector = new OperationView.Ejector(22_500, 105_000, 530_000, .4, 22.2);
+        var view = base.withReadings(List.of(), new OperationView.AirCondenser(-260_000), ejector);
+        assertArrayEquals(new String[]{"Air cooler", "—", "-0.26"}, OperationColumn.duties(view, t).getLast());
+        assertArrayEquals(new String[]{"Suction pressure", "22.5 kPa"}, OperationColumn.ejector(ejector, units, t).get(1));
+        assertArrayEquals(new String[]{"Motive flow", "0.4 kg/s"}, OperationColumn.ejector(ejector, units, t).getLast());
+        assertArrayEquals(new String[]{"Motive flow", "—"}, OperationColumn.ejector(OperationView.Ejector.UNKNOWN, units, t).getLast());
+        assertTrue(draw(Page.BASIC_INFO, view, units, t).has("Steam ejector"));
+        assertFalse(draw(Page.HYDRAULICS, view, units, t).has("Steam ejector"));
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void eachCompositionGroupShowsItsOwnStreamsAndUsesTheSelectedBasis() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var mole = UNITS.getFirst();
+        var mass = UNITS.getLast();
+        var samples = List.of(new OperationView.Fraction("Methane", .8, .3), new OperationView.Fraction("Hexane", .2, .7));
+        var view = loaded(designs().getLast()).withReadings(List.of(
+                new OperationView.Composition(OperationView.CompositionKind.FEED, 0, samples),
+                new OperationView.Composition(OperationView.CompositionKind.SOUR_WATER, 0, samples),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW, 1, samples),
+                new OperationView.Composition(OperationView.CompositionKind.STRIPPING_STEAM, 0, samples),
+                new OperationView.Composition(OperationView.CompositionKind.CONDENSER_WATER_OUT, 0, List.of())),
+                null, null);
+        var input = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.INPUT);
+        assertTrue(input.has("Feed") && input.has("Mole %") && input.has("80.000"));
+        assertTrue(input.y("Methane") < input.y("Hexane"));
+        assertFalse(input.has("Aqueous phase") || input.has("Stripping steam 1"));
+        var output = draw(Page.COMPOSITIONS, view, mass, t, InformationDetail.NORMAL, Group.OUTPUT);
+        assertTrue(output.has("Aqueous phase") && output.has("Mass %") && output.has("70.000"));
+        assertTrue(output.y("Hexane") < output.y("Methane"));
+        assertTrue(draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.PA).has("PA 2 draw (solved liquid)"));
+        var utilities = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.UTILITIES);
+        assertTrue(utilities.has("Stripping steam 1") && utilities.has("Cooling water outlet")
+                && utilities.has("Composition unavailable"));
+
+        var well = OperationReadouts.compositionWell(OperationColumn.layout(304, 224).glass());
+        var tabs = OperationReadouts.compositionTabs(well, Group.UTILITIES, t, M);
+        assertEquals(List.of("Input", "Output", "PA", "Utilities"), tabs.stream().map(tab -> tab.button().text()).toList());
+        for (var tab : tabs) {
+            assertTrue(tab.slot().inside(well));
+            assertFalse(tab.slot().overlaps(OperationReadouts.compositionScroll(well)));
+        }
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
     @Test
@@ -491,7 +544,7 @@ public class OperationColumnTest {
         var painted = draw(Page.SOLVER, view, u, t);
         assertTrue(painted.has("Last solve") && painted.has("Set points refused") && painted.has("Advisory"));
         assertFalse(painted.has("Flooding") || painted.has("Tray stack capacity") || painted.has("Duty"));
-        for (var page : List.of(Page.PORTS, Page.HYDRAULICS, Page.INTEGRITY)) {
+        for (var page : List.of(Page.BASIC_INFO, Page.HYDRAULICS, Page.INTEGRITY)) {
             assertFalse(draw(page, view, u, t).has("Set points refused"), "refusals stand on Solver");
         }
         var entries = settings(new OperationColumn.Input(view, false, u), t).rows().stream().map(r -> (Column.Field) r).toList();
@@ -610,8 +663,13 @@ public class OperationColumnTest {
     }
 
     private static Painted draw(Page page, OperationView view, OperationColumn.Units units, HeatControlColumn.Texts t, InformationDetail detail) {
+        return draw(page, view, units, t, detail, Group.INPUT);
+    }
+
+    private static Painted draw(Page page, OperationView view, OperationColumn.Units units,
+                                HeatControlColumn.Texts t, InformationDetail detail, Group group) {
         int width = 420;
-        var reading = OperationReadouts.layout(page, view, units, t, width, M, detail);
+        var reading = OperationReadouts.layout(page, view, units, t, width, M, detail, group);
         var box = new Rect(0, 0, width, reading.height());
         var painted = new Painted(box);
         reading.draw(painted, box, 0, M);
