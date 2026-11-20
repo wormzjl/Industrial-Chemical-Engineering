@@ -57,10 +57,10 @@
   },
   "hazard": {
     "channel": "toxic",
-    "reference_ppm": 1100,
-    "estimated": false,
-    "source": "NIOSH Pocket Guide to Chemical Hazards, n-Hexane (npgd0322, https://www.cdc.gov/niosh/npg/npgd0322.html, read 2026-11-15): IDLH 1100 ppm [10%LEL]. CDC material, in the public domain. The toxic channel's reference (batch 2026-11-15-pollution-system).",
-    "revision": "npg-idlh-r1"
+    "reference_ppm": 2500,
+    "estimated": true,
+    "source": "NIOSH n-Hexane IDLH rationale (https://www.cdc.gov/niosh/idlh/110543.html): estimated acute inhalation reference, about 2,500 ppm on a health basis.",
+    "revision": "niosh-health-r2"
   },
   "combustion": {
     "lower_heating_value_j_per_mol": 3886818,

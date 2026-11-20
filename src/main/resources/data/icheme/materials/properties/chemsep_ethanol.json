@@ -58,10 +58,10 @@
   },
   "hazard": {
     "channel": "toxic",
-    "reference_ppm": 3300,
-    "estimated": false,
-    "source": "NIOSH Pocket Guide to Chemical Hazards, Ethyl alcohol (npgd0262, https://www.cdc.gov/niosh/npg/npgd0262.html, read 2026-11-15): IDLH 3300 ppm [10%LEL]. CDC material, in the public domain. The toxic channel's reference (batch 2026-11-15-pollution-system).",
-    "revision": "npg-idlh-r1"
+    "reference_ppm": 10000,
+    "estimated": true,
+    "source": "NIOSH Ethyl alcohol IDLH rationale (https://www.cdc.gov/niosh/idlh/64175.html): estimated acute inhalation reference, about 10,000 ppm on a health basis.",
+    "revision": "niosh-health-r2"
   },
   "combustion": {
     "lower_heating_value_j_per_mol": 1277512,

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.pollution;
 
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -86,5 +87,31 @@ class HazardStandardTest {
         assertEquals(.344, catalog.acentricFactors(world)[water], 5e-3, "the water's acentric factor on its own saturation line");
         assertEquals(1, s.volatileShare(names.indexOf("Propane")));
         assertTrue(s.volatileShare(names.indexOf("crude_pc12")) < .01);
+    }
+
+    @Test void lightHydrocarbonVaporsReachTheCombustibleWarningBeforeTheToxicWarning() {
+        var catalog = MaterialCatalog.bundled();
+        String world = "icheme:refinery";
+        var names = catalog.conservedComponents(world);
+        var lfl = catalog.lowerFlammabilityLimits(world);
+        var standard = new HazardStandard(catalog.toxicReferences(world), catalog.corrosiveReferences(world), lfl,
+                catalog.criticalTemperatures(world), catalog.criticalPressures(world), catalog.acentricFactors(world));
+        var mix = new double[names.size()];
+        var lightEnds = List.of("Methane", "Ethane", "Propane", "N-butane", "N-pentane");
+        double alarmLevel = .101;
+        for (String component : lightEnds) {
+            int i = names.indexOf(component);
+            var pure = new double[names.size()];
+            pure[i] = alarmLevel * lfl[i];
+            assertEquals(Reading.Word.WARNING, Reading.word(Channel.COMBUSTIBLE, standard.combustible(pure)), component);
+            assertEquals(Reading.Word.SAFE, Reading.word(Channel.TOXIC, standard.toxic(pure)), component);
+            mix[i] = pure[i] / lightEnds.size();
+        }
+        assertEquals(alarmLevel, standard.combustible(mix), 1e-12);
+        double cleanToxic = standard.toxic(mix);
+        assertTrue(cleanToxic < Exposure.LOW);
+        mix[names.indexOf("HydrogenSulfide")] = 100e-6;
+        assertEquals(cleanToxic + 1, standard.toxic(mix), 1e-12);
+        assertEquals(Reading.Word.LETHAL, Reading.word(Channel.TOXIC, standard.toxic(mix)));
     }
 }
