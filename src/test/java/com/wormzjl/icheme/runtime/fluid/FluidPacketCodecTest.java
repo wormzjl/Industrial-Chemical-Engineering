@@ -164,7 +164,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidNineteenWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-11",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-12",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -238,11 +238,12 @@ class FluidPacketCodecTest {
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
         // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion).
-        assertEquals("icheme-11",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-12",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);
-        var state=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(3,view,2,"");
+        var state=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(3,view,List.of(
+                new MachinePresentation.Reply(1,"refused"),new MachinePresentation.Reply(2,"")));
         var unread=new MachineView(8,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR,"OFF SPEED",0,0,0,0,ShaftUnit.Settings.DEFAULT,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,false,Double.NaN,Double.NaN,"",0,Double.NaN,Double.NaN,Double.NaN,null);
         // W6b: a Create coupling's view carries its Create side; it round-trips, NaN impact included.
@@ -260,11 +261,11 @@ class FluidPacketCodecTest {
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try{
             com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,state);assertEquals(state,com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));
-            var copy=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(1,unread,0,"refused");
+            var copy=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(1,unread,List.of(new MachinePresentation.Reply(1,"refused")));
             com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,copy);
             var back=com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer);
-            assertTrue(Double.isNaN(back.view().storeShare())&&Double.isNaN(back.view().storeSeconds()));assertEquals("refused",back.refusal());
-            for(var v:new MachineView[]{coupling,unsent}){var p=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(5,v,0,"");com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,p);assertEquals(p,com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));}
+            assertTrue(Double.isNaN(back.view().storeShare())&&Double.isNaN(back.view().storeSeconds()));assertEquals(copy.replies(),back.replies());
+            for(var v:new MachineView[]{coupling,unsent}){var p=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(5,v,List.of());com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,p);assertEquals(p,com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));}
             com.wormzjl.icheme.network.MachineNetwork.EditPayload.STREAM_CODEC.encode(buffer,edit);assertEquals(edit,com.wormzjl.icheme.network.MachineNetwork.EditPayload.STREAM_CODEC.decode(buffer));
             com.wormzjl.icheme.network.MachineNetwork.OpenDriverPayload.STREAM_CODEC.encode(buffer,open);assertEquals(open,com.wormzjl.icheme.network.MachineNetwork.OpenDriverPayload.STREAM_CODEC.decode(buffer));
             // A negative speed on the wire is refused at decode.
@@ -276,6 +277,20 @@ class FluidPacketCodecTest {
             buffer.writeDouble(Double.NaN);buffer.writeDouble(Double.NaN);buffer.writeUtf("");buffer.writeDouble(0);for(int i=0;i<3;i++)buffer.writeDouble(Double.NaN);buffer.writeBoolean(false);buffer.writeVarInt(0);buffer.writeUtf("");
             assertThrows(io.netty.handler.codec.DecoderException.class,()->com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));
         }finally{buffer.release();}
+    }
+
+    @Test void fluidRepliesKeepEachCommandAndOutcome() {
+        var sent = new FluidNetwork.RepliesPayload(5, 17, List.of(
+                new FluidPresentation.Reply(1, FluidPresentation.ReplyState.QUEUED, "120"),
+                new FluidPresentation.Reply(2, FluidPresentation.ReplyState.REFUSED, "changed externally"),
+                new FluidPresentation.Reply(1, FluidPresentation.ReplyState.APPLIED, "")));
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            FluidNetwork.RepliesPayload.CODEC.encode(buffer, sent);
+            assertEquals(sent, FluidNetwork.RepliesPayload.CODEC.decode(buffer));
+        } finally {
+            buffer.release();
+        }
     }
     /** The static part carries the axis, presets, names and kind only; the live part the view, controls and reply only; joined they are the menu state. */
     @Test void theStaticAndLivePayloadsSplitAndRejoinIntoTheSameMenuState() {

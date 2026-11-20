@@ -290,7 +290,9 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     private Host host = Host.NONE;
     /** The electric stores (W5): a motor's draw and a generator's output are booked at the train's step. */
     private ElectricStores electric;
-    private final ArrayDeque<Event> events = new ArrayDeque<>();
+    private record PendingEvent(Event event, java.util.function.Consumer<String> completed) {}
+
+    private final ArrayDeque<PendingEvent> events = new ArrayDeque<>();
     private final Map<Long, Run> runs = new TreeMap<>();
     /** Unit identity to its train's key. */
     private final Map<Long, Long> trainOf = new HashMap<>();
@@ -432,9 +434,24 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     }
 
     /** Queues {@code event}; it applies at the next tick drain. */
-    public void queue(Event event) {
+    public boolean queue(Event event) {
+        return queue(event, null);
+    }
+
+    public boolean queue(Event event, java.util.function.Consumer<String> completed) {
         Objects.requireNonNull(event);
-        if (events.size() < MAXIMUM_EVENTS) events.addLast(event);
+        if (events.size() >= MAXIMUM_EVENTS) return false;
+        events.addLast(new PendingEvent(event, completed));
+        return true;
+    }
+
+    /** Settings after the edits already admitted for this unit, before any are published. */
+    public ShaftUnit.Settings projectedSettings(long unit) {
+        var edits = events.descendingIterator();
+        while (edits.hasNext()) {
+            if (edits.next().event() instanceof Configure edit && edit.unit() == unit) return edit.settings();
+        }
+        return Objects.requireNonNull(topology.shaft(unit)).settings();
     }
 
     public boolean hasEvents() {
@@ -446,12 +463,15 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if (events.isEmpty()) return;
         boolean recompile = false, resize = false;
         var governors = new ArrayList<Governor>();
+        var outcomes = new ArrayList<Runnable>();
         // The parts by cell, kept while the batch applies (a command placing a field of shafts stays linear).
         var index = new HashMap<PhysicalFluidTopology.Position, ShaftUnit>();
         for (var u : topology.shafts().values()) index.put(u.position(), u);
         while (!events.isEmpty()) {
-            var event = events.pollFirst();
-            switch (event) {
+            var pending = events.removeFirst();
+            var completed = pending.completed();
+            String refusal = null;
+            switch (pending.event()) {
                 case Put put -> recompile |= put(put, index);
                 case Remove remove -> {
                     create.remove(remove.position());
@@ -463,21 +483,26 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 }
                 case Configure configure -> {
                     var u = topology.shaft(configure.unit());
-                    if (u == null || u.settings().equals(configure.settings())) continue;
-                    var next = u.withSettings(configure.settings());
-                    // Starting or resetting arms the driver; only its next power-backed step may turn it.
-                    if (u.kind().driver() && u.settings().running() != configure.settings().running())
-                        next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
-                    topology.shaft(next);
-                    recompile |= u.kind() == ShaftNetwork.Kind.GEARBOX;
-                    fresh(u.id());
+                    if (u == null) refusal = "the machine is gone";
+                    else if (!u.settings().equals(configure.settings())) {
+                        var next = u.withSettings(configure.settings());
+                        // Starting or resetting arms the driver; only its next power-backed step may turn it.
+                        if (u.kind().driver() && u.settings().running() != configure.settings().running())
+                            next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
+                        topology.shaft(next);
+                        recompile |= u.kind() == ShaftNetwork.Kind.GEARBOX;
+                        fresh(u.id());
+                    }
                 }
                 case Reset reset -> {
                     var u = topology.shaft(reset.unit());
-                    if (u == null || u.trip() == ShaftTrain.Trip.NONE) continue;
-                    var cleared = u.withTrip(ShaftTrain.Trip.NONE);
-                    topology.shaft(cleared.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN)));
-                    fresh(u.id());
+                    if (u == null) refusal = "the machine is gone";
+                    else if (u.trip() == ShaftTrain.Trip.NONE) refusal = "nothing to reset";
+                    else {
+                        var cleared = u.withTrip(ShaftTrain.Trip.NONE);
+                        topology.shaft(cleared.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN)));
+                        fresh(u.id());
+                    }
                 }
                 case Governor governor -> governors.add(governor);
                 case Hold hold -> {
@@ -500,12 +525,17 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                     resize = true;
                 }
             }
+            if (completed != null) {
+                String result = refusal;
+                outcomes.add(() -> completed.accept(result));
+            }
         }
         if (recompile) compile();
         else if (resize) resize();
         for (var g : governors) bind(g);
         if (!governors.isEmpty()) findGovernors();
         publish();
+        outcomes.forEach(Runnable::run);
     }
 
     private boolean put(Put put, Map<PhysicalFluidTopology.Position, ShaftUnit> index) {

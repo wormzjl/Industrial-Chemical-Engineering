@@ -26,6 +26,8 @@ import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -50,6 +52,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private MachineColumn.Mode mode = MachineColumn.Mode.SPEED;
     private String speed = "", limit = "", ratio = "", nameDraft, message = "";
     private int sequence;
+    private int latestApply;
+    private long draftRevision;
+    private record Pending(MachineNetwork.Action action, long draftRevision) {}
+    private final Map<Integer, Pending> pending = new LinkedHashMap<>();
     private @Nullable String hovered;
     private String signature = "";
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key left of the theme key. */
@@ -85,7 +91,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     /** Whether an edit awaits its answer. */
     private boolean waiting() {
-        return sequence > menu.answered();
+        return !pending.isEmpty();
     }
 
     private MachineColumn.Kind kind() {
@@ -160,7 +166,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                     .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.datasheet.hint")));
             x += 66;
         }
-        if (canEdit() && kind().settable()) push(tr("fluid.apply"), new Rect(x, by, 60, 18), this::apply).primary(true).active = !waiting();
+        if (canEdit() && kind().settable()) push(tr("fluid.apply"), new Rect(x, by, 60, 18), this::apply).primary(true);
         door.place(leftPos, topPos);
     }
 
@@ -188,6 +194,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             default -> ratio;
         });
         box.setResponder(text -> {
+            draftRevision++;
             switch (f.key()) {
                 case "speed" -> speed = text;
                 case "powerLimit" -> limit = text;
@@ -201,7 +208,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     /** Takes the drafts from the view: at the first view, and when an answer arrives while the player has not edited since. */
     private void follow() {
         var v = menu.view();
-        if (v == null || drafted || waiting()) return;
+        if (v == null || drafted) return;
         drafted = true;
         running = v.settings().running();
         mode = MachineColumn.Mode.of(v.settings().mode());
@@ -212,6 +219,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     private void act(String key) {
         message = "";
+        if (!key.equals("reset")) draftRevision++;
         if (key.equals("power:off") || key.equals("power:on")) running = key.equals("power:on");
         else if(key.equals("mode:manual"))mode=MachineColumn.Mode.SPEED;
         else if(key.equals("mode:auto")&&mode==MachineColumn.Mode.SPEED)mode=MachineColumn.Mode.FLOW;
@@ -223,7 +231,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     /** Apply: the drafts in the engine's terms, and the name typed in the title strip. */
     private void apply() {
         var v = menu.view();
-        if (v == null || waiting()) return;
+        if (v == null) return;
         if (menu.datasheet() && nameDraft != null && !com.wormzjl.icheme.science.equipment.DeviceName.clean(nameDraft).equals(currentName()))
             com.wormzjl.icheme.network.EquipmentNetwork.rename(menu.origin(), nameDraft);
         try {
@@ -249,9 +257,11 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     }
 
     private void send(MachineNetwork.Action action, ShaftUnit.Settings settings) {
-        MachineNetwork.edit(menu.containerId, ++sequence, action, settings);
-        // The drafts follow the answer that comes.
-        drafted = false;
+        int sent = ++sequence;
+        pending.put(sent, new Pending(action, draftRevision));
+        if (action == MachineNetwork.Action.APPLY) latestApply = sent;
+        message = "";
+        MachineNetwork.edit(menu.containerId, sent, action, settings);
         rebuildWidgets();
     }
 
@@ -269,6 +279,19 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
+        for (var reply : menu.takeReplies()) {
+            var sent = pending.remove(reply.sequence());
+            if (sent == null) continue;
+            if (!reply.refusal().isEmpty()) {
+                var notice = Component.translatable("gui.icheme." + MachineColumn.KEY + "refused", reply.refusal());
+                message = notice.getString();
+                if (minecraft != null && minecraft.player != null) minecraft.player.sendSystemMessage(notice);
+            } else if (sent.action() == MachineNetwork.Action.APPLY && latestApply == reply.sequence()
+                    && sent.draftRevision() == draftRevision) {
+                drafted = false;
+                signature = "";
+            }
+        }
         follow();
         gatherIds();
         if (!signature(rows()).equals(signature)) rebuildWidgets();
@@ -318,12 +341,9 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         String status;
         int tone = Palette.MUTED;
         if (v == null) status = mt("waiting_first");
-        else if (waiting()) status = mt("waiting");
+        else if (waiting()) status = tr("fluid.pending_count", pending.size());
         else if (!message.isEmpty()) {
             status = message;
-            tone = Palette.WARN;
-        } else if (!menu.refusal().isEmpty() && menu.answered() == sequence && sequence > 0) {
-            status = mt("refused", menu.refusal());
             tone = Palette.WARN;
         } else {
             status = v.status();
