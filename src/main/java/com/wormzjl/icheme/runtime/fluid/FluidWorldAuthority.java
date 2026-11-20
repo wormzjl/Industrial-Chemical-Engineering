@@ -169,7 +169,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The Create coupling (W6b): its stress rate; a world opened without Create lost its couplings' blocks, so their parts leave.
         shafts.stressPerFE(IChemE::stressPerFE);if(!net.neoforged.fml.ModList.get().isLoaded("create"))shafts.forget(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATE_COUPLING);
         // The fired heaters' burners (batch 2026-11-09-furnace-fuel-power): the network's heating values in its conserved order.
-        burners=new FiredHeaters(topology,runtime.coordinator(),electric,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.burners(burners);burners.islands(id->registry.islands(id));electric.moved(burners::powerMoved);
+        burners=new FiredHeaters(topology,runtime.coordinator(),electric,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model),model.components());shafts.burners(burners);burners.islands(id->registry.islands(id));electric.moved(burners::powerMoved);
         flares=new Flares(topology,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.flares(flares);
         chimneys=new Chimneys(topology,model.molecularWeights());shafts.chimneys(chimneys);
         // The pollution releases (batch 2026-11-15-pollution-system, WP4): the hazard standard in the network's conserved order;
@@ -234,6 +234,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public static void start(MinecraftServer server) {
         if(SERVERS.containsKey(server))throw new IllegalStateException("Duplicate fluid world authority");
         var world=new FluidWorldAuthority(server);SERVERS.put(server,world);
+        world.queueFuelBufferUpgrades();
         // A facts-only restore can drop the queued removal while retaining its intent and the pre-fence stock.
         for(var entry:world.topology.builds().ruptures().entrySet()) {
             var p=entry.getKey();
@@ -698,9 +699,32 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return r!=null&&r.device().heat()!=null&&r.device().heat().unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.PRIME_MOVER?r.device().id():0;
     }
     private WorldTopologyLedger.Registration burnerRecord(long id,UnitBurners burners,long radiant) {
-        var device=PhysicalFluidTopology.Device.builder(id,burners.node(),TopologyCompiler.Kind.VOID,PhysicalFluidTopology.Direction.NORTH,
-                new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),FlowControl.ControlValve.burner()).ports(burners.ports()).heat(burners.heat().withPartner(radiant)).build();
-        return new WorldTopologyLedger.Registration(device,new FluidDeviceSpec(1,com.wormzjl.icheme.science.fluid.network.Burners.AIR,com.wormzjl.icheme.science.fluid.network.Burners.PRESSURE,FluidDeviceSpec.nitrogen(catalog).composition()),0);
+        return bufferedBurner(id,burners.node(),burners.ports(),burners.heat().withPartner(radiant),
+                FluidDeviceSpec.nitrogen(catalog).composition(),com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL,0);
+    }
+
+    static WorldTopologyLedger.Registration bufferedBurner(long id,PhysicalFluidTopology.Position node,
+            List<PhysicalFluidTopology.Port> ports,HeatUnit unit,double[] composition,
+            com.wormzjl.icheme.science.integrity.Metallurgy material,long revision) {
+        double rated=com.wormzjl.icheme.science.fluid.network.Burners.fired(
+                com.wormzjl.icheme.science.equipment.HeatSides.coilDuty(com.wormzjl.icheme.science.equipment.HeatSides.Side.RADIANT,unit.area(),1));
+        var device=PhysicalFluidTopology.Device.builder(id,node,TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
+                com.wormzjl.icheme.science.fluid.network.Burners.fuelBufferOutlet(rated),FlowControl.ControlValve.burner()).ports(ports).heat(unit).build();
+        double volume=com.wormzjl.icheme.science.fluid.network.Burners.fuelBufferVolume(rated);
+        var spec=new FluidDeviceSpec(volume,com.wormzjl.icheme.science.fluid.network.Burners.RESERVE_FILL_TEMPERATURE,
+                com.wormzjl.icheme.science.fluid.network.Burners.RESERVE_FILL_PRESSURE,composition,SlurryFeed.NONE,1,false).withMetallurgy(material);
+        return new WorldTopologyLedger.Registration(device,spec,revision);
+    }
+
+    /** Keep the burner identity and order this one-time change after any edits already saved for it. */
+    private void queueFuelBufferUpgrades() {
+        for(var record:List.copyOf(topology.latest().values())) {
+            var device=record.device();
+            if(!device.burner()||device.bufferedBurner())continue;
+            var replacement=bufferedBurner(device.id(),device.position(),device.ports(),device.heat(),
+                    record.spec().composition(),record.spec().metallurgy(),Math.addExact(record.revision(),1));
+            submit(List.of(new WorldTopologyLedger.Edit(device.id(),replacement)),topology.nextIdentity());
+        }
     }
     /**
      * Registers a heat-exchanging unit's sides as one ledger event (batch 2026-10-27-heat-exchanger-design): each a heat

@@ -1320,6 +1320,81 @@ class FluidFactsCompatTest {
         assertTrue(load(read(CORPUS.resolve("schema-32")),key->key.on(model),CATALOG).world().orElseThrow().builds().ruptures().isEmpty());
     }
 
+    @Test void aFurnaceReceiverKeepsItsChargeOnBothCheckpointRoutes() {
+        var world = furnaceBufferWorld();
+        var receiver = world.ledger.active().values().stream().filter(r -> r.device().bufferedBurner()).findFirst().orElseThrow();
+        long id = receiver.device().id();
+        var before = image(world);
+        var exact = load(before, key -> key.on(model), CATALOG);
+        assertEquals(FluidCheckpointStore.Route.EXACT, exact.route(), exact.reason());
+        var facts = load(edited(before, core -> core.putInt("StateFormat", Integer.MAX_VALUE)), key -> key.on(model), CATALOG);
+        assertEquals(FluidCheckpointStore.Route.FACTS, facts.route(), facts.reason());
+        var charge = assertInstanceOf(PassiveNetwork.Inventory.class, contents(exact.checkpoint()).get(id));
+        assertTrue(charge.moles()[model.components().indexOf("Methane")] > 0);
+        for (var restored : List.of(exact, facts)) {
+            assertEquals(charge, contents(restored.checkpoint()).get(id), "the saved vessel keeps its components and energy");
+            assertEquals(receiver, restored.world().orElseThrow().active().get(id));
+            var island = restored.checkpoint().islands().stream().map(e -> e.snapshot().graph())
+                    .filter(graph -> graph.reservoirs().stream().anyMatch(node -> node.id() == id)).findFirst().orElseThrow();
+            var outlet = island.pipes().stream().filter(p -> p.control() instanceof FlowControl.ControlValve v
+                    && v.source() == FlowControl.ValveSource.BURNER).findFirst().orElseThrow();
+            assertEquals(id, island.reservoirs().get(outlet.first()).id());
+            assertEquals(PhysicalFluidTopology.burnerSinkIdentity(id), island.reservoirs().get(outlet.second()).id());
+        }
+    }
+
+    @Test void aLegacyBurnerUpgradesAtTheSameIdentityAfterAnEarlierEdit() {
+        var world = new EventPathWorld();
+        var nitrogen = FluidDeviceSpec.nitrogen(CATALOG).composition();
+        long id = world.ledger.nextIdentity();
+        var cell = new PhysicalFluidTopology.Position(EventPathWorld.DIM,2,64,0);
+        var inlet = new PhysicalFluidTopology.Port(cell,Direction.WEST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.VESSEL);
+        var heat = new HeatUnit(HeatSides.Unit.FIRED_HEATER,HeatSides.Side.BURNER,100,id+1);
+        var legacy = PhysicalFluidTopology.Device.builder(id,cell,Kind.VOID,Direction.NORTH,
+                new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),FlowControl.ControlValve.burner())
+                .ports(List.of(inlet)).heat(heat).build();
+        var spec = new FluidDeviceSpec(1,Burners.AIR,Burners.PRESSURE,nitrogen);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(legacy,spec,0))),id+1,null);
+        world.runTo(20);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(legacy,spec,1))),world.ledger.nextIdentity(),null);
+        var saved = load(image(world), key -> key.on(model), CATALOG);
+        assertEquals(FluidCheckpointStore.Route.EXACT, saved.route(), saved.reason());
+        var resumed = new EventPathWorld(1,saved.world().orElseThrow(),saved.checkpoint().islands());
+        assertEquals(1, resumed.ledger.events().size(), "the earlier edit survives restart");
+        var receiver = FluidWorldAuthority.bufferedBurner(id,cell,List.of(inlet),heat,nitrogen,Metallurgy.CARBON_STEEL,2);
+        resumed.registry.submit(List.of(new WorldTopologyLedger.Edit(id,receiver)),resumed.ledger.nextIdentity(),null);
+        resumed.runTo(40);
+        assertEquals(receiver, resumed.ledger.active().get(id), "the retained burner carries the new receiver");
+        assertTrue(resumed.ledger.events().isEmpty());
+        var restored = load(image(resumed), key -> key.on(model), CATALOG);
+        var inventory = assertInstanceOf(PassiveNetwork.Inventory.class, contents(restored.checkpoint()).get(id));
+        assertTrue(inventory.holdsNoAmounts(), "the upgrade creates no fuel");
+    }
+
+    /** A fresh receiver filled from a methane source, then isolated and saved with its internal valve shut. */
+    private EventPathWorld furnaceBufferWorld() {
+        var world = new EventPathWorld();
+        var methane = new double[model.componentCount()];
+        methane[model.components().indexOf("Methane")] = 1;
+        var nitrogen = FluidDeviceSpec.nitrogen(CATALOG).composition();
+        int y = 64;
+        long supply = world.place(0,y,0,Kind.GENERATOR,Direction.EAST,
+                new FluidDeviceSpec(1,Burners.RESERVE_FILL_TEMPERATURE,Burners.RESERVE_FILL_PRESSURE,methane),.15);
+        long line = world.place(1,y,0,Kind.PIPE,Direction.EAST,.15);
+        long id = world.ledger.nextIdentity();
+        var cell = new PhysicalFluidTopology.Position(EventPathWorld.DIM,2,y,0);
+        var inlet = new PhysicalFluidTopology.Port(cell,Direction.WEST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.VESSEL);
+        var heat = new HeatUnit(HeatSides.Unit.FIRED_HEATER,HeatSides.Side.BURNER,100,id+1);
+        var receiver = FluidWorldAuthority.bufferedBurner(id,cell,List.of(inlet),heat,nitrogen,
+                com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL,0);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,receiver)),id+1,null);
+        world.runTo(400);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(supply,null),new WorldTopologyLedger.Edit(line,null)),world.ledger.nextIdentity(),null);
+        world.runTo(500);
+        world.assertKeptUp("an isolated furnace receiver");
+        return world;
+    }
+
     /**
      * Every corpus image rebuilds from its facts to the registry, vessel count and stock it was written with. The image
      * of this build's schema must exist (AGENTS.md: a facts-schema change adds one); when it is missing the test writes
@@ -1328,7 +1403,10 @@ class FluidFactsCompatTest {
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         var current=CORPUS.resolve("schema-"+FluidFacts.SCHEMA);
         if(!Files.isDirectory(current)) {
-            var written=Path.of("build/compat/fluid/schema-"+FluidFacts.SCHEMA);var world=corpusWorld();crossflow(world);write(image(world),written);
+            var written=Path.of("build/compat/fluid/schema-"+FluidFacts.SCHEMA);
+            var world=FluidFacts.SCHEMA==34?furnaceBufferWorld():corpusWorld();
+            if(FluidFacts.SCHEMA!=34)crossflow(world);
+            write(image(world),written);
             fail("No corpus image of facts schema "+FluidFacts.SCHEMA+": copy "+written.toAbsolutePath()+" to "+current);
         }
         try(var images=Files.list(CORPUS)) {

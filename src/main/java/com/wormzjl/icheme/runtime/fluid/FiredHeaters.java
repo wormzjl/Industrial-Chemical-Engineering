@@ -7,7 +7,9 @@ import com.wormzjl.icheme.science.fluid.network.FiredCoil;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.network.ShaftPlan;
+import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import java.util.*;
 
 /**
@@ -20,9 +22,9 @@ import java.util.*;
  * firing share where it fell short, its design duty where it had no fuel or air to try, and its design duty for still tubes
  * whose contents stand below the set point, so the next stream finds the burners lit; 0 for an inlet or still contents at the
  * set point). It never reads the capped heat as the demand, so a short slice cannot ratchet the fuel down;</li>
- * <li>at each commit or replay of the fuel's island, the heat the burners fired, W: the mass flow into the firebox over the
- * span times the fuel's lower heating value per kilogram ({@link Burners#perKilogram}, the material records'
- * {@code combustion} sub-records), and the combustion-air fans' draw at that firing, booked on the burners' electric store;</li>
+ * <li>at each commit or replay of the fuel's island, the heat the burners fired, W: the lower heating value of the
+ * components delivered to the firebox over the span (the material records' {@code combustion} sub-records), and the
+ * combustion-air fans' draw at that firing, booked on the burners' electric store;</li>
  * <li>at each dispatch, the slice inputs: the fuel valve's mass target, the demand's fuel over its heating value with
  * {@link Burners#MARGIN}, 0 with the burners out or unpowered ({@link ShaftPlan.Kind#FUEL}); the radiant coil's limit, the
  * share of its duty the fired heat allows ({@link Burners#limit}), 0 unpowered ({@link ShaftPlan.Kind#BURNERS});</li>
@@ -55,7 +57,7 @@ public final class FiredHeaters {
         double demand,fired,flow,perKilogram;
         double water=Burners.METHANE_WATER;
         Burners.Fuel fuel=Burners.Fuel.GAS;
-        boolean demandSeen,firedSeen;
+        boolean demandSeen;
         Long radiantIsland,fuelIsland;
         Heater(long burners){this.burners=burners;}
     }
@@ -64,6 +66,7 @@ public final class FiredHeaters {
     private final IslandCoordinator coordinator;
     private final ElectricStores electric;
     private final double[] heatingValues,molarMasses;
+    private final List<String> worldAxis;
     /** The formulas, atoms of C, H, N, O, S per molecule, for the flue's water; null: methane's. */
     private final double[][] formulas;
     private final Map<Long,Heater> heaters=new TreeMap<>();
@@ -79,9 +82,15 @@ public final class FiredHeaters {
     }
     /** @param formulas the formulas in the same order ({@link com.wormzjl.icheme.science.material.MaterialCatalog#formulas}), or null: every flue takes methane's water */
     public FiredHeaters(WorldTopologyLedger topology,IslandCoordinator coordinator,ElectricStores electric,double[] heatingValues,double[] molarMasses,double[][] formulas) {
+        this(topology,coordinator,electric,heatingValues,molarMasses,formulas,null);
+    }
+    /** @param worldAxis the order of the world arrays, or null when results use those arrays' basis directly */
+    public FiredHeaters(WorldTopologyLedger topology,IslandCoordinator coordinator,ElectricStores electric,double[] heatingValues,double[] molarMasses,double[][] formulas,List<String> worldAxis) {
         this.topology=Objects.requireNonNull(topology);this.coordinator=Objects.requireNonNull(coordinator);this.electric=Objects.requireNonNull(electric);
-        if(heatingValues.length!=molarMasses.length||formulas!=null&&formulas.length!=molarMasses.length)throw new IllegalArgumentException("Heating values, molar masses and formulas disagree");
+        if(heatingValues.length!=molarMasses.length||formulas!=null&&formulas.length!=molarMasses.length||worldAxis!=null&&worldAxis.size()!=molarMasses.length)
+            throw new IllegalArgumentException("Burner fuel properties and component list disagree");
         this.heatingValues=heatingValues.clone();this.molarMasses=molarMasses.clone();this.formulas=formulas==null?null:formulas.clone();
+        this.worldAxis=worldAxis==null?null:List.copyOf(worldAxis);
     }
 
     /** Follows the registrations: a heater for every burners registration, keyed by it; a gone one leaves. On the cadence and on a missed lookup. */
@@ -120,7 +129,7 @@ public final class FiredHeaters {
     void plans(PassiveNetwork graph,Map<Long,ShaftPlan> out) {
         for(var pipe:graph.pipes()) {
             if(pipe.control() instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER) {
-                var h=ofBurners(graph.reservoirs().get(pipe.second()).id());
+                var h=ofBurners(ShaftPlan.sinkActuator(graph,pipe,valve));
                 if(h!=null)out.put(h.burners,new ShaftPlan(ShaftPlan.Kind.FUEL,target(h)));
             } else if(pipe.heat() instanceof FiredCoil coil) {
                 long id=graph.reservoirs().get(pipe.first()).id();var h=ofRadiant(id);
@@ -129,22 +138,54 @@ public final class FiredHeaters {
         }
     }
 
+    /** Material delivered to one firebox over the accepted span, on the island's conserved basis. */
+    private static final class FuelTransfer {
+        final double[] moles;
+        double solids;
+        FuelTransfer(int components){moles=new double[components];}
+        void add(double[] moved,double solidMass) {
+            for(int c=0;c<moles.length;c++)moles[c]+=Math.max(0,-moved[c]);
+            solids+=solidMass;
+        }
+    }
+
+    private static Map<Long,FuelTransfer> fuelTransfers(PassiveIntervalSolver.Result result) {
+        var transfers=new HashMap<Long,FuelTransfer>();
+        for(var b:result.boundaries()) {
+            if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||b.solidDirection()>0)continue;
+            var moved=b.moles();
+            transfers.computeIfAbsent(b.nodeId(),id->new FuelTransfer(moved.length)).add(moved,b.solids().massKg());
+        }
+        return transfers;
+    }
+
     /** A committed or replayed span of {@code island}: each radiant coil's demand and each burners' fired heat in it, the fans' draw. */
     void booked(long island,long start,long end,PassiveIntervalSolver.Result result) {
         if(end<=start)return;
         double seconds=coordinator.time().seconds(end-start);var solved=result.graph();var average=result.averageMassFlows();
         Map<Long,Double> heat=null;
+        Map<Long,FuelTransfer> fuel=null;
         var wake=new TreeSet<Long>();
         for(int e=0;e<solved.pipes().size();e++) {
             var pipe=solved.pipes().get(e);
             if(pipe.control() instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER) {
-                var h=ofBurners(solved.reservoirs().get(pipe.second()).id());if(h==null)continue;
-                var donor=solved.reservoirs().get(pipe.first());
-                double flow=Math.max(0,average[e]),perKilogram=Burners.perKilogram(donor.inventory().moles(),molarMasses,heatingValues);
-                double fired=flow*perKilogram,before=h.fired;
-                h.flow=flow;h.perKilogram=perKilogram>0||flow>0?perKilogram:h.perKilogram;h.fired=fired;h.fuelIsland=island;h.firedSeen=true;
-                // The flue's water and the fuel's phase, for its presentation (W5): what the fuel now at the valve burns to.
-                if(flow>0){var moles=donor.inventory().moles();h.water=formulas==null?Burners.METHANE_WATER:Burners.waterShare(moles,formulas);h.fuel=phase(donor);}
+                var h=ofBurners(ShaftPlan.sinkActuator(solved,pipe,valve));if(h==null)continue;
+                if(fuel==null)fuel=fuelTransfers(result);
+                var delivered=fuel.get(solved.reservoirs().get(pipe.second()).id());
+                double joules=0,mass=0;
+                if(delivered!=null) {
+                    var moles=worldAxis==null?delivered.moles:PortAccounts.onWorld(island,coordinator.model(island).components(),worldAxis,delivered.moles);
+                    mass=PortAccounts.mass(molarMasses,moles)+delivered.solids;
+                    for(int c=0;c<moles.length;c++)joules+=moles[c]*heatingValues[c];
+                    if(mass>0) {
+                        h.perKilogram=joules/mass;
+                        h.water=formulas==null?Burners.METHANE_WATER:Burners.waterShare(moles,formulas);
+                        h.fuel=delivered.solids>0?Burners.Fuel.SOLID:result.pipeTransfers().stream().filter(t->t.pipeId()==pipe.id())
+                                .findFirst().map(PipeTransfer::forward).map(FiredHeaters::phase).orElse(h.fuel);
+                    }
+                }
+                double fired=joules/seconds,before=h.fired;
+                h.flow=mass/seconds;h.fired=fired;h.fuelIsland=island;
                 electric.bookedBurners(h.burners,ElectricStores.burnerDraw(topology.active().get(h.burners),fired),start,end);
                 if(moved(before,fired)&&h.radiantIsland!=null)wake.add(h.radiantIsland);
             } else if(pipe.heat() instanceof FiredCoil coil) {
@@ -171,12 +212,13 @@ public final class FiredHeaters {
     }
 
     /**
-     * The islands that fire heater {@code h}'s fuel: the one its last fuel booking came from, else every island that holds
-     * its burners ({@link #islands}). After a load a heater knows no fuel island, and a fuel island saved at rest (certified)
-     * books nothing until something wakes it: without the lookup the radiant coil's demand woke nobody and the burners stayed
-     * out (the owner's test world of 2026-11-18: NO FUEL for five minutes after a reload, the fuel island committed nothing).
+     * Resolve the receiver's current island after its supply line splits or rejoins. A legacy firebox may be shared, so
+     * use its last booking when known and fall back to the registry on load.
      */
-    private java.util.Collection<Long> fuelIslands(Heater h){return h.fuelIsland!=null?List.of(h.fuelIsland):islandsOf.apply(h.burners);}
+    private Collection<Long> fuelIslands(Heater h) {
+        var registration=topology.active().get(h.burners);
+        return h.fuelIsland!=null&&registration!=null&&registration.device().fixed()?List.of(h.fuelIsland):islandsOf.apply(h.burners);
+    }
     /** Every island holding device {@code id} (the registry's), for {@link #fuelIslands}; none until {@link #islands} is set. */
     private java.util.function.LongFunction<java.util.Collection<Long>> islandsOf=id->List.of();
     /** Sets the lookup of the islands holding a device ({@code PhysicalRegistry.islands}). */
@@ -222,6 +264,13 @@ public final class FiredHeaters {
         for(double n:s.liquidAmountsView())liquid+=Math.max(0,n);
         for(double n:s.aqueousAmountsView())liquid+=Math.max(0,n);
         for(double n:s.vaporAmountsView())vapor+=Math.max(0,n);
+        return liquid>vapor?Burners.Fuel.LIQUID:Burners.Fuel.GAS;
+    }
+
+    private static Burners.Fuel phase(PipeTransfer.Stream fuel) {
+        var phases=fuel.phaseMoles();
+        double liquid=0,vapor=0;
+        for(int c=0;c<phases[0].length;c++){liquid+=phases[0][c]+phases[1][c];vapor+=phases[2][c];}
         return liquid>vapor?Burners.Fuel.LIQUID:Burners.Fuel.GAS;
     }
 

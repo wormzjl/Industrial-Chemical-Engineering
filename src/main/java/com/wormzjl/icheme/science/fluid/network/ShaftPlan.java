@@ -17,7 +17,7 @@ import java.util.Map;
  * pump repaired since, switched back on (an island keeps the controls its last slice solved with, and a machine's speed
  * plan restores a casing by itself). {@code BURNERS} (batch 2026-11-09-furnace-fuel-power): a radiant coil's limit
  * ({@link FiredCoil#limit}), keyed by the coil's device; {@code FUEL}: a fired heater's fuel valve's mass target, kg/s, keyed
- * by its burners, the node its run enters. {@code FLARE} (batch 2026-11-09-flare-stack): a flare's tip, open (any positive value) or blocked (0), keyed by the
+ * by its fuel receiver, or the firebox void in a legacy graph. {@code FLARE} (batch 2026-11-09-flare-stack): a flare's tip, open (any positive value) or blocked (0), keyed by the
  * flare, the node its run enters. {@code EXHAUST} (batch 2026-11-10-prime-movers): a gas turbine's steam coil's gas, its
  * capacity rate W/K ({@code value}) and its inlet K ({@code second}), keyed by the coil's device; a prime mover's fuel valve
  * takes {@code FUEL}, keyed by its fuel void, the node its run enters.
@@ -51,6 +51,16 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
         if (!(second >= 0) || !Double.isFinite(second) || !(value >= 0) || !Double.isFinite(value) || (kind == Kind.FANS || kind == Kind.FAILED || kind == Kind.BURNERS) && value > 1) throw new IllegalArgumentException("Invalid shaft plan " + value);
     }
 
+    /** A furnace valve leaves its receiver for a synthetic firebox. Legacy burner, engine and flare valves use their sink. */
+    public static long sinkActuator(PassiveNetwork graph, PassiveNetwork.Pipe pipe, FlowControl.ControlValve valve) {
+        var sink = graph.reservoirs().get(pipe.second());
+        if (valve.source() == FlowControl.ValveSource.BURNER && sink.kind() == PassiveNetwork.NodeKind.VOID && sink.id() < 0) {
+            var first = graph.reservoirs().get(pipe.first());
+            if (first.kind() == PassiveNetwork.NodeKind.RESERVOIR) return first.id();
+        }
+        return sink.id();
+    }
+
     /**
      * {@code graph} with each planned connection at its plan: a machine at its speed, a frame at its displacement (within
      * {@link FlowControl.Mover#MAXIMUM_VOLUME_FLOW}), a governor valve at its mass target. A governor target inside
@@ -72,9 +82,9 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
         }
         for (int e = 0; e < graph.pipes().size(); e++) {
             var pipe = graph.pipes().get(e);
-            // A fuel valve is keyed by the burners its run enters, a flare's tip limit by the flare.
+            // A furnace valve belongs to its fuel receiver, a flare's tip limit to the flare.
             if (pipe.control() instanceof FlowControl.ControlValve fuel && fuel.source().sink()) {
-                var plan = plans.get(graph.reservoirs().get(pipe.second()).id());
+                var plan = plans.get(sinkActuator(graph, pipe, fuel));
                 if (plan == null || plan.kind != (fuel.source() == FlowControl.ValveSource.FLARE ? Kind.FLARE : Kind.FUEL)) continue;
                 var next = Math.abs(plan.value - fuel.massTarget()) <= PassiveStepSolver.VALVE_DEADBAND * Math.max(plan.value, fuel.massTarget()) + 1e-9 && (plan.value > 0) == (fuel.massTarget() > 0)
                         ? fuel : fuel.withMassTarget(plan.value);

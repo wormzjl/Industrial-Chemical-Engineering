@@ -56,6 +56,27 @@ public final class Burners {
     public static final double SHORT=.98;
     /** Fuel asked for over the demand: the cap stands just above it, so the coil reaches its set point. */
     public static final double MARGIN=1.01;
+    /** One minute of rated firing on methane from a 4 bar absolute receiver at 25 °C. */
+    public static final double RESERVE_SECONDS = 60, RESERVE_FILL_PRESSURE = 400_000, RESERVE_FILL_TEMPERATURE = 298.15;
+    /** The design drawdown leaves pressure head across the burner valve at full fire. */
+    private static final double RESERVE_END_PRESSURE = 250_000;
+    private static final double METHANE_LHV = 50_000_000, METHANE_MOLAR_MASS = .01604, METHANE_GAMMA = 1.32;
+    private static final double FILL_DENSITY = RESERVE_FILL_PRESSURE * METHANE_MOLAR_MASS / (8.31446261815324 * RESERVE_FILL_TEMPERATURE);
+    private static final double END_DENSITY = FILL_DENSITY * com.wormzjl.icheme.science.math.DeterministicMath.pow(
+            RESERVE_END_PRESSURE / RESERVE_FILL_PRESSURE, 1 / METHANE_GAMMA);
+
+    /** Receiver volume in m³, sized from an adiabatic methane drawdown. The island solves the actual inventory. */
+    public static double fuelBufferVolume(double ratedFiring) {
+        return RESERVE_SECONDS * ratedFiring * MARGIN / (METHANE_LHV * (FILL_DENSITY - END_DENSITY));
+    }
+
+    /** Short internal run sized for at most 20 m/s at the end of the nominal methane drawdown. */
+    public static PipeResistance.Geometry fuelBufferOutlet(double ratedFiring) {
+        double area = ratedFiring * MARGIN / (METHANE_LHV * END_DENSITY * 20);
+        double bore = Math.max(.05, Math.sqrt(4 * area / Math.PI));
+        return new PipeResistance.Geometry(1, bore, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0);
+    }
+
     /** The fuel fired, W, behind a radiant coil taking {@code radiant} W. */
     public static double fired(double radiant){return Math.max(0,radiant)*FIRED_PER_RADIANT;}
     /** The radiant coil's most heat, W, from {@code fired} W of fuel. */

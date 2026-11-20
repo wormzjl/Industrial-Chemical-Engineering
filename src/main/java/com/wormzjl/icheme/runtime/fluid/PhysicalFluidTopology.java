@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.util.*;
@@ -132,14 +133,13 @@ public final class PhysicalFluidTopology {
             if(kind==TopologyCompiler.Kind.DIVERTER_VALVE&&(!ports.isEmpty()||diverterOutlet(facing,joints)<0))throw new IllegalArgumentException("A diverter valve joins its inlet and one of its outlets");
             if(joints!=ALL_FACES&&kind!=TopologyCompiler.Kind.DIVERTER_VALVE&&(kind!=TopologyCompiler.Kind.PIPE||!ports.isEmpty()))throw new IllegalArgumentException("Only a laid pipe has explicit joints");
             boolean onPortLane=position.lane()==PORT_LANE;
-            // A fired heater's burners (batch 2026-11-09-furnace-fuel-power): a void at the firebox behind its FUEL port, its
-            // heat unit's side BURNER, partnered with its radiant coil, and its fuel valve its control.
-            boolean burner=kind==TopologyCompiler.Kind.VOID&&heat!=null;
-            if(burner&&(heat.unit()!=com.wormzjl.icheme.science.equipment.HeatSides.Unit.FIRED_HEATER||heat.side()!=com.wormzjl.icheme.science.equipment.HeatSides.Side.BURNER
+            // A fired heater's burners own the receiver behind the FUEL port. Older saves register the firebox void.
+            boolean burner=heat!=null&&(kind==TopologyCompiler.Kind.VOID||heat.side()==HeatSides.Side.BURNER);
+            if(burner&&((kind!=TopologyCompiler.Kind.VOID&&kind!=TopologyCompiler.Kind.RESERVOIR)
+                    ||heat.unit()!=HeatSides.Unit.FIRED_HEATER||heat.side()!=HeatSides.Side.BURNER
                     ||heat.partner()==0||heat.partner()==id||!(control instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER)
                     ||onPortLane||ports.size()!=1||ports.getFirst().port!=PassiveNetwork.PhasePort.BULK||ports.getFirst().role!=ConnectionRole.VESSEL))
-                throw new IllegalArgumentException("A burner is a fired heater's void with one bulk port and its fuel valve, partnered with its radiant coil");
-            if(heat!=null&&heat.side()==com.wormzjl.icheme.science.equipment.HeatSides.Side.BURNER&&!burner)throw new IllegalArgumentException("A burner side is a void");
+                throw new IllegalArgumentException("A fired heater's burner requires one bulk fuel port, a fuel valve and its radiant coil");
             // A flare's tip (batch 2026-11-09-flare-stack): a void behind its gas inlet, its tip's valve its control.
             boolean flare=kind==TopologyCompiler.Kind.VOID&&heat==null&&control instanceof FlowControl.ControlValve tip&&tip.source()==FlowControl.ValveSource.FLARE;
             if(flare&&(onPortLane||ports.size()!=1||ports.getFirst().port!=PassiveNetwork.PhasePort.BULK||ports.getFirst().role!=ConnectionRole.VESSEL))
@@ -168,7 +168,7 @@ public final class PhysicalFluidTopology {
             // liquid hopper (batch 2026-11-15-fluid-interfaces, W4): its fill generator alone, one block with no ports.
             boolean converter=(kind==TopologyCompiler.Kind.VOID||kind==TopologyCompiler.Kind.GENERATOR)&&heat==null&&control instanceof FlowControl.ControlValve conv&&conv.source()==FlowControl.ValveSource.CONVERTER;
             if(converter&&!onPortLane&&!(kind==TopologyCompiler.Kind.GENERATOR&&ports.isEmpty()&&position.lane()==0))throw new IllegalArgumentException("A converter's port stands in its vessel's port lane");
-            boolean sink=burner||flare||outlet||fired||chimney||engine;
+            boolean sink=(burner&&kind==TopologyCompiler.Kind.VOID)||flare||outlet||fired||chimney||engine;
             if(position.lane()==0||onPortLane?slots!=0||points!=0:!laneFits(position.lane(),slots)||(points>>>60)!=0)throw new IllegalArgumentException("Invalid rack lane "+position.lane()+" of "+slots+" positions");
             if(suspendedBy<0||onPortLane&&suspendedBy!=0)throw new IllegalArgumentException("Invalid column suspension");
             if(held&&onPortLane)throw new IllegalArgumentException("A column's port has no block to hold");
@@ -180,7 +180,7 @@ public final class PhysicalFluidTopology {
                 throw new IllegalArgumentException("A rack lane is a plain laid pipe with at most two joints");
             if(inlineFilter&&(kind!=TopologyCompiler.Kind.PIPE||cutoff!=Cutoff.NONE||!(control instanceof FlowControl.Passive)))throw new IllegalArgumentException("Invalid pipe filter accessory");
             if(kind!=TopologyCompiler.Kind.PIPE&&cutoff!=Cutoff.NONE)throw new IllegalArgumentException("Only a pipe has a cutoff accessory");
-            boolean valid=switch(kind) {case PUMP->control instanceof FlowControl.Mover mover&&mover.liquid();case COMPRESSOR->control instanceof FlowControl.Mover mover&&!mover.liquid();case VALVE->control instanceof FlowControl.Valve&&!(control instanceof FlowControl.Turbine);case TURBINE->control instanceof FlowControl.Turbine;case EJECTOR->control instanceof FlowControl.Ejector;case PIPE->control instanceof FlowControl.Passive||control instanceof FlowControl.Valve&&!(control instanceof FlowControl.Turbine)||control instanceof FlowControl.Mover;case VOID->burner||flare||fired||engine||converter||control instanceof FlowControl.Passive;case GENERATOR->outlet||converter||control instanceof FlowControl.Passive;default->control instanceof FlowControl.Passive;};
+            boolean valid=switch(kind) {case PUMP->control instanceof FlowControl.Mover mover&&mover.liquid();case COMPRESSOR->control instanceof FlowControl.Mover mover&&!mover.liquid();case VALVE->control instanceof FlowControl.Valve&&!(control instanceof FlowControl.Turbine);case TURBINE->control instanceof FlowControl.Turbine;case EJECTOR->control instanceof FlowControl.Ejector;case PIPE->control instanceof FlowControl.Passive||control instanceof FlowControl.Valve&&!(control instanceof FlowControl.Turbine)||control instanceof FlowControl.Mover;case VOID->burner||flare||fired||engine||converter||control instanceof FlowControl.Passive;case GENERATOR->outlet||converter||control instanceof FlowControl.Passive;case RESERVOIR->burner||control instanceof FlowControl.Passive;default->control instanceof FlowControl.Passive;};
             if(control instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER&&!burner)throw new IllegalArgumentException("Only a burner has a burner's fuel valve");
             if(control instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.FLARE&&!flare)throw new IllegalArgumentException("Only a flare has a flare's tip limit");
             if(control instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.ENGINE&&!engine)throw new IllegalArgumentException("Only a prime mover's fuel void has its fuel valve");
@@ -202,7 +202,7 @@ public final class PhysicalFluidTopology {
             int suction=0,discharge=0;
             // A kettle's shell is a reservoir whose heat unit names its tube side (batch 2026-10-27-heat-exchanger-design, W7).
             // A batch still's pot (batch 2026-11-09-batch-distiller) is a reservoir whose heat unit is its fired pot, partnered with nothing.
-            boolean pool=kind==TopologyCompiler.Kind.RESERVOIR&&heat!=null;
+            boolean pool=kind==TopologyCompiler.Kind.RESERVOIR&&heat!=null&&!burner;
             boolean pot=pool&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.STILL&&heat.side()==com.wormzjl.icheme.science.equipment.HeatSides.Side.POT&&heat.partner()==0;
             if(pool&&!pot&&(heat.unit()!=com.wormzjl.icheme.science.equipment.HeatSides.Unit.KETTLE||heat.side()!=com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL||heat.partner()==0||heat.partner()==id))
                 throw new IllegalArgumentException("A reservoir's heat unit is a kettle's shell, partnered with its tubes, or a still's pot");
@@ -249,16 +249,18 @@ public final class PhysicalFluidTopology {
                 throw new IllegalArgumentException("A mover needs exactly one suction and one discharge port");
         }
         boolean boundary(){return kind==TopologyCompiler.Kind.RESERVOIR||kind==TopologyCompiler.Kind.GENERATOR||kind==TopologyCompiler.Kind.VOID;}
-        /** Whether this is a fired heater's burners (batch 2026-11-09-furnace-fuel-power): the run into it carries its fuel valve. */
-        public boolean burner(){return kind==TopologyCompiler.Kind.VOID&&heat!=null;}
+        /** A fired heater's burner registration, including the firebox void used in older saves. */
+        public boolean burner(){return heat!=null&&heat.side()==HeatSides.Side.BURNER;}
+        /** The burner registration that owns finite fuel inventory. */
+        public boolean bufferedBurner(){return kind==TopologyCompiler.Kind.RESERVOIR&&burner();}
         /** Whether this is a flare's tip (batch 2026-11-09-flare-stack): the run into it carries its tip limit. */
         public boolean flare(){return kind==TopologyCompiler.Kind.VOID&&heat==null&&control instanceof FlowControl.ControlValve v&&v.source()==FlowControl.ValveSource.FLARE;}
         /** Whether this is a chimney's tip (batch 2026-11-10-chimney): the run into it carries its stack, {@link #geometry}. */
         public boolean chimney(){return kind==TopologyCompiler.Kind.VOID&&heat==null&&control instanceof FlowControl.Passive&&position.lane()!=PORT_LANE&&ports.size()==1;}
         /** A sink open to the atmosphere (C1 B): a flare's or a chimney's tip, at {@code PhaseLayout.atmosphere} of its own height. */
         public boolean atmospheric(){return flare()||chimney();}
-        /** A burner or a flare: a sink whose built-in valve sits on the run into it. */
-        public boolean valvedSink(){return burner()||flare()||stillBurners()||engineFuel()||converterDrain();}
+        /** Whether this fixed boundary's built-in valve sits on the run into it. */
+        public boolean valvedSink(){return (kind==TopologyCompiler.Kind.VOID&&burner())||flare()||stillBurners()||engineFuel()||converterDrain();}
         /** Whether this is a fluid converter's drain (batch 2026-11-12-fluid-conversion): the run into it carries its valve. */
         public boolean converterDrain(){return kind==TopologyCompiler.Kind.VOID&&heat==null&&control instanceof FlowControl.ControlValve v&&v.source()==FlowControl.ValveSource.CONVERTER;}
         /** Whether this is a fluid converter's fill (batch 2026-11-12-fluid-conversion): the run out of it carries its valve. */
@@ -481,7 +483,7 @@ public final class PhysicalFluidTopology {
      */
     private static PassiveNetwork.Reservoir pooled(Device device,PassiveNetwork.Reservoir node) {
         var held=node.inventory().pool();
-        if(device==null||device.heat==null||device.kind!=TopologyCompiler.Kind.RESERVOIR)
+        if(device==null||device.heat==null||device.kind!=TopologyCompiler.Kind.RESERVOIR||device.bufferedBurner())
             return held==null?node:new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withPool(null));
         if(device.stillPot()) {
             // A still's fired pot (batch 2026-11-09-batch-distiller, W3): unfired until its first slice plans it; an open pot vents
@@ -542,6 +544,9 @@ public final class PhysicalFluidTopology {
     public static long reliefIdentity(long physicalId){return Long.MIN_VALUE/16+physicalId;}
     /** The compiled pipe of ejector {@code physicalId}'s nozzle, from its motive junction to its discharge junction: its steam. */
     public static long motiveIdentity(long physicalId){return Long.MIN_VALUE/8+physicalId;}
+    /** The fixed firebox boundary compiled behind a buffered burner's internal fuel valve. */
+    public static long burnerSinkIdentity(long physicalId){return Long.MIN_VALUE/64+physicalId;}
+    private static long burnerPipeIdentity(long physicalId){return Long.MIN_VALUE/32+physicalId;}
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates) {
         return compile(devices,boundaryStates,Map.of(),boundaryStates.values().stream().findFirst().map(PassiveNetwork.Reservoir::state).orElse(null));
     }
@@ -562,7 +567,8 @@ public final class PhysicalFluidTopology {
      * steps of {@link com.wormzjl.icheme.science.integrity.FoulingLaw#STEP} (1 to 20; a side absent is clean). Its passage
      * compiles with its films behind the deposit ({@link HeatUnit#heatSide(double)}) and every channel narrowed by twice
      * the deposit's thickness ({@link PipeResistance.Geometry#narrowed}); a clean side compiles as before, the same law and
-     * the same geometry.
+     * the same geometry. For each buffered burner, {@code boundaryStates} carries both its receiver and the firebox state
+     * at {@link Burners#PRESSURE} under {@link #burnerSinkIdentity(long)}.
      */
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates,Map<Long,InlineFilter> filterStock,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State idleSeed,Set<Long> flowmeters,Map<Long,Relief> reliefs,Set<Long> closedSides,Map<Long,Integer> fouling) {
         var physical=new TreeMap<Long,Device>();var positions=new HashMap<Position,Device>();var points=new HashMap<Long,Point>();
@@ -645,9 +651,12 @@ public final class PhysicalFluidTopology {
             var boundarySeed=boundaryStates.get(boundaries.getFirst()).state();
             var seed=boundarySeed.solids().empty()?boundarySeed:boundarySeed.withSolids(com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>();var indices=new HashMap<Long,Integer>();
+            var fuelReceivers=new LinkedHashMap<Integer,Device>();
             for(long id:new TreeSet<>(members))if(retained.containsKey(id)) {
                 indices.put(id,reservoirs.size());var node=retained.get(id);var boundary=boundaryStates.get(id);
-                reservoirs.add(boundary!=null?pooled(physical.get(id),boundary):new PassiveNetwork.Reservoir(id,node.elevation(),seed,PassiveNetwork.NodeKind.JUNCTION));
+                var device=physical.get(id);
+                if(device!=null&&device.bufferedBurner())fuelReceivers.put(reservoirs.size(),device);
+                reservoirs.add(boundary!=null?pooled(device,boundary):new PassiveNetwork.Reservoir(id,node.elevation(),seed,PassiveNetwork.NodeKind.JUNCTION));
             }
             var pipes=new ArrayList<PassiveNetwork.Pipe>();int islandIndex=islands.size();var positiveFilterEdges=new HashMap<Long,Set<Long>>();var motiveEdges=new HashMap<Long,Set<Long>>();
             for(var run:runsOf.get(group)) {
@@ -832,6 +841,29 @@ public final class PhysicalFluidTopology {
                 pipes.add(new PassiveNetwork.Pipe(ejectorIdentity(id),suctionNode,discharge,List.of(ejectorBody(ejector)),ejector));
                 pipes.add(new PassiveNetwork.Pipe(motiveIdentity(id),motive,discharge,List.of(ejectorNozzle(ejector)),FlowControl.ControlValve.ejector()));
                 views.put(id,List.of(new View(islandIndex,ejectorIdentity(id),true)));
+            }
+            if(!fuelReceivers.isEmpty()) {
+                // The fuel nozzle admits fuel but cannot return the receiver's stock to a depressurized supply.
+                for(int e=0;e<pipes.size();e++) {
+                    var pipe=pipes.get(e);
+                    int forbidden=pipe.forbiddenDirections();
+                    if(fuelReceivers.containsKey(pipe.first()))forbidden|=1;
+                    if(fuelReceivers.containsKey(pipe.second()))forbidden|=2;
+                    if(forbidden!=pipe.forbiddenDirections())pipes.set(e,pipe.withForbiddenDirections(forbidden));
+                }
+                // Compile the internal valve even when the FUEL nozzle has no external connection.
+                for(var entry:fuelReceivers.entrySet()) {
+                    var receiver=entry.getValue();
+                    long sinkId=burnerSinkIdentity(receiver.id),pipeId=burnerPipeIdentity(receiver.id);
+                    var firebox=boundaryStates.get(sinkId);
+                    if(firebox==null||firebox.id()!=sinkId||firebox.kind()!=PassiveNetwork.NodeKind.VOID||firebox.elevation()!=receiver.position.y)
+                        throw new IllegalArgumentException("Missing or incompatible firebox state for burner "+receiver.id);
+                    if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
+                    int sink=reservoirs.size();
+                    reservoirs.add(firebox);
+                    int forbidden=receiver.held||receiver.suspendedBy!=0?3:2;
+                    pipes.add(new PassiveNetwork.Pipe(pipeId,entry.getKey(),sink,receiver.geometry,receiver.control).withForbiddenDirections(forbidden));
+                }
             }
             var ids=new TreeSet<Long>();for(long id:members)if(physical.containsKey(id))ids.add(id);
             Optional<String> error=ids.stream().filter(compiled.invalidPumpCycles()::contains).findFirst().map(id->diagnostics.get(id));

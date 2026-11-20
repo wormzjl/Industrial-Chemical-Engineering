@@ -641,13 +641,23 @@ public final class WorldTopologyLedger {
                 if(!seen.add(edit.id))throw new IllegalArgumentException("Duplicate identity in topology event");
                 var previous=get(edit.id);var replacement=edit.replacement;
                 if(replacement==null) {if(previous==null)throw new IllegalStateException("Missing removed device");for(var cell:previous.device.cells())at(cell).remove(edit.id);changed.put(edit.id,Optional.empty());continue;}
-                if(previous!=null&&(!previous.device.position().dimension().equals(replacement.device.position().dimension())||previous.device.kind()!=replacement.device.kind()||replacement.revision!=Math.addExact(previous.revision,1)))throw new IllegalStateException("Stale device edit or a changed kind or dimension");
+                if(previous!=null&&(!previous.device.position().dimension().equals(replacement.device.position().dimension())
+                        ||previous.device.kind()!=replacement.device.kind()&&!fuelReceiverUpgrade(previous,replacement)
+                        ||replacement.revision!=Math.addExact(previous.revision,1)))throw new IllegalStateException("Stale device edit or a changed kind or dimension");
                 if(previous==null&&replacement.revision!=0)throw new IllegalStateException("New device has a stale revision");
                 if(previous!=null&&previous.device.kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR&&!previous.spec.sameCharge(replacement.spec))throw new IllegalStateException("Finite-reservoir initialization cannot be reapplied");
                 if(previous!=null)for(var cell:previous.device.cells())at(cell).remove(edit.id);
                 changed.put(edit.id,Optional.of(replacement));for(var cell:replacement.device.cells()){at(cell).add(edit.id);placed.add(cell);}
             }
             for(var position:placed)if(at(position).size()>1)throw new IllegalStateException("Two devices occupy one position");
+        }
+
+        /** Legacy fireboxes held no owned stock. Reuse their placement and controls when adding the empty receiver. */
+        private static boolean fuelReceiverUpgrade(Registration old,Registration replacement) {
+            var before=old.device();var after=replacement.device();
+            return before.burner()&&!before.bufferedBurner()&&after.bufferedBurner()
+                    &&before.position().equals(after.position())&&before.ports().equals(after.ports())
+                    &&before.heat().equals(after.heat())&&before.control().equals(after.control());
         }
     }
     /** Owned recovery awaiting delivery to a player or a loaded world chunk. */

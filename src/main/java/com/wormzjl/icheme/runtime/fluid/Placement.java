@@ -230,7 +230,7 @@ final class Placement {
      */
     boolean blanketValve(long id,PhysicalFluidTopology.Port port) {
         var record=authority.registrations().get(id);
-        if(record==null||record.device().kind()!=TopologyCompiler.Kind.RESERVOIR||record.spec().open()||record.device().ports().isEmpty())return false;
+        if(record==null||record.device().kind()!=TopologyCompiler.Kind.RESERVOIR||record.device().burner()||record.spec().open()||record.device().ports().isEmpty())return false;
         if(port!=null&&port.role()!=PhysicalFluidTopology.ConnectionRole.BLANKET)throw new IllegalArgumentException("A gas blanketing valve's inlet is a blanket gas port");
         var ports=new ArrayList<>(record.device().ports());ports.removeIf(p->p.role()==PhysicalFluidTopology.ConnectionRole.BLANKET);
         if(port!=null){for(var p:ports)if(p.cell().equals(port.cell())&&p.face()==port.face())return false;ports.add(port);}
@@ -255,7 +255,7 @@ final class Placement {
      */
     boolean reliefValve(long id,PhysicalFluidTopology.Port port) {
         var record=authority.registrations().get(id);
-        if(record==null||record.device().kind()!=TopologyCompiler.Kind.RESERVOIR||record.spec().open()||record.device().ports().isEmpty())return false;
+        if(record==null||record.device().kind()!=TopologyCompiler.Kind.RESERVOIR||record.device().burner()||record.spec().open()||record.device().ports().isEmpty())return false;
         if(port!=null&&port.role()!=PhysicalFluidTopology.ConnectionRole.RELIEF)throw new IllegalArgumentException("A pressure safety valve's outlet is a relief port");
         var ports=new ArrayList<>(record.device().ports());ports.removeIf(p->p.role()==PhysicalFluidTopology.ConnectionRole.RELIEF);
         if(port!=null){for(var p:ports)if(p.cell().equals(port.cell())&&p.face()==port.face())return false;ports.add(port);}

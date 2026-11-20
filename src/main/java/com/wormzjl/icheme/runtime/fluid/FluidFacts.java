@@ -94,8 +94,8 @@ final class FluidFacts {
      *  WP8 of the same batch, under the same unreleased schema: a column unit's tray fouling (0 to 1), wall loss (mm) and
      *  material of construction by name, after its members (absent: a clean, new carbon steel column).
      *  30 (batch 2026-11-17-three-phase-separator): a vessel geometry's {@code demister} after its boot length (absent:
-     *  none). */
-    static final int SCHEMA=33;
+     *  none). 34: burner fuel receivers use the established finite vessel records, keyed by burner identity. */
+    static final int SCHEMA=34;
     // Schema 31 belongs to the unmerged solute batch. Its additional facts cannot be read on this branch.
     static boolean readsSchema(int schema){return schema>=1 && schema<=SCHEMA && schema!=31;}
     /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 30. */
@@ -849,6 +849,7 @@ final class FluidFacts {
             var outlet=delivers.computeIfAbsent(st.device(),ignored->new HashSet<>());outlet.add("Water");
             for(int i=0;i<n.length;i++)if(n[i]>0)outlet.add(basis.components().get(i));
         }
+        PhysicalRegistry.addBurnerSinks(registrations.values(),stock,model);
         var compiled=PhysicalFluidTopology.compile(devices,stock,cakes,NetworkReduction.ambient(model),Set.of(),PhysicalRegistry.reliefs(registrations.values()));
         long next=world.nextIdentity;var entries=new ArrayList<FluidCheckpointCodec.IslandEntry>();
         String status="WAITING: rebuilt from saved facts ("+reason+")"+(removed.empty()?"":"; removed by the property data: "+removed.summary());

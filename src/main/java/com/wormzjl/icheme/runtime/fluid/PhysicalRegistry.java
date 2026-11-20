@@ -82,6 +82,19 @@ public final class PhysicalRegistry {
     long initializations(){return initializations;}
     private PassiveNetwork.Reservoir initialize(WorldTopologyLedger.Registration record){initializations++;return record.spec().initialize(record.device(),model,()->{});}
 
+    /** The firebox side of each receiver is a prescribed-pressure sink with no owned stock. */
+    static void addBurnerSinks(Collection<WorldTopologyLedger.Registration> records,
+                              Map<Long,PassiveNetwork.Reservoir> stock,FluidThermodynamics model) {
+        for(var record:records) {
+            var device=record.device();
+            if(!device.bufferedBurner())continue;
+            long sink=PhysicalFluidTopology.burnerSinkIdentity(device.id());
+            var state=model.initialNitrogenCharge(1,com.wormzjl.icheme.science.fluid.network.Burners.AIR,
+                    com.wormzjl.icheme.science.fluid.network.Burners.PRESSURE,()->{});
+            stock.put(sink,new PassiveNetwork.Reservoir(sink,device.position().y(),state,PassiveNetwork.NodeKind.VOID));
+        }
+    }
+
     private final Set<Long> flowmeters=new HashSet<>();
     /** The installed flowmeters a load compiles taps for: set before {@link #load()}. */
     public void flowmeters(Collection<Long> hosts){flowmeters.clear();flowmeters.addAll(hosts);}
@@ -151,6 +164,7 @@ public final class PhysicalRegistry {
         for(var r:topology.latest().values())if(r.device().filter())cakes.putIfAbsent(r.device().id(),emptyFilter);
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
+        addBurnerSinks(active.values(),stock,model);
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var compiled=PhysicalFluidTopology.compile(active.values().stream().map(WorldTopologyLedger.Registration::device).toList(),stock,cakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(active.values()),closedSides(active.values()),fouling(active.values()));
@@ -561,6 +575,7 @@ public final class PhysicalRegistry {
                 componentCakes.put(id,cake);
             }
         }
+        addBurnerSinks(component.values(),componentStock,model);
         var compiled=PhysicalFluidTopology.compile(component.values().stream().map(WorldTopologyLedger.Registration::device).toList(),componentStock,componentCakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyBatches);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyEvents,events.size());
