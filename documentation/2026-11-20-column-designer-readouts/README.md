@@ -10,4 +10,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Proposed inline and selected-stream P/T and phase-share summaries. Reviewed accepted stream data and rendered both layouts at standard and minimum sizes. [Stream summary proposal](COLUMN_STREAM_SUMMARY_PLAN.md)
 
+- 2026-11-20. Adopted Organic phase as the player-facing label in both composition-summary layouts and refreshed the previews.
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.
