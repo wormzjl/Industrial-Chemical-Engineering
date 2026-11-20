@@ -2,6 +2,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
@@ -84,17 +85,25 @@ public final class SimulatorRender {
     static final String NETWORK = CATALOG.presets().network().packageId();
     static final V3ColumnInput BASE = com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(CATALOG.presets().column(CATALOG.presets().network().defaultColumnPreset()), CATALOG);
     static StreamProps.Fluids FLUIDS;
+    static StreamProps.Fluids DETAILED_FLUIDS;
     /** The display units the sheets show: the default's, with the flow's basis from {@code -Dbasis=MOLE|MASS|VOLUME}. */
     // -Dpressure=KILOPASCAL, -Dtime=PER_MINUTE and -Dbasis=MASS draw every sheet on those display keys. -Dconditions=true latches the P, T key.
     static final SheetUnits UNITS = new SheetUnits(SheetUnits.DEFAULT.temperature(), com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.valueOf(System.getProperty("pressure", SheetUnits.DEFAULT.pressure().name())),
             com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.valueOf(System.getProperty("time", SheetUnits.DEFAULT.time().name())), SheetUnits.Basis.valueOf(System.getProperty("basis", "MOLE")), Boolean.getBoolean("conditions"));
     static final Measure FONT = new HeatDiagramRender.Java2dCanvas(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()).measure();
 
-    private static StreamProps.Fluids fluids() {
+    private static StreamProps.Fluids fluids(InformationDetail detail) {
         var model = MaterialRuntime.with(CATALOG, NETWORK, () -> FluidThermodynamics.forNetwork(CATALOG, NETWORK));
         var pack = CATALOG.requirePackage(NETWORK);
         String key = "gui.icheme.flowsheet.basis.pack." + pack.id().replace(':', '.');
-        return new StreamProps.Fluids(model, pack, id -> CATALOG.name(id).english(), HeatDiagramRender.tr(key));
+        String label = HeatDiagramRender.lang.getOrDefault(key, pack.id());
+        return new StreamProps.Fluids(model, pack, id -> {
+            String name = CATALOG.name(id).english();
+            String estimate = " (estimated)";
+            return !detail.detailed() && name.endsWith(estimate)
+                    ? name.substring(0, name.length() - estimate.length())
+                    : name;
+        }, label);
     }
 
     // ---- The sample: the owner's crude unit, as FlowsheetColumnTest solves it, placed as the approved sheet places it ----
@@ -210,6 +219,7 @@ public final class SimulatorRender {
         FlowsheetRun run;
         double seconds;
         SimulatorFrame.Tab tab = SimulatorFrame.Tab.FLOWSHEET;
+        InformationDetail informationDetail = InformationDetail.NORMAL;
         ResultsPage.State results = new ResultsPage.State();
         SizingPage.State sizing = new SizingPage.State();
         com.wormzjl.icheme.client.gui.flowsheet.MaterialsPage.State materials = new com.wormzjl.icheme.client.gui.flowsheet.MaterialsPage.State();
@@ -231,7 +241,8 @@ public final class SimulatorRender {
 
         SheetContext context() {
             var state = finished != null ? SheetState.of(editor.sheet(), finished).running(host.running()) : new SheetState(editor.sheet(), ran, run, seconds, host.running());
-            return new SheetContext(editor, state, UNITS, T, FONT, FLUIDS, host, differing);
+            var fluids = informationDetail.detailed() ? DETAILED_FLUIDS : FLUIDS;
+            return new SheetContext(editor, state, UNITS, T, FONT, fluids, host, differing, informationDetail);
         }
     }
 
@@ -304,7 +315,8 @@ public final class SimulatorRender {
             }
             case BASIS -> {
                 SimulatorPage.basis(d.c, d.skin, x, frame, d.w);
-                rows(d, BasisPage.rows(x), 10, SimulatorFrame.DOOR_TOP, SimulatorFrame.BASIS_DOOR - 10, BasisPage.values(x));
+                GuiPrototypes.doorColumn(d, BasisPage.rows(x), new Rect(10, SimulatorFrame.DOOR_TOP,
+                        SimulatorFrame.BASIS_DOOR - 10, frame.bottom() - SimulatorFrame.DOOR_TOP), BasisPage.values(x), "Basis");
             }
             default -> {
             }
@@ -1364,11 +1376,23 @@ public final class SimulatorRender {
 
     public static void main(String[] args) throws Exception {
         HeatDiagramRender.lang = HeatDiagramRender.lang(Path.of(args[0]));
-        FLUIDS = fluids();
+        FLUIDS = fluids(InformationDetail.NORMAL);
         var out = Path.of(args[1]);
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        if ("information-detail".equals(System.getProperty("only"))) {
+            DETAILED_FLUIDS = fluids(InformationDetail.DETAILED);
+            var sample = sample();
+            var host = new Host(false, null);
+            sheet(out, "information-detail-basis", W, H, List.of("Normal", "Detailed"), List.of(
+                    scene(sample, null, 0, host, s -> s.tab = SimulatorFrame.Tab.BASIS),
+                    scene(sample, null, 0, host, s -> {
+                        s.tab = SimulatorFrame.Tab.BASIS;
+                        s.informationDetail = InformationDetail.DETAILED;
+                    })));
+            return;
+        }
         // -Donly=still: the batch still's sheets alone (batch 2026-11-09-batch-distiller, W7).
         if ("still".equals(System.getProperty("only"))) {
             still(out);

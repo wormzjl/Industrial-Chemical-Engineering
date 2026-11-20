@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-20-information-detail/](2026-11-20-information-detail/README.md) | Client-wide information levels for process GUIs | In progress since 2026-11-20 |
 | [2026-11-20-interaction-queue-audit/](2026-11-20-interaction-queue-audit/README.md) | Immediate input and queued engine actions | In progress since 2026-11-20 |
 | [2026-11-20-column-operation-gui/](2026-11-20-column-operation-gui/README.md) | Column readouts, outlet names, setpoints and run switch | In progress since 2026-11-20 |
 | [2026-11-19-column-boundaries/](2026-11-19-column-boundaries/README.md) | Column assembly invalidation at boundary valves | In progress since 2026-11-19 |
