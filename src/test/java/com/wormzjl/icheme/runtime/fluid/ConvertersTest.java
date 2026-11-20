@@ -260,7 +260,7 @@ class ConvertersTest {
 
         assertTrue(results.isEmpty());
         converters.applyQueued();
-        assertEquals(List.of("DCS null OFF", "Local null TO_FORGE", "DCS NO DATA LINK TO_FORGE"), results);
+        assertEquals(List.of("DCS null TO_FORGE", "Local null TO_FORGE", "DCS NO DATA LINK TO_FORGE"), results);
         assertEquals(ConverterUnit.Mode.TO_FORGE, rig.unit().mode());
         assertArrayEquals(local.thresholds(), rig.unit().thresholds());
     }

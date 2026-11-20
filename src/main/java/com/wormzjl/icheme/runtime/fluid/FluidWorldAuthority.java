@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.*;
 import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.still.BatchStill;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
@@ -805,10 +806,19 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
 
     public @org.jetbrains.annotations.Nullable String converterSettings(long id,Converters.Settings settings,java.util.function.Consumer<String> outcome) {
+        return converterSettings(id, settings, null, outcome);
+    }
+
+    public @org.jetbrains.annotations.Nullable String converterSettings(long id, Converters.Settings settings,
+            @org.jetbrains.annotations.Nullable Converters.Settings baseline, java.util.function.Consumer<String> outcome) {
         owned();if(closed)return "the fluid world is closed";var r=registrations().get(id);
         if(r==null||converters.unit(id)==null)return "no converter";
         if(converters.unit(id).hopper())return "a liquid hopper has no settings";
-        return converters.queue(id,settings.clamped(com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume())),outcome);
+        double rated = com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume());
+        var clamped = settings.clamped(rated);
+        if (baseline == null) return converters.queue(id, clamped, outcome);
+        var basedOn = baseline.clamped(rated);
+        return converters.queue(id, previous -> previous.merge(basedOn, clamped), () -> null, outcome);
     }
     /**
      * Converter {@code id}'s process vessel's fill fraction from its last published view ({@link Converters#fill}), NaN
@@ -1533,6 +1543,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return a.designFeedRate()==b.designFeedRate()&&a.steamPerFeed().length==b.steamPerFeed().length&&a.drawsPerFeed().length==b.drawsPerFeed().length
                 &&a.pumparoundsPerFeed().length==b.pumparoundsPerFeed().length&&(a.reboilerPerFeed()==0)==(b.reboilerPerFeed()==0);
     }
+    /** Whether the unit at this position accepts the proposed setpoints. Reads only its existing design and facts. */
+    public boolean columnSetpointsFit(PhysicalFluidTopology.Position master, Setpoints value) {
+        owned();
+        var unit = column(master);
+        return unit == null || compatible(unit.setpoints(), value);
+    }
     /**
      * The set points {@code value} for the column at {@code master} (C7, plan section 13): a fact of its unit, the next cycle
      * reads them and a changed ratio solves. A column that never ran gets a stopped unit with no stations on them (W7), whose
@@ -1706,16 +1722,37 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return !closed && columnActions.offer(master, kind, dispatch);
     }
 
+    public boolean queueColumnSwitch(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Action kind, ColumnOperatorQueue.RunSwitch request) {
+        owned();
+        return !closed && columnActions.offerRunSwitch(master, kind, request);
+    }
+
+    public <T> boolean queueColumnSettings(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Batch<T> batch, T request) {
+        owned();
+        return !closed && columnActions.offer(master, ColumnOperatorQueue.Action.APPLY, batch, request);
+    }
+
     public boolean queueDeviceCommand(long device, java.util.function.Consumer<Runnable> dispatch) {
         owned();
+        var target = deviceCommandTarget(device);
+        return target != null && queueColumnAction(target, ColumnOperatorQueue.Action.APPLY, dispatch);
+    }
+
+    public <T> boolean queueDeviceSettings(long device, ColumnOperatorQueue.Batch<T> batch, T request) {
+        owned();
+        var target = deviceCommandTarget(device);
+        return target != null && queueColumnSettings(target, batch, request);
+    }
+
+    private PhysicalFluidTopology.Position deviceCommandTarget(long device) {
         var record = registrations().get(device);
-        if (record == null) return false;
+        if (record == null) return null;
         var heat = record.device().heat();
         if (heat != null && heat.partner() > 0 && heat.partner() < device) {
             var partner = registrations().get(heat.partner());
             if (partner != null) record = partner;
         }
-        return queueColumnAction(record.device().position(), ColumnOperatorQueue.Action.APPLY, dispatch);
+        return record.device().position();
     }
 
     public void afterDeviceEvent(@org.jetbrains.annotations.Nullable WorldTopologyLedger.Event event, Runnable reply) {

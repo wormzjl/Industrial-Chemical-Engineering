@@ -318,15 +318,10 @@ public final class ColumnOperationGameTests {
                     fixture.command(1, ColumnCommands.Action.STOP, List.of());
                     life.check(life.unit() == null, "Both presses queue until the column cadence");
                 }))
-                .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(fixture.operator, 1), "Waiting for remote APPLY"))
+                .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(fixture.operator, 1) && answered(fixture.operator, 2),
+                        "Waiting for the queued remote APPLY and START"))
                 .thenExecute(() -> life.stage(() -> {
                     fixture.checkApplied(1, ColumnCommands.Action.APPLY);
-                    life.check(life.unit() != null && !life.unit().running() && life.unit().setpoints().feedRate() == fixture.feed,
-                            "APPLY installs the requested setpoints before the queued START runs");
-                    life.check(!answered(fixture.operator, 2), "START awaits its own execution and acknowledgement");
-                }))
-                .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(fixture.operator, 2), "Waiting for remote START"))
-                .thenExecute(() -> life.stage(() -> {
                     fixture.checkApplied(2, ColumnCommands.Action.START);
                     var unit = life.unit();
                     life.check(unit != null && unit.running() && unit.setpoints().feedRate() == fixture.feed,

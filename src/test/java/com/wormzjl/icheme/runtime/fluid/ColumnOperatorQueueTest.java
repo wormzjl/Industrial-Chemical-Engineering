@@ -74,4 +74,78 @@ class ColumnOperatorQueueTest {
         queue.tick(3 * BUCKET, false);
         assertEquals(List.of(Action.CHECK, Action.STOP, Action.CLEAN), ran);
     }
+
+    @Test
+    void onlyTheLatestValidSwitchRunsBeforeTheNextOrderedAction() {
+        var queue = new ColumnOperatorQueue();
+        var ran = new ArrayList<String>();
+        var complete = new ArrayList<Runnable>();
+        queue.offerRunSwitch(COLUMN, Action.START, new ColumnOperatorQueue.RunSwitch(
+                () -> { ran.add("earlier Start"); return null; },
+                reason -> ran.add("earlier: " + reason), Runnable::run));
+        queue.offerRunSwitch(COLUMN, Action.STOP, new ColumnOperatorQueue.RunSwitch(
+                () -> { ran.add("Stop"); return null; },
+                reason -> ran.add("Stop: " + reason), complete::add));
+        queue.offerRunSwitch(COLUMN, Action.START, new ColumnOperatorQueue.RunSwitch(
+                () -> "No data link", reason -> ran.add("latest: " + reason), Runnable::run));
+        queue.offer(COLUMN, Action.CLEAN, () -> ran.add("Clean"));
+        queue.offerRunSwitch(COLUMN, Action.START, new ColumnOperatorQueue.RunSwitch(
+                () -> { ran.add("Start after Clean"); return null; },
+                reason -> ran.add("after Clean: " + reason), Runnable::run));
+
+        queue.tick(BUCKET - 1, false);
+        assertTrue(ran.isEmpty());
+        var applied = List.of("latest: No data link", "Stop", "earlier: " + ColumnOperatorQueue.SUPERSEDED);
+        queue.tick(BUCKET, false);
+        assertEquals(applied, ran);
+        queue.tick(2 * BUCKET, false);
+        assertEquals(applied, ran);
+        complete.getFirst().run();
+        queue.tick(3 * BUCKET, false);
+        queue.tick(4 * BUCKET, false);
+        assertEquals(List.of("latest: No data link", "Stop", "earlier: " + ColumnOperatorQueue.SUPERSEDED,
+                "Clean", "Start after Clean"), ran);
+    }
+
+    @Test
+    void consecutiveSettingsShareOneDrainAndStayInOrderAroundMaintenance() {
+        var queue = new ColumnOperatorQueue();
+        var applied = new ArrayList<List<Integer>>();
+        var batch = new ColumnOperatorQueue.Batch<>(Integer.class, (requests, done) -> {
+            applied.add(requests);
+            done.run();
+        });
+        queue.offer(COLUMN, Action.APPLY, batch, 1);
+        queue.offer(COLUMN, Action.APPLY, batch, 2);
+        queue.offer(OTHER, Action.APPLY, batch, 3);
+        queue.offer(COLUMN, Action.CLEAN, () -> applied.add(List.of()));
+        queue.offer(COLUMN, Action.APPLY, batch, 4);
+        queue.tick(BUCKET, true);
+        assertTrue(applied.isEmpty());
+        queue.tick(2 * BUCKET, false);
+        assertEquals(List.of(List.of(1, 2), List.of(3)), applied);
+        queue.tick(3 * BUCKET, false);
+        queue.tick(4 * BUCKET, false);
+        assertEquals(List.of(List.of(1, 2), List.of(3), List.of(), List.of(4)), applied);
+    }
+
+    @Test
+    void independentSetpointsBetweenSwitchesDoNotRunTheSupersededSwitch() {
+        var queue = new ColumnOperatorQueue();
+        var ran = new ArrayList<String>();
+        var setpoints = new ColumnOperatorQueue.Batch<>(String.class, (requests, done) -> {
+            ran.addAll(requests);
+            done.run();
+        });
+        queue.offerRunSwitch(COLUMN, Action.START, new ColumnOperatorQueue.RunSwitch(
+                () -> { ran.add("Start"); return null; },
+                reason -> ran.add(reason), Runnable::run));
+        queue.offer(COLUMN, Action.APPLY, setpoints, "Apply setpoints");
+        queue.offerRunSwitch(COLUMN, Action.STOP, new ColumnOperatorQueue.RunSwitch(
+                () -> { ran.add("Stop"); return null; },
+                reason -> ran.add(reason), Runnable::run));
+
+        queue.tick(BUCKET, false);
+        assertEquals(List.of("Apply setpoints", "Stop", ColumnOperatorQueue.SUPERSEDED), ran);
+    }
 }

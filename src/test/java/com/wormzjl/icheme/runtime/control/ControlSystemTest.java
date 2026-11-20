@@ -680,6 +680,34 @@ class ControlSystemTest {
     }
 
     @Test
+    void theLastAcceptedFormOwnsTheCadencesSettingsRevision() {
+        var first = new ControlMenuCommands();
+        var last = new ControlMenuCommands();
+        var controller = new UUID(0, 1);
+        var otherController = new UUID(0, 2);
+        var enabled = new ControlSettings("Loop", true, new UUID(0, 3), 5,
+                Sensor.Unit.METRE, 2, ControlSettings.Action.OUTLET);
+        var disabled = new ControlSettings("Loop", false, enabled.sensor(), enabled.output(),
+                enabled.unit(), enabled.target(), enabled.action());
+        var forms = new ControlEditBatch<ControlSettings>();
+
+        forms.accept(controller, 6, first, 1, disabled);
+        forms.accept(otherController, 3, first, 2, disabled);
+        assertTrue(last.matches(controller, 6, 6));
+        forms.accept(controller, 6, last, 1, enabled);
+
+        var written = new HashMap<UUID, ControlSettings>();
+        forms.apply((target, settings) -> assertNull(written.put(target, settings)));
+        assertEquals(Map.of(controller, enabled, otherController, disabled), written);
+        assertEquals(List.of(new ControlMenuCommands.Result(1, 7, ColumnCommands.APPLIED),
+                        new ControlMenuCommands.Result(2, 4, ColumnCommands.APPLIED)), first.take());
+        assertEquals(List.of(new ControlMenuCommands.Result(1, 7, ColumnCommands.APPLIED)), last.take());
+        assertFalse(first.matches(controller, 6, 7));
+        assertTrue(last.matches(controller, 6, 7));
+        assertTrue(first.matches(otherController, 3, 4));
+    }
+
+    @Test
     void cachedListPagingUsesTheRequestedPageAndKeepsTheSelectedChoice() {
         var choices = new ListTag();
         for (int i = 0; i < 7; i++) {

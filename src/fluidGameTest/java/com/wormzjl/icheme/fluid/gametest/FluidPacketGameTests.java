@@ -101,10 +101,11 @@ public final class FluidPacketGameTests {
         player.setPos(pos.getX()+20,pos.getY(),pos.getZ());
 
         helper.startSequence()
-            .thenWaitUntil(()->helper.assertTrue(world.registrations().get(identity).revision()>=2,"Waiting for both admitted edits"))
+            .thenWaitUntil(()->helper.assertTrue(world.registrations().get(identity).revision()>=1,"Waiting for the coalesced edit"))
             .thenExecute(()->{
                 var current=world.registrations().get(identity);
-                helper.assertTrue(current.revision()==2&&current.device().geometry().diameter()==.03,"Rapid changes did not apply per device in order: "+current);
+                helper.assertTrue(current.revision()==1&&current.device().geometry().diameter()==.03,
+                        "Only the latest diameter should apply after the menu closes: "+current);
                 level.removeBlock(pos,false);
                 helper.assertTrue(!menu.stillValid(player),"Removed block retained a valid menu");
             }).thenSucceed();

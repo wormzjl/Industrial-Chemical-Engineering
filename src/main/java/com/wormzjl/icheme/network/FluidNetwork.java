@@ -399,6 +399,7 @@ public final class FluidNetwork {
      * that the menu is open ({@code FluidPresentation.Host.open}) and the snapshot is its device's. */
     public static void deliver(FluidDeviceMenu menu,boolean withStatic,MenuData data,List<FluidPresentation.Reply> replies) {
         var player=menu.serverPlayer();
+        menu.publishedConverter(data.view().converter(), replies);
         if(withStatic) {
             PacketDistributor.sendToPlayer(player,new StaticPayload(menu.containerId,menu.identity(),JSON.toJson(data.staticData(data.view().inputRevision()))));
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.staticPayloads);
@@ -566,7 +567,14 @@ public final class FluidNetwork {
     }
     private static void edit(EditPayload payload,IPayloadContext context){if(context.player() instanceof ServerPlayer player)edit(payload,player);}
 
-    /** Validate the whole form before admitting it. Recheck against current facts at its turn. */
+    private record DeviceEdit(FluidWorldAuthority world, FluidDeviceMenu menu, ServerPlayer player, long command,
+                              long revision, Controls baseline, Controls asked) {}
+    private record DeviceEdits(WorldTopologyLedger.Registration record, Controls projected, EditPlan plan,
+                               List<DeviceEdit> accepted) {}
+    private static final ColumnOperatorQueue.Batch<DeviceEdit> DEVICE_EDITS =
+            new ColumnOperatorQueue.Batch<>(DeviceEdit.class, FluidNetwork::applyEdits);
+
+    /** Validate the form before admitting it. Recheck against current facts at its scheduled drain. */
     public static void edit(EditPayload payload,ServerPlayer player) {
         var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
         if(menu==null)return;
@@ -576,32 +584,138 @@ public final class FluidNetwork {
                 var controls=Objects.requireNonNull(JSON.fromJson(payload.json,Controls.class),"Missing fluid controls");
                 var record=registration(world,menu,payload.command,payload.revision);
                 prepareEdit(world,record,controls);
-                queue(world,menu,payload.command,done->{
-                    var current=registration(world,menu,payload.command,payload.revision);
-                    var plan=prepareEdit(world,current,controls);
-                    var device=plan.device();
-                    var event=world.edit(device.id(),current.revision(),device,plan.spec());
-                    if(event!=null)menu.changedRevision(current.revision(),Math.addExact(current.revision(),1));
-                    world.afterDeviceEvent(event,()->{
-                        String refusal=null;
-                        try{
-                            if(plan.still()!=null){
-                                var still=plan.still();
-                                var shown=still.firing()==0&&!player.hasDisconnected()?stillFiringView(world,device.id()):null;
-                                refusal=world.stillSettings(device.id(),still.firing(),still.ratio());
-                                if(refusal==null&&shown!=null){
-                                    try{com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.stillFiringOff(player,shown);}
-                                    catch(RuntimeException failure){IChemE.LOGGER.debug("Could not record still firing guide step for device {}",device.id(),failure);}
-                                }
-                            }
-                        }catch(RuntimeException rejected){refusal=reason(rejected);}
-                        finally{done.run();}
-                        world.input(menu,payload.command,event,refusal,null);
-                    });
-                });
+                var baseline = menu.draftBaseline(payload.revision, editControls(world, record));
+                var request = new DeviceEdit(world, menu, player, payload.command, payload.revision, baseline, controls);
+                if (world.queueDeviceSettings(menu.identity(), DEVICE_EDITS, request))
+                    menu.rememberDraft(payload.revision, controls);
+                else
+                    world.input(menu, payload.command, null, "The device is unavailable or its command queue is full", null);
             }catch(RuntimeException rejected){world.input(menu,payload.command,null,reason(rejected),null);}
         });
     }
+
+    private static Controls editControls(FluidWorldAuthority world, WorldTopologyLedger.Registration record) {
+        var controls = Controls.from(record);
+        var still = record.device().stillPot() ? world.stills().unit(record.device().id()) : null;
+        if (still == null) return controls;
+        boolean closed = Double.isInfinite(still.reflux());
+        return controls.withStill(new StillControls(still.firing(), closed ? 0 : Math.min(MAXIMUM_REFLUX, still.reflux()), closed));
+    }
+
+    /** Project all requests before fencing the net changes. Heater coils share their burner settings. */
+    private static void applyEdits(List<DeviceEdit> requests, Runnable done) {
+        var world = requests.getFirst().world();
+        var devices = new LinkedHashMap<Long, DeviceEdits>();
+        var preceding = new IdentityHashMap<FluidDeviceMenu, Controls>();
+        for (var request : requests) {
+            var menu = request.menu();
+            try {
+                var record = registration(world, menu, request.command(), request.revision());
+                var heat = record.device().heat();
+                long id = record.device().id();
+                long key = heat != null && heat.burners() && heat.partner() > 0 ? Math.min(id, heat.partner()) : id;
+                var same = devices.get(key);
+                var current = same == null ? editControls(world, record) : same.projected();
+                var baseline = preceding.getOrDefault(menu, request.baseline());
+                var combined = mergeEdits(current, baseline, request.asked());
+                var plan = prepareEdit(world, record, combined);
+                var accepted = same == null ? new ArrayList<DeviceEdit>() : same.accepted();
+                accepted.add(request);
+                devices.put(key, new DeviceEdits(record, combined, plan, accepted));
+                preceding.put(menu, request.asked());
+            } catch (RuntimeException rejected) {
+                world.input(menu, request.command(), null, reason(rejected), null);
+            }
+        }
+        if (devices.isEmpty()) {
+            done.run();
+            return;
+        }
+        int[] remaining = {devices.size()};
+        for (var edits : devices.values()) applyEdit(world, edits, () -> {
+            if (--remaining[0] == 0) done.run();
+        });
+    }
+
+    private static void applyEdit(FluidWorldAuthority world, DeviceEdits edits, Runnable done) {
+        var plan = edits.plan();
+        long id = plan.device().id();
+        WorldTopologyLedger.Event event;
+        try {
+            event = world.edit(id, edits.record().revision(), plan.device(), plan.spec());
+        } catch (RuntimeException rejected) {
+            for (var request : edits.accepted()) world.input(request.menu(), request.command(), null, reason(rejected), null);
+            done.run();
+            return;
+        }
+        if (event != null) {
+            for (var request : edits.accepted()) for (var edit : event.edits()) {
+                if (edit.id() != request.menu().identity()) continue;
+                long revision = edit.replacement().revision();
+                request.menu().changedRevision(revision - 1, revision);
+            }
+        }
+        world.afterDeviceEvent(event, () -> {
+            String refusal = null;
+            try {
+                var still = plan.still();
+                var old = still == null ? null : world.stills().unit(id);
+                if (still != null && (old == null || old.firing() != still.firing() || old.reflux() != still.ratio())) {
+                    var player = edits.accepted().getLast().player();
+                    var shown = still.firing() == 0 && !player.hasDisconnected() ? stillFiringView(world, id) : null;
+                    refusal = world.stillSettings(id, still.firing(), still.ratio());
+                    if (refusal == null && shown != null) {
+                        try { com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.stillFiringOff(player, shown); }
+                        catch (RuntimeException failure) { IChemE.LOGGER.debug("Could not record still firing guide step for device {}", id, failure); }
+                    }
+                }
+            } catch (RuntimeException rejected) {
+                refusal = reason(rejected);
+            } finally {
+                done.run();
+            }
+            for (var request : edits.accepted()) world.input(request.menu(), request.command(), event, refusal, null);
+        });
+    }
+
+    /** An unchanged form value leaves the projected setting alone. Repeated submissions from one menu can undo its earlier draft. */
+    static Controls mergeEdits(Controls current, Controls baseline, Controls asked) {
+        return new Controls(edited(current.temperature, baseline.temperature, asked.temperature),
+                edited(current.pressure, baseline.pressure, asked.pressure), edited(current.diameter, baseline.diameter, asked.diameter),
+                edited(current.roughness, baseline.roughness, asked.roughness), edited(current.volumeFlow, baseline.volumeFlow, asked.volumeFlow),
+                edited(current.maximumAddedPressure, baseline.maximumAddedPressure, asked.maximumAddedPressure),
+                Arrays.equals(baseline.composition, asked.composition) ? current.composition : asked.composition,
+                edited(current.solids, baseline.solids, asked.solids),
+                edited(current.maximumPressureRatio, baseline.maximumPressureRatio, asked.maximumPressureRatio),
+                edited(current.power, baseline.power, asked.power), edited(current.valveSource, baseline.valveSource, asked.valveSource),
+                edited(current.massFlow, baseline.massFlow, asked.massFlow), mergeHeat(current.heat, baseline.heat, asked.heat),
+                mergeTower(current.tower, baseline.tower, asked.tower), current.fixedMover,
+                mergeStill(current.still, baseline.still, asked.still), edited(current.blanket, baseline.blanket, asked.blanket),
+                edited(current.relief, baseline.relief, asked.relief), edited(current.sensor, baseline.sensor, asked.sensor));
+    }
+
+    private static HeatUnit.Control mergeHeat(HeatUnit.Control current, HeatUnit.Control baseline, HeatUnit.Control asked) {
+        if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
+        boolean targetEdited = asked.mode() != baseline.mode() || asked.target() != baseline.target();
+        return new HeatUnit.Control(targetEdited ? asked.mode() : current.mode(), targetEdited ? asked.target() : current.target(),
+                edited(current.lowLimit(), baseline.lowLimit(), asked.lowLimit()), edited(current.share(), baseline.share(), asked.share()));
+    }
+
+    private static CoolingTower mergeTower(CoolingTower current, CoolingTower baseline, CoolingTower asked) {
+        if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
+        return current.withControl(edited(current.mode(), baseline.mode(), asked.mode()),
+                edited(current.speed(), baseline.speed(), asked.speed()), edited(current.setPoint(), baseline.setPoint(), asked.setPoint()));
+    }
+
+    private static StillControls mergeStill(StillControls current, StillControls baseline, StillControls asked) {
+        if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
+        boolean refluxEdited = asked.closed() != baseline.closed() || asked.reflux() != baseline.reflux();
+        return new StillControls(edited(current.firing(), baseline.firing(), asked.firing()),
+                refluxEdited ? asked.reflux() : current.reflux(), refluxEdited ? asked.closed() : current.closed());
+    }
+
+    private static double edited(double current, double baseline, double asked) { return asked == baseline ? current : asked; }
+    private static <T> T edited(T current, T baseline, T asked) { return Objects.equals(baseline, asked) ? current : asked; }
 
     /** The guide observes the previously running still. Its preview cannot veto the firing command. */
     private static FluidView.Still stillFiringView(FluidWorldAuthority world,long device){
@@ -984,7 +1098,10 @@ public final class FluidNetwork {
             String refusal;
             try{
                 var settings=new Converters.Settings(payload.mode,payload.rate,payload.deadband,payload.thresholds);
-                refusal=world.converterSettings(payload.identity,settings,result->world.input(menu,payload.command,null,result,null));
+                var unit=world.converters().unit(payload.identity);
+                var baseline=unit==null?null:menu.converterBaseline(Converters.Settings.of(unit));
+                refusal=world.converterSettings(payload.identity,settings,baseline,result->world.input(menu,payload.command,null,result,null));
+                if(refusal==null)menu.submittedConverter(payload.command,settings);
             }catch(RuntimeException rejected){refusal=reason(rejected);}
             if(refusal!=null)world.input(menu,payload.command,null,refusal,null);
         });

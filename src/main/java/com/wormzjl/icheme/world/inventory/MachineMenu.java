@@ -5,6 +5,7 @@ import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.MachinePresentation;
 import com.wormzjl.icheme.runtime.fluid.MachineView;
+import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
 import com.wormzjl.icheme.science.machine.ShaftNetwork;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,8 @@ public final class MachineMenu extends AbstractContainerMenu {
     private final @Nullable ServerPlayer serverPlayer;
     private @Nullable MachineView view;
     private final List<MachinePresentation.Reply> replies = new ArrayList<>();
+    private ShaftUnit.Settings publishedSettings, submittedSettings;
+    private int submittedSequence;
 
     public MachineMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, buffer.readBlockPos(), buffer.readDouble(), buffer.readLong(), buffer.readEnum(ShaftNetwork.Kind.class), buffer.readBoolean());
@@ -94,6 +97,21 @@ public final class MachineMenu extends AbstractContainerMenu {
         var ready = List.copyOf(replies);
         replies.clear();
         return ready;
+    }
+
+    public void publishedSettings(ShaftUnit.Settings settings, List<MachinePresentation.Reply> outcomes) {
+        publishedSettings = settings;
+        if (outcomes.stream().anyMatch(reply -> reply.sequence() == submittedSequence)) submittedSettings = null;
+    }
+
+    public ShaftUnit.Settings settingsBaseline(ShaftUnit.Settings current) {
+        if (submittedSettings != null) return submittedSettings;
+        return publishedSettings == null ? current : publishedSettings;
+    }
+
+    public void submittedSettings(int sequence, ShaftUnit.Settings settings) {
+        submittedSequence = sequence;
+        submittedSettings = settings;
     }
 
     @Override

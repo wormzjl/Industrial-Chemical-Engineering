@@ -2,6 +2,7 @@ package com.wormzjl.icheme.world.inventory;
 
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.registry.ModMenus;
+import com.wormzjl.icheme.runtime.fluid.Converters;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.runtime.fluid.FluidPresentation;
@@ -30,6 +31,10 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     private final ServerPlayer serverPlayer;
     private static long commandSequence;
     private long firstOwnRevision=-1,lastOwnRevision=-1,lastCommand;
+    private long draftRevision=-1;
+    private FluidNetwork.Controls lastDraft;
+    private Converters.Settings publishedConverter, submittedConverter;
+    private long converterSequence;
     private FluidNetwork.MenuData clientData;
     private FluidNetwork.StaticData staticData;
     private final List<FluidPresentation.Reply> replies=new ArrayList<>();
@@ -86,6 +91,28 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     public void changedRevision(long previous,long current){
         if(previous!=lastOwnRevision)firstOwnRevision=previous;
         lastOwnRevision=current;
+    }
+    /** The form this menu last submitted from this published revision, including while it waits on a fence. */
+    public FluidNetwork.Controls draftBaseline(long revision, FluidNetwork.Controls published) {
+        return revision == draftRevision ? lastDraft : published;
+    }
+    public void rememberDraft(long revision, FluidNetwork.Controls controls) {
+        draftRevision = revision;
+        lastDraft = controls;
+    }
+    public void publishedConverter(FluidView.Converter view, List<FluidPresentation.Reply> outcomes) {
+        if (view == null) return;
+        publishedConverter = Converters.Settings.of(view);
+        if (outcomes.stream().anyMatch(reply -> reply.command() == converterSequence
+                && reply.state() != FluidPresentation.ReplyState.QUEUED)) submittedConverter = null;
+    }
+    public Converters.Settings converterBaseline(Converters.Settings current) {
+        if (submittedConverter != null) return submittedConverter;
+        return publishedConverter == null ? current : publishedConverter;
+    }
+    public void submittedConverter(long command, Converters.Settings settings) {
+        converterSequence = command;
+        submittedConverter = settings;
     }
     @Override public boolean stillValid(Player player) {
         var level=player.level();return level.hasChunkAt(position)&&player.distanceToSqr(position.getX()+.5,position.getY()+.5,position.getZ()+.5)<=reach*reach

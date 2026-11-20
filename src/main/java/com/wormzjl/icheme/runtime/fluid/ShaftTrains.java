@@ -481,18 +481,9 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                         recompile = true;
                     }
                 }
-                case Configure configure -> {
-                    var u = topology.shaft(configure.unit());
-                    if (u == null) refusal = "the machine is gone";
-                    else if (!u.settings().equals(configure.settings())) {
-                        var next = u.withSettings(configure.settings());
-                        // Starting or resetting arms the driver; only its next power-backed step may turn it.
-                        if (u.kind().driver() && u.settings().running() != configure.settings().running())
-                            next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
-                        topology.shaft(next);
-                        recompile |= u.kind() == ShaftNetwork.Kind.GEARBOX;
-                        fresh(u.id());
-                    }
+                case Configure ignored -> {
+                    recompile |= configure(pending, outcomes);
+                    continue;
                 }
                 case Reset reset -> {
                     var u = topology.shaft(reset.unit());
@@ -536,6 +527,35 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if (!governors.isEmpty()) findGovernors();
         publish();
         outcomes.forEach(Runnable::run);
+    }
+
+    /** Resolve the settings before arming any driver. A reset or other event keeps its place between changes. */
+    private boolean configure(PendingEvent first, List<Runnable> outcomes) {
+        var settings = new LinkedHashMap<Long, ShaftUnit.Settings>();
+        var pending = first;
+        do {
+            var edit = (Configure) pending.event();
+            boolean exists = topology.shaft(edit.unit()) != null;
+            if (exists) settings.put(edit.unit(), edit.settings());
+            var completed = pending.completed();
+            if (completed != null) outcomes.add(() -> completed.accept(exists ? null : "the machine is gone"));
+            pending = events.peekFirst() != null && events.peekFirst().event() instanceof Configure ? events.removeFirst() : null;
+        } while (pending != null);
+
+        boolean recompile = false;
+        for (var entry : settings.entrySet()) {
+            var u = topology.shaft(entry.getKey());
+            var desired = entry.getValue();
+            if (u.settings().equals(desired)) continue;
+            var next = u.withSettings(desired);
+            // Starting or resetting arms the driver; only its next power-backed step may turn it.
+            if (u.kind().driver() && u.settings().running() != desired.running())
+                next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
+            topology.shaft(next);
+            recompile |= u.kind() == ShaftNetwork.Kind.GEARBOX;
+            fresh(u.id());
+        }
+        return recompile;
     }
 
     private boolean put(Put put, Map<PhysicalFluidTopology.Position, ShaftUnit> index) {

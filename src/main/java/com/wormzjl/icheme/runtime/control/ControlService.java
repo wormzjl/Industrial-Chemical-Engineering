@@ -353,25 +353,46 @@ public final class ControlService {
                 case APPLY -> ColumnOperatorQueue.Action.APPLY;
             };
             long instance = world.structureInstance(master);
-            if (!world.queueColumnAction(master, kind, done -> {
-                var current = facts.panel(console.id());
-                boolean installed = current != null && current.dcs() && console.dimension().equals(current.dimension())
-                        && console.position().equals(current.position()) && !facts.heldPanel(console.id());
-                var level = world.serverLevel(master.dimension());
-                boolean sameColumn = instance == world.structureInstance(master) && master.equals(hosts.columnMaster(host));
-                boolean wired = installed && level != null && sameColumn && hosts.wired(console.id(), host);
-                var door = wired ? door(level, new BlockPos(master.x(), master.y(), master.z())) : null;
-                String result = ColumnCommands.run(installed, sameColumn, wired, command, door);
-                Runnable complete = () -> {
-                    menu.answerColumn(sequence, host, result);
-                    done.run();
-                };
-                if (ColumnCommands.APPLIED.equals(result) && command.action() != ColumnCommands.Action.APPLY)
-                    world.afterColumnTransition(master, complete);
-                else complete.run();
-            })) refusal = ColumnCommands.BUSY;
+            boolean admitted;
+            if (kind == ColumnOperatorQueue.Action.APPLY) {
+                admitted = AssemblyService.queueSetpoints(world, master, menu, command.values(),
+                        () -> columnRefusal(console, master, instance, host),
+                        result -> menu.answerColumn(sequence, host, result == null ? ColumnCommands.APPLIED : result));
+            } else {
+                admitted = world.queueColumnSwitch(master, kind, new ColumnOperatorQueue.RunSwitch(() -> {
+                    String result = runColumn(console, master, instance, command);
+                    return ColumnCommands.APPLIED.equals(result) ? null : result;
+                }, result -> menu.answerColumn(sequence, host, result),
+                        done -> world.afterColumnTransition(master, () -> {
+                            menu.answerColumn(sequence, host, ColumnCommands.APPLIED);
+                            done.run();
+                        })));
+            }
+            if (!admitted) refusal = ColumnCommands.BUSY;
         }
         if (refusal != null) menu.answerColumn(sequence, host, refusal);
+    }
+
+    private String runColumn(ControlFacts.Panel console, PhysicalFluidTopology.Position master, long instance,
+                             ColumnCommands.Command command) {
+        String refusal = columnRefusal(console, master, instance, command.host());
+        if (refusal != null) return refusal;
+        if (command.action() == ColumnCommands.Action.START) {
+            var column = world.column(master);
+            if (column != null && column.running()) return ColumnCommands.APPLIED;
+        }
+        var level = world.serverLevel(master.dimension());
+        return ColumnCommands.run(true, true, true, command, door(level, new BlockPos(master.x(), master.y(), master.z())));
+    }
+
+    private String columnRefusal(ControlFacts.Panel console, PhysicalFluidTopology.Position master, long instance, long host) {
+        var current = facts.panel(console.id());
+        boolean installed = current != null && current.dcs() && console.dimension().equals(current.dimension())
+                && console.position().equals(current.position()) && !facts.heldPanel(console.id());
+        if (!installed) return ColumnCommands.NOT_A_DCS;
+        if (instance != world.structureInstance(master) || !master.equals(hosts.columnMaster(host))) return ColumnCommands.CHANGED;
+        if (world.serverLevel(master.dimension()) == null || !hosts.wired(console.id(), host)) return ColumnCommands.NO_DATA_LINK;
+        return null;
     }
 
     /** Admits DCS and local edits to the same converter queue at packet receipt. */
@@ -442,6 +463,8 @@ public final class ControlService {
     }
 
     private void applyEdits(Map<UUID, ControlInput> sensors) {
+        if (edits.isEmpty()) return;
+        var accepted = new ControlEditBatch<ControlSettings>();
         while (!edits.isEmpty()) {
             var edit = edits.removeFirst();
             var panel = facts.panel(edit.id());
@@ -451,7 +474,6 @@ public final class ControlService {
                 commands.answer(edit.sequence(), panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
                 continue;
             }
-            var before = panel.settings();
             var after = edit.settings();
             var sensor = sensors.get(after.sensor());
             if (after.enabled()
@@ -461,15 +483,17 @@ public final class ControlService {
                 commands.answer(edit.sequence(), panel.revision(), ColumnCommands.NO_DATA_LINK);
                 continue;
             }
+            accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), after);
+        }
+        accepted.apply((id, after) -> {
+            var panel = facts.panel(id);
+            var before = panel.settings();
             if (!Objects.equals(before.sensor(), after.sensor())
                     || before.output() != after.output()
                     || before.action() != after.action()
-                    || before.enabled() != after.enabled()) law.forget(panel.id());
-            var updated = panel.edit(after);
-            facts.panel(updated);
-            commands.advanced(edit.id(), panel.revision(), updated.revision());
-            commands.answer(edit.sequence(), updated.revision(), ColumnCommands.APPLIED);
-        }
+                    || before.enabled() != after.enabled()) law.forget(id);
+            facts.panel(panel.edit(after));
+        });
     }
 
     /** The Operation actions of the column at its saved {@code origin}. */

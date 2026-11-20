@@ -677,6 +677,22 @@ public final class AssemblyNetwork {
     /** A command admitted here keeps its dimension and runs even if the menu closes. */
     private static void queue(@Nullable AssemblyMenu menu, int sequence, ColumnOperatorQueue.Action action,
                               BiConsumer<ServerLevel, Consumer<String>> run) {
+        queue(menu, sequence, (world, target, level, answer) -> world.queueColumnAction(target.position(), action, done -> {
+            Consumer<String> finish = reason -> {
+                answer.accept(reason);
+                done.run();
+            };
+            if (target.instance() != world.structureInstance(target.position())) finish.accept("The column structure was replaced");
+            else run.accept(level, finish);
+        }));
+    }
+
+    @FunctionalInterface
+    private interface Admission {
+        boolean queue(FluidWorldAuthority world, AssemblyTarget target, ServerLevel level, Consumer<String> answer);
+    }
+
+    private static void queue(@Nullable AssemblyMenu menu, int sequence, Admission admission) {
         if (menu == null || !menu.receiveCommand(sequence)) return;
         var player = Objects.requireNonNull(menu.serverPlayer());
         var level = player.serverLevel();
@@ -695,17 +711,7 @@ public final class AssemblyNetwork {
         };
         if (!player.mayBuild() || player.isSpectator()) answer.accept("You cannot change this column");
         else if (world == null) answer.accept("The fluid world is unavailable");
-        else {
-            boolean admitted = world.queueColumnAction(target.position(), action, done -> {
-                Consumer<String> finish = reason -> {
-                    answer.accept(reason);
-                    done.run();
-                };
-                if (target.instance() != world.structureInstance(target.position())) finish.accept("The column structure was replaced");
-                else run.accept(level, finish);
-            });
-            if (!admitted) answer.accept("Column command queue is busy. Try again.");
-        }
+        else if (!admission.queue(world, target, level, answer)) answer.accept("Column command queue is busy. Try again.");
     }
 
     /** The last refused Start of each column, by master, until the next press: the Operation tab's NOT READY reason. */
@@ -729,52 +735,61 @@ public final class AssemblyNetwork {
             case CLEAN -> ColumnOperatorQueue.Action.CLEAN;
             case APPLY -> ColumnOperatorQueue.Action.APPLY;
         };
+        if (kind == ColumnOperatorQueue.Action.START || kind == ColumnOperatorQueue.Action.STOP) {
+            boolean start = kind == ColumnOperatorQueue.Action.START;
+            queue(menu, payload.sequence(), (world, target, level, answer) -> world.queueColumnSwitch(target.position(), kind,
+                    new ColumnOperatorQueue.RunSwitch(() -> switchRun(world, target, level, menu.origin(), start), answer,
+                            done -> world.afterColumnTransition(target.position(), () -> {
+                                answer.accept(null);
+                                done.run();
+                            }))));
+            return;
+        }
+        if (kind == ColumnOperatorQueue.Action.APPLY) {
+            queue(menu, payload.sequence(), (world, target, level, answer) -> AssemblyService.queueSetpoints(world,
+                    target.position(), menu, payload.values(),
+                    () -> target.instance() == world.structureInstance(target.position()) ? null : "The column structure was replaced",
+                    answer));
+            return;
+        }
         queue(menu, payload.sequence(), kind, (level, answer) -> {
             var player = Objects.requireNonNull(menu.serverPlayer());
-            var refusals = refusals(level.getServer());
             var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
-            var origin = menu.origin();
-            var target = target(level, origin, world);
-            switch (payload.action()) {
-                case START -> {
-                    String refusal = AssemblyService.start(level, origin);
-                    if (refusal == null) refusals.remove(target);
-                    else refusals.put(target, refusal);
-                    if (refusal == null) world.afterColumnTransition(target.position(), () -> answer.accept(null));
-                    else answer.accept(refusal);
+            var server = player.server;
+            var uuid = player.getUUID();
+            AssemblyService.clean(level, menu.origin(), outcome -> {
+                String key = AssemblyService.cleanKey(outcome);
+                if (outcome != com.wormzjl.icheme.runtime.fluid.Integrity.Outcome.CLEANED) {
+                    answer.accept(key);
+                    return;
                 }
-                case STOP -> {
-                    try {
-                        AssemblyService.stop(level, origin);
-                        world.afterColumnTransition(target.position(), () -> answer.accept(null));
-                    } catch (IllegalArgumentException | IllegalStateException refused) {
-                        answer.accept(refused.getMessage() == null ? "The column could not stop" : refused.getMessage());
-                    }
-                }
-                case CLEAN -> {
-                    var server = player.server;
-                    var uuid = player.getUUID();
-                    AssemblyService.clean(level, origin, outcome -> {
-                        String key = AssemblyService.cleanKey(outcome);
-                        if (outcome != com.wormzjl.icheme.runtime.fluid.Integrity.Outcome.CLEANED) {
-                            answer.accept(key);
-                            return;
-                        }
-                        answer.accept(null);
-                        world.publishOperatorReply(() -> {
-                            var to = server.getPlayerList().getPlayer(uuid);
-                            if (to != null && !to.hasDisconnected())
-                                to.displayClientMessage(Component.translatable(key), false);
-                        });
-                    });
-                }
-                case APPLY -> {
-                    String refusal = AssemblyService.setpoints(level, origin, payload.values());
-                    if (refusal != null) IChemE.LOGGER.info("column status=SETPOINTS_REFUSED master={} reason={}", origin.toShortString(), refusal);
-                    answer.accept(refusal);
-                }
-            }
+                answer.accept(null);
+                world.publishOperatorReply(() -> {
+                    var to = server.getPlayerList().getPlayer(uuid);
+                    if (to != null && !to.hasDisconnected())
+                        to.displayClientMessage(Component.translatable(key), false);
+                });
+            });
         });
+    }
+
+    private static @Nullable String switchRun(FluidWorldAuthority world, AssemblyTarget target, ServerLevel level,
+                                              BlockPos origin, boolean start) {
+        if (target.instance() != world.structureInstance(target.position())) return "The column structure was replaced";
+        if (start) {
+            var column = world.column(target.position());
+            String refusal = column != null && column.running() ? null : AssemblyService.start(level, origin);
+            var refusals = refusals(level.getServer());
+            if (refusal == null) refusals.remove(target);
+            else refusals.put(target, refusal);
+            return refusal;
+        }
+        try {
+            AssemblyService.stop(level, origin);
+            return null;
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            return refused.getMessage() == null ? "The column could not stop" : refused.getMessage();
+        }
     }
 
     /** Opens a member's own screen, which replaces the column's GUI. */

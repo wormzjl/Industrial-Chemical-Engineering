@@ -195,6 +195,16 @@ class ShaftCouplingTest {
         trains.apply();
         assertEquals(none, trains.unit(motor).trip());
         assertEquals(0, trains.view(motor).speed(), "Reset also waits for a power-backed step");
+
+        var spinning = new ShaftUnit.State(1700, 1710, .8);
+        ledger.shaft(ledger.shaft(motor).withState(spinning));
+        var outcomes = new ArrayList<String>();
+        trains.queue(new ShaftTrains.Configure(motor, new ShaftUnit.Settings(false,
+                com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED, 0, 0, 0)), outcomes::add);
+        trains.queue(new ShaftTrains.Configure(motor, ShaftUnit.Settings.DEFAULT), outcomes::add);
+        trains.apply();
+        assertEquals(spinning, trains.unit(motor).state(), "a superseded Stop does not rearm a running motor");
+        assertEquals(Arrays.asList(null, null), outcomes);
     }
 
     @Test void anUnloadedFullMotorNeedsALiveFeedAndKeepsItsOlderLargerSavedBuffer(){

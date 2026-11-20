@@ -1,0 +1,32 @@
+package com.wormzjl.icheme.network;
+
+import com.wormzjl.icheme.network.FluidNetwork.Controls;
+import com.wormzjl.icheme.network.FluidNetwork.Power;
+import com.wormzjl.icheme.runtime.fluid.SlurryFeed;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class FluidControlEditsTest {
+    @Test
+    void aSecondMenuKeepsThePendingSwitchAndTheFirstMenuCanReverseIt() {
+        var published = form(Power.ON, 100000, 0.01);
+        var off = form(Power.OFF, 100000, 0.01);
+        var projected = FluidNetwork.mergeEdits(published, published, off);
+        var higherPressure = form(Power.ON, 150000, 0.01);
+        projected = FluidNetwork.mergeEdits(projected, published, higherPressure);
+        assertEquals(Power.OFF, projected.power());
+        assertEquals(150000, projected.pressure());
+
+        var onAndHigherFlow = form(Power.ON, 100000, 0.02);
+        var finalSettings = FluidNetwork.mergeEdits(projected, off, onAndHigherFlow);
+        assertEquals(Power.ON, finalSettings.power());
+        assertEquals(150000, finalSettings.pressure());
+        assertEquals(0.02, finalSettings.volumeFlow());
+    }
+
+    private static Controls form(Power power, double pressure, double flow) {
+        return new Controls(298.15, pressure, 0.05, 0.000045, flow, 500000,
+                new double[]{1}, SlurryFeed.NONE, FluidNetwork.DEFAULT_PRESSURE_RATIO, power);
+    }
+}

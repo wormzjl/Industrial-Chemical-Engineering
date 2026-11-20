@@ -140,6 +140,26 @@ public final class Converters implements IslandCoordinator.Ports {
         }
         @Override public double[] thresholds(){return thresholds.clone();}
         public static Settings of(ConverterUnit u){return new Settings(u.mode(),u.maxRate(),u.deadband(),u.thresholds());}
+        public static Settings of(FluidView.Converter view) {
+            var thresholds = new double[ConverterUnit.THRESHOLDS];
+            for (int i = 0; i < thresholds.length; i++) {
+                var threshold = view.thresholds().get(i);
+                thresholds[i] = threshold == null ? Double.NaN : threshold;
+            }
+            return new Settings(ConverterUnit.Mode.valueOf(view.mode()), view.rate(), view.deadband(), thresholds);
+        }
+        public Settings merge(Settings baseline, Settings asked) {
+            var levels = thresholds();
+            for (int i = 0; i < levels.length; i++)
+                if (changed(baseline.thresholds[i], asked.thresholds[i])) levels[i] = asked.thresholds[i];
+            return new Settings(asked.mode == baseline.mode ? mode : asked.mode,
+                    changed(baseline.rate, asked.rate) ? asked.rate : rate,
+                    changed(baseline.deadband, asked.deadband) ? asked.deadband : deadband, levels);
+        }
+        private static boolean changed(double before, double asked) {
+            if (Double.isNaN(before) || Double.isNaN(asked)) return Double.isNaN(before) != Double.isNaN(asked);
+            return Math.abs(before - asked) > Math.max(Math.ulp(before), Math.ulp(asked));
+        }
         /**
          * These settings inside a converter's bounds: the rate 0 to {@code rated} (its shape's rated flow, L/s), the deadband
          * {@link #MIN_DEADBAND} to {@link #MAX_DEADBAND}, a threshold clamped to 0 to 1, or none where it is negative or not a number.
@@ -189,7 +209,7 @@ public final class Converters implements IslandCoordinator.Ports {
         return result;
     }
 
-    /** Applies each accepted edit and reports its actual outcome before moving on to the next. */
+    /** Project each accepted edit in order, then commit the net settings once and report each outcome. */
     public void applyQueued() {
         if (queued.isEmpty()) return;
         var due = new LinkedHashMap<>(queued);
@@ -197,12 +217,19 @@ public final class Converters implements IslandCoordinator.Ports {
         queuedCount = 0;
         for (var target : due.entrySet()) {
             long id = target.getKey();
+            var unit = topology.converter(id);
+            var before = unit == null ? null : Settings.of(unit);
+            var next = before;
+            var outcomes = new ArrayList<Runnable>();
             for (var edit : target.getValue()) {
-                var unit = topology.converter(id);
                 String refusal = unit == null ? "NO CONVERTER" : edit.verify().get();
-                if (refusal == null) settings(id, edit.change().apply(Settings.of(unit)));
-                edit.outcome().accept(refusal);
+                if (refusal == null) next = edit.change().apply(next);
+                outcomes.add(() -> edit.outcome().accept(refusal));
             }
+            if (before != null && (before.mode() != next.mode() || before.rate() != next.rate()
+                    || before.deadband() != next.deadband() || !Arrays.equals(before.thresholds, next.thresholds)))
+                settings(id, next);
+            outcomes.forEach(Runnable::run);
         }
     }
     /** Sets converter {@code id}'s settings (a queued engine event's apply). */

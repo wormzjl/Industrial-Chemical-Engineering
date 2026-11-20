@@ -253,6 +253,7 @@ public final class MachineNetwork {
         @Override
         public void send(MachineMenu menu, MachineView view, List<MachinePresentation.Reply> replies) {
             var player = Objects.requireNonNull(menu.serverPlayer());
+            menu.publishedSettings(view.settings(), replies);
             if (replies.isEmpty()) PacketDistributor.sendToPlayer(player, new StatePayload(menu.containerId, view, List.of()));
             for (int i = 0; i < replies.size(); i += REPLIES_PER_PACKET) {
                 PacketDistributor.sendToPlayer(player, new StatePayload(menu.containerId, view,
@@ -343,7 +344,7 @@ public final class MachineNetwork {
         if (!player.mayBuild() || player.isSpectator()) return;
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null) return;
-        presentation(player.server).edit(menu, payload.sequence(), done -> queue(world.shafts(), menu.unit(), payload.action(), payload.settings(), done));
+        presentation(player.server).edit(menu, payload.sequence(), done -> queue(world.shafts(), menu, payload, done));
     }
 
     /**
@@ -351,13 +352,15 @@ public final class MachineNetwork {
      * part's page sets moves: a motor's run, mode and speed share; a turbine's run, mode and speed share; a creative motor's
      * run, mode, rpm and power limit; a generator's run and output limit; a gearbox's ratio.
      */
-    private static @Nullable String queue(ShaftTrains trains, long unit, Action action, ShaftUnit.Settings asked, Consumer<String> done) {
+    private static @Nullable String queue(ShaftTrains trains, MachineMenu menu, EditPayload payload, Consumer<String> done) {
+        long unit = menu.unit();
         var u = trains.unit(unit);
         if (u == null) return "the machine is gone";
-        if (action == Action.RESET) {
+        if (payload.action() == Action.RESET) {
             return trains.queue(new ShaftTrains.Reset(unit), done) ? null : "the shaft queue is full";
         }
         var now = trains.projectedSettings(unit);
+        var asked = mergeSettings(now, menu.settingsBaseline(u.settings()), payload.settings());
         ShaftUnit.Settings next;
         try {
             next = switch (u.kind()) {
@@ -385,7 +388,17 @@ public final class MachineNetwork {
         } catch (IllegalArgumentException invalid) {
             return invalid.getMessage();
         }
-        return trains.queue(new ShaftTrains.Configure(unit, next), done) ? null : "the shaft queue is full";
+        if (!trains.queue(new ShaftTrains.Configure(unit, next), done)) return "the shaft queue is full";
+        menu.submittedSettings(payload.sequence(), payload.settings());
+        return null;
+    }
+
+    static ShaftUnit.Settings mergeSettings(ShaftUnit.Settings current, ShaftUnit.Settings baseline, ShaftUnit.Settings asked) {
+        boolean targetEdited = asked.mode() != baseline.mode() || asked.setPoint() != baseline.setPoint();
+        return new ShaftUnit.Settings(asked.running() == baseline.running() ? current.running() : asked.running(),
+                targetEdited ? asked.mode() : current.mode(), targetEdited ? asked.setPoint() : current.setPoint(),
+                asked.powerLimit() == baseline.powerLimit() ? current.powerLimit() : asked.powerLimit(),
+                asked.ratio() == baseline.ratio() ? current.ratio() : asked.ratio());
     }
 
     private static ShaftUnit.Settings refuse(String reason) {

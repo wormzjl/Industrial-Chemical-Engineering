@@ -3,6 +3,7 @@ package com.wormzjl.icheme.runtime.assembly;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore.Entry;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore.Status;
+import com.wormzjl.icheme.runtime.fluid.ColumnOperatorQueue;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
@@ -33,6 +34,8 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Validates assemblies and reverts their reports without polling (batch 2026-10-26-multi-machine-framework, plan
@@ -398,22 +401,103 @@ public final class AssemblyService {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
         var master = position(level, origin.asLong());
         if (world == null) return "the fluid world is not running";
-        var unit = world.column(master);
-        // A column that never ran takes set points on its design's (W7), unless it cannot run: a vacuum column (owner Q11).
-        var trays = unit != null ? null : designTrays(world, master);
-        if (unit == null && (trays == null || trays.operating() == null)) return "the column has no operating point";
-        if (unit == null && vacuum(trays)) return com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text();
-        var s = unit != null ? unit.setpoints() : com.wormzjl.icheme.science.plant.column.Setpoints.of(trays.operating());
-        int steam = s.steamPerFeed().length, draws = s.drawsPerFeed().length, pa = s.pumparoundsPerFeed().length;
-        if (values.size() != 4 + steam + draws + pa) return "the set points do not fit the column's design";
-        double[] v = values.stream().mapToDouble(Double::doubleValue).toArray();
         try {
-            var value = new com.wormzjl.icheme.science.plant.column.Setpoints(s.designFeedRate(), Math.max(0, Math.min(s.designFeedRate(), v[0])), v[1], v[2], v[3],
-                    Arrays.copyOfRange(v, 4, 4 + steam), Arrays.copyOfRange(v, 4 + steam, 4 + steam + draws), Arrays.copyOfRange(v, 4 + steam + draws, v.length));
-            return world.editColumn(master, value);
+            return world.editColumn(master, decodeSetpoints(editableSetpoints(world, master), values));
         } catch (IllegalArgumentException invalid) {
             return invalid.getMessage();
         }
+    }
+
+    private record SetpointEdit(FluidWorldAuthority world, PhysicalFluidTopology.Position master, Object operator,
+                                List<Double> baseline, List<Double> values, Supplier<String> verify, Consumer<String> answer) {}
+    private static final ColumnOperatorQueue.Batch<SetpointEdit> SETPOINT_EDITS =
+            new ColumnOperatorQueue.Batch<>(SetpointEdit.class, AssemblyService::applySetpoints);
+
+    /** Both operator screens project their edited setpoints together before the next column cycle. */
+    public static boolean queueSetpoints(FluidWorldAuthority world, PhysicalFluidTopology.Position master, Object operator,
+                                         List<Double> values, Supplier<String> verify, Consumer<String> answer) {
+        try {
+            var baseline = editableSetpoints(world, master);
+            decodeSetpoints(baseline, values);
+            return world.queueColumnSettings(master, SETPOINT_EDITS,
+                    new SetpointEdit(world, master, operator, orderedValues(baseline), List.copyOf(values), verify, answer));
+        } catch (IllegalArgumentException invalid) {
+            answer.accept(invalid.getMessage());
+            return true;
+        }
+    }
+
+    private static void applySetpoints(List<SetpointEdit> requests, Runnable done) {
+        var first = requests.getFirst();
+        try {
+            var original = editableSetpoints(first.world(), first.master());
+            var projected = orderedValues(original);
+            var next = original;
+            var accepted = new ArrayList<SetpointEdit>();
+            var preceding = new IdentityHashMap<Object, List<Double>>();
+            for (var edit : requests) {
+                String refusal = edit.verify().get();
+                if (refusal == null) {
+                    try {
+                        var baseline = preceding.getOrDefault(edit.operator(), edit.baseline());
+                        var values = mergeSetpoints(projected, baseline, edit.values());
+                        var candidate = decodeSetpoints(original, values);
+                        if (!first.world().columnSetpointsFit(first.master(), candidate))
+                            throw new IllegalArgumentException("the set points do not fit the column's design");
+                        next = candidate;
+                        projected = orderedValues(next);
+                        preceding.put(edit.operator(), edit.values());
+                        accepted.add(edit);
+                    } catch (IllegalArgumentException invalid) {
+                        refusal = invalid.getMessage();
+                    }
+                }
+                if (refusal != null) edit.answer().accept(refusal);
+            }
+            if (!accepted.isEmpty()) {
+                String refusal = next.equals(original) ? null : first.world().editColumn(first.master(), next);
+                for (var edit : accepted) edit.answer().accept(refusal);
+            }
+        } catch (IllegalArgumentException invalid) {
+            for (var edit : requests) edit.answer().accept(invalid.getMessage());
+        } finally {
+            done.run();
+        }
+    }
+
+    static List<Double> mergeSetpoints(List<Double> projected, List<Double> baseline, List<Double> values) {
+        if (values.size() != projected.size() || baseline.size() != projected.size())
+            throw new IllegalArgumentException("the set points do not fit the column's design");
+        var merged = new ArrayList<>(projected);
+        for (int i = 0; i < values.size(); i++)
+            if (!values.get(i).equals(baseline.get(i))) merged.set(i, values.get(i));
+        return merged;
+    }
+
+    private static List<Double> orderedValues(Setpoints setpoints) {
+        var values = new ArrayList<>(List.of(setpoints.feedRate(), setpoints.condenserTemperature(),
+                setpoints.refluxRatio(), setpoints.reboilerPerFeed()));
+        for (double[] group : List.of(setpoints.steamPerFeed(), setpoints.drawsPerFeed(), setpoints.pumparoundsPerFeed()))
+            for (double value : group) values.add(value);
+        return values;
+    }
+
+    private static Setpoints editableSetpoints(FluidWorldAuthority world, PhysicalFluidTopology.Position master) {
+        var unit = world.column(master);
+        // A column that never ran takes set points on its design's (W7), unless it cannot run: a vacuum column (owner Q11).
+        if (unit != null) return unit.setpoints();
+        var trays = designTrays(world, master);
+        if (trays == null || trays.operating() == null) throw new IllegalArgumentException("the column has no operating point");
+        if (vacuum(trays)) throw new IllegalArgumentException(com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text());
+        return Setpoints.of(trays.operating());
+    }
+
+    private static Setpoints decodeSetpoints(Setpoints s, List<Double> values) {
+        int steam = s.steamPerFeed().length, draws = s.drawsPerFeed().length, pa = s.pumparoundsPerFeed().length;
+        if (values.size() != 4 + steam + draws + pa) throw new IllegalArgumentException("the set points do not fit the column's design");
+        double[] v = values.stream().mapToDouble(Double::doubleValue).toArray();
+        return new Setpoints(s.designFeedRate(), Math.max(0, Math.min(s.designFeedRate(), v[0])), v[1], v[2], v[3],
+                Arrays.copyOfRange(v, 4, 4 + steam), Arrays.copyOfRange(v, 4 + steam, 4 + steam + draws), Arrays.copyOfRange(v, 4 + steam + draws, v.length));
     }
 
     /**

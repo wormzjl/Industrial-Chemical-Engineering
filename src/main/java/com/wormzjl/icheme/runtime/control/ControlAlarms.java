@@ -129,11 +129,19 @@ final class ControlAlarms {
         watchers.remove(menu);
     }
 
-    /** Applies settings and acknowledgement requests in receipt order. */
+    /** Folds valid settings forms, processing each acknowledgement at its place in the beacon's queue. */
     void applyEdits(Map<UUID, ControlInput> inputs) {
+        if (requests.isEmpty()) return;
+        var accepted = new ControlEditBatch<AlarmSettings>();
+        var settingsAtLastAcknowledgement = new HashMap<UUID, AlarmSettings>();
         while (!requests.isEmpty()) {
             var request = requests.removeFirst();
             if (request instanceof Acknowledgement ack) {
+                var after = accepted.settings(ack.id());
+                if (after != null) {
+                    var before = settingsAtLastAcknowledgement.put(ack.id(), after);
+                    resetChangedState(ack.id(), before == null ? facts.alarm(ack.id()).settings() : before, after);
+                }
                 states.computeIfPresent(ack.id(), (id, state) -> AlarmLaw.acknowledge(state));
                 awaitingDecision.add(ack);
                 continue;
@@ -153,16 +161,20 @@ final class ControlAlarms {
                     continue;
                 }
             }
-            var before = alarm.settings();
-            if (!Objects.equals(before.sensor(), after.sensor())
-                    || before.source() != after.source()
-                    || before.comparison() != after.comparison()
-                    || before.enabled() != after.enabled()) states.remove(alarm.id());
-            var updated = alarm.edit(after);
-            facts.alarm(updated);
-            commands.advanced(edit.id(), alarm.revision(), updated.revision());
-            commands.answer(edit.sequence(), updated.revision(), ColumnCommands.APPLIED);
+            accepted.accept(edit.id(), alarm.revision(), commands, edit.sequence(), after);
         }
+        accepted.apply((id, after) -> {
+            var alarm = facts.alarm(id);
+            resetChangedState(id, settingsAtLastAcknowledgement.getOrDefault(id, alarm.settings()), after);
+            facts.alarm(alarm.edit(after));
+        });
+    }
+
+    private void resetChangedState(UUID id, AlarmSettings before, AlarmSettings after) {
+        if (!Objects.equals(before.sensor(), after.sensor())
+                || before.source() != after.source()
+                || before.comparison() != after.comparison()
+                || before.enabled() != after.enabled()) states.remove(id);
     }
 
     /** Adds the hosts whose readings the beacons and their open screens need this cadence. */
