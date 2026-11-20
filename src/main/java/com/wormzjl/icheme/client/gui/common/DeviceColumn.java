@@ -265,9 +265,13 @@ public final class DeviceColumn {
 
     public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<>(in.lead());
-        if (in.switchable()) rows.add(new Column.Group(t.get("heat_group.control"), null, List.of(new Column.Buttons(List.of(
-                position("power:off", t.get("heat_switch.off"), t.get("device_switch.off.hint"), !in.powerOn(), in.canEdit()),
-                position("power:on", t.get("heat_switch.on"), t.get("device_switch.on.hint"), in.powerOn(), in.canEdit()))))));
+        if (in.switchable()) {
+            String title = t.get("heat_group.control");
+            var switchRow = new Column.Selector(title,
+                    position("power:off", t.get("heat_switch.off"), t.get("device_switch.off.hint"), !in.powerOn(), in.canEdit()),
+                    position("power:on", t.get("heat_switch.on"), t.get("device_switch.on.hint"), in.powerOn(), in.canEdit()));
+            rows.add(new Column.Group(title, null, List.of(switchRow)));
+        }
         if (in.canEdit()) rows.addAll(settings(in, t));
         if (in.canEdit() && in.kind() == Kind.FILTER)
             rows.add(new Column.Group(t.get("device_group.solids"), null, List.of(new Column.Buttons(List.of(new Column.Button("recover", t.get("recover"), in.recoverable(), t.get("recover.hint")))))));

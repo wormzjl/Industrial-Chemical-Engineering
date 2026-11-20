@@ -147,6 +147,7 @@ public final class SimulatorPage {
                 case Column.Buttons buttons -> {
                     for (var button : buttons.buttons()) keys.add(button.key());
                 }
+                case Column.Selector selector -> keys.add(selector.key());
                 case Column.Setting setting -> keys.add(setting.key());
                 default -> {
                 }

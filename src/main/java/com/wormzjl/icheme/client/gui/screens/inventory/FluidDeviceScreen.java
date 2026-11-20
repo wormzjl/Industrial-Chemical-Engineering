@@ -12,6 +12,7 @@ import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
@@ -1148,12 +1149,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
      */
     private void keepWidgets(java.util.function.Consumer<String> action){
         door.keep(this::doorBox,(spec,slot)->{
-            // The side shown and the switch's position are latched, as the page's tab is; a display key is flat.
+            // The side shown is latched, as the page's tab is; a display key is flat.
             var button=doorButton(spec.text(),slot.x(),slot.y(),slot.w(),()->action.accept(spec.key())).latched(spec.latched()).soft(spec.soft());
             button.active=spec.active();if(spec.hint()!=null)button.setTooltip(Tooltip.create(Component.literal(spec.hint())));
             return button;
-        });
+        },(spec,slot)->addRenderableWidget(RotarySwitchWidget.of(spec,slot,FluidDeviceScreen::skin,this::settingsPending,action)));
         door.place(leftPos,topPos);
+    }
+    /** General Apply sends the switches with the device settings. */
+    private boolean settingsPending(){
+        return pending.values().stream().anyMatch(request->request.draft()==generalDraft);
     }
     /**
      * A device's page's action (DeviceColumn's keys): the other side's screen; the solids' recovery, sent at once; the

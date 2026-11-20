@@ -114,7 +114,7 @@ class MachineColumnTest {
     private static Map<String, Rect> widgets(Column column) {
         var out = new LinkedHashMap<String, Rect>();
         for (var p : column.rows())
-            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons) out.putAll(p.slots());
+            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons || p.row() instanceof Column.Selector) out.putAll(p.slots());
         return out;
     }
 
@@ -145,8 +145,11 @@ class MachineColumnTest {
             assertEquals(fields.get(kind), keys(editor), kind.name());
             var reader = place(MachineColumnSamples.sample(kind, false, true, MachineColumn.Mode.SPEED, false, texts), texts, 464);
             assertEquals(List.of(), keys(reader), kind + " reader");
-            for (var p : reader.rows())
+            for (var p : reader.rows()) {
                 if (p.row() instanceof Column.Buttons b) for (var spec : b.buttons()) assertFalse(spec.active(), kind + " reader's key " + spec.key());
+                if (p.row() instanceof Column.Selector s) assertFalse(s.target().active(), kind + " reader's switch");
+            }
+            assertEquals(kind.switched(), widgets(editor).containsKey("power:on"), kind + " switch");
         }
         // Every motor is VFD-controlled; automatic control reads the wired casing. Reset shows only while tripped.
         assertEquals(List.of("speed", "powerLimit"), keys(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, false, MachineColumn.Mode.SPEED, false, texts), texts, 464)));
@@ -155,6 +158,11 @@ class MachineColumnTest {
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("reset"));
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.GEARBOX, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("power:on"),
                 "a gearbox has no switch (A99)");
+        var turbine = place(MachineColumnSamples.sample(MachineColumn.Kind.STEAM_TURBINE, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464);
+        var selector = turbine.rows().stream().map(Column.Placed::row)
+                .filter(Column.Selector.class::isInstance).map(Column.Selector.class::cast).findFirst().orElseThrow();
+        assertEquals(List.of("Trip", "Run"), List.of(selector.off().text(), selector.on().text()));
+        assertTrue(selector.on().latched() && selector.target().active(), "Run stands, Trip acts");
     }
 
     /**

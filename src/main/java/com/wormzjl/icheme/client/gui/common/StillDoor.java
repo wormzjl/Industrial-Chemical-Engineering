@@ -53,21 +53,23 @@ public final class StillDoor {
         var rows = new ArrayList<Column.Row>();
         String heater = in.heater().key();
         var firing = new ArrayList<Column.Row>();
-        firing.add(new Column.Buttons(List.of(
+        String firingTitle = t.get("still_group.firing." + heater);
+        firing.add(new Column.Selector(firingTitle,
                 position("still_firing:off", t.get("heat_switch.off"), t.get("still_firing.off.hint." + heater), !in.firing(), in.canEdit()),
-                position("still_firing:on", t.get("heat_switch.on"), t.get("still_firing.on.hint." + heater), in.firing(), in.canEdit()))));
+                position("still_firing:on", t.get("heat_switch.on"), t.get("still_firing.on.hint." + heater), in.firing(), in.canEdit())));
         if (in.canEdit())
             firing.add(new Column.Field("stillFiring", t.get("still_field.firing." + heater), "%", t.get("still_field.firing." + heater + ".hint")));
         if (in.heldFiring() != null) firing.add(new Column.Paragraph(t.get("still_held", in.heldFiring() + " %"), Palette.ACCENT, t.get("still_held.hint")));
-        rows.add(new Column.Group(t.get("still_group.firing." + heater), t.get("still_group.firing." + heater + ".hint"), firing));
+        rows.add(new Column.Group(firingTitle, t.get("still_group.firing." + heater + ".hint"), firing));
         if (in.column()) {
             var valve = new ArrayList<Column.Row>();
-            valve.add(new Column.Buttons(List.of(
+            String refluxTitle = t.get("still_group.reflux");
+            valve.add(new Column.Selector(refluxTitle,
                     position("still_reflux:closed", t.get("still_reflux.closed"), t.get("still_reflux.closed.hint"), !in.open(), in.canEdit()),
-                    position("still_reflux:open", t.get("still_reflux.open"), t.get("still_reflux.open.hint"), in.open(), in.canEdit()))));
+                    position("still_reflux:open", t.get("still_reflux.open"), t.get("still_reflux.open.hint"), in.open(), in.canEdit())));
             if (in.canEdit()) valve.add(new Column.Field("stillReflux", t.get("still_field.reflux"), "", t.get("still_field.reflux.hint")));
             if (in.heldReflux() != null) valve.add(new Column.Paragraph(t.get("still_held", in.heldReflux()), Palette.ACCENT, t.get("still_held.hint")));
-            rows.add(new Column.Group(t.get("still_group.reflux"), t.get("still_group.reflux.hint"), valve));
+            rows.add(new Column.Group(refluxTitle, t.get("still_group.reflux.hint"), valve));
         }
         var fuel = in.fuel();
         if (fuel != null) {

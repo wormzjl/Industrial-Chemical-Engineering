@@ -207,7 +207,7 @@ class HeatControlColumnTest {
         assertInstanceOf(Column.Buttons.class, two.left().getFirst(), "the side selector heads the left");
         assertEquals(List.of(texts.get("heat_group.control"), texts.get("heat_group.target")), groups(two.left()));
         assertEquals(List.of(texts.get("heat_group.set_point"), texts.get("heat_acting.bypass")), groups(two.right()));
-        assertEquals(List.of("side:0", "side:1", "power:off", "power:on"), keys(two.left()));
+        assertEquals(List.of("side:0", "side:1", "power:on"), keys(two.left()));
         assertEquals(List.of("heatTemperature", "lowLimit", "check_lines"), keys(two.right()));
         assertEquals(HeatControlColumn.rows(in, texts), java.util.stream.Stream.concat(two.left().stream(), two.right().stream()).toList(), "one column: the left, then the right");
         var pool = new HeatControlColumn.Input(heat("KETTLE", "SHELL", true, "none", null, null, List.of()), null, true, false, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
@@ -226,49 +226,55 @@ class HeatControlColumnTest {
         assertEquals(List.of("target:outlet_temperature", "target:duty", "target:ratio", "target:column"), choices(rows).stream().map(Column.Choice::action).toList());
         assertTrue(choices(rows).getFirst().selected());
         assertTrue(choices(rows).getFirst().hint().contains(texts.get("heat_actuator.bypass")), "a target's hover names what it works");
-        assertEquals(List.of("side:0", "side:1", "power:off", "power:on", "heatTemperature", "lowLimit"), keys(rows));
-        assertEquals(List.of(true, false, false, true), latched(rows), "this side's button and On stand latched");
-        assertEquals(List.of(false, true, true, false), active(rows), "a click acts on the other side and on Off");
+        assertEquals(List.of("side:0", "side:1", "power:on", "heatTemperature", "lowLimit"), keys(rows));
+        assertEquals(List.of(true, false), latched(rows), "this side's button stands latched");
+        assertEquals(List.of(false, true), active(rows), "the other side's button acts");
+        assertTrue(selector(rows).on().latched() && selector(rows).target().active(), "On stands, Off acts");
+        assertEquals("power:off", selector(rows).target().key());
         assertTrue(flat(rows).stream().anyMatch(r -> r instanceof Column.Bar b && b.share() == 0.25), "the internal bypass's effort");
         // Switched Off: no targets; the bypass by hand.
         var off = new HeatControlColumn.Input(tube.heat(), tube.applied(), true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
         var offRows = HeatControlColumn.rows(off, texts);
         assertTrue(choices(offRows).isEmpty());
-        assertEquals(List.of("side:0", "side:1", "power:off", "power:on", "bypass", "lowLimit"), keys(offRows));
+        assertEquals(List.of("side:0", "side:1", "power:on", "bypass", "lowLimit"), keys(offRows));
+        assertTrue(selector(offRows).off().latched());
+        assertEquals("power:on", selector(offRows).target().key());
         assertTrue(groups(offRows).contains(texts.get("heat_group.manual")));
         // The shell side held at a duty: its own button is the second.
         var shell = new HeatControlColumn.Input(heat("EXCHANGER", "SHELL", true, "bypass", 0.0, null, List.of()), null, true, true, HeatUnit.Mode.DUTY, true, TemperatureUnit.CELSIUS);
         var shellRows = HeatControlColumn.rows(shell, texts);
-        assertEquals(List.of(false, true, false, true), latched(shellRows));
-        assertEquals(List.of("side:0", "side:1", "power:off", "power:on", "heatDuty", "lowLimit"), keys(shellRows));
+        assertEquals(List.of(false, true), latched(shellRows));
+        assertTrue(selector(shellRows).on().latched());
+        assertEquals(List.of("side:0", "side:1", "power:on", "heatDuty", "lowLimit"), keys(shellRows));
         // An air cooler at a fixed fan speed (owner: "AC should have duty ratio mode and target temperature mode as well"):
         // the switch at On, three targets, the fans' speed in %; no selector, no bypass, no low limit.
         var cooler = new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "fans", 1.0, null, List.of()), null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
         var coolerRows = HeatControlColumn.rows(cooler, texts);
-        assertEquals(List.of("power:off", "power:on", "fans"), keys(coolerRows), "no low limit: the target is the floor");
-        assertEquals(List.of(false, true), latched(coolerRows));
+        assertEquals(List.of("power:on", "fans"), keys(coolerRows), "no low limit: the target is the floor");
+        assertTrue(selector(coolerRows).on().latched());
         assertEquals(List.of("target:outlet_temperature", "target:duty", "target:fan_speed"), choices(coolerRows).stream().map(Column.Choice::action).toList());
         assertTrue(choices(coolerRows).get(2).selected(), "no controller, the fans running: a fixed fan speed");
-        assertEquals(texts.get("heat_switch.fans_off.hint"), buttons(coolerRows).getFirst().hint());
+        assertEquals(texts.get("heat_switch.fans_off.hint"), selector(coolerRows).target().hint());
         // Switched Off: the fans still, nothing to set.
         var still = HeatControlColumn.rows(new HeatControlColumn.Input(cooler.heat(), null, true, true, HeatUnit.Mode.OFF, false, TemperatureUnit.CELSIUS), texts);
-        assertEquals(List.of("power:off", "power:on"), keys(still));
-        assertEquals(List.of(true, false), latched(still));
+        assertEquals(List.of("power:on"), keys(still));
+        assertTrue(selector(still).off().latched());
         assertTrue(choices(still).isEmpty());
         // Held at its outlet; louvers, when the server names them, name the targets' hovers.
         var louvered = new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "louvers", 0.3, null, List.of()), null, true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
         var louveredRows = HeatControlColumn.rows(louvered, texts);
         assertTrue(choices(louveredRows).getFirst().selected());
-        assertEquals(List.of("power:off", "power:on", "heatTemperature"), keys(louveredRows));
+        assertEquals(List.of("power:on", "heatTemperature"), keys(louveredRows));
         assertTrue(choices(louveredRows).getFirst().hint().contains(texts.get("heat_actuator.louvers")));
         // A heater's coil: the switch is its burners; lit, the outlet's set point; no targets, no low limit.
         var coil = new HeatControlColumn.Input(heat("FIRED_HEATER", "RADIANT", true, "burners", 0.7, null, List.of()), null, true, false, HeatUnit.Mode.OFF, false, TemperatureUnit.CELSIUS);
-        assertEquals(List.of("power:off", "power:on"), keys(HeatControlColumn.rows(coil, texts)));
+        assertEquals(List.of("power:on"), keys(HeatControlColumn.rows(coil, texts)));
         var lit = new HeatControlColumn.Input(coil.heat(), null, true, false, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
         var litRows = HeatControlColumn.rows(lit, texts);
-        assertEquals(List.of("power:off", "power:on", "temperature"), keys(litRows));
+        assertEquals(List.of("power:on", "temperature"), keys(litRows));
         assertTrue(choices(litRows).isEmpty());
-        assertEquals(texts.get("heat_switch.burners_on.hint"), buttons(litRows).getLast().hint());
+        assertEquals(texts.get("heat_switch.burners_off.hint"), selector(litRows).target().hint());
+        assertEquals(texts.get("heat_switch.burners_on.hint"), selector(litRows).on().hint());
         // The kettle's pool: the note, no switch or fields; nothing acts.
         var pool = new HeatControlColumn.Input(heat("KETTLE", "SHELL", true, "none", null, null, List.of()), null, true, false, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
         var poolRows = HeatControlColumn.rows(pool, texts);
@@ -278,8 +284,8 @@ class HeatControlColumnTest {
         // A reader: the switch stands where it is and acts on nothing; the reader's note.
         var reader = new HeatControlColumn.Input(cooler.heat(), null, false, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
         var readerRows = HeatControlColumn.rows(reader, texts);
-        assertEquals(List.of(false, false), active(readerRows));
-        assertEquals(List.of(false, true), latched(readerRows));
+        assertFalse(selector(readerRows).target().active());
+        assertTrue(selector(readerRows).on().latched());
         assertTrue(readerRows.stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(texts.get("reader_note"))));
         var readerHolding = new HeatControlColumn.Input(louvered.heat(), null, false, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
         assertTrue(choices(HeatControlColumn.rows(readerHolding, texts)).stream().allMatch(c -> c.action() == null));
@@ -297,7 +303,7 @@ class HeatControlColumnTest {
         assertTrue(rows.stream().noneMatch(r -> r instanceof Column.Bar), "a ratio has no bar");
         assertTrue(rows.stream().noneMatch(r -> r instanceof Column.Paragraph), "complete lines: no note");
         assertTrue(groups(column).contains(texts.get("heat_acting.feed_valve")), "the plate names the real valve");
-        assertEquals(List.of("side:0", "side:1", "power:off", "power:on", "heatRatio", "lowLimit", "check_lines"), keys(column), "Check lines under the lines' note");
+        assertEquals(List.of("side:0", "side:1", "power:on", "heatRatio", "lowLimit", "check_lines"), keys(column), "Check lines under the lines' note");
         var checked = new HeatControlColumn.Input(in.heat().with("none", null, "NONE", ports, new FluidView.Lines("CHECKED", 2, List.of())), in.applied(), true, true, HeatUnit.Mode.RATIO, true, TemperatureUnit.CELSIUS);
         var checkedRows = HeatControlColumn.rows(checked, texts);
         assertTrue(flat(checkedRows).stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(texts.get("lines_note.ratio.checked", 2)) && p.colour() == Palette.WARN));
@@ -316,7 +322,7 @@ class HeatControlColumnTest {
         var in = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "feed_valve", null, lines, ports), new HeatUnit.Control(HeatUnit.Mode.COLUMN, 0, 0, 0), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
         var column = HeatControlColumn.rows(in, texts);
         assertTrue(choices(column).getLast().selected(), "the column's target, last");
-        assertEquals(List.of("side:0", "side:1", "power:off", "power:on", "check_lines"), keys(column), "nothing to set");
+        assertEquals(List.of("side:0", "side:1", "power:on", "check_lines"), keys(column), "nothing to set");
         assertTrue(flat(column).stream().anyMatch(r -> r instanceof Column.Line l && l.text().equals(texts.get("heat_effort.column", "950.8"))), "the flow its column sets");
         assertTrue(groups(column).contains(texts.get("heat_acting.feed_valve")));
         var checked = new HeatControlColumn.Input(in.heat().with("none", null, "NONE", ports, new FluidView.Lines("CHECKED", 1, List.of())), in.applied(), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
@@ -340,7 +346,7 @@ class HeatControlColumnTest {
         var in = new HeatControlColumn.Input(heat("KETTLE", "TUBE", true, "feed_valve", null, lines, ports), new HeatUnit.Control(HeatUnit.Mode.COLUMN, 0, 0, 0), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
         var column = HeatControlColumn.rows(in, texts);
         assertTrue(choices(column).getLast().selected(), "the column's target, selected");
-        assertEquals(List.of("side:0", "side:1", "power:off", "power:on", "check_lines"), keys(column), "nothing to set");
+        assertEquals(List.of("side:0", "side:1", "power:on", "check_lines"), keys(column), "nothing to set");
         var checked = new HeatControlColumn.Input(in.heat().with("none", null, "NONE", ports, new FluidView.Lines("CHECKED", 1, List.of())), in.applied(), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
         String note = texts.get("lines_note.column_heating.checked", 1);
         assertTrue(flat(HeatControlColumn.rows(checked, texts)).stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(note)), "the utility's lines note");
@@ -395,6 +401,10 @@ class HeatControlColumnTest {
         return flat(rows).stream().filter(r -> r instanceof Column.Buttons).flatMap(r -> ((Column.Buttons) r).buttons().stream()).toList();
     }
 
+    private static Column.Selector selector(List<Column.Row> rows) {
+        return flat(rows).stream().filter(Column.Selector.class::isInstance).map(Column.Selector.class::cast).findFirst().orElseThrow();
+    }
+
     private static List<Boolean> latched(List<Column.Row> rows) {
         return buttons(rows).stream().map(Column.Button::latched).toList();
     }
@@ -407,6 +417,7 @@ class HeatControlColumnTest {
         var keys = new ArrayList<String>();
         for (var r : flat(rows)) {
             if (r instanceof Column.Buttons b) for (var button : b.buttons()) keys.add(button.key());
+            else if (r instanceof Column.Selector s) keys.add(s.key());
             else if (r instanceof Column.Field f) keys.add(f.key());
         }
         assertEquals(keys.size(), new HashSet<>(keys).size(), "widget keys are distinct");

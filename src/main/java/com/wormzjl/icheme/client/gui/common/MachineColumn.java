@@ -116,11 +116,12 @@ public final class MachineColumn {
             var control = new ArrayList<Column.Row>();
             // A turbine's switch is its trip and run (plan section 3); the others' Off and On.
             String off = in.kind() == Kind.STEAM_TURBINE ? "trip" : "off", on = in.kind() == Kind.STEAM_TURBINE ? "run" : "on";
-            control.add(new Column.Buttons(List.of(position("power:off", t.get(KEY + off), t.get(KEY + off + ".hint"), !in.running(), in.canEdit()),
-                    position("power:on", t.get(KEY + on), t.get(KEY + on + ".hint"), in.running(), in.canEdit()))));
+            String title = t.get(KEY + "control");
+            control.add(new Column.Selector(title, position("power:off", t.get(KEY + off), t.get(KEY + off + ".hint"), !in.running(), in.canEdit()),
+                    position("power:on", t.get(KEY + on), t.get(KEY + on + ".hint"), in.running(), in.canEdit())));
             if (in.tripped() && in.canEdit())
                 control.add(new Column.Buttons(List.of(new Column.Button("reset", t.get(KEY + "reset"), true, t.get(KEY + "reset.hint")))));
-            rows.add(new Column.Group(t.get(KEY + "control"), null, control));
+            rows.add(new Column.Group(title, null, control));
         }
         if (in.canEdit()) rows.addAll(settings(in, t));
         // From here the texts follow the plant: these groups hold no widget.

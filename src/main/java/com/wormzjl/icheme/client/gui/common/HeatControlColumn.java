@@ -111,9 +111,11 @@ public final class HeatControlColumn {
         else if (in.burners() || in.controllable()) {
             boolean on = in.on();
             String actuator = t.get("heat_actuator." + actuator(in)), hints = in.burners() ? "heat_switch.burners_" : in.fans() ? "heat_switch.fans_" : "heat_switch.";
-            left.add(new Column.Group(t.get(in.burners() ? "heat_acting.burners" : "heat_group.control"), null, List.of(new Column.Buttons(List.of(
+            String title = t.get(in.burners() ? "heat_acting.burners" : "heat_group.control");
+            var switchRow = new Column.Selector(title,
                     position("power:off", t.get("heat_switch.off"), t.get(hints + "off.hint", actuator), !on, in.canEdit()),
-                    position("power:on", t.get("heat_switch.on"), t.get(hints + "on.hint", actuator), on, in.canEdit()))))));
+                    position("power:on", t.get("heat_switch.on"), t.get(hints + "on.hint", actuator), on, in.canEdit()));
+            left.add(new Column.Group(title, null, List.of(switchRow)));
             if (on && in.controllable()) {
                 var targets = new ArrayList<Column.Row>();
                 for (var key : targets(in))

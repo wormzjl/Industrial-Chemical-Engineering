@@ -120,6 +120,15 @@ public final class KitDoor {
      * shows them.
      */
     public void keep(BiFunction<Column.Field, Rect, ? extends AbstractWidget> field, BiFunction<Column.Button, Rect, ? extends AbstractWidget> button) {
+        keep(field, button, (spec, slot) -> {
+            throw new IllegalArgumentException("No widget factory for selector " + spec.key());
+        });
+    }
+
+    /** Keeps the fields, buttons and rotary selectors of a door. */
+    public void keep(BiFunction<Column.Field, Rect, ? extends AbstractWidget> field,
+                     BiFunction<Column.Button, Rect, ? extends AbstractWidget> button,
+                     BiFunction<Column.Selector, Rect, ? extends AbstractWidget> selector) {
         for (var column : columns)
             for (var p : column.rows()) {
                 if (p.row() instanceof Column.Field f) {
@@ -128,6 +137,9 @@ public final class KitDoor {
                 } else if (p.row() instanceof Column.Wide w) {
                     var slot = p.slots().get(w.key());
                     keepField(w.key(), field.apply(new Column.Field(w.key(), "", "", w.hint()), slot), slot);
+                } else if (p.row() instanceof Column.Selector s) {
+                    var slot = p.slots().get(s.key());
+                    widgets.keep(selector.apply(s, slot), slot);
                 } else if (p.row() instanceof Column.Buttons b) for (var spec : b.buttons()) {
                     var slot = p.slots().get(spec.key());
                     widgets.keep(button.apply(spec, slot), slot);

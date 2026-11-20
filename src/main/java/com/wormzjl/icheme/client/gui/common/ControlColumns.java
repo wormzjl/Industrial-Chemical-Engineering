@@ -172,6 +172,11 @@ public final class ControlColumns {
 
     public static List<Column.Row> loop(
             View v, String sensorHint, BiFunction<String, Object[], String> text) {
+        return loop(v, sensorHint, true, text);
+    }
+
+    public static List<Column.Row> loop(
+            View v, String sensorHint, boolean canEdit, BiFunction<String, Object[], String> text) {
         java.util.function.Function<String, String> t =
                 k -> text.apply("control." + k, new Object[0]);
         var input = new ArrayList<Column.Row>();
@@ -204,10 +209,9 @@ public final class ControlColumns {
                         List.of(
                                 new Column.Line(t.apply("name"), Palette.TEXT),
                                 new Column.Wide("name", t.apply("name")),
-                                new Column.Buttons(
-                                        List.of(
-                                                button("off", t.apply("off"), !v.enabled()),
-                                                button("on", t.apply("on"), v.enabled()))),
+                                new Column.Selector(t.apply("settings"),
+                                        new Column.Button("off", t.apply("off"), canEdit && v.enabled(), null, !v.enabled()),
+                                        new Column.Button("on", t.apply("on"), canEdit && !v.enabled(), null, v.enabled())),
                                 new Column.Field(
                                         "target",
                                         t.apply("target"),

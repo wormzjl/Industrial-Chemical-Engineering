@@ -22,6 +22,16 @@ public final class RotarySwitchWidget extends AbstractButton {
     private final BooleanSupplier enabled;
     private final Consumer<Boolean> command;
 
+    /** Binds a selector to its column slot and the screen's existing actions. */
+    public static RotarySwitchWidget of(Column.Selector selector, Rect slot, Supplier<Skin> skin,
+                                       BooleanSupplier waiting, Consumer<String> action) {
+        var target = selector.target();
+        var hint = target.hint() == null ? null : Component.literal(target.hint());
+        return new RotarySwitchWidget(slot, Component.literal(selector.title()), Component.literal(selector.off().text()),
+                Component.literal(selector.on().text()), hint, skin, () -> selector.state(waiting.getAsBoolean()),
+                target::active, on -> action.accept((on ? selector.on() : selector.off()).key()));
+    }
+
     /**
      * The caller supplies the visible position, pending flag, permission, and current skin. A press queues the opposite
      * position. A pending position remains interactive.

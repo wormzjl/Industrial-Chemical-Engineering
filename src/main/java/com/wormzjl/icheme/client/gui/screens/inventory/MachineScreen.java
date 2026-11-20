@@ -14,6 +14,7 @@ import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
@@ -48,12 +49,13 @@ import org.lwjgl.glfw.GLFW;
 public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private final KitDoor door = new KitDoor();
     /** The drafts: the switch's position, what a driver regulates, the entries as typed; taken from the view until edited. */
-    private boolean running = true, drafted;
+    private boolean running = true;
     private MachineColumn.Mode mode = MachineColumn.Mode.SPEED;
     private String speed = "", limit = "", ratio = "", nameDraft, message = "";
     private int sequence;
     private int latestApply;
-    private long draftRevision;
+    private long draftRevision, savedRevision;
+    private @Nullable MachineView followedView;
     private record Pending(MachineNetwork.Action action, long draftRevision) {}
     private final Map<Integer, Pending> pending = new LinkedHashMap<>();
     private @Nullable String hovered;
@@ -92,6 +94,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     /** Whether an edit awaits its answer. */
     private boolean waiting() {
         return !pending.isEmpty();
+    }
+
+    private boolean settingsPending() {
+        return pending.values().stream().anyMatch(request -> request.action() == MachineNetwork.Action.APPLY);
     }
 
     private MachineColumn.Kind kind() {
@@ -139,7 +145,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         var rows = rows();
         int side = FluidGuiLayout.side(imageWidth);
         door.layout(new Rect(10, FluidGuiLayout.DOOR_TOP, side - 10, imageHeight - FluidGuiLayout.DOOR_FOOT - FluidGuiLayout.DOOR_TOP), rows, m);
-        door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, MachineScreen::skin)));
+        door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, MachineScreen::skin)),
+                (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, MachineScreen::skin, this::settingsPending, this::act)));
         signature = signature(rows);
         // The one tab, latched; the theme key.
         var tab = FluidGuiLayout.tabs(imageWidth, 1).getFirst();
@@ -205,16 +212,21 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         return addRenderableWidget(box);
     }
 
-    /** Takes the drafts from the view: at the first view, and when an answer arrives while the player has not edited since. */
-    private void follow() {
+    /** Follows published settings while the form is clean. Returns whether the kept text fields need new values. */
+    private boolean follow() {
         var v = menu.view();
-        if (v == null || drafted) return;
-        drafted = true;
+        if (v == null || v == followedView || draftRevision != savedRevision || settingsPending()) return false;
+        followedView = v;
         running = v.settings().running();
         mode = MachineColumn.Mode.of(v.settings().mode());
-        speed = String.format(Locale.ROOT, "%.0f", MachineColumn.speedEntry(v));
-        limit = v.settings().powerLimit() > 0 ? Format.number(v.settings().powerLimit() / 1000) : "";
-        ratio = v.settings().ratio() > 0 ? String.format(Locale.ROOT, "%.2f", v.settings().ratio()) : "0";
+        String nextSpeed = String.format(Locale.ROOT, "%.0f", MachineColumn.speedEntry(v));
+        String nextLimit = v.settings().powerLimit() > 0 ? Format.number(v.settings().powerLimit() / 1000) : "";
+        String nextRatio = v.settings().ratio() > 0 ? String.format(Locale.ROOT, "%.2f", v.settings().ratio()) : "0";
+        boolean changed = !speed.equals(nextSpeed) || !limit.equals(nextLimit) || !ratio.equals(nextRatio);
+        speed = nextSpeed;
+        limit = nextLimit;
+        ratio = nextRatio;
+        return changed;
     }
 
     private void act(String key) {
@@ -262,15 +274,15 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         if (action == MachineNetwork.Action.APPLY) latestApply = sent;
         message = "";
         MachineNetwork.edit(menu.containerId, sent, action, settings);
-        rebuildWidgets();
     }
 
     /** What the widgets show and where they stand: the screen rebuilds them only when this changes. */
     private String signature(List<Column.Row> rows) {
-        var out = new StringBuilder().append(menu.view() != null).append(canEdit()).append(waiting());
+        var out = new StringBuilder().append(menu.view() != null).append(canEdit());
         for (var p : Column.place(rows, 10, FluidGuiLayout.DOOR_TOP, FluidGuiLayout.side(imageWidth) - 10, GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
             if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) out.append('|').append(spec.key()).append(spec.active()).append(spec.latched()).append(p.slots().get(spec.key()));
+            if (p.row() instanceof Column.Selector s) out.append('|').append(s.key()).append(s.on().latched()).append(p.slots().get(s.key()));
             if (p.row() instanceof Column.Field f) out.append('|').append(f.key()).append(p.slots().get(f.key()));
         }
         return out.toString();
@@ -288,13 +300,13 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 if (minecraft != null && minecraft.player != null) minecraft.player.sendSystemMessage(notice);
             } else if (sent.action() == MachineNetwork.Action.APPLY && latestApply == reply.sequence()
                     && sent.draftRevision() == draftRevision) {
-                drafted = false;
-                signature = "";
+                savedRevision = sent.draftRevision();
+                followedView = null;
             }
         }
-        follow();
+        boolean fieldsChanged = follow();
         gatherIds();
-        if (!signature(rows()).equals(signature)) rebuildWidgets();
+        if (fieldsChanged || !signature(rows()).equals(signature)) rebuildWidgets();
     }
 
     @Override

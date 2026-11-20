@@ -315,7 +315,7 @@ class DeviceColumnTest {
     private static Map<String, Rect> widgets(Column column) {
         var out = new LinkedHashMap<String, Rect>();
         for (var p : column.rows())
-            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons) out.putAll(p.slots());
+            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons || p.row() instanceof Column.Selector) out.putAll(p.slots());
         return out;
     }
 
@@ -488,11 +488,13 @@ class DeviceColumnTest {
         var rows = DeviceColumn.rows(input(Kind.PUMP, true, true, DeviceColumn.Valve.NONE, 2, "", "volume"), texts);
         var control = (Column.Group) rows.getFirst();
         assertEquals("Control", control.title());
-        var positions = ((Column.Buttons) control.rows().getFirst()).buttons();
-        assertEquals(List.of("power:off", "power:on"), positions.stream().map(Column.Button::key).toList());
-        assertTrue(positions.get(1).latched() && !positions.get(1).active() && positions.get(0).active(), "On stands, Off acts");
-        var reader = ((Column.Buttons) ((Column.Group) DeviceColumn.rows(input(Kind.PUMP, false, true, DeviceColumn.Valve.NONE, 2, "", "volume"), texts).getFirst()).rows().getFirst()).buttons();
-        assertTrue(reader.stream().noneMatch(Column.Button::active), "a reader sees the switch and moves nothing");
+        var selector = assertInstanceOf(Column.Selector.class, control.rows().getFirst());
+        assertEquals("power:on", selector.key());
+        assertEquals("power:off", selector.target().key());
+        assertTrue(selector.on().latched() && selector.target().active(), "On stands, Off acts");
+        var readerGroup = (Column.Group) DeviceColumn.rows(input(Kind.PUMP, false, true, DeviceColumn.Valve.NONE, 2, "", "volume"), texts).getFirst();
+        var reader = assertInstanceOf(Column.Selector.class, readerGroup.rows().getFirst());
+        assertTrue(reader.on().latched() && !reader.target().active(), "a reader sees the switch and moves nothing");
 
         var flow = DeviceColumn.rows(input(Kind.VALVE, true, false, DeviceColumn.Valve.MASS_FLOW, 2, "", "volume"), texts);
         var setPoint = (Column.Group) flow.getFirst();

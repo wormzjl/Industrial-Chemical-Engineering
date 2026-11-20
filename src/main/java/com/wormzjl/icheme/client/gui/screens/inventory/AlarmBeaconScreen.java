@@ -11,6 +11,7 @@ import com.wormzjl.icheme.client.gui.common.kit.DoorInput;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
@@ -179,8 +180,12 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
                 symbol(draft.unit), status, reading, channel ? "" : symbol(readingUnit), view.getBoolean("onBus"), submitted.isEmpty() ? reply : "…");
     }
 
+    private boolean canEdit() {
+        return view.contains("settings") && menu.player().mayBuild();
+    }
+
     private List<Column.Row> rows() {
-        if (!choosing) return AlarmColumns.rows(doorView(), (k, a) -> tr(k, a));
+        if (!choosing) return AlarmColumns.rows(doorView(), canEdit(), (k, a) -> tr(k, a));
         var choices = new ArrayList<ControlColumns.Choice>();
         for (var t : inputs())
             choices.add(new ControlColumns.Choice("sensor:" + t.getUUID("id"), t.getString("label"), t.getUUID("id").equals(draft.sensor)));
@@ -192,7 +197,8 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         var v = doorView();
         return choosing + "|" + inputs().stream().map(t -> t.getUUID("id")).toList() + "|" + view.getInt("inputPage") + "|"
                 + view.getInt("inputPages") + "|" + v.enabled() + v.anyAlarm() + v.alarmChannel() + v.above() + "|" + v.unit()
-                + "|" + draft.sensor + "|" + view.getLong("revision") + "|" + submitted.isEmpty() + "|" + reply + "|" + !v.reading().isEmpty();
+                + "|" + draft.sensor + "|" + view.getLong("revision") + "|" + submitted.isEmpty() + "|" + reply + "|" + !v.reading().isEmpty()
+                + "|" + canEdit();
     }
 
     @Override
@@ -204,11 +210,13 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         var rows = rows();
         door.layout(new Rect(10, DialogColumns.TOP, WIDTH - 20, imageHeight - DialogColumns.TOP - DialogColumns.FOOTER), rows, m);
         door.place(rows, m);
-        door.keep(this::field, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AlarmBeaconScreen::skin)));
+        door.keep(this::field, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AlarmBeaconScreen::skin)),
+                (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, AlarmBeaconScreen::skin,
+                        () -> !submitted.isEmpty(), this::act)));
         var footer = DialogColumns.footer(WIDTH, imageHeight, 1);
         var apply = addRenderableWidget(new SkinButton(leftPos + footer.get(0).x(), topPos + footer.get(0).y(), footer.get(0).w(), footer.get(0).h(),
                 Component.literal(tr("alarm_beacon.apply")), b -> apply(), AlarmBeaconScreen::skin).primary(true));
-        apply.active = view.contains("settings") && menu.player().mayBuild();
+        apply.active = canEdit();
         var help = tour.key(ScreenTours.help(imageWidth).moved(leftPos, topPos), AlarmBeaconScreen::skin);
         if (help != null) addRenderableWidget(help);
         door.place(leftPos, topPos);
@@ -242,7 +250,11 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
     }
 
     private void act(String key) {
-        if (key.equals("input")) {
+        if (key.equals("off") || key.equals("on")) {
+            if (!canEdit()) return;
+            changed();
+            draft.enabled = key.equals("on");
+        } else if (key.equals("input")) {
             choosing = true;
             door.reset();
         } else if (key.equals("back")) {
@@ -258,7 +270,6 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         } else {
             changed();
             switch (key) {
-                case "off", "on" -> draft.enabled = key.equals("on");
                 case "source:input" -> draft.anyAlarm = false;
                 case "source:any" -> {
                     draft.anyAlarm = true;
@@ -290,7 +301,7 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
     }
 
     private void apply() {
-        if (!view.contains("settings") || !menu.player().mayBuild()) return;
+        if (!canEdit()) return;
         if (draft.enabled && !draft.anyAlarm && draft.sensor == null) {
             reply = tr("alarm_beacon.no_inputs");
             rebuildWidgets();

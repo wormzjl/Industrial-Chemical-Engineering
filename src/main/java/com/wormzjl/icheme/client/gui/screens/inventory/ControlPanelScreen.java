@@ -430,6 +430,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         d.action == ControlSettings.Action.OUTLET,
                         variable),
                 sensorHint(input),
+                menu.player().mayBuild(),
                 ControlPanelScreen::tr);
     }
 
@@ -582,14 +583,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 this::field,
                 (spec, slot) ->
                         addRenderableWidget(
-                                SkinButton.of(spec, slot, this::act, ControlPanelScreen::skin)));
+                                SkinButton.of(spec, slot, this::act, ControlPanelScreen::skin)),
+                (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, ControlPanelScreen::skin,
+                        () -> loopPending(selected), this::act)));
         var selector = OperationColumn.dcsSelectorSlot(door.columns());
         if (selector != null) {
             String key = "gui.icheme." + OperationColumn.KEY;
             var widget = new RotarySwitchWidget(selector, Component.translatable(key + "group.control"),
                     Component.translatable(key + "off"), Component.translatable(key + "on"), Component.translatable(key + "group.control.hint"), ControlPanelScreen::skin,
                     this::columnSwitch,
-                    () -> page.equals("column") && operation != null, on -> act(on ? "start" : "stop"));
+                    () -> page.equals("column") && operation != null && menu.player().mayBuild(), on -> act(on ? "start" : "stop"));
             door.keep(addRenderableWidget(widget), selector);
         }
         if (layout.chooser() != null) {
@@ -689,7 +692,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + converters.stream().map(c -> c.getLong("id")).toList()
                 + "/" + (converterTag() == null ? "" : converterFields(converterTag()))
                 + "/" + (converterTag() == null ? "" : converterMode(converterTag()))
-                + "/" + converterPending() + "/" + loopPending(selected);
+                + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild();
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -769,7 +772,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             page = "column";
             ControlNetwork.selectColumn(menu.containerId, column);
         } else if (page.equals("column") && (key.equals("start") || key.equals("stop"))) {
-            if (operation != null)
+            if (operation != null && menu.player().mayBuild())
                 sendColumn(key.equals("stop") ? ColumnCommands.Action.STOP : ColumnCommands.Action.START, List.of());
             return;
         } else if (key.startsWith("controller:")) {
@@ -780,10 +783,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             door.reset();
         } else if (key.equals("input") || key.equals("output")) page = key;
         else if (key.equals("back")) page = "loop";
-        else if (d != null) {
+        else if (key.equals("on") || key.equals("off")) {
+            if (d == null || !menu.player().mayBuild()) return;
             d.changed();
-            if (key.equals("on") || key.equals("off")) d.enabled = key.equals("on");
-            else if (key.startsWith("sensor:")) {
+            d.enabled = key.equals("on");
+        } else if (d != null) {
+            d.changed();
+            if (key.startsWith("sensor:")) {
                 var prior = input();
                 d.sensor = UUID.fromString(key.substring(7));
                 var input = input();

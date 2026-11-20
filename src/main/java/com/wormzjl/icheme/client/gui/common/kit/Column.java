@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * correctly"): a text wider than its row wraps, and a button row whose texts do not fit side by side stacks its buttons.
  */
 public final class Column {
-    public sealed interface Row permits Group, Line, Paragraph, Choice, Field, Wide, Reading, Setting, Buttons, Bar, Split, Gauge, Gap {
+    public sealed interface Row permits Group, Line, Paragraph, Choice, Field, Wide, Reading, Setting, Buttons, Selector, Bar, Split, Gauge, Gap {
     }
 
     /**
@@ -111,6 +111,21 @@ public final class Column {
 
         public Button(String key, String text, boolean active, @Nullable String hint, boolean latched) {
             this(key, text, active, hint, latched, false);
+        }
+    }
+
+    /** One rotary control with two named positions and the action and hint for each position. */
+    public record Selector(String title, Button off, Button on) implements Row {
+        public String key() {
+            return on.key();
+        }
+
+        public Button target() {
+            return on.latched() ? off : on;
+        }
+
+        public RotarySwitch.State state(boolean waiting) {
+            return new RotarySwitch.State(on.latched(), waiting);
         }
     }
 
@@ -348,6 +363,11 @@ public final class Column {
                     slots.put(b.buttons().get(i).key(), stacked ? new Rect(x, y + i * h.buttons(), w, WIDGET) : new Rect(x + i * (bw + BUTTON_GAP), y, bw, WIDGET));
                 yield new Placed(row, new Rect(x, y, w, stacked ? n * h.buttons() : h.buttons()), slots, List.of(), 0, null);
             }
+            case Selector s -> {
+                int width = Math.min(w, RotarySwitch.WIDTH);
+                slots.put(s.key(), new Rect(x + (w - width) / 2, y, width, RotarySwitch.COMPACT_HEIGHT));
+                yield new Placed(row, new Rect(x, y, w, RotarySwitch.COMPACT_HEIGHT), slots, List.of(), 0, null);
+            }
             case Bar ignored -> new Placed(row, new Rect(x, y, w, h.bar()), slots, List.of(), 0, null);
             case Split s -> {
                 // The bar, 8 px, then one legend line a share; a label cut only where a row is narrower than a share's
@@ -514,6 +534,8 @@ public final class Column {
                     skin.text(c, texts.getLast(), box.right() + 3, bar.y(), Palette.MUTED);
                 }
                 case Buttons ignored -> {
+                }
+                case Selector ignored -> {
                 }
                 case Gap ignored -> {
                 }

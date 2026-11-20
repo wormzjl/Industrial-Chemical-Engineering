@@ -4,6 +4,8 @@ package com.wormzjl.icheme.client.gui.common.kit;
 public final class RotarySwitch {
     public static final int WIDTH = 100;
     public static final int HEIGHT = 36;
+    public static final int COMPACT_HEIGHT = 28;
+    private static final int MIN_WIDTH = 80;
 
     /** The visible position and whether an operator command awaits the engine. */
     public record State(boolean on, boolean waiting) {
@@ -13,13 +15,13 @@ public final class RotarySwitch {
     }
 
     /**
-     * Draws in a slot of at least {@link #WIDTH} by {@link #HEIGHT}. The amber pilot distinguishes a pending command.
-     * The legends use the panel's ink.
+     * Draws in a slot at least 80 by {@link #COMPACT_HEIGHT} pixels. The amber pilot distinguishes a pending command.
+     * The legends use the panel's ink and fit the room beside the collar.
      */
     public static void draw(Canvas c, Skin skin, Rect slot, State position, String off, String on, boolean hover) {
-        if (slot.w() < WIDTH || slot.h() < HEIGHT) throw new IllegalArgumentException("Slot too small for rotary switch");
+        if (slot.w() < MIN_WIDTH || slot.h() < COMPACT_HEIGHT) throw new IllegalArgumentException("Slot too small for rotary switch");
         int x = slot.x() + slot.w() / 2;
-        int y = slot.y() + slot.h() / 2;
+        int y = slot.y() + Math.min(slot.h() / 2, slot.h() - 15);
         int tick = (skin.tone(Palette.MUTED) & 0x00FFFFFF) | 0xD3000000;
         c.batch(() -> {
             disc(c, x, y + 1, 13, 0xC02B2D2B, 0xC0131615);
@@ -34,13 +36,12 @@ public final class RotarySwitch {
             c.fill(x - 12, y - 12, x - 10, y - 11, tick);
             c.fill(x + 11, y - 12, x + 13, y - 11, tick);
         });
-        legend(c, skin, off, x - 18, y - 8, true);
-        legend(c, skin, on, x + 16, y - 8, false);
+        legend(c, skin, off, x - 18, y - 8, x - 20 - slot.x(), true);
+        legend(c, skin, on, x + 16, y - 8, slot.right() - x - 18, false);
     }
 
-    private static void legend(Canvas c, Skin skin, String text, int edge, int y, boolean rightAligned) {
+    private static void legend(Canvas c, Skin skin, String text, int edge, int y, int available, boolean rightAligned) {
         int width = c.measure().width(text);
-        int available = 20;
         if (width <= available) {
             skin.text(c, text, rightAligned ? edge - width : edge, y, Palette.TEXT);
         } else {
