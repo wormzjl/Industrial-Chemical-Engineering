@@ -1,3 +1,4 @@
+import com.wormzjl.icheme.client.gui.common.CompositionPhase;
 import com.wormzjl.icheme.client.gui.common.AssemblyColumn;
 import com.wormzjl.icheme.client.gui.common.AssemblyDiagram;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
@@ -85,7 +86,7 @@ final class OperationPrototypes {
     }
 
     private static GuiPrototypes.Prototype phaseInspection(String name, int width, int height) {
-        var selection = Map.of(new StreamKey(CompositionKind.FEED, 0), FluidPhase.ORGANIC);
+        var selection = Map.of(new StreamKey(CompositionKind.FEED, 0), CompositionPhase.ORGANIC);
         return new GuiPrototypes.Prototype(name, width, height,
                 (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.INPUT, selection), true);
     }
@@ -246,7 +247,7 @@ final class OperationPrototypes {
     }
 
     private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
-                             OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, FluidPhase> selections) {
+                             OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
         var t = GuiPrototypes.DIALOG;
         d.title(t.get(AssemblyColumn.KEY + "title"));
         var tabs = AssemblyColumn.tabs(true, true, t);
@@ -286,7 +287,7 @@ final class OperationPrototypes {
     }
 
     private static void drawReadout(GuiPrototypes.Door d, Page page, OperationColumn.Input in, boolean on, OperationColumn.Layout layout,
-                                    InformationDetail detail, Group group, Map<StreamKey, FluidPhase> selections) {
+                                    InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
         var t = GuiPrototypes.DIALOG;
         var box = d.well(layout.glass());
         if (page == Page.COMPOSITIONS) {

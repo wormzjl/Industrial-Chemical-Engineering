@@ -1,3 +1,4 @@
+import com.wormzjl.icheme.client.gui.common.CompositionPhase;
 import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
@@ -329,7 +330,7 @@ final class EquipmentOverviewPrototypes {
                 new PhaseShare(FluidPhase.AQUEOUS, .225, .045, List.of(new Fraction("Water", 1, 1)))), 350, 31.5);
         var view = OperationPrototypes.crude(0, 0, 0).withReadings(
                 List.of(new Composition(CompositionKind.FEED, 0, fractions, state)), null, null);
-        var selection = Map.of(new OperationReadouts.StreamKey(CompositionKind.FEED, 0), FluidPhase.ORGANIC);
+        var selection = Map.of(new OperationReadouts.StreamKey(CompositionKind.FEED, 0), CompositionPhase.ORGANIC);
         Rect lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
         var catalog = MaterialCatalog.bundled();
         var reading = OperationReadouts.layout(OperationReadouts.Page.COMPOSITIONS, view, OperationPrototypes.UNITS,

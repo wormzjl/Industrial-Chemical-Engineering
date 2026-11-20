@@ -1,6 +1,9 @@
 import com.wormzjl.icheme.client.gui.common.CompositionCard;
+import com.wormzjl.icheme.client.gui.common.CompositionPhase;
 import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters;
+import com.wormzjl.icheme.client.gui.common.DenseLabel;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.VesselComposition;
@@ -16,7 +19,7 @@ import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
-import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -50,6 +53,8 @@ final class VesselOverviewRender {
         }
         out.add(new GuiPrototypes.Prototype(PREFIX + "drum-wide", 720, 320,
                 (d, s) -> draw(d, drum(false, false), false, false, true)));
+        out.add(new GuiPrototypes.Prototype(PREFIX + "dense-composition", 620, 160,
+                (d, s) -> drawDenseComposition(d)));
         out.add(sheet("drum-unsettled", false, (d, s) -> draw(d, drum(true, true), false, false, false)));
         out.add(sheet("drum-accessories-minimum", true, (d, s) -> draw(d, drum(false, false), false, true, false)));
         return out;
@@ -223,7 +228,7 @@ final class VesselOverviewRender {
                 {0, .014, .023, 0, .108, .117, .16}, {0, 0, 0, .035, 0, 0, 0}, {.026, .021, 0, 0, 0, 0, 0}},
                 322.15, 256_000.0, COMPONENTS, WEIGHTS)
                 : VesselComposition.inventory(s.view().state(), COMPONENTS, WEIGHTS);
-        var selected = feed ? FluidPhase.ORGANIC : null;
+        var selected = feed ? CompositionPhase.ORGANIC : null;
         var reading = OperationReadouts.vesselComposition(feed ? "Feed" : t.get("overview.inventory"), !feed, sample,
                 selected, units, GuiPrototypes.DIALOG, table.w(), d.m,
                 id -> catalog.name(id).english().replace(" (estimated)", ""), compact || CompositionCard.compactFor(table.w()), !compact);
@@ -237,6 +242,35 @@ final class VesselOverviewRender {
         EquipmentOverviewPrototypes.tab(d, new Rect(right - 18, y, 18, 16), "›", false);
         if (compact)
             EquipmentOverviewPrototypes.tab(d, new Rect(left + 22, y, right - left - 44, 16), t.get("overview.whole_sample"), false);
+    }
+
+    /** Two accepted samples held in different storage rows use the same dense tab. */
+    private static void drawDenseComposition(GuiPrototypes.Door d) {
+        var catalog = MaterialCatalog.bundled();
+        var model = DenseLabel.model(catalog);
+        var axis = List.of("CarbonDioxide");
+        double weight = model.molecularWeight(model.components().indexOf(axis.getFirst()));
+        var inventory = new FluidView.State(8_000_000, 310, 1, 14_000 * weight, new double[]{0, 0, 1},
+                new double[][]{{0}, {0}, {14_000}}, SolidInventory.EMPTY, 1);
+        var stock = VesselComposition.inventory(inventory, axis, List.of(weight), model);
+        var fractions = List.of(new OperationView.Fraction(axis.getFirst(), 1, 1));
+        var accepted = new OperationView.StreamState(310, 9_000_000, OperationView.ReadingSource.NOZZLE,
+                List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, 1, 1, fractions)), 100, 100 * weight);
+        var feed = new OperationView.Composition(OperationView.CompositionKind.FEED, 0, fractions, accepted);
+        var column = OperationPrototypes.crude(0, 0, 0).withReadings(List.of(feed), null, null);
+        var key = new OperationReadouts.StreamKey(feed.kind(), feed.index());
+        var t = GuiPrototypes.DIALOG;
+        var units = OperationPrototypes.UNITS;
+        java.util.function.Function<String, String> names = id -> catalog.name(id).english();
+        d.title("Dense fluid at 310 K");
+        var left = d.well(new Rect(8, 42, 296, 108));
+        var right = d.well(new Rect(316, 42, 296, 108));
+        var stockReading = OperationReadouts.vesselComposition("Vessel inventory", true, stock, CompositionPhase.DENSE,
+                units, t, left.w(), d.m, names, false);
+        var feedReading = OperationReadouts.layout(OperationReadouts.Page.COMPOSITIONS, column, units, t, right.w(), d.m,
+                InformationDetail.NORMAL, OperationReadouts.Group.INPUT, names, null, Map.of(key, CompositionPhase.DENSE), false);
+        stockReading.draw(d.c, left, 0, d.m, d.skin);
+        feedReading.draw(d.c, right, 0, d.m, d.skin);
     }
 
     private static ScrollView scroll(GuiPrototypes.Door d, Rect area, int contentHeight) {
