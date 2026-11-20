@@ -15,7 +15,9 @@ Up: [code guide](README.md)
 
 ## In one paragraph
 
-The air of every dimension is divided into 16 m cubes (a chunk section). Each cube holds four amounts: toxic, combustible, corrosive, particulate. An amount is a sum of released moles, each divided by its compound's reference (IDLH for toxic and corrosive, the lower flammability limit for combustible; particulate is mass over 1.75 g/m³). The **index** of a cube is its amount over the air it holds, so index 1 means "at the reference". The fluid network's releases are queued; every 100 ticks a worker job steps the field (exchange with the six face neighbours, an upward drift, settling, decay, truncation) and the server thread installs the result. Effects, ignition, the meter and the monitor only read the installed field. Pollution never refuses a world and never stops the server: every entry point is guarded, and a part that fails three passes in a row turns itself off for the session.
+Each 16 m cube holds four amounts for toxic, combustible, corrosive and particulate pollution. For gases the amount is the sum of released moles divided by each compound's reference. Toxic and corrosive references describe acute health effects. Combustible references use the lower flammability limit and particulate uses 1.75 g/m³. The cube's **index** divides its amount by the air it holds, so index 1 means the reference is reached. Every 100 ticks a worker takes queued releases and steps the field through exchange, upward drift, settling, decay and truncation. The server installs the result. Effects, ignition, the meter and the monitor read the installed field. Guarded entry points keep pollution failures from refusing a world or stopping the server. A part that fails three passes in a row disables itself for the session.
+
+The first combustible warning is at index 0.1, or 10% of the lower flammability limit. The material catalog uses a health-based IDLH, an AEGL-3 or another sourced acute health reference for toxicity. Fire-capped IDLH values describe the combustible warning. Ground deposits use the same health weights as the air and retain their separate compound inventory.
 
 ## Class map
 
@@ -45,7 +47,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `PollutionEngine` | One dimension: installed field and ground, their ledgers, pending releases and deposits, the pass in flight (`begin`, `complete`, `failed`), `burn`. |
 | `PollutionStore` | `icheme_pollution` on the overworld, for every dimension. Never throws. |
 | `PollutionCommands` | `/icheme pollution get|add|clear|ledger`. |
-| `PollutionEffects` | Status effects, damage, corroded armour, dust particles; at most 256 cubes a pass; `water`: a swimmer in a polluted column. |
+| `PollutionEffects` | Status effects, damage and corroded armour in up to 256 cubes per pass. `water` handles exposure while swimming in a polluted column. |
 | `GroundGrowth` | Crop, tree and bonemeal events on polluted ground. |
 | `GroundSoil`, `world/level/block/PollutedSoilBlock` | The picks on the world pass (kills, then spoils, along a 4-block walk; plain `setBlock`); the soil's recovery on its random tick. |
 | `Ignition`, `Blasts` | Ignition sources in flammable cubes, combustion and the chain queue. Fully loaded footprints use the normal explosion. Partial footprints use the same vanilla block rays over live and saved terrain for registered standalone devices. |
@@ -136,7 +138,7 @@ Not sources: the blanketing vent, a still pot, a relief run, a device a player b
 
 ## Config (`pollution`)
 
-`enabled`, `halfLifeOpenMinutes`, `halfLifeEnclosedMinutes`, `cutoff`, `maxActiveCubes`, `effects`, `particles`, `explosions`, `blockDamage`, `explosionPowerCap`, `equipmentBreach`, `mapOverlay`, `groundGrowth`, `groundWater`, `groundBlocks`.
+`enabled`, `halfLifeOpenMinutes`, `halfLifeEnclosedMinutes`, `cutoff`, `maxActiveCubes`, `effects`, `explosions`, `blockDamage`, `explosionPowerCap`, `equipmentBreach`, `mapOverlay`, `groundGrowth`, `groundWater`, `groundBlocks`.
 
 ## Tests and gates
 

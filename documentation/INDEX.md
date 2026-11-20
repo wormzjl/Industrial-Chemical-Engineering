@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-20-pollution-and-command-order/](2026-11-20-pollution-and-command-order/README.md) | Pollution visibility, toxic references and same-interval command precedence | In progress since 2026-11-20 |
 | [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel overview layout, local status and shared composition cards | In progress since 2026-11-20 |
 | [2026-11-20-column-designer-readouts/](2026-11-20-column-designer-readouts/README.md) | Column compositions, flow rates and JSON copy, member specs and the test-world simulator | In progress since 2026-11-20 |
 | [2026-11-20-furnace-fuel-buffer/](2026-11-20-furnace-fuel-buffer/README.md) | One minute of rated furnace firing on methane | In progress since 2026-11-20 |
