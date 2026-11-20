@@ -52,7 +52,7 @@ final class VesselOverviewRender {
             out.add(sheet("sphere" + suffix, compact, (d, s) -> draw(d, sphere(), false, false, true)));
         }
         out.add(new GuiPrototypes.Prototype(PREFIX + "drum-wide", 720, 320,
-                (d, s) -> draw(d, drum(false, false), false, false, true)));
+                (d, s) -> draw(d, drum(false, false), false, false, true), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "dense-composition", 620, 160,
                 (d, s) -> drawDenseComposition(d)));
         out.add(sheet("drum-unsettled", false, (d, s) -> draw(d, drum(true, true), false, false, false)));
@@ -186,7 +186,7 @@ final class VesselOverviewRender {
         var rows = VesselOverview.rows(meters, accessories, wall, GuiPrototypes.TEXTS);
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         if (column.bounds().h() > area.h())
-            column = Column.place(rows, area.x(), area.y(), area.w() - ScrollView.BAR - 3, d.m, Column.Metrics.COMPACT);
+            column = Column.place(rows, area.x(), area.y(), area.w() - ScrollView.BAR - 4, d.m, Column.Metrics.COMPACT);
         var scroll = scroll(d, area, column.bounds().h());
         if (focusAccessory && !d.end) {
             String title = GuiPrototypes.TEXTS.get("accessory.blanket.group");
