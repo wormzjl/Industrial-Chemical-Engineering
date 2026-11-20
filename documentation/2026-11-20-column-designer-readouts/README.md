@@ -1,0 +1,7 @@
+# Column designer readouts
+
+In progress since 2026-11-20.
+
+- 2026-11-20. Added Basic info and Compositions, placed equipment design specifications, and a Process Simulator loaded with the test world's sizing case. Verified with focused tests, software renders and the headless world preset. Commits: `5c0035e38`, `9192888d2`, `e24ccf8b3`, `c2cc1db25`. [Review](COLUMN_DESIGNER_READOUTS_REVIEW.md)
+
+The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.
