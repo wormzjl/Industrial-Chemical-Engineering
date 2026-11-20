@@ -1568,6 +1568,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var coordinator=runtime.coordinator();
         var inlet=new CondenserEnd(OperationView.CompositionKind.CONDENSER_WATER_IN);
         var outlet=new CondenserEnd(OperationView.CompositionKind.CONDENSER_WATER_OUT);
+        if(sides.isEmpty())return List.of(inlet.unavailable(),outlet.unavailable());
         for(long side:sides) {
             Long owner=registry.owner(side);
             if(owner==null)return List.of(inlet.unavailable(),outlet.unavailable());
@@ -1577,7 +1578,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var passage=result.graph().pipes().stream().filter(pipe->pipe.id()==passageId).findFirst().orElse(null);
             if(passage==null)return List.of(inlet.unavailable(),outlet.unavailable());
             var flow=ColumnOperation.bookedTransfer(result,passageId,true);
-            if(flow==null||!(flow.massKg()>0))continue;
+            if(flow==null)return List.of(inlet.unavailable(),outlet.unavailable());
+            if(!(flow.massKg()>0))continue;
             var local=coordinator.model(owner);
             inlet.add(result,local,passage.first(),passageId,true);
             outlet.add(result,local,passage.second(),passageId,false);
@@ -1628,7 +1630,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
 
         private OperationView.Composition reading() {
             if(missing)return unavailable();
-            return ColumnOperation.transferredComposition(kind,0,componentNames,model.molecularWeights(),rates,temperature,pressure);
+            // Parallel sides already contribute mol/s, each from its own accepted interval.
+            return ColumnOperation.transferredComposition(kind,0,componentNames,model.molecularWeights(),rates,temperature,pressure,1);
         }
 
         private OperationView.Composition unavailable() {
@@ -1663,7 +1666,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var observation=ColumnOperation.flowingObservation(result,nozzle,true);
             composition=ColumnOperation.transferredComposition(OperationView.CompositionKind.EJECTOR_MOTIVE,0,
                     local.components(),local.molecularWeights(),steam.phaseMoles(),
-                    observation==null?Double.NaN:observation.temperature(),observation==null?Double.NaN:observation.firstPressure());
+                    observation==null?Double.NaN:observation.temperature(),observation==null?Double.NaN:observation.firstPressure(),
+                    result.advancedSeconds());
         }
         return new ColumnEjector(new OperationView.Ejector(suction,discharge,motive,massRate,molarRate),composition);
     }

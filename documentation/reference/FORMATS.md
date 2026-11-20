@@ -34,22 +34,22 @@ Every payload registrar of the mod carries one version, [`network/NetworkProtoco
 
 | Registrar | Value | Declared at | Read by |
 |---|---|---|---|
-| Fluid menu, edits, tank watch, converter view, conversion rules sync | `icheme-16` (was `fluid-24`) | `NetworkProtocol#VERSION` | `FluidNetwork.register` |
-| Sight glass watch and display | `icheme-16` (was `sight-glass-3`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Mover and driver watches | `icheme-16` (was `mover-4`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Flare display | `icheme-16` (was `flare-2`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Still display | `icheme-16` (was `still-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Gauge watch, display and save | `icheme-16` (was `instruments-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Pipe tool settings | `icheme-16` (was `pipeline-tool-5`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Equipment constructor, rename, far silhouettes, repair and structure state | `icheme-16` (was `equipment-23`) | `NetworkProtocol#VERSION` | `EquipmentNetwork.register` |
-| Machine assemblies | `icheme-16` (was `assembly-6`) | `NetworkProtocol#VERSION` | `AssemblyNetwork.register` |
-| Machine pages | `icheme-16` (was `machine-4`) | `NetworkProtocol#VERSION` | `MachineNetwork.register` |
-| Controllers, DCS and alarm beacons | `icheme-16` (was `control-5`) | `NetworkProtocol#VERSION` | `ControlNetwork.register` |
-| Shared line commands | `icheme-16` (was `lines-1`) | `NetworkProtocol#VERSION` | `LineNetwork.register` |
-| Shaft speeds | `icheme-16` (was `rotation-1`) | `NetworkProtocol#VERSION` | `RotationNetwork.register` (called from `FluidNetwork.registerDisplays`) |
-| Tutorial | `icheme-16` (was `tutorial-1`) | `NetworkProtocol#VERSION` | `TutorialNetwork.register` |
-| Process simulator | `icheme-16` (was `3`) | `NetworkProtocol#VERSION` | `ProcessSimulatorNetwork.register` |
-| Pollution map request and answer | `icheme-16` (joined at `icheme-2`, batch 2026-11-15-pollution-system WP9) | `NetworkProtocol#VERSION` | `PollutionMapNetwork.register` |
+| Fluid menu, edits, tank watch, converter view, conversion rules sync | `icheme-17` (was `fluid-24`) | `NetworkProtocol#VERSION` | `FluidNetwork.register` |
+| Sight glass watch and display | `icheme-17` (was `sight-glass-3`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Mover and driver watches | `icheme-17` (was `mover-4`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Flare display | `icheme-17` (was `flare-2`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Still display | `icheme-17` (was `still-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Gauge watch, display and save | `icheme-17` (was `instruments-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Pipe tool settings | `icheme-17` (was `pipeline-tool-5`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Equipment constructor, rename, far silhouettes, repair and structure state | `icheme-17` (was `equipment-23`) | `NetworkProtocol#VERSION` | `EquipmentNetwork.register` |
+| Machine assemblies | `icheme-17` (was `assembly-6`) | `NetworkProtocol#VERSION` | `AssemblyNetwork.register` |
+| Machine pages | `icheme-17` (was `machine-4`) | `NetworkProtocol#VERSION` | `MachineNetwork.register` |
+| Controllers, DCS and alarm beacons | `icheme-17` (was `control-5`) | `NetworkProtocol#VERSION` | `ControlNetwork.register` |
+| Shared line commands | `icheme-17` (was `lines-1`) | `NetworkProtocol#VERSION` | `LineNetwork.register` |
+| Shaft speeds | `icheme-17` (was `rotation-1`) | `NetworkProtocol#VERSION` | `RotationNetwork.register` (called from `FluidNetwork.registerDisplays`) |
+| Tutorial | `icheme-17` (was `tutorial-1`) | `NetworkProtocol#VERSION` | `TutorialNetwork.register` |
+| Process simulator | `icheme-17` (was `3`) | `NetworkProtocol#VERSION` | `ProcessSimulatorNetwork.register` |
+| Pollution map request and answer | `icheme-17` (joined at `icheme-2`, batch 2026-11-15-pollution-system WP9) | `NetworkProtocol#VERSION` | `PollutionMapNetwork.register` |
 | Protocol version `icheme-8` | reserved by `2026-11-16-solute-reaction-system` (it used `icheme-6` on its branch; it merges the separator batch, which holds `icheme-7`: owner, 2026-11-17) | not on `main` yet | This branch takes `icheme-9` |
 
 `icheme-9` adds the partner coil duty, radiant duty limit, fouling resistance and wall condition to the furnace snapshot. The preceding release uses `icheme-7`. Protocol `icheme-8` is reserved for the solute batch.
@@ -67,5 +67,7 @@ Every payload registrar of the mod carries one version, [`network/NetworkProtoco
 `icheme-15` appends an optional state to each published composition. It carries temperature (K), absolute pressure (Pa), the reading source, and up to three named fluid phase shares on both the mole and mass bases.
 
 `icheme-16` appends the component IDs and mole and mass fractions of each phase, normalized within that phase. Each list is bounded by the conserved material axis limit. It also adds a pumparound-return composition role with the same zero-based index as its draw. The cooler model reading source carries the modeled outlet temperature and the matching draw's bulk composition when an accepted single-cooler booking supports the reference.
+
+`icheme-17` appends fluid molar flow (mol/s) and mass flow (kg/s) to each available composition state. NaN denotes unknown flow. A reported rate of zero denotes a known zero flow.
 
 Sixteen registrars in ten classes, one version. A new payload joins one of them; a new registrar gets a row here. `icheme-2` (batch 2026-11-15-pollution-system, WP9): the pollution map's request (`Request`: a boolean, the map opened or closed) and answer (`Answer`: the dimension, a denied flag, then at most 4096 columns of chunk x, chunk z and four index bytes, the nearest first; `MapColumns`). `icheme-7` (batch 2026-11-17-three-phase-separator; `icheme-6` is held by another batch): a vessel's view carries what its outlets carry beside their own phase (`FluidView.Tank.carried`: water in oil, oil in water, liquid in gas, each null where that law does not act; the whole null where none acts).

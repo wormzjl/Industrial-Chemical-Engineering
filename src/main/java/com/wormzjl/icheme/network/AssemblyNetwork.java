@@ -229,6 +229,8 @@ public final class AssemblyNetwork {
                     b.writeDouble(share.massFraction());
                     writeFractions(b, share.fractions());
                 }
+                b.writeDouble(state.molarFlow());
+                b.writeDouble(state.massFlow());
             }
         }
         b.writeBoolean(o.airCondenser() != null);
@@ -295,7 +297,7 @@ public final class AssemblyNetwork {
                     for (int j = 0, count = Wire.count(b, maximum, 2 + 2 * Double.BYTES, "assembly phase share"); j < count; j++)
                         phases.add(new OperationView.PhaseShare(b.readEnum(OperationView.FluidPhase.class), b.readDouble(), b.readDouble(),
                                 readFractions(b)));
-                    state = new OperationView.StreamState(temperature, pressure, source, phases);
+                    state = new OperationView.StreamState(temperature, pressure, source, phases, b.readDouble(), b.readDouble());
                 }
                 compositions.add(new OperationView.Composition(kind, index, fractions, state));
             }

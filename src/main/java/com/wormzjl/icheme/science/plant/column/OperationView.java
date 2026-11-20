@@ -98,12 +98,19 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     public enum FluidPhase { VAPOR, ORGANIC, AQUEOUS }
 
-    /** Temperature in K and absolute pressure in Pa. NaN or empty phase shares mean unavailable. */
-    public record StreamState(double temperature, double pressure, ReadingSource source, List<PhaseShare> phases) {
+    /** Temperature in K, absolute pressure in Pa and fluid flow in mol/s and kg/s. NaN and empty phases mean unavailable. */
+    public record StreamState(double temperature, double pressure, ReadingSource source, List<PhaseShare> phases,
+                              double molarFlow, double massFlow) {
+        public StreamState(double temperature, double pressure, ReadingSource source, List<PhaseShare> phases) {
+            this(temperature, pressure, source, phases, Double.NaN, Double.NaN);
+        }
+
         public StreamState {
             Objects.requireNonNull(source, "source");
             if (!validReading(temperature) || !validReading(pressure))
                 throw new IllegalArgumentException("Invalid stream temperature or pressure");
+            if (!validFlow(molarFlow) || !validFlow(massFlow))
+                throw new IllegalArgumentException("Invalid stream flow");
             phases = List.copyOf(phases);
             var seen = EnumSet.noneOf(FluidPhase.class);
             double moles = 0, mass = 0;
@@ -118,6 +125,10 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
         private static boolean validReading(double value) {
             return Double.isNaN(value) || value > 0 && Double.isFinite(value);
+        }
+
+        private static boolean validFlow(double value) {
+            return Double.isNaN(value) || value >= 0 && Double.isFinite(value);
         }
     }
 

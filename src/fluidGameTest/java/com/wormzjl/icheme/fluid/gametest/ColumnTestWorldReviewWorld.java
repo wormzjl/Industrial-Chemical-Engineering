@@ -116,10 +116,15 @@ public final class ColumnTestWorldReviewWorld {
         helper.assertTrue(isSample(feed, OperationView.ReadingSource.NOZZLE), "The feed has no accepted nozzle reading: " + feed.state() + " (" + view.engine() + ")");
         helper.assertTrue(feed.state().phases().stream().allMatch(phase -> !phase.fractions().isEmpty()),
                 "Every accepted feed phase should have its own component fractions");
+        helper.assertTrue(feed.state().molarFlow() > 0 && feed.state().massFlow() > 0,
+                "The accepted feed transfer should have both flow bases");
         helper.assertTrue(isSample(waterIn, OperationView.ReadingSource.NOZZLE)
                         && isSample(waterOut, OperationView.ReadingSource.NOZZLE)
                         && waterOut.state().temperature() > waterIn.state().temperature(),
                 "The cooling water did not report separate inlet and outlet conditions: " + waterIn.state() + " / " + waterOut.state());
+        helper.assertTrue(waterIn.state().molarFlow() > 0 && waterIn.state().massFlow() > 0
+                        && waterOut.state().molarFlow() > 0 && waterOut.state().massFlow() > 0,
+                "The accepted cooling water inlet and outlet should each carry both flow bases");
         helper.assertTrue(isSample(draw, OperationView.ReadingSource.SOLVED)
                         && draw.state().phases().stream().allMatch(phase -> phase.phase() == OperationView.FluidPhase.ORGANIC),
                 "The pumparound has no solved organic phase reading: " + draw.state());
@@ -128,6 +133,9 @@ public final class ColumnTestWorldReviewWorld {
                         && outlet.temperature() <= draw.state().temperature() && Double.isNaN(outlet.pressure())
                         && outlet.phases().isEmpty() && returned.fractions().equals(draw.fractions()),
                 "The PA cooler has no matching modeled process outlet: " + outlet);
+        helper.assertTrue(outlet.molarFlow() > 0 && outlet.massFlow() > 0
+                        && outlet.molarFlow() == draw.state().molarFlow() && outlet.massFlow() == draw.state().massFlow(),
+                "The modeled cooler draw and return should have matching circulation rates in both bases");
     }
 
     private static OperationView.Composition sample(OperationView view, CompositionKind kind) {

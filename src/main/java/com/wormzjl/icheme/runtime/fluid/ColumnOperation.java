@@ -469,14 +469,26 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double massRate=actual!=null?mass(actual.moles())/seconds:absentProduct?0:Double.NaN;
             double temperature=portTemperature(t,s.port(),s.index(),product,actual);
             streams.add(new OperationView.Stream(s.port(),s.index(),rate,massRate,target,targetMass,temperature,pressure,held));
-            var composition=nozzleComposition(s);
-            compositions.add(composition==null?cycleComposition(s,actual,step,bookedTable):composition);
+            var nozzle=nozzleComposition(s);
+            if(nozzle!=null&&!nozzle.fractions().isEmpty())compositions.add(nozzle);
+            else {
+                var cycle=cycleComposition(s,actual,step,bookedTable,rate,massRate);
+                compositions.add(nozzle!=null&&cycle.fractions().isEmpty()?nozzle:cycle);
+            }
         }
         for(int j=0,n=set.pumparoundsPerFeed().length;j<n;j++) {
             var draw=j<r.pumparoundCompositions.size()?r.pumparoundCompositions.get(j)
                     :new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,j,List.of());
+            var returning=pumparoundReturn(u,r,draw);
+            var circulation=returning.state();
+            var drawState=draw.state();
+            if(circulation!=null&&drawState!=null) {
+                var stated=new OperationView.StreamState(drawState.temperature(),drawState.pressure(),drawState.source(),drawState.phases(),
+                        circulation.molarFlow(),circulation.massFlow());
+                draw=new OperationView.Composition(draw.kind(),draw.index(),draw.fractions(),stated);
+            }
             compositions.add(draw);
-            compositions.add(pumparoundReturn(u,r,draw));
+            compositions.add(returning);
         }
         var duties=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Duty>();
         if(t!=null) {
@@ -510,45 +522,49 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var result=coordinator.lastResult(owner).orElse(null);
         if(result==null||!(result.advancedSeconds()>0))return null;
         var graph=result.graph();
+        OperationView.Composition zero=null;
         for(var pipe:graph.pipes()) {
             boolean first=graph.reservoirs().get(pipe.first()).id()==station.device();
             boolean second=graph.reservoirs().get(pipe.second()).id()==station.device();
             if(!first&&!second)continue;
             boolean forward=station.port().inlet()?second:first;
             var transfer=bookedTransfer(result,pipe.id(),forward);
-            if(transfer==null||!(transfer.massKg()>0))continue;
+            if(transfer==null)continue;
             var reading=flowingObservation(result,pipe.id(),forward);
             var local=coordinator.model(owner);
             var sample=transferredComposition(OperationView.CompositionKind.of(station.port()),station.index(),local.components(),
                     local.molecularWeights(),transfer.phaseMoles(),reading==null?Double.NaN:reading.temperature(),
-                    reading==null?Double.NaN:forward?reading.firstPressure():reading.secondPressure());
-            if(sample.state()!=null)return sample;
+                    reading==null?Double.NaN:forward?reading.firstPressure():reading.secondPressure(),result.advancedSeconds());
+            if(!sample.fractions().isEmpty())return sample;
+            if(sample.state()!=null)zero=sample;
         }
-        return null;
+        return zero;
     }
 
     private OperationView.Composition cycleComposition(ColumnUnit.Station station,@Nullable Account actual,
-                                                        @Nullable ColumnCycle.Step step,@Nullable SplitTable table) {
+                                                        @Nullable ColumnCycle.Step step,@Nullable SplitTable table,
+                                                        double molarFlow,double massFlow) {
         var kind=OperationView.CompositionKind.of(station.port());
-        if(actual==null)return new OperationView.Composition(kind,station.index(),List.of());
-        var fractions=fractions(axis,weights,actual.moles());
-        if(fractions.isEmpty()||table==null)return new OperationView.Composition(kind,station.index(),fractions);
+        var fractions=actual==null?List.<OperationView.Fraction>of():fractions(axis,weights,actual.moles());
+        if(fractions.isEmpty()&&(molarFlow!=0||massFlow!=0))return new OperationView.Composition(kind,station.index(),fractions);
         double temperature=Double.NaN,pressure=Double.NaN;
-        if(station.port()==Port.FEED||step!=null&&step.passing()) {
-            temperature=table.reference().feedTemperature(actual.energy()/actual.total());
-        } else if(station.port()==Port.STEAM) {
-            var steam=table.reference().steamTemperatures();
-            if(station.index()<steam.length)temperature=steam[station.index()];
-        } else {
-            int product=table.product(station.port(),station.index());
-            if(product>=0) {
-                var booked=table.products().get(product);
-                temperature=booked.temperature();
-                pressure=booked.pressure();
+        if(table!=null&&actual!=null&&!fractions.isEmpty()) {
+            if(station.port()==Port.FEED||step!=null&&step.passing()) {
+                temperature=table.reference().feedTemperature(actual.energy()/actual.total());
+            } else if(station.port()==Port.STEAM) {
+                var steam=table.reference().steamTemperatures();
+                if(station.index()<steam.length)temperature=steam[station.index()];
+            } else {
+                int product=table.product(station.port(),station.index());
+                if(product>=0) {
+                    var booked=table.products().get(product);
+                    temperature=booked.temperature();
+                    pressure=booked.pressure();
+                }
             }
         }
         var state=new OperationView.StreamState(positiveReading(temperature),positiveReading(pressure),
-                OperationView.ReadingSource.COLUMN_CYCLE,List.of());
+                OperationView.ReadingSource.COLUMN_CYCLE,List.of(),flowReading(molarFlow),flowReading(massFlow));
         return new OperationView.Composition(kind,station.index(),fractions,state);
     }
 
@@ -567,7 +583,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
 
     /** Accepted directional transport, in the pipe transfer's organic/aqueous/vapor order and excluding solids. */
     static OperationView.Composition transferredComposition(OperationView.CompositionKind kind,int index,List<String> components,
-            double[] weights,double[][] phaseMoles,double temperature,double pressure) {
+            double[] weights,double[][] phaseMoles,double temperature,double pressure,double seconds) {
         double[] amounts=new double[weights.length];
         double[] phaseTotals=new double[phaseMoles.length],phaseMasses=new double[phaseMoles.length];
         for(int p=0;p<phaseMoles.length;p++)for(int c=0;c<weights.length;c++) {
@@ -577,8 +593,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             phaseMasses[p]+=n*weights[c];
         }
         var fractions=fractions(components,weights,amounts);
-        if(fractions.isEmpty())return new OperationView.Composition(kind,index,fractions);
         double total=Arrays.stream(phaseTotals).sum(),mass=Arrays.stream(phaseMasses).sum();
+        double duration=seconds>0&&Double.isFinite(seconds)?seconds:Double.NaN;
+        double molarFlow=flowReading(total/duration),massFlow=flowReading(mass/duration);
+        if(fractions.isEmpty()) {
+            if(molarFlow!=0||massFlow!=0)return new OperationView.Composition(kind,index,fractions);
+            var state=new OperationView.StreamState(Double.NaN,Double.NaN,OperationView.ReadingSource.NOZZLE,List.of(),0,0);
+            return new OperationView.Composition(kind,index,fractions,state);
+        }
         var shares=new ArrayList<OperationView.PhaseShare>();
         OperationView.FluidPhase[] order={OperationView.FluidPhase.ORGANIC,OperationView.FluidPhase.AQUEOUS,OperationView.FluidPhase.VAPOR};
         for(int p=0;p<order.length;p++) {
@@ -586,11 +608,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     fractions(components,weights,phaseMoles[p])));
         }
         return new OperationView.Composition(kind,index,fractions,new OperationView.StreamState(positiveReading(temperature),
-                positiveReading(pressure),OperationView.ReadingSource.NOZZLE,shares));
+                positiveReading(pressure),OperationView.ReadingSource.NOZZLE,shares,molarFlow,massFlow));
     }
 
     private static double positiveReading(double value) {
         return value>0&&Double.isFinite(value)?value:Double.NaN;
+    }
+
+    private static double flowReading(double value) {
+        return value>=0&&Double.isFinite(value)?value:Double.NaN;
     }
 
     /** Fluid-only fractions of a booked account or pipe transfer, in material-axis order. */
@@ -638,7 +664,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var outlet=coupled==null?null:coupled.columnOutlet;
             if(outlet!=null&&outlet.curve()==run.curves.get(index)
                     &&coupled.partner==PhysicalFluidTopology.sideIdentity(partnerOf(side))) {
-                var state=new OperationView.StreamState(outlet.temperature(),Double.NaN,OperationView.ReadingSource.COOLER_MODEL,List.of());
+                double molarMass=0;
+                for(var fraction:draw.fractions())molarMass+=fraction.moleFraction()*weights[axis.indexOf(fraction.component())];
+                var state=new OperationView.StreamState(outlet.temperature(),Double.NaN,OperationView.ReadingSource.COOLER_MODEL,List.of(),
+                        flowReading(outlet.massFlow()/molarMass),outlet.massFlow());
                 return new OperationView.Composition(kind,index,draw.fractions(),state);
             }
         }

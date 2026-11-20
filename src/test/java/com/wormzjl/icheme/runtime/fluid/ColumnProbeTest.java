@@ -16,12 +16,14 @@ class ColumnProbeTest {
     void nozzlePhaseCompositionsUseTheirOwnAmountsAndBothBases() {
         var sample = ColumnOperation.transferredComposition(OperationView.CompositionKind.FEED, 0,
                 List.of("N-butane", "Water", "Nitrogen"), new double[] {.058, .018, .028},
-                new double[][] {{2, 0, 0}, {0, 1, 0}, {0, 1, 2}}, 321.25, 133_700);
+                new double[][] {{2, 0, 0}, {0, 1, 0}, {0, 1, 2}}, 321.25, 133_700, 2);
         var state = sample.state();
         assertNotNull(state);
         assertEquals(OperationView.ReadingSource.NOZZLE, state.source());
         assertEquals(321.25, state.temperature());
         assertEquals(133_700, state.pressure());
+        assertEquals(3, state.molarFlow(), 1e-12);
+        assertEquals(.104, state.massFlow(), 1e-12);
         assertEquals(List.of(OperationView.FluidPhase.ORGANIC, OperationView.FluidPhase.AQUEOUS, OperationView.FluidPhase.VAPOR),
                 state.phases().stream().map(OperationView.PhaseShare::phase).toList());
 
@@ -37,6 +39,19 @@ class ColumnProbeTest {
     }
 
     @Test
+    void noDirectionalTransferInAnAcceptedIntervalPublishesZeroFluidFlow() {
+        var sample = ColumnOperation.transferredComposition(OperationView.CompositionKind.FEED, 0,
+                List.of("Water"), new double[] {.018}, new double[3][1], 321.25, 133_700, 2);
+        var state = sample.state();
+        assertNotNull(state);
+        assertTrue(sample.fractions().isEmpty());
+        assertEquals(0, state.molarFlow());
+        assertEquals(0, state.massFlow());
+        assertTrue(Double.isNaN(state.temperature()));
+        assertTrue(Double.isNaN(state.pressure()));
+    }
+
+    @Test
     void coolerOutletUsesAcceptedHeatAndOnlyInterpolatesTheDispatchedCurve() {
         var curve = new HeatCurve(new double[] {0, 100_000, 250_000}, new double[] {300, 350, 450},
                 new double[] {100, 100, 100});
@@ -47,6 +62,7 @@ class ColumnProbeTest {
         assertNotNull(outlet);
         assertSame(curve, outlet.curve());
         assertEquals(400, outlet.temperature(), 1e-12);
+        assertEquals(20, outlet.massFlow(), 1e-12);
         assertNull(ExchangerCoupling.columnOutlet(read, 50_001_000, 10), "outlet below the curve");
         assertNull(ExchangerCoupling.columnOutlet(read, 15_000_000, 0), "zero-duration booking");
         assertEquals(450, ExchangerCoupling.columnOutlet(read, 0, 10).temperature(), "zero heat transfer keeps the inlet temperature");

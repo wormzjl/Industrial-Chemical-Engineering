@@ -132,12 +132,14 @@ class AssemblyNetworkCodecTest {
                                         new OperationView.Fraction("Nitrogen", .80, .83),
                                         new OperationView.Fraction("Water", .20, .17))),
                                 new OperationView.PhaseShare(OperationView.FluidPhase.AQUEOUS, .25, .18, List.of(
-                                        new OperationView.Fraction("Water", 1, 1)))))),
+                                        new OperationView.Fraction("Water", 1, 1)))), 12.345678901, .296123456)),
                 new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW, 2, List.of()),
                 new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_RETURN, 2, List.of()),
                 new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_RETURN, 3, List.of(
                         new OperationView.Fraction("N-pentane", 1, 1)),
-                        new OperationView.StreamState(340, Double.NaN, OperationView.ReadingSource.COOLER_MODEL, List.of())),
+                        new OperationView.StreamState(340, Double.NaN, OperationView.ReadingSource.COOLER_MODEL, List.of(), 36.1, 2.6)),
+                new OperationView.Composition(OperationView.CompositionKind.SOUR_WATER, 0, List.of(),
+                        new OperationView.StreamState(Double.NaN, Double.NaN, OperationView.ReadingSource.NOZZLE, List.of(), 0, 0)),
                 new OperationView.Composition(OperationView.CompositionKind.DRAW, 1, List.of(
                         new OperationView.Fraction("pentane", 1, 1)),
                         new OperationView.StreamState(370, Double.NaN, OperationView.ReadingSource.COLUMN_CYCLE, List.of(

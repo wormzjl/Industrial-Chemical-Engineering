@@ -36,7 +36,7 @@ final class ExchangerCoupling {
      * its other side reads as of a later slice start (a fired heater's convection coil reads its radiant coil's rate, F1). */
     record SideRecord(long tick,ExchangerRelay.Partner stream,double rate) {}
     /** Presentation reference to the virtual process outlet of an accepted column cooler booking. */
-    record ColumnOutlet(HeatCurve curve,double temperature) {}
+    record ColumnOutlet(HeatCurve curve,double temperature,double massFlow) {}
     /** What a coupled side is: an exchanger's side or a kettle's pool, which read each other and share a heat in transit; or a
      * fired heater's radiant coil, whose heat sets the flue gas its convection coil reads (the owner's test of 2026-10-28,
      * F1). The coils share no transit: their heat comes from fuel. */
@@ -228,7 +228,7 @@ final class ExchangerCoupling {
         double outlet=stream.inlet()-joule/seconds/stream.massFlow();
         if(outlet<curve.enthalpy(0)||outlet>curve.enthalpy(curve.knots()-1))return null;
         double temperature=curve.temperatureAt(outlet);
-        return temperature>0&&Double.isFinite(temperature)?new ColumnOutlet(curve,temperature):null;
+        return temperature>0&&Double.isFinite(temperature)?new ColumnOutlet(curve,temperature,stream.massFlow()):null;
     }
 
     /** First known later partner record that changes the solve's admitted heat read. A new certificate may replay
