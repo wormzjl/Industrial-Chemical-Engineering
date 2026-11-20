@@ -624,7 +624,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     }
 
     private static String componentName(String id) {
-        return ProcessUi.materialName(MaterialRuntime.active().name(id));
+        return ProcessUi.materialName(MaterialRuntime.active().name(id), InformationDetail.NORMAL);
     }
 
     private void drawReadout(GuiCanvas canvas, Skin skin, OperationView operating) {

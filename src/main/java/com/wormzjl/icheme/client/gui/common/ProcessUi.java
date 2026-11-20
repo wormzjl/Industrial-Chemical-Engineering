@@ -43,7 +43,8 @@ public final class ProcessUi {
         return materialName(n, ClientConfig.informationDetail());
     }
 
-    static String materialName(MaterialName n, InformationDetail detail) {
+    /** Format a material name with the chosen detail level. */
+    public static String materialName(MaterialName n, InformationDetail detail) {
         String base=Component.translatableWithFallback(n.translationKey(),n.fallback()).getString();
         if(!n.kind().equals("petroleum_fraction"))return base;
         String range;

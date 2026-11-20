@@ -464,15 +464,15 @@ public class OperationColumnTest {
         int width = 420;
         for (var detail : InformationDetail.values()) {
             var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, width, M,
-                    detail, Group.INPUT, id -> ProcessUi.materialName(catalog.name(id), detail));
+                    detail, Group.INPUT, id -> ProcessUi.materialName(catalog.name(id), InformationDetail.NORMAL));
             var box = new Rect(0, 0, width, reading.height());
             var painted = new Painted(box);
             reading.draw(painted, box, 0, M);
 
-            String estimate = detail.detailed() ? " (estimated)" : "";
-            assertEquals(painted.y("20.000"), painted.y("Crude oil, NBP below 84.3°C" + estimate));
-            assertEquals(painted.y("30.000"), painted.y("Crude oil, NBP 84.3–134.5°C" + estimate));
-            assertEquals(painted.y("49.000"), painted.y("Crude oil, NBP above 750.0°C" + estimate));
+            assertEquals(painted.y("20.000"), painted.y("Crude oil, NBP below 84.3°C"));
+            assertEquals(painted.y("30.000"), painted.y("Crude oil, NBP 84.3–134.5°C"));
+            assertEquals(painted.y("49.000"), painted.y("Crude oil, NBP above 750.0°C"));
+            assertFalse(painted.words.stream().anyMatch(word -> word.text().contains("(estimated)")));
             assertEquals(painted.y("1.000"), painted.y("Methane"));
         }
     }
