@@ -16,4 +16,10 @@ Copy in a stream header writes its full overall composition and available temper
 
 The accepted transfer already records component amounts by phase. Use those to publish phase composition, and reuse the accepted organic-phase fractions for the solved PA draw. Bulk-only column-cycle samples keep their overall table and any independent conditions. The controls read the cached snapshot and never send an engine command or initiate a new flash.
 
+## Pumparound draw and return
+
+In Compositions → PA, group the cards by pumparound number. Show **PA 1 draw** (column outlet into the process loop) followed by **PA 1 return** (process loop outlet back into the column), then the next pair. Use the matching column nozzle color for each card. Each stream has its own P/T, Whole stream and available phase views, and Copy. Where the header is narrow, put P/T on the line below the stream name. Cooling-medium streams are outside this pair.
+
+The current snapshot provides a solved draw reference. It has no independent process-side return sample under the prescribed-duty model. Use each nozzle's direction-specific accepted stream when available. Keep the solved draw labeled **Ref.**. Any modeled return must be a separately sourced reference for the process loop outlet with its own conditions. The return card remains visible with **No process return sample**, unavailable readings and disabled Copy until it has usable data. Return-tray conditions describe the mixed tray, so they cannot stand in for the incoming stream.
+
 The software mockups are in `tmp/column-phase-inspection-design/preview/`. The revised comparison sheet shows Whole stream and Organic phase in both themes. The standard and minimum sheets include the scrolled view. The revised layout is a design preview.

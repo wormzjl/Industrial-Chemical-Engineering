@@ -22,4 +22,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Refined the inline design with a permanent Whole stream tab, a full-width overall table, and an inset phase table. Checked both themes at standard and minimum window sizes.
 
+- 2026-11-20. Designed paired process-side PA draw and return cards, with a separate unavailable-return state for the duty model. Rendered the pair in both themes and checked the standard and minimum window layouts.
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.
