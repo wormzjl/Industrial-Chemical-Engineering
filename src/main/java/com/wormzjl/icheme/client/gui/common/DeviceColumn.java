@@ -268,13 +268,7 @@ public final class DeviceColumn {
 
     public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<>(in.lead());
-        if (in.switchable()) {
-            String title = t.get("heat_group.control");
-            var switchRow = new Column.Selector(title,
-                    position("power:off", t.get("heat_switch.off"), t.get("device_switch.off.hint"), !in.powerOn(), in.canEdit()),
-                    position("power:on", t.get("heat_switch.on"), t.get("device_switch.on.hint"), in.powerOn(), in.canEdit()));
-            rows.add(new Column.Group(title, null, List.of(switchRow)));
-        }
+        if (in.switchable()) rows.add(runControl(in, t));
         if (in.canEdit()) rows.addAll(settings(in, t));
         if (in.canEdit() && in.kind() == Kind.FILTER)
             rows.add(new Column.Group(t.get("device_group.solids"), null, List.of(new Column.Buttons(List.of(new Column.Button("recover", t.get("recover"), in.recoverable(), t.get("recover.hint")))))));
@@ -313,6 +307,14 @@ public final class DeviceColumn {
         if (!in.carried().isEmpty()) rows.add(gasLiquidSeparation(in.carried(), t));
         if (in.power() != null) rows.add(power(in.power(), t));
         return rows;
+    }
+
+    static Column.Group runControl(Input in, HeatControlColumn.Texts t) {
+        String title = t.get("heat_group.control");
+        var switchRow = new Column.Selector(title,
+                position("power:off", t.get("heat_switch.off"), t.get("device_switch.off.hint"), !in.powerOn(), in.canEdit()),
+                position("power:on", t.get("heat_switch.on"), t.get("device_switch.on.hint"), in.powerOn(), in.canEdit()));
+        return new Column.Group(title, null, List.of(switchRow));
     }
 
     /**

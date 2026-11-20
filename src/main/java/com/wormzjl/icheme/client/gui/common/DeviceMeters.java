@@ -202,10 +202,11 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         var chimney=view.chimney();
         if(chimney!=null){
             rows.add(new DeviceColumn.Meter("chimney_flow",value(flowRateUnit.display(chimney.massFlow())),flowRateUnit.unit("kg"),tr("chimney_flow.hint")));
-            rows.add(new DeviceColumn.Meter("chimney_solids",value(chimney.solids()*3600),"kg/h",tr("chimney_solids.hint")));
+            rows.add(new DeviceColumn.Meter("chimney_solids",value(flowRateUnit.display(chimney.solids())),flowRateUnit.unit("kg"),tr("chimney_solids.hint")));
+            rows.add(meter("overview.exit_temperature",temperatureValue(chimney.temperature()),t));
             rows.add(new DeviceColumn.Meter("chimney_velocity",value(chimney.exitVelocity()),"m/s",tr("chimney_velocity.hint",quantity(com.wormzjl.icheme.science.fluid.network.Chimney.LOW_VELOCITY,"m/s"),quantity(com.wormzjl.icheme.science.fluid.network.Chimney.HIGH_VELOCITY,"m/s"),quantity(chimney.diameter(),"m"))));
             rows.add(new DeviceColumn.Meter("chimney_opacity",value(100*chimney.opacity()),"%",tr("chimney_opacity.hint")));
-            rows.add(new DeviceColumn.Meter("chimney_draft",value(chimney.draft()/1000),"kPa",tr("chimney_draft.hint")));
+            rows.add(new DeviceColumn.Meter("chimney_draft",pressureUnit.number(chimney.draft()),p,tr("chimney_draft.hint")));
         }
         // An instrument's main value on its meter, the other on hover: a flowmeter's mass flow (its volume flow), a level
         // gauge's share of its span (its height).

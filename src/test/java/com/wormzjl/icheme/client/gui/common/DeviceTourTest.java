@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.tutorial.guide.TourFile;
 import org.junit.jupiter.api.Test;
@@ -131,12 +132,15 @@ public class DeviceTourTest {
                 out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, false, w -> device(DeviceColumn.rows(tank, T), w)));
             var generator = plain(Kind.GENERATOR, edit, true);
             var feedTabs = edit ? List.of("overview", "composition", "solids") : overview;
-            out.add(overview("feed" + who, DeviceTour.Layout.VESSEL, feedTabs, edit, false, generator));
+            out.add(new Sample("feed" + who, "overview", DeviceTour.Layout.BOUNDARY, feedTabs, edit, false, false,
+                    w -> device(BoundaryOverview.rows(generator, null, T), w)));
             if (edit) for (var tab : List.of("composition", "solids"))
                 out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.VESSEL, feedTabs, true, false, false, w -> device(DeviceColumn.rows(generator, T), w)));
             out.add(overview("filter" + who, DeviceTour.Layout.VESSEL, overview, edit, false, input(Kind.FILTER, edit, false, DeviceColumn.Valve.NONE, null, true, null, null, List.of(), phases(),
                     meters("throughput", "filter_load", "captured"), null, null)));
-            out.add(overview("void" + who, DeviceTour.Layout.VESSEL, overview, edit, false, plain(Kind.VOID, edit, false)));
+            var boundary = plain(Kind.VOID, edit, false);
+            out.add(new Sample("void" + who, "overview", DeviceTour.Layout.BOUNDARY, overview, edit, false, false,
+                    w -> device(BoundaryOverview.rows(boundary, null, T), w)));
             // The drum's valves (DeviceColumn.accessories): either or both; a pipe's safety valve, the screen's one tab.
             var blanket = DeviceColumn.blanketValve(edit, "bar", "1.1", "1.0", T);
             for (var both : List.of(List.of(true, false), List.of(false, true), List.of(true, true))) {
@@ -153,6 +157,10 @@ public class DeviceTourTest {
 
     /** Where {@code anchor} stands on {@code s}'s page at image width {@code w} and height {@code h}, or null. */
     public static Rect at(Sample s, String anchor, int w, int h) {
+        if (s.tab().equals("overview") && s.layout() == DeviceTour.Layout.BOUNDARY) {
+            if (anchor.equals("figure")) return BoundaryOverview.layout(w, h).figure();
+            if (anchor.equals("glass")) return BoundaryOverview.layout(w, h).composition();
+        }
         var frame = DeviceTour.frame(w, h, s.tabs(), s.tab(), s.legend(), s.apply(), s.copy(), false);
         if (frame.containsKey(anchor)) return frame.get(anchor);
         if (anchor.equals("title")) return new Rect(6, 6, 40, 16);
@@ -213,6 +221,34 @@ public class DeviceTourTest {
                 assertFalse(frame.get("copy").overlaps(frame.get(neighbour)),width+": Copy overlaps "+neighbour);
             }
         }
+    }
+
+    @Test
+    void boundaryReadingsKeepTheirUnitsBesideTheMeter() {
+        var flow = new DeviceColumn.Meter("throughput", "23.7", "kmol/min", null);
+        var settings = input(Kind.GENERATOR, true, true, DeviceColumn.Valve.NONE, null, false,
+                null, null, List.of(), null, List.of(flow), null, null);
+        var rows = BoundaryOverview.rows(settings, null, T);
+        for (int width = 300; width <= 790; width += 7) {
+            var pane = BoundaryOverview.layout(width, 224).readings();
+            var column = Column.place(rows, pane.x(), pane.y(), pane.w() - ScrollView.BAR - 4, M, Column.Metrics.COMPACT);
+            var meter = column.rows().stream().filter(row -> row.slots().containsKey("reading:throughput")).findFirst().orElseThrow();
+            assertEquals("kmol/min", meter.texts().getLast(), "meter suffix at " + width);
+        }
+    }
+
+    @Test
+    void boundarySetpointsDoNotAlsoAppearAsReadingsForAnEditor() {
+        var editor = BoundaryOverview.rows(plain(Kind.GENERATOR, true, true), null, T);
+        var reader = BoundaryOverview.rows(plain(Kind.GENERATOR, false, true), null, T);
+        var editColumn = device(editor, 464).getFirst();
+        var readColumn = device(reader, 464).getFirst();
+        for (String key : List.of("pressure", "temperature")) {
+            assertTrue(editColumn.slots().containsKey(key));
+            assertFalse(editColumn.slots().containsKey("reading:" + key));
+            assertTrue(readColumn.slots().containsKey("reading:" + key));
+        }
+        assertTrue(editColumn.slots().containsKey("reading:throughput"));
     }
 
     /** A stop whose row the device lacks is skipped: a natural-draft tower has no fan keys, a reader no entries. */

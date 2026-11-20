@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
-/** Shared Overview layout for constructed drums and storage vessels. */
+/** Equipment Overview layout and the vessel readings and accessories. */
 public final class VesselOverview {
     public static final int BODY_TOP = 76;
     private static final int EDGE = 8;
@@ -29,6 +29,10 @@ public final class VesselOverview {
     }
 
     public static Layout layout(int width, int height) {
+        return layout(width, height, FIGURE_WIDTH);
+    }
+
+    static Layout layout(int width, int height, int figureBaseWidth) {
         int bottom = Math.max(BODY_TOP, height - 51);
         int bodyHeight = bottom - BODY_TOP;
         if (width < WIDE_MINIMUM) {
@@ -42,7 +46,7 @@ public final class VesselOverview {
         }
         int readingsWidth = READINGS_WIDTH + Math.min(16, Math.max(0, width - 464) / 8);
         var readings = new Rect(EDGE, BODY_TOP, readingsWidth, bodyHeight);
-        int figureWidth = FIGURE_WIDTH + Math.min(48, Math.max(0, width - 464) / 3);
+        int figureWidth = figureBaseWidth + Math.min(48, Math.max(0, width - 464) / 3);
         var figure = new Rect(readings.right() + GAP, BODY_TOP, figureWidth, bodyHeight);
         var composition = new Rect(figure.right() + GAP, BODY_TOP, width - figure.right() - GAP - EDGE, bodyHeight);
         return new Layout(readings, figure, composition, null, null);
@@ -67,17 +71,25 @@ public final class VesselOverview {
         rows.addAll(accessories);
         var integrity = meters.data().view().integrity();
         if (wall != null && integrity != null) {
-            var base = DeviceColumn.integrity(wall, texts.get("overview.corrosion"), "wall:", texts);
-            var condition = new ArrayList<Column.Row>(base.rows());
-            condition.removeFirst();
-            condition.add(1, new Column.Reading("wall:used", texts.get("overview.wall_used"),
-                    DeviceMeters.value(100 * integrity.usedShare()), "%", texts.get("overview.wall_used.hint")));
-            rows.add(new Column.Group(base.title(), base.hint(), condition));
+            rows.add(corrosion(wall, 100 * integrity.usedShare(), texts));
         }
         var carried = meters.carried();
         if (!carried.isEmpty()) rows.add(DeviceColumn.gasLiquidSeparation(carried, texts));
+        return alignedUnits(rows, UNITS_WIDTH);
+    }
+
+    static Column.Group corrosion(DeviceColumn.Wall wall, double usedPercent, HeatControlColumn.Texts texts) {
+        var base = DeviceColumn.integrity(wall, texts.get("overview.corrosion"), "wall:", texts);
+        var condition = new ArrayList<>(base.rows());
+        condition.removeFirst();
+        condition.add(1, new Column.Reading("wall:used", texts.get("overview.wall_used"),
+                DeviceMeters.value(usedPercent), "%", texts.get("overview.wall_used.hint")));
+        return new Column.Group(base.title(), base.hint(), condition);
+    }
+
+    static List<Column.Row> alignedUnits(List<Column.Row> rows, int suffixWidth) {
         return rows.stream().map(row -> row instanceof Column.Group group
-                ? new Column.Group(group.title(), group.hint(), group.rows(), UNITS_WIDTH) : row).toList();
+                ? new Column.Group(group.title(), group.hint(), group.rows(), suffixWidth) : row).toList();
     }
 
     /** Keep the pressure on Readings and the independent settings under their own plates. */

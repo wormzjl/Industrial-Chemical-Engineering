@@ -168,11 +168,18 @@
   "fluid_device.vessel": {
     "stops": [
       { "anchor": "title" },
-      { "anchor": "power:on" },
-      { "anchor": "group:heat_group.set_point" },
       { "anchor": "recover" },
       { "anchor": "group:device_group.level" },
       { "anchor": "glass" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.boundary": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "group:heat_group.set_point" },
       { "anchor": "status" }
     ]
   },

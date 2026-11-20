@@ -47,14 +47,7 @@ final class VesselOverviewData {
     private final ShapeRasterizer.Roof roof;
     private final GaugePlace gauge;
 
-    record Source(String key, String nozzle, String label, boolean inventory, boolean sampled,
-                  @Nullable FluidView.Port port) {}
-    record Overview(VesselFigure.Input figure, List<Source> sources) {
-        @Nullable Source source(@Nullable String key) {
-            for (var source : sources) if (source.key().equals(key)) return source;
-            return null;
-        }
-    }
+    record Overview(VesselFigure.Input figure, List<OverviewSample> sources) {}
 
     private record Nozzle(String key, String label, String shortLabel, Position position, Side side) {}
 
@@ -129,8 +122,8 @@ final class VesselOverviewData {
                 heightReadout(texts, "overview.interface_height", interfaceLevel), texts.get("overview.bottom_datum"));
 
         var markers = new ArrayList<Marker>();
-        var sources = new ArrayList<Source>();
-        sources.add(new Source(INVENTORY, INVENTORY, texts.get("overview.inventory"), true, known, null));
+        var sources = new ArrayList<OverviewSample>();
+        sources.add(new OverviewSample(INVENTORY, INVENTORY, texts.get("overview.inventory"), true, known, null));
         var published = new LinkedHashMap<String, FluidView.VesselNozzle>();
         if (tank != null) for (var port : tank.nozzles()) {
             var cell = port.cell();
@@ -218,7 +211,7 @@ final class VesselOverviewData {
         }
     }
 
-    private void addValves(List<Marker> markers, List<Source> sources, Map<String, FluidView.VesselNozzle> published,
+    private void addValves(List<Marker> markers, List<OverviewSample> sources, Map<String, FluidView.VesselNozzle> published,
                            FluidNetwork.MenuData data, @Nullable Instrument.Metadata installed,
                            PressureUnit pressure, FlowRateUnit time, HeatControlColumn.Texts texts) {
         if (data.controls().blanket() > 0) {
@@ -246,7 +239,7 @@ final class VesselOverviewData {
         }
     }
 
-    private void addValveSources(List<Source> sources, Map<String, FluidView.VesselNozzle> published,
+    private void addValveSources(List<OverviewSample> sources, Map<String, FluidView.VesselNozzle> published,
                                  int[] cell, int[] direction, String label, HeatControlColumn.Texts texts) {
         var face = net.minecraft.core.Direction.fromDelta(direction[0], direction[1], direction[2]);
         if (face == null) return;
@@ -254,16 +247,16 @@ final class VesselOverviewData {
         addSources(sources, key, label, published.get(key), texts);
     }
 
-    private static void addSources(List<Source> sources, String key, String label, @Nullable FluidView.VesselNozzle sample,
+    private static void addSources(List<OverviewSample> sources, String key, String label, @Nullable FluidView.VesselNozzle sample,
                                    HeatControlColumn.Texts texts) {
         if (sample == null || sample.entering() == null && sample.leaving() == null) {
-            sources.add(new Source(key, key, label, false, sample != null && sample.sampled(), null));
+            sources.add(new OverviewSample(key, key, label, false, sample != null && sample.sampled(), null));
             return;
         }
         if (sample.entering() != null)
-            sources.add(new Source(key + "/in", key, texts.get("overview.direction_in", label), false, true, sample.entering()));
+            sources.add(new OverviewSample(key + "/in", key, texts.get("overview.direction_in", label), false, true, sample.entering()));
         if (sample.leaving() != null)
-            sources.add(new Source(key + "/out", key, texts.get("overview.direction_out", label), false, true, sample.leaving()));
+            sources.add(new OverviewSample(key + "/out", key, texts.get("overview.direction_out", label), false, true, sample.leaving()));
     }
 
 
