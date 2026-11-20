@@ -16,6 +16,8 @@ Up: [code guide](README.md). The rule: AGENTS.md, "Engine schedule and player-fa
 
 The engine owns presentation. A round's commit marks the loaded member devices dirty and pushes nothing. `FluidPresentation` keeps one 100-tick bucket per island (the slot `key mod 100`, the key the owning island or the device itself); at the bucket, `flush` builds each device's `FluidView` once from one island read (`ViewBuilder`, over one `FluidWorldAuthority.ViewIndex` per presented island), hands it to the block entity and caches a menu payload per device. Opening a GUI replays the cached payload at once and subscribes the menu to its bucket; a client's watch of a world-space display replays that display's cache (`Display`). Nothing on these paths solves, creates process state, applies pending input or advances time. `Noise` and `Silhouettes` answer their watches from what the islands last accepted and from the structure registry.
 
+`FluidView.boundaryNozzles` carries the exact process-side connections of the standalone boundaries and constructed stacks. It reuses the vessel nozzle shape, including separate entry and exit rates and a flag for whether an interval sampled the connection. The topology registry keeps compiled contact identities by island, so the presentation can read each boundary port's own accepted interval. Flare and chimney inlet cards omit pressure when the hydraulic end represents the stack tip.
+
 ## Class map
 
 Under `src/main/java/com/wormzjl/icheme/runtime/`. Lines at `d6f721b94`.

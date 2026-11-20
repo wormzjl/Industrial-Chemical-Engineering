@@ -15,6 +15,8 @@ A fluid device screen shows what the engine last published for one device: switc
 
 The constructor groups equipment into seven categories. Saved designs opens the simulator import list. Each chooser row uses the full equipment name and marks a shape-only kind with `[WIP]`.
 
+The equipment Overview uses a left door for controls and readings, a centered schematic and the shared composition glass. Drums and tanks use `VesselOverviewData` and `VesselFigure`. Fluid generators, voids, intakes, hoppers, outfalls, flares and chimneys use `BoundaryOverviewData` and `BoundaryFigure`. Both use the same card selection, phase tabs, scroll and JSON export. On narrow panels the drawing and Readings share a pane. The generator's Recipe tab edits the supply composition. The Overview cards show accepted process-pipe samples.
+
 A fired heater’s Overview and Control pages show the convection and radiant coils together. The shared burner control holds the radiant outlet temperature. The convection coil uses the exhaust heat. Each coil’s duty comes from the heat booked in its own island interval. The Corrosion group shows remaining allowance, total loss rate and time to wall failure.
 
 ## Class map
