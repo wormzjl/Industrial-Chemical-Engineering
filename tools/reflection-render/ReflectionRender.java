@@ -40,7 +40,7 @@ public final class ReflectionRender {
     private static final double SHEEN = .2, SUN_ANGLE = -.8;
 
     /** A triangle; {@code reflected} where the pass draws on it (its class, and not a pipe run). */
-    private record Tri(double[][] p, double[][] n, Mesh.Material m, boolean curved, boolean reflected) {}
+    private record Tri(double[][] p, double[][] n, Mesh.Material m, boolean curved, boolean reflected, double[] contact) {}
 
     public static void main(String[] args) throws Exception {
         var out = new File(args.length > 0 ? args[0] : "tmp/reflection-render");
@@ -154,7 +154,9 @@ public final class ReflectionRender {
                     pp[j] = new double[]{p[3 * c[j]], p[3 * c[j] + 1], p[3 * c[j] + 2]};
                     nn[j] = new double[]{n[3 * c[j]], n[3 * c[j] + 1], n[3 * c[j] + 2]};
                 }
-                out.add(new Tri(pp, nn, polygon.material(), curved, mirror));
+                double[] contact = polygon.contactLights() == null ? null
+                        : new double[]{polygon.contactLight(0), polygon.contactLight(k), polygon.contactLight(k + 1)};
+                out.add(new Tri(pp, nn, polygon.material(), curved, mirror, contact));
             }
         }
         return out;
@@ -234,12 +236,14 @@ public final class ReflectionRender {
                         p[i] = (q0 * tri.p[0][i] + q1 * tri.p[1][i] + q2 * tri.p[2][i]) / qs;
                     }
                     n = unit(n);
-                    double sh = shade(n, !pass && tri.curved && sheens(tri.m));
+                    double contact = tri.contact == null ? 1
+                            : (q0 * tri.contact[0] + q1 * tri.contact[1] + q2 * tri.contact[2]) / qs;
+                    double sh = shade(n, !pass && tri.curved && sheens(tri.m)) * contact;
                     double[] c = {base[0] * sh, base[1] * sh, base[2] * sh};
                     if (pass && type != null) {
                         double[] v = unit(new double[]{eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]});
-                        double add = ReflectionLaw.added(n, v, type, ReflectionLaw.HORIZON, light, 1, 1, 1);
-                        double kept = ReflectionLaw.kept(n, v, type, 1, 1, 1);
+                        double add = ReflectionLaw.added(n, v, type, ReflectionLaw.HORIZON, light, 1, contact, 1);
+                        double kept = ReflectionLaw.kept(n, v, type, 1, contact, 1);
                         for (int i = 0; i < 3; i++) c[i] = c[i] * kept + add;
                     }
                     image.setRGB(px, py, rgb(c));

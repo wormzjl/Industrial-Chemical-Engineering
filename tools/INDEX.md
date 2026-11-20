@@ -12,7 +12,7 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 | [column-soak/](column-soak/README.md) | Column drift and burner measurements, cold-start save review, remote controls, water intake and blast fixtures | `2026-11-17-column-cold-feed`, `2026-11-18-unloaded-chunks` | In use since 2026-11-18 |
 | [respirator-sheets/](respirator-sheets/README.md) | Software-rendered look options of the respirator (three masks on a head form, icons) and its placeholder textures | `2026-11-18-respirator` | In use since 2026-11-18 |
 | [sight-glass-frames/](sight-glass-frames/README.md) | Frame strip of the sight glass bubble law (horizontal and vertical runs, 8 frames each), shading copied from the GLSL | `2026-11-18-equipment-reflections` | In use since 2026-11-18 |
-| [reflection-render/](reflection-render/README.md) | Software renders of the equipment reflection law (drum, column, exchanger, pump; two views, sheen and pass) | `2026-11-18-equipment-reflections` | In use since 2026-11-18 |
+| [reflection-render/](reflection-render/README.md) | Equipment finish previews, including the shadow at the horizontal drum boot | `2026-11-18-equipment-reflections` | Updated 2026-11-20 |
 | [tutorial-photos/](tutorial-photos/README.md) | Writes the Field Guide's photo PNGs (crop, 384 px, 256 colours) and `photos.json` | `2026-11-18-tutorial-photos` | In use since 2026-11-18 |
 | [polluted-soil-texture/](polluted-soil-texture/README.md) | Draws the polluted soil texture and its option sheet | `2026-11-18-ground-pollution` | Option C installed 2026-11-18 |
 | [pollution-bench/](pollution-bench/README.md) | Fixed-field pollution timings and test-classpath drift digests | `2026-11-18-pollution-propagation` | Bench 2026-11-18 |

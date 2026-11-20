@@ -40,7 +40,7 @@ void main() {
     float fade = 1.0 - smoothstep(Fade.x, Fade.y, length(position));
     // As linear_fog mixes the terrain towards the fog colour, the reflection fades by the same share.
     float fog = vertexDistance <= FogStart ? 0.0 : (vertexDistance < FogEnd ? smoothstep(FogStart, FogEnd, vertexDistance) : 1.0);
-    float scale = skyLight * Strength * fade * (1.0 - fog * FogColor.a);
+    float scale = skyLight * tint.r * Strength * fade * (1.0 - fog * FogColor.a);
     float added = (surround * sheen + highlight) * scale;
     fragColor = vec4(vec3(added), min(sheen * scale, 1.0));
 }

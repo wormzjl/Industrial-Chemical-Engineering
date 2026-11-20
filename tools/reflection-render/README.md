@@ -5,7 +5,7 @@ column (2 m, 12 trays), an exchanger (1.5 m) and the smallest pump, each from tw
 azimuth 215 degrees, 8 up), side by side as the chunk mesh draws them today (directional shade plus the baked sheen 0.2)
 and with the pass (shade without the sheen plus `ReflectionLaw.added`). The renderer uses the production table and law
 (`client/model/ReflectionClass`, `ReflectionLaw`) and the drawn body (`ShapeRasterizer.renderBody`), so the picture and
-the shader share one source.
+the shader share one source. The booted drum preview uses the contact shadow where its neck meets the barrel in both looks.
 
 Simplifications: each material in its sprite's mean colour (painted ones in the default paint, RAL 9006 / RAL 7031), no
 textures, full lightmap and sky light, no fog, the law's preview sky (`ZENITH`, `HORIZON`) at full daylight, the sun at

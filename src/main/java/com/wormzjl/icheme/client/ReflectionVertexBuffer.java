@@ -20,7 +20,7 @@ final class ReflectionVertexBuffer implements AutoCloseable {
     private static final VertexFormat FORMAT = DefaultVertexFormat.BLOCK;
     private static final ReflectionClass[] CLASSES = ReflectionClass.values();
 
-    private record Vertex(int x, int y, int z, int normal, byte finish, int skyAlpha) {}
+    private record Vertex(int x, int y, int z, int normal, byte finish, int color) {}
 
     private final ByteBufferBuilder bytes = new ByteBufferBuilder(64 * 1024);
     private final BufferBuilder vertices = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES, FORMAT);
@@ -33,10 +33,11 @@ final class ReflectionVertexBuffer implements AutoCloseable {
         seen.defaultReturnValue(-1);
     }
 
-    /** The sky field is already scaled to the full colour alpha byte. */
-    void add(float x, float y, float z, float nx, float ny, float nz, byte surface, int skyAlpha) {
+    /** Sky light uses the alpha byte and contact light uses the red byte. */
+    void add(float x, float y, float z, float nx, float ny, float nz, byte surface, int skyAlpha, int contactLight) {
+        int color = (skyAlpha << 24) | (contactLight << 16) | 0x0000FFFF;
         var key = new Vertex(Float.floatToRawIntBits(x), Float.floatToRawIntBits(y), Float.floatToRawIntBits(z),
-                normalByte(nx) | (normalByte(ny) << 8) | (normalByte(nz) << 16), surface, skyAlpha);
+                normalByte(nx) | (normalByte(ny) << 8) | (normalByte(nz) << 16), surface, color);
         int index = seen.size();
         int existing = seen.putIfAbsent(key, index);
         if (existing < 0) {
@@ -47,7 +48,6 @@ final class ReflectionVertexBuffer implements AutoCloseable {
             maxY = Math.max(maxY, y);
             maxZ = Math.max(maxZ, z);
             var material = CLASSES[surface];
-            int color = (skyAlpha << 24) | 0x00FFFFFF;
             int uv2 = (int) material.exponent | ((int) Math.round(material.strength * 100) << 16);
             vertices.addVertex(x, y, z, color, (float) material.sheen, (float) material.grazingGain, 0, uv2, nx, ny, nz);
         } else {

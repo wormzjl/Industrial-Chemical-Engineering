@@ -75,11 +75,15 @@ class ReflectionSkySamplesTest {
         var mesh = ReflectionMesh.of(shape, detail);
         LongToIntFunction sky = pos -> BlockPos.getX(pos) < FIRST.getX() + 2 ? 8 : 15;
         var positions = mesh.positions();
-        int v = 0, shadow = 0, daylight = 0, transition = 0;
+        int v = 0, shadow = 0, daylight = 0, transition = 0, contact = 0;
         for (var polygon : ReflectionMesh.polygons(shape, detail)) {
             boolean skin = polygon.material() == Mesh.Material.SHELL || polygon.material() == Mesh.Material.HEAD;
             for (int corner = 0; corner < 3 * (polygon.size() - 2); corner++, v++) {
                 assertEquals(skin, mesh.drumSkin(v), polygon.material().name());
+                int sourceCorner = corner % 3 == 0 ? 0 : corner / 3 + corner % 3;
+                int contactLight = mesh.contactLight(v);
+                assertEquals(Math.round(255 * polygon.contactLight(sourceCorner)), contactLight);
+                if (contactLight < 255) contact++;
                 if (!skin) continue;
                 int offset = 3 * v;
                 int packed = DrumSurfaceLight.sample(FIRST, positions[offset], positions[offset + 1], positions[offset + 2],
@@ -93,6 +97,7 @@ class ReflectionSkySamplesTest {
         }
         assertEquals(mesh.vertices(), v);
         assertTrue(shadow > 0 && daylight > 0 && transition > 0);
+        assertTrue(contact > 0);
     }
 
     @Test

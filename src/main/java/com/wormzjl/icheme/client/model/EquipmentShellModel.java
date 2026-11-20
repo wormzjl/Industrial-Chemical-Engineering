@@ -402,7 +402,8 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
             curved = Math.abs(n[3 * i] - n[0]) + Math.abs(n[3 * i + 1] - n[1]) + Math.abs(n[3 * i + 2] - n[2]) > 1e-4;
         float k = curved && SHEEN.contains(polygon.material()) ? IChemE.equipmentSheen() : 0;
         float nx = (float) n[3 * corner], ny = (float) n[3 * corner + 1], nz = (float) n[3 * corner + 2];
-        return Math.round(255 * Math.min(1, QuadLighter.calculateShade(nx, ny, nz, false) + (k > 0 ? sheen(k, nx, nz) : 0)));
+        float light = Math.min(1, QuadLighter.calculateShade(nx, ny, nz, false) + (k > 0 ? sheen(k, nx, nz) : 0));
+        return Math.round(255 * light * (float) polygon.contactLight(corner));
     }
 
     private static BakedQuad quad(Mesh.Polygon polygon, TextureAtlasSprite sprite, int tint, int colour, ShellVariant variant, int... corners) {
@@ -423,11 +424,11 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         // The directional shade is baked into each vertex from its smooth normal, by the formula NeoForge uses for its own
         // normal-based lighting (an axis-facing face shades exactly as a block face does). Vanilla's per-quad shade would
         // band a round shell in six steps, so the quad asks for none; vanilla and Sodium both multiply the vertex colour.
-        // The flat variant bakes no shade or sheen and asks for the shade: the shader pack lights it from its normals.
+        // The flat variant keeps the local contact shading and leaves directional light and sheen to the shader pack.
         baker.setShade(flat);
         baker.setHasAmbientOcclusion(false);
         for (int c : corners) {
-            int shade = flat ? 255 : shade(polygon, c, variant.sheen());
+            int shade = flat ? (int) Math.round(255 * polygon.contactLight(c)) : shade(polygon, c, variant.sheen());
             baker.addVertex((float) p[3 * c], (float) p[3 * c + 1], (float) p[3 * c + 2])
                       .setColor(shade*(colour>>16&255)/255, shade*(colour>>8&255)/255, shade*(colour&255)/255, 255)
                     .setUv(sprite.getU((float) uv[2 * c]), sprite.getV((float) uv[2 * c + 1]))

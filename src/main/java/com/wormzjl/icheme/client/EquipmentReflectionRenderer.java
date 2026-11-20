@@ -420,7 +420,7 @@ public final class EquipmentReflectionRenderer {
         mesh.emit(vertex -> ReflectionSkySamples.vertexAlpha(origin, mesh, vertex, sky, pipeSurface), (vertex, light) -> {
             int j = 3 * vertex;
             packed.add(positions[j] + dx, positions[j + 1] + dy, positions[j + 2] + dz,
-                    normals[j], normals[j + 1], normals[j + 2], finishes[vertex], light);
+                    normals[j], normals[j + 1], normals[j + 2], finishes[vertex], light, mesh.contactLight(vertex));
         });
     }
 

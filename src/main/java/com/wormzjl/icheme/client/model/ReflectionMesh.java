@@ -22,6 +22,7 @@ import java.util.function.IntUnaryOperator;
 public final class ReflectionMesh {
     private final float[] positions, normals;
     private final byte[] classes;
+    private final @Nullable byte[] contactLoss;
     private final @Nullable BitSet pipework, drumSkin;
     private final List<FlatFace> flatFaces;
 
@@ -29,16 +30,17 @@ public final class ReflectionMesh {
     private record Boundary(int first, int end, List<double[]> corners) {}
 
     public ReflectionMesh(float[] positions, float[] normals, byte[] classes) {
-        this(positions, normals, classes, null, null, List.of());
+        this(positions, normals, classes, null, null, null, List.of());
     }
 
     private ReflectionMesh(float[] positions, float[] normals, byte[] classes, @Nullable BitSet pipework,
-            @Nullable BitSet drumSkin, List<FlatFace> flatFaces) {
+            @Nullable BitSet drumSkin, @Nullable byte[] contactLoss, List<FlatFace> flatFaces) {
         this.positions = positions;
         this.normals = normals;
         this.classes = classes;
         this.pipework = pipework;
         this.drumSkin = drumSkin;
+        this.contactLoss = contactLoss;
         this.flatFaces = flatFaces;
     }
 
@@ -51,6 +53,9 @@ public final class ReflectionMesh {
 
     /** The shell and heads of a horizontal drum share the solid body's sampled light. */
     public boolean drumSkin(int vertex) { return drumSkin != null && drumSkin.get(vertex); }
+
+    /** Light that remains after local contact shading, as a normalized colour byte. */
+    public int contactLight(int vertex) { return contactLoss == null ? 255 : 255 - Byte.toUnsignedInt(contactLoss[vertex]); }
 
     /** The painted shell, its formed head and a boot drawn from the same materials. */
     public static boolean isDrumSkinMaterial(Mesh.Material material) {
@@ -141,10 +146,13 @@ public final class ReflectionMesh {
         var classes = new byte[vertices];
         BitSet pipework = null;
         BitSet drumSkin = horizontalDrum ? new BitSet() : null;
+        byte[] contactLoss = null;
         int v = 0;
         for (var polygon : polygons) {
             var type = finish.apply(polygon.material());
             double[] p = polygon.positions(), n = polygon.normals();
+            boolean hasContact = polygon.contactLights() != null;
+            if (hasContact && contactLoss == null) contactLoss = new byte[vertices];
             int first = v;
             for (int k = 1; k + 1 < polygon.size(); k++)
                 for (int c : new int[]{0, k, k + 1}) {
@@ -153,6 +161,7 @@ public final class ReflectionMesh {
                         normals[3 * v + i] = (float) n[3 * c + i];
                     }
                     classes[v] = (byte) type.ordinal();
+                    if (hasContact) contactLoss[v] = (byte) (255 - Math.round(255 * polygon.contactLight(c)));
                     v++;
                 }
             if (polygon.pipework()) {
@@ -166,7 +175,7 @@ public final class ReflectionMesh {
             int[] corners = cornerIndices(boundary, positions, normals);
             if (corners != null) flatFaces.add(new FlatFace(boundary.first, boundary.end, corners));
         }
-        return new ReflectionMesh(positions, normals, classes, pipework, drumSkin, flatFaces);
+        return new ReflectionMesh(positions, normals, classes, pipework, drumSkin, contactLoss, flatFaces);
     }
 
     /** Reuse the exact uploaded positions. Retain the tiles if clipping dropped a corner or the face is warped. */
