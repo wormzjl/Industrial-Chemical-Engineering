@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-20-interaction-queue-audit/](2026-11-20-interaction-queue-audit/README.md) | Project-wide review of immediate input and queued engine actions | Concluded 2026-11-20 |
 | [2026-11-20-column-operation-gui/](2026-11-20-column-operation-gui/README.md) | Column readouts, compact setpoints and shared run switch | In progress since 2026-11-20 |
 | [2026-11-19-column-boundaries/](2026-11-19-column-boundaries/README.md) | Column assembly invalidation at boundary valves | In progress since 2026-11-19 |
 | [2026-11-19-air-cooler-inlet/](2026-11-19-air-cooler-inlet/README.md) | Air cooler connectors and pipe reflection fixes for 20 equipment kinds | In progress since 2026-11-19 |
