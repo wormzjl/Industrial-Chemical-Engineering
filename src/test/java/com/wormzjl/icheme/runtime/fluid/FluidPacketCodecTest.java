@@ -172,6 +172,49 @@ class FluidPacketCodecTest {
         }finally{buffer.release();}
     }
 
+    @Test void exactBoundaryRatesAndAvailabilityRoundTripAndValidateTheMenuAxis() {
+        var base = generatorMenu("");
+        int count = base.components().size();
+        double[][] rates = new double[3][count];
+        rates[2][0] = 3;
+        var solids = new SolidInventory(List.of(new SolidInventory.Population(new SolidMaterial("icheme:sand", "1", 2500, 800),
+                ParticleSize.micrometres("30"), .2)));
+        var stream = new FluidView.Port("BULK", 317., null, .6, rates, new double[]{0, 0, .025}, solids);
+        var cell = new PhysicalFluidTopology.Position("minecraft:overworld", 10, 20, 30);
+        var moving = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.WEST, true, true, null, stream);
+        var idle = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.NORTH, true, true, null, null);
+        var waiting = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.UP, true, false, null, null);
+        var contacts = List.of(moving, idle, waiting);
+        var view = base.view().withBoundaryNozzles(contacts).withStatus("READY");
+        var live = new FluidNetwork.LiveData(view, base.controls(), "");
+        var gson = new Gson();
+        String encoded = gson.toJson(live);
+        var received = FluidNetwork.MenuData.of(base.staticData(0), FluidNetwork.decodeLive(encoded)).view().boundaryNozzles();
+        assertEquals(3, received.size());
+        var outlet = received.getFirst();
+        assertEquals(cell, outlet.cell());
+        assertEquals(moving.face(), outlet.face());
+        assertTrue(outlet.connected());
+        assertTrue(outlet.sampled());
+        assertNull(outlet.entering());
+        assertEquals(317., outlet.leaving().temperature());
+        assertNull(outlet.leaving().pressure());
+        assertEquals(.6, outlet.leaving().massFlow());
+        assertArrayEquals(rates[2], outlet.leaving().phaseMoles()[2]);
+        assertEquals(solids, outlet.leaving().solids());
+        assertEquals(idle, received.get(1));
+        assertEquals(waiting, received.get(2));
+        assertThrows(IllegalArgumentException.class, () -> view.withBoundaryNozzles(List.of(moving, moving)));
+
+        var malformed = com.google.gson.JsonParser.parseString(encoded).getAsJsonObject();
+        var encodedNozzles = malformed.getAsJsonObject("view").getAsJsonArray("boundaryNozzles");
+        encodedNozzles.get(0).getAsJsonObject().getAsJsonObject("leaving").getAsJsonArray("phaseMoles").get(2).getAsJsonArray().add(1);
+        assertThrows(IllegalArgumentException.class,
+                () -> FluidNetwork.MenuData.of(base.staticData(0), FluidNetwork.decodeLive(malformed.toString())));
+        encodedNozzles.add(encodedNozzles.get(0).deepCopy());
+        assertThrows(RuntimeException.class, () -> FluidNetwork.decodeLive(malformed.toString()));
+    }
+
     @Test void fullyFittedDrumLiveDataFitsBelowTheClientboundPacketLimit() {
         int count=MaterialAxis.MAX_CONSERVED_COMPONENTS;
         var amounts=new double[3][count];
@@ -253,7 +296,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidNineteenWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-18",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-19",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -327,7 +370,7 @@ class FluidPacketCodecTest {
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
         // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion).
-        assertEquals("icheme-18",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-19",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);

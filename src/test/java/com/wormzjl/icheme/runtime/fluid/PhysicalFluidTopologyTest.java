@@ -103,6 +103,13 @@ class PhysicalFluidTopologyTest {
             var mapping=compiled.pipeViews().get(100L).getFirst();
             assertEquals(reversed?PhysicalFluidTopology.opposite(direction):direction,mapping.flowDirection(),direction+" reversed="+reversed);
             assertEquals(1,compiled.pipeViews().get(100L).size());
+            var contacts = compiled.islands().getFirst().boundaryContacts();
+            assertEquals(Map.of(
+                    new PhysicalFluidTopology.BoundaryEnd(source, mapping.pipeId()),
+                    new PhysicalFluidTopology.Contact(devices.getFirst().position(), direction),
+                    new PhysicalFluidTopology.BoundaryEnd(sink, mapping.pipeId()),
+                    new PhysicalFluidTopology.Contact(devices.getLast().position(), PhysicalFluidTopology.opposite(direction))),
+                    contacts, "each end of the same pipe keeps its own outward contact");
         }
         assertNull(new PhysicalFluidTopology.View(0,9,true).flowDirection(),"synthetic views do not invent world geometry");
     }

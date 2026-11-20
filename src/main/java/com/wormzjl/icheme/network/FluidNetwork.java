@@ -173,9 +173,15 @@ public final class FluidNetwork {
             // A crystal (owner decision D23) is made of a component of the axis, wherever the view shows solids.
             if(view.state()!=null)requireCrystalAxis(view.state().solids(),components);
             if(view.pipeInfo()!=null)requireCrystalAxis(view.pipeInfo().contents().solids(),components);
+            if (kind != TopologyCompiler.Kind.GENERATOR && kind != TopologyCompiler.Kind.VOID && !view.boundaryNozzles().isEmpty())
+                throw new IllegalArgumentException("Only a source or sink lists boundary nozzles");
+            for (var nozzle : view.boundaryNozzles()) {
+                requireNozzleStreamAxis(nozzle.entering(), components);
+                requireNozzleStreamAxis(nozzle.leaving(), components);
+            }
             if(view.tank()!=null)for(var nozzle:view.tank().nozzles()) {
-                requireVesselStreamAxis(nozzle.entering(),components);
-                requireVesselStreamAxis(nozzle.leaving(),components);
+                requireNozzleStreamAxis(nozzle.entering(),components);
+                requireNozzleStreamAxis(nozzle.leaving(),components);
             }
             if(view.filter()!=null)requireCrystalAxis(view.filter().captured(),components);
             for(var transfer:view.pipeHistory()){requireCrystalAxis(transfer.forward().solids(),components);requireCrystalAxis(transfer.reverse().solids(),components);}
@@ -227,7 +233,7 @@ public final class FluidNetwork {
         if(phases.length!=3)throw new IllegalArgumentException("Fluid phase count mismatch");
         for(var phase:phases)if(phase.length!=components)throw new IllegalArgumentException("Fluid phase axis mismatch");
     }
-    private static void requireVesselStreamAxis(FluidView.Port stream,List<String> components) {
+    private static void requireNozzleStreamAxis(FluidView.Port stream,List<String> components) {
         if(stream==null)return;
         requirePhaseAxis(stream.phaseMoles(),components.size());
         requireCrystalAxis(stream.solids(),components);

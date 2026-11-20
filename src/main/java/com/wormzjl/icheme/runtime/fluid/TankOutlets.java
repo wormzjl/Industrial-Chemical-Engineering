@@ -59,29 +59,38 @@ public final class TankOutlets {
             var contact=contacts.get(pipe.id());
             if(contact!=null)pipesByContact.put(contact,pipe);
         }
-        double seconds=index.snapshot.lastResult().map(PassiveIntervalSolver.Result::advancedSeconds).orElse(0.0);
         var readings=new ArrayList<FluidView.VesselNozzle>();
         for(var port:tank.ports()) {
             var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
             var pipe=pipesByContact.get(contact);
             boolean connected=pipe!=null&&pipe.id()!=PhysicalFluidTopology.reliefIdentity(tank.id())||attached.test(contact);
-            var transfers=pipe==null||!(seconds>0)?null:index.transfers.get(pipe.id());
-            if(transfers==null||transfers.isEmpty()) {
-                readings.add(new FluidView.VesselNozzle(port.cell(),port.face(),connected,false,null,null));
-                continue;
-            }
-            boolean first=pipe.first()==node;
-            var transfer=transfers.getFirst();
-            var observation=index.observation(pipe.id());
-            readings.add(new FluidView.VesselNozzle(port.cell(),port.face(),connected,true,
-                    directionalSample(port.port(),first?transfer.reverse():transfer.forward(),seconds,observation,!first,first),
-                    directionalSample(port.port(),first?transfer.forward():transfer.reverse(),seconds,observation,first,first)));
+            readings.add(nozzleSample(contact, connected, port.port(), node, index, pipe, true));
         }
         return List.copyOf(readings);
     }
 
+    static FluidView.VesselNozzle nozzleSample(PhysicalFluidTopology.Contact contact, boolean connected,
+                                                PassiveNetwork.PhasePort port, int node, FluidWorldAuthority.ViewIndex index,
+                                                PassiveNetwork.Pipe pipe, boolean pressureAtContact) {
+        if (pipe == null) return unavailable(contact, connected);
+        double seconds = index.snapshot.lastResult().map(PassiveIntervalSolver.Result::advancedSeconds).orElse(0.0);
+        var transfers = seconds > 0 ? index.transfers.get(pipe.id()) : null;
+        if (transfers == null || transfers.isEmpty()) return unavailable(contact, connected);
+        boolean first = pipe.first() == node;
+        var transfer = transfers.getFirst();
+        var observation = index.observation(pipe.id());
+        return new FluidView.VesselNozzle(contact.cell(), contact.direction(), connected, true,
+                directionalSample(port, first ? transfer.reverse() : transfer.forward(), seconds, observation, !first, first, pressureAtContact),
+                directionalSample(port, first ? transfer.forward() : transfer.reverse(), seconds, observation, first, first, pressureAtContact));
+    }
+
+    static FluidView.VesselNozzle unavailable(PhysicalFluidTopology.Contact contact, boolean connected) {
+        return new FluidView.VesselNozzle(contact.cell(), contact.direction(), connected, false, null, null);
+    }
+
     private static FluidView.Port directionalSample(PassiveNetwork.PhasePort port,PipeTransfer.Stream stream,double seconds,
-                                                    PassiveStepSolver.PipeObservation observation,boolean forward,boolean first) {
+                                                    PassiveStepSolver.PipeObservation observation,boolean forward,boolean first,
+                                                    boolean pressureAtContact) {
         if(!(stream.massKg()>0))return null;
         var moles=stream.phaseMoles();
         var volumes=stream.phaseVolumes();
@@ -92,7 +101,7 @@ public final class TankOutlets {
         Double temperature=null,pressure=null;
         if(observation!=null&&observation.flowing()&&(forward?observation.massFlow()>0:observation.massFlow()<0)) {
             temperature=positive(observation.temperature());
-            pressure=positive(first?observation.firstPressure():observation.secondPressure());
+            if (pressureAtContact) pressure=positive(first?observation.firstPressure():observation.secondPressure());
         }
         return new FluidView.Port(port.name(),temperature,pressure,stream.massKg()/seconds,moles,volumes,stream.solids().scale(1/seconds));
     }

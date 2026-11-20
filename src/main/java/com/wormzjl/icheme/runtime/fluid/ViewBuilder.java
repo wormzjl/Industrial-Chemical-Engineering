@@ -192,7 +192,11 @@ final class ViewBuilder {
     }
     FluidView view(long id,Map<Long,IslandCoordinator.Snapshot> islands) {
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.viewBuilds);var registration=authority.registrations().get(id);if(registration==null)return new FluidView(id,0,0,authority.topology.onlineTick(),"REMOVED",null,0,List.of());
-        Long owner=authority.registry.owner(id);if(owner==null)return new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of(),null,0,List.of(),null);
+        Long owner=authority.registry.owner(id);
+        if (owner == null) {
+            var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
+            return withBoundaryNozzles(view, registration.device(), islands);
+        }
         var ix=index(owner,islands);var snapshot=ix.snapshot;FluidView.State state=null;int nodeIndex=-1;boolean empty=false;
         Integer at=ix.nodes.get(id);
         if(at!=null){nodeIndex=at;var node=snapshot.graph().reservoirs().get(at);empty=node.empty();if(!empty)state=FluidView.State.from(node.state(),node.kind()==PassiveNetwork.NodeKind.RESERVOIR?node.inventory().volume():node.state().volume());}
@@ -285,7 +289,7 @@ final class ViewBuilder {
             var tank=TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,result);
             if(active!=null) {
                 var device=active.device();
-                tank=tank.withNozzles(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.tankNozzleAttached(device,contact)));
+                tank=tank.withNozzles(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.nozzleAttached(device,contact)));
             }
             view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts)))
                     .withTank(tank).withStatus(withVesselReleases(status,tank));
@@ -404,8 +408,34 @@ final class ViewBuilder {
         // and the machine health last booked. Their words are on the status line already (above, and the valve's trim clause).
         var integrity=wall(id,registration);var trim=trim(id,registration);
         if(integrity!=null||trim!=null)view=view.withIntegrity(integrity,trim);
-        return view;
+        return withBoundaryNozzles(view, active == null ? registration.device() : active.device(), islands);
     }
+
+    private FluidView withBoundaryNozzles(FluidView view, PhysicalFluidTopology.Device device,
+                                          Map<Long, IslandCoordinator.Snapshot> islands) {
+        if (!device.boundaryOverview()) return view;
+        var samples = new HashMap<PhysicalFluidTopology.Contact, FluidView.VesselNozzle>();
+        for (long island : authority.registry.islands(device.id())) {
+            var index = index(island, islands);
+            int node = index.nodes.getOrDefault(device.id(), -1);
+            for (int edge : index.incident(node)) {
+                var pipe = index.snapshot.graph().pipes().get(edge);
+                var contact = authority.registry.boundaryContact(island, device.id(), pipe.id());
+                if (contact == null) continue;
+                var port = pipe.first() == node ? pipe.firstPort() : pipe.secondPort();
+                // The hydraulic end of a stack is its tip. Its inlet has no published pressure of its own.
+                samples.put(contact, TankOutlets.nozzleSample(contact, true, port, node, index, pipe, !device.atmospheric()));
+            }
+        }
+        var nozzles = new ArrayList<FluidView.VesselNozzle>();
+        for (var contact : device.mechanicalContacts()) {
+            var sample = samples.get(contact);
+            nozzles.add(sample != null ? sample
+                    : TankOutlets.unavailable(contact, authority.registry.nozzleAttached(device, contact)));
+        }
+        return view.withBoundaryNozzles(nozzles);
+    }
+
     /** Device {@code id}'s wall as its Integrity group shows it, or null for a device whose wall is not booked. */
     FluidView.Integrity wall(long id,WorldTopologyLedger.Registration registration){
         var w=authority.integrity.wall(id);if(w==null)return null;

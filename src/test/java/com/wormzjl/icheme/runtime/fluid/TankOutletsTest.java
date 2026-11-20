@@ -124,6 +124,14 @@ class TankOutletsTest {
         assertNull(flowingNozzle.leaving().temperature());
         assertNull(flowingNozzle.leaving().pressure());
 
+        // The same pipe reading can carry an accepted stream at a physical nozzle whose pressure
+        // the hydraulic endpoint did not observe, as on a stack inlet.
+        var nozzle = TankOutlets.nozzleSample(flowingContact, true, PassiveNetwork.PhasePort.BULK,
+                vessel, new FluidWorldAuthority.ViewIndex(snapshot), flowing, false);
+        assertEquals(310, nozzle.entering().temperature());
+        assertEquals(.75, nozzle.entering().massFlow());
+        assertNull(nozzle.entering().pressure());
+
         var idle=readings.get(1);
         assertTrue(idle.connected());
         assertTrue(idle.sampled());

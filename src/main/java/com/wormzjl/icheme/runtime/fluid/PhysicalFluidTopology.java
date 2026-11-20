@@ -323,11 +323,23 @@ public final class PhysicalFluidTopology {
             var cells=new LinkedHashSet<Position>();cells.add(position);for(var port:ports)cells.add(port.cell);return cells;
         }
         /** Where it meets the next block: each face it connects through, or a vessel's ports. */
-        public List<Contact> contacts() {
-            var contacts=new ArrayList<Contact>(ports.isEmpty()?6:ports.size());
-            if(ports.isEmpty()){for(var direction:Direction.values())if(connects(direction))contacts.add(new Contact(position,direction));}
-            else for(var port:ports)contacts.add(new Contact(port.cell,port.face));
+        public List<Contact> contacts() { return contacts(false); }
+        List<Contact> mechanicalContacts() { return contacts(true); }
+        private List<Contact> contacts(boolean built) {
+            var contacts = new ArrayList<Contact>(ports.isEmpty() ? 6 : ports.size());
+            if (ports.isEmpty()) {
+                for (var direction : Direction.values()) {
+                    if (built ? mechanicallyConnects(direction) : connects(direction))
+                        contacts.add(new Contact(position, direction));
+                }
+            } else {
+                for (var port : ports) contacts.add(new Contact(port.cell, port.face));
+            }
             return contacts;
+        }
+        /** Fixed boundaries with their own equipment Overview, including the block-form hopper. */
+        boolean boundaryOverview() {
+            return fixed() && ((ports.isEmpty() && !port()) || flare() || chimney());
         }
         /** Whether it meets the next block out of {@code cell} towards {@code outward}. */
         boolean meets(Position cell,Direction outward) {
@@ -427,8 +439,20 @@ public final class PhysicalFluidTopology {
         public View(int islandIndex,long pipeId,boolean forward){this(islandIndex,pipeId,forward,.5,null);}
         public View(int islandIndex,long pipeId,boolean forward,double tap){this(islandIndex,pipeId,forward,tap,null);}
     }
-    public record Island(Set<Long> physicalIds,PassiveNetwork graph,Optional<String> error) {
-        public Island {physicalIds=Set.copyOf(physicalIds);Objects.requireNonNull(graph);Objects.requireNonNull(error);}
+    /** A physical device at one end of a compiled pipe. Both ends may be boundary devices. */
+    record BoundaryEnd(long device, long pipe) {}
+
+    public record Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error, Map<BoundaryEnd, Contact> boundaryContacts) {
+        public Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error) {
+            this(physicalIds, graph, error, Map.of());
+        }
+
+        public Island {
+            physicalIds = Set.copyOf(physicalIds);
+            Objects.requireNonNull(graph);
+            Objects.requireNonNull(error);
+            boundaryContacts = Map.copyOf(boundaryContacts);
+        }
     }
     /**
      * {@code tankContacts}: for each reservoir, its compiled pipe IDs and the exact nozzle cell and outward face on it.
@@ -597,6 +621,7 @@ public final class PhysicalFluidTopology {
         long virtual=-1,linkId=1;
         // Keep the exact contact on the reservoir end of each link. Phase classes still follow Device.portAt.
         var tankContacts=new HashMap<Long,Contact>();var tankPorts=new HashMap<Long,PassiveNetwork.PhasePort>();var outletLinks=new HashSet<Long>();
+        var boundaryLinks = new HashMap<BoundaryEnd, Contact>();
         var linkDirections=new HashMap<Long,Direction>();var motiveLinks=new HashSet<Long>();var blanketLinks=new HashSet<Long>();
         // A pressure safety valve's outlet link, to the device it guards (batch 2026-11-11-gas-blanketing).
         var reliefLinks=new HashMap<Long,Long>();
@@ -608,6 +633,9 @@ public final class PhysicalFluidTopology {
             if(d.boundary()||other.boundary()) {
                 var owner=d.boundary()?other:d;links.add(new TopologyCompiler.Link(linkId,d.id,other.id,boundaryHalf(owner,d.boundary()?d:other)));
                 linkDirections.put(linkId,direction);
+                if (d.boundaryOverview()) boundaryLinks.put(new BoundaryEnd(d.id, linkId), contact);
+                if (other.boundaryOverview())
+                    boundaryLinks.put(new BoundaryEnd(other.id, linkId), new Contact(next, opposite(direction)));
                 if(d.kind==TopologyCompiler.Kind.RESERVOIR){tankContacts.put(linkId,contact);tankPorts.put(linkId,d.portAt(contact.cell(),direction));}
                 else if(other.kind==TopologyCompiler.Kind.RESERVOIR){tankContacts.put(linkId,new Contact(next,opposite(direction)));tankPorts.put(linkId,other.portAt(next,opposite(direction)));}
                 if(d.blanketAt(contact.cell(),direction)||other.blanketAt(next,opposite(direction)))blanketLinks.add(linkId);
@@ -669,6 +697,7 @@ public final class PhysicalFluidTopology {
                 reservoirs.add(boundary!=null?pooled(device,boundary):new PassiveNetwork.Reservoir(id,node.elevation(),seed,PassiveNetwork.NodeKind.JUNCTION));
             }
             var pipes=new ArrayList<PassiveNetwork.Pipe>();int islandIndex=islands.size();var positiveFilterEdges=new HashMap<Long,Set<Long>>();var motiveEdges=new HashMap<Long,Set<Long>>();
+            var boundaryContacts = new HashMap<BoundaryEnd, Contact>();
             for(var run:runsOf.get(group)) {
                 // A passive return to the same zero-holdup node has no driving pressure or owned stock.
                 if(run.first()==run.second()){for(var segment:run.segments())diagnostics.put(linkOwner.get(segment.linkId()),"NO FLOW: passive return loop");continue;}
@@ -678,6 +707,7 @@ public final class PhysicalFluidTopology {
                 var startPort=endPort(start,startLink,tankPorts);var endPort=endPort(end,endLink,tankPorts);
                 var sections=run.segments().stream().map(TopologyCompiler.Segment::geometry).toList();
                 int a=indices.get(run.first()),b=indices.get(run.second());
+                int firstPipe = pipes.size();
                 long pipeId=runIdentity(run,linkOwner,0);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
                 // A vessel's blanket gas port (batch 2026-11-11-gas-blanketing): the run into it carries the vessel's gas
                 // blanketing valve, stated toward the vessel, as the run into a firebox carries its fuel valve.
@@ -719,9 +749,7 @@ public final class PhysicalFluidTopology {
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
                     }
-                    continue;
-                }
-                if((outletStart||outletEnd)&&!(burnerStart||burnerEnd)) {
+                } else if((outletStart||outletEnd)&&!(burnerStart||burnerEnd)) {
                     // A batch still's outlet (batch 2026-11-09-batch-distiller): the run out of its generator carries its outlet
                     // valve, stated from it; a valve, pump or compressor driving the run's other end keeps its own half.
                     var outlet=outletStart?start:end;var far=outletStart?end:start;var farLink=outletStart?endLink:startLink;
@@ -740,9 +768,7 @@ public final class PhysicalFluidTopology {
                         // A converter's fill meets its vessel directly (batch 2026-11-12-fluid-conversion): the run is that tank's connection.
                         if(far!=null&&far.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(far.id,k->new HashMap<>()).put(pipeId,tankContacts.get(farLink.id()));
                     }
-                    continue;
-                }
-                if(burnerStart||burnerEnd) {
+                } else if(burnerStart||burnerEnd) {
                     // A fired heater's burners (batch 2026-11-09-furnace-fuel-power) or a flare's tip (2026-11-09-flare-stack): the run into the firebox carries the
                     // burners' fuel valve, stated toward it; a valve, pump or compressor driving the run's other end keeps its
                     // own half, as two driven ends do.
@@ -769,36 +795,41 @@ public final class PhysicalFluidTopology {
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
                     }
-                    continue;
-                }
-                if(start!=null&&start.chimney()||end!=null&&end.chimney()) {
-                    // A chimney's stack (batch 2026-11-10-chimney) is the last section of the run into its tip.
-                    var all=new ArrayList<>(sections);if(end!=null&&end.chimney())all.add(end.geometry());else all.addFirst(start.geometry());sections=List.copyOf(all);
-                }
-                if(fromStart&&fromEnd) {
-                    int middle=reservoirs.size();reservoirs.add(new PassiveNetwork.Reservoir(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,PassiveNetwork.NodeKind.JUNCTION));
-                    var halves=sections.stream().map(g->scaled(g,.5)).toList();
-                    pipes.add(new PassiveNetwork.Pipe(pipeId,a,middle,halves,control(start,compiled.invalidPumpCycles())).withPorts(startPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,true,true);
-                    pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
-                    pipes.add(new PassiveNetwork.Pipe(pipeId,b,middle,halves,control(end,compiled.invalidPumpCycles())).withPorts(endPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,false,true);
                 } else {
-                    // The ports follow the ends through the swap: a run driven from its end is stated from b to a.
-                    pipes.add(new PassiveNetwork.Pipe(pipeId,fromEnd?b:a,fromEnd?a:b,sections,fromStart?control(start,compiled.invalidPumpCycles()):fromEnd?control(end,compiled.invalidPumpCycles()):new FlowControl.Passive())
-                            .withPorts(fromEnd?endPort:startPort,fromEnd?startPort:endPort)
-                            .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,fromEnd)));
-                    mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!fromEnd);
-                    // A tank is never an actuator, so only a run with at most one driven end has a tank end.
-                    if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
-                    if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
-                    if(start!=null&&start.filter()&&positiveSide(start,points.get(other(startLink,run.first()))))positiveFilterEdges.computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
-                    if(end!=null&&end.filter()&&positiveSide(end,points.get(other(endLink,run.second()))))positiveFilterEdges.computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
-                    // A heat side's outlet runs leave from its outlet junction, as a filter's positive side does.
-                    if(start!=null&&start.kind==TopologyCompiler.Kind.HEAT_SIDE&&outletLinks.contains(startLink.id()))positiveFilterEdges.computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
-                    if(end!=null&&end.kind==TopologyCompiler.Kind.HEAT_SIDE&&outletLinks.contains(endLink.id()))positiveFilterEdges.computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
-                    // An ejector's motive run ends at its motive junction, its discharge run leaves its discharge junction.
-                    if(start!=null&&start.kind==TopologyCompiler.Kind.EJECTOR&&outletLinks.contains(startLink.id()))(motiveLinks.contains(startLink.id())?motiveEdges:positiveFilterEdges).computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
-                    if(end!=null&&end.kind==TopologyCompiler.Kind.EJECTOR&&outletLinks.contains(endLink.id()))(motiveLinks.contains(endLink.id())?motiveEdges:positiveFilterEdges).computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
+                    if(start!=null&&start.chimney()||end!=null&&end.chimney()) {
+                        // A chimney's stack (batch 2026-11-10-chimney) is the last section of the run into its tip.
+                        var all=new ArrayList<>(sections);if(end!=null&&end.chimney())all.add(end.geometry());else all.addFirst(start.geometry());sections=List.copyOf(all);
+                    }
+                    if(fromStart&&fromEnd) {
+                        int middle=reservoirs.size();reservoirs.add(new PassiveNetwork.Reservoir(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,PassiveNetwork.NodeKind.JUNCTION));
+                        var halves=sections.stream().map(g->scaled(g,.5)).toList();
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,a,middle,halves,control(start,compiled.invalidPumpCycles())).withPorts(startPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,true,true);
+                        pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,b,middle,halves,control(end,compiled.invalidPumpCycles())).withPorts(endPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,false,true);
+                    } else {
+                        // The ports follow the ends through the swap: a run driven from its end is stated from b to a.
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,fromEnd?b:a,fromEnd?a:b,sections,fromStart?control(start,compiled.invalidPumpCycles()):fromEnd?control(end,compiled.invalidPumpCycles()):new FlowControl.Passive())
+                                .withPorts(fromEnd?endPort:startPort,fromEnd?startPort:endPort)
+                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,fromEnd)));
+                        mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!fromEnd);
+                        // A tank is never an actuator, so only a run with at most one driven end has a tank end.
+                        if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
+                        if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
+                        if(start!=null&&start.filter()&&positiveSide(start,points.get(other(startLink,run.first()))))positiveFilterEdges.computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
+                        if(end!=null&&end.filter()&&positiveSide(end,points.get(other(endLink,run.second()))))positiveFilterEdges.computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
+                        // A heat side's outlet runs leave from its outlet junction, as a filter's positive side does.
+                        if(start!=null&&start.kind==TopologyCompiler.Kind.HEAT_SIDE&&outletLinks.contains(startLink.id()))positiveFilterEdges.computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
+                        if(end!=null&&end.kind==TopologyCompiler.Kind.HEAT_SIDE&&outletLinks.contains(endLink.id()))positiveFilterEdges.computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
+                        // An ejector's motive run ends at its motive junction, its discharge run leaves its discharge junction.
+                        if(start!=null&&start.kind==TopologyCompiler.Kind.EJECTOR&&outletLinks.contains(startLink.id()))(motiveLinks.contains(startLink.id())?motiveEdges:positiveFilterEdges).computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
+                        if(end!=null&&end.kind==TopologyCompiler.Kind.EJECTOR&&outletLinks.contains(endLink.id()))(motiveLinks.contains(endLink.id())?motiveEdges:positiveFilterEdges).computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
+                    }
                 }
+                // A valve can split a run. The pipe actually incident to each physical end owns its contact.
+                recordBoundaryContact(boundaryContacts, boundaryLinks.get(new BoundaryEnd(run.first(), startLink.id())),
+                        run.first(), a, pipes, firstPipe);
+                recordBoundaryContact(boundaryContacts, boundaryLinks.get(new BoundaryEnd(run.second(), endLink.id())),
+                        run.second(), b, pipes, firstPipe);
             }
             // An open relief outlet (batch 2026-11-11-gas-blanketing): nothing is piped to it, so the valve relieves through a
             // stub to the atmosphere, a void at the ambient ({@code idleSeed}) where the outlet stands. What enters it is booked
@@ -890,7 +921,7 @@ public final class PhysicalFluidTopology {
                 }
                 if(!measurementPoints.isEmpty())pipes.set(p,pipe.withObservationPoints(measurementPoints));
             }
-            islands.add(new Island(ids,new PassiveNetwork(reservoirs,pipes),error));
+            islands.add(new Island(ids, new PassiveNetwork(reservoirs, pipes), error, boundaryContacts));
         }
         for(var d:physical.values())if(d.kind==TopologyCompiler.Kind.PIPE&&!views.containsKey(d.id))diagnostics.putIfAbsent(d.id,"NO FLOW: unconnected pipe");
         // An unconnected filter still owns its cake. Equal fixed property ports have exactly zero flow
@@ -907,6 +938,18 @@ public final class PhysicalFluidTopology {
         }
         return new Compiled(islands,views,diagnostics,contacts);
     }
+    private static void recordBoundaryContact(Map<BoundaryEnd, Contact> contacts, Contact contact, long device,
+                                              int node, List<PassiveNetwork.Pipe> pipes, int firstPipe) {
+        if (contact == null) return;
+        for (int i = firstPipe; i < pipes.size(); i++) {
+            var pipe = pipes.get(i);
+            if (pipe.first() == node || pipe.second() == node) {
+                contacts.put(new BoundaryEnd(device, pipe.id()), contact);
+                return;
+            }
+        }
+    }
+
     /** Restrictions are in the run's traversal order, then swapped with a discharge-driven end. */
     private static int checkRestrictions(Device start,Device end,TopologyCompiler.Link first,TopologyCompiler.Link last,Map<Long,Point> points,boolean reversed) {
         int mask=0;

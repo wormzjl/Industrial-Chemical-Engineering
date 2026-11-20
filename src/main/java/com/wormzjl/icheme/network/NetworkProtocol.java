@@ -29,11 +29,12 @@ package com.wormzjl.icheme.network;
  * {@code icheme-15} carries stream temperature, pressure, provenance and phase shares in assembly and DCS column views.
  * {@code icheme-16} carries each phase's component fractions and adds the pumparound return stream role.
  * {@code icheme-17} carries molar and mass rates with the column's composition samples.
- * {@code icheme-18} carries physical vessel nozzle contacts and accepted directional streams in the fluid live view.</p>
+ * {@code icheme-18} carries physical vessel nozzle contacts and accepted directional streams in the fluid live view.
+ * {@code icheme-19} adds the exact process contacts and accepted streams of standalone fluid boundaries.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-18";
+    public static final String VERSION = "icheme-19";
 
     private NetworkProtocol() {
     }
