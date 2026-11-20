@@ -114,7 +114,7 @@ public final class PollutionService {
             }
             var store = PollutionStore.open(server);
             var service = new PollutionService(server, settings, seconds, store,
-                    new PollutionEffects(IChemE.pollutionEffects(), IChemE.pollutionParticles()));
+                    new PollutionEffects(IChemE.pollutionEffects()));
             SERVERS.put(server, service);
             if (store == null) {
                 service.disable("the damaged store could not be set aside; its file is left as it is");
