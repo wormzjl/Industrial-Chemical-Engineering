@@ -1,3 +1,4 @@
+import com.wormzjl.icheme.client.gui.common.CompositionCard;
 import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
@@ -47,6 +48,8 @@ final class VesselOverviewRender {
             out.add(sheet("floating-roof" + suffix, compact, (d, s) -> draw(d, floating(compact), false, false, false)));
             out.add(sheet("sphere" + suffix, compact, (d, s) -> draw(d, sphere(), false, false, true)));
         }
+        out.add(new GuiPrototypes.Prototype(PREFIX + "drum-wide", 720, 320,
+                (d, s) -> draw(d, drum(false, false), false, false, true)));
         out.add(sheet("drum-unsettled", false, (d, s) -> draw(d, drum(true, true), false, false, false)));
         out.add(sheet("drum-accessories-minimum", true, (d, s) -> draw(d, drum(false, false), false, true, false)));
         return out;
@@ -223,7 +226,7 @@ final class VesselOverviewRender {
         var selected = feed ? FluidPhase.ORGANIC : null;
         var reading = OperationReadouts.vesselComposition(feed ? "Feed" : t.get("overview.inventory"), !feed, sample,
                 selected, units, GuiPrototypes.DIALOG, table.w(), d.m,
-                id -> catalog.name(id).english().replace(" (estimated)", ""), true, !compact);
+                id -> catalog.name(id).english().replace(" (estimated)", ""), compact || CompositionCard.compactFor(table.w()), !compact);
         var scroll = scroll(d, bounds, reading.height());
         d.c.clip(bounds);
         reading.draw(d.c, table, scroll.offset(), d.m, d.skin);
