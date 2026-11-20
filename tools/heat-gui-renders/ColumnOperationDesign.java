@@ -70,7 +70,7 @@ final class ColumnOperationDesign {
         boolean narrow = d.w < 420;
         if (narrow) {
             buttons(d, new Rect(9, 29, d.w - 105, 18), showSettings ? 2 : 1, "Structure", "Operation", "Settings");
-            lever(d, new Rect(d.w - 95, 25, 85, 26), position);
+            selector(d, new Rect(d.w - 95, 24, 85, 29), position, false);
         } else {
             var mainTabs = AssemblyColumn.tabSlots(d.w);
             button(d, mainTabs.get(0), "Structure", false);
@@ -90,8 +90,8 @@ final class ColumnOperationDesign {
             int panelWidth = 188;
             var area = new Rect(d.w - 10 - panelWidth, AssemblyColumn.TOP,
                     panelWidth, d.h - AssemblyColumn.TOP - AssemblyColumn.FOOT);
-            lever(d, new Rect(area.x(), area.y(), area.w(), 26), position);
-            settings(d, new Rect(area.x(), area.y() + 30, area.w(), area.h() - 30), d.w < 500);
+            selector(d, new Rect(area.x() + (area.w() - 85) / 2, 24, 85, 29), position, false);
+            settings(d, area, d.w < 500);
             readings(d, new Rect(5, area.y() - 3, area.x() - 11, area.h() + 3), readout, mass, position);
         }
 
@@ -134,22 +134,21 @@ final class ColumnOperationDesign {
     }
 
     private static void switchOptions(Path out) throws Exception {
-        var sample = new GuiPrototypes.Prototype("switch-options", 304, 194, (d, skin) -> {
-            d.skin.title(d.c, 10, 10, "Run switch");
-            d.skin.group(d.c, new Rect(9, 33, 286, 70), List.of("A  Recessed rocker"));
-            d.skin.group(d.c, new Rect(9, 111, 286, 70), List.of("B  Metal toggle"));
-            var states = Switch.values();
-            for (int i = 0; i < states.length; i++) {
-                int x = 15 + 92 * i;
-                rocker(d, new Rect(x, 50, 88, 28), states[i]);
-                lever(d, new Rect(x, 128, 88, 28), states[i]);
-                String caption = switch (states[i]) {
+        var sample = new GuiPrototypes.Prototype("switch-options", 327, 201, (d, skin) -> {
+            d.skin.title(d.c, 10, 10, "Run selector");
+            d.skin.group(d.c, new Rect(9, 31, 309, 75), List.of("A  Panel-mounted selector"));
+            d.skin.group(d.c, new Rect(9, 113, 309, 75), List.of("B  Engraved mounting plate"));
+            for (var state : Switch.values()) {
+                int x = 13 + 101 * state.ordinal();
+                selector(d, new Rect(x, 49, 99, 31), state, false);
+                selector(d, new Rect(x, 131, 99, 31), state, true);
+                String caption = switch (state) {
                     case OFF -> "Stopped";
                     case ON -> "Running";
                     case PENDING -> "Start queued";
                 };
-                Skin.centred(d.c, new Rect(x, 79, 88, 18), caption, d.skin.tone(Palette.MUTED));
-                Skin.centred(d.c, new Rect(x, 157, 88, 18), caption, d.skin.tone(Palette.MUTED));
+                Skin.centred(d.c, new Rect(x, 82, 99, 18), caption, d.skin.tone(Palette.MUTED));
+                Skin.centred(d.c, new Rect(x, 164, 99, 18), caption, d.skin.tone(Palette.MUTED));
             }
         });
         HeatDiagramRender.grid(out.resolve("column-operation-design-switch-options.png"),
@@ -157,69 +156,75 @@ final class ColumnOperationDesign {
                         GuiPrototypes.render(sample, PanelSkin.DARK, false)));
     }
 
-    private static void rocker(GuiPrototypes.Door d, Rect r, Switch position) {
-        boolean on = position == Switch.ON;
-        int x = r.x() + r.w() / 2 - 34;
-        int y = r.y() + r.h() / 2 - 11;
-        var c = d.c;
-        c.batch(() -> {
-            c.fill(x + 1, y, x + 67, y + 23, 0xFF0D1216);
-            c.fill(x, y + 2, x + 68, y + 21, 0xFF0D1216);
-            c.hLine(x + 2, x + 65, y + 1, 0xFFA0ABB0);
-            c.hLine(x + 2, x + 65, y + 21, 0xFF4A555C);
-            c.vLine(x + 1, y + 1, y + 21, 0xFF748188);
-            c.vLine(x + 66, y + 1, y + 21, 0xFF4A555C);
-            c.fill(x + 5, y + 4, x + 63, y + 20, 0xFF141B21);
-            int down = on ? x + 34 : x + 5;
-            int up = on ? x + 5 : x + 34;
-            c.fill(up, y + 4, up + 29, y + 18, 0xFF3C464C);
-            c.fill(up + 1, y + 5, up + 28, y + 16, 0xFF596369);
-            c.hLine(up + 1, up + 27, y + 5, 0xFF78848A);
-            c.fill(down, y + 7, down + 29, y + 19, on ? 0xFF173E36 : 0xFF29343A);
-            c.hLine(down + 1, down + 26, y + 7, on ? 0xFF497C6E : 0xFF627177);
-            c.hLine(down + 1, down + 27, y + 18, 0xFF0D191A);
-            c.fill(x + 1, y + 10, x + 4, y + 13, 0xFF768489);
-            c.fill(x + 64, y + 10, x + 67, y + 13, 0xFF768489);
-            c.hLine(x + 1, x + 3, y + 11, 0xFF354349);
-            c.hLine(x + 64, x + 66, y + 11, 0xFF354349);
-            if (position == Switch.PENDING) c.outline(x, y, 68, 23, Palette.WARN);
-        });
-        Skin.centred(c, new Rect(x + 5, y + (on ? 4 : 7), 29, on ? 14 : 12),
-                "OFF", on ? 0xFFCED5D8 : 0xFFF0F4F6);
-        Skin.centred(c, new Rect(x + 34, y + (on ? 7 : 4), 29, on ? 12 : 14),
-                "ON", on ? 0xFFA7E4CC : 0xFFCED5D8);
-    }
-
-    private static void lever(GuiPrototypes.Door d, Rect r, Switch position) {
-        boolean on = position == Switch.ON;
+    /** A black 90-degree maintained selector with a steel mounting collar and a single white position mark. */
+    private static void selector(GuiPrototypes.Door d, Rect r, Switch position, boolean plate) {
         int x = r.x() + r.w() / 2;
         int y = r.y() + r.h() / 2;
-        Canvas c = d.c;
-        d.skin.text(c, "OFF", x - 32, y - 4, Palette.TEXT);
-        d.skin.text(c, "ON", x + 20, y - 4, Palette.TEXT);
+        int direction = position == Switch.ON ? 1 : -1;
+        var c = d.c;
         c.batch(() -> {
-            c.fill(x - 14, y - 11, x + 14, y + 12, 0xFF111A1F);
-            c.hLine(x - 12, x + 12, y - 10, 0xFFAFBBBF);
-            c.hLine(x - 12, x + 12, y + 10, 0xFF48555A);
-            for (int row = -7; row <= 7; row++) {
-                int span = Math.min(7, 10 - Math.abs(row));
-                c.fill(x - span, y + row, x + span + 1, y + row + 1, row < 0 ? 0xFF9BA9AF : 0xFF596971);
+            if (plate) {
+                c.fill(x - 42, y - 13, x + 43, y + 14, 0xFF61696C);
+                c.fill(x - 41, y - 12, x + 42, y + 13, 0xFF32383B);
+                c.hLine(x - 41, x + 41, y - 12, 0xFF737B7C);
+                c.hLine(x - 41, x + 41, y + 12, 0xFF1E2326);
+                for (int edge : new int[]{x - 38, x + 38}) {
+                    c.fill(edge - 1, y + 8, edge + 2, y + 11, 0xFF929897);
+                    c.hLine(edge - 1, edge + 1, y + 9, 0xFF424849);
+                }
             }
-            c.fill(x - 5, y - 4, x + 6, y + 5, 0xFF252F34);
-            int direction = on ? 1 : -1;
-            for (int step = 0; step <= 9; step++) {
-                int shaft = x + direction * step;
-                int shaftTop = y - direction * step / 2 - 1;
-                c.fill(shaft, shaftTop, shaft + 1, shaftTop + 4, 0xFFB2C0C5);
-                c.fill(shaft, shaftTop, shaft + 1, shaftTop + 1, 0xFFE2EAF0);
+            disc(c, x + 1, y + 1, 12, 0xFF282D2D, 0xFF1A1E1E);
+            disc(c, x, y, 12, 0xFF777D7D, 0xFF4C5152);
+            disc(c, x, y - 1, 11, plate ? 0xFFAEB4B3 : 0xFFC8CCCA, 0xFF73797A);
+            disc(c, x, y - 1, 9, 0xFF202528, 0xFF121719);
+            disc(c, x, y - 1, 8, 0xFF353A3C, 0xFF24292A);
+            handle(c, x, y - 1, direction);
+            if (position == Switch.PENDING) {
+                disc(c, x + 25, y + 8, 3, 0xFF908B79, 0xFF4C473D);
+                disc(c, x + 25, y + 8, 2, 0xFFFFDC8F, 0xFFD99D45);
             }
-            int end = x + 9 * direction;
-            int endY = y - 4 * direction;
-            c.fill(end - 3, endY - 3, end + 4, endY + 4, 0xFFCED8D9);
-            c.hLine(end - 2, end + 2, endY - 3, 0xFFF3FAFE);
-            c.hLine(end - 2, end + 2, endY + 3, 0xFF75848B);
-            if (position == Switch.PENDING) c.outline(x - 14, y - 11, 28, 23, Palette.WARN);
         });
+        int legend = plate ? 0xFFD9DED9 : d.skin.tone(Palette.TEXT);
+        c.text("OFF", x - 17 - d.m.width("OFF"), y - 9, legend);
+        c.text("ON", x + 17, y - 9, legend);
+        int ticks = plate ? 0xFF9DA5A5 : d.skin.tone(Palette.MUTED);
+        c.fill(x - 16, y - 8, x - 14, y - 7, ticks);
+        c.fill(x + 14, y - 8, x + 16, y - 7, ticks);
+    }
+
+    private static void disc(Canvas c, int x, int y, int radius, int top, int bottom) {
+        for (int row = -radius; row <= radius; row++) {
+            int half = (int) Math.sqrt(radius * radius - row * row);
+            int color = shade(top, bottom, (row + radius) / (2.0 * radius));
+            c.fill(x - half, y + row, x + half + 1, y + row + 1, color);
+        }
+    }
+
+    /** Two faces of the short molded handle, plus the registration line on its tip. */
+    private static void handle(Canvas c, int x, int y, int direction) {
+        double diagonal = Math.sqrt(.5);
+        for (int row = -11; row <= 11; row++) {
+            int face = shade(0xFF656A69, 0xFF34393A, (row + 11) / 22.0);
+            for (int col = -11; col <= 11; col++) {
+                double along = (direction * col - row) * diagonal;
+                double across = (col + direction * row) * diagonal;
+                if (along < -6 || along > 11 || Math.abs(across) > (along > 8 ? 3 : 3.8)) continue;
+                boolean lip = along > 9 || Math.abs(across) > 2.6;
+                int color = lip ? 0xFF151A1D : face;
+                if (along >= 4 && along <= 9.5 && Math.abs(across) < 1.1) color = 0xFFE8E9DD;
+                c.fill(x + col, y + row + 1, x + col + 1, y + row + 2, color);
+            }
+        }
+    }
+
+    private static int shade(int top, int bottom, double share) {
+        int color = 0xFF000000;
+        for (int shift = 0; shift < 24; shift += 8) {
+            int a = top >> shift & 255;
+            int b = bottom >> shift & 255;
+            color |= (int) Math.round(a + (b - a) * share) << shift;
+        }
+        return color;
     }
 
     private static List<Field> fields(boolean maximum) {
