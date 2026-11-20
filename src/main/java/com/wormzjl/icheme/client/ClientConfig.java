@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client;
 
 import com.wormzjl.icheme.client.fx.FxMode;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
@@ -35,6 +36,7 @@ public final class ClientConfig {
 
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.EnumValue<Theme> THEME;
+    public static final ModConfigSpec.EnumValue<InformationDetail> INFORMATION_DETAIL;
     public static final ModConfigSpec.EnumValue<TemperatureUnit> TEMPERATURE;
     public static final ModConfigSpec.EnumValue<PressureUnit> PRESSURE;
     public static final ModConfigSpec.EnumValue<FlowRateUnit> FLOW_TIME;
@@ -64,6 +66,8 @@ public final class ClientConfig {
         builder.push("gui");
         THEME = builder.comment("The process screens' control panel: LIGHT (a RAL 7035 grey door with red LED meters) or DARK (a RAL 7016 anthracite door with amber LED meters). The theme key on a screen's title row switches it too.")
                 .defineEnum("theme", Theme.LIGHT);
+        INFORMATION_DETAIL = builder.comment("Information on all process screens. NORMAL shows process readings and operating warnings. DETAILED also shows thermodynamic data sources, model assumptions and data-range notes.")
+                .defineEnum("information_detail", InformationDetail.NORMAL);
         STREAM_CONDITIONS = builder.comment("Whether the process simulator's canvas shows each stream's temperature and pressure under its name. The P, T key at the simulator's foot switches it too.")
                 .define("stream_conditions", false);
         GUIDE_HUD = builder.comment("Whether the Field Guide's current step stands on one line at the top left while no screen is open.")
@@ -122,6 +126,10 @@ public final class ClientConfig {
 
     public static Skin skin() {
         return theme() == Theme.DARK ? PanelSkin.DARK : PanelSkin.LIGHT;
+    }
+
+    public static InformationDetail informationDetail() {
+        return get(INFORMATION_DETAIL, InformationDetail.NORMAL);
     }
 
     /** Switches the theme and saves it to the file. */
