@@ -4,10 +4,12 @@ Options rendered for discussion on 2026-11-20. The previews use illustrative val
 
 ## Layout options
 
-- **A. Inline summary, recommended.** Keep Input, Output, PA and Utilities. Put temperature and absolute pressure beside each named stream, then show its phase shares above the existing bulk component table. A short window shows the summary first and the component rows scroll below it.
-- **B. Stream selector.** Keep the same groups and give each a stream picker. Display the selected stream's state, phase shares and components. A picker helps reach a distant outlet in a group with several long component lists.
+- **A. Phase columns, recommended.** A shaded header aligns the stream name, temperature and absolute pressure. The next two rows align phase names and percentages in columns, separated by fine rules. The compact preview fits all three phase percentages before scrolling.
+- **B. Conditions and phase table.** Temperature and pressure share a narrow column to the left of a phase list. The phase percentages line up with the component percentages. At the minimum height, scroll to see the last phase.
 
-Display only fluid phases present in the sample, using Vapor, Organic phase and Aqueous phase. Single-phase examples read Vapor 100% or Organic phase 100%. Phase labels wrap together with their percentages where needed. The footer's mass or mole selector sets the basis for both percent displays. Use the existing temperature and pressure selectors. Missing samples read as unavailable.
+Both options keep the Input, Output, PA and Utilities groups and use the table's muted labels and cyan readings.
+
+Display only fluid phases present in the sample, using Vapor, Organic phase and Aqueous phase. Single-phase examples read Vapor 100% or Organic phase 100%. Keep phase names and percentages associated at every width. The footer's mass or mole selector sets the basis for both percent displays. Use the existing temperature and pressure selectors. Missing samples read as unavailable.
 
 ## Reading sources
 
@@ -17,4 +19,4 @@ Display only fluid phases present in the sample, using Vapor, Organic phase and 
 - Cooling water inlet and outlet use the respective accepted endpoint readings. With parallel units, a shared header can supply its own state. Distinct branch pressures do not produce a representative average. Existing combined cooling water composition alone does not provide separate endpoint state.
 - Ejector motive steam uses the accepted upstream state at its nozzle and the accepted motive transfer. A steam or aqueous-component label alone does not identify the stream's phase.
 
-Approval of a layout is pending. The prototype copies and previews are in the worktree's `tmp/column-composition-summary/`.
+Approval of a layout is pending. The prototype copies and previews are in the worktree's `tmp/column-composition-summary/`. The revised sheets are in its `revised/` folder.

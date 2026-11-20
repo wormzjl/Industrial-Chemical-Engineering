@@ -12,4 +12,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Adopted Organic phase as the player-facing label in both composition-summary layouts and refreshed the previews.
 
+- 2026-11-20. Reworked the phase summary as aligned phase columns and a conditions-and-phase table. Checked both themes and sizes.
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.
