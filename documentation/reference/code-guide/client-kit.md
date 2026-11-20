@@ -45,6 +45,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `SkinField` | The game's `EditBox` drawn by a skin (box and resting value; the game's text and cursor while focused): `onEnter`, `onCommit`, static `clickOutside` | 107 |
 | `FlowsheetPainter` | Flowsheet drawing on a design grid (the assembly block, the heat Control tab, the simulator's sheet): `fit`, lines with arrows, `head`, vessels, shells, valves, labels in a scaled font (`MIN_FONT`) drawn only where they fit (`tag`, `place`); `Look` | 365 |
 | **Shared frame and widgets (`gui/common`; `DisplayUnit` in `science/display`)** | | |
+| `CompositionCard`, `CompositionTable` | Composition headers, phase controls, banded component rows and their click and scroll positions. Supply the sample title, conditions, quantities and fractions from the screen's published data. The same layout serves column streams and vessel inventory and nozzle samples. | |
 | `FluidGuiLayout` | The device and machine pages' frame, Minecraft-free: `imageWidth`, `imageHeight`, `titleKeys`, `DOOR_TOP`, `DOOR_FOOT`, `doorView`, `fits`, `footer`, `softKeys`, `side`, `tabs`, `control` (`ControlSlots`, `SPLIT_MIN`) | 78 |
 | `TitleStrip` | A screen's title row, Minecraft-free: the kind's plate, the name's place (`NAME`, `NAME_MIN`), `text`, `textAt`, the theme and help keys (`keys`, `keysWidth`, `placeKeys`) | 78 |
 | `NameEntry` | The name's entry of the device, assembly and datasheet screens: `seed`, `follow`, `renames`, `box` (Enter saves), `forget`, `draw` | 107 |

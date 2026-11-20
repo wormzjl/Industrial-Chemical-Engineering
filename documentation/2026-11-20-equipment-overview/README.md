@@ -15,7 +15,7 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 
 ## Code areas for the build
 
-- Device overview layout and readout builders in client/gui/common, with a Minecraft-free vessel figure and column-derived shared composition panel.
+- Device overview layout and readout builders in client/gui/common, with a Minecraft-free vessel figure and the shared `CompositionCard` and `CompositionTable` for published samples.
 - FluidDeviceScreen and SheetClipboard for local selection and copying, and scheduled FluidView data for connected nozzle samples.
 - Existing vessel geometry, equipment nozzle placement, instruments and accessory controls for the three vessel figures, plus the accepted band state for the unsettled view.
 
@@ -28,3 +28,5 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 - 2026-11-20. Moved fitted accessory settings below Readings on the main-page design and rendered blanketing and safety valve settings in the standard and compact layouts.
 
 - 2026-11-20. Built and verified the drum and both storage-vessel overviews, inline accessory controls, and shared composition card on the scheduled exact-nozzle snapshot. The wire is now `icheme-18`. The fresh fluid world passed its 137 required tests.
+
+- 2026-11-20. Extracted the common composition card and component table used by column streams, vessel inventories and vessel nozzles (`af8450319`). Wide cards use stacked phase tabs, while narrow vessel panes keep compact controls. The affected selection passed 350 distinct tests after correcting the new comparison's percentage expectation. All 12 column sheets were byte-identical, and 11 vessel sheets rendered.
