@@ -226,6 +226,11 @@ public final class PhysicalRegistry {
      * {@code largest} (the largest bore the world lets a pipe take: the nozzles beside it, {@code NozzleBore}) is under it.
      */
     public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
+        return resizeLine(id,diameter,limit,largest,(event,count)->{});
+    }
+
+    public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
+            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
         var start=registrations().get(id);if(start==null||start.device().kind()!=TopologyCompiler.Kind.PIPE)return 0;
         var line=PhysicalFluidTopology.line(p->{var r=topology.latestAt(p);return r==null?null:r.device();},start.device(),limit);
         if(line==null)return -1;
@@ -235,10 +240,10 @@ public final class PhysicalRegistry {
         var edits=new ArrayList<WorldTopologyLedger.Edit>();
         for(var pipe:line) {
             var g=pipe.geometry();if(g.diameter()==diameter)continue;
-            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),diameter,g.roughness(),g.minorLoss()));
+            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),diameter,g.roughness(),g.minorLoss(),g.channels()));
             edits.add(new WorldTopologyLedger.Edit(pipe.id(),new WorldTopologyLedger.Registration(resized,r.spec(),Math.addExact(r.revision(),1))));
         }
-        if(!edits.isEmpty())submit(edits,topology.nextIdentity(),null);
+        if(!edits.isEmpty())queued.accept(submit(edits,topology.nextIdentity(),null),line.size());
         return line.size();
     }
     /**

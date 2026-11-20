@@ -80,8 +80,9 @@ public final class PollutionCommands {
             var source = context.getSource();
             double index = DoubleArgumentType.getDouble(context, "index");
             long cube = PollutionService.cube(BlockPos.containing(source.getPosition()));
-            service.add(source.getLevel().dimension(), cube, channel, index);
-            source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT, "Added %s %.4g to cube %d %d %d; it lands at the next pass",
+            var dimension = source.getLevel().dimension();
+            if (!service.queueOperatorCommand(dimension, () -> service.add(dimension, cube, channel, index))) return queueRefused(source);
+            source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT, "Queued %s %.4g for cube %d %d %d",
                     channel.name().toLowerCase(Locale.ROOT), index, CubeKey.x(cube), CubeKey.y(cube), CubeKey.z(cube))), true);
             return 1;
         } catch (RuntimeException failure) {
@@ -93,10 +94,15 @@ public final class PollutionCommands {
         try {
             var service = service(context);
             if (service == null) return 0;
-            var dimension = context.getSource().getLevel().dimension();
-            int cubes = service.field(dimension).size();
-            service.clear(dimension);
-            context.getSource().sendSuccess(() -> Component.literal("Cleared " + cubes + " pollution cubes in " + dimension.location()), true);
+            var source = context.getSource();
+            var dimension = source.getLevel().dimension();
+            if (!service.queueOperatorCommand(dimension, () -> {
+                int cubes = service.field(dimension).size();
+                if (service.clear(dimension)) {
+                    source.sendSuccess(() -> Component.literal("Cleared " + cubes + " pollution cubes in " + dimension.location()), true);
+                } else source.sendFailure(Component.literal("The pollution field could not be cleared"));
+            })) return queueRefused(source);
+            source.sendSuccess(() -> Component.literal("Queued a pollution clear in " + dimension.location()), false);
             return 1;
         } catch (RuntimeException failure) {
             return failed(context, failure);
@@ -141,6 +147,11 @@ public final class PollutionCommands {
     private static int failed(CommandContext<CommandSourceStack> context, RuntimeException failure) {
         IChemE.LOGGER.error("pollution status=COMMAND_FAILED detail={}", String.valueOf(failure));
         context.getSource().sendFailure(Component.literal("Pollution command failed: " + failure.getMessage()));
+        return 0;
+    }
+
+    private static int queueRefused(CommandSourceStack source) {
+        source.sendFailure(Component.literal("The pollution command could not be queued"));
         return 0;
     }
 }

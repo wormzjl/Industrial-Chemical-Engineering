@@ -26,6 +26,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 import java.util.IdentityHashMap;
+import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,7 @@ public final class PollutionService {
     public static final int CELL_BUDGET = 256;
     /** Failed passes in a row that turn pollution off for the session. */
     public static final int FAILURE_LIMIT = 3;
+    private static final int MAX_OPERATOR_COMMANDS = 256;
 
     private static final Map<MinecraftServer, PollutionService> SERVERS = new IdentityHashMap<>();
 
@@ -61,6 +63,7 @@ public final class PollutionService {
         final PollutionEngine engine = new PollutionEngine();
         final CellCache cells = new CellCache();
         final WaterCache water = new WaterCache();
+        final ArrayDeque<Runnable> commands = new ArrayDeque<>();
         int next;
 
         Dimension(ResourceKey<Level> key) {
@@ -338,19 +341,29 @@ public final class PollutionService {
         return settings;
     }
 
+    boolean queueOperatorCommand(ResourceKey<Level> dimension, Runnable command) {
+        if (disabled || stopping || server.getLevel(dimension) == null) return false;
+        var d = dimension(dimension);
+        if (d.commands.size() >= MAX_OPERATOR_COMMANDS) return false;
+        d.commands.addLast(command);
+        return true;
+    }
+
     /** Empties a dimension's field and pending releases; the ledger books what was stored as dissipated. */
-    public void clear(ResourceKey<Level> dimension) {
+    public boolean clear(ResourceKey<Level> dimension) {
         try {
             var d = dimensions.get(dimension);
             if (d == null) {
-                return;
+                return true;
             }
             d.engine.clear();
             if (store != null) {
                 store.setDirty();
             }
+            return true;
         } catch (RuntimeException failure) {
             IChemE.LOGGER.error("pollution status=CLEAR_FAILED dimension={} detail={}", dimension, String.valueOf(failure));
+            return false;
         }
     }
 
@@ -497,6 +510,7 @@ public final class PollutionService {
                 continue;
             }
             try {
+                while (!d.commands.isEmpty()) d.commands.removeFirst().run();
                 pass(d, now);
             } catch (RuntimeException failure) {
                 d.next = now + PASS_TICKS;

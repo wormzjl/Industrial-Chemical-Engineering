@@ -291,14 +291,15 @@ final class Placement {
      * 2026-11-09-batch-distiller): a fact, one queued edit of its joints; its island recompiles on the engine's schedule.
      * Null, or why not.
      */
-    @org.jetbrains.annotations.Nullable String divert(long id,int outlet) {
+    @org.jetbrains.annotations.Nullable String divert(long id,int outlet,java.util.function.Consumer<WorldTopologyLedger.Event> result) {
         var r=authority.topology.latest().get(id);
         if(r==null||r.device().kind()!=TopologyCompiler.Kind.DIVERTER_VALVE)return "no diverter valve";
         if(outlet<0||outlet>2)return "a diverter valve has three outlets";
         int joints=PhysicalFluidTopology.diverterJoints(r.device().facing(),outlet);
         if(joints==r.device().joints())return null;
-        if(authority.topology.pending(id))return "the diverter valve is being edited";
-        authority.edit(id,r.revision(),r.device().withJoints(joints),r.spec());
+        var edit = authority.edit(id,r.revision(),r.device().withJoints(joints),r.spec());
+        if (edit == null) return "the diverter valve could not be queued";
+        result.accept(edit);
         return null;
     }
     /** The open outlet of diverter valve {@code id} (0 to 2), or -1 for none. */

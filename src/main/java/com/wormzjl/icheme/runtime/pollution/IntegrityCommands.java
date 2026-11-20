@@ -7,7 +7,6 @@ import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
-import com.wormzjl.icheme.runtime.fluid.Integrity;
 import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.science.integrity.FoulingLaw;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
@@ -103,21 +102,31 @@ public final class IntegrityCommands {
         if (world == null || devices.isEmpty()) return 0;
         double loss = DoubleArgumentType.getDouble(context, "loss"), fouling = DoubleArgumentType.getDouble(context, "fouling");
         boolean wrecked = BoolArgumentType.getBool(context, "wrecked");
-        return apply(context, world.integrity(), devices, loss, fouling, wrecked);
+        return queue(context.getSource(), world, devices, loss, fouling, wrecked);
     }
 
     private static int clear(CommandContext<CommandSourceStack> context, List<Long> devices) {
         var world = world(context);
         if (world == null || devices.isEmpty()) return 0;
-        return apply(context, world.integrity(), devices, 0, 0, false);
+        return queue(context.getSource(), world, devices, 0, 0, false);
     }
 
-    private static int apply(CommandContext<CommandSourceStack> context, Integrity integrity, List<Long> devices, double loss, double fouling, boolean wrecked) {
-        int done = 0;
-        for (long id : devices) if (integrity.set(id, loss, fouling, wrecked)) done++;
-        int count = done;
-        if (count == 0) context.getSource().sendFailure(Component.literal("No device of constructed equipment among " + devices));
-        else context.getSource().sendSuccess(() -> Component.literal(String.format(Locale.ROOT, "Set %d device(s): wall loss %.3f mm, fouling %.5f m2K/W, wrecked %s", count, loss, fouling, wrecked)), true);
-        return count;
+    private static int queue(CommandSourceStack source, FluidWorldAuthority world, List<Long> devices, double loss, double fouling, boolean wrecked) {
+        var refused = new java.util.ArrayList<Long>();
+        for (long id : devices) {
+            if (!world.queueDeviceCommand(id, done -> {
+                boolean applied = world.integrity().set(id, loss, fouling, wrecked);
+                world.publishOperatorReply(() -> {
+                    if (applied) source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+                            "Device %d: set wall loss %.3f mm, fouling %.5f m2K/W, wrecked %s", id, loss, fouling, wrecked)), true);
+                    else source.sendFailure(Component.literal("Device " + id + " no longer accepts integrity settings"));
+                });
+                done.run();
+            })) refused.add(id);
+        }
+        int queued = devices.size() - refused.size();
+        if (!refused.isEmpty()) source.sendFailure(Component.literal("Could not queue integrity settings for " + refused));
+        if (queued > 0) source.sendSuccess(() -> Component.literal("Queued integrity settings for " + queued + " device(s)"), false);
+        return queued;
     }
 }
