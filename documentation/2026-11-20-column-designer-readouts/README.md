@@ -18,4 +18,6 @@ In progress since 2026-11-20.
 
 - 2026-11-20. Implemented the approved framed stream sections with P/T, phase shares, and reading provenance. The affected tests and both render themes passed. The focused headless preset verified accepted feed, solved PA, and distinct cooling-water conditions (`4326bdd2d`, `e7bad581e`).
 
+- 2026-11-20. Proposed inline and dedicated phase inspection plus a full-stream Copy action using the process clipboard. Checked both themes and the compact phase selectors. [Phase inspection and Copy proposal](COLUMN_PHASE_INSPECTION_PLAN.md)
+
 The changes span the assembly GUI, scheduled Operation publication, Process Designer's column export, placed-shape NBT, and the standard column test world.
