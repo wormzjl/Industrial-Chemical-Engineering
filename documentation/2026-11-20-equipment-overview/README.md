@@ -34,3 +34,5 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 - 2026-11-20. Used the cutaway’s dense-fluid classification for composition and the vessel JSON export (`5ee268512`). Confirmed the same Dense fluid selection on either side of the storage-row boundary. The 103 focused tests passed, 23 ordinary GUI sheets matched their baselines, and the new dense-fluid sheet was checked in both themes.
 
 - 2026-11-20. Widened the vessel Readings pane and aligned all its units beside their values. Updated the corrosion labels (`0399c090a`). The 99 focused tests passed, and 12 software sheets covered the compact, standard and wide layouts in both themes.
+
+- 2026-11-20. Scoped device status to local releases and attached pipes (`e41730efd`). Added Gas–liquid separation warnings and a single scrollable list of vessel inventory and all inlet and outlet samples (`4ffa0eae0`). The 195 focused tests and all 141 required fluid GameTests passed. Checked 13 vessel sheets in both themes and matched all 12 column sheets to their baselines.
