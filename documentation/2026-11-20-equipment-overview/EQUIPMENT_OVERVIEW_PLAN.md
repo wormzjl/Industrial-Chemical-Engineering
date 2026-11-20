@@ -49,6 +49,25 @@ The standard sheet is 464 × 254 GUI px. The cutaway uses a 120 px middle pane a
 
 The software sheets cover the horizontal inventory view in both themes, a selected feed with the Organic phase table, the vertical figure and both minimum layouts. Scroll sheets show the bottom of the readings and composition where applicable.
 
+## Storage vessel designs
+
+The floating-roof tank and storage sphere use the same left Readings and Corrosion, narrow middle Vessel, and wide right Composition as the drum. At minimum width, the left pane switches between Vessel and Readings while Composition stays visible. The header aligns the status window to the tab rail and leaves visible space above and below it across all three equipment designs.
+
+| Vessel | Figure and readings |
+| --- | --- |
+| Floating-roof tank | Show the open shell, actual roof elevation, clear organic and aqueous layers, and liquid level above the bottom datum. The roof lands on its legs at low liquid level, so the roof and liquid surfaces can separate. The air above the roof is open to atmosphere. The figure has distinct front and rear bottom connections and a front overflow. Arrows represent accepted flow in either direction at a connected nozzle, and an idle or unattached overflow uses a neutral mark. Show grade-level sensors at their real mounts and show the mechanical level gauge only if installed. Use the accepted top and bottom pressures, temperature and corrosion readings in the left panel. |
+| Storage sphere | Show the enclosed vapor space, condensed inventory and liquid height in the spherical shell. Use spherical volume-to-height geometry so a change in occupied volume moves the level by the correct distance. Show the top vapor nozzle, the separate bottom liquid riser routed toward the front, and the installed platform sensors. The vessel has a level transmitter mount. The floating-roof mechanical sight gauge is specific to the floating-roof tank. |
+
+Clicking a tank shell or liquid region selects inventory or its phase. Clicking a physical connection selects its sample using the same phase inspection, rate columns, boiling-point order and clipboard JSON as the drum. A stock quantity stays in kg or kmol. A transported quantity uses the selected time basis. Neither the molded shape nor a known connection implies a live sample. The latest accepted vessel view supplies the readout and all reportable flow directions.
+
+## Unsettled organic and aqueous liquids
+
+Show an **Unsettled liquids** band on the cutaway when the vessel publishes a settling state. Hatch the mixed region between the clear layers using the same two phase colors, and identify the region with a text label as well. Selecting it shows the total mixed volume, the continuous phase, and how much organic and aqueous liquid is in the band. If the model provides separate organic-continuous and aqueous-continuous bands, retain each one's phase amounts and position. A region below the drawing's pixel resolution gets a marker with the reported amount.
+
+The cutaway positions the clear layers and each mixed band using cumulative volumes and the installed geometry. The hatched volume comprises continuous liquid and the droplets it holds. Those amounts already belong to the vessel's bulk organic and aqueous inventories, so the band does not add a third liquid phase, change level, or get counted again in the composition totals. An outlet carry-over ratio belongs to that stream. It cannot recover a vessel's unsettled volume or band thickness. Describing the band's own full component composition would require component-resolved amounts.
+
+The current worktree contains the settling-band law and prototype helpers. Its operating vessel snapshots publish bulk fluid phases and outlet carry-over. The remaining [dynamic settling integration](../2026-11-17-dynamic-settling/README.md) must publish committed band volumes and their phase amounts before the live figure can draw them. A published zero displays settled layers. An absent settling reading displays the bulk phases and leaves the band detail unavailable. The drum design sheet uses an illustrative 3.53 m³ band. Apply the same view to a storage vessel if its model supplies band data.
+
 ## Reuse across equipment
 
 Build the drum first after the layout is approved. Use a shared three-area overview and composition panel, with a figure provider per equipment family. Other inventory-bearing equipment uses physical level and phase content. Through-flow equipment uses its actual passages and nozzle streams, and can show hydraulic or thermal data where the hardware reads them. Dry mechanical or electrical devices use the same layout where it provides information and do not invent streams or inventory. The column supplies the common composition conventions and remains the reference for later family designs.
