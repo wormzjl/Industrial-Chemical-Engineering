@@ -50,6 +50,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final PhysicalRegistry registry;
     /** The running columns (batch 2026-10-28-column-operation): their ports' plans and bookings, and their cycles. */
     private final ColumnOperation columns;
+    private final ColumnOperatorQueue columnActions = new ColumnOperatorQueue();
     /** The shaft trains (batch 2026-11-03-rotating-machinery W3): their parts' queued events, speeds and the islands' slice inputs. */
     final ShaftTrains shafts;
     /** The powered units' electric stores (W5). */
@@ -1550,6 +1551,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public void stopColumn(long unit) {
         owned();if(closed)return;columns.stop(unit,false,edits->submit(edits,topology.nextIdentity()));
     }
+
+    /** Admits an authorized operator action for the scheduled column drain. */
+    public boolean queueColumnAction(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Action kind, Runnable action) {
+        owned();
+        return !closed && columnActions.offer(master, kind, action);
+    }
     /**
      * The calculator input of the design of the column at {@code master}, as built (its shell's diameter), or null where it
      * has no saved operating point. Legacy shell data is read without loading the chunk.
@@ -1732,6 +1739,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
             else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
         }
+        columnActions.tick(topology.onlineTick(), propertyHold != null);
         controls().tick(topology.onlineTick());
         presentation.tick(topology.onlineTick());
         // The watched drivers' states at the presentation cadence (W3): a read of what the trains last decided.

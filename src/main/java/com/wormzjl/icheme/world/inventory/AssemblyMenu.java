@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.world.inventory;
 
 import com.wormzjl.icheme.network.AssemblyNetwork;
+import com.wormzjl.icheme.network.AssemblyNetwork.Reply;
 import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.AssemblyView;
@@ -13,6 +14,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A column's GUI (batch 2026-10-26-multi-machine-framework, plan sections 8 and 10): the column at {@code origin}, found
@@ -24,14 +27,15 @@ import org.jetbrains.annotations.Nullable;
 public final class AssemblyMenu extends AbstractContainerMenu {
     /** How far from where it was opened the player may stand, blocks, beyond the structure's own size. */
     public static final double REACH = 8;
+    public static final int MAX_OUTSTANDING = 32;
 
     private final BlockPos origin, cell, anchor;
     private final double reach;
     private final long selected;
     private final @Nullable ServerPlayer serverPlayer;
     private @Nullable AssemblyView view;
-    private int answered;
-    private String refusal = "";
+    private int received, outstanding;
+    private final List<Reply> replies = new ArrayList<>();
 
     public AssemblyMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, buffer.readBlockPos(), buffer.readBlockPos(), buffer.readBlockPos(), buffer.readDouble(), buffer.readLong());
@@ -77,26 +81,31 @@ public final class AssemblyMenu extends AbstractContainerMenu {
         return view;
     }
 
-    /** The last Operation command this session answered, 0 before the first. */
-    public int answered() {
-        return answered;
-    }
-
-    /** The last Operation command's refusal, empty on acceptance. */
-    public String refusal() {
-        return refusal;
+    /** Server: keep commands once, in the order sent by this menu. */
+    public boolean receiveCommand(int sequence) {
+        if (sequence <= received || outstanding >= MAX_OUTSTANDING) return false;
+        received = sequence;
+        outstanding++;
+        return true;
     }
 
     /** Server: record the answer for the same bucket as the new view. */
     public void answer(int sequence, @Nullable String reason) {
-        answered = sequence;
-        refusal = reason == null ? "" : reason;
+        replies.add(new Reply(sequence, reason == null ? "" : reason));
     }
 
     /** Client: a view and its acknowledged command delivered together for this menu. */
-    public void accept(AssemblyView view, int sequence, String refusal) {
+    public void accept(AssemblyView view, List<Reply> answers) {
         this.view = view;
-        answer(sequence, refusal);
+        replies.addAll(answers);
+    }
+
+    /** The answers delivered with a snapshot, retained until the screen or publisher consumes them. */
+    public List<Reply> takeReplies() {
+        var result = List.copyOf(replies);
+        if (serverPlayer != null) outstanding -= result.size();
+        replies.clear();
+        return result;
     }
 
     @Override

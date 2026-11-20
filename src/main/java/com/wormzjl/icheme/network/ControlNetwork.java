@@ -112,13 +112,14 @@ public final class ControlNetwork {
         }
     }
 
-    /** A DCS's column command (W6.2): Start, Stop or the set points, queued like a controller edit. */
-    public record ColumnCommand(int menu, ColumnCommands.Command command) implements CustomPacketPayload {
+    /** A DCS's column command and its request number within the menu. */
+    public record ColumnCommand(int menu, long sequence, ColumnCommands.Command command) implements CustomPacketPayload {
         public static final Type<ColumnCommand> TYPE = ControlNetwork.type("control_column_command");
         public static final StreamCodec<RegistryFriendlyByteBuf, ColumnCommand> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
                             b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
                             b.writeVarLong(p.command.host());
                             b.writeEnum(p.command.action());
                             b.writeVarInt(p.command.values().size());
@@ -126,12 +127,13 @@ public final class ControlNetwork {
                         },
                         b -> {
                             int menu = b.readVarInt();
+                            long sequence = b.readVarLong();
                             long host = b.readVarLong();
                             var action = b.readEnum(ColumnCommands.Action.class);
                             int n = Wire.count(b, ColumnCommands.Command.MAX_VALUES, Double.BYTES, "set point value");
                             var values = new ArrayList<Double>();
                             for (int i = 0; i < n; i++) values.add(b.readDouble());
-                            return new ColumnCommand(menu, new ColumnCommands.Command(host, action, values));
+                            return new ColumnCommand(menu, sequence, new ColumnCommands.Command(host, action, values));
                         });
 
         @Override
@@ -263,7 +265,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.stillValid(player))
-                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().column(menu, p.command));
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().column(menu, p.sequence, p.command));
                 });
         r.playToServer(
                 ConverterCommand.TYPE,
@@ -317,8 +319,8 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new ColumnSelect(menu, host));
     }
 
-    public static void column(int menu, ColumnCommands.Command command) {
-        PacketDistributor.sendToServer(new ColumnCommand(menu, command));
+    public static void column(int menu, long sequence, ColumnCommands.Command command) {
+        PacketDistributor.sendToServer(new ColumnCommand(menu, sequence, command));
     }
 
     public static void converter(int menu, ConverterCommands.Command command) {

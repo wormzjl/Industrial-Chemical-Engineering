@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.runtime.fluid.ConverterUnit;
 import com.wormzjl.icheme.runtime.fluid.Converters;
 import com.wormzjl.icheme.runtime.fluid.EquipmentAlarm;
@@ -13,8 +14,10 @@ import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.equipment.ConduitGeometry;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 
+import io.netty.buffer.Unpooled;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 
 import org.junit.jupiter.api.Test;
 
@@ -583,6 +586,20 @@ class ControlSystemTest {
         assertEquals(ColumnCommands.APPLIED, ColumnCommands.run(true, true, true, new ColumnCommands.Command(12, ColumnCommands.Action.STOP, List.of()), door));
         assertEquals(List.of("start 12", "apply 12 [30.0, 318.15]", "apply 12 []", "stop 12"), calls);
         assertThrows(IllegalArgumentException.class, () -> new ColumnCommands.Command(12, ColumnCommands.Action.APPLY, Collections.nCopies(65, 1.0)));
+    }
+
+    @Test
+    void aDcsColumnCommandCarriesItsMenuRequestAndTarget() {
+        var command = new ColumnCommands.Command(129, ColumnCommands.Action.APPLY, List.of(30.0, 318.15));
+        var sent = new ControlNetwork.ColumnCommand(7, 8193, command);
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            ControlNetwork.ColumnCommand.CODEC.encode(buffer, sent);
+            assertEquals(sent, ControlNetwork.ColumnCommand.CODEC.decode(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
     }
 
     /** A feed-rate loop's plan (W6.3): a flow target over the feed's molar mass; a level loop's volume flow at the feed's density over it. */

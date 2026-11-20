@@ -1166,6 +1166,16 @@ public final class ColumnFailureModesReviewWorld {
             return new Answer(0, "");
         }
 
+        static Answer columnAnswer(ControlLoopGameTests.ViewCapture capture) {
+            for (int i = capture.views.size() - 1; i >= 0; i--) {
+                var replies = capture.views.get(i).data().getList("columnReplies", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                if (replies.isEmpty()) continue;
+                var reply = replies.getCompound(replies.size() - 1);
+                return new Answer(reply.getLong("sequence"), reply.getString("reply"));
+            }
+            return new Answer(0, "");
+        }
+
         ControlPanelMenu console(ControlLoopGameTests.ViewCapture capture, BlockPos at) {
             capture.player.moveTo(at.getX() - 1.5, at.getY(), at.getZ() + .5);
             if (!(capture.player.containerMenu instanceof ControlPanelMenu m && m.panel().equals(((ControlPanelBlockEntity) a.plant().level.getBlockEntity(at)).identity())))
@@ -1173,9 +1183,10 @@ public final class ColumnFailureModesReviewWorld {
             return ControlLoopGameTests.menu(helper, capture);
         }
 
-        void command(ControlLoopGameTests.ViewCapture capture, BlockPos at, long host, ColumnCommands.Action action, List<Double> values) {
+        void command(ControlLoopGameTests.ViewCapture capture, BlockPos at, long sequence, long host,
+                     ColumnCommands.Action action, List<Double> values) {
             var menu = console(capture, at);
-            a.plant().world.controls().column(menu, new ColumnCommands.Command(host, action, values));
+            a.plant().world.controls().column(menu, sequence, new ColumnCommands.Command(host, action, values));
             log("action dcs={} command={} host={}", at.toShortString(), action, host);
         }
 
@@ -1257,36 +1268,36 @@ public final class ColumnFailureModesReviewWorld {
                 t0[0] = now();
                 operator.views.clear();
                 operatorB = ControlLoopGameTests.operator(a.plant().level, a.dcsB);
-                command(operator, a.dcs, a.columnHost, ColumnCommands.Action.STOP, List.of());
+                command(operator, a.dcs, 1, a.columnHost, ColumnCommands.Action.STOP, List.of());
             })).thenWaitUntil(guard(() -> {
                 if (failed() || step[0] == 4) return;
                 paced();
                 var v = a.view();
-                var r = answer(operator);
+                var r = columnAnswer(operator);
                 switch (step[0]) {
                     case 0 -> {
                         if (v != null && v.phase() == OperationView.Phase.STOPPED && r.ack() >= 1) {
                             answer[0] += "STOP:" + r.reply() + ";";
-                            command(operator, a.dcs, a.columnHost, ColumnCommands.Action.START, List.of());
+                            command(operator, a.dcs, 2, a.columnHost, ColumnCommands.Action.START, List.of());
                             step[0] = 1;
                         }
                     }
                     case 1 -> {
                         if (r.ack() >= 2 && running(a) && atDesign(a)) {
                             answer[0] += "START:" + r.reply() + ";";
-                            command(operator, a.dcs, a.columnHost, ColumnCommands.Action.APPLY, setpoints(a, x -> x));
+                            command(operator, a.dcs, 3, a.columnHost, ColumnCommands.Action.APPLY, setpoints(a, x -> x));
                             step[0] = 2;
                         }
                     }
                     case 2 -> {
                         if (r.ack() >= 3 && running(a)) {
                             answer[0] += "APPLY:" + r.reply() + ";";
-                            command(operatorB, a.dcsB, a.columnHost, ColumnCommands.Action.STOP, List.of());
+                            command(operatorB, a.dcsB, 1, a.columnHost, ColumnCommands.Action.STOP, List.of());
                             step[0] = 3;
                         }
                     }
                     case 3 -> {
-                        var rb = answer(operatorB);
+                        var rb = columnAnswer(operatorB);
                         if (rb.ack() >= 1 && running(a)) {
                             answer[0] += "DCS-2:" + rb.reply();
                             step[0] = 4;

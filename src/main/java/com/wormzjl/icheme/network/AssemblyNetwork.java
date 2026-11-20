@@ -4,7 +4,9 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.assembly.AssemblyPresentation;
 import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.assembly.AssemblyWatch;
+import com.wormzjl.icheme.runtime.fluid.ColumnOperatorQueue;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.PortReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.PortState;
@@ -33,6 +35,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -279,19 +282,38 @@ public final class AssemblyNetwork {
         }
     }
 
-    /** Server to client: the column view and the last Operation command answered for this GUI. */
-    public record StatePayload(int container, AssemblyView view, int answered, String refusal) implements CustomPacketPayload {
+    public record Reply(int sequence, String refusal) {
+        public static final int MAX_PER_VIEW = 256;
+
+        public Reply {
+            if (sequence <= 0) throw new IllegalArgumentException("An Assembly answer needs a positive sequence");
+            if (refusal.length() > MAX_TEXT) refusal = refusal.substring(0, MAX_TEXT);
+        }
+    }
+
+    /** Server to client: the published column view and the commands answered for this GUI in this bucket. */
+    public record StatePayload(int container, AssemblyView view, List<Reply> replies) implements CustomPacketPayload {
         public static final Type<StatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "assembly_state"));
         public static final StreamCodec<RegistryFriendlyByteBuf, StatePayload> STREAM_CODEC = StreamCodec.of((b, p) -> {
             b.writeVarInt(p.container());
             VIEW.encode(b, p.view());
-            b.writeVarInt(p.answered());
-            b.writeUtf(p.refusal(), MAX_TEXT);
-        }, b -> new StatePayload(b.readVarInt(), VIEW.decode(b), b.readVarInt(), b.readUtf(MAX_TEXT)));
+            b.writeVarInt(p.replies().size());
+            for (var reply : p.replies()) {
+                b.writeVarInt(reply.sequence());
+                b.writeUtf(reply.refusal(), MAX_TEXT);
+            }
+        }, b -> {
+            int container = b.readVarInt();
+            var view = VIEW.decode(b);
+            int count = Wire.count(b, Reply.MAX_PER_VIEW, 2, "Assembly answers");
+            var replies = new ArrayList<Reply>(count);
+            for (int i = 0; i < count; i++) replies.add(new Reply(b.readVarInt(), b.readUtf(MAX_TEXT)));
+            return new StatePayload(container, view, replies);
+        });
 
         public StatePayload {
-            if (answered < 0) throw new IllegalArgumentException("An Assembly answer sequence is 0 or more");
-            if (refusal.length() > MAX_TEXT) refusal = refusal.substring(0, MAX_TEXT);
+            replies = List.copyOf(replies);
+            if (replies.size() > Reply.MAX_PER_VIEW) throw new IllegalArgumentException("Too many Assembly answers");
         }
 
         @Override
@@ -301,10 +323,14 @@ public final class AssemblyNetwork {
     }
 
     /** Client to server: "Validate structure" in the GUI of container {@code container}. */
-    public record ValidatePayload(int container) implements CustomPacketPayload {
+    public record ValidatePayload(int container, int sequence) implements CustomPacketPayload {
         public static final Type<ValidatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "assembly_validate"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ValidatePayload> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, ValidatePayload::container,
-                ValidatePayload::new);
+                ByteBufCodecs.VAR_INT, ValidatePayload::sequence, ValidatePayload::new);
+
+        public ValidatePayload {
+            if (sequence <= 0) throw new IllegalArgumentException("An Assembly command needs a positive sequence");
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -399,7 +425,7 @@ public final class AssemblyNetwork {
                 (payload, context) -> com.wormzjl.icheme.client.AssemblyToolClient.received(payload.master(), payload.view().orElse(null)));
         registrar.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (payload, context) -> {
             if (context.player().containerMenu instanceof AssemblyMenu menu && menu.containerId == payload.container())
-                menu.accept(payload.view(), payload.answered(), payload.refusal());
+                menu.accept(payload.view(), payload.replies());
         });
         registrar.playToClient(DatasheetPayload.TYPE, DatasheetPayload.STREAM_CODEC,
                 (payload, context) -> com.wormzjl.icheme.client.EquipmentClient.openVessel(payload.cell()));
@@ -431,13 +457,8 @@ public final class AssemblyNetwork {
         }
 
         @Override
-        public void validate(AssemblyMenu menu) {
-            AssemblyService.validate(Objects.requireNonNull(menu.serverPlayer()).serverLevel(), menu.cell());
-        }
-
-        @Override
         public void send(AssemblyMenu menu, AssemblyView view) {
-            PacketDistributor.sendToPlayer(Objects.requireNonNull(menu.serverPlayer()), new StatePayload(menu.containerId, view, menu.answered(), menu.refusal()));
+            PacketDistributor.sendToPlayer(Objects.requireNonNull(menu.serverPlayer()), new StatePayload(menu.containerId, view, menu.takeReplies()));
             // The field guide's build and start steps (batch 2026-11-12-tutorial-system, P5 stage B): what this player was shown, a read.
             com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.assemblyShown(menu.serverPlayer(), view);
         }
@@ -548,8 +569,27 @@ public final class AssemblyNetwork {
 
     private static void validate(ValidatePayload payload, IPayloadContext context) {
         var menu = menu(context, payload.container());
-        var engine = menu == null ? Optional.<FluidWorldAuthority>empty() : FluidWorldAuthority.find(menu.serverPlayer().server);
-        if (engine.isPresent()) presentation(menu.serverPlayer().server).validate(menu, engine.get().onlineTick());
+        queue(menu, payload.sequence(), ColumnOperatorQueue.Action.CHECK, level ->
+                AssemblyService.validate(level, menu.cell()) == null ? "The column structure is unavailable" : null);
+    }
+
+    /** A command admitted here keeps its dimension and runs even if the menu closes. */
+    private static void queue(@Nullable AssemblyMenu menu, int sequence, ColumnOperatorQueue.Action action,
+                              java.util.function.Function<ServerLevel, String> run) {
+        if (menu == null || !menu.receiveCommand(sequence)) return;
+        var player = Objects.requireNonNull(menu.serverPlayer());
+        var level = player.serverLevel();
+        var presenter = presentation(player.server);
+        var world = FluidWorldAuthority.find(player.server).orElse(null);
+        var origin = menu.origin();
+        var target = new PhysicalFluidTopology.Position(level.dimension().location().toString(), origin.getX(), origin.getY(), origin.getZ());
+        java.util.function.Consumer<String> answer = reason -> {
+            menu.answer(sequence, reason);
+            presenter.changed(menu);
+        };
+        if (!player.mayBuild() || player.isSpectator()) answer.accept("You cannot change this column");
+        else if (world == null || !world.queueColumnAction(target, action, () -> answer.accept(run.apply(level))))
+            answer.accept("Column command queue is busy. Try again.");
     }
 
     /** The last refused Start of each column, by master, until the next press: the Operation tab's NOT READY reason. */
@@ -566,28 +606,27 @@ public final class AssemblyNetwork {
      */
     private static void operate(OperationPayload payload, IPayloadContext context) {
         var menu = menu(context, payload.container());
-        var engine = menu == null ? Optional.<FluidWorldAuthority>empty() : FluidWorldAuthority.find(menu.serverPlayer().server);
-        if (engine.isEmpty() || payload.sequence() <= menu.answered()) return;
-        presentation(menu.serverPlayer().server).act(menu, engine.get().onlineTick(), m -> {
-            if (payload.sequence() <= m.answered()) return;
-            var player = Objects.requireNonNull(m.serverPlayer());
-            if (!player.mayBuild() || player.isSpectator()) {
-                m.answer(payload.sequence(), "You cannot change this column");
-                return;
-            }
-            var level = player.serverLevel();
-            var refusals = refusals(player.server);
-            long master = m.origin().asLong();
+        if (menu == null) return;
+        var kind = switch (payload.action()) {
+            case START -> ColumnOperatorQueue.Action.START;
+            case STOP -> ColumnOperatorQueue.Action.STOP;
+            case CLEAN -> ColumnOperatorQueue.Action.CLEAN;
+            case APPLY -> ColumnOperatorQueue.Action.APPLY;
+        };
+        queue(menu, payload.sequence(), kind, level -> {
+            var player = Objects.requireNonNull(menu.serverPlayer());
+            var refusals = refusals(level.getServer());
+            long master = menu.origin().asLong();
             String refusal = null;
             switch (payload.action()) {
                 case START -> {
-                    refusal = AssemblyService.start(level, m.origin());
+                    refusal = AssemblyService.start(level, menu.origin());
                     if (refusal == null) refusals.remove(master);
                     else refusals.put(master, refusal);
                 }
                 case STOP -> {
                     try {
-                        AssemblyService.stop(level, m.origin());
+                        AssemblyService.stop(level, menu.origin());
                     } catch (IllegalArgumentException | IllegalStateException refused) {
                         refusal = refused.getMessage() == null ? "The column could not stop" : refused.getMessage();
                     }
@@ -597,18 +636,18 @@ public final class AssemblyNetwork {
                 case CLEAN -> {
                     var server = player.server;
                     var uuid = player.getUUID();
-                    AssemblyService.clean(level, m.origin(), outcome -> {
+                    AssemblyService.clean(level, menu.origin(), outcome -> {
                         var to = server.getPlayerList().getPlayer(uuid);
                         if (to != null && !to.hasDisconnected() && to.connection != null)
                             to.displayClientMessage(net.minecraft.network.chat.Component.translatable(AssemblyService.cleanKey(outcome)), false);
                     });
                 }
                 case APPLY -> {
-                    refusal = AssemblyService.setpoints(level, m.origin(), payload.values());
-                    if (refusal != null) IChemE.LOGGER.info("column status=SETPOINTS_REFUSED master={} reason={}", m.origin().toShortString(), refusal);
+                    refusal = AssemblyService.setpoints(level, menu.origin(), payload.values());
+                    if (refusal != null) IChemE.LOGGER.info("column status=SETPOINTS_REFUSED master={} reason={}", menu.origin().toShortString(), refusal);
                 }
             }
-            m.answer(payload.sequence(), refusal);
+            return refusal;
         });
     }
 

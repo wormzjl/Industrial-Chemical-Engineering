@@ -40,9 +40,6 @@ public final class ControlService {
     private final ArrayDeque<Edit> edits = new ArrayDeque<>();
 
     private record Edit(ControlPanelMenu menu, UUID id, long revision, ControlSettings settings) {}
-    private final ArrayDeque<ColumnRequest> columnCommands = new ArrayDeque<>();
-
-    private record ColumnRequest(ControlPanelMenu menu, ColumnCommands.Command command) {}
     private final ArrayDeque<ConverterRequest> converterCommands = new ArrayDeque<>();
 
     private record ConverterRequest(ControlPanelMenu menu, ConverterCommands.Command command) {}
@@ -318,10 +315,35 @@ public final class ControlService {
         return law.levelDecision(panel);
     }
 
-    /** A DCS's column command (W6.2): queued like a controller edit, run on the next cadence. */
-    public void column(ControlPanelMenu menu, ColumnCommands.Command command) {
-        if (columnCommands.size() < 256) columnCommands.addLast(new ColumnRequest(menu, command));
-        else menu.answer(menu.panel(), "BUSY: APPLY AGAIN");
+    /** Admits a DCS command to the same per-column queue as inputs from the Assembly screen. */
+    public void column(ControlPanelMenu menu, long sequence, ColumnCommands.Command command) {
+        if (!menu.beginColumn(sequence)) return;
+        var console = facts.panel(menu.panel());
+        long host = command.host();
+        var master = hosts.columnMaster(host);
+        String refusal = null;
+        if (console == null || !console.dcs() || !menu.dcs()) refusal = ColumnCommands.NOT_A_DCS;
+        else if (menu.player().containerMenu != menu || !menu.stillValid(menu.player()) || !menu.player().mayBuild())
+            refusal = ColumnCommands.CHANGED;
+        else if (master == null || facts.heldPanel(console.id()) || !hosts.wired(console.id(), host))
+            refusal = ColumnCommands.NO_DATA_LINK;
+        else {
+            var kind = switch (command.action()) {
+                case START -> ColumnOperatorQueue.Action.START;
+                case STOP -> ColumnOperatorQueue.Action.STOP;
+                case APPLY -> ColumnOperatorQueue.Action.APPLY;
+            };
+            if (!world.queueColumnAction(master, kind, () -> {
+                var current = facts.panel(console.id());
+                boolean installed = current != null && current.dcs() && console.dimension().equals(current.dimension())
+                        && console.position().equals(current.position()) && !facts.heldPanel(console.id());
+                var level = world.serverLevel(master.dimension());
+                boolean wired = installed && level != null && master.equals(hosts.columnMaster(host)) && hosts.wired(console.id(), host);
+                var door = wired ? door(level, new BlockPos(master.x(), master.y(), master.z())) : null;
+                menu.answerColumn(sequence, host, ColumnCommands.run(installed, true, wired, command, door));
+            })) refusal = ColumnCommands.BUSY;
+        }
+        if (refusal != null) menu.answerColumn(sequence, host, refusal);
     }
 
     /** A DCS's converter command (batch 2026-11-12-fluid-conversion, W4): queued like a controller edit, run on the next cadence. */
@@ -348,7 +370,7 @@ public final class ControlService {
      */
     public void tick(long tick) {
         if (tick % CADENCE != 0) return;
-        if (facts.panels().isEmpty() && publication.idle() && edits.isEmpty() && columnCommands.isEmpty() && converterCommands.isEmpty() && plans.isEmpty() && alarms.idle())
+        if (facts.panels().isEmpty() && publication.idle() && edits.isEmpty() && converterCommands.isEmpty() && plans.isEmpty() && alarms.idle())
             return;
         restoreSavedBindings();
         long busRevision = hosts.busRevision();
@@ -360,7 +382,6 @@ public final class ControlService {
         var sensors = hosts.inputs();
         applyEdits(sensors);
         alarms.applyEdits(sensors);
-        applyColumnCommands();
         applyConverterCommands();
         var readings = readings(sensors);
         runControllers(sensors, readings);
@@ -398,25 +419,6 @@ public final class ControlService {
                     || before.enabled() != after.enabled()) law.forget(panel.id());
             facts.panel(panel.edit(after));
             edit.menu().answer(edit.id(), "APPLIED");
-        }
-    }
-
-    /**
-     * The queued column commands (W6.2), each for its console: refused with NO DATA LINK where its bus no longer reaches the
-     * column; else the column's own Start, Stop or set points at its origin, answered on the menu.
-     */
-    private void applyColumnCommands() {
-        while (!columnCommands.isEmpty()) {
-            var request = columnCommands.removeFirst();
-            var menu = request.menu();
-            var console = facts.panel(menu.panel());
-            long host = request.command().host();
-            var master = hosts.columnMaster(host);
-            var level = master == null ? null : world.serverLevel(master.dimension());
-            boolean allowed = menu.stillValid(menu.player()) && menu.player().mayBuild();
-            boolean wired = console != null && level != null && hosts.wired(console.id(), host);
-            var door = wired ? door(level, new BlockPos(master.x(), master.y(), master.z())) : null;
-            menu.answer(menu.panel(), ColumnCommands.run(console != null && console.dcs(), allowed, wired, request.command(), door));
         }
     }
 
