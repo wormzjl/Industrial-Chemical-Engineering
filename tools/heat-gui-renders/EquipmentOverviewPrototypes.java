@@ -29,7 +29,7 @@ import static com.wormzjl.icheme.client.gui.common.kit.Palette.LINE;
 import static com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED;
 import static com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT;
 
-/** Drum overview design sheets. The process samples are illustrative. */
+/** Drum overview design sheets and the shared vessel preview panels. */
 final class EquipmentOverviewPrototypes {
     private static final int GAS = 0xFF2B3944, ORGANIC = 0xFF775423, AQUEOUS = 0xFF245179;
     private static final int GOLD = 0xFFFFD595, BLUE = 0xFF9ACDF2;
@@ -39,48 +39,51 @@ final class EquipmentOverviewPrototypes {
 
     static List<GuiPrototypes.Prototype> sheets() {
         return List.of(
-                new GuiPrototypes.Prototype("drum-overview-inventory", 464, 254, (d, s) -> overview(d, false, false), true),
-                new GuiPrototypes.Prototype("drum-overview-feed", 608, 284, (d, s) -> overview(d, true, false), true),
-                new GuiPrototypes.Prototype("drum-overview-vertical", 464, 254, (d, s) -> overview(d, false, true)),
+                new GuiPrototypes.Prototype("drum-overview-inventory", 464, 254, (d, s) -> overview(d, false, false, false), true),
+                new GuiPrototypes.Prototype("drum-overview-feed", 608, 284, (d, s) -> overview(d, true, false, false), true),
+                new GuiPrototypes.Prototype("drum-overview-vertical", 464, 254, (d, s) -> overview(d, false, true, false)),
+                new GuiPrototypes.Prototype("drum-overview-unsettled", 608, 284, (d, s) -> overview(d, false, true, true)),
                 new GuiPrototypes.Prototype("drum-overview-minimum-a", 304, 224, (d, s) -> minimum(d, true), true),
                 new GuiPrototypes.Prototype("drum-overview-minimum-b", 304, 224, (d, s) -> minimum(d, false)));
     }
 
-    private static void frame(GuiPrototypes.Door d) {
-        d.title("Drum");
-        d.name("V-101", false);
-        d.tabs(0, "Overview", "Accessories", "Datasheet");
-        d.skin.status(d.c, new Rect(9, 52, d.w - 18, 9), "Operating", MUTED);
+    static final int OVERVIEW_TOP = 76;
+
+    static void frame(GuiPrototypes.Door d, String title, String tag, String... tabs) {
+        d.title(title);
+        d.name(tag, false);
+        d.tabs(0, tabs);
+        d.skin.status(d.c, new Rect(14, 59, d.w - 28, 9), "Operating", MUTED);
         d.footer(1, "Close", "Mole", "°C", "kPa", "/min");
     }
 
-    private static void overview(GuiPrototypes.Door d, boolean feed, boolean vertical) {
-        frame(d);
-        int middleWidth = feed ? 168 : 120;
-        Rect readings = new Rect(8, 68, feed ? 130 : 124, d.h - 107);
+    private static void overview(GuiPrototypes.Door d, boolean feed, boolean vertical, boolean mixed) {
+        frame(d, "Drum", "V-101", "Overview", "Accessories", "Datasheet");
+        int middleWidth = feed || mixed ? 168 : 120;
+        Rect readings = new Rect(8, OVERVIEW_TOP, feed ? 130 : 124, d.h - OVERVIEW_TOP - 39);
         Rect vessel = new Rect(readings.right() + 5, readings.y(), middleWidth, readings.h());
         Rect composition = new Rect(vessel.right() + 5, vessel.y(), d.w - 8 - vessel.right() - 5, vessel.h());
         readings(d, readings);
-        figure(d, vessel, feed, vertical);
+        figure(d, vessel, feed, vertical, mixed);
         composition(d, composition, feed);
     }
 
     private static void minimum(GuiPrototypes.Door d, boolean split) {
-        frame(d);
+        frame(d, "Drum", "V-101", "Overview", "Accessories", "Datasheet");
         if (split) {
-            tab(d, new Rect(8, 67, 54, 15), "Vessel", true);
-            tab(d, new Rect(65, 67, 54, 15), "Readings", false);
-            figure(d, new Rect(8, 85, 111, d.h - 124), false, false);
-            composition(d, new Rect(124, 67, d.w - 132, d.h - 106), false);
+            tab(d, new Rect(8, OVERVIEW_TOP, 54, 15), "Vessel", true);
+            tab(d, new Rect(65, OVERVIEW_TOP, 54, 15), "Readings", false);
+            figure(d, new Rect(8, OVERVIEW_TOP + 18, 111, d.h - OVERVIEW_TOP - 57), false, false, false);
+            composition(d, new Rect(124, OVERVIEW_TOP, d.w - 132, d.h - OVERVIEW_TOP - 39), false);
         } else {
-            tab(d, new Rect(8, 67, 94, 16), "Readings", false);
-            tab(d, new Rect(105, 67, 94, 16), "Vessel", true);
-            tab(d, new Rect(202, 67, 94, 16), "Composition", false);
-            figure(d, new Rect(8, 86, d.w - 16, d.h - 125), false, false);
+            tab(d, new Rect(8, OVERVIEW_TOP, 94, 16), "Readings", false);
+            tab(d, new Rect(105, OVERVIEW_TOP, 94, 16), "Vessel", true);
+            tab(d, new Rect(202, OVERVIEW_TOP, 94, 16), "Composition", false);
+            figure(d, new Rect(8, OVERVIEW_TOP + 19, d.w - 16, d.h - OVERVIEW_TOP - 58), false, false, false);
         }
     }
 
-    private static void tab(GuiPrototypes.Door d, Rect box, String text, boolean active) {
+    static void tab(GuiPrototypes.Door d, Rect box, String text, boolean active) {
         d.skin.button(d.c, box, text, active ? Skin.Press.CURRENT : Skin.Press.REST, false);
     }
 
@@ -94,6 +97,10 @@ final class EquipmentOverviewPrototypes {
                         GuiPrototypes.Door.reading("rate", "Rate", "0.08", "mm/yr"),
                         GuiPrototypes.Door.reading("used", "Used", "12.0", "%"),
                         new Column.Line("Carbon steel", Palette.MUTED)));
+        drawReadings(d, area, rows);
+    }
+
+    static void drawReadings(GuiPrototypes.Door d, Rect area, List<Column.Group> rows) {
         int height = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT).bounds().h();
         int width = height > area.h() ? area.w() - ScrollView.BAR - 3 : area.w();
         var column = Column.place(rows, area.x(), area.y(), width, d.m, Column.Metrics.COMPACT);
@@ -104,7 +111,7 @@ final class EquipmentOverviewPrototypes {
         scroll.drawBar(d.c, d.skin);
     }
 
-    private static void figure(GuiPrototypes.Door d, Rect area, boolean feed, boolean vertical) {
+    private static void figure(GuiPrototypes.Door d, Rect area, boolean feed, boolean vertical, boolean mixed) {
         var glass = d.well(area);
         int x = glass.x() + 4, width = glass.w() - 8;
         boolean compact = area.h() < 130;
@@ -132,7 +139,9 @@ final class EquipmentOverviewPrototypes {
             shell.add(new Area(new Rectangle2D.Double(bootX - bootHalf, bottom - 3, bootHalf * 2, bootDepth - 1)));
             shell.add(new Area(new Ellipse2D.Double(bootX - bootHalf, bottom + bootDepth - 9, bootHalf * 2, 9)));
         }
-        fillShell(d, shell, liquidY, aqueousY, area);
+        double mixedHeight = 1.50;
+        int mixedTop = mixed ? bottom - (int) Math.round(mixedHeight * pxPerMeter) : aqueousY;
+        fillShell(d, shell, liquidY, mixedTop, aqueousY, area);
         int center = left + bodyWidth / 2;
         int vent = vertical ? center : left + bodyWidth - 22;
         int relief = vertical ? left + bodyWidth - 3 : vent - (compact ? 20 : 31);
@@ -185,6 +194,13 @@ final class EquipmentOverviewPrototypes {
             d.c.text("LT-1", x, bottom + 15, ACCENT);
             d.c.text(level, x, bottom + 26, GOLD);
         }
+        if (mixed) {
+            double volume = geometry.volumeAt(mixedHeight) - geometry.volumeAt(aqueous);
+            int infoY = glass.bottom() - 13;
+            d.c.fill(x, infoY, x + 4, infoY + 6, GOLD);
+            d.c.fill(x + 4, infoY, x + 8, infoY + 6, BLUE);
+            d.c.text(String.format(Locale.ROOT, "Unsettled liquids  %.2f m³", volume), x + 11, infoY - 1, TEXT);
+        }
         if (feed) d.c.text("Feed  →  21.000 kmol/min", x, glass.bottom() - 12, ACCENT);
     }
 
@@ -198,7 +214,11 @@ final class EquipmentOverviewPrototypes {
         return shell;
     }
 
-    private static void fillShell(GuiPrototypes.Door d, Shape shell, int liquid, int aqueous, Rect area) {
+    static void fillShell(GuiPrototypes.Door d, Shape shell, int liquid, int aqueous, Rect area) {
+        fillShell(d, shell, liquid, aqueous, aqueous, area);
+    }
+
+    private static void fillShell(GuiPrototypes.Door d, Shape shell, int liquid, int mixed, int aqueous, Rect area) {
         var g = ((HeatDiagramRender.Java2dCanvas) d.c).graphics();
         var saved = g.getClip();
         g.clip(shell);
@@ -208,6 +228,16 @@ final class EquipmentOverviewPrototypes {
         g.fillRect(area.x(), liquid, area.w(), area.bottom() - liquid);
         g.setColor(new Color(AQUEOUS, true));
         g.fillRect(area.x(), aqueous, area.w(), area.bottom() - aqueous);
+        if (mixed < aqueous) {
+            g.setColor(new Color(0xFF514F42, true));
+            g.fillRect(area.x(), mixed, area.w(), aqueous - mixed);
+            var beforeHatch = g.getClip();
+            g.clipRect(area.x(), mixed, area.w(), aqueous - mixed);
+            g.setColor(new Color(0xFF89A6B5, true));
+            for (int x = area.x() - (aqueous - mixed); x <= area.right(); x += 4)
+                g.drawLine(x, aqueous, x + aqueous - mixed, mixed);
+            g.setClip(beforeHatch);
+        }
         g.setColor(new Color(GOLD, true));
         g.drawLine(area.x(), liquid, area.right(), liquid);
         g.setColor(new Color(BLUE, true));
@@ -217,7 +247,7 @@ final class EquipmentOverviewPrototypes {
         g.draw(shell);
     }
 
-    private static void arrow(GuiPrototypes.Door d, int x, int y, int dx, int dy, int ink) {
+    static void arrow(GuiPrototypes.Door d, int x, int y, int dx, int dy, int ink) {
         for (int step = 0; step < 3; step++) {
             for (int cross = -step; cross <= step; cross++) {
                 int px = x - step * dx + cross * dy, py = y - step * dy + cross * dx;
@@ -227,7 +257,7 @@ final class EquipmentOverviewPrototypes {
     }
 
 
-    private static void sensor(GuiPrototypes.Door d, int x, int y) {
+    static void sensor(GuiPrototypes.Door d, int x, int y) {
         d.c.fill(x - 2, y - 2, x + 3, y + 3, ACCENT);
         d.c.fill(x - 1, y - 1, x + 2, y + 2, GAS);
     }
@@ -265,10 +295,22 @@ final class EquipmentOverviewPrototypes {
         scroll.drawBar(d.c, d.skin);
     }
 
-    private record Stock(String id, String name, double kmol) {}
+    record Stock(String id, String name, double kmol) {}
 
     /** The inventory variant of the column's stream card uses amounts in place of rates. */
     private static void inventory(GuiPrototypes.Door d, Rect box) {
+        var stocks = List.of(new Stock("crude_pc04", "Crude oil, NBP 182.9–231.5°C", 16.8),
+                new Stock("Propane", "Propane", 3.04), new Stock("Water", "Water", 4.382),
+                new Stock("crude_pc02", "Crude oil, NBP 84.3–134.5°C", 5.758),
+                new Stock("Methane", "Methane", 1.32));
+        inventory(d, box, stocks, List.of("Vapor 12%", "Organic phase 74%", "Aqueous phase 14%"));
+    }
+
+    static void inventory(GuiPrototypes.Door d, Rect box, List<Stock> components, List<String> phases) {
+        var stocks = new ArrayList<>(components);
+        stocks.sort(java.util.Comparator.comparing(Stock::id, OperationReadouts.componentOrder(MaterialCatalog.bundled())));
+        double total = stocks.stream().mapToDouble(Stock::kmol).sum();
+        String amountFormat = total >= 100 ? "%.1f" : "%.3f";
         int x = box.x() + 3, end = box.right() - ScrollView.BAR - 3;
         int width = end - x;
         int top = box.y();
@@ -276,40 +318,46 @@ final class EquipmentOverviewPrototypes {
         d.c.text("Inventory ▾", x + 3, top + 4, TEXT);
         tab(d, new Rect(end - 41, top + 1, 40, 14), "Copy", false);
         int y = top + 19;
-        d.c.text("31.300 kmol", x + 3, y, ACCENT);
-        if (box.h() < 115) {
+        d.c.text(String.format(Locale.ROOT, amountFormat, total) + " kmol", x + 3, y, ACCENT);
+        if (d.w < 400) {
             y += 12;
             tab(d, new Rect(x, y, width, 15), "Whole inventory ▾", false);
             y += 7;
-        } else for (String[] row : List.of(new String[]{"Whole inventory", "Vapor 12%"}, new String[]{"Organic phase 74%", "Aqueous phase 14%"})) {
-            y += 12;
-            int half = (width - 2) / 2;
-            for (int i = 0; i < 2; i++) {
-                int at = x + i * (half + 2);
-                var rect = new Rect(at, y, half, 18);
-                boolean selected = row[i].equals("Whole inventory");
-                d.c.fill(at, y, rect.right(), rect.bottom(), selected ? 0xFF354650 : 0xFF202A31);
-                d.c.hLine(at, rect.right(), y, LINE);
-                var captions = d.m.wrap(row[i], half - 4);
-                int lineY = y + (18 - d.m.height() * captions.size()) / 2;
-                for (String caption : captions) {
-                    d.c.text(caption, at + (half - d.m.width(caption)) / 2, lineY, selected ? TEXT : MUTED);
-                    lineY += d.m.height();
+        } else {
+            var choices = new ArrayList<String>();
+            choices.add("Whole inventory");
+            choices.addAll(phases);
+            for (int start = 0; start < choices.size(); start += 2) {
+                y += 12;
+                int count = Math.min(2, choices.size() - start);
+                int half = count == 1 ? width : (width - 2) / 2;
+                for (int i = 0; i < count; i++) {
+                    int at = x + i * (half + 2);
+                    var rect = new Rect(at, y, half, 18);
+                    boolean selected = start + i == 0;
+                    d.c.fill(at, y, rect.right(), rect.bottom(), selected ? 0xFF354650 : 0xFF202A31);
+                    d.c.hLine(at, rect.right(), y, LINE);
+                    var captions = d.m.wrap(choices.get(start + i), half - 4);
+                    int lineY = y + (18 - d.m.height() * captions.size()) / 2;
+                    for (String caption : captions) {
+                        d.c.text(caption, at + (half - d.m.width(caption)) / 2, lineY, selected ? TEXT : MUTED);
+                        lineY += d.m.height();
+                    }
                 }
+                y += 9;
             }
-            y += 9;
         }
         int header = y + 13;
-        d.c.text("Component", x + 2, header, MUTED);
-        right(d, "Mole %", end - 37, header, MUTED);
-        right(d, "kmol", end - 3, header, MUTED);
+        var shares = stocks.stream().map(stock -> String.format(Locale.ROOT, "%.3f", stock.kmol() * 100 / total)).toList();
+        var amounts = stocks.stream().map(stock -> String.format(Locale.ROOT, amountFormat, stock.kmol())).toList();
+        int amountRight = end - 3;
+        int shareRight = amountRight - cellWidth(d, "kmol", amounts) - 7;
+        int nameWidth = shareRight - cellWidth(d, "Mole %", shares) - x - 6;
+        String nameHeading = d.m.width("Component") <= nameWidth ? "Component" : "Species";
+        d.c.text(nameHeading, x + 2, header, MUTED);
+        right(d, "Mole %", shareRight, header, MUTED);
+        right(d, "kmol", amountRight, header, MUTED);
         d.c.hLine(x, end, header + 10, LINE);
-        var stocks = new ArrayList<>(List.of(new Stock("crude_pc04", "Crude oil, NBP 182.9–231.5°C", 16.8),
-                new Stock("Propane", "Propane", 3.04), new Stock("Water", "Water", 4.382),
-                new Stock("crude_pc02", "Crude oil, NBP 84.3–134.5°C", 5.758),
-                new Stock("Methane", "Methane", 1.32)));
-        stocks.sort(java.util.Comparator.comparing(Stock::id, OperationReadouts.componentOrder(MaterialCatalog.bundled())));
-        int nameWidth = width - 77;
         var names = new ArrayList<>(stocks.stream().map(stock -> d.m.wrap(stock.name(), nameWidth)).toList());
         var stacked = stocks.stream().map(stock -> java.util.Arrays.stream(stock.name().split(" "))
                 .anyMatch(word -> d.m.width(word) > nameWidth)).toList();
@@ -327,15 +375,20 @@ final class EquipmentOverviewPrototypes {
             if (i % 2 == 1) d.c.fill(x, y, end, y + rowHeight, BAND);
             for (int line = 0; line < names.get(i).size(); line++)
                 d.c.text(names.get(i).get(line), x + 2, y + line * 10 + 1, TEXT);
-            right(d, String.format(Locale.ROOT, "%.3f", stocks.get(i).kmol() * 100 / 31.3), end - 37, numberY, ACCENT);
-            right(d, String.format(Locale.ROOT, "%.3f", stocks.get(i).kmol()), end - 3, numberY, ACCENT);
+            right(d, shares.get(i), shareRight, numberY, ACCENT);
+            right(d, amounts.get(i), amountRight, numberY, ACCENT);
             y += rowHeight;
         }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
     }
 
-    private static void right(GuiPrototypes.Door d, String text, int right, int y, int ink) {
+    private static int cellWidth(GuiPrototypes.Door d, String heading, List<String> values) {
+        return Math.max(d.m.width(heading), values.stream().mapToInt(d.m::width).max().orElse(0));
+    }
+
+
+    static void right(GuiPrototypes.Door d, String text, int right, int y, int ink) {
         d.c.text(text, right - d.m.width(text), y, ink);
     }
 

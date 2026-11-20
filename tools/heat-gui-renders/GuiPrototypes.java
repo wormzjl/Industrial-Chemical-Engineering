@@ -108,6 +108,7 @@ public final class GuiPrototypes {
         out.addAll(alarmBeacons());
         out.addAll(OperationPrototypes.operation());
         out.addAll(EquipmentOverviewPrototypes.sheets());
+        out.addAll(StorageOverviewPrototypes.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
