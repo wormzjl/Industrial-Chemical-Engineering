@@ -35,7 +35,11 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-20 — Added a contact shadow at the curved joint where the vertical boot meets a horizontal drum. The saved V-101 close-up shows a softer transition at both detail levels. All 395 focused rendering and equipment tests passed.
 
+- 2026-11-20 — Combined closely spaced bottom access levels where one clear ladder flight reaches the next landing. C-101 now has four landings and four manways. Compared both render detail levels, checked the layout refresh with all 15 process pipes attached and passed 429 selected tests.
+
 ## Documents
+
+- [COLUMN_LOWER_ACCESS_REVIEW.md](COLUMN_LOWER_ACCESS_REVIEW.md) records the lower landing change, the before-and-after drawings and the saved-layout refresh.
 
 - [HORIZONTAL_DRUM_REVIEW.md](HORIZONTAL_DRUM_REVIEW.md) records the saved V-101 lighting, the normal- and low-detail replay and the shell lighting regression checks.
 
