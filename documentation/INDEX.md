@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Shared equipment overview and drum and storage vessel GUI designs | Planned |
+| [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Shared vessel overviews and inline accessory settings | Planned |
 | [2026-11-20-column-designer-readouts/](2026-11-20-column-designer-readouts/README.md) | Column compositions, flow rates and JSON copy, member specs and the test-world simulator | In progress since 2026-11-20 |
 | [2026-11-20-furnace-fuel-buffer/](2026-11-20-furnace-fuel-buffer/README.md) | One minute of rated furnace firing on methane | In progress since 2026-11-20 |
 | [2026-11-20-information-detail/](2026-11-20-information-detail/README.md) | Client-wide information levels for process GUIs | In progress since 2026-11-20 |

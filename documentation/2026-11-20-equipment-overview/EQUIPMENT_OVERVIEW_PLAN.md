@@ -6,7 +6,7 @@ Date: 2026-11-20. Status: design for owner review. The drum is the first equipme
 
 | Area | Content |
 | --- | --- |
-| Left | Readings and Corrosion. Show equipment-specific values in LED meters, with the unit after the value where it fits. The drum starts with temperature, top and bottom pressure, corrosion rate and allowance used. Material, governing mechanism and estimated life can follow or appear in the existing detail treatment. Fouling gets its own group for equipment that has it. |
+| Left | Readings and Corrosion. Put fitted accessory settings immediately below Readings, then Corrosion. Show equipment-specific values in LED meters, with the unit after the value where it fits. The drum starts with temperature, top and bottom pressure, corrosion rate and allowance used. Material, governing mechanism and estimated life can follow or appear in the existing detail treatment. Fouling gets its own group for equipment that has it. |
 | Middle | A live cutaway of the placed equipment. The drum shows the horizontal or vertical shell, the boot if fitted, the occupied phase regions, physical level and interface elevations, actual nozzles, sensor mounts and installed accessories. |
 | Right | The same composition card pattern as Column → Operation → Compositions, with a selected inventory or nozzle stream. Keep the framed header, whole sample and phase views, boiling-point order, basis switch, component quantities and clipboard Copy. |
 
@@ -16,7 +16,7 @@ The overview retires the standalone phase-ratio bar, Level group and old phase t
 
 - Project the shell and nozzle positions in equipment-local coordinates. Identify a connection by the physical nozzle's cell and face or equivalent stable slot. Distinguish installed and unattached ports, connected idle lines and accepted flow. A directional arrow follows accepted transport, including reverse flow. A configured side nozzle gets its own identifier even when several nozzles share a face. Keep its design role and current direction separate.
 - Color the vapor space, organic phase and aqueous phase consistently, and calculate liquid and interface elevations from the accepted inventory volumes and the installed vessel's volume-to-height geometry. The boot uses the body-bottom datum, so an interface below it stays inside the boot. Show height in metres next to a datum or a level sensor. Phase percentages in the composition selector use the chosen mass or mole basis.
-- Project the installed pressure, temperature and level probes at their mounts, with the accepted value, unit and availability on hover or selection. Give body and boot level instruments separate markers. Use the same attachment metadata for the gas-blanketing valve and pressure safety valve. A marker can reveal its pressure setting or latest open/flow state when published, or take the player to its existing controls. An installed demister or baffle can appear where its design defines one.
+- Project the installed pressure, temperature and level probes at their mounts, with the accepted value, unit and availability on hover or selection. Give body and boot level instruments separate markers. Use the same attachment metadata for the gas-blanketing valve and pressure safety valve. A marker can reveal its pressure setting or latest open/flow state when published, or focus its settings below Readings. An installed demister or baffle can appear where its design defines one.
 - A click on the shell selects Inventory, a phase band selects that phase of the inventory, and a click on a nozzle selects that nozzle's sample. A keyboard-accessible source selector mirrors these targets. Keep hit areas usable when text callouts have to collapse. A selected object gets one local highlight and its own readout.
 - A known empty vessel shows an empty cutaway. A missing publication leaves state and readings unavailable. A dense single phase uses the existing dense-fluid presentation and has no liquid–vapor boundary. Draw a mixed or entrained region only when the engine has published what it represents. The diagram reports accepted data and the placed shape.
 
@@ -39,6 +39,14 @@ Extract the column's phase selection, normal-boiling-point order, quantities, ro
 | Corrosion | FluidView.Integrity reports allowance used, modeled rate, mechanism, material and operating lifetime | Reuse those values in the left group with the existing corrosion-year meaning. |
 
 The figure and panels read existing cached presentation on open and update from scheduled publications. Figure controls do not trigger a solve. Any needed wire extension belongs to the implementation, together with the protocol record and replay checks.
+
+## Accessory settings on Overview
+
+Place fitted accessory controls directly beneath Readings in the left pane, followed by Corrosion and any other applicable condition groups. The drum has separate Blanketing valve and Safety valve groups. Each shows its set pressure and its own relevant state, such as relief rate and discharge destination. The shared Readings group owns the vessel pressure. Keep each accessory's purpose, pressure thresholds and connection guidance on its heading or marker hover.
+
+Retire the drum's separate Accessories tab in the rebuilt Overview. Each selectable accessory marker focuses its own group by scrolling the left pane. At minimum width it first selects Readings, leaving Composition visible in the split layout. Groups appear according to what is fitted. Passive accessories such as the floating-roof tank's sight gauge remain visible in the figure, with their available readings.
+
+An editor can use the existing Apply action from the Overview footer. It submits a valid edit to the engine queue immediately. Pending intent and accepted process values remain distinct, and another valid edit can be submitted while acknowledgement is pending. A player with read-only access sees the published settings and readings. Take labels and unit placement from the shared GUI kit; scrolling or an engine update leaves focus and entered drafts intact.
 
 ## Minimum window options
 

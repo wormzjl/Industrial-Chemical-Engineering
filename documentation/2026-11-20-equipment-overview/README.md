@@ -20,3 +20,5 @@ Status: Planned. The drum, floating-roof tank and storage sphere designs are rea
 - 2026-11-20. Audited the drum's published data and drew the horizontal inventory, selected feed, vertical vessel and two compact layout options. Narrowed the cutaway to give the composition table more width. Checked both themes (preview commit `6ab536f41`). Production implementation awaits layout approval.
 
 - 2026-11-20. Added floating-roof tank and storage sphere designs, separated the shared tab rail and message display, and drew a drum with an illustrative unsettled organic and aqueous band. Checked both themes at standard and minimum sizes.
+
+- 2026-11-20. Moved fitted accessory settings below Readings on the main-page design and rendered blanketing and safety valve settings in the standard and compact layouts.
