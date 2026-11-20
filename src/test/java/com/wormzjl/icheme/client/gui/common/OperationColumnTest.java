@@ -9,6 +9,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
@@ -448,6 +449,32 @@ public class OperationColumnTest {
             assertFalse(tab.slot().overlaps(OperationReadouts.compositionScroll(well)));
         }
         assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void crudeCompositionShowsEachCutRangeBesideItsShareInBothDetailModes() {
+        var catalog = MaterialCatalog.bundled();
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var feed = new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of(
+                new OperationView.Fraction("crude_pc01", .30, .20),
+                new OperationView.Fraction("crude_pc02", .29, .30),
+                new OperationView.Fraction("crude_pc12", .39, .49),
+                new OperationView.Fraction("Methane", .02, .01)));
+        var view = loaded(designs().getLast()).withReadings(List.of(feed), null, null);
+        int width = 420;
+        for (var detail : InformationDetail.values()) {
+            var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, width, M,
+                    detail, Group.INPUT, id -> ProcessUi.materialName(catalog.name(id), detail));
+            var box = new Rect(0, 0, width, reading.height());
+            var painted = new Painted(box);
+            reading.draw(painted, box, 0, M);
+
+            String estimate = detail.detailed() ? " (estimated)" : "";
+            assertEquals(painted.y("20.000"), painted.y("Crude oil, NBP below 84.3°C" + estimate));
+            assertEquals(painted.y("30.000"), painted.y("Crude oil, NBP 84.3–134.5°C" + estimate));
+            assertEquals(painted.y("49.000"), painted.y("Crude oil, NBP above 750.0°C" + estimate));
+            assertEquals(painted.y("1.000"), painted.y("Methane"));
+        }
     }
 
     @Test
