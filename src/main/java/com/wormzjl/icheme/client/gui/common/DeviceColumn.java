@@ -166,8 +166,8 @@ public final class DeviceColumn {
     public record Drive(String line, @Nullable String state, boolean open, boolean fixed) {
     }
 
-    /** A fan unit's power (W5, reading A68; W7, reading A86): its draw (kW) and FE per tick as shown, its store (% as shown, or null). */
-    public record Power(String draw, String perTick, @Nullable String store) {
+    /** A fan unit's electrical draw in kW and FE per tick. */
+    public record Power(String draw, String perTick) {
     }
 
     /**
@@ -254,13 +254,11 @@ public final class DeviceColumn {
         return new Column.Group(t.get("device_group.drive"), t.get("device_group.drive.hint"), rows);
     }
 
-    /** The Power group: the draw, FE per tick and the store, LED meters (the status words stay on the display). */
+    /** The electrical draw in kW and FE per tick. */
     public static Column.Group power(Power p, HeatControlColumn.Texts t) {
-        var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Reading("power:draw", t.get("power_draw"), p.draw(), "kW", null));
-        rows.add(new Column.Reading("power:fe", t.get("power_fe"), p.perTick(), "FE/t", t.get("power_fe.hint")));
-        if (p.store() != null) rows.add(new Column.Reading("power:store", t.get("power_store"), p.store(), "%", t.get("power_store.hint")));
-        return new Column.Group(t.get("device_group.power"), null, rows);
+        return new Column.Group(t.get("device_group.power"), null, List.of(
+                new Column.Reading("power:draw", t.get("power_draw"), p.draw(), "kW", null),
+                new Column.Reading("power:fe", t.get("power_fe"), p.perTick(), "FE/t", t.get("power_fe.hint"))));
     }
 
     /** The phases' colours, as the old rail drew them: organic, aqueous, vapour, solids. */

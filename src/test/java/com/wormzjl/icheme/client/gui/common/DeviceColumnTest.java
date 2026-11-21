@@ -114,7 +114,7 @@ class DeviceColumnTest {
         var texts = new HeatControlColumnTest.Recording();
         var driven = new DeviceColumn.Drive(texts.get("drive_line_poles", texts.get("driver.motor"), "30.0", 2), texts.get("drive_state", "CURRENT LIMITED", "2950"), true, true);
         var none = new DeviceColumn.Drive(texts.get("no_driver"), null, false, false);
-        var power = new DeviceColumn.Power("26.7", "534", "72");
+        var power = new DeviceColumn.Power("26.7", "534");
         for (var drive : List.of(driven, none))
             for (boolean edit : new boolean[]{true, false}) {
                 var base = input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, 8, "", "volume");

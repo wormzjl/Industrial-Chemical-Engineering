@@ -117,7 +117,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     /** The page's rows: the view with the drafts, or, before the first view, the kind's rows with nothing read yet. */
     private List<Column.Row> rows() {
         var v = menu.view();
-        if (v == null) return MachineColumn.rows(new MachineColumn.Input(kind(), false, running, true, mode, false, null, List.of(), List.of(), null), MachineScreen::tr);
+        if (v == null) return MachineColumn.rows(new MachineColumn.Input(kind(), false, running, true, mode, false, null, List.of(), List.of()), MachineScreen::tr);
         var rows=new java.util.ArrayList<>(MachineColumn.rows(MachineColumn.input(v, canEdit(), running, mode, MachineScreen::tr), MachineScreen::tr));
         rows.addAll(DeviceColumn.instrumentIds(instrumentIds,(key,args)->tr("fluid."+key,args)));
         return java.util.List.copyOf(rows);

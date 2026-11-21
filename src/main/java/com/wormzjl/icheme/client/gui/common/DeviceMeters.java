@@ -377,7 +377,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     /** A fan unit's Power group (W7, reading A86): its draw, FE per tick and store; NO POWER or UNMETERED stay on the display. */
     public DeviceColumn.Power power(){
         var p=data.view().power();if(p==null)return null;
-        return new DeviceColumn.Power(value(p.draw()/1000),String.format(Locale.ROOT,"%.0f",p.perTick()),p.store()==null?null:String.format(Locale.ROOT,"%.0f",100*p.store()));
+        return new DeviceColumn.Power(value(p.draw() / 1000), String.format(Locale.ROOT, "%.0f", p.perTick()));
     }
     /** Phase fractions from cached amounts only; custom solids have no molecular identity in the material model. */
     public enum PhaseRatioBasis {

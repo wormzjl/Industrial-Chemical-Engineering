@@ -80,8 +80,6 @@ class MachineColumnTest {
                 MachineColumn.rows(MachineColumn.input(view(kind, 0, ShaftTrain.Trip.NONE), true, true, MachineColumn.Mode.SPEED, texts), texts);
                 texts.get(MachineColumn.KEY + "kind." + kind.name().toLowerCase(java.util.Locale.ROOT));
             }
-        MachineColumn.duration(7300, texts);
-        MachineColumn.duration(40, texts);
         // The keys MachineScreen reads itself.
         for (var key : List.of("waiting_first", "waiting", "invalid", "nameplate", "rating", "poles", "rated_speed", "stress_rate", "steam_flow", "inlet", "exhaust")) texts.get(MachineColumn.KEY + key);
         texts.get(MachineColumn.KEY + "refused", "x");
@@ -118,7 +116,7 @@ class MachineColumnTest {
         return out;
     }
 
-    /** What the plant reads (speeds, powers, the store and its time, the governor's words) moves no widget. */
+    /** What the plant reads (speeds, powers and the governor's words) moves no widget. */
     @Test
     void aWidgetKeepsItsSlotWhileTheReadingsChange() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
@@ -129,7 +127,7 @@ class MachineColumnTest {
                 var meters = new ArrayList<MachineColumn.Meter>();
                 for (var m : in.supply()) meters.add(new MachineColumn.Meter(m.key(), "88888", m.unit(), m.hint()));
                 var changed = new MachineColumn.Input(in.kind(), in.canEdit(), in.running(), in.variable(), in.mode(), in.tripped(),
-                        in.governor() == null ? null : "GOVERNED by a valve with a much longer name than usual", in.shaft(), meters, in.lasts() == null ? null : "12 h 59 min");
+                        in.governor() == null ? null : "GOVERNED by a valve with a much longer name than usual", in.shaft(), meters);
                 assertEquals(before, widgets(place(changed, texts, width)), c.name() + " at " + width);
             }
     }
@@ -180,7 +178,7 @@ class MachineColumnTest {
             }
     }
 
-    /** The view as the page shows it: speeds in rpm, powers in kW, the store's share and time (A92), the set speed both ways (A90). */
+    /** The view as the page shows it: speeds in rpm, powers in kW and FE per tick, and the set speed both ways (A90). */
     @Test
     void thePublishedViewMapsToThePage() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
@@ -188,8 +186,10 @@ class MachineColumnTest {
         var in = MachineColumn.input(motor, true, true, MachineColumn.Mode.SPEED, texts);
         assertEquals("2950", in.shaft().getFirst().value());
         assertEquals("24.9", in.shaft().get(1).value());
-        assertEquals(List.of("26.7", "534", "72"), in.supply().stream().map(MachineColumn.Meter::value).toList());
-        assertEquals("6 min 10 s", in.lasts());
+        assertEquals(List.of("26.7", "534"), in.supply().stream().map(MachineColumn.Meter::value).toList());
+        var generator = MachineColumn.input(view(ShaftNetwork.Kind.GENERATOR, .8, ShaftTrain.Trip.NONE),
+                true, true, MachineColumn.Mode.SPEED, texts);
+        assertEquals(List.of("output", "give"), generator.supply().stream().map(MachineColumn.Meter::key).toList());
         assertEquals(2360, MachineColumn.speedEntry(motor), 1e-9);
         assertEquals(.8, MachineColumn.setPoint(MachineColumn.Kind.MOTOR, 2360, 2950), 1e-12);
         var turbine = view(ShaftNetwork.Kind.STEAM_TURBINE, .9, ShaftTrain.Trip.NONE);
@@ -203,7 +203,6 @@ class MachineColumnTest {
         assertTrue(MachineColumn.input(view(ShaftNetwork.Kind.MOTOR, 1, ShaftTrain.Trip.OVERLOAD), true, false, MachineColumn.Mode.SPEED, texts).tripped());
         assertFalse(MachineColumn.input(view(ShaftNetwork.Kind.MOTOR, 1, ShaftTrain.Trip.NO_POWER), true, false, MachineColumn.Mode.SPEED, texts).tripped(),
                 "NO POWER clears itself: no Reset");
-        assertEquals("2 h 1 min", MachineColumn.duration(7300, texts));
     }
 
     /**

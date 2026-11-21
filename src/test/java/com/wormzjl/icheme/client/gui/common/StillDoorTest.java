@@ -51,7 +51,7 @@ class StillDoorTest {
             meters.add(new DeviceColumn.Meter(key, temperature, key.endsWith("temperature") ? "°C" : key.equals("still_level") ? "m" : key.equals("still_heat") ? "kW" : "kg/min", "a hint"));
         var device = new DeviceColumn.Input(Kind.RESERVOIR, in.canEdit(), false, true, "kPa", "°C", "/min", DeviceColumn.Valve.NONE, null, false,
                 new DeviceColumn.Level(0.43, "212.0", "500.0"), null, StillDoor.rows(in, t), new DeviceColumn.Phases("volume", new double[]{1, 0, 2, 0}, false, "Phase fractions."), meters,
-                null, in.heater() == StillDoor.Heater.ELECTRIC ? new DeviceColumn.Power("35.6", "711", "80") : null);
+                null, in.heater() == StillDoor.Heater.ELECTRIC ? new DeviceColumn.Power("35.6", "711") : null);
         return DeviceColumn.rows(device, t);
     }
 

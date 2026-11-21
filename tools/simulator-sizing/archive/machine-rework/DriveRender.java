@@ -9,7 +9,7 @@ public class DriveRender {
         HeatDiagramRender.font=HeatDiagramRender.GameFont.load(Path.of("build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar"));
         var out=Path.of(args[1]);Files.createDirectories(out);
         for(var mode:List.of(MachineColumn.Mode.SPEED,MachineColumn.Mode.FLOW)) {
-            var input=new MachineColumn.Input(MachineColumn.Kind.MOTOR,true,true,true,mode,false,null,List.of(new MachineColumn.Meter("speed","2400","rpm",null),new MachineColumn.Meter("power","9.0","kW",null)),List.of(new MachineColumn.Meter("electric","10.0","kW",null),new MachineColumn.Meter("draw","200","FE/t",null),new MachineColumn.Meter("store","72","%",null)),"1 min 10 s");
+            var input=new MachineColumn.Input(MachineColumn.Kind.MOTOR,true,true,true,mode,false,null,List.of(new MachineColumn.Meter("speed","2400","rpm",null),new MachineColumn.Meter("power","9.0","kW",null)),List.of(new MachineColumn.Meter("electric","10.0","kW",null),new MachineColumn.Meter("draw","200","FE/t",null)));
             var rows=MachineColumn.rows(input,GuiPrototypes.DIALOG);
             var prototype=GuiPrototypes.devicePage("vfd-"+mode,1920,1080,rows,(d,s)->{
                 d.title("VFD motor");d.tabs(0,"Overview");d.status("RUNNING",Palette.MUTED);

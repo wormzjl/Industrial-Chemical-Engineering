@@ -97,7 +97,7 @@ class HeatControlColumnTest {
                     out.add(new Case("air cooler " + mode, new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "fans", 0.5, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.CELSIUS)));
                     // W7 (reading A86): a fan unit's Power group, its store shown.
                     out.add(new Case("air cooler powered " + mode, new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "fans", 0.5, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.CELSIUS,
-                            com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.KILOPASCAL, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, new DeviceColumn.Power("26.7", "534", "72"))));
+                            com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.KILOPASCAL, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, new DeviceColumn.Power("26.7", "534"))));
                     if (mode == HeatUnit.Mode.OFF)
                         out.add(new Case("air cooler still", new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "fans", 0.0, null, List.of()), applied, edit, true, mode, false, TemperatureUnit.CELSIUS)));
                     out.add(new Case("kettle tubes " + mode, new HeatControlColumn.Input(heat("KETTLE", "TUBE", true, "bypass", 0.1, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.KELVIN)));
@@ -154,15 +154,15 @@ class HeatControlColumnTest {
         assertEquals(java.util.Set.of(), texts.missing);
     }
 
-    /** W7 (reading A86): a fan unit's draw, FE per tick and store stand in a Power group of LED meters, last on the right; none without power. */
+    /** W7 (reading A86): a fan unit's draw in kW and FE per tick stands in a Power group of LED meters, last on the right; none without power. */
     @Test
     void aFanUnitsPowerIsAGroupOfMeters() {
         var texts = new Recording();
         var heat = heat("AIR_COOLER", "PROCESS", false, "fans", 0.5, null, List.of());
-        var right = HeatControlColumn.columns(new HeatControlColumn.Input(heat, null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS, com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.KILOPASCAL, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, new DeviceColumn.Power("26.7", "534", null)), texts).right();
+        var right = HeatControlColumn.columns(new HeatControlColumn.Input(heat, null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS, com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.KILOPASCAL, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, new DeviceColumn.Power("26.7", "534")), texts).right();
         var power = (Column.Group) right.getLast();
         assertEquals(texts.get("device_group.power"), power.title());
-        assertEquals(List.of("power:draw", "power:fe"), power.rows().stream().map(r -> ((Column.Reading) r).key()).toList(), "no store, no store meter");
+        assertEquals(List.of("power:draw", "power:fe"), power.rows().stream().map(r -> ((Column.Reading) r).key()).toList());
         assertTrue(HeatControlColumn.columns(new HeatControlColumn.Input(heat, null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS), texts).right().stream()
                 .noneMatch(r -> r instanceof Column.Group g && g.title().equals(texts.get("device_group.power"))));
     }
