@@ -44,7 +44,16 @@ public class EngineeringExport {
     emit("AIR_COOLER_BANK_MAX",EquipmentShape.unit(kind,6,12,heading,design.defaultSupport(6,12),new ProcessUnit.Bank(2,1)));
     emit("AIR_COOLER_BANK_MAX_PIPE",EquipmentShape.unit(kind,3,4,heading,design.defaultSupport(3,4),new ProcessUnit.Bank(2,2)),PipeSizes.code(PipeSizes.MAX_OUTSIDE));
    }
-   else if(kind==EquipmentShape.Kind.EXCHANGER){emit("EXCHANGER_STANDARD",s);emit("EXCHANGER_CROSSFLOW",s.withExchangerType(ExchangerType.CROSSFLOW));}
+   else if (kind == EquipmentShape.Kind.EXCHANGER) {
+    emit("EXCHANGER_STANDARD", s);
+    emit("EXCHANGER_CROSSFLOW", s.withExchangerType(ExchangerType.CROSSFLOW));
+    var small = EquipmentShape.unit(kind, .5, 2, heading, 2);
+    var large = EquipmentShape.unit(kind, 2.5, 12, heading, 2);
+    exchangerBypass("EXCHANGER_TUBE_BYPASS_SMALL", small, EquipmentShape.ExchangerBypass.TUBE);
+    exchangerBypass("EXCHANGER_TUBE_BYPASS_LARGE", large, EquipmentShape.ExchangerBypass.TUBE);
+    exchangerBypass("EXCHANGER_SHELL_BYPASS_SMALL", small.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL);
+    exchangerBypass("EXCHANGER_SHELL_BYPASS_LARGE", large, EquipmentShape.ExchangerBypass.SHELL);
+   }
    else if(kind==EquipmentShape.Kind.PLUNGER_PUMP){emit("PLUNGER_PUMP",s);emit("PLUNGER_PUMP_LARGEST",EquipmentShape.unit(kind,4,1,heading,0));}
    else if(kind==EquipmentShape.Kind.VERTICAL_HEATER){
     emit(form.name(),s);
@@ -107,11 +116,20 @@ public class EngineeringExport {
   if(entries.isEmpty())throw new IllegalArgumentException("No equipment matched "+selected);
   Files.writeString(out.resolve("manifest.json"),gson.toJson(Map.of("snapshot",snapshot,"profile","native-current-model","heading",heading.name(),"units","m; one Minecraft block = one metre","entries",entries,"excluded",excluded)));
  }
- static List<Mesh.Polygon> raw(EquipmentShape s,int pipeCode)throws Exception{
-  var method=ShapeRasterizer.class.getDeclaredMethod("geometry",EquipmentShape.class);method.setAccessible(true);var geometry=method.invoke(null,s);var cls=geometry.getClass();var mf=cls.getDeclaredField("mesh");mf.setAccessible(true);var mesh=(Mesh)mf.get(geometry);
+ static void exchangerBypass(String id, EquipmentShape shape, EquipmentShape.ExchangerBypass bypass) throws Exception {
+  var configured = shape.withExchangerBypass(bypass);
+  emit(id, configured, 0, RenderDetail.NORMAL);
+  emit(id + "_LOW", configured, 0, RenderDetail.LOW);
+ }
+ static List<Mesh.Polygon> raw(EquipmentShape s,int pipeCode,RenderDetail detail,ExchangerBypassRoute bypass)throws Exception{
+  var method=ShapeRasterizer.class.getDeclaredMethod("geometry",EquipmentShape.class,RenderDetail.class);method.setAccessible(true);var geometry=method.invoke(null,s,detail);var cls=geometry.getClass();var mf=cls.getDeclaredField("mesh");mf.setAccessible(true);var mesh=(Mesh)mf.get(geometry);
   var out=new ArrayList<Mesh.Polygon>();for(var f:mesh.facets())out.add(Mesh.whole(f));
   var nf=cls.getDeclaredField("nozzles");nf.setAccessible(true);var ns=(List<?>)nf.get(geometry);var nozzle=cls.getDeclaredMethod("nozzle",int.class,int.class);nozzle.setAccessible(true);
-  for(int i=0;i<ns.size();i++)for(var f:((Mesh)nozzle.invoke(geometry,i,pipeCode)).facets())out.add(Mesh.whole(f));
+  double[] attached = bypass == null ? null : bypass.nozzleOutside(s);
+  for (int i = 0; i < ns.size(); i++) {
+   int code = attached != null && attached[i] > 0 ? PipeSizes.code(attached[i]) : pipeCode;
+   for (var f : ((Mesh) nozzle.invoke(geometry, i, code)).facets()) out.add(Mesh.whole(f));
+  }
   if(s.kind()==EquipmentShape.Kind.TANK){var floating=ShapeRasterizer.floating(s);double level=(s.tangentLength()-TankDesign.FREEBOARD)*.5,lift=floating.underside(level)-floating.landed();for(var p:floating.roof()){var v=p.positions().clone();for(int i=1;i<v.length;i+=3)v[i]+=lift;out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}for(var p:floating.ladder()){var v=p.positions().clone();var ax=floating.axis();var along=floating.along();double down=ax[2]*along[0]-ax[0]*along[2]>0?-1:1,angle=down*floating.pitch(level),co=Math.cos(angle),si=Math.sin(angle);for(int i=0;i<v.length;i+=3){var q=new double[]{v[i],v[i+1],v[i+2]};var cross=Mesh.cross(ax,q);double dot=Mesh.dot(ax,q);for(int k=0;k<3;k++)v[i+k]=floating.pivot()[k]+q[k]*co+cross[k]*si+ax[k]*dot*(1-co);}out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}}
 
   // The optional tank gauge is not installed on a newly constructed native reference.
@@ -121,8 +139,14 @@ public class EngineeringExport {
   emit(id,s,0);
  }
  static void emit(String id,EquipmentShape s,int pipeCode)throws Exception{
+  emit(id,s,pipeCode,RenderDetail.NORMAL);
+ }
+ static void emit(String id,EquipmentShape s,int pipeCode,RenderDetail detail)throws Exception{
   if(!selected.isEmpty()&&!selected.contains(id)&&!selected.contains(s.kind().name()))return;
-  var polygons=raw(s,pipeCode);var probePlan=EquipmentInstruments.of(s);var active=new HashSet<String>();for(var p:probePlan.probes())if(p.manual())active.add(p.id());var wiring=ShapeRasterizer.instrumentWiring(s,active,RenderDetail.NORMAL,Collections.nCopies(s.nozzles().size(),pipeCode));polygons.addAll(wiring.polygons());
+  var bypass = ExchangerBypassRoute.of(s);
+  var polygons=raw(s,pipeCode,detail,bypass);
+  if (bypass != null) polygons.addAll(bypass.preview(detail));
+  var probePlan=EquipmentInstruments.of(s);var active=new HashSet<String>();for(var p:probePlan.probes())if(p.manual())active.add(p.id());var wiring=ShapeRasterizer.instrumentWiring(s,active,RenderDetail.NORMAL,Collections.nCopies(s.nozzles().size(),pipeCode));polygons.addAll(wiring.polygons());
   for(var p:probePlan.probes())if(p.manual()||p.display())polygons.addAll(InstrumentGeometry.previewHead(p));
   if(id.contains("_BLANKET")||id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.blanketValve(s));
   if(id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.reliefValve(s));

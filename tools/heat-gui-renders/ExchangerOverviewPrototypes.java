@@ -1,7 +1,12 @@
 import com.wormzjl.icheme.client.gui.common.CompositionCard;
 import com.wormzjl.icheme.client.gui.common.CompositionPhase;
-import com.wormzjl.icheme.client.gui.common.CompositionTable;
+import com.wormzjl.icheme.client.gui.common.ExchangerFigure;
+import com.wormzjl.icheme.client.gui.common.ExchangerOverview;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.OperationColumn;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
+import com.wormzjl.icheme.client.gui.common.TitleStrip;
+import com.wormzjl.icheme.client.gui.common.VesselComposition;
 import com.wormzjl.icheme.client.gui.common.VesselOverview;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
@@ -10,67 +15,183 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode;
+import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
-/** Design previews for a shell-and-tube exchanger and its constructor-selected bypass piping. */
+/** The shipped Overview with illustrative results, plus the agreed construction design sheets. */
 final class ExchangerOverviewPrototypes {
-    private static final String PREFIX = "exchanger-overview-design-";
-    private static final int TUBE = 0xff76cbd2, SHELL = 0xffe6ac68;
+    private static final String DESIGN = "exchanger-overview-design-";
+    private static final String BUILT = "exchanger-overview-built-";
+    private static final int TUBE = ExchangerFigure.colour(Side.TUBE), SHELL = ExchangerFigure.colour(Side.SHELL);
     private static final int STEEL = 0xff32434d, EDGE = 0xff82959e;
+    private static final int MIN_WIDTH = FluidGuiLayout.imageWidth(320), MIN_HEIGHT = FluidGuiLayout.imageHeight(240);
+    private static final OperationColumn.Units UNITS = new OperationColumn.Units(TemperatureUnit.CELSIUS,
+            PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true);
+    private static final List<String> COMPONENTS = List.of("N-decane", "N-dodecane", "N-tetradecane", "Water");
+    private static final List<Double> WEIGHTS = List.of(.14229, .17034, .19839, .018015);
+    private static final Map<String, Double> BOILING_POINT = Map.of(
+            "N-decane", 447.3, "N-dodecane", 489.5, "N-tetradecane", 526.7, "Water", 373.15);
+
+    private enum State {
+        TUBE_AUTO, TUBE_DRY, SHELL_MANUAL, SHELL_DUTY, SHELL_REVERSED, NO_BYPASS
+    }
+
+    private record Stream(Role role, Side side, boolean inlet, FluidView.Port port) {
+        String suffix() { return role.name().toLowerCase(Locale.ROOT); }
+        String name() { return GuiPrototypes.Door.tr("gui.icheme.vessel.role." + suffix()); }
+        ExchangerFigure.Connection connection() {
+            String label = GuiPrototypes.Door.tr("gui.icheme.heat.port." + suffix());
+            var flow = ExchangerFigure.Flow.at(inlet, port == null ? null : port.massFlow());
+            return new ExchangerFigure.Connection(role.name(), side, inlet, flow, label, List.of(name()));
+        }
+    }
 
     private ExchangerOverviewPrototypes() {}
 
     static List<GuiPrototypes.Prototype> sheets() {
         return List.of(
-                overview("standard", 464, 254, false),
-                overview("minimum", 320, 240, false),
-                overview("minimum-diagram", 320, 240, true),
-                overview("tall", 620, 470, false),
+                overview("tube-auto-standard", State.TUBE_AUTO, 464, 254, true, false),
+                overview("tube-auto-minimum", State.TUBE_AUTO, MIN_WIDTH, MIN_HEIGHT, true, false),
+                overview("tube-auto-minimum-diagram", State.TUBE_AUTO, MIN_WIDTH, MIN_HEIGHT, true, true),
+                overview("shell-manual-tall", State.SHELL_MANUAL, 620, 470, true, false),
+                overview("shell-duty-reader", State.SHELL_DUTY, 620, 470, false, false),
+                overview("shell-reversed", State.SHELL_REVERSED, 464, 254, true, false),
+                overview("tube-dry", State.TUBE_DRY, 464, 254, true, false),
+                overview("no-bypass-waiting-and-idle", State.NO_BYPASS, 464, 254, false, false),
                 constructionSheet(true),
                 constructionSheet(false));
     }
 
-    private static GuiPrototypes.Prototype overview(String size, int width, int height, boolean diagram) {
-        return new GuiPrototypes.Prototype(PREFIX + size, width, height, (d, skin) -> {
-            d.title("Shell-and-tube exchanger");
-            d.name("E-104", true);
-            d.tabs(0, "Overview", "Datasheet");
-            d.status("Operating", Palette.MUTED);
-            d.footer(2, "Close", "Apply", "Mass", "°C", "kPa", "/min");
-
-            var places = VesselOverview.layout(d.w, d.h);
+    private static GuiPrototypes.Prototype overview(String name, State state, int width, int height, boolean editor, boolean diagram) {
+        return new GuiPrototypes.Prototype(BUILT + name, width, height, (d, skin) -> {
+            frame(d, state, editor);
+            var places = ExchangerOverview.layout(d.w, d.h);
+            var texts = GuiPrototypes.TEXTS;
             if (places.compact()) {
-                EquipmentOverviewPrototypes.tab(d, places.readingsTab(), "Readings", !diagram);
-                EquipmentOverviewPrototypes.tab(d, places.vesselTab(), "Diagram", diagram);
+                EquipmentOverviewPrototypes.tab(d, places.readingsTab(), texts.get("device_group.readings"), !diagram);
+                EquipmentOverviewPrototypes.tab(d, places.vesselTab(), texts.get("overview.diagram"), diagram);
             }
-            if (!places.compact() || !diagram) readings(d, places.readings());
-            if (!places.compact() || diagram) diagram(d, places.figure());
-            streams(d, places.composition(), places.compact());
-        }, !diagram && height < 300);
+            var streams = streams(state);
+            boolean inspectShell = state == State.SHELL_DUTY || state == State.SHELL_REVERSED || state == State.NO_BYPASS && d.end;
+            var selected = inspectShell ? streams.getLast() : streams.getFirst();
+            var trim = trim(state, editor);
+            if (!places.compact() || !diagram) {
+                var input = new ExchangerOverview.Input(selected.side(), readings(streams, selected.side()), trim,
+                        UNITS.temperature(), UNITS.pressure(), UNITS.time());
+                readings(d, places.readings(), input, state);
+            }
+            if (!places.compact() || diagram) {
+                var figure = new ExchangerFigure.Input(streams.stream().map(Stream::connection).toList(), branch(trim));
+                var drawing = ExchangerFigure.layout(d.well(places.figure()), figure, d.m);
+                ExchangerFigure.draw(d.c, drawing, selected.role().name());
+            }
+            composition(d, places, streams, selected, diagram || state == State.SHELL_DUTY);
+        }, !diagram);
     }
 
-    private static void readings(GuiPrototypes.Door d, Rect area) {
-        var rows = List.of(
-                group("Thermal trim",
-                        new Column.Selector("Thermal trim", new Column.Button("manual", "Manual", true, null),
-                                new Column.Button("auto", "Auto", true, null, true)),
-                        new Column.Gap(4),
-                        new Column.Buttons(List.of(
-                                new Column.Button("temperature", "Outlet T", true, null, true),
-                                new Column.Button("duty", "Duty", true, null, false))),
-                        new Column.Gap(2),
-                        new Column.Field("target", "Tube T set", "°C", null)),
-                group("Tube readings",
-                        meter("Outlet T", "146.8", "°C"), meter("Inlet T", "102.0", "°C"),
-                        meter("Duty", "630", "kW"), meter("ΔP", "22.0", "kPa")),
-                group("Bypass", meter("Flow share", "18.0", "%"), meter("Branch flow", "64.8", "kg/min")),
-                group("Fouling", meter("Resistance", "0.18", "m²K/kW")),
-                group("Corrosion", meter("Corrosion", "1.2", "%"), meter("Rate", "0.05", "mm/y")));
+    private static void frame(GuiPrototypes.Door d, State state, boolean editor) {
+        var texts = GuiPrototypes.TEXTS;
+        String title = GuiPrototypes.Door.tr("gui.icheme.vessel.title.exchanger");
+        d.strip = TitleStrip.placeKeys(d.w, 2, title, d.m);
+        d.skin.title(d.c, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, d.strip.kind());
+        var keys = FluidGuiLayout.titleKeys(d.w, true);
+        d.skin.iconKey(d.c, keys.getFirst(), Skin.Icon.THEME, false);
+        d.skin.iconKey(d.c, keys.getLast(), Skin.Icon.HELP, false);
+        d.name("E-104", editor);
+        d.tabs(0, texts.get("overview"), texts.get("overview.exchanger.feed_control"), texts.get("datasheet"));
+        d.status(texts.get(state == State.NO_BYPASS ? "overview.no_flow" : "status_base.local_steady"), Palette.MUTED);
+        d.skin.hDivider(d.c, 8, d.w - 8, d.h - 49);
+        d.skin.softKeys(d.c, FluidGuiLayout.softKeys(d.w, d.h));
+        String[] labels = {texts.get("close"), texts.get("apply"), texts.get("mass_basis_short"),
+                UNITS.temperature().symbol(), UNITS.pressure().symbol(), UNITS.time().suffix()};
+        var slots = FluidGuiLayout.footer(d.w);
+        for (int i = 0; i < slots.size(); i++) {
+            var slot = slots.get(i);
+            var box = new Rect(slot.x(), d.h - 27, slot.width(), 18);
+            if (i >= 2) d.skin.softKey(d.c, box, labels[i], false);
+            else if (i == 0 || editor) d.skin.button(d.c, box, labels[i], i == 1 ? Skin.Press.PRIMARY : Skin.Press.REST, false);
+        }
+    }
+
+    private static List<Stream> streams(State state) {
+        boolean idle = state == State.NO_BYPASS, reverse = state == State.SHELL_REVERSED;
+        return List.of(stream(Role.TUBE_OUTLET, Side.TUBE, false, idle ? null : 6.0, 146.8, 428_000),
+                stream(Role.TUBE_INLET, Side.TUBE, true, idle ? null : 6.0, 102.0, 450_000),
+                stream(Role.SHELL_INLET, Side.SHELL, true, idle ? 0 : reverse ? -11.5 : 11.5,
+                        reverse ? 151.1 : 164.0, reverse ? 1_078_000 : 1_100_000),
+                stream(Role.SHELL_OUTLET, Side.SHELL, false, idle ? 0 : reverse ? -11.5 : 11.5,
+                        reverse ? 164.0 : 151.1, reverse ? 1_100_000 : 1_078_000));
+    }
+
+    private static Stream stream(Role role, Side side, boolean inlet, Double flow, double celsius, double pressure) {
+        if (flow == null) return new Stream(role, side, inlet, null);
+        var moles = new double[3][COMPONENTS.size()];
+        double mass = Math.abs(flow);
+        var volumes = new double[3];
+        if (side == Side.TUBE) {
+            moles[0][0] = .32 * mass / WEIGHTS.get(0);
+            moles[0][1] = .43 * mass / WEIGHTS.get(1);
+            moles[0][2] = .25 * mass / WEIGHTS.get(2);
+            volumes[0] = mass / 720;
+        } else {
+            moles[1][3] = mass / WEIGHTS.get(3);
+            volumes[1] = mass / 920;
+        }
+        var port = new FluidView.Port(role.name(), flow == 0 ? null : celsius + 273.15,
+                flow == 0 ? null : pressure, flow, moles, volumes);
+        return new Stream(role, side, inlet, port);
+    }
+
+    private static ExchangerOverview.Trim trim(State state, boolean editor) {
+        var texts = GuiPrototypes.TEXTS;
+        return switch (state) {
+            case TUBE_AUTO -> new ExchangerOverview.Trim(Side.TUBE, editor, true, Mode.OUTLET_TEMPERATURE,
+                    1.08, .18, .57, null);
+            case TUBE_DRY -> new ExchangerOverview.Trim(Side.TUBE, editor, false, Mode.OFF, 0.0, 0.0, .21,
+                    texts.get("overview.exchanger.status.dry"));
+            case SHELL_MANUAL -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, 2.3, .2, .71, null);
+            case SHELL_DUTY -> new ExchangerOverview.Trim(Side.SHELL, editor, true, Mode.DUTY, 2.3, .2, 1.0,
+                    texts.get("overview.exchanger.status.fully_open"));
+            case SHELL_REVERSED -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, -1.08, null, .57,
+                    texts.get("overview.exchanger.status.reversed"));
+            case NO_BYPASS -> null;
+        };
+    }
+
+    private static ExchangerOverview.Readings readings(List<Stream> streams, Side side) {
+        var inlet = streams.stream().filter(s -> s.side() == side && s.inlet()).findFirst().orElseThrow().port();
+        var outlet = streams.stream().filter(s -> s.side() == side && !s.inlet()).findFirst().orElseThrow().port();
+        boolean sampled = inlet != null && outlet != null;
+        boolean flowing = sampled && inlet.massFlow() != 0;
+        Double pressureDrop = null;
+        if (flowing) pressureDrop = inlet.massFlow() > 0 ? inlet.pressure() - outlet.pressure() : outlet.pressure() - inlet.pressure();
+        var wall = new FluidView.Integrity(.012, .05, "sulfidation", null, "carbon_steel");
+        return new ExchangerOverview.Readings(inlet == null ? null : inlet.temperature(), outlet == null ? null : outlet.temperature(),
+                sampled ? (flowing ? side == Side.TUBE ? 630_000.0 : -630_000.0 : 0.0) : null,
+                pressureDrop, sampled ? .00018 : null, sampled ? wall : null);
+    }
+
+    private static ExchangerFigure.Branch branch(ExchangerOverview.Trim trim) {
+        if (trim == null) return null;
+        return new ExchangerFigure.Branch(trim.side(), ExchangerFigure.Flow.at(true, trim.bypassFlow()),
+                List.of("Exchanger inlet nozzle"), List.of("Exchanger outlet nozzle"),
+                List.of("Inlet tee"), List.of("Outlet tee"), List.of("Bypass control valve"), List.of("Bypass flowmeter"));
+    }
+
+    private static void readings(GuiPrototypes.Door d, Rect area, ExchangerOverview.Input input, State state) {
+        var rows = ExchangerOverview.rows(input, GuiPrototypes.TEXTS);
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         int width = area.w();
-        boolean overflow = column.bounds().h() > area.h();
-        if (overflow) {
+        if (column.bounds().h() > area.h()) {
             width -= ScrollView.BAR + 4;
             column = Column.place(rows, area.x(), area.y(), width, d.m, Column.Metrics.COMPACT);
         }
@@ -82,104 +203,74 @@ final class ExchangerOverviewPrototypes {
         column.draw(d.c, -scroll.offset(), d.skin);
         for (var placed : column.rows()) {
             if (placed.row() instanceof Column.Selector selector) {
-                var slot = scroll.onScreen(placed.rect());
-                RotarySwitch.draw(d.c, d.skin, slot, selector.state(false), selector.off().text(), selector.on().text(), false);
+                var slot = placed.slots().get(selector.key());
+                boolean pending = state == State.TUBE_AUTO && d.w == MIN_WIDTH;
+                if (scroll.visible(slot)) RotarySwitch.draw(d.c, d.skin, scroll.onScreen(slot), selector.state(pending),
+                        selector.off().text(), selector.on().text(), false);
             } else if (placed.row() instanceof Column.Field field) {
-                d.skin.field(d.c, scroll.onScreen(placed.slots().get(field.key())), "148.0", "", false);
+                var slot = placed.slots().get(field.key());
+                String target = switch (field.key()) {
+                    case "trimTemperature" -> "148.0";
+                    case "trimDuty" -> "630.0";
+                    default -> "20.0";
+                };
+                if (scroll.visible(slot)) d.skin.field(d.c, scroll.onScreen(slot), target, "", false);
             } else if (placed.row() instanceof Column.Buttons buttons) {
-                for (var button : buttons.buttons())
-                    d.skin.button(d.c, scroll.onScreen(placed.slots().get(button.key())), button.text(),
-                            button.latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+                for (var button : buttons.buttons()) {
+                    var slot = placed.slots().get(button.key());
+                    var press = button.latched() ? Skin.Press.CURRENT : button.active() ? Skin.Press.REST : Skin.Press.OFF;
+                    if (scroll.visible(slot)) d.skin.button(d.c, scroll.onScreen(slot), button.text(), press, false);
+                }
             }
         }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
     }
 
-    private static Column.Group group(String name, Column.Row... rows) {
-        return new Column.Group(name, null, List.of(rows), 24, true);
-    }
-
-    private static Column.Reading meter(String label, String value, String unit) {
-        return GuiPrototypes.Door.reading(label, label, value, unit);
-    }
-
-    private static void diagram(GuiPrototypes.Door d, Rect area) {
-        var glass = d.well(area);
-        int x = glass.x() + glass.w() / 2, y = glass.y() + glass.h() / 2;
-        int halfWidth = Math.min(52, (glass.w() - 38) / 2);
-        boolean shortPane = glass.h() < 112;
-        int top = y - (shortPane ? 27 : 36), bottom = y + (shortPane ? 25 : 35);
-        int branch = shortPane ? 17 : 22;
-        int left = x - halfWidth, right = x + halfWidth;
-        int tube = left + 11, shellIn = right - 12, shellOut = left + 33;
-        body(d, left, right, y, 22);
-        line(d, TUBE, tube, top, tube, y - 10);
-        line(d, TUBE, tube, y + 11, tube, bottom);
-        arrow(d, tube, top, true, TUBE);
-        arrow(d, tube, bottom - 6, true, TUBE);
-        line(d, TUBE, tube, y - branch, left - 8, y - branch, left - 8, y + branch, tube, y + branch);
-        valve(d, left - 8, y, false, TUBE);
-        line(d, SHELL, shellIn, top + 4, shellIn, y - 10);
-        line(d, SHELL, shellOut, y + 11, shellOut, bottom);
-        arrow(d, shellIn, y - 15, false, SHELL);
-        arrow(d, shellOut, bottom, false, SHELL);
-        d.c.text("Tube out", left - 6, top - 11, TUBE);
-        d.c.text("Shell in", shellIn - 21, top, SHELL);
-        d.c.text("Tube in", left - 6, bottom + 2, TUBE);
-        d.c.text("Shell out", shellOut + 4, bottom - 10, SHELL);
-        if (!shortPane) center(d, "630 kW", x, bottom + 15, Palette.ACCENT);
-    }
-
-    private static void streams(GuiPrototypes.Door d, Rect area, boolean compact) {
-        var glass = d.well(area);
-        center(d, "Composition", glass.x() + glass.w() / 2, glass.y() + 7, Palette.MUTED);
-        EquipmentOverviewPrototypes.tab(d, new Rect(glass.x() + 4, glass.y() + 3, 18, 16), "‹", false);
-        EquipmentOverviewPrototypes.tab(d, new Rect(glass.right() - 22, glass.y() + 3, 18, 16), "›", false);
-        var bounds = new Rect(glass.x() + 2, glass.y() + 21, glass.w() - 4, glass.h() - 22);
+    private static void composition(GuiPrototypes.Door d, VesselOverview.Layout places, List<Stream> streams, Stream selected,
+                                    boolean phaseView) {
+        var outer = places.composition();
+        var glass = d.well(outer);
+        center(d, GuiPrototypes.TEXTS.get("overview.composition"), glass.x() + glass.w() / 2, glass.y() + 5, Palette.MUTED);
+        var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, glass.h() - 21);
         var table = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
-        var cards = List.of(card("Tube outlet", "360 kg/min", "146.8 °C", "428 kPa", TUBE, true),
-                card("Tube inlet", "360 kg/min", "102.0 °C", "450 kPa", TUBE, true),
-                card("Shell inlet", "690 kg/min", "164.0 °C", "1,100 kPa", SHELL, false),
-                card("Shell outlet", "690 kg/min", "151.1 °C", "1,078 kPa", SHELL, false));
-        var layout = CompositionCard.layout(cards, table.w(), d.m, compact || CompositionCard.compactFor(table.w()));
+        var cards = streams.stream().map(stream -> {
+            var sample = stream.port() == null ? null : VesselComposition.stream(stream.port(), COMPONENTS, WEIGHTS, null);
+            CompositionPhase phase = phaseView && stream == selected
+                    ? stream.side() == Side.TUBE ? CompositionPhase.ORGANIC : CompositionPhase.AQUEOUS : null;
+            return OperationReadouts.vesselCard(stream.role().name(), stream.name(), false, sample, phase, UNITS,
+                    GuiPrototypes.DIALOG, id -> id, Comparator.comparingDouble(BOILING_POINT::get), places.compact())
+                    .withHeaderColour(ExchangerFigure.colour(stream.side()));
+        }).toList();
+        var layout = CompositionCard.layout(cards, table.w(), d.m, places.compact() || CompositionCard.compactFor(table.w()));
         var scroll = new ScrollView();
         scroll.layout(bounds, bounds.right() - ScrollView.BAR, layout.height());
         if (d.end) scroll.scrollTo(scroll.max());
+        else {
+            int header = layout.headerOffset(selected.role().name(), table.h());
+            scroll.scrollTo(phaseView ? layout.revealOffset(selected.role().name(), header, table.h()) : header);
+        }
         d.c.clip(bounds);
         layout.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
-    }
-
-    private static CompositionCard<String, CompositionPhase> card(String name, String flow, String temperature,
-                                                                   String pressure, int colour, boolean tube) {
-        var header = new CompositionCard.Header(name, flow, temperature, pressure, "", colour, "");
-        var phases = List.of(new CompositionCard.Phase<CompositionPhase>(null, "Whole stream", "", "", true),
-                new CompositionCard.Phase<>(tube ? CompositionPhase.ORGANIC : CompositionPhase.AQUEOUS,
-                        tube ? "Organic phase" : "Aqueous phase", "100%", "", true));
-        var components = tube ? List.of(new CompositionTable.Component("N-decane", .32, "115.2"),
-                new CompositionTable.Component("N-dodecane", .43, "154.8"),
-                new CompositionTable.Component("N-tetradecane", .25, "90.0"))
-                : List.of(new CompositionTable.Component("Water", 1, "690.0"));
-        var table = CompositionTable.components("Component", "Mass %", "kg/min", components, id -> id,
-                Comparator.naturalOrder());
-        return new CompositionCard<>(name, header, phases, null, "", new CompositionCard.Copy("Copy", "", true), table, List.of());
+        EquipmentOverviewPrototypes.tab(d, new Rect(outer.x() + 7, outer.y() + 6, 18, 16), "‹", false);
+        EquipmentOverviewPrototypes.tab(d, new Rect(outer.right() - 25, outer.y() + 6, 18, 16), "›", false);
     }
 
     private static GuiPrototypes.Prototype constructionSheet(boolean tube) {
         String side = tube ? "tube" : "shell";
-        return new GuiPrototypes.Prototype(PREFIX + "construction-" + side, 464, 254, (d, skin) -> construction(d, tube));
+        return new GuiPrototypes.Prototype(DESIGN + "construction-" + side, 464, 254, (d, skin) -> construction(d, tube));
     }
 
     private static void construction(GuiPrototypes.Door d, boolean tube) {
         d.title("Shell-and-tube exchanger");
         d.name(tube ? "E-104" : "E-105", true);
-        d.column(List.of(group("Bypass piping",
+        d.column(List.of(GuiPrototypes.Door.group("Bypass piping", null,
                         new Column.Choice("None", null, false, "none"),
                         new Column.Choice("Tube side", null, tube, "tube"),
                         new Column.Choice("Shell side", null, !tube, "shell")),
-                group("Exchanger",
+                GuiPrototypes.Door.group("Exchanger", null,
                         new Column.Setting("shell", "Shell ID", "1.50", "m", null, true),
                         new Column.Setting("length", "Tube length", "6.00", "m", null, true),
                         new Column.Setting("support", "Support", "2.00", "m", null, true))),

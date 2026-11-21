@@ -116,6 +116,10 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   Defaults: a new side is OFF; an air cooler's fans run (`share` 1); a fired heater fires to `HeatUnit.FIRING`'s set
   point with its burners lit. A set point must lie inside the package's temperature envelope
   (`FluidDomain.requireInputTemperature`).
+- **Exchanger Thermal trim.** A new exchanger can be built with no bypass, a tube-side bypass or a shell-side bypass. Its constructor uses the existing nozzle cells as the splitter and mixer and places a single outboard pipe run, control valve and local flowmeter. The saved structure owns the pipe identities. `ExchangerTrim` binds them from the registry across unloaded chunks. `HeatUnit.trim` retains the Manual / Auto setting independently of the same side's ratio or column feed station.
+  The controller changes the real valve's flow target. The passage's wall and heat transfer use its actual through-flow. Missing or reversed branch hardware leaves the actual network in charge. New exchangers have no internal bypass. Existing exchangers with an absent policy use the original control and line checks below.
+  The Overview gets all four plant tie-ins from `FluidView.Exchanger` and updates through the scheduled publication. On the fitted side, the product card reads the outlet tee, with the body nozzle reading available on the diagram.
+
 - **The lines** (`HeatUnit.lines`): OUTLET_TEMPERATURE or DUTY asks for a bypass (inlet tee, control valve, outlet tee),
   RATIO for a feed valve and a flowmeter on the other side's feed, COLUMN (`Lines.FEED`) for a feed valve and a
   flowmeter beyond it on the same feed (`<side>_feed_meter`). Check lines sends `fluid_check_lines`

@@ -21,6 +21,9 @@ From the repository root on Windows:
 # Show both nozzles at the largest selectable pipe diameter on a two-by-two air cooler bank.
 .\tools\equipment-drawings\update.ps1 -Only AIR_COOLER_BANK_MAX_PIPE
 
+# Draw the smallest tube branch and largest shell branch at normal and low detail.
+.\tools\equipment-drawings\update.ps1 -Only EXCHANGER_TUBE_BYPASS_SMALL,EXCHANGER_TUBE_BYPASS_SMALL_LOW,EXCHANGER_SHELL_BYPASS_LARGE,EXCHANGER_SHELL_BYPASS_LARGE_LOW
+
 # Draw the lower access on a 7.5 m column with a low feed.
 .\tools\equipment-drawings\update.ps1 -Only COLUMN_LOWER_ACCESS
 

@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Shell-and-tube exchanger Overview and constructor-selected bypass piping | Planned |
+| [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Shell-and-tube exchanger Overview and constructor-selected bypass piping | In progress since 2026-11-21 |
 | [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | In progress since 2026-11-21 |
 | [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge, firing load and coil duty | In progress since 2026-11-21 |
 | [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower basin readings and electrical displays | In progress since 2026-11-20 |
