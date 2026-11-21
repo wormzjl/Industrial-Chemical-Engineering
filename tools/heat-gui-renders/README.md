@@ -169,3 +169,4 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - 2026-11-21. Updated the built furnace and cooling previews with coil duty shares and basin readings. The motor and generator previews show electrical draw or output.
 - 2026-11-21. Refined Thermal trim spacing and Manual / Auto labels on the exchanger Overview design sheets.
 - 2026-11-21 — Replaced the operator concept sheets with renders of the built exchanger Overview, diagram and stream cards.
+- 2026-11-21: Run `GuiPrototypes` with `-Donly=equipment-constructor-heater-` for both one-dimension heater constructors. `SimulatorRender -Donly=sizing` draws both types on `05-sizing-types`, with the cabin on Auto and the vertical heater on Manual.

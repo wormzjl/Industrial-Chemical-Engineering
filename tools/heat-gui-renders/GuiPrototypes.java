@@ -97,6 +97,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("process-equipment-overview-")) all = ProcessEquipmentOverviewRender.sheets();
         else if (only.startsWith("cooling-overview-built")) all = CoolingOverviewRender.sheets();
         else if (only.startsWith("furnace-overview-built")) all = FurnaceOverviewRender.sheets();
+        else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("exchanger-overview")) all = ExchangerOverviewPrototypes.sheets();
         else all = prototypes();
         for (var p : all) {
@@ -140,6 +141,7 @@ public final class GuiPrototypes {
         out.addAll(separator());
         out.addAll(separation());
         out.addAll(flareStack());
+        out.addAll(heaterConstructors());
         out.addAll(batchStill());
         out.addAll(fluidConverter());
         out.addAll(blanketValve());
@@ -328,6 +330,26 @@ public final class GuiPrototypes {
         out.add(new Prototype("equipment-constructor-flare", 464, 254, (d, s) -> constructorDoor(d, flare, "Flare stack", "change", DIALOG.get(CONSTRUCTOR + "flare_rating", "212.4", "32"), Palette.ACCENT, Map.of()), true));
         out.add(new Prototype("equipment-constructor-choose-heat", 464, 254, (d, s) -> constructorDoor(d, ConstructorColumn.choose(ConstructorColumn.Category.HEAT,
                 ConstructorColumn.Equipment.INDUCED_DRAFT_COOLING_TOWER, 16, DIALOG), "Constructor", "back", null, 0, Map.of()), true));
+        return out;
+    }
+
+    private static List<Prototype> heaterConstructors() {
+        var out = new ArrayList<Prototype>();
+        for (var form : List.of(VesselPlacement.Form.VERTICAL_HEATER, VesselPlacement.Form.CABIN_HEATER)) {
+            var sizes = com.wormzjl.icheme.science.equipment.ConstructorDefaults.sizes(form);
+            var design = UnitDesign.of(form.kind());
+            var outlet = new ConstructorColumn.Outlet(1, 0, STANDING);
+            var page = ConstructorColumn.design(new ConstructorColumn.Design(form, sizes.diameter(), sizes.length(),
+                    design.defaultSupport(sizes.diameter(), sizes.length()), 0, 0, 0, ProcessUnit.Bank.ONE,
+                    null, outlet, 16, com.wormzjl.icheme.science.equipment.TowerBank.ONE), DIALOG);
+            var shape = EquipmentShape.unit(form.kind(), sizes.diameter(), sizes.length(), EquipmentShape.Heading.NORTH, 3);
+            var held = design.held(shape);
+            String status = DIALOG.get(CONSTRUCTOR + held.key(), held.args());
+            String type = form == VesselPlacement.Form.VERTICAL_HEATER ? "vertical" : "cabin";
+            String title = form == VesselPlacement.Form.VERTICAL_HEATER ? "Vertical heater" : "Cabin heater";
+            out.add(new Prototype("equipment-constructor-heater-" + type, 464, 254,
+                    (d, theme) -> constructorDoor(d, page, title, "change", status, Palette.ACCENT, Map.of()), true));
+        }
         return out;
     }
 

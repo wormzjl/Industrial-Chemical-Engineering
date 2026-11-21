@@ -971,9 +971,11 @@ public final class SimulatorRender {
             s.sizing.path = p101 + 1;
         })));
         sheet(out, "04-sizing-build", W, H, List.of("Build: what the constructor builds, and the lines"), List.of(sized(host, s -> s.sizing.view = SizingPage.View.BUILD)));
-        var vertical = withSizing(all.sheet(), all.sheet().sizing().with("H-101", all.sheet().sizing().unit("H-101").typed(UnitType.VERTICAL_HEATER)));
+        var heater = all.sheet().sizing().unit("H-101").with(SizingFacts.Mode.FIXED).with(
+                new com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, 12));
+        var vertical = withSizing(all.sheet(), all.sheet().sizing().with("H-101", heater));
         var verticalHost = new Sized(finished, new SimulatorRunner.Rated(vertical, finished, MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.rate(vertical, all.run(), thermo)), false), null);
-        sheet(out, "05-sizing-types", W, H, List.of("H-101 as Auto proposes it", "Vertical kept: rated as a vertical heater", "The sheet draws H-101 as the type its size holds"),
+        sheet(out, "05-sizing-types", W, H, List.of("H-101 as Auto proposes it", "Manual vertical heater: diameter selector", "The sheet draws H-101 as the type its size holds"),
                 List.of(sized(host, s -> s.sizing.unit = "H-101"), sized(verticalHost, s -> s.sizing.unit = "H-101"), sized(host, s -> s.tab = SimulatorFrame.Tab.FLOWSHEET)));
         grid(out, "06-exchanger-door-sized", DW, DH, List.of("E-101 before sizing: the drops are the player's estimates", "E-101 sized: its drops are its law's at the run's flow"),
                 List.of(unit(sheet, run, "E-101", 0), unit(all.sheet(), all.run(), "E-101", 0)));
