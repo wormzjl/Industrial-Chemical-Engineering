@@ -11,11 +11,14 @@ import com.wormzjl.icheme.science.equipment.OrificeGeometry;
 import com.wormzjl.icheme.science.equipment.OutfallGeometry;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.PortMarkings;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.SightGlassGeometry;
 import com.wormzjl.icheme.science.equipment.ValveGeometry;
 import com.wormzjl.icheme.science.equipment.WaterIntakeGeometry;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
+import com.wormzjl.icheme.world.level.block.ExchangerPipeSupportBlock;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import net.minecraft.client.renderer.RenderType;
@@ -65,6 +68,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
             new Geometry(TopologyCompiler.Kind.valueOf(GsonHelper.getAsString(json, "kind").toUpperCase(Locale.ROOT)),GsonHelper.getAsBoolean(json,"sight_glass_accessory",false),GsonHelper.getAsBoolean(json,"shutoff_valve_accessory",false),GsonHelper.getAsBoolean(json,"check_valve_accessory",false),GsonHelper.getAsBoolean(json,"pressure_valve_accessory",false),GsonHelper.getAsBoolean(json,"inline_mover_accessory",false),GsonHelper.getAsBoolean(json,"orifice_accessory",false),GsonHelper.getAsBoolean(json,"actuated_valve_accessory",false),GsonHelper.getAsString(json,"body",""));
     private static final int CACHE = 4096;
     private static final ModelProperty<Boolean> IRON_POST = new ModelProperty<>();
+    private static final ModelProperty<Boolean> EXCHANGER_POST = new ModelProperty<>();
     private final RenderDetail detail;
     private final TopologyCompiler.Kind kind;
     private final Accessories accessories;
@@ -103,7 +107,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     }
 
     private record Look(LineLook line, boolean apart, ShellVariant variant, boolean millFinish, boolean ironPost,
-                        boolean stationFoot) {}
+                        boolean stationFoot, boolean exchangerPost, int exchangerTerminal) {}
     private record Polygons(List<Mesh.Polygon> solid, List<Mesh.Polygon> glass) {
         Polygons(List<Mesh.Polygon> solid) {
             this(solid, List.of());
@@ -132,8 +136,10 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         if (!(state.getBlock() instanceof FluidDeviceBlock block) || block.kind() != TopologyCompiler.Kind.PIPE) return data;
         var placed = millSprites.available() ? PipeMillFinish.at(data, pos) : data;
-        return level.getBlockState(pos.below()).is(Blocks.IRON_BARS)
-                ? placed.derive().with(IRON_POST, true).build() : placed;
+        var below = level.getBlockState(pos.below());
+        if (below.getBlock() instanceof ExchangerPipeSupportBlock)
+            return placed.derive().with(EXCHANGER_POST, true).build();
+        return below.is(Blocks.IRON_BARS) ? placed.derive().with(IRON_POST, true).build() : placed;
     }
 
     @Override
@@ -152,7 +158,8 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         var position = line.pipeline() ? data.get(PipeMillFinish.POSITION) : null;
         var drawn = data.get(FluidDeviceBlockEntity.DRAWN);
         var key = new Look(line, Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)), variant, position != null,
-                Boolean.TRUE.equals(data.get(IRON_POST)), drawn != null && drawn.stationFoot());
+                Boolean.TRUE.equals(data.get(IRON_POST)), drawn != null && drawn.stationFoot(),
+                Boolean.TRUE.equals(data.get(EXCHANGER_POST)), drawn == null ? 0 : drawn.exchangerTerminal());
         var cached = quads.get(key);
         if(cached==null){if(quads.size()>=CACHE)quads.clear();cached=quads.computeIfAbsent(key,this::bake);}
         if (renderType != null && renderType == RenderType.translucent()) return cached.glass;
@@ -203,11 +210,17 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         int painted = look.line.painted();
         var millPipe = look.millFinish ? millSprites.forPaint(painted) : null;
         var mesh = polygons.solid();
-        if (look.ironPost || look.stationFoot) {
-            mesh = new ArrayList<>(mesh);
+        var terminal = ExchangerPipeConnection.id(look.exchangerTerminal);
+        if (look.ironPost || look.stationFoot || look.exchangerPost || terminal != null) {
             var pipe = look.line.geometry().pipe();
+            mesh = new ArrayList<>(mesh);
+            if (terminal != null) {
+                var face = ExchangerPipeConnection.face(look.exchangerTerminal);
+                mesh.addAll(PortMarkings.terminal(polygons.solid(), pipe, face.ordinal(), terminal.inlet()));
+            }
             if (look.stationFoot) mesh.addAll(LineGeometry.exchangerStationFoot(pipe, detail));
-            else mesh.addAll(LineGeometry.supportShoe(pipe, detail));
+            if (look.exchangerPost) mesh.addAll(LineGeometry.exchangerStationShoe(pipe, detail));
+            else if (look.ironPost && !look.stationFoot) mesh.addAll(LineGeometry.supportShoe(pipe, detail));
         }
         var solid = EquipmentShellModel.bake(mesh, paintedSprites[painted],
                 EquipmentShellModel.lineTints(painted, 0), look.variant, millPipe, look.line.plainPipe());

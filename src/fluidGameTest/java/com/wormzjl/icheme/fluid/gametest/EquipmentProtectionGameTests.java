@@ -4,10 +4,12 @@ import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.equipment.*;
 import com.wormzjl.icheme.world.level.block.*;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,12 +21,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -64,6 +68,18 @@ public final class EquipmentProtectionGameTests {
         build.run();
         var held = world.structure(keyedOrigin);
         helper.assertTrue(held.bypassPipes().size() == route.pipes().size(), "Every pipe has a saved owned identity");
+        for (var port : ExchangerPlantPorts.of(shape, route)) {
+            if (!ExchangerPlantPorts.fitted(shape, port.id())) continue;
+            var cell = port.cell();
+            var at = origin.offset(cell.x(), cell.y(), cell.z());
+            var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(at);
+            int marker = pipe.getUpdateTag(level.registryAccess()).getByte("PairedExchangerPort");
+            int terminal = ExchangerPipeConnection.terminal(marker);
+            helper.assertTrue(pipe.exchangerConnection() == ExchangerPipeConnection.ORDINARY
+                            && ExchangerPipeConnection.id(terminal) == port.id()
+                            && ExchangerPipeConnection.face(terminal).name().equals(port.face().name()),
+                    "The original single-valve tie carries its decal without paired station attachment rules");
+        }
         long valveId = held.bypassPipes().get(route.valveIndex());
         var control = (FlowControl.ControlValve) world.registrations().get(valveId).device().control();
         helper.assertTrue(FluidDeviceBlock.hasPressureValve(level.getBlockState(valveAt))
@@ -120,6 +136,30 @@ public final class EquipmentProtectionGameTests {
         build.run();
         var held = world.structure(keyedOrigin);
         helper.assertTrue(held.bypassPipes().size() == route.pipes().size(), "Every station pipe is owned");
+        for (long packed : held.bypassSupports()) {
+            var local = BlockPos.of(packed);
+            var at = origin.offset(local);
+            var support = level.getBlockState(at);
+            helper.assertTrue(support.is(ModBlocks.EXCHANGER_PIPE_SUPPORT.get())
+                            && support.getValue(ExchangerPipeSupportBlock.BASE) == !held.bypassSupports().contains(local.below().asLong()),
+                    "Only the lowest segment of each installed station post has a base plate");
+            helper.assertTrue(!level.setBlock(at, Blocks.STONE.defaultBlockState(), 3), "The station owns its steel support");
+        }
+        // Add one fixture post saved by the previous build and a neighbouring ordinary iron bar.
+        var legacyPost = origin.offset(-2, -1, -2);
+        var unrelatedBar = legacyPost.east();
+        var ironBars = Blocks.IRON_BARS.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true);
+        level.setBlock(legacyPost, ironBars, 3);
+        level.setBlock(unrelatedBar, ironBars, 3);
+        var supportCells = new ArrayList<>(held.bypassSupports());
+        supportCells.add(legacyPost.subtract(origin).asLong());
+        world.structure(keyedOrigin, WorldTopologyLedger.Structure.of(shape, Paint.DEFAULT, "",
+                held.bypassPipes(), held.bypassMeter(), supportCells));
+        EquipmentStructure.refreshBypassSupports(level, world, level.getChunkAt(legacyPost));
+        var projected = level.getBlockState(legacyPost);
+        helper.assertTrue(projected.is(ModBlocks.EXCHANGER_PIPE_SUPPORT.get()) && projected.getValue(ExchangerPipeSupportBlock.BASE)
+                        && projected.getValue(BlockStateProperties.WATERLOGGED) && level.getBlockState(unrelatedBar).is(Blocks.IRON_BARS),
+                "Refreshing a saved iron-bar post preserves its water and leaves ordinary bars alone");
         assertPairedPipeAnchors(helper, origin, shape, route);
         for (int index : new int[]{route.exchangerValveIndex(), route.valveIndex()}) {
             var pipe = route.pipes().get(index);
@@ -144,6 +184,8 @@ public final class EquipmentProtectionGameTests {
         long externalId = world.at(Positions.of(level, firstPipe)).orElseThrow().device().id();
         EquipmentDeconstruction.remove(player, level, vessel);
         helper.assertTrue(world.structure(keyedOrigin) == null, "Deconstruction removes the paired station record");
+        for (long packed : supportCells)
+            helper.assertTrue(level.getBlockState(origin.offset(BlockPos.of(packed))).isAir(), "Every owned steel support was removed");
         for (var pipe : route.pipes()) {
             var cell = pipe.cell();
             helper.assertTrue(level.getBlockState(origin.offset(cell.x(), cell.y(), cell.z())).isAir(),
@@ -152,6 +194,7 @@ public final class EquipmentProtectionGameTests {
         helper.assertTrue(world.at(Positions.of(level, firstPipe)).orElseThrow().device().id() == externalId,
                 "The independently installed plant feed pipe remains");
         level.removeBlock(firstPipe, false);
+        level.removeBlock(unrelatedBar, false);
         helper.succeed();
     }
 

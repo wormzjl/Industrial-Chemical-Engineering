@@ -82,6 +82,11 @@ public final class EquipmentStructure {
         return EquipmentProtection.edit(level, position, () -> level.setBlock(position, state, flags));
     }
 
+    /** Refresh the physical presentation of saved bypass supports as their own chunks become available. */
+    public static void refreshBypassSupports(ServerLevel level, FluidWorldAuthority world, net.minecraft.world.level.chunk.LevelChunk chunk) {
+        EquipmentBypass.refreshSupports(level, world, chunk);
+    }
+
     /** Collision and outline shape of a shell cell: its solid at 1/8 block. Both sides compute the same shape. */
     public static VoxelShape collision(ShapeRasterizer.CellKey key) {
         return SHAPES.computeIfAbsent(key, k -> {
@@ -168,7 +173,7 @@ public final class EquipmentStructure {
             var installed = EquipmentBypass.place(level, world, origin, route, paint);
             world.structure(Positions.of(level, origin), WorldTopologyLedger.Structure.of(shape, paint, name,
                     installed.pipes(), installed.meter(), installed.supports()));
-            ExchangerPipeConnection.sync(level, origin, shape, route);
+            ExchangerPipeConnection.sync(level, origin, route);
             placed += installed.pipes().size() + installed.supports().size();
             if (player != null) EquipmentBypass.takeParts(player, route);
         } else if (rows >= shape.sizeY()) record(level, origin, shape, paint, name);

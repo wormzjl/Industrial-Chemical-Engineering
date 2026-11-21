@@ -12,7 +12,9 @@ import com.wormzjl.icheme.client.model.EquipmentShellModel;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
+import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.Mesh.Polygon;
+import com.wormzjl.icheme.science.equipment.PortMarkings;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
@@ -73,8 +75,10 @@ public final class EquipmentGhost {
     private static final int CACHE = 16;
     /** Vessel-local position, atlas UV, normal and paint channel for each quad vertex. */
     private static final int STRIDE = 9;
-    /** The painted shell sprite every ghost samples, its tint for unpainted parts, and its opacity (0-255). */
+    /** The painted shell sprite, the flow decal's two material swatches, and the ghost opacity (0-255). */
     private static final ResourceLocation PLATE = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "block/painted_shell");
+    private static final ResourceLocation GUARD = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "block/equipment_guard");
+    private static final ResourceLocation OPENING = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "block/equipment_opening");
     private static final int UNPAINTED = 0xC8C8C8, ALPHA = 128;
     private static final RenderType TYPE = RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS);
     /** Render thread only, like everything here. */
@@ -94,6 +98,8 @@ public final class EquipmentGhost {
     private static final LineToolMarkers PORT_MARKERS = new LineToolMarkers();
     private static List<ExchangerConnectionMarkers.Mark> ports = List.of();
     private static TextureAtlasSprite plate;
+    private static TextureAtlasSprite guard;
+    private static TextureAtlasSprite opening;
     private static RenderDetail detail;
 
     private EquipmentGhost() {
@@ -222,12 +228,15 @@ public final class EquipmentGhost {
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || shown.isEmpty()) return;
         var mc = Minecraft.getInstance();
-        var sprite = mc.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(PLATE);
+        var atlas = mc.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        var sprite = atlas.getSprite(PLATE);
         var selected = EquipmentShellModel.detail();
         if (sprite != plate || selected != detail) {
             MESHES.clear();
             BATCH.release();
             plate = sprite;
+            guard = atlas.getSprite(GUARD);
+            opening = atlas.getSprite(OPENING);
             detail = selected;
         }
         var visible = new ArrayList<Ghost>();
@@ -363,14 +372,16 @@ public final class EquipmentGhost {
     /** A fan of quads, as the chunk model bakes it; a last single triangle repeats its final vertex. */
     private static void quads(FloatArrayList out, Polygon polygon, int x, int y, int z) {
         double[] p = polygon.positions(), uv = polygon.uvs(), n = polygon.normals();
+        var sprite = plate;
+        if (PortMarkings.isStencil(polygon)) sprite = polygon.material() == Material.GUARD ? guard : opening;
         for (int first = 1; first + 1 < polygon.size(); first += 2) {
             for (int k = 0; k < 4; k++) {
                 int corner = k == 0 ? 0 : Math.min(first + k - 1, polygon.size() - 1);
                 out.add((float) (x + p[3 * corner]));
                 out.add((float) (y + p[3 * corner + 1]));
                 out.add((float) (z + p[3 * corner + 2]));
-                out.add(plate.getU((float) uv[2 * corner]));
-                out.add(plate.getV((float) uv[2 * corner + 1]));
+                out.add(sprite.getU((float) uv[2 * corner]));
+                out.add(sprite.getV((float) uv[2 * corner + 1]));
                 out.add((float) n[3 * corner]);
                 out.add((float) n[3 * corner + 1]);
                 out.add((float) n[3 * corner + 2]);

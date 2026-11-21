@@ -33,11 +33,12 @@ package com.wormzjl.icheme.network;
  * {@code icheme-19} adds the exact process contacts and accepted streams of standalone fluid boundaries.
  * {@code icheme-20} adds accepted fuel receiver pressure to fired-heater live views.
  * {@code icheme-21} carries exchanger bypass construction, thermal trim commands and both circuits' accepted readings.
- * {@code icheme-22} carries paired exchanger bypass choices and the accepted through-leg valve position.</p>
+ * {@code icheme-22} carries paired exchanger bypass choices and the accepted through-leg valve position.
+ * {@code icheme-23} includes visual terminal markers on original single-valve bypass stations.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-22";
+    public static final String VERSION = "icheme-23";
 
     private NetworkProtocol() {
     }

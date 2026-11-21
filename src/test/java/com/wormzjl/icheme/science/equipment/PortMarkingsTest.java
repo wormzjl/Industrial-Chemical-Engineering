@@ -1,10 +1,16 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Face;
 import com.wormzjl.icheme.science.equipment.PortMarkings.Flow;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer.Cell;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -106,6 +112,87 @@ class PortMarkingsTest {
                 assertFalse(mesh.facets().isEmpty(), () -> shape + " " + role);
             }
         }
+    }
+
+    @Test
+    void anExchangerMovesOnlyTheFittedPassMarkingsOffItsShell() {
+        var direct = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 9, Heading.NORTH, 2);
+        for (var bypass : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL,
+                ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
+            var fitted = direct.withExchangerBypass(bypass);
+            double retained = 0;
+            for (int k = 0; k < fitted.nozzles().size(); k++) {
+                var role = fitted.nozzles().get(k).role();
+                var selected = ExchangerPlantPorts.fitted(fitted, ExchangerPlantPorts.Id.of(role));
+                var original = PortMarkings.nozzlePreview(direct, k, 0);
+                var actual = PortMarkings.nozzlePreview(fitted, k, 0);
+                assertEquals(selected ? 0 : original.size(), actual.size(), bypass + "/" + role);
+                retained += actual.stream().filter(p -> p.material() == Mesh.Material.GUARD)
+                        .mapToDouble(PortMarkingsTest::area).sum();
+            }
+            assertTrue(retained > 0, bypass::name);
+            var shell = ShapeRasterizer.layout(fitted).shell();
+            double placed = shell.stream().flatMap(at -> PortMarkings.surface(
+                    ShapeRasterizer.key(fitted, at.x(), at.y(), at.z())).stream())
+                    .filter(p -> p.material() == Mesh.Material.GUARD).mapToDouble(PortMarkingsTest::area).sum();
+            assertEquals(retained, placed, 1e-9, bypass::name);
+        }
+    }
+
+    private static double area(Mesh.Polygon polygon) {
+        var v = polygon.positions();
+        var total = new double[3];
+        for (int i = 0; i < v.length; i += 3) {
+            int next = (i + 3) % v.length;
+            var cross = Mesh.cross(new double[]{v[i], v[i + 1], v[i + 2]}, new double[]{v[next], v[next + 1], v[next + 2]});
+            for (int a = 0; a < 3; a++) total[a] += cross[a];
+        }
+        return .5 * Math.sqrt(Mesh.dot(total, total));
+    }
+
+    @Test
+    void stationPreviewArrowsFollowDesignFlowOnBothTerminalLegs() {
+        for (var heading : Heading.values())
+            for (var type : ExchangerType.CATALOG)
+                for (var bypass : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL,
+                        ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
+                    var shape = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 9, heading, 2)
+                            .withExchangerType(type).withExchangerBypass(bypass);
+                    var route = ExchangerBypassRoute.of(shape);
+                    for (var detail : RenderDetail.values()) {
+                        var preview = route.preview(detail);
+                        var label = heading + "/" + type + "/" + bypass + "/" + detail;
+                        assertTerminalArrow(preview, route.feed(), route.feedFace(), -1, label + "/feed");
+                        assertTerminalArrow(preview, route.product(), route.productFace(), 1, label + "/product");
+                    }
+                }
+    }
+
+    private static void assertTerminalArrow(List<Mesh.Polygon> preview, Cell cell, Face face, int flow, String label) {
+        var heads = preview.stream().filter(p -> p.material() == Mesh.Material.OPENING && p.size() == 3 && PortMarkings.isStencil(p))
+                .filter(p -> inCell(p.positions(), cell)).toList();
+        assertFalse(heads.isEmpty(), label);
+        var normal = LineGeometry.STEPS[face.ordinal()];
+        for (var head : heads) {
+            var v = head.positions();
+            double[] station = new double[3];
+            for (int i = 0; i < station.length; i++) {
+                station[i] = (v[3 * i] - cell.x() - .5) * normal[0]
+                        + (v[3 * i + 1] - cell.y() - .5) * normal[1]
+                        + (v[3 * i + 2] - cell.z() - .5) * normal[2];
+                assertTrue(station[i] > 0, label);
+            }
+            Arrays.sort(station);
+            double tip = station[1] - station[0] < 1e-9 ? station[2] : station[0];
+            assertEquals(flow, Math.signum(tip - station[1]), label);
+        }
+    }
+
+    private static boolean inCell(double[] v, Cell cell) {
+        for (int i = 0; i < v.length; i += 3)
+            if (v[i] < cell.x() || v[i] > cell.x() + 1 || v[i + 1] < cell.y() || v[i + 1] > cell.y() + 1
+                    || v[i + 2] < cell.z() || v[i + 2] > cell.z() + 1) return false;
+        return true;
     }
 
     @Test

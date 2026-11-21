@@ -430,6 +430,7 @@
   "material.icheme.crude_pc12": "Crude oil",
   "block.icheme.inline_filter": "In-line Filter",
   "block.icheme.equipment_shell": "Equipment Shell",
+  "block.icheme.exchanger_pipe_support": "Exchanger Pipe Support",
   "block.icheme.equipment_interior": "Equipment Interior",
   "block.icheme.equipment_constructor": "Equipment Constructor",
   "block.icheme.shaft": "Shaft",

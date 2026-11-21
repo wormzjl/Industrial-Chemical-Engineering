@@ -37,6 +37,11 @@ public final class LineGeometry {
     public static final int SPOOL = 12;
     private static final double[] CENTRE = {.5, .5, .5};
     private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3;
+    public static final double EXCHANGER_POST_HALF_WIDTH = 2 / 16.0;
+    public static final double EXCHANGER_BASE_HALF_WIDTH = 4.5 / 16.0;
+    public static final double EXCHANGER_BASE_HEIGHT = 1 / 16.0;
+    private static final int TOP = 1 << 3;
+    private static final int BOTTOM = 1 << 2;
 
     /**
      * What a device block draws. {@code facing} and the six faces follow {@link #STEPS}; {@code connections} has a bit per
@@ -244,14 +249,41 @@ public final class LineGeometry {
         return List.of();
     }
 
+    /** Box-section column with a base plate on the lowest block. Only the sides of continuous columns are exposed. */
+    public static List<Mesh.Polygon> exchangerStationPost(boolean base, RenderDetail detail) {
+        var mesh = new Mesh(detail);
+        if (base) supportBox(mesh, EXCHANGER_BASE_HALF_WIDTH, 0, EXCHANGER_BASE_HEIGHT, ALL_FACES);
+        supportBox(mesh, EXCHANGER_POST_HALF_WIDTH, base ? EXCHANGER_BASE_HEIGHT : 0, 1, ALL_FACES & ~(TOP | BOTTOM));
+        return mesh.cell(0, 0, 0);
+    }
+
+    /** The tall station post ends in a broad shoe under the horizontal pipe. */
+    public static List<Mesh.Polygon> exchangerStationShoe(Key key, RenderDetail detail) {
+        if (key.connected(DOWN)) return List.of();
+        int horizontal = key.connections() & ~(1 << DOWN | 1 << UP);
+        if (horizontal == 0) return List.of();
+        var mesh = new Mesh(detail);
+        double top = .54 - PipeSizes.outsideOf(key.outside()) / 2;
+        double flange = top - Math.min(1 / 16.0, top / 2);
+        supportBox(mesh, EXCHANGER_POST_HALF_WIDTH, 0, flange, ALL_FACES & ~(TOP | BOTTOM));
+        supportBox(mesh, 3 / 16.0, flange, top, ALL_FACES);
+        return mesh.cell(0, 0, 0);
+    }
+
     /** A ground-level pedestal supporting a paired exchanger's valve or terminal flange. */
     public static List<Mesh.Polygon> exchangerStationFoot(Key key, RenderDetail detail) {
         double radius = PipeSizes.outsideOf(key.outside()) / 2;
         double stem = Math.min(.10, .55 * radius);
         var mesh = new Mesh(detail);
-        mesh.box(new double[]{.30, 0, .30}, new double[]{.70, .0625, .70}, ALL_FACES, Material.STEELWORK);
-        mesh.box(new double[]{.5 - stem, .0625, .5 - stem}, new double[]{.5 + stem, .48, .5 + stem}, ALL_FACES, Material.STEELWORK);
+        supportBox(mesh, EXCHANGER_BASE_HALF_WIDTH, 0, EXCHANGER_BASE_HEIGHT, ALL_FACES);
+        supportBox(mesh, stem, EXCHANGER_BASE_HEIGHT, .43, ALL_FACES & ~(TOP | BOTTOM));
+        supportBox(mesh, stem + 1 / 16.0, .43, .48, ALL_FACES);
         return mesh.cell(0, 0, 0);
+    }
+
+    private static void supportBox(Mesh mesh, double halfWidth, double bottom, double top, int faces) {
+        mesh.box(new double[]{.5 - halfWidth, bottom, .5 - halfWidth},
+                new double[]{.5 + halfWidth, top, .5 + halfWidth}, faces, Material.STEELWORK);
     }
 
     private static void pipe(Mesh m, Key key) {

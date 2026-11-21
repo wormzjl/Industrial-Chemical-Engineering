@@ -32,6 +32,8 @@ public final class EquipmentProtection {
             Level level, BlockPos position, BlockState before, BlockState after) {
         if (level.isClientSide() || before == after || editing(level, position)) return true;
         if (cell(before)) return false;
+        if (before.getBlock() instanceof ExchangerPipeSupportBlock)
+            return after.is(before.getBlock()) && before.getValue(ExchangerPipeSupportBlock.BASE) == after.getValue(ExchangerPipeSupportBlock.BASE);
         return !(level instanceof net.minecraft.server.level.ServerLevel server
                 && before.is(net.minecraft.world.level.block.Blocks.IRON_BARS) && !after.is(before.getBlock())
                 && EquipmentBypass.ownedSupport(server, position));

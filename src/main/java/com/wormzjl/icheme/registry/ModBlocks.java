@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.registry;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.world.level.block.ExchangerPipeSupportBlock;
 import com.wormzjl.icheme.world.level.block.ProcessSimulatorBlock;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -79,6 +80,11 @@ public final class ModBlocks {
                     .requiresCorrectToolForDrops()
                     .noOcclusion()
     );
+
+    public static final DeferredBlock<ExchangerPipeSupportBlock> EXCHANGER_PIPE_SUPPORT = BLOCKS.registerBlock(
+            "exchanger_pipe_support", ExchangerPipeSupportBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(-1, 3600000).sound(SoundType.METAL)
+                    .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK).noOcclusion().noLootTable());
 
     // Parametric vessels (batch 2026-10-15-custom-equipment-rendering): placed whole by EquipmentStructure, no items, no drops.
     public static final DeferredBlock<com.wormzjl.icheme.world.level.block.EquipmentShellBlock> EQUIPMENT_SHELL = BLOCKS.registerBlock(

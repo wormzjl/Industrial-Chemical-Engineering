@@ -143,15 +143,22 @@ public record ExchangerBypassRoute(List<Pipe> pipes, List<Cell> supports, int va
             var key = new LineGeometry.Key(Kind.PIPE, pipe.facing().ordinal(), pipe.joints(), outside, sizes, flanges, false);
             var mesh = valve ? ValveGeometry.pressure(key, false, detail) : LineGeometry.polygons(key, detail);
             for (var polygon : mesh) polygons.add(offset(polygon, pipe.cell()));
+            if (i == 0 || i == pipes.size() - 1) {
+                var face = i == 0 ? feedFace : productFace;
+                for (var polygon : PortMarkings.terminal(mesh, key, face.ordinal(), i == 0))
+                    polygons.add(offset(polygon, pipe.cell()));
+            }
             if (paired() && (valve || i == 0 || i == pipes.size() - 1))
                 for (var polygon : LineGeometry.exchangerStationFoot(key, detail)) polygons.add(offset(polygon, pipe.cell()));
             if (posts.contains(Face.DOWN.from(pipe.cell())))
-                for (var polygon : LineGeometry.supportShoe(key, detail)) polygons.add(offset(polygon, pipe.cell()));
+                for (var polygon : LineGeometry.exchangerStationShoe(key, detail)) polygons.add(offset(polygon, pipe.cell()));
         }
-        var supportMesh = new Mesh(detail);
-        supportMesh.box(new double[]{.4375, 0, .4375}, new double[]{.5625, 1, .5625}, 63, Mesh.Material.STEELWORK);
-        var support = supportMesh.cell(0, 0, 0);
-        for (var cell : supports) for (var polygon : support) polygons.add(offset(polygon, cell));
+        var column = LineGeometry.exchangerStationPost(false, detail);
+        var base = LineGeometry.exchangerStationPost(true, detail);
+        for (var cell : supports) {
+            var support = posts.contains(Face.DOWN.from(cell)) ? column : base;
+            for (var polygon : support) polygons.add(offset(polygon, cell));
+        }
         return List.copyOf(polygons);
     }
 

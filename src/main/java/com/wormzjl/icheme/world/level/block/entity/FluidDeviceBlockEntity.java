@@ -100,10 +100,11 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
      * joint is flanged (a bit each: a line meeting equipment or a vessel nozzle), whether this pipe ends a spool, and where
      * the line met at each face leaves the face's centre ({@link LineGeometry.Key#offsets}; a transition pipe's), and the
      * line's primary paint (its pipe) and secondary paint (its flanges), each
-     * {@link com.wormzjl.icheme.science.equipment.Paint#BARE} when it has none.
+     * {@link com.wormzjl.icheme.science.equipment.Paint#BARE} when it has none, and the exposed exchanger
+     * terminal's role and outward face, if any.
      */
     public record Drawn(double bore, long faces, int flanged, boolean spool, long offsets, int paint, int secondary,
-                        int stationFaces, boolean stationFoot) {
+                        int stationFaces, boolean stationFoot, int exchangerTerminal) {
         public int face(Direction direction) {
             return (int) (faces >>> (7 * direction.ordinal()) & 127);
         }
@@ -120,12 +121,16 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     private int serverExchangerConnection = Integer.MIN_VALUE;
 
     public int exchangerConnection() {
+        return ExchangerPipeConnection.paired(exchangerConnectionCode());
+    }
+
+    private int exchangerConnectionCode() {
         if (joints == PhysicalFluidTopology.ALL_FACES || kind() != TopologyCompiler.Kind.PIPE) return ExchangerPipeConnection.ORDINARY;
         if (!(level instanceof ServerLevel server)) return clientExchangerConnection;
         if (identity == 0) return ExchangerPipeConnection.ORDINARY;
         if (serverExchangerConnection == Integer.MIN_VALUE && server.getServer().isSameThread()) {
             var world = FluidWorldAuthority.find(server.getServer()).orElse(null);
-            if (world != null) serverExchangerConnection = world.pairedExchangerConnection(identity);
+            if (world != null) serverExchangerConnection = world.exchangerPipeConnection(identity);
         }
         return serverExchangerConnection == Integer.MIN_VALUE ? ExchangerPipeConnection.ORDINARY : serverExchangerConnection;
     }
@@ -416,7 +421,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         offsets=tag.getLong("Offsets")&(1L<<60)-1;
         clientExchangerConnection = tag.getByte("PairedExchangerPort");
     }
-    @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries){var tag=new CompoundTag();instruments.write(tag);tag.putLong("FluidIdentity",identity);tag.putDouble("Bore",bore);tag.putByteArray("Faces",faces.clone());if(offsets!=0)tag.putLong("Offsets",offsets);int station=exchangerConnection();if(station!=0)tag.putByte("PairedExchangerPort",(byte)station);writeLine(joints,paint,secondary,tag);DeviceNames.write(tag,name);return tag;}
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries){var tag=new CompoundTag();instruments.write(tag);tag.putLong("FluidIdentity",identity);tag.putDouble("Bore",bore);tag.putByteArray("Faces",faces.clone());if(offsets!=0)tag.putLong("Offsets",offsets);int station=exchangerConnectionCode();if(station!=0)tag.putByte("PairedExchangerPort",(byte)station);writeLine(joints,paint,secondary,tag);DeviceNames.write(tag,name);return tag;}
     @Override protected void clientGeometryChanged(){com.wormzjl.icheme.runtime.instrument.InstrumentHosts.loaded(this);trackOpenEnds();}
     public long lineOffsets(){return offsets;}
     /**
@@ -427,11 +432,16 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     @Override public ModelData getModelData() {
         long packed=0;int flanged=0;
         for(int i=0;i<6;i++){packed|=(long)(faces[i]&127)<<(7*i);if((faces[i]&FLANGED)!=0)flanged|=1<<i;}
-        var station = ExchangerPipeConnection.face(clientExchangerConnection);
-        int stationFaces = station == null ? 0 : 1 << station.ordinal();
-        boolean stationFoot = station != null || clientExchangerConnection == ExchangerPipeConnection.INTERNAL
+        int terminal = ExchangerPipeConnection.terminal(clientExchangerConnection);
+        var face = ExchangerPipeConnection.face(terminal);
+        int terminalFaces = face == null ? 0 : 1 << face.ordinal();
+        boolean pairedTerminal = face != null && terminal == clientExchangerConnection;
+        boolean stationFoot = pairedTerminal || clientExchangerConnection == ExchangerPipeConnection.INTERNAL
                 && FluidDeviceBlock.hasPressureValve(getBlockState());
-        var drawn=new Drawn(bore,packed,flanged | stationFaces,spoolEnd(),offsets,paint,secondary,stationFaces,stationFoot);
+        // The exposed arm remains visible before a plant line is laid. Single-valve stations
+        // retain their normal welded or flanged joints once the plant line is connected.
+        int endFlanges = pairedTerminal ? terminalFaces : terminalFaces & ~FluidDeviceBlock.connectionMask(getBlockState());
+        var drawn=new Drawn(bore,packed,flanged | endFlanges,spoolEnd(),offsets,paint,secondary,terminalFaces,stationFoot,terminal);
         if(level!=null&&level.isClientSide()&&com.wormzjl.icheme.client.ValveTurns.CLIENT.apart(worldPosition.asLong()))
             return ModelData.builder().with(DRAWN,drawn).with(APART,true).build();
         return ModelData.of(DRAWN,drawn);

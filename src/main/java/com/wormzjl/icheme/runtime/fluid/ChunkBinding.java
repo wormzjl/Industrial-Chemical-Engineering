@@ -122,6 +122,7 @@ final class ChunkBinding {
         var at=new net.minecraft.world.level.ChunkPos(chunk);
         var loaded=level.getChunkSource().getChunkNow(at.x,at.z);if(loaded==null)return;
         String name=dimension.location().toString();
+        EquipmentStructure.refreshBypassSupports(level, authority, loaded);
         reconcileRuptures(level,loaded);
         for(var cell:List.copyOf(loaded.getBlockEntitiesPos())) {
             var block=loaded.getBlockState(cell).getBlock();

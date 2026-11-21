@@ -229,6 +229,7 @@ public final class ShapeRasterizer {
         for (int nozzle = 0; nozzle < g.nozzles.size(); nozzle++) {
             int code = nozzleOutside[nozzle] > 0 ? PipeSizes.code(nozzleOutside[nozzle]) : 0;
             for (var facet : g.nozzle(nozzle, code).facets()) out.addAll(Mesh.tiled(facet));
+            if (shape.kind() == EquipmentShape.Kind.EXCHANGER) out.addAll(PortMarkings.nozzlePreview(shape, nozzle, code));
         }
         if(g.instruments.probes().stream().anyMatch(p->!p.manual())){
             out.addAll(InstrumentWiring.atlas(instrumentWiring(shape,Set.of(),detail).polygons()));

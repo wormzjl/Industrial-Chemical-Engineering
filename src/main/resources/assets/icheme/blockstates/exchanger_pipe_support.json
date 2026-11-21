@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "base=false": { "model": "icheme:block/exchanger_pipe_support" },
+    "base=true": { "model": "icheme:block/exchanger_pipe_support_base" }
+  }
+}

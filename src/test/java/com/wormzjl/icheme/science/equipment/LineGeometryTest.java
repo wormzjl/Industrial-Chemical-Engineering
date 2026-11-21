@@ -69,6 +69,26 @@ class LineGeometryTest {
         }
     }
 
+    @Test
+    void exchangerPostHasAContinuousShaftAndMeetsThePipeShoe() {
+        for (var detail : RenderDetail.values()) {
+            var shaft = LineGeometry.exchangerStationPost(false, detail);
+            var base = LineGeometry.exchangerStationPost(true, detail);
+            assertEquals(4, shaft.size(), "A stacked shaft has no horizontal faces between its blocks");
+            assertTrue(base.stream().anyMatch(p -> p.positions()[0] == .5 - LineGeometry.EXCHANGER_BASE_HALF_WIDTH));
+            for (double size : SIZES) {
+                var run = key(Kind.PIPE, EAST, size, new int[]{EAST, WEST}, 0, 0, false);
+                var shoe = LineGeometry.exchangerStationShoe(run, detail);
+                assertTrue(shoe.stream().allMatch(p -> p.material() == Material.STEELWORK && !p.pipework()));
+                double top = shoe.stream().flatMapToDouble(p -> java.util.stream.IntStream.range(0, p.size())
+                        .mapToDouble(vertex -> p.positions()[3 * vertex + 1])).max().orElseThrow();
+                assertTrue(top > .5 - PipeSizes.outsideOf(run.outside()) / 2);
+                assertTrue(shoe.stream().anyMatch(p -> p.positions()[1] == 0
+                        && p.positions()[0] == .5 - LineGeometry.EXCHANGER_POST_HALF_WIDTH));
+            }
+        }
+    }
+
     /** A key whose connected faces meet lines of {@code met} outside (0: own size), flanged where {@code flanged} says. */
     private static Key key(Kind kind, int facing, double own, int[] faces, double met, int flanged, boolean spool) {
         int connections = 0;

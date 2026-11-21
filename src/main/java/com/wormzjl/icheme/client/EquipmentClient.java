@@ -4,6 +4,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen;
 import com.wormzjl.icheme.client.gui.screens.VesselScreen;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
+import com.wormzjl.icheme.client.model.ExchangerPipeSupportModel;
 import com.wormzjl.icheme.client.model.FluidDeviceModel;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -36,6 +37,7 @@ public final class EquipmentClient {
     @SubscribeEvent
     public static void registerGeometryLoaders(ModelEvent.RegisterGeometryLoaders event) {
         event.register(EquipmentShellModel.LOADER_ID, EquipmentShellModel.LOADER);
+        event.register(ExchangerPipeSupportModel.LOADER_ID, ExchangerPipeSupportModel.LOADER);
         event.register(FluidDeviceModel.LOADER_ID, FluidDeviceModel.LOADER);
         event.register(com.wormzjl.icheme.client.model.ConduitModel.LOADER_ID,com.wormzjl.icheme.client.model.ConduitModel.LOADER);
         event.register(com.wormzjl.icheme.client.model.PipeRackModel.LOADER_ID, com.wormzjl.icheme.client.model.PipeRackModel.LOADER);

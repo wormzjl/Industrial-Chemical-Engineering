@@ -2064,29 +2064,28 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> ownedTrim=new HashMap<>();
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> trimTies=new HashMap<>();
     private final Map<Long,ExchangerTrim> trimBranches=new HashMap<>();
-    private final Map<Long,Integer> pairedPipeConnections=new HashMap<>();
+    private final Map<Long,Integer> exchangerPipeConnections=new HashMap<>();
 
-    /** A paired package pipe remains fixed even when its layout is incomplete. */
-    public int pairedExchangerConnection(long pipe) {
+    /** Owned station terminal markings and paired package pipe restrictions, including incomplete paired layouts. */
+    public int exchangerPipeConnection(long pipe) {
         owned();
-        return pairedPipeConnections.getOrDefault(pipe,ExchangerPipeConnection.ORDINARY);
+        return exchangerPipeConnections.getOrDefault(pipe,ExchangerPipeConnection.ORDINARY);
     }
 
     private void rememberTrim(PhysicalFluidTopology.Position origin,
                               @org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure old,
                               @org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure structure) {
         var owned=structure==null?null:ExchangerTrim.Owned.from(origin,structure);
-        if(old!=null&&old.shape().exchangerBypass().paired())
-            old.bypassPipes().forEach(pairedPipeConnections::remove);
-        if(structure!=null&&structure.shape().exchangerBypass().paired()) {
-            structure.bypassPipes().forEach(pipe->pairedPipeConnections.put(pipe,ExchangerPipeConnection.INTERNAL));
-            if(owned!=null) {
-                var side=owned.side().tube()?Side.TUBE:Side.SHELL;
-                pairedPipeConnections.put(owned.pipes().getFirst(),
-                        ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,true),owned.route().feedFace()));
-                pairedPipeConnections.put(owned.pipes().getLast(),
-                        ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,false),owned.route().productFace()));
-            }
+        if(old!=null&&old.shape().exchangerBypass().fitted())
+            old.bypassPipes().forEach(exchangerPipeConnections::remove);
+        if(structure!=null&&structure.shape().exchangerBypass().paired())
+            structure.bypassPipes().forEach(pipe->exchangerPipeConnections.put(pipe,ExchangerPipeConnection.INTERNAL));
+        if(owned!=null) {
+            var side=owned.side().tube()?Side.TUBE:Side.SHELL;
+            exchangerPipeConnections.put(owned.pipes().getFirst(),
+                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,true),owned.route().feedFace(),owned.route().paired()));
+            exchangerPipeConnections.put(owned.pipes().getLast(),
+                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,false),owned.route().productFace(),owned.route().paired()));
         }
         var previous=ownedTrim.remove(origin);
         if(previous!=null) {
