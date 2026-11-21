@@ -136,6 +136,7 @@ public class EngineeringExport {
   for (int i = 0; i < ns.size(); i++) {
    int code = attached != null && attached[i] > 0 ? PipeSizes.code(attached[i]) : pipeCode;
    for (var f : ((Mesh) nozzle.invoke(geometry, i, code)).facets()) out.add(Mesh.whole(f));
+   if (s.kind() == EquipmentShape.Kind.EXCHANGER) out.addAll(PortMarkings.nozzlePreview(s, i, code));
   }
   if(s.kind()==EquipmentShape.Kind.TANK){var floating=ShapeRasterizer.floating(s);double level=(s.tangentLength()-TankDesign.FREEBOARD)*.5,lift=floating.underside(level)-floating.landed();for(var p:floating.roof()){var v=p.positions().clone();for(int i=1;i<v.length;i+=3)v[i]+=lift;out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}for(var p:floating.ladder()){var v=p.positions().clone();var ax=floating.axis();var along=floating.along();double down=ax[2]*along[0]-ax[0]*along[2]>0?-1:1,angle=down*floating.pitch(level),co=Math.cos(angle),si=Math.sin(angle);for(int i=0;i<v.length;i+=3){var q=new double[]{v[i],v[i+1],v[i+2]};var cross=Mesh.cross(ax,q);double dot=Mesh.dot(ax,q);for(int k=0;k<3;k++)v[i+k]=floating.pivot()[k]+q[k]*co+cross[k]*si+ax[k]*dot*(1-co);}out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}}
 
@@ -201,6 +202,12 @@ public class EngineeringExport {
   }data.put("cableExamplePolygons",example);
  }
  static void extra(String id,List<Mesh.Polygon> polygons,boolean power,boolean builtin)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,polygons);data.put("kind",id);data.put("parameters",Map.of("line_bore",.15));data.put("power",power);data.put("builtIn",builtin);if(Set.of("INLINE_PUMP","INLINE_COMPRESSOR","CONTROL_VALVE","AUTOMATED_SHUTOFF_VALVE").contains(id)){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.15)),0,0,false);var dataSocket=id.equals("CONTROL_VALVE")?ValveGeometry.socket(key):id.equals("AUTOMATED_SHUTOFF_VALVE")?ValveGeometry.actuatedSocket(key):InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),false);var powerSocket=power?InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),true):null;data.put("existingData",dataSocket);if(powerSocket!=null)data.put("existingPower",powerSocket);appendServiceGeometry(data,dataSocket,powerSocket);}finish(id,data);}
- static Map<String,Object> base(String id,List<Mesh.Polygon> polygons){var d=new LinkedHashMap<String,Object>();d.put("id",id);d.put("polygons",new ArrayList<>(polygons.stream().map(p->Map.of("v",p.positions(),"m",p.material().name())).toList()));return d;}
+ static Map<String,Object> base(String id,List<Mesh.Polygon> polygons){var d=new LinkedHashMap<String,Object>();d.put("id",id);d.put("polygons",new ArrayList<>(polygons.stream().map(p->Map.of("v",p.positions(),"m",material(p))).toList()));return d;}
+ // Flow badges sample one yellow or black texel from the atlas. Give those flat swatches their colour in the drawings.
+ static String material(Mesh.Polygon polygon) {
+  var material = polygon.material();
+  if (!PortMarkings.isStencil(polygon)) return material.name();
+  return material == Mesh.Material.GUARD ? "ARGB_CBA52D" : "ARGB_191C1A";
+ }
  static void finish(String id,Map<String,Object> data)throws Exception{Files.writeString(out.resolve(id+".json"),gson.toJson(data));entries.add(Map.of("id",id,"file",id+".json","kind",data.get("kind"),"power",data.get("power"),"builtIn",data.get("builtIn")));System.out.println(id+" exported "+((List<?>)data.get("polygons")).size()+" polygons");}
 }
