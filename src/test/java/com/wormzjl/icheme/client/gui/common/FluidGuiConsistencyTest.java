@@ -2,6 +2,8 @@ package com.wormzjl.icheme.client.gui.common;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters.PhaseRatioBasis;
+import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
 
 import com.wormzjl.icheme.client.gui.common.ProcessUi.NumericDraft;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
@@ -13,6 +15,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluidGuiConsistencyTest {
+    @Test void stackShowsItsReadingsBeforeTheFirstPublication() {
+        HeatControlColumn.Texts texts = (key, args) -> key;
+        var temperature = TemperatureUnit.KELVIN;
+        var pressure = PressureUnit.BAR;
+        var flow = FlowRateUnit.PER_HOUR;
+        var chimney = new FluidView.Chimney(1, .02, 430, 10, .05, 100, .8, "FLOWING");
+        var published = DeviceMeters.chimneyReadings(chimney, temperature, pressure, flow, texts);
+
+        for (var kind : List.of(BoundaryFigure.Kind.STEEL_CHIMNEY, BoundaryFigure.Kind.BRICK_CHIMNEY)) {
+            var rows = BoundaryOverview.waitingRows(kind, temperature, pressure, flow, texts);
+            assertEquals(1, rows.size());
+            var group = assertInstanceOf(Column.Group.class, rows.getFirst());
+            assertEquals("device_group.readings", group.title());
+            var pending = group.rows().stream().map(row -> assertInstanceOf(Column.Reading.class, row)).toList();
+            assertEquals(published.stream().map(DeviceColumn.Meter::key).toList(),
+                    pending.stream().map(Column.Reading::label).toList());
+            assertEquals(List.of("kg/h", "kg/h", "K", "m/s", "%", "bar"),
+                    pending.stream().map(Column.Reading::unit).toList());
+            assertTrue(pending.stream().allMatch(reading -> reading.value().equals("—")));
+            assertTrue(published.stream().noneMatch(reading -> reading.value().equals("—")));
+        }
+    }
+
+    @Test void aDeviceWithNoSnapshotOrLocalTypeStillHasAReadingsGroup() {
+        var rows = BoundaryOverview.waitingRows(null, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL,
+                FlowRateUnit.PER_MINUTE, (key, args) -> key);
+        var group = assertInstanceOf(Column.Group.class, rows.getFirst());
+        assertEquals(1, group.rows().size());
+        assertEquals("overview.waiting", assertInstanceOf(Column.Paragraph.class, group.rows().getFirst()).text());
+    }
+
     @Test void fluidStatusKeepsOperatingClausesAroundAnExtrapolationNotice(){
         String running="DUTY INSUFFICIENT / STEADY: 90 s; release to air";
         String notice="; outside data range: Methane liquid viscosity extrapolated below 90.69 K (+2 more)";

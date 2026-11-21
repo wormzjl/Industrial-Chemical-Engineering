@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
+import com.wormzjl.icheme.science.fluid.network.Chimney;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.util.ArrayList;
@@ -94,6 +95,25 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     public static String value(double v){return Double.isFinite(v)?number(v):"—";}
     public static String quantity(double value,String unit){return (Double.isFinite(value)?number(value):"—")+" "+unit;}
     private static DeviceColumn.Meter meter(String key,String value,String unit){return new DeviceColumn.Meter(key,value,unit,null);}
+
+    static List<DeviceColumn.Meter> chimneyReadings(@Nullable FluidView.Chimney chimney, TemperatureUnit temperature,
+                                                   PressureUnit pressure, FlowRateUnit flow, HeatControlColumn.Texts texts) {
+        String flowUnit = flow.unit("kg");
+        return List.of(
+                new DeviceColumn.Meter("chimney_flow", chimney == null ? "—" : value(flow.display(chimney.massFlow())),
+                        flowUnit, texts.get("chimney_flow.hint")),
+                new DeviceColumn.Meter("chimney_solids", chimney == null ? "—" : value(flow.display(chimney.solids())),
+                        flowUnit, texts.get("chimney_solids.hint")),
+                meter("overview.exit_temperature", chimney == null ? "—" : value(temperature.display(chimney.temperature())),
+                        temperature.symbol()),
+                new DeviceColumn.Meter("chimney_velocity", chimney == null ? "—" : value(chimney.exitVelocity()), "m/s",
+                        chimney == null ? null : texts.get("chimney_velocity.hint", quantity(Chimney.LOW_VELOCITY, "m/s"),
+                                quantity(Chimney.HIGH_VELOCITY, "m/s"), quantity(chimney.diameter(), "m"))),
+                new DeviceColumn.Meter("chimney_opacity", chimney == null ? "—" : value(100 * chimney.opacity()),
+                        "%", texts.get("chimney_opacity.hint")),
+                new DeviceColumn.Meter("chimney_draft", chimney == null ? "—" : pressure.number(chimney.draft()),
+                        pressure.symbol(), texts.get("chimney_draft.hint")));
+    }
     /**
      * The Readings group's meters, in the player's units: one value a meter, its unit after it, what it reads on hover. A
      * switch on the column shows its own position, a tank's fill is its Level group, a valve's opening its Valve group.
@@ -198,15 +218,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         }
         // A chimney (batch 2026-11-10-chimney): the gas and solids it releases, its exit velocity against its window, the smoke's
         // opacity and its stack's draft. Its status stands on the display.
-        var chimney=view.chimney();
-        if(chimney!=null){
-            rows.add(new DeviceColumn.Meter("chimney_flow",value(flowRateUnit.display(chimney.massFlow())),flowRateUnit.unit("kg"),tr("chimney_flow.hint")));
-            rows.add(new DeviceColumn.Meter("chimney_solids",value(flowRateUnit.display(chimney.solids())),flowRateUnit.unit("kg"),tr("chimney_solids.hint")));
-            rows.add(meter("overview.exit_temperature",temperatureValue(chimney.temperature()),t));
-            rows.add(new DeviceColumn.Meter("chimney_velocity",value(chimney.exitVelocity()),"m/s",tr("chimney_velocity.hint",quantity(com.wormzjl.icheme.science.fluid.network.Chimney.LOW_VELOCITY,"m/s"),quantity(com.wormzjl.icheme.science.fluid.network.Chimney.HIGH_VELOCITY,"m/s"),quantity(chimney.diameter(),"m"))));
-            rows.add(new DeviceColumn.Meter("chimney_opacity",value(100*chimney.opacity()),"%",tr("chimney_opacity.hint")));
-            rows.add(new DeviceColumn.Meter("chimney_draft",pressureUnit.number(chimney.draft()),p,tr("chimney_draft.hint")));
-        }
+        if (view.chimney() != null) rows.addAll(chimneyReadings(view.chimney(), temperatureUnit, pressureUnit, flowRateUnit, texts));
         // An instrument's main value on its meter, the other on hover: a flowmeter's mass flow (its volume flow), a level
         // gauge's share of its span (its height).
         for(var sensor:data.sensors()){

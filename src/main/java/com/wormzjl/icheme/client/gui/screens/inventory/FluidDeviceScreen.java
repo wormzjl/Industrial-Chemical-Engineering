@@ -27,6 +27,7 @@ import com.wormzjl.icheme.science.equipment.HeatSides.Unit;
 import com.wormzjl.icheme.science.fluid.network.CoolingTower;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
@@ -232,7 +233,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(at!=null)return at.moved(leftPos,topPos);
         if(key.equals("title"))return strip().plate().moved(leftPos,topPos);
         String slot=key;
-        if(key.startsWith("reading:")){slot=null;var readings=page==Page.ACCESSORY?List.<DeviceColumn.Meter>of():deviceInput().readings();for(int k=0;k<readings.size();k++)if(readings.get(k).key().equals(key.substring(8)))slot="meter:"+k;}
+        if(key.startsWith("reading:")){slot=null;var readings=menu.clientData()==null||page==Page.ACCESSORY?List.<DeviceColumn.Meter>of():deviceInput().readings();for(int k=0;k<readings.size();k++)if(readings.get(k).key().equals(key.substring(8)))slot="meter:"+k;}
         var r=slot==null?null:com.wormzjl.icheme.client.gui.common.TourAnchors.find(slot,door.columns(),k->tr(k));
         return r==null?null:com.wormzjl.icheme.client.gui.common.TourAnchors.reveal(door.view(),r,reveal).moved(leftPos,topPos);
     }
@@ -243,6 +244,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         return level.getBlockEntity(menu.position()) instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity device?device.nameable():com.wormzjl.icheme.world.level.block.EquipmentStructure.find(level,menu.position())!=null;}
     /** The name's entry (N1, the owner's pick A; NameEntry): the name as typed, sent with Apply where the device takes a name, following the device's name while the player has not changed it. */
     private final NameEntry nameEntry=new NameEntry(this::currentName,this::nameable);
+    private boolean equipmentIdentified;
+
     @Override protected void init(){
         imageWidth=FluidGuiLayout.imageWidth(width);imageHeight=FluidGuiLayout.imageHeight(height);
         super.init();titleLabelY=inventoryLabelY=-1000;
@@ -251,12 +254,22 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             try{return minecraft.getResourceManager().getResource(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("icheme",name.substring("assets/icheme/".length()))).orElseThrow().open();}
             catch(java.io.IOException|NoSuchElementException e){return null;}
         });
-        var vessel=minecraft.level==null?null:EquipmentStructure.find(minecraft.level,menu.position());
+        refresh();rebuild();
+    }
+
+    /** The chunk's structural metadata can arrive after the menu's opening packet. */
+    private void identifyEquipment(){
+        var level=minecraft.level;
+        if(equipmentIdentified||level==null)return;
+        var position=menu.position();
+        var vessel=EquipmentStructure.find(level,position);
+        var block=level.getBlockState(position).getBlock();
+        if(vessel==null&&!(block instanceof FluidDeviceBlock))return;
+        equipmentIdentified=true;
         datasheet=vessel==null?null:com.wormzjl.icheme.client.gui.screens.VesselScreen.sheet(vessel);
         vesselOverview = vessel != null && VesselOverview.supports(vessel.shape().kind())
                 ? new VesselOverviewData(vessel, FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText) : null;
-        boundaryKind = minecraft.level == null ? null
-                : BoundaryOverviewData.kind(minecraft.level.getBlockState(menu.position()).getBlock(), vessel);
+        boundaryKind = BoundaryOverviewData.kind(block, vessel);
         var kind = vessel == null ? null : vessel.shape().kind();
         if (kind != null && CoolingOverview.supports(kind)) {
             setCooling(kind, vessel);
@@ -265,7 +278,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             setFurnace(vessel.shape());
         }
         if (kind == EquipmentShape.Kind.EXCHANGER) setExchanger(vessel.shape());
-        refresh();rebuild();
+        rebuildNext=true;
     }
 
     private void setExchanger(@Nullable EquipmentShape shape) {
@@ -309,10 +322,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A tank with contents shows Copy in the footer. */
     private boolean copies(){var data=menu.clientData();return vesselOverview==null&&data!=null&&tank()&&!tower()&&data.view().state()!=null;}
     /** Whether the title strip holds the name's entry: an editor of a device that takes a name. Enter saves it, Apply sends it with the controls. */
-    private boolean names(){return canEdit()&&nameable();}
+    private boolean names(){return !menu.debug()&&nameable();}
     /** Save the name on Apply or Enter in the title entry. */
-    private void saveName(){if(canEdit())nameEntry.apply(menu.position());}
-    private boolean hasApply(){return canEdit()&&(controlsApply()||names()&&!copies());}
+    private void saveName(){if(names())nameEntry.apply(menu.position());}
+    private boolean hasApply(){return (canEdit()&&controlsApply())||(names()&&!copies());}
     /** Whether Apply sends controls from the current page. */
     private boolean controlsApply(){
         var data=menu.clientData();
@@ -456,6 +469,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private int visibleRows(){return Math.max(1,(imageHeight-64-tableTop())/rowHeight());}
     private void refresh(){
         refreshReplies();
+        identifyEquipment();
         var data=menu.clientData();if(data==null)return;
         boolean copy=copies(),canRecover=data.view().filter()!=null&&!data.view().filter().captured().empty();
         if(copy!=hasCopy||canRecover!=recoverable){hasCopy=copy;recoverable=canRecover;rebuildNext=true;}
@@ -700,14 +714,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var rate=footer.get(5);doorButton(flowRateUnit.suffix(),rate.x(),by,rate.width(),this::toggleFlowRate).soft(true)
             .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.flow_unit.hint")));
         if(equipmentOverviewPage()) buildOverviewNavigation();
-        if(data==null){
-            if(page==Page.DATASHEET)configureScroll(datasheetGlass().lines().size());
-            return;
-        }
         if(copies()){var copy=FluidGuiLayout.copy(imageWidth,imageHeight,hasApply());doorAction("copy",copy.x(),copy.y(),copy.w(),this::copyContents);}
         // A heat side applies its control from its Control tab only.
         // Apply sends the controls and the name typed in the title strip.
         if(hasApply()){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
+        if(data==null){
+            if(!fullDatasheet())buildDevice();
+            configureScroll(page==Page.DATASHEET?datasheetGlass().lines().size():0);
+            if(focused!=null&&editors.containsKey(focused)){setFocused(editors.get(focused));editors.get(focused).setCursorPosition(cursor);}
+            return;
+        }
         if(page==Page.CONTROL){
             buildControl();
             if(focused!=null&&editors.containsKey(focused)){setFocused(editors.get(focused));editors.get(focused).setCursorPosition(cursor);}
@@ -847,8 +863,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         return new SlurryFeed(fields.get("solidFraction").value()/100,grades);
     }
     private void apply(){
-        if(!canEdit())return;
         if(!controlsApply()){saveName();return;}
+        if(!canEdit())return;
         if (exchanger() && page == Page.OVERVIEW) {
             if (sendTrim(trimAutomatic, trimTarget)) saveName();
             return;
@@ -993,8 +1009,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var layout = overviewLayout();
             overviewFigureGlass = layout.compact() && overviewShowReadings ? null : skin.well(canvas, layout.figure());
             overviewTableGlass = skin.well(canvas, layout.composition());
-        } else if(data!=null||page==Page.DATASHEET){
-            if(page==Page.CONTROL&&data.view().heat()!=null)drawingBox=skin.well(canvas,controlWell());else pageBox=skin.well(canvas,pageWell());
+        } else {
+            if(page==Page.CONTROL&&data!=null&&data.view().heat()!=null)drawingBox=skin.well(canvas,controlWell());else pageBox=skin.well(canvas,pageWell());
         }
         skin.softKeys(canvas,FluidGuiLayout.softKeys(imageWidth,imageHeight));
         g.pose().popPose();
@@ -1019,6 +1035,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();
         if(data==null){
             doorStatus(canvas,skin,tr("waiting"),MUTED);
+            if(!fullDatasheet()&&(!equipmentOverviewPage()||overviewReadingsShown()))renderDevice(canvas,skin);
             if (equipmentOverviewPage()) renderEquipmentOverview(canvas, skin);
             else if(page==Page.DATASHEET){renderDatasheet(g,hoverX,hoverY);drawTableScroll(g);}
             return;
@@ -1835,6 +1852,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The device's page's column's rows, placed from x 10 to {@code FluidGuiLayout.side}. */
     private List<Column.Row> deviceRows(){
+        if(menu.clientData()==null)return BoundaryOverview.waitingRows(boundaryKind,temperatureUnit,pressureUnit,flowRateUnit,FluidDeviceScreen::tr);
         if (equipmentOverviewPage() && exchanger()) return exchangerRows();
         if (equipmentOverviewPage() && furnace()) {
             var controls = new FurnaceOverview.Controls(canEdit() && burners(), powerOn, temperatureUnit);
