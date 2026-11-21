@@ -27,3 +27,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-21. Added modular turbine exhaust routes, phase-resolved fuel and machinery wear, bounded heat recovery and simulator fuel rejection. Compiled the project and passed 118 selected physics and runtime tests.
 
 - 2026-11-21. Combined the turbine, exhaust stack and optional heat recovery into one build. Closed the diffuser seam, completed the combustor ring and fuel header, added braced skid mounts, levelled the two largest compressor inlet necks, and retired the 45 MW rating and earlier layouts.
+- 2026-11-21. Rebuilt the shared stack takeoff with a wide flanged base and a conical reducer. Compiled and reviewed the twelve offline drawings at both detail levels and refreshed the five turbine layout reference rows.
