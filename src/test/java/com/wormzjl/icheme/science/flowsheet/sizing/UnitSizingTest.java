@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.flowsheet.sizing;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 import com.wormzjl.icheme.science.machine.Npsh;
 import org.junit.jupiter.api.Test;
@@ -290,17 +291,20 @@ final class UnitSizingTest {
 
     private static List<AirCoolerSizing.Size> banks() {
         var sizes = new ArrayList<AirCoolerSizing.Size>();
-        for (var bay : ProcessUnit.bays())
-            for (int parallel = 1; parallel <= 6; parallel++) for (int series = 1; series <= 4; series++) sizes.add(new AirCoolerSizing.Size(bay[0], (int) bay[1], new ProcessUnit.Bank(parallel, series), 1));
+        for (double width : UnitDesign.of(EquipmentShape.Kind.AIR_COOLER).sizes())
+            for (int parallel = 1; parallel <= 6; parallel++) for (int series = 1; series <= 4; series++)
+                sizes.add(new AirCoolerSizing.Size(width, (int) Math.round(2 * width), new ProcessUnit.Bank(parallel, series), 1));
         return sizes;
     }
 
     @Test void anAirCoolerTakesTheLeastFaceWithinItsDrop() {
         var choice = AirCoolerSizing.auto(E_102);
         var size = choice.size();
+        assertEquals(2 * size.width(), size.length());
         assertEquals(Lamp.GREEN, choice.rating().lamp());
         assertEquals(AirCoolerSizing.rate(E_102, size), choice.rating(), "Fixed reads the same limits");
         for (var other : banks()) {
+            assertNotNull(UnitSize.built(other), other.toString());
             if (other.surface() < SPARE * E_102.needed()) continue;
             if (other.face() < size.face()) assertNotEquals(Lamp.GREEN, AirCoolerSizing.rate(E_102, other).lamp(), other.toString());
             if (other.face() == size.face()) assertTrue(other.bank().bays() >= size.bank().bays(), "its fewest bays");

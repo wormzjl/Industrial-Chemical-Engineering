@@ -580,10 +580,7 @@ public final class EquipmentConstructorScreen extends Screen {
         int step = direction * (hasShiftDown() ? 5 : 1);
         var kind = form.kind();
         switch (key) {
-            case "size" -> {
-                if (kind == EquipmentShape.Kind.AIR_COOLER) bay(step);
-                else diameter(step);
-            }
+            case "size" -> diameter(step);
             case "length" -> {
                 if (form.designed()) {
                     // A compressor's throws come in opposed pairs.
@@ -766,16 +763,6 @@ public final class EquipmentConstructorScreen extends Screen {
         };
     }
 
-    /** The air cooler's bay {@code steps} steps on along {@link ProcessUnit#bays}: narrowest and shortest first. */
-    private void bay(int steps) {
-        var bays = ProcessUnit.bays();
-        int at = 0;
-        for (int i = 0; i < bays.size(); i++) if (bays.get(i)[0] == diameter && bays.get(i)[1] == tangentLength) at = i;
-        var bay = bays.get(clamp(at + steps, 0, bays.size() - 1));
-        diameter = bay[0];
-        tangentLength = (int) bay[1];
-    }
-
     /**
      * The diameter (a unit's size) {@code steps} steps on: 0.5 m for a vessel, whose skirt left at its default follows the
      * diameter's default and stays tall enough to enclose the bottom head; a unit's step, its tubes kept at least three
@@ -784,8 +771,12 @@ public final class EquipmentConstructorScreen extends Screen {
     private void diameter(int steps) {
         if (form.designed()) {
             var kind = form.kind();
-            diameter = com.wormzjl.icheme.science.equipment.UnitDesign.of(kind).step(diameter, steps);
-            tangentLength = unitLength(kind, tangentLength);
+            var design = UnitDesign.of(kind);
+            double next = design.step(diameter, steps);
+            if (next == diameter) return;
+            diameter = next;
+            tangentLength = design.fixedProportions() ? design.defaultLength(diameter) : unitLength(kind, tangentLength);
+            if (kind == EquipmentShape.Kind.AIR_COOLER) support = design.defaultSupport(diameter, tangentLength);
             return;
         }
         boolean standing = form.orientation() == EquipmentShape.Orientation.VERTICAL;

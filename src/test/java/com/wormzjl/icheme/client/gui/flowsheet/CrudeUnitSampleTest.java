@@ -666,15 +666,17 @@ class CrudeUnitSampleTest {
             // need is 1199.1 m², not 1016.1, the dirty 1313 m², not 1129, 1576 with the spare: six trains of four 2.0 × 9 m bays,
             // 1581 m², not three trains of four 5.5 × 6 m bays, 1362 m². The design factor is 1.10. Each train carries a sixth of
             // the residue on 36 m of narrow bays and loses 0.124 bar, not 0.057.
-            assertEquals(new AirCoolerSizing.Size(2.0, 9, new ProcessUnit.Bank(6, 4), 1), unit.size(), "S4c: the least face that holds 1.2 × the curve's need on the design deposit, 1576 m²; 5.5 × 6 m, bank 3 × 4, before the conductive film (D15); 4.0 × 5 m, bank 6 × 4, before the halved end deposits (D14); 5.5 × 9 m, bank 2 × 3, before the viscous film (D13); 6 × 12 m, bank 1 × 3, on the clean 869 m² before WP5; 6 × 4 bays of 2.0 × 5 m held the bare need");
+            // The single-width catalog replaces the 2 × 9 m bays with 3.5 × 7 m bays.
+            assertEquals(new AirCoolerSizing.Size(3.5, 7, new ProcessUnit.Bank(5, 4), 1), unit.size(),
+                    "the least face in the 2:1 bay catalog that holds the design need plus the spare");
             closest(unit.rating(), Limit.AIR_COOLER_SURFACE);
             var surface = unit.rating().reading(Limit.AIR_COOLER_SURFACE);
-            assertEquals(1581, surface.value(), ONE, "1362 before the conductive film (D15); 1493 before the halved end deposits (D14); 1146 before the viscous film (D13); 883 before the design deposit (WP5)");
+            assertEquals(1706.4, surface.value(), ONE);
             assertEquals(1313.4, surface.low(), ONE, "the curve's surface on the design deposit; 1129.3 before the conductive film (D15); 1243.4 before the halved end deposits (D14); 953.9 before the viscous film (D13); 732.5 clean, before WP5");
             assertEquals(662.1, probesBareSurface(), ONE, "the probe's one capacity, from the same streams, on the air cooler's reference liquid film; 750.2 on the 2000 W/m²K film before the conductive film (D15)");
             itsCapacityRises("S-10", run.streams().get("S-10").temperature(), run.streams().get("RESIDUE").temperature());
             assertEquals(45, read(unit.rating(), Limit.AIR_COOLER_OUTLET), TENTH);
-            assertEquals(.124, read(unit.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH, "0.057 on three trains of four 5.5 × 6 m bays before the conductive film (D15); 0.039 on six trains of four 4.0 × 5 m bays before the halved end deposits (D14); 0.112 on two trains of three 5.5 × 9 m bays before the viscous film (D13); 0.218 on one train before the design deposit (WP5)");
+            assertEquals(.065, read(unit.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH);
         }
 
         private static double probesBareSurface() {
@@ -1025,16 +1027,14 @@ class CrudeUnitSampleTest {
             var condenser = airSized.units().get(SheetSizing.member(T, "condenser"));
             System.out.println("AIR\t" + condenser.size() + "\t" + text(condenser.rating()));
             var banks = assertInstanceOf(AirCoolerSizing.Size.class, condenser.size());
-            // One bank of 2 × 4 bays of 5.5 × 9 m (305 m² of face) since the larger bays (batch 2026-11-15-equipment-visual-design),
-            // where two banks of 5 × 4 bays of 2.5 × 5 m (310 m²) were needed before.
-            assertEquals(new AirCoolerSizing.Size(5.5, 9, new ProcessUnit.Bank(2, 4), 1), banks);
+            assertEquals(new AirCoolerSizing.Size(3.5, 7, new ProcessUnit.Bank(6, 3), 1), banks);
             assertNotEquals(Lamp.RED, condenser.rating().lamp(), () -> text(condenser.rating()));
             assertEquals(1265, condenser.rating().reading(Limit.AIR_COOLER_SURFACE).low(), 10);
-            // A door that keeps half the bank (two bays in series, not four) is short of surface.
-            var half = new AirCoolerSizing.Size(banks.width(), banks.length(), new ProcessUnit.Bank(banks.bank().parallel(), banks.bank().series() / 2), 1);
-            var kept = size(air, airRun, thermo, new SheetSizing.Entries(DesignBasis.DEFAULT, Map.of(), Map.of(SheetSizing.member(T, "condenser"), new SheetSizing.UnitEntry(half, null, null, false))))
+            // A door that keeps only one bay per train is short of surface.
+            var smaller = new AirCoolerSizing.Size(banks.width(), banks.length(), new ProcessUnit.Bank(banks.bank().parallel(), 1), 1);
+            var kept = size(air, airRun, thermo, new SheetSizing.Entries(DesignBasis.DEFAULT, Map.of(), Map.of(SheetSizing.member(T, "condenser"), new SheetSizing.UnitEntry(smaller, null, null, false))))
                     .units().get(SheetSizing.member(T, "condenser"));
-            assertEquals(half, kept.size(), "kept on a door of half the bank");
+            assertEquals(smaller, kept.size(), "the fixed bank retains its dimensions");
             assertEquals(Lamp.RED, kept.rating().lamp(), () -> text(kept.rating()));
             assertSame(Limit.AIR_COOLER_SURFACE, kept.rating().closest().limit(), () -> text(kept.rating()));
             // Size all writes the count to the door, which the design then asks the assembly for.

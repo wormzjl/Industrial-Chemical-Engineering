@@ -152,6 +152,11 @@ public abstract class UnitDesign {
         return minLength(size);
     }
 
+    /** A new design derives its second size from its main size. Stored shapes keep their explicit dimensions. */
+    public boolean fixedProportions() {
+        return false;
+    }
+
     /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's sizes. */
     public double startSize() {
         var all = sizes();

@@ -439,12 +439,12 @@ class SizingPageTest {
         assertEquals(ColumnComponents.MAX_UNITS, SizingPage.stepped(size, "count", 100).count());
         var air = new AirCoolerSizing.Size(2.5, 6, ProcessUnit.Bank.ONE, 1);
         var next = (AirCoolerSizing.Size) SizingPage.stepped(air, "bay", 1);
-        var bays = ProcessUnit.bays();
-        int at = 0;
-        for (int i = 0; i < bays.size(); i++) if (bays.get(i)[0] == air.width() && bays.get(i)[1] == air.length()) at = i;
-        assertEquals(bays.get(at + 1)[0], next.width());
-        assertEquals((int) bays.get(at + 1)[1], next.length());
+        assertEquals(new AirCoolerSizing.Size(3, 6, air.bank(), air.banks()), next);
         assertNotNull(UnitSize.built(next));
+        var legacyAtMaximum = new AirCoolerSizing.Size(6, 10, ProcessUnit.Bank.ONE, 2);
+        assertSame(legacyAtMaximum, SizingPage.stepped(legacyAtMaximum, "bay", 1));
+        assertEquals(new AirCoolerSizing.Size(5.5, 11, legacyAtMaximum.bank(), 2),
+                SizingPage.stepped(legacyAtMaximum, "bay", -1));
     }
 
     @Test

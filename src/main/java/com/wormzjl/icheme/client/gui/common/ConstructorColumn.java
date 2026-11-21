@@ -465,11 +465,9 @@ public final class ConstructorColumn {
                     UnitDesign.number(tower.area()),UnitDesign.number(tower.referenceDuty()/1e6),UnitDesign.number(tower.fanPower(1)/1000)),Palette.MUTED));
             }
             case AIR_COOLER -> {
-                // A bay's width × length in m, without spaces: it stands whole in the box.
-                size.add(step("size", "bay", size(in.diameter()) + "×" + in.length(), "m", t));
+                size.add(step("size", "bay", size(in.diameter()), "m", t));
                 size.add(step("parallel", "parallel", Integer.toString(in.bank().parallel()), "", t));
                 size.add(step("series", "series", Integer.toString(in.bank().series()), "", t));
-                size.add(step("support", "bundle_height", support, "m", t));
             }
             default -> {
                 // A unit's rows, as its design names them: its size, its second size and its support where it has them.

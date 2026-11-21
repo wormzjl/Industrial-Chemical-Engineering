@@ -157,7 +157,7 @@ public final class ProcessUnit {
         return Math.min(HEADER, .15 * length);
     }
 
-    /** Every air cooler bay a player may build, {width, length}, the narrowest and shortest first. */
+    /** Every valid air cooler bay, including legacy proportions, as {width, length}. */
     public static List<double[]> bays() {
         var out = new ArrayList<double[]>();
         for (double w = UnitDesign.of(Kind.AIR_COOLER).minSize(); w <= UnitDesign.of(Kind.AIR_COOLER).maxSize() + 1e-9; w += UnitDesign.of(Kind.AIR_COOLER).sizeStep())

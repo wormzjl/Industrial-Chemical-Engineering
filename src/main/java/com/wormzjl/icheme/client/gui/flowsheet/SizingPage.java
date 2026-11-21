@@ -424,7 +424,7 @@ public final class SizingPage {
                 group.add(new Column.Setting(KEY + "size/count", x.text("sizing.banks"), Integer.toString(a.banks()), "", hint, edits));
                 group.add(new Column.Setting(KEY + "size/parallel", x.text("sizing.parallel"), Integer.toString(a.bank().parallel()), "", hint, edits));
                 group.add(new Column.Setting(KEY + "size/series", x.text("sizing.series"), Integer.toString(a.bank().series()), "", hint, edits));
-                group.add(new Column.Setting(KEY + "size/bay", x.t().get(ConstructorColumn.KEY + "bay"), SheetUnits.number(1, a.width()) + "×" + a.length(), "m", hint, edits));
+                group.add(new Column.Setting(KEY + "size/bay", x.t().get(ConstructorColumn.KEY + "bay"), UnitDesign.size(a.width()), "m", hint, edits));
             }
             case HeaterSizing.Size h -> {
                 group.add(new Column.Setting(KEY + "size/count", x.text("sizing.count"), Integer.toString(h.count()), "", hint, edits));
@@ -532,11 +532,8 @@ public final class SizingPage {
         }
         if (size instanceof AirCoolerSizing.Size a) {
             if (field.equals("bay")) {
-                var bays = ProcessUnit.bays();
-                int at = 0;
-                for (int i = 0; i < bays.size(); i++) if (bays.get(i)[0] == a.width() && bays.get(i)[1] == a.length()) at = i;
-                var bay = bays.get(Math.clamp(at + by, 0, bays.size() - 1));
-                return new AirCoolerSizing.Size(bay[0], (int) bay[1], a.bank(), a.banks());
+                double width = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER).step(a.width(), by);
+                return width == a.width() ? a : new AirCoolerSizing.Size(width, a.bank(), a.banks());
             }
             if (field.equals("parallel")) return resized(size, field, Math.clamp(a.bank().parallel() + by, 1, ProcessUnit.Bank.MAX_PARALLEL));
             if (field.equals("series")) return resized(size, field, Math.clamp(a.bank().series() + by, 1, ProcessUnit.Bank.MAX_SERIES));
@@ -641,10 +638,7 @@ public final class SizingPage {
                     values.put(KEY + "size/shell", SheetUnits.number(2, e.shell()));
                     values.put(KEY + "size/tubes", Integer.toString(e.tubes()));
                 }
-                case AirCoolerSizing.Size a -> {
-                    values.put(KEY + "size/width", SheetUnits.number(1, a.width()));
-                    values.put(KEY + "size/length", Integer.toString(a.length()));
-                }
+                case AirCoolerSizing.Size a -> { } // The bay width and bank counts are steppers.
                 case HeaterSizing.Size h -> {
                     values.put(KEY + "size/diameter", SheetUnits.number(1, h.diameter()));
                     values.put(KEY + "size/length", Integer.toString(h.length()));
@@ -771,8 +765,6 @@ public final class SizingPage {
                 case "count" -> a.withBanks(whole);
                 case "parallel" -> new AirCoolerSizing.Size(a.width(), a.length(), new ProcessUnit.Bank(whole, a.bank().series()), a.banks());
                 case "series" -> new AirCoolerSizing.Size(a.width(), a.length(), new ProcessUnit.Bank(a.bank().parallel(), whole), a.banks());
-                case "width" -> new AirCoolerSizing.Size(value, a.length(), a.bank(), a.banks());
-                case "length" -> new AirCoolerSizing.Size(a.width(), whole, a.bank(), a.banks());
                 default -> null;
             };
             case HeaterSizing.Size h -> switch (field) {
@@ -934,7 +926,7 @@ public final class SizingPage {
             case VERTICAL_HEATER,CABIN_HEATER -> new HeaterSizing.Size(type,1,d,length);
             case FLOATING_ROOF,SPHERE -> new TankSizing.Size(type,1,d,length);
             case PISTON,TURBO -> new CompressorSizing.Size(type,d,length);
-            case AIR_COOLER -> new AirCoolerSizing.Size(d,length,ProcessUnit.Bank.ONE,1);
+            case AIR_COOLER -> new AirCoolerSizing.Size(d,ProcessUnit.Bank.ONE,1);
             case CENTRIFUGAL_PUMP -> new PumpSizing.Size(d);
             case PLUNGER -> new PumpSizing.Plunger(1);
             case WATER_COOLER -> new ExchangerSizing.Size(false,1,d,length);
