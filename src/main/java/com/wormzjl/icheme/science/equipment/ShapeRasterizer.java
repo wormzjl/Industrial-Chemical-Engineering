@@ -1544,7 +1544,14 @@ public final class ShapeRasterizer {
                 m.annulus(f, hubR, flange, length - t, sides, -1, Material.FLANGE);
                 m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
                 m.prism(f, flange, length - t, length, sides, Material.FLANGE);
-                m.annulus(f, 0, flange, length, sides, 1, Material.FLANGE);
+                if (code == 0 && root != null && root.openWhenUnconnected()) {
+                    double bore = .86 * r;
+                    m.annulus(f, bore, flange, length, sides, 1, Material.FLANGE);
+                    pipework.bore(f, bore, neckStart, length, sides, Material.OPENING);
+                    pipework.disc(f, bore, neckStart, sides, 1, Material.OPENING);
+                } else {
+                    m.annulus(f, 0, flange, length, sides, 1, Material.FLANGE);
+                }
                 if (nozzle.riser() > 0) {
                     // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
                     // up into the head at its pole, a pipe's largest behind the neck's start (owner request 2026-10-16: the

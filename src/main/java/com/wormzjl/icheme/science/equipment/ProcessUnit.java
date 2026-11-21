@@ -583,10 +583,14 @@ public final class ProcessUnit {
     /** The sleeves through a closed skirt, by nozzle index: drawn with the nozzle at its pipe's size ({@link Sleeve}). */
     final Map<Integer, Sleeve> sleeves = new HashMap<>();
 
-    /** A casting blend or pipe reducer: its finish, length limit and how much standard flange hub it reserves. */
-    record NozzleRoot(double radius, double maxLength, double maxHub, Material material) {
+    /** A casting blend or pipe reducer, optionally with a visible bore on the bare flange. */
+    record NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected) {
         NozzleRoot {
             Objects.requireNonNull(material);
+        }
+
+        NozzleRoot(double radius, double maxLength, double maxHub, Material material) {
+            this(radius, maxLength, maxHub, material, false);
         }
 
         NozzleRoot(double radius, double maxLength, double maxHub) {

@@ -17,9 +17,9 @@ import java.util.List;
  * combustion engine or a gas turbine package, one of its family's catalogue models ({@link PrimeMover#MODELS}). The shape's
  * size is the model's number (1 up), a gas turbine's length its steam coil (1 none, 2 a coil in its exhaust duct, owner P8
  * A), so a model is the kind and those two: no shape field of its own. Its shaft end is at the back, where a shaft block
- * joins the generator or the machine it drives. An engine stands on its base frame with a radiator and FUEL on its right.
- * Its exhaust ends at the package flange. A gas turbine has its own exhaust stack; both mark their smoke outlet as
- * {@code stack_top_0}. A gas turbine's enclosure (an open casing for a heavy-duty frame) carries its filter house over
+ * joins the generator or the machine it drives. An engine stands on its base frame with a free-end radiator and FUEL
+ * on its right. Its exhaust ends at an upward pipe connection. A gas turbine has its own stack; both mark their smoke
+ * outlet as {@code stack_top_0}. A gas turbine's enclosure (an open casing for a heavy-duty frame) carries its filter house over
  * the compressor end at the back; its exhaust leaves forward through a duct (with the coil: FEEDWATER at the duct's cold
  * end, STEAM at its hot end, on its top) to the stack at the front.
  */
@@ -40,7 +40,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 2 : 1));
+                family == PrimeMover.Family.ENGINE ? 3 : 1));
         this.family = family;
     }
 
@@ -260,52 +260,130 @@ final class PrimeMoverDesign extends UnitDesign {
         u.solids.add(Solid.cone(up.origin(), 1, seat, top, root, radius, 0));
     }
 
-    /** The open flange is the end of the engine package and the origin of its exhaust plume. */
-    private static void exhaustFlange(ProcessUnit u, Frame up, double seat, double radius) {
-        double face = seat + .06, bore = .86 * radius;
-        int sides = ProcessUnit.sides(2 * radius);
-        var pipework = u.mesh.pipework();
-        pipework.ring(up, bore, radius + .04, seat, face, sides, 3, Material.FLANGE);
-        pipework.disc(up, bore, seat + .002, sides, 1, Material.OPENING);
-        u.solids.add(Solid.rod(up.origin(), 1, seat, face, radius + .04, 0));
-        u.mouth("stack_top_0", up.origin()[0], up.origin()[2], bore, face);
+    /** A vertical exhaust connection from the outlet casting to the pipe grid. */
+    private static void exhaustOutlet(ProcessUnit u, Frame up, double seat, double radius) {
+        double od = PipeSizes.od(2 * radius, .15, PipeSizes.MAX_OUTSIDE);
+        // Leave room for the hub and plate even when the attached pipe uses the largest flange.
+        double maximum = PipeSizes.MAX_OUTSIDE;
+        double face = Math.ceil(seat + PipeSizes.hub(maximum) + PipeSizes.flangeThickness(maximum) + .04);
+        double[] base = {up.origin()[0], seat - .01, up.origin()[2]};
+        u.nozzleRoots.put(u.nozzles.size(), new ProcessUnit.NozzleRoot(radius, .22, Double.POSITIVE_INFINITY, Material.PIPE, true));
+        u.nozzles.add(new EquipmentShape.Nozzle(Role.EXHAUST, base, 1, 1, face - base[1], od, 0));
+        u.mouth("stack_top_0", base[0], base[2], .43 * od, face);
     }
 
     /** The fin pack sits behind the fan deck, between the header tanks and inside its steel frame. */
-    private static void radiatorCore(ProcessUnit u, double[] lo, double[] hi, boolean up, double headerLength) {
-        int along = up ? 2 : 0, across = up ? 0 : 1;
+    private static void radiatorCore(ProcessUnit u, double[] lo, double[] hi, double headerLength) {
         u.solids.add(Solid.box(lo, hi));
         var finLo = lo.clone();
         var finHi = hi.clone();
-        finLo[along] += headerLength;
-        finHi[along] -= headerLength;
+        finLo[0] += headerLength;
+        finHi[0] -= headerLength;
         var firstEnd = hi.clone();
         var lastStart = lo.clone();
-        firstEnd[along] = finLo[along];
-        lastStart[along] = finHi[along];
+        firstEnd[0] = finLo[0];
+        lastStart[0] = finHi[0];
         u.box(lo, firstEnd, Material.AC_HEADER, false);
         u.box(lastStart, hi, Material.AC_HEADER, false);
 
         var firstRail = finHi.clone();
         var lastRail = finLo.clone();
-        firstRail[across] = finLo[across] + .07;
-        lastRail[across] = finHi[across] - .07;
+        firstRail[1] = finLo[1] + .07;
+        lastRail[1] = finHi[1] - .07;
         u.box(finLo, firstRail, Material.AC_PLENUM, false);
         u.box(lastRail, finHi, Material.AC_PLENUM, false);
-        finLo[across] = firstRail[across];
-        finHi[across] = lastRail[across];
-        if (up) finHi[1] -= RADIATOR_RECESS;
-        else finLo[2] += RADIATOR_RECESS;
+        finLo[1] = firstRail[1];
+        finHi[1] = lastRail[1];
+        finLo[2] += RADIATOR_RECESS;
         u.box(finLo, finHi, Material.AC_FINS, false);
     }
 
+    /** A vertical radiator on the free end, with fans and guards outside the recessed coil face. */
+    private static void engineRadiator(ProcessUnit u, double x, double half, double width, double deck, double top,
+                                       double front, double back, boolean medium) {
+        double headerWidth = .11 * width;
+        radiatorCore(u, new double[]{x - half, deck, front}, new double[]{x + half, top, back}, headerWidth);
+        double faceWidth = 2 * (half - headerWidth);
+        int columns = Math.max(1, (int) Math.round(width / 1.4));
+        int rows = medium ? 2 : 1;
+        double pitchX = faceWidth / columns, pitchY = (top - deck) / rows;
+        double radius = .42 * Math.min(pitchX, pitchY);
+        for (int row = 0; row < rows; row++)
+            for (int col = 0; col < columns; col++) {
+                double fx = x - faceWidth / 2 + pitchX * (col + .5);
+                double fy = deck + pitchY * (row + .5);
+                var at = Frame.of(new double[]{fx, fy, 0}, 2, -1);
+                u.radiatorFan(at, radius, -front + .1, .1 + RADIATOR_RECESS);
+            }
+    }
+
+    /** Narrow oil sump, crankcase doors and the mounts that transfer the engine's weight into the skid. */
+    private static void engineCrankcase(ProcessUnit u, double x, double width, double deck, double crank,
+                                        double start, double end, int cylinders) {
+        double bottom = deck + .22 * (crank - deck);
+        u.box(new double[]{x - .33 * width, deck, start + .12}, new double[]{x + .33 * width, bottom + .01, end}, Material.MOTOR_PLAIN, true);
+        u.box(new double[]{x - .5 * width, bottom, start}, new double[]{x + .5 * width, crank, end}, Material.MACHINE, true);
+        double pitch = (end - start - .4) / cylinders;
+        int mounts = end - start > 5 ? 3 : 2;
+        for (int side : new int[]{-1, 1}) {
+            double wall = x + side * .5 * width, door = wall + side * .025;
+            for (int k = 0; k < cylinders; k++) {
+                double z = start + .2 + pitch * (k + .5);
+                u.box(new double[]{Math.min(wall, door), bottom + .18 * (crank - bottom), z - .31 * pitch},
+                        new double[]{Math.max(wall, door), bottom + .75 * (crank - bottom), z + .31 * pitch}, Material.MOTOR_PLAIN, false);
+            }
+            double foot = x + side * .43 * width, span = .12 * width;
+            for (int k = 0; k < mounts; k++) {
+                double z = start + (end - start) * (k + .5) / mounts;
+                u.box(new double[]{foot - span, deck, z - span}, new double[]{foot + span, deck + .08, z + span}, Material.STEELWORK, true);
+                u.box(new double[]{foot - .6 * span, deck + .07, z - .7 * span},
+                        new double[]{foot + .6 * span, bottom + .04, z + .7 * span}, Material.MOTOR_PLAIN, true);
+            }
+        }
+    }
+
+    /** Separate cylinder castings and head covers, with short manifold runners above them. Returns the header centre. */
+    private static double[] engineCylinderBank(ProcessUnit u, double x, double width, double crank, double top,
+                                               double start, double end, int cylinders, int side, boolean vee, double pipeRadius) {
+        double rise = top - crank, pitch = (end - start - .4) / cylinders;
+        double angle = vee ? Math.toRadians(25) : 0;
+        double sn = DeterministicMath.sin(angle), cs = DeterministicMath.cos(angle);
+        double[] up = {side * sn, cs, 0}, out = {side * cs, -sn, 0};
+        double base = crank - .06 * rise, stem = (top - base) / cs;
+        double rootX = x + (vee ? side * .12 * width : 0);
+        double coverHeight = Math.min(.075 * width, .24 * rise);
+        double headerX = x + side * (vee ? .40 : .29) * width, headerY = top + .19 * width;
+        for (int k = 0; k < cylinders; k++) {
+            double z = start + .2 + pitch * (k + .5);
+            double[] root = {rootX, base, z};
+            var stemCentre = plus(root, up, .43 * stem);
+            var stemX = times(out, (vee ? .105 : .17) * width);
+            var stemY = times(up, .43 * stem);
+            var stemZ = new double[]{0, 0, .29 * pitch};
+            u.mesh.block(stemCentre, stemX, stemY, stemZ, Material.MACHINE);
+            u.solids.add(Solid.block(stemCentre, stemX, stemY, stemZ));
+            var head = plus(root, up, .87 * stem);
+            var headX = times(out, (vee ? .135 : .20) * width);
+            var headY = times(up, .14 * stem);
+            var headZ = new double[]{0, 0, .38 * pitch};
+            u.mesh.block(head, headX, headY, headZ, Material.MACHINE);
+            u.solids.add(Solid.block(head, headX, headY, headZ));
+            var cap = plus(root, up, stem + .42 * coverHeight);
+            u.mesh.block(cap, times(out, (vee ? .124 : .18) * width), times(up, .5 * coverHeight), new double[]{0, 0, .36 * pitch}, Material.MOTOR_PLAIN);
+
+            var shoulder = plus(head, out, (vee ? .09 : .16) * width);
+            double dx = headerX - shoulder[0], dy = headerY - shoulder[1];
+            double run = Math.sqrt(dx * dx + dy * dy);
+            var runner = new Frame(shoulder, new double[]{dx / run, dy / run, 0}, new double[]{0, 0, 1});
+            u.mesh.pipework().prism(runner, .48 * pipeRadius, 0, run, 8, Material.PIPE);
+        }
+        return new double[]{headerX, headerY};
+    }
+
     /**
-     * An engine (owner review E1 to E6): a high-speed set compact, its radiator on its free end (front) with its fans facing
-     * out; a medium-speed set (750 rpm and under) taller and longer, its radiator bank lying beside it on the left with its
-     * fans facing up. The crankcase with a door per cylinder along both lower sides; the block (two inclined banks for more
-     * than ten cylinders, else one) with a row of head covers on each bank and the exhaust manifold along its outer side to
-     * the turbocharger (two on a medium-speed set from 15 MW) on top at the free end. The engine ends at its exhaust flange.
-     * The flywheel housing and coupling sit at the back, above the steel base frame and plinth.
+     * An engine with an upright radiator at the free end (front). Medium-speed sets are taller and longer, with two
+     * rows of fans. Individual heads sit above the crankcase and feed the round exhaust headers. At the shaft end the
+     * turbocharger (two from 15 MW) sits above the flywheel housing, with the exhaust flange on top and the coupling behind.
      */
     private void buildEngine(ProcessUnit u) {
         var pipework = u.mesh.pipework();
@@ -314,87 +392,47 @@ final class PrimeMoverDesign extends UnitDesign {
         boolean medium = m.speed() <= 750;
         double s = DeterministicMath.cbrt(m.power() / 1e6), length = (medium ? 4.8 : 3.8) * s, width = 1.65 * s, height = (medium ? 2.3 : 2.0) * s;
         double frame = .1 + .08 * s, deck = PLINTH + frame;
-        int cylinders = m.cylinders(), banks = cylinders > 10 ? 2 : 1, perBank = Math.max(1, cylinders / banks);
-        double bank = medium ? .8 * width : 0, gap = medium ? .5 : 0, half = width / 2 + .15, left = half + gap + bank;
+        boolean vee = m.cylinders() > 10;
+        int banks = vee ? 2 : 1, perBank = m.cylinders() / banks;
+        double half = width / 2 + .15;
+        // Retain the frame datum of the former side cooler so the fuel and shaft blocks stay put at every heading.
+        double left = half + (medium ? .5 + .8 * width : 0);
         double ax = ProcessUnit.centre(left + .12);
+        if (medium) u.framePoints.add(new double[]{ax - left - .1, 0, 0});
         double ys = Math.ceil(deck + .35 * height - .5) + .5;
-        // A high-speed set's radiator at the front: its core and frame, its grilled fans on its front face.
-        double zr0 = .3, zr1 = 0, zb0 = .5;
-        if (!medium) {
-            zr1 = zr0 + .25 * width + .2;
-            double top = deck + 1.05 * height;
-            radiatorCore(u, new double[]{ax - half, deck, zr0}, new double[]{ax + half, top, zr1}, false, .11 * width);
-            int fans = Math.max(1, (int) Math.round(width / 1.4));
-            double fan = Math.min(.42 * width / fans, .45 * (top - deck));
-            for (int k = 0; k < fans; k++) {
-                double fx = ax - width / 2 + width * (k + .5) / fans, fy = (deck + top) / 2;
-                var at = Frame.of(new double[]{fx, fy, 0}, 2, -1);
-                u.radiatorFan(at, fan, -zr0 + .1, .1 + RADIATOR_RECESS);
-            }
-            zb0 = zr1 + .3;
+        double zr0 = .3, zr1 = zr0 + (medium ? .7 : .25 * width + .2), zb0 = zr1 + .3;
+        engineRadiator(u, ax, half, width, deck, deck + 1.05 * height, zr0, zr1, medium);
+        double zb1 = (medium ? .5 : zb0) + length;
+        double crank = ys + (vee ? .05 : .15) * height, blockTop = deck + height;
+        engineCrankcase(u, ax, width, deck, crank, zb0, zb1, perBank);
+        double r = .05 + .025 * s;
+        double turn = (zr1 + zb0) / 2;
+        for (int side : new int[]{-1, 1}) {
+            double coolantY = deck + (side < 0 ? .38 : .82) * (crank - deck);
+            double headerX = ax + side * (half - .055 * width), engineX = ax + side * .38 * width;
+            u.smoothPipe(r, ProcessUnit.sides(2 * r), new double[]{headerX, coolantY, zr1 - .03},
+                    new double[]{headerX, coolantY, turn}, new double[]{engineX, coolantY, turn},
+                    new double[]{engineX, coolantY, zb0 + .03});
         }
-        // The crankcase, a door per cylinder along both lower sides.
-        double zb1 = zb0 + length, crank = ys + (banks == 2 ? .05 : .15) * height, blockTop = deck + height;
-        u.box(new double[]{ax - width / 2, deck, zb0}, new double[]{ax + width / 2, crank, zb1}, Material.MACHINE, true);
-        if (!medium) {
-            double coolantY = deck + .38 * (crank - deck), r = .05 + .025 * s;
-            double turn = (zr1 + zb0) / 2;
-            for (int side : new int[]{-1, 1}) {
-                double headerX = ax + side * (half - .055 * width), engineX = ax + side * .38 * width;
-                u.smoothPipe(r, ProcessUnit.sides(2 * r), new double[]{headerX, coolantY, zr1 - .03},
-                        new double[]{headerX, coolantY, turn}, new double[]{engineX, coolantY, turn},
-                        new double[]{engineX, coolantY, zb0 + .03});
-            }
-        }
-        double pitch = (length - .4) / perBank;
-        for (int side = -1; side <= 1; side += 2) {
-            double xf = ax + side * width / 2, xo = xf + side * .02;
-            for (int k = 0; k < perBank; k++) {
-                double cz = zb0 + .2 + pitch * (k + .5);
-                u.box(new double[]{Math.min(xf, xo), deck + .25 * (crank - deck), cz - .3 * pitch}, new double[]{Math.max(xf, xo), deck + .7 * (crank - deck), cz + .3 * pitch},
-                        Material.MOTOR_PLAIN, false);
-            }
-        }
-        // The block: one bank upright or two inclined; the head covers in a row on each bank; each bank's exhaust manifold along its outer side.
-        double cover = .35 * pitch, coverHeight = .06 + .06 * s, rm = .05 + .04 * s;
+        // A narrow casting between the banks leaves the head covers and pipes exposed.
+        u.box(new double[]{ax - .19 * width, crank - .02, zb0 + .08},
+                new double[]{ax + .19 * width, crank + .40 * (blockTop - crank), zb1 - .08}, Material.MOTOR_PLAIN, true);
+        double rm = .061 * width;
         double[][] manifold = new double[banks][];
-        if (banks == 1) {
-            double topWidth = .22 * width;
-            u.extrude(List.of(new double[]{ax - width / 2 + .05, crank}, new double[]{ax + width / 2 - .05, crank},
-                    new double[]{ax + topWidth, blockTop}, new double[]{ax - topWidth, blockTop}), zb0 + .1, zb1 - .1, Material.MACHINE);
-            for (int k = 0; k < perBank; k++) {
-                double cz = zb0 + .2 + pitch * (k + .5);
-                u.box(new double[]{ax - .8 * topWidth, blockTop, cz - cover}, new double[]{ax + .8 * topWidth, blockTop + coverHeight, cz + cover}, Material.MOTOR_PLAIN, false);
-            }
-            double my = blockTop - .25 * (blockTop - crank), mx = ax - (topWidth + .25 * (width / 2 - .05 - topWidth)) - rm;
-            manifold[0] = new double[]{mx, my};
-        } else {
-            double yv = crank + .3 * (blockTop - crank), theta = Math.toRadians(25), sn = DeterministicMath.sin(theta), cs = DeterministicMath.cos(theta), tb = .3 * width;
-            u.extrude(List.of(new double[]{ax - width / 2 + .05, crank}, new double[]{ax + width / 2 - .05, crank},
-                    new double[]{ax + .3 * width, yv}, new double[]{ax - .3 * width, yv}), zb0 + .1, zb1 - .1, Material.MACHINE);
-            for (int b = 0; b < 2; b++) {
-                int sg = b == 0 ? -1 : 1;
-                double[] dir = {sg * sn, cs, 0}, out = {sg * cs, -sn, 0}, ez = {0, 0, (length - .2) / 2};
-                double bx = ax + sg * .17 * width, by = yv - .05, lb = (blockTop - by) / cs;
-                double[] root = {bx, by, (zb0 + zb1) / 2};
-                u.mesh.block(plus(root, dir, lb / 2), times(out, tb / 2), times(dir, lb / 2), ez, Material.MACHINE);
-                double[] head = plus(root, dir, lb);
-                for (int k = 0; k < perBank; k++) {
-                    double cz = zb0 + .2 + pitch * (k + .5);
-                    var c = plus(head, dir, coverHeight / 2);
-                    c[2] = cz;
-                    u.mesh.block(c, times(out, .38 * tb), times(dir, coverHeight / 2), new double[]{0, 0, cover}, Material.MOTOR_PLAIN);
-                }
-                var mp = plus(plus(root, dir, .7 * lb), out, tb / 2 + rm + .01);
-                manifold[b] = new double[]{mp[0], mp[1]};
-            }
-        }
-        u.solids.add(Solid.box(new double[]{ax - width / 2, crank, zb0 + .1}, new double[]{ax + width / 2, blockTop + coverHeight, zb1 - .1}));
-        // The turbochargers on top at the free end, with the exhaust connection above.
+        for (int b = 0; b < banks; b++)
+            manifold[b] = engineCylinderBank(u, ax, width, crank, blockTop, zb0, zb1, perBank, b == 0 ? -1 : 1, vee, rm);
+
+        // The turbochargers on a carrier above the shaft end, with the exhaust connection above.
         boolean twin = medium && m.power() >= 1.5e7;
-        double rt = (twin ? .1 : .14) * width, yt = blockTop + coverHeight + rt + .05, zt = Math.ceil(zb0 + rt + .15 - .5) + .5;
+        double rt = (twin ? .1 : .14) * width, yt = manifold[0][1] + .21 * width;
+        double zt = Math.floor(zb1 - rt - .65) + .5;
         double discharge = Math.max(.08, law.stackDiameter() / 2);
         double[] turbines = twin ? new double[]{ax - .12 * width, ax + .12 * width} : new double[]{ax};
+        double carrier = (twin ? .21 : .10) * width, carrierBase = blockTop - .23 * (blockTop - crank);
+        u.box(new double[]{ax - .36 * width, carrierBase, zt - .64 * rt},
+                new double[]{ax + .36 * width, carrierBase + .09 * width, zt + .64 * rt}, Material.STEELWORK, true);
+        u.box(new double[]{ax - carrier, carrierBase + .08 * width, zt - .55 * rt},
+                new double[]{ax + carrier, yt - .71 * rt, zt + .55 * rt}, Material.MOTOR_PLAIN, true);
         for (int k = 0; k < turbines.length; k++) {
             int outward = twin && k == 0 ? -1 : 1;
             turbocharger(u, turbines[k], yt, zt, rt, outward, crank - .05);
@@ -416,42 +454,16 @@ final class PrimeMoverDesign extends UnitDesign {
         } else {
             exhaustNeck(u, outlet, seat, flangeY, root, discharge);
         }
-        exhaustFlange(u, outlet, flangeY, discharge);
-        // Each manifold from the back of its bank to its turbine at the front.
+        // Each bank has a round header capped at both ends, with a branch rising into the turbocharger.
         for (int b = 0; b < banks; b++) {
             double mx = manifold[b][0], my = manifold[b][1], tx = turbines[twin ? b : 0];
-            double exhaustInlet = yt - .4 * rt;
+            double exhaustInlet = yt - .36 * rt;
             int sides = ProcessUnit.sides(2 * rm);
-            u.smoothPipe(rm, sides, new double[]{mx, my, zb1 - .3}, new double[]{mx, my, zt},
-                    new double[]{mx, exhaustInlet, zt}, new double[]{tx, exhaustInlet, zt});
-            var cap = Frame.of(new double[]{mx, my, 0}, 2, 1);
-            pipework.disc(cap, rm, zb1 - .3, sides, 1, Material.PIPE);
-        }
-        // A medium-speed set's radiator bank beside it on the left, on its legs, its fans facing up; its two coolant pipes.
-        if (medium) {
-            double x1 = ax - half - gap, x0 = x1 - bank, yb0 = PLINTH + .45 * height, yb1 = yb0 + .3 + .1 * s;
-            double headerLength = .62;
-            radiatorCore(u, new double[]{x0, yb0, zb0}, new double[]{x1, yb1, zb1}, true, headerLength);
-            for (double xp : new double[]{x0 + .12, x1 - .12})
-                for (double zp : new double[]{zb0 + .12, (zb0 + zb1) / 2, zb1 - .12})
-                    u.box(new double[]{xp - .08, deck, zp - .08}, new double[]{xp + .08, yb0, zp + .08}, Material.STEELWORK, true);
-            int rows = bank > 2.6 ? 2 : 1;
-            double fr = Math.min(.42 * bank / rows, .9);
-            double fanLength = zb1 - zb0 - 2 * headerLength;
-            int count = Math.max(1, (int) Math.floor(fanLength / (2 * fr + .3)));
-            for (int i = 0; i < rows; i++)
-                for (int k = 0; k < count; k++) {
-                    double fx = x0 + bank * (i + .5) / rows, fz = zb0 + headerLength + fanLength * (k + .5) / count;
-                    var f = Frame.of(new double[]{fx, 0, fz}, 1, 1);
-                    u.radiatorFan(f, fr, yb1 + .12, .12 + RADIATOR_RECESS);
-                }
-            double rp = .05 + .03 * s;
-            double pipeY = Math.min((crank + deck) / 2, yb0 - 3 * rp);
-            double elbowX = x1 - .3;
-            for (double zc : new double[]{zb0 + .45, zb1 - .45}) {
-                u.smoothPipe(rp, ProcessUnit.sides(2 * rp), new double[]{ax - width / 2 + .02, pipeY, zc},
-                        new double[]{elbowX, pipeY, zc}, new double[]{elbowX, yb0 + .04, zc});
-            }
+            var header = Frame.of(new double[]{mx, my, 0}, 2, 1);
+            pipework.cylinder(header, rm, zb0 + .12, zb1 - .12, sides, Material.PIPE);
+            u.solids.add(Solid.rod(header.origin(), 2, zb0 + .12, zb1 - .12, rm, 0));
+            u.smoothPipe(.82 * rm, sides, new double[]{mx, my, zt}, new double[]{mx, exhaustInlet, zt},
+                    new double[]{tx, exhaustInlet, zt});
         }
         // The flywheel housing and the coupling at the back.
         double rf = .42 * width, zf = zb1 + .15 + .1 * s;
@@ -465,9 +477,10 @@ final class PrimeMoverDesign extends UnitDesign {
         // The torsional damper turning on the crankshaft's free end.
         u.damper(ax, ys, zb0 - .08 - .05 * s, zb0, .22 * width, ProcessUnit.shown(m.speed()));
         // The fuel connection on the right, near the front of the block.
-        side(u, Role.FUEL, ax + width / 2, ys, Math.floor(zb0 + 1) + .5, fuelNozzle(m));
+        side(u, Role.FUEL, ax + width / 2, ys, medium ? 1.5 : Math.floor(zb0 + 1) + .5, fuelNozzle(m));
+        exhaustOutlet(u, outlet, flangeY, discharge);
         // The base frame on the plinth.
-        double xl = ax - left;
+        double xl = ax - half;
         u.box(new double[]{xl, PLINTH, zr0 - .05}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);
         u.driverBase(xl - .1, ax + half + .1, zr0 - .15, face - .1, PLINTH, 0);
     }
