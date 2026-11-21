@@ -7,8 +7,9 @@ import com.wormzjl.icheme.science.equipment.PrimeMoverDesign.TurbineDimensions;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
 import com.wormzjl.icheme.science.machine.PrimeMover;
 
+import java.util.List;
+
 import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.across;
-import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.level;
 import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.loft;
 import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.up;
 
@@ -20,9 +21,11 @@ final class TurbineExhaustDesign {
         var model = PrimeMoverDesign.model(u.shape);
         // The visual outside diameter is independent of the gas-side hydraulic area.
         double stackRadius = Math.max(.24, .70 * new PrimeMover(model).stackDiameter() / 2);
+        double takeoffRadius = stackRadius + Math.min(.45 * stackRadius, .42);
+        double collarRadius = takeoffRadius + Math.min(.09, .12 * stackRadius);
         double ys = dimensions.shaftY(), dx = dimensions.ductHalfWidth(), dy = dimensions.ductHalfHeight();
         double foundation = PrimeMoverDesign.PLINTH, deck = foundation + .2;
-        double turnHalf = Math.max(dx + .12, stackRadius + .15), turnLength = 2 * stackRadius + 1.1;
+        double turnHalf = Math.max(dx + .12, collarRadius + .04), turnLength = 2 * stackRadius + 1.1;
         double turnRoof = Math.max(ys + dy + .35, 2 * stackRadius + .5);
         double inletEnd = neck - .25 - Math.max(1.1, .8 * stackRadius);
         double turnInlet = inletEnd - (recovery ? 6.4 * dimensions.scale() + 2.3 : 0);
@@ -53,16 +56,43 @@ final class TurbineExhaustDesign {
             u.driverBase(ax - boilerHalf - .18, ax + boilerHalf + .18, turnInlet, inletEnd, foundation, 0);
         }
 
-        u.box(new double[]{ax - turnHalf, deck, turnEnd}, new double[]{ax + turnHalf, turnRoof, turnInlet}, Material.HEATER, true);
+        // The tapered hood is the roof of the turn-up plenum.
+        u.box(new double[]{ax - turnHalf, deck, turnEnd}, new double[]{ax + turnHalf, turnRoof, turnInlet},
+                Mesh.ALL_FACES & ~8, Material.HEATER, true);
         u.driverBase(ax - turnHalf - .18, ax + turnHalf + .18, turnEnd - .1, turnInlet, foundation, 0);
-        double stackNeck = turnRoof + Math.max(.45, .46 * stackRadius);
-        loft(u, level(ax - turnHalf, turnEnd, ax + turnHalf, turnInlet, turnRoof),
-                level(ax - .7 * stackRadius, stackZ - .7 * stackRadius, ax + .7 * stackRadius, stackZ + .7 * stackRadius, stackNeck),
-                new double[]{ax, (turnRoof + stackNeck) / 2, stackZ}, Material.HEATER);
-        u.solids.add(Solid.box(new double[]{ax - stackRadius, turnRoof, stackZ - stackRadius},
-                new double[]{ax + stackRadius, stackNeck, stackZ + stackRadius}));
-        double stackTop = Math.max(stackNeck + 4, 6 + 5.57 * dimensions.scale());
-        PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackNeck - .08, stackTop, 0);
+
+        var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
+        // Use the barrel's angular grid at every joint, including in low detail.
+        int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * stackRadius));
+        double takeoffTop = turnRoof + Math.max(.45, .46 * stackRadius);
+        double collarTop = takeoffTop + Math.max(.14, .07 * stackRadius);
+        double stackBase = collarTop + Math.max(.42, 2.5 * (takeoffRadius - stackRadius));
+        double[][] corners = {{ax + turnHalf, turnRoof, turnInlet}, {ax + turnHalf, turnRoof, turnEnd},
+                {ax - turnHalf, turnRoof, turnEnd}, {ax - turnHalf, turnRoof, turnInlet}};
+        takeoff(u.mesh, vertical, corners, turnRoof, takeoffTop, takeoffRadius, sides);
+        var pipework = u.mesh.pipework();
+        pipework.hoop(vertical, takeoffRadius, collarRadius, takeoffTop, collarTop, sides, Material.FLANGE);
+        pipework.frustum(vertical, takeoffRadius, stackRadius, collarTop, stackBase, sides, Material.PIPE);
+        u.solids.add(Solid.cone(vertical.origin(), 1, turnRoof, takeoffTop, Math.min(turnHalf, turnLength / 2), takeoffRadius, 0));
+        u.solids.add(Solid.rod(vertical.origin(), 1, takeoffTop, collarTop, collarRadius, 0));
+        u.solids.add(Solid.cone(vertical.origin(), 1, collarTop, stackBase, takeoffRadius, stackRadius, 0));
+        double stackTop = Math.max(takeoffTop + 4, 6 + 5.57 * dimensions.scale());
+        PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, stackTop, 0);
+    }
+
+    /** Four planar sides and a fan from each rectangular corner to its quarter of the round neck. */
+    private static void takeoff(Mesh mesh, Frame frame, double[][] corners, double roof, double top, double radius, int sides) {
+        var ring = new double[sides][];
+        for (int i = 0; i < sides; i++) ring[i] = frame.at(2 * Math.PI * i / sides, radius, top);
+        var inside = frame.along((roof + top) / 2);
+        int quarter = sides / 4;
+        for (int side = 0; side < 4; side++) {
+            int first = side * quarter, end = first + quarter;
+            var corner = corners[side];
+            mesh.add(List.of(corners[(side + 3) % 4], corner, ring[first]), inside, Mesh.FLAT, Material.HEATER, null, null);
+            for (int i = first; i < end; i++)
+                mesh.add(List.of(corner, ring[i], ring[(i + 1) % sides]), inside, Mesh.FLAT, Material.HEATER, null, null);
+        }
     }
 
     private static void waterPort(ProcessUnit u, Role role, double x, double z, double half, double roof, double header, double od) {

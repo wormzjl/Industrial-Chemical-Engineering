@@ -39,7 +39,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : 2));
+                family == PrimeMover.Family.ENGINE ? 6 : 3));
         this.family = family;
     }
 
@@ -211,11 +211,6 @@ final class PrimeMoverDesign extends UnitDesign {
     /** The corners of a rectangle across z at {@code z}: x from x0 to x1, y from y0 to y1. */
     static double[][] across(double x0, double y0, double x1, double y1, double z) {
         return new double[][]{{x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}};
-    }
-
-    /** The corners of a level rectangle at {@code y}: x from x0 to x1, z from z0 to z1. */
-    static double[][] level(double x0, double z0, double x1, double z1, double y) {
-        return new double[][]{{x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}};
     }
 
     /**
