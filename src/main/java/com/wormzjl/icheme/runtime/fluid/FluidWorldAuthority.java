@@ -2573,7 +2573,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
                     // The roof glides from the level the node cell saved: read before the cell takes this view (publishTank).
                     if(record.spec().open())displays.publishTank(record,level,pos,presented);
                     receiver.acceptFluidView(presented);instruments.publish(id,presented);
-                    displays.publishMover(record,level,pos);
+                    var heat=record.device().heat();
+                    if(heat!=null&&heat.fans()) {
+                        long column=record.device().suspendedBy();
+                        var reading=presented.heat();
+                        double fans=column!=0?columns.fanSpeed(column,id):reading!=null&&reading.fans()!=null?reading.fans():0;
+                        displays.publishFan(record,level,pos,fans);
+                    } else displays.publishMover(record,level,pos);
                     return true;}
                 if(unboundBindings.add(id))IChemE.LOGGER.warn("fluid_binding={} status=UNBOUND detail=Loaded vessel cell mismatch; saved inventory and topology retained",id);
                 return false;

@@ -98,13 +98,12 @@ public final class MachineAnimation {
                 var origin = cell.origin();
                 if (cell.isRemoved() || cell.getLevel() != level || shape == null || origin == null) continue;
                 boolean liveRotation = RotationAnimation.live(shape);
-                boolean moving = running && MoverSounds.running(cell);
-                double speedScale = moving ? 1 : 0;
+                double speedScale = running ? MoverSounds.motionScale(cell) : 0;
                 if(shape.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER){
                     var node=ShapeRasterizer.fluidCell(shape);
                     double ticks=level.getGameTime()+event.getPartialTick().getGameTimeDeltaPartialTick(false);
                     var display=TankRenderer.get(origin.offset(node.x(),node.y(),node.z()),ticks);
-                    speedScale=moving&&display!=null?display.fanSpeed():0;
+                    speedScale=running&&display!=null?display.fanSpeed():0;
                 }
                 var parts = ShapeRasterizer.moving(shape, EquipmentShellModel.detail());
                 double unitPhase = Math.floorMod(31L * origin.getX() + 7L * origin.getY() + origin.getZ(), 97) / 97.0;

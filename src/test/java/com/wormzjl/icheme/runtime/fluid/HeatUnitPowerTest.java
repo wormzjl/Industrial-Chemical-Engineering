@@ -72,6 +72,17 @@ class HeatUnitPowerTest {
     }
 
     @Test
+    void publishedCoolerMotionRequiresPowerAndAnOperatingSpeed() {
+        var target = new com.wormzjl.icheme.network.FluidNetwork.Target(net.minecraft.core.BlockPos.ZERO, 10);
+        var off = new com.wormzjl.icheme.network.FluidNetwork.MoverState(target, false, false, 0);
+        assertEquals(off, Displays.fanMotion(target, false, 1));
+        assertEquals(off, Displays.fanMotion(target, true, Double.NaN));
+        assertEquals(off, Displays.fanMotion(target, true, 0));
+        assertEquals(new com.wormzjl.icheme.network.FluidNetwork.MoverState(target, false, true, .4f),
+                Displays.fanMotion(target, true, .4));
+    }
+
+    @Test
     void anUnpoweredCoolerRunsAtNaturalDraughtAndKeepsItsFanSetting() {
         var unit = new HeatUnit(HeatSides.Unit.AIR_COOLER, HeatSides.Side.PROCESS, 1, 0);
         assertEquals(1, unit.control().share(), "a new cooler's fans run at full speed");

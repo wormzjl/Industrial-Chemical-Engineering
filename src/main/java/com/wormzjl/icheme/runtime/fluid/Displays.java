@@ -27,7 +27,7 @@ final class Displays {
     private final Display<TankDisplay.Glide> tankDisplay;
     /** A sight glass is checked by its block state before its block entity. */
     private final Display<PipePresentation.SightGlass> sightGlassDisplay;
-    /** A constructed mover at its fluid cell, or (W10c, owner 2026-11-04) an in-line mover at its pipe block. */
+    /** A mover or air cooler at its fluid cell, or an in-line mover at its pipe block. */
     private final Display<com.wormzjl.icheme.network.FluidNetwork.MoverState> moverDisplay;
     /**
      * The cadence displays, at their device's slot of the 100-tick cadence (code base review R10): the flares' flames (batch
@@ -52,7 +52,12 @@ final class Displays {
         sightGlassDisplay=Display.bucket(this::online,Displays::inRange,this::sightGlassWatchable,
                 this::observeWatched,this::refreshObserved,(player,pos,target,sample)->com.wormzjl.icheme.network.FluidNetwork.sendSightGlass(player,target,sample));
         moverDisplay=Display.bucket(this::online,Displays::moverRange,
-                (player,level,target)->{var record=watchable(player,level,target,Displays::moverRange);return record!=null&&record.device().control() instanceof FlowControl.Mover;},
+                (player,level,target)->{
+                    var record=watchable(player,level,target,Displays::moverRange);
+                    if(record==null)return false;
+                    var device=record.device();
+                    return device.control() instanceof FlowControl.Mover||device.heat()!=null&&device.heat().fans();
+                },
                 this::refreshObserved,this::refreshObserved,(player,pos,target,state)->com.wormzjl.icheme.network.FluidNetwork.sendMover(player,state));
         flareDisplay=Display.cadence(this::online,Displays::moverRange,
                 (player,level,target)->{var record=watchable(player,level,target,Displays::moverRange);return record!=null&&record.device().flare();},
@@ -351,6 +356,19 @@ final class Displays {
     private net.minecraft.server.level.ServerPlayer online(UUID player){return authority.server.getPlayerList().getPlayer(player);}
     /** The mover state last published for device {@code id} (a read), or null. */
     com.wormzjl.icheme.network.FluidNetwork.MoverState publishedMover(long id){return moverDisplay.published(id);}
+    /** The same position-and-identity watch carries the actual air cooler fan share. */
+    void publishFan(WorldTopologyLedger.Registration record,net.minecraft.server.level.ServerLevel level,BlockPos pos,double share) {
+        long id=record.device().id();
+        var target=new com.wormzjl.icheme.network.FluidNetwork.Target(pos,id);
+        moverDisplay.publish(id,pos,target,fanMotion(target,authority.electric.powered(id),share),level);
+    }
+
+    static com.wormzjl.icheme.network.FluidNetwork.MoverState fanMotion(
+            com.wormzjl.icheme.network.FluidNetwork.Target target,boolean powered,double share) {
+        float speed=powered&&Double.isFinite(share)?(float)Math.clamp(share,0,1):0;
+        return new com.wormzjl.icheme.network.FluidNetwork.MoverState(target,false,speed>0,speed);
+    }
+
     void publishMover(WorldTopologyLedger.Registration record,net.minecraft.server.level.ServerLevel level,BlockPos pos) {
         if(!(record.device().control() instanceof FlowControl.Mover mover))return;
         long id=record.device().id();var target=new com.wormzjl.icheme.network.FluidNetwork.Target(pos,id);

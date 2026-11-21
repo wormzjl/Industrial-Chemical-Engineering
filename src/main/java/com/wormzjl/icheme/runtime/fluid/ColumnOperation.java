@@ -374,6 +374,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** The run of unit {@code unit}, or null. */
     Run run(long unit){return runs.get(unit);}
+    /** The last booked speed of a powered air-condenser bank held by this column. */
+    double fanSpeed(long unit,long side) {
+        var run=runs.get(unit);
+        return run==null||run.unpoweredFans.contains(side)||!Double.isFinite(run.fans)?0:run.fans;
+    }
     /** The status line of unit {@code unit}: its run's, or STOPPED; with the cooling water its valves pass (U2). */
     public String status(long unit){var r=runs.get(unit);return r==null?"STOPPED":r.status+water(topology.column(unit));}
     /**
