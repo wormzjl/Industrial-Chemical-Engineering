@@ -375,6 +375,8 @@ class ConstructorColumnTest {
                 "right+", "up", "up-", "up+"), slots(drum));
         // The material of construction (shape fields 13): the draft's latched; a form without a fluid device shows none.
         assertTrue(buttons(drum).get("material:CARBON_STEEL").latched() && buttons(drum).get("material:NICKEL_ALLOY").active());
+        assertEquals(t.get("metallurgy.carbon_steel"), buttons(drum).get("material:CARBON_STEEL").text());
+        assertEquals(t.get("metallurgy.nickel_alloy"), buttons(drum).get("material:NICKEL_ALLOY").text());
         assertEquals(List.of("paint", "build"), drum.footer().stream().map(Column.Button::key).toList());
         var lying = ConstructorColumn.design(design(Form.CROSSWISE, 2, 6, 3, 3, 0, 0), t);
         assertTrue(buttons(lying).get("axis:crosswise").latched() && buttons(lying).get("axis:lengthwise").active());
