@@ -53,6 +53,13 @@ public class EngineeringExport {
     exchangerBypass("EXCHANGER_TUBE_BYPASS_LARGE", large, EquipmentShape.ExchangerBypass.TUBE);
     exchangerBypass("EXCHANGER_SHELL_BYPASS_SMALL", small.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL);
     exchangerBypass("EXCHANGER_SHELL_BYPASS_LARGE", large, EquipmentShape.ExchangerBypass.SHELL);
+    exchangerBypass("EXCHANGER_TUBE_PAIRED", s, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
+    exchangerBypass("EXCHANGER_SHELL_PAIRED", s, EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+    exchangerBypass("EXCHANGER_CROSSFLOW_PAIRED", s.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+    exchangerBypass("EXCHANGER_TUBE_PAIRED_SMALL", small, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
+    exchangerBypass("EXCHANGER_SHELL_PAIRED_SMALL", small.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+    exchangerBypass("EXCHANGER_TUBE_PAIRED_LARGE", large, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
+    exchangerBypass("EXCHANGER_SHELL_PAIRED_LARGE", large, EquipmentShape.ExchangerBypass.SHELL_PAIRED);
    }
    else if(kind==EquipmentShape.Kind.PLUNGER_PUMP){emit("PLUNGER_PUMP",s);emit("PLUNGER_PUMP_LARGEST",EquipmentShape.unit(kind,4,1,heading,0));}
    else if(kind==EquipmentShape.Kind.VERTICAL_HEATER){
@@ -156,6 +163,7 @@ public class EngineeringExport {
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());var legs=new ArrayList<double[]>();for(int i=0;i<plan.n();i++)legs.add(s.transform().point(plan.at(plan.legs(),plan.leg(i),0)));data.put("supportLegs",legs);data.put("legRadius",plan.wl()/2);}
   data.put("shaftPorts",ShapeRasterizer.shafts(s));
   data.put("processPorts",ShapeRasterizer.ports(s).stream().map(p->{var n=s.nozzles().get(p.nozzle());return Map.of("role",n.role().name(),"cell",p.cell(),"normal",new int[]{p.dx(),p.dy(),p.dz()},"face",s.transform().point(n.face()),"base",s.transform().point(n.base()),"outsideDiameter",pipeCode==0?n.defaultOd():PipeSizes.outsideOf(pipeCode));}).toList());
+  if (bypass != null && s.exchangerBypass().paired()) pairedExchanger(data, s, bypass);
   if(s.bootPlace()!=null){var b=s.bootPlace();double a=s.axis(),r=s.radius();data.put("boot",Map.of("axis",s.transform().point(new double[]{a,b.station(),a}),"top",s.transform().point(new double[]{a-r,b.station(),a}),"bottom",s.transform().point(new double[]{a-r-b.length()-b.diameter()/4,b.station(),a}),"diameter",b.diameter(),"length",b.length()));}
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());data.put("topPlatform",Map.of("centre",s.transform().point(new double[]{plan.a(),plan.level()+Access.DECK,plan.a()}),"radius",plan.rp()));}
   if(s.kind()==EquipmentShape.Kind.TANK){data.put("mechanicalLevelBounds",TankGaugeGeometry.bounds(s));data.put("optionalGaugePolygons",ShapeRasterizer.tankGauge(s).stream().map(p->Map.of("v",p.positions(),"m",p.material().name())).toList());}
@@ -169,6 +177,21 @@ public class EngineeringExport {
   if(s.designed()&&s.kind().unit()){var u=ProcessUnit.of(s);if(u.terminalBox!=null)data.put("terminal",s.transform().point(u.terminalBox));}
   appendServiceGeometry(data,socket,power);
   finish(id,data);
+ }
+ static void pairedExchanger(Map<String,Object> data,EquipmentShape shape,ExchangerBypassRoute bypass) {
+  var ports = ExchangerPlantPorts.of(shape, bypass).stream().map(port -> {
+   var normal = LineGeometry.STEPS[port.face().ordinal()];
+   var cell = port.cell();
+   var face = new double[]{cell.x()+.5+.5*normal[0], cell.y()+.5+.5*normal[1], cell.z()+.5+.5*normal[2]};
+   int sign = port.id().inlet() ? -1 : 1;
+   var flow = new int[]{sign*normal[0], sign*normal[1], sign*normal[2]};
+   return Map.of("id", port.id().name(), "role", port.id().role().name(), "cell", cell,
+     "face", face, "outward", normal, "flowDirection", flow, "firstPipeCell", port.firstPipe());
+  }).toList();
+  data.put("plantConnections", ports);
+  data.put("trimValves", List.of(
+    Map.of("id", "CV1", "cell", bypass.pipes().get(bypass.exchangerValveIndex()).cell()),
+    Map.of("id", "CV2", "cell", bypass.pipes().get(bypass.valveIndex()).cell())));
  }
  static void appendServiceGeometry(Map<String,Object> data,SocketGeometry.Socket socket,SocketGeometry.Socket power){
   var example=new ArrayList<Map<String,Object>>();

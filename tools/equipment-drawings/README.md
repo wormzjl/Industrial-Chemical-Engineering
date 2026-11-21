@@ -52,6 +52,13 @@ python tools/equipment-drawings/exchanger_trim_proposal.py --geometry tmp/equipm
 
 The three PNGs show Standard tube bypass, Standard shell bypass and Crossflow shell bypass. The output also includes `plant-connections.json` with the proposed north-facing face coordinates, outward vectors, flow directions and adjacent pipe cells. The overlays are design geometry for review.
 
+The installed layout can be drawn and labelled from the production mesh and attachment data. Run the native export at its default north heading for these labelled sheets.
+
+```text
+python tools/equipment-drawings/update.py --only EXCHANGER_TUBE_PAIRED,EXCHANGER_SHELL_PAIRED,EXCHANGER_CROSSFLOW_PAIRED --output-dir tmp/equipment-drawings/hx-installed
+python tools/equipment-drawings/exchanger_trim_proposal.py --installed --geometry tmp/equipment-drawings/hx-installed/geometry --output-dir tmp/exchanger-trim-installed
+```
+
 ## Dependencies
 
 - Java 21 and this project's Gradle wrapper. The launcher uses `JAVA_HOME` or Java on `PATH` to invoke the project's wrapper JAR directly, avoiding Windows batch-shell quoting. It compiles current main sources and its own exporter through `export.init.gradle`; it starts no client or test suite. Respect the repository's concurrent Gradle limit. Gradle runs offline, so normal project dependencies must already be cached; bootstrap the project's ordinary build dependencies separately if needed.

@@ -21,6 +21,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
 import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import java.util.Comparator;
 import java.util.List;
@@ -42,16 +43,22 @@ final class ExchangerOverviewPrototypes {
             "N-decane", 447.3, "N-dodecane", 489.5, "N-tetradecane", 526.7, "Water", 373.15);
 
     private enum State {
-        TUBE_AUTO, TUBE_DRY, SHELL_MANUAL, SHELL_DUTY, SHELL_REVERSED, NO_BYPASS
+        TUBE_AUTO, TUBE_DRY, SHELL_MANUAL, SHELL_DUTY, SHELL_REVERSED, TUBE_LEGACY, NO_BYPASS;
+
+        boolean paired() { return this != TUBE_LEGACY && this != NO_BYPASS; }
     }
 
     private record Stream(Role role, Side side, boolean inlet, FluidView.Port port) {
         String suffix() { return role.name().toLowerCase(Locale.ROOT); }
-        String name() { return GuiPrototypes.Door.tr("gui.icheme.vessel.role." + suffix()); }
-        ExchangerFigure.Connection connection() {
-            String label = GuiPrototypes.Door.tr("gui.icheme.heat.port." + suffix());
+        String name(boolean paired) {
+            if (!paired) return GuiPrototypes.Door.tr("gui.icheme.vessel.role." + suffix());
+            return ExchangerPlantPorts.Id.of(role).name() + " · "
+                    + GuiPrototypes.Door.tr("gui.icheme.fluid.overview.exchanger." + suffix());
+        }
+        ExchangerFigure.Connection connection(boolean paired) {
+            String label = paired ? name(true) : GuiPrototypes.Door.tr("gui.icheme.heat.port." + suffix());
             var flow = ExchangerFigure.Flow.at(inlet, port == null ? null : port.massFlow());
-            return new ExchangerFigure.Connection(role.name(), side, inlet, flow, label, List.of(name()));
+            return new ExchangerFigure.Connection(role.name(), side, inlet, flow, label, List.of(name(paired)), paired);
         }
     }
 
@@ -66,6 +73,7 @@ final class ExchangerOverviewPrototypes {
                 overview("shell-duty-reader", State.SHELL_DUTY, 620, 470, false, false),
                 overview("shell-reversed", State.SHELL_REVERSED, 464, 254, true, false),
                 overview("tube-dry", State.TUBE_DRY, 464, 254, true, false),
+                overview("tube-single-valve-save", State.TUBE_LEGACY, 464, 254, true, false),
                 overview("no-bypass-waiting-and-idle", State.NO_BYPASS, 464, 254, false, false),
                 constructionSheet(true),
                 constructionSheet(false));
@@ -90,11 +98,11 @@ final class ExchangerOverviewPrototypes {
                 readings(d, places.readings(), input, state);
             }
             if (!places.compact() || diagram) {
-                var figure = new ExchangerFigure.Input(streams.stream().map(Stream::connection).toList(), branch(trim));
+                var figure = new ExchangerFigure.Input(streams.stream().map(s -> s.connection(state.paired())).toList(), branch(trim));
                 var drawing = ExchangerFigure.layout(d.well(places.figure()), figure, d.m);
                 ExchangerFigure.draw(d.c, drawing, selected.role().name());
             }
-            composition(d, places, streams, selected, diagram || state == State.SHELL_DUTY);
+            composition(d, places, streams, selected, diagram || state == State.SHELL_DUTY, state.paired());
         }, !diagram);
     }
 
@@ -155,14 +163,16 @@ final class ExchangerOverviewPrototypes {
         var texts = GuiPrototypes.TEXTS;
         return switch (state) {
             case TUBE_AUTO -> new ExchangerOverview.Trim(Side.TUBE, editor, true, Mode.OUTLET_TEMPERATURE,
-                    1.08, .18, .57, null);
+                    1.08, .18, .57, null, true, .79);
             case TUBE_DRY -> new ExchangerOverview.Trim(Side.TUBE, editor, false, Mode.OFF, 0.0, 0.0, .21,
-                    texts.get("overview.exchanger.status.dry"));
-            case SHELL_MANUAL -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, 2.3, .2, .71, null);
+                    texts.get("overview.exchanger.status.dry"), true, .84);
+            case SHELL_MANUAL -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, 2.3, .2, .71, null, true, .66);
             case SHELL_DUTY -> new ExchangerOverview.Trim(Side.SHELL, editor, true, Mode.DUTY, 2.3, .2, 1.0,
-                    texts.get("overview.exchanger.status.fully_open"));
+                    texts.get("overview.exchanger.status.fully_open"), true, .42);
             case SHELL_REVERSED -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, -1.08, null, .57,
-                    texts.get("overview.exchanger.status.reversed"));
+                    texts.get("overview.exchanger.status.reversed"), true, .82);
+            case TUBE_LEGACY -> new ExchangerOverview.Trim(Side.TUBE, editor, true, Mode.OUTLET_TEMPERATURE,
+                    1.08, .18, .57, null);
             case NO_BYPASS -> null;
         };
     }
@@ -184,7 +194,8 @@ final class ExchangerOverviewPrototypes {
         if (trim == null) return null;
         return new ExchangerFigure.Branch(trim.side(), ExchangerFigure.Flow.at(true, trim.bypassFlow()),
                 List.of("Exchanger inlet nozzle"), List.of("Exchanger outlet nozzle"),
-                List.of("Inlet tee"), List.of("Outlet tee"), List.of("Bypass control valve"), List.of("Bypass flowmeter"));
+                List.of("Inlet tee"), List.of("Outlet tee"), List.of("Bypass control valve"), List.of("Bypass flowmeter"),
+                trim.paired() ? List.of("CV1 · Exchanger inlet valve") : List.of());
     }
 
     private static void readings(GuiPrototypes.Door d, Rect area, ExchangerOverview.Input input, State state) {
@@ -228,7 +239,7 @@ final class ExchangerOverviewPrototypes {
     }
 
     private static void composition(GuiPrototypes.Door d, VesselOverview.Layout places, List<Stream> streams, Stream selected,
-                                    boolean phaseView) {
+                                    boolean phaseView, boolean paired) {
         var outer = places.composition();
         var glass = d.well(outer);
         center(d, GuiPrototypes.TEXTS.get("overview.composition"), glass.x() + glass.w() / 2, glass.y() + 5, Palette.MUTED);
@@ -238,7 +249,7 @@ final class ExchangerOverviewPrototypes {
             var sample = stream.port() == null ? null : VesselComposition.stream(stream.port(), COMPONENTS, WEIGHTS, null);
             CompositionPhase phase = phaseView && stream == selected
                     ? stream.side() == Side.TUBE ? CompositionPhase.ORGANIC : CompositionPhase.AQUEOUS : null;
-            return OperationReadouts.vesselCard(stream.role().name(), stream.name(), false, sample, phase, UNITS,
+            return OperationReadouts.vesselCard(stream.role().name(), stream.name(paired), false, sample, phase, UNITS,
                     GuiPrototypes.DIALOG, id -> id, Comparator.comparingDouble(BOILING_POINT::get), places.compact())
                     .withHeaderColour(ExchangerFigure.colour(stream.side()));
         }).toList();

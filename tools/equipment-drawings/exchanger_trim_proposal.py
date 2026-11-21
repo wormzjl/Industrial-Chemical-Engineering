@@ -1,4 +1,4 @@
-"""Render the proposed two-valve exchanger and its four pipe-tool attachment faces."""
+"""Render two-valve exchanger layouts and their four pipe-tool attachment faces."""
 import argparse
 import json
 import os
@@ -43,7 +43,8 @@ class Port:
 
     @property
     def direction(self):
-        return {(0, -1, 0): "Down", (0, 1, 0): "Up", (0, 0, -1): "North", (0, 0, 1): "South"}[self.outward]
+        return {(0, -1, 0): "Down", (0, 1, 0): "Up", (0, 0, -1): "North", (0, 0, 1): "South",
+                (-1, 0, 0): "West", (1, 0, 0): "East"}[self.outward]
 
     @property
     def inlet(self):
@@ -257,8 +258,18 @@ def flow_diagram(draw, fitted):
 
 
 def draw_sheet(data, native_mesh, valve_mesh, fitted, out):
-    ports, paths, valves, stands, eye = layout(data, fitted)
-    polys = native_mesh + designed_pipes(paths, valves, stands, ports, valve_mesh)
+    installed = "plantConnections" in data
+    if installed:
+        ports = {p["role"]: Port(p["role"], tuple(p["face"]), tuple(p["outward"]), p["role"].startswith(fitted))
+                 for p in data["plantConnections"]}
+        valve_centres = {v["id"]: np.array([v["cell"][axis] + .5 for axis in ("x", "y", "z")])
+                         for v in data["trimValves"]}
+        eye = [1, .67, -.58] if fitted == "TUBE" else [-1, .70, .77]
+        polys = native_mesh
+    else:
+        ports, paths, valves, stands, eye = layout(data, fitted)
+        polys = native_mesh + designed_pipes(paths, valves, stands, ports, valve_mesh)
+        valve_centres = dict(zip(("CV1", "CV2"), (centre for centre, _ in valves)))
     basis = camera_basis(eye)
     projected = np.concatenate([p @ basis.T for p, _ in polys])[:, :2]
     low, high = projected.min(axis=0), projected.max(axis=0)
@@ -273,9 +284,10 @@ def draw_sheet(data, native_mesh, valve_mesh, fitted, out):
     sheet = Image.new("RGB", (1580, 852), "white")
     draw = ImageDraw.Draw(sheet)
     draw.rectangle((0, 0, 1580, 117), fill=NAVY)
-    crossflow = data["id"].endswith("CROSSFLOW")
+    crossflow = "CROSSFLOW" in data["id"]
     title = f"{fitted.title()}-side bypass" + (" · Crossflow" if crossflow else "")
-    draw.text((40, 23), "SHELL-AND-TUBE EXCHANGER  /  DESIGN PROPOSAL", font=font(16, True), fill="#a2c8d5")
+    profile = "NATIVE GEOMETRY" if installed else "DESIGN PROPOSAL"
+    draw.text((40, 23), f"SHELL-AND-TUBE EXCHANGER  /  {profile}", font=font(16, True), fill="#a2c8d5")
     draw.text((40, 46), title, font=font(40, True), fill="white")
     draw.text((41, 134), "Two control valves on one circuit", font=font(21, True), fill=NAVY)
     draw.text((41, 162), "Rings mark the connection. Arrows show flow.", font=font(17), fill=MUTED)
@@ -304,7 +316,7 @@ def draw_sheet(data, native_mesh, valve_mesh, fitted, out):
         draw.ellipse([tuple(at-9), tuple(at+9)], fill="white", outline=port.colour, width=4)
         tag(draw, anchor, port.tag, port.colour)
 
-    for identifier, (centre, _) in zip(("CV1", "CV2"), valves):
+    for identifier, centre in valve_centres.items():
         at = point(np.array(centre) + UP * 1.02)
         shift = np.array([35, -40]) if identifier == "CV1" else np.array([-13, -50])
         draw.line([tuple(at), tuple(at + shift)], fill=NAVY, width=2)
@@ -326,7 +338,9 @@ def draw_sheet(data, native_mesh, valve_mesh, fitted, out):
     draw.text((1093, 587), "Fitted circuit", font=font(20, True), fill=NAVY)
     flow_diagram(draw, fitted)
     draw.line((40, 800, 1536, 800), fill=RULE)
-    draw.text((40, 817), "1.5 m shell × 9 m length · 2 m saddle setting", font=font(15), fill=MUTED)
+    reference = data["parameters"]
+    dimensions = f"{reference['size']:g} m shell × {reference['length']:g} m length · {reference['support']:g} m saddle setting"
+    draw.text((40, 817), dimensions, font=font(15), fill=MUTED)
     draw.text((1536, 817), "North-facing example   ·   Horizontal faces rotate with equipment heading",
               font=font(15), fill=MUTED, anchor="ra")
     name = f"{fitted.lower()}-side" + ("-crossflow" if crossflow else "")
@@ -340,13 +354,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--geometry", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--installed", action="store_true", help="Use the paired station model and contact data from the native export.")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    _, valve_mesh = native(args.geometry / "CONTROL_VALVE.json")
+    if args.installed:
+        scenes = (("EXCHANGER_TUBE_PAIRED", "TUBE"), ("EXCHANGER_SHELL_PAIRED", "SHELL"),
+                  ("EXCHANGER_CROSSFLOW_PAIRED", "SHELL"))
+        valve_mesh = None
+    else:
+        scenes = (("EXCHANGER_STANDARD", "TUBE"), ("EXCHANGER_STANDARD", "SHELL"), ("EXCHANGER_CROSSFLOW", "SHELL"))
+        _, valve_mesh = native(args.geometry / "CONTROL_VALVE.json")
     schedule = {}
-    for kind, side in (("STANDARD", "TUBE"), ("STANDARD", "SHELL"), ("CROSSFLOW", "SHELL")):
-        data, mesh = native(args.geometry / f"EXCHANGER_{kind}.json")
-        schedule[f"{kind}_{side}"] = draw_sheet(data, mesh, valve_mesh, side, args.output_dir)
+    for scene, side in scenes:
+        data, mesh = native(args.geometry / f"{scene}.json")
+        schedule[f"{scene.removeprefix('EXCHANGER_')}_{side}"] = draw_sheet(data, mesh, valve_mesh, side, args.output_dir)
     (args.output_dir / "plant-connections.json").write_text(json.dumps(schedule, indent=2) + "\n", encoding="utf-8")
 
 
