@@ -26,6 +26,7 @@ import java.util.List;
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
     private static final double RADIATOR_RECESS = .07;
+    private static final double CYLINDER_BANK_ANGLE = Math.toRadians(25);
     /** The fuel line's speed at the rated fuel, m/s: a liquid's 1.5, a gas's 20 at its supply's pressure. */
     static final double LIQUID_SPEED = 1.5, GAS_SPEED = 20;
     /** The coil's steam line, m/s, at 40 bar and 400 °C (13 kg/m³), and its water line, m/s. */
@@ -342,37 +343,52 @@ final class PrimeMoverDesign extends UnitDesign {
         }
     }
 
-    /** The inline engine's continuous casting and low individual covers. Its exhaust manifold runs along the side. */
+    /** The inline engine's inclined casting, with head covers and exhaust runners in the same frame. */
     private static double[] engineInlineBlock(ProcessUnit u, double x, double width, double crank, double top,
                                                double start, double end, int cylinders, double pipeRadius) {
-        double shoulder = top - .15 * width, deck = top - .065 * width;
+        double sn = DeterministicMath.sin(CYLINDER_BANK_ANGLE), cs = DeterministicMath.cos(CYLINDER_BANK_ANGLE);
+        double[] root = {x, crank, 0}, up = {sn, cs, 0}, across = {cs, -sn, 0};
+        double rise = top - crank, deckRise = rise - .065 * width;
+        var shoulder = plus(root, up, rise - .15 * width);
+        var deck = plus(root, up, deckRise);
         double lowerHalf = .38 * width, headHalf = .28 * width;
+        var nearShoulder = plus(shoulder, across, lowerHalf);
         double z0 = start + .09, z1 = end - .09;
         u.extrude(List.of(new double[]{x - lowerHalf, crank - .01}, new double[]{x + lowerHalf, crank - .01},
-                new double[]{x + lowerHalf, shoulder}, new double[]{x + headHalf, deck},
-                new double[]{x - headHalf, deck}, new double[]{x - lowerHalf, shoulder}), z0, z1, Material.MACHINE);
-        u.solids.add(Solid.box(new double[]{x - lowerHalf, crank, z0}, new double[]{x + lowerHalf, shoulder, z1}));
-        u.solids.add(Solid.box(new double[]{x - headHalf, shoulder, z0}, new double[]{x + headHalf, deck, z1}));
+                nearShoulder, plus(deck, across, headHalf), plus(deck, across, -headHalf),
+                plus(shoulder, across, -lowerHalf)), z0, z1, Material.MACHINE);
+        u.solids.add(Solid.box(new double[]{x - .30 * width, crank, z0}, new double[]{x + .30 * width, nearShoulder[1], z1}));
+        var body = plus(root, up, deckRise / 2);
+        body[2] = (z0 + z1) / 2;
+        u.solids.add(Solid.block(body, times(across, headHalf), times(up, deckRise / 2), new double[]{0, 0, (z1 - z0) / 2}));
 
-        double headerX = x - .425 * width, headerY = top - .10 * width;
+        var exhaust = plus(root, up, rise - .10 * width);
+        var header = plus(exhaust, across, -.425 * width);
+        var runnerRoot = plus(exhaust, across, -.26 * width);
+        var runnerDirection = times(across, -1);
         double pitch = (end - start - .4) / cylinders;
+        double coverHeight = rise - deckRise;
+        var coverX = times(across, .25 * width);
+        var coverY = times(up, (coverHeight + .01) / 2);
+        var coverZ = new double[]{0, 0, .43 * pitch};
         var pipework = u.mesh.pipework();
         for (int k = 0; k < cylinders; k++) {
             double z = start + .2 + pitch * (k + .5);
-            u.box(new double[]{x - .25 * width, deck - .01, z - .43 * pitch},
-                    new double[]{x + .25 * width, top, z + .43 * pitch}, Material.MOTOR_PLAIN, true);
-            var runner = Frame.of(new double[]{0, headerY, z}, 0, -1);
-            pipework.prism(runner, .6 * pipeRadius, -(x - .26 * width), -headerX, 8, Material.PIPE);
+            var cover = plus(deck, up, (coverHeight - .01) / 2);
+            cover[2] = z;
+            u.mesh.block(cover, coverX, coverY, coverZ, Material.MOTOR_PLAIN);
+            u.solids.add(Solid.block(cover, coverX, coverY, coverZ));
+            var runner = new Frame(new double[]{runnerRoot[0], runnerRoot[1], z}, runnerDirection, new double[]{0, 0, 1});
+            pipework.prism(runner, .6 * pipeRadius, 0, .165 * width, 8, Material.PIPE);
         }
-        return new double[]{headerX, headerY};
+        return header;
     }
 
     /** Inclined cylinder castings and head covers, with short manifold runners above them. Returns the header centre. */
     private static double[] engineCylinderBank(ProcessUnit u, double x, double width, double crank, double top,
                                                double start, double end, int cylinders, int side, double pipeRadius) {
         double rise = top - crank, pitch = (end - start - .4) / cylinders;
-        double angle = Math.toRadians(25);
-        double sn = DeterministicMath.sin(angle), cs = DeterministicMath.cos(angle);
+        double sn = DeterministicMath.sin(CYLINDER_BANK_ANGLE), cs = DeterministicMath.cos(CYLINDER_BANK_ANGLE);
         double[] up = {side * sn, cs, 0}, out = {side * cs, -sn, 0};
         double base = crank - .06 * rise, stem = (top - base) / cs;
         double rootX = x + side * .12 * width;
@@ -407,7 +423,7 @@ final class PrimeMoverDesign extends UnitDesign {
 
     /**
      * An engine with an upright radiator at the free end (front). Medium-speed sets are taller and longer, with two
-     * rows of fans. The inline engine has a cast block and low head covers. V engines have two inclined cylinder banks.
+     * rows of fans. The inline engine has one inclined bank and low head covers. V engines have two inclined banks.
      * The heads feed the round exhaust headers. At the shaft end the
      * turbocharger (two from 15 MW) sits above the flywheel housing, with the exhaust flange on top and the coupling behind.
      */
