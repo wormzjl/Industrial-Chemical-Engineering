@@ -2,8 +2,9 @@
 
 Status planned since 2026-11-21. Lane equipment. Class DEFECT. Worktree branch `claude/large-column-surface-shader-f22680`.
 
-The design starts with [manufacturer references for all nine turbine models and the steam-coil option](GAS_TURBINE_MODEL_REVIEW.md). The reference ratings identify comparable machines. The mod uses its own shaft ratings and separately placed generators.
+The design starts with [close-range photos of assembled turbines](GAS_TURBINE_MODEL_REVIEW.md#exterior-photos-for-modeling), anchored to the owner's turbine-hall photo. Supporting manufacturer references cover all nine turbine models and the steam-coil option. The mod uses its own shaft ratings and separately placed generators.
 
 ## History
 
 - 2026-11-21. Mapped the catalog to manufacturer photos, package drawings, turbine cutaways and heat-recovery installations. Compared the published arrangements with the current mesh and recorded design choices for the first preview.
+- 2026-11-21. Added close-range photos of assembled 6B, 9E, 9FA/9FB, Taurus 60 and LM6000 turbines after the owner supplied a turbine-hall reference. Prioritized the casing profile, insulated exterior pipework, structural mounts and service access.

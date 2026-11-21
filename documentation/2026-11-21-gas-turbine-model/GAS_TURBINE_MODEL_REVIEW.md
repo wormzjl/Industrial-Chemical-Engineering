@@ -1,8 +1,20 @@
 # Gas turbine model references
 
+## Exterior photos for modeling
+
+The owner's turbine-hall photo sets the visual target for the exposed machine. It shows the assembled, stepped casing, bolted collars, large insulated pipework, and structural mounts. The model of the photographed machine is unconfirmed. The strongest matches below show the turbine body at working distance. Service and transport photographs can leave inlet and exhaust ducts detached.
+
+| Reference | What the photograph shows |
+|---|---|
+| **Baker Hughes Frame 6/1B** | Closest photo for the owner's pipework reference. The close side view shows the casing through several large curved and flanged pipes, with a separate support frame carrying trays and smaller lines. Use this for the HD-45 external connections and supports. [Full photo](https://img.directindustry.es/images_di/photo-g/205103-17135479.jpg) [Baker Hughes product listing](https://www.directindustry.es/prod/baker-hughes/product-205103-2440949.html) |
+| **GE Frame 9E** | Best three-quarter view of the complete heavy-frame silhouette. The machine in the service hall shows a strong horizontal split flange and bolts, stepped casing diameters, a bearing support, and raised service platforms. The visible end is open in this service view. [Full photo](https://geframe9e.com/IMG_3874.jpg) [Gforce photo gallery](https://geframe9e.com/) |
+| **GE 9FA and 9FB** | GE's photographs show the assembled F-class bodies on transport stands. Use the casing silhouette, flanged sections and supports for HD-300. The Sembcorp contractor's site photos show the installed transition from the 9FA diffuser to the silencer. [GE Heavy Duty Gas Turbine Products, printed pp. 13 and 15](https://documents.dps.ny.gov/public/Common/ViewDoc.aspx?DocRefId=%7BD6395762-59F1-4FB8-AC2D-2FBC25F6E002%7D&DocTitle=NRG+Astoria+Repowering+Project+Proposal+-+Appendix+8+-+GE+Qualifications+-+GE+Heavy+duty+gas+turbine+products) [DEKOMTE installation photos](https://www.dekomte.com/us/case-study/sembcorp-pulau-sakra-power-plant/) |
+| **Solar Taurus 60** | Two angles through the open skid frame show the wrapped hot section, fitted pipe runs and auxiliaries mounted below the turbine. Use this as the compact industrial comparison. [Two-photo view](https://assets.zyrosite.com/cdn-cgi/image/format%3Dauto%2Cw%3D768%2Ch%3D450%2Cfit%3Dcrop/mnlnkbv6oZi81q9V/taurus-60--2-2025-04-07-114944-dJoZNBPJJOc4J0qy.jpg) [Supplier gallery](https://maxpowerplants.com/solar-turbine-taurus-60-5200-kw-50-hz-fully-rebuilt) |
+| **GE LM6000** | GE's shop photo shows the round inlet frame, bolted casing and grouped external tubing. VBR's inspection photo adds a view of the service position inside the package. [GE exterior photo](https://www.gevernova.com/content/dam/gepower-new/global/en_US/images/gas-new-site/services/gas-turbines/upgrades/lm6000-fast-start/hero-lm6000-fast-start-upgrade-small.jpg) [VBR inspection photo](https://vbr-turbinepartners.com/wp-content/uploads/2025/03/VBR-LM6000-Engine-Health-Assesment.pdf) |
+
 ## Reference machines
 
-The mod lists rated turbine shaft power. Manufacturer power-generation pages may quote electrical output. The pairings below are visual references in comparable size classes.
+The mod lists rated turbine shaft power. Manufacturer power-generation pages may quote electrical output. The pairings below are supporting references for size class, ducts and plant layout.
 
 | Mod model | Manufacturer reference | Parts to study |
 |---|---|---|
