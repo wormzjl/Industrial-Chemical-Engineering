@@ -64,7 +64,7 @@ Optional client Low detail caps the shell's angular samples at 24 and uses the s
 
 ## Factory instrument locations
 
-Both drafts own inlet/basin temperature probes and a built-in basin level head at the retained gauge location. They have no new player-installed equipment sensor mounts. `EquipmentInstruments` provides their datums and `InstrumentWiring` the reinforced roots, protected drops and surface finish to the supported service enclosure. Factory level includes liquids plus solids and excludes gas. `BuiltInInputs` exposes accepted water inlet/outlet P/T and basin level through C1; no fresh Merkel/property solve occurs when a controller opens. Preview, placed heads and native drawings share these locations.
+Both drafts have a basin temperature probe and a factory basin level head. `EquipmentInstruments` supplies their locations and `InstrumentWiring` draws their roots, cable drops and runs to the service enclosure. The hot-water inlet is clear of factory probe hardware and wiring. The Overview and `BuiltInInputs` read accepted inlet conditions from the process stream. Factory level includes liquids and retained solids. The constructor preview, placed model and native drawings share the instrument geometry.
 
 ## Service ports and shared visuals
 

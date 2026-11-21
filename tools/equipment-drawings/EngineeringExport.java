@@ -44,6 +44,10 @@ public class EngineeringExport {
     emit("AIR_COOLER_BANK_MAX",EquipmentShape.unit(kind,6,12,heading,design.defaultSupport(6,12),new ProcessUnit.Bank(2,1)));
     emit("AIR_COOLER_BANK_MAX_PIPE",EquipmentShape.unit(kind,3,4,heading,design.defaultSupport(3,4),new ProcessUnit.Bank(2,2)),PipeSizes.code(PipeSizes.MAX_OUTSIDE));
    }
+   else if (kind.coolingTower()) {
+    emit(form.name(), s);
+    emit(form.name() + "_LOW", s, 0, RenderDetail.LOW);
+   }
    else if (kind == EquipmentShape.Kind.EXCHANGER) {
     emit("EXCHANGER_STANDARD", s);
     emit("EXCHANGER_CROSSFLOW", s.withExchangerType(ExchangerType.CROSSFLOW));
@@ -154,7 +158,7 @@ public class EngineeringExport {
   var bypass = ExchangerBypassRoute.of(s);
   var polygons=raw(s,pipeCode,detail,bypass);
   if (bypass != null) polygons.addAll(bypass.preview(detail));
-  var probePlan=EquipmentInstruments.of(s);var active=new HashSet<String>();for(var p:probePlan.probes())if(p.manual())active.add(p.id());var wiring=ShapeRasterizer.instrumentWiring(s,active,RenderDetail.NORMAL,Collections.nCopies(s.nozzles().size(),pipeCode));polygons.addAll(wiring.polygons());
+  var probePlan=EquipmentInstruments.of(s);var active=new HashSet<String>();for(var p:probePlan.probes())if(p.manual())active.add(p.id());var wiring=ShapeRasterizer.instrumentWiring(s,active,detail,Collections.nCopies(s.nozzles().size(),pipeCode));polygons.addAll(wiring.polygons());
   for(var p:probePlan.probes())if(p.manual()||p.display())polygons.addAll(InstrumentGeometry.previewHead(p));
   if(id.contains("_BLANKET")||id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.blanketValve(s));
   if(id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.reliefValve(s));
