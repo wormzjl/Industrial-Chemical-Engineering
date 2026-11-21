@@ -54,6 +54,10 @@ The current constructor already supplies an integrated steam coil at all nine ra
 
 ## Review evidence
 
+The all-size preview sheets are `gas-turbines-same-scale-elevations.png` and `gas-turbines-same-scale-isometric.png` in `tmp/gas-turbine-photo-design/catalog/`. Both preserve 28 output pixels per metre at native size. Each row has the same turbine and intake with either a separate stack transition or a foundation-mounted recovery boiler followed by the stack. The HD-300 carries the 12.9 m body, 2.5 m diffuser, 18 m stack height and 16.1 m boiler foundation from the dimensioned study. The smaller boiler envelopes show proposed packaging space. Detailed boiler sizing and backpressure remain open.
+
+The draft uses the existing mesh drawing primitives and equipment textures without installing a new game layout. The local render inputs, individual views and dimension manifest are in the same preview folder. All nine side-elevation pairs were compared at a common origin, with identical rendered pixels across their shared turbine and intake.
+
 The revised dimensioned side elevations are in `tmp/gas-turbine-photo-design/hd300-scale-and-heat-recovery.png`. They use the same scale and geometry upstream of the flex joint. The 16.1 m recovery foundation is an illustrative game footprint. Boiler duty, gas-side backpressure and operating clearances have no sizing calculation in this drawing. The revision is a design study.
 
 The previous photo-based concept was an offline Java geometry overlay in `tmp/gas-turbine-photo-design/`. The renderer uses the existing game sprites. Preview sheets are `300mw-casing-detail.png`, `chimney-proportion-comparison.png`, and `turbine-variant-sheet.png`. The 5.7, 50, 130 and 300 MW simple-cycle models and the 300 MW steam-coil model were inspected at Normal and Low detail.
