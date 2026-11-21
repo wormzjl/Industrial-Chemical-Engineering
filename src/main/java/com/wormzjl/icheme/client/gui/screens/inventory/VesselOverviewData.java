@@ -247,8 +247,8 @@ final class VesselOverviewData {
         addSources(sources, key, label, published.get(key), texts);
     }
 
-    private static void addSources(List<OverviewSample> sources, String key, String label, @Nullable FluidView.VesselNozzle sample,
-                                   HeatControlColumn.Texts texts) {
+    static void addSources(List<OverviewSample> sources, String key, String label, @Nullable FluidView.VesselNozzle sample,
+                           HeatControlColumn.Texts texts) {
         if (sample == null || sample.entering() == null && sample.leaving() == null) {
             sources.add(new OverviewSample(key, key, label, false, sample != null && sample.sampled(), null));
             return;
