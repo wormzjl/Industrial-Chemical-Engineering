@@ -22,7 +22,7 @@ public final class Column {
      * overwhelmed"; GUI_TOOLKIT_PLAN.md section 11): its rows in a frame, {@link #INSET} px in, under a plate that names the
      * function in a word or two. The plate's hover (or null) says more. The skin draws the frame and the plate.
      * A group may reserve a wider area for unit suffixes so its values can keep longer units beside their boxes.
-     * With compact units, suffix text and its reserved width scale down together from the given full-size width.
+     * Compact units use smaller, bolder glyphs, and their reserved width includes the thicker stroke.
      */
     public record Group(String title, @Nullable String hint, List<Row> rows, int suffixWidth, boolean compactUnits) implements Row {
         public Group(String title, @Nullable String hint, List<Row> rows) {
@@ -205,16 +205,18 @@ public final class Column {
      */
     public static final int UNIT = 23;
     private static final float COMPACT_UNIT_SCALE = 0.80f;
+    private static final float COMPACT_UNIT_BOLD_OFFSET = 0.60f;
     private static final UnitSuffix STANDARD_UNITS = new UnitSuffix(UNIT, 1f);
 
     private record UnitSuffix(int width, float scale) {
         boolean fits(String unit, Measure measure) {
-            return scaledWidth(measure.width(unit), scale) <= width;
+            return suffixExtent(measure.width(unit), scale) <= width;
         }
     }
 
-    private static int scaledWidth(int width, float scale) {
-        return (int) Math.ceil(width * scale);
+    private static int suffixExtent(int width, float scale) {
+        float stroke = scale == 1f ? 0f : COMPACT_UNIT_BOLD_OFFSET;
+        return (int) Math.ceil(width * scale + stroke);
     }
     /** A stepper's width, and the room a {@link Setting}'s two take before its box: [−], 2 px, [+], 2 px. */
     public static final int STEP = 14, STEPPERS = 2 * STEP + 4;
@@ -238,11 +240,21 @@ public final class Column {
 
         /** The available suffix space after the value box, or null when no unit is drawn there. */
         public @Nullable Rect unitSlot() {
-            if (texts.size() <= lead || texts.getLast().isEmpty()) return null;
+            if (unitText().isEmpty()) return null;
             var box = slots.values().iterator().next();
             int x = box.right() + 3;
             int y = mark == null ? box.y() + 5 : mark.y();
             return new Rect(x, y, rect.right() - x, Measure.LINE);
+        }
+
+        /** The rounded-up width occupied by the inline suffix, or zero when it is absent. */
+        public int unitWidth(Measure measure) {
+            String unit = unitText();
+            return unit.isEmpty() ? 0 : suffixExtent(measure.width(unit), unitScale);
+        }
+
+        private String unitText() {
+            return texts.size() > lead ? texts.getLast() : "";
         }
     }
 
@@ -312,8 +324,8 @@ public final class Column {
     private static UnitSuffix unitSuffix(Group group, int w, Measure m) {
         if (!group.compactUnits() && group.suffixWidth() == UNIT) return STANDARD_UNITS;
         float scale = group.compactUnits() ? COMPACT_UNIT_SCALE : 1f;
-        int width = scaledWidth(group.suffixWidth(), scale);
-        int minimum = scaledWidth(UNIT, scale);
+        int width = suffixExtent(group.suffixWidth(), scale);
+        int minimum = suffixExtent(UNIT, scale);
         int reserve = group.rows().stream().anyMatch(row -> row instanceof Setting s && s.steps()) ? STEPPERS : 0;
         if (group.rows().stream().anyMatch(Gauge.class::isInstance)) {
             reserve = Math.max(reserve, m.width(GAUGE_VALUE) + 8 + GAUGE_MIN - BOX);
@@ -588,13 +600,15 @@ public final class Column {
     }
 
     private static void drawUnit(Canvas c, Skin skin, Placed p, int x, int y) {
-        String unit = p.texts().getLast();
+        String unit = p.unitText();
         float scale = p.unitScale();
         if (scale == 1f) {
             skin.text(c, unit, x, y, Palette.MUTED);
         } else if (!unit.isEmpty()) {
             float centeredY = y + c.measure().height() * (1f - scale) / 2;
-            c.text(unit, x, centeredY, scale, skin.tone(Palette.MUTED));
+            int colour = skin.tone(Palette.MUTED);
+            c.text(unit, x, centeredY, scale, colour);
+            c.text(unit, x + COMPACT_UNIT_BOLD_OFFSET, centeredY, scale, colour);
         }
     }
 }

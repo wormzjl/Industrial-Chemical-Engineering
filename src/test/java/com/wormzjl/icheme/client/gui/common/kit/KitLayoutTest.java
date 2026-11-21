@@ -366,7 +366,7 @@ class KitLayoutTest {
     }
 
     @Test
-    void compactUnitsFreeLabelSpaceAndDrawWholeSuffixesBesideAlignedBoxes() {
+    void compactUnitsFreeLabelSpaceAndDrawBoldWholeSuffixesBesideAlignedBoxes() {
         var rows = List.<Column.Row>of(new Column.Reading("fouling", "Fouling", "0.2", "m²K/kW", null),
                 new Column.Gauge("gas", "Gas", .5, 0, "50.0", "%", null),
                 new Column.Field("flow", "Flow", "kmol/min", null));
@@ -377,17 +377,27 @@ class KitLayoutTest {
         var flow = compact.rows().get(3);
 
         int boxX = compact.slots().get("fouling").x();
-        assertEquals(7, boxX - standard.slots().get("fouling").x());
+        assertEquals(6, boxX - standard.slots().get("fouling").x());
         assertEquals(boxX, compact.slots().get("gas").x());
         assertEquals(boxX, compact.slots().get("flow").x());
         assertEquals(36, standard.rows().get(1).unitSlot().w());
+        assertEquals(36, standard.rows().get(1).unitWidth(M));
         assertEquals(1f, standard.rows().get(1).unitScale());
-        assertEquals(29, fouling.unitSlot().w());
+        assertEquals(30, fouling.unitSlot().w());
+        assertEquals(30, fouling.unitWidth(M));
         assertEquals(boxX + Column.BOX + 3, fouling.unitSlot().x());
         assertEquals(fouling.unitSlot().x(), gas.unitSlot().x());
         assertEquals("m²K/kW", fouling.texts().getLast());
         assertNull(flow.unitSlot(), "a wider unit stays whole on the label");
+        assertEquals(0, flow.unitWidth(M));
         assertEquals(List.of("Flow", "kmol/min"), flow.texts().subList(0, flow.lead()));
+
+        var tight = Column.place(List.of(new Column.Group("Compact", null,
+                List.of(rows.getFirst(), new Column.Setting("step", "Set", "5", "", null, true)), 36, true)), 7, 8, 118, M);
+        var tightFouling = tight.rows().get(1);
+        assertEquals(29, tightFouling.rect().right() - tight.slots().get("fouling").right() - 3);
+        assertNull(tightFouling.unitSlot(), "the thicker stroke needs one more pixel");
+        assertEquals(List.of("Fouling", "m²K/kW"), tightFouling.texts().subList(0, tightFouling.lead()));
 
         record ScaledText(String value, float x, float y, float scale, int colour) {}
         var scaled = new ArrayList<ScaledText>();
@@ -422,11 +432,19 @@ class KitLayoutTest {
         };
         int scroll = -7;
         var skin = PanelSkin.LIGHT;
+        standard.draw(canvas, scroll, skin);
+        assertTrue(scaled.isEmpty());
+        assertTrue(normal.contains("m²K/kW"));
+        normal.clear();
         compact.draw(canvas, scroll, skin);
         int colour = skin.tone(Palette.MUTED);
+        float foulingY = fouling.unitSlot().y() + scroll + 0.9f;
+        float gasY = gas.unitSlot().y() + scroll + 0.9f;
         assertEquals(List.of(
-                new ScaledText("m²K/kW", fouling.unitSlot().x(), fouling.unitSlot().y() + scroll + 0.9f, .8f, colour),
-                new ScaledText("%", gas.unitSlot().x(), gas.unitSlot().y() + scroll + 0.9f, .8f, colour)), scaled);
+                new ScaledText("m²K/kW", fouling.unitSlot().x(), foulingY, .8f, colour),
+                new ScaledText("m²K/kW", fouling.unitSlot().x() + .6f, foulingY, .8f, colour),
+                new ScaledText("%", gas.unitSlot().x(), gasY, .8f, colour),
+                new ScaledText("%", gas.unitSlot().x() + .6f, gasY, .8f, colour)), scaled);
         assertTrue(normal.containsAll(List.of("Fouling", "Gas", "50.0", "Flow", "kmol/min")));
     }
 
