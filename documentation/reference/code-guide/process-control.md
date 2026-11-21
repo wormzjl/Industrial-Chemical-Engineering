@@ -45,7 +45,7 @@
 
 ## Manual and equipment-owned signal sources
 
-The current placement catalog is `EquipmentInstruments`: vessel roof/top-platform mounts are manual; rotating, column, thermal and tower instruments are built in. `ControlInput`/`BuiltInInputs` add stable equipment/channel identities without allocating accessory facts. Physical instruments retain their saved UUIDs. Level measurements include liquid plus solid volume, excluding gas. Controller/DCS choices are limited to equipment connected to the selected controller (including column assembly members through its C1), with location/EQ ID on hover. See [instrument-accessories.md](instrument-accessories.md) and [wired-control-power.md](wired-control-power.md) for the actual sources and availability limits.
+`EquipmentInstruments` supplies the placement catalog, including manual vessel roof and top-platform mounts. `ControlInput` and `BuiltInInputs` supply stable equipment channels for rotating equipment, columns, thermal equipment and cooling towers. Physical instruments retain their saved UUIDs. Level measures liquid and retained solid volume. A controller can select channels on equipment it is connected to, including column assembly members through its C1. Location and equipment ID appear on hover. See [instrument-accessories.md](instrument-accessories.md) and [wired-control-power.md](wired-control-power.md).
 
 ## Wired controller boxes and DCS
 

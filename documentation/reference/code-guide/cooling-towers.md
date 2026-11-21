@@ -62,12 +62,12 @@ Optional client Low detail caps the shell's angular samples at 24 and uses the s
 - The tower display of `Displays` sends it on `Watch.TOWERS` (`TowerPlume`, on the fluid protocol, [FORMATS.md](../FORMATS.md)) to watchers only; a reversed draught sends no plume. Marks `fan_exhaust_<i>` (induced draft) and `throat` (natural draft) in `CoolingTowerDesign`. The plume itself is drawn by the client ([effects.md](effects.md)).
 - Noise sources (`runtime/fluid/Noise`): each fan cell `TOWER_FAN` 100 dB at full speed (50 log10 of the speed share), falling water at the air inlets 72 + 10 log10 of the water flow (kg/s).
 
-## Factory instrument locations
+## Accepted instrument readings
 
-Both drafts have a basin temperature probe and a factory basin level head. `EquipmentInstruments` supplies their locations and `InstrumentWiring` draws their roots, cable drops and runs to the service enclosure. The hot-water inlet is clear of factory probe hardware and wiring. The Overview and `BuiltInInputs` read accepted inlet conditions from the process stream. Factory level includes liquids and retained solids. The constructor preview, placed model and native drawings share the instrument geometry.
+The Overview reads accepted stream and basin conditions. `BuiltInInputs` supplies the controller channels for inlet and outlet conditions and basin level. Level includes liquid and retained solids. Both tower models omit factory probe heads, process roots and instrument wiring.
 
 ## Service ports and shared visuals
 
-Tower basin sensor/data and fan-power ports join the shared service-port and conduit framework, including rack routes and FE capabilities. Basins remain valid level-sensor hosts. Tower fan rotation uses the common nonlinear animation clock; its physical FE budget and natural-draught fallback remain separate from the visual speed. The Merkel contact model and conserved air/water exchange are unchanged. See [wired-control-power.md](wired-control-power.md).
+Tower data and fan-power ports join the shared service-port and conduit framework, including rack routes and FE capabilities. Tower fan rotation uses the common nonlinear animation clock. The engine accounts for the fan's FE budget and natural draught. See [wired-control-power.md](wired-control-power.md).
 
 **Snapshot:** `0f0993162`, 2026-11-13 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

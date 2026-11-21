@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-21-tower-inlet-model/](2026-11-21-tower-inlet-model/README.md) | Induced- and natural-draft tower inlet models and wiring | In progress since 2026-11-21 |
+| [2026-11-21-tower-inlet-model/](2026-11-21-tower-inlet-model/README.md) | Factory instrument and wiring removal on both cooling tower models | In progress since 2026-11-21 |
 | [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Exchanger Overview, paired bypass stations, decals beneath wiring and steel supports | In progress since 2026-11-21 |
 | [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | In progress since 2026-11-21 |
 | [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge, firing load and coil duty | In progress since 2026-11-21 |
