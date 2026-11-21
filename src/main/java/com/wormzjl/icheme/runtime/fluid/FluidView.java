@@ -363,9 +363,9 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         public PipeInfo withReading(Reading value){return new PipeInfo(contents,connections,junction,changedDirection,value);}
     }
     /**
-     * The stream a plain pipe carries, as its line gauge reads it (fluid-16, batch 2026-10-27-heat-exchanger-design,
-     * OWNER_TEST_REVIEW.md section 6): the temperature (K) of what flows and the pressure (Pa) at the block. A still pipe
-     * ({@code flowing} false) shows the last flowing temperature, or what lies in it at rest.
+     * A hydraulic observation. A pipe carries its line-gauge temperature and pressure at the block. A mover carries the
+     * accepted pressure at the start of its discharge run and the interval's carried-stream temperature. Only the
+     * pressure is a discharge reading. An accepted observation can report a static pressure at zero flow.
      */
     public record Reading(double temperature,double pressure,boolean flowing) {
         public Reading {if(!(temperature>0)||!Double.isFinite(temperature)||!Double.isFinite(pressure))throw new IllegalArgumentException("Invalid line reading");}

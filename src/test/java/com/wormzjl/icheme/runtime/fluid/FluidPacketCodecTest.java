@@ -3,9 +3,13 @@ package com.wormzjl.icheme.runtime.fluid;
 import com.google.gson.Gson;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.state.ParticleSize;
 import com.wormzjl.icheme.science.material.MaterialAxis;
+import com.wormzjl.icheme.science.machine.CentrifugalCompressor;
 import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
@@ -17,6 +21,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluidPacketCodecTest {
+    @Test void constructedCompressorsPublishSetFlowInsteadOfCapacity() {
+        var cell = new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0);
+        var geometry = new PipeResistance.Geometry(1, .05, .000045, 0);
+        var ports = List.of(
+                new PhysicalFluidTopology.Port(cell, PhysicalFluidTopology.Direction.WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.SUCTION),
+                new PhysicalFluidTopology.Port(cell, PhysicalFluidTopology.Direction.EAST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.DISCHARGE));
+        var spec = FluidDeviceSpec.nitrogen();
+        var law = new CentrifugalCompressor(40, 23_000, .75);
+        for (double target : new double[]{0, 2.5, FlowControl.Mover.MAXIMUM_VOLUME_FLOW}) {
+            for (var control : List.of(new FlowControl.Machine(law, 0, true, target, 0),
+                    new FlowControl.Compressor(8, 2.5, true, target, 0))) {
+                var device = PhysicalFluidTopology.Device.builder(7, cell, TopologyCompiler.Kind.COMPRESSOR,
+                        PhysicalFluidTopology.Direction.EAST, geometry, control).ports(ports).build();
+                var form = FluidNetwork.Controls.from(new WorldTopologyLedger.Registration(device, spec, 3));
+                assertEquals(target, form.volumeFlow());
+                assertFalse(form.fixedMover());
+            }
+        }
+        var fixed = new FlowControl.Machine(new CentrifugalCompressor(1, 23_000, .75), 1, true);
+        var pipe = PhysicalFluidTopology.Device.builder(8, cell, TopologyCompiler.Kind.PIPE,
+                PhysicalFluidTopology.Direction.EAST, geometry, fixed).build();
+        var form = FluidNetwork.Controls.from(new WorldTopologyLedger.Registration(pipe, spec, 3));
+        assertTrue(form.fixedMover());
+        assertEquals(1, form.volumeFlow());
+    }
+
     @Test void basinDisplayPacketsRetainLevelAndAcceptedFanSpeed(){
         var from=new TankDisplay(.5f,.5f,2,0,0xff77aacc,.2f);
         var to=new TankDisplay(1,1,2,0,0xff77aacc,.8f);

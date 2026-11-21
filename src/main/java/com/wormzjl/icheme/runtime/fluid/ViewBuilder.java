@@ -27,7 +27,7 @@ final class ViewBuilder {
     private FluidView.Drive drive(long id){
         var own=authority.shafts.unitOfDevice(id);if(own==null)return null;
         var mine=authority.shafts.view(own.id());double share=mine==null?0:Math.max(0,mine.share()),power=mine==null?0:mine.shaftPower();
-        var driver=own.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE?own:authority.shafts.driverOf(id);
+        var driver=own.kind().driver()?own:authority.shafts.driverOf(id);
         if(driver==null)return new FluidView.Drive("",0,0,"NO DRIVER",0,false,0,power);
         var v=authority.shafts.view(driver.id());String status=v==null?"":v.status();if(status.length()>256)status=status.substring(0,256);
         return new FluidView.Drive(authority.shafts.kindOf(driver.id()).name(),driver.ratedPower(),driver.poles(),status,v==null?0:v.speed(),
@@ -246,6 +246,8 @@ final class ViewBuilder {
         Long owner=authority.registry.owner(id);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
+            var drive=drive(id);
+            if(drive!=null)view=view.withDrive(drive);
             var heat = registration.device().heat();
             if (heat != null && (heat.burners() || heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER)) {
                 view = heatReadings(view, id, heat, null, islands);
@@ -260,6 +262,7 @@ final class ViewBuilder {
         InlineFilter filter=null;if(registration.device().filter()){state=null;Integer p=ix.pipes.get(PhysicalFluidTopology.filterIdentity(id));if(p!=null)filter=snapshot.graph().pipes().get(p).filter();}
         var mappings=registration.device().actuator()?PipePresentation.actuatorMappings(registration.device(),snapshot.graph()):authority.registry.pipeViews(id);
         var history=new ArrayList<PipeTransfer>();double flow=0;Double devicePressureChange=null;String status=deviceSolveStatus(snapshot.status());
+        FluidView.Reading dischargeReading=null;
         // Decision D54: a placed tank holds nothing until something fills it.
         if(empty)status="EMPTY: holds nothing / "+status;
         if(snapshot.lastResult().isPresent()) {
@@ -273,6 +276,18 @@ final class ViewBuilder {
                 // A control valve's trim (batch 2026-11-16-fouling-corrosion): ERODED TRIM, or TRIM FAILED while it stands open.
                 if(pipe.control() instanceof FlowControl.ControlValve){var trim=authority.health.trimStatus(id);if(!trim.isEmpty())status+=" / "+trim;}
                 if(pipe.control() instanceof FlowControl.Mover mover) {
+                    var observed=ix.observation(pipe.id());
+                    if (observed!=null) {
+                        // Built movers start the hydraulic run at their suction cell. Read at the physical outlet's datum.
+                        double pressure=observed.firstPressure();
+                        for (var port:registration.device().ports()) {
+                            if(port.role()!=PhysicalFluidTopology.ConnectionRole.DISCHARGE)continue;
+                            pressure=observed.pressure(0,port.cell().y());
+                            break;
+                        }
+                        if(pressure>0&&Double.isFinite(pressure)&&observed.temperature()>0&&Double.isFinite(observed.temperature()))
+                            dischargeReading=new FluidView.Reading(observed.temperature(),pressure,observed.flowing());
+                    }
                     String inlet=mode==FlowControl.Mode.INLET_WRONG_PHASE?inletReason(snapshot.graph(),i,result.advancedSeconds()):"";
                     // The share of its set flow a set-flow mover moved, on its suction's density; a machine has no set flow.
                     var drawn=snapshot.graph().reservoirs().get(pipe.first());
@@ -427,7 +442,11 @@ final class ViewBuilder {
             view=view.withRelief(new FluidView.Relief(relieved,open));
         }
         // A plain pipe's line reading (OWNER_TEST_REVIEW.md section 6): the stream it carries, as its gauge reads it.
-        if(registration.device().kind()==TopologyCompiler.Kind.PIPE&&view.pipeInfo()!=null)view=view.withPipeInfo(view.pipeInfo().withReading(lineReading(id,view)));
+        if(view.pipeInfo()!=null) {
+            if(dischargeReading!=null) view=view.withPipeInfo(view.pipeInfo().withReading(dischargeReading));
+            else if(registration.device().kind()==TopologyCompiler.Kind.PIPE&&!(registration.device().control() instanceof FlowControl.Mover))
+                view=view.withPipeInfo(view.pipeInfo().withReading(lineReading(id,view)));
+        }
         if(registration.device().kind()==TopologyCompiler.Kind.VOID) {
             var sources=new ArrayList<IslandCoordinator.Snapshot>();
             for(long island:authority.registry.islands(id))sources.add(islands.computeIfAbsent(island,authority::presentation));

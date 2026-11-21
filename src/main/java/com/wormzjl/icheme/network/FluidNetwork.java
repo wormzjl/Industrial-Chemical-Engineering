@@ -134,12 +134,21 @@ public final class FluidNetwork {
                     solids, maximumPressureRatio, enabled, valveSource, massFlow, heat, tower, fixedMover, still, blanket, relief, sensor);
         }
         public static Controls from(WorldTopologyLedger.Registration record) {
-            var d=record.device();double flow=d.control() instanceof FlowControl.Machine m?m.law().ratedFlow():d.control() instanceof FlowControl.Mover m?m.requestedVolumeFlow():.01;
+            var d=record.device();
+            var control=d.control();
+            boolean fixedMover=d.kind()==TopologyCompiler.Kind.PIPE&&control instanceof FlowControl.Machine;
+            // The editable flow target is distinct from the casing's rated capacity or displacement.
+            double flow=switch(control) {
+                case FlowControl.Machine m -> fixedMover?m.law().ratedFlow():m.setFlow();
+                case FlowControl.Compressor c -> d.ports().isEmpty()?c.requestedVolumeFlow():c.setFlow();
+                case FlowControl.Mover m -> m.requestedVolumeFlow();
+                default -> .01;
+            };
             double head=d.control() instanceof FlowControl.Pump p?p.maximumAddedPressure():500000;
             double ratio=d.control() instanceof FlowControl.Compressor c?c.maximumPressureRatio():DEFAULT_PRESSURE_RATIO;
             double pressure=d.control() instanceof FlowControl.Valve v&&!(v instanceof FlowControl.Turbine)?v.targetPressure():record.spec().pressure();
             if(d.control() instanceof FlowControl.Machine m&&m.setPressure()>0)pressure=m.setPressure();
-            if(d.control() instanceof FlowControl.Compressor c){if(c.setFlow()>0)flow=c.setFlow();if(c.setPressure()>0)pressure=c.setPressure();}
+            if(control instanceof FlowControl.Compressor c&&c.setPressure()>0)pressure=c.setPressure();
             var valve=d.control() instanceof FlowControl.ControlValve v?v:null;
             if(valve!=null)flow=valve.volumeTarget();
             // An air cooler's fans and a fired heater's burners are its power (batch 2026-10-27-heat-exchanger-design): on while
@@ -148,7 +157,7 @@ public final class FluidNetwork {
             var power=!d.generatorEnabled()||d.control() instanceof FlowControl.Mover m&&!m.enabled()||heat!=null&&(heat.fans()||heat.burners())&&heat.control().share()==0?Power.OFF:Power.ON;
             double temperature=heat!=null&&heat.burners()?heat.control().target():record.spec().temperature();
             return new Controls(temperature,pressure,d.geometry().diameter(),d.geometry().roughness(),flow,head,record.spec().composition(),record.spec().solids(),ratio,power,valve==null?(d.control() instanceof FlowControl.PressureValve?FlowControl.ValveSource.PRESSURE:FlowControl.ValveSource.NONE):valve.source(),valve==null?1:valve.massTarget(),
-                    heat!=null&&heat.controllable()?heat.control():null,record.spec().tower(),d.kind()==TopologyCompiler.Kind.PIPE&&d.control() instanceof FlowControl.Machine).withBlanket(record.spec().blanket()).withRelief(record.spec().relief()).withSensor(valve==null||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(valve)?null:valve.sensor());
+                    heat!=null&&heat.controllable()?heat.control():null,record.spec().tower(),fixedMover).withBlanket(record.spec().blanket()).withRelief(record.spec().relief()).withSensor(valve==null||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(valve)?null:valve.sensor());
         }
     }
     /**
@@ -854,7 +863,13 @@ public final class FluidNetwork {
                 if(spec.relief()>0){if(!spec.reliefTakes(controls.relief))throw new IllegalArgumentException("Set pressure outside the safety valve's range");spec=spec.withRelief(controls.relief,spec.reliefFace());}
             }
             case PUMP->{if(control instanceof FlowControl.Machine m)control=new FlowControl.Machine(m.law(),m.speed(),controls.power==Power.ON,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.volumeFlow,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.pressure);else control=new FlowControl.Pump(controls.volumeFlow,controls.maximumAddedPressure,controls.power==Power.ON);}
-            case COMPRESSOR->{if(control instanceof FlowControl.Machine m)control=new FlowControl.Machine(m.law(),m.speed(),controls.power==Power.ON,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.volumeFlow,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.pressure);else if(control instanceof FlowControl.Compressor c&&world.shafts().unitOf(d.id()))control=new FlowControl.Compressor(c.requestedVolumeFlow(),c.maximumPressureRatio(),controls.power==Power.ON,controls.volumeFlow,controls.pressure);else control=new FlowControl.Compressor(controls.volumeFlow,controls.maximumPressureRatio,controls.power==Power.ON);}
+            case COMPRESSOR->{
+                if(control instanceof FlowControl.Machine m)
+                    control=new FlowControl.Machine(m.law(),m.speed(),controls.power==Power.ON,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.volumeFlow,d.kind()==TopologyCompiler.Kind.PIPE?0:controls.pressure);
+                else if(control instanceof FlowControl.Compressor c&&!d.ports().isEmpty())
+                    control=new FlowControl.Compressor(c.requestedVolumeFlow(),c.maximumPressureRatio(),controls.power==Power.ON,controls.volumeFlow,controls.pressure);
+                else control=new FlowControl.Compressor(controls.volumeFlow,controls.maximumPressureRatio,controls.power==Power.ON);
+            }
             case VALVE->{
                 if(control instanceof FlowControl.ControlValve valve){
                     // An automated shutoff valve (batch 2026-11-15-fluid-interfaces, W7) opens and closes by hand or by its loop, never by this edit.
