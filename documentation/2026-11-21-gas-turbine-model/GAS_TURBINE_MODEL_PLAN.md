@@ -36,6 +36,12 @@ Use the [smaller turbine scale review](GAS_TURBINE_MODEL_REVIEW.md#smaller-turbi
 
 Size the flue by exhaust flow and the boiler by heat-transfer duty. Set a separate stack height for each size family. Preserve a common turbine arrangement across its simple-cycle and recovery options.
 
+## Shaft output
+
+Put a visible mechanical coupling on the inlet end, below the filter louvers on the turbine centerline. A separate generator or other load connects axially through shaft blocks. Both exhaust layouts use the same coupling point. The current game uses a guarded drive coupling and uses generator geometry when setting the shaft height. The offline previews use a simplified coupling at a design datum. [Gas turbine shaft layout](../../src/main/java/com/wormzjl/icheme/science/equipment/PrimeMoverDesign.java) [Shaft coupling geometry](../../src/main/java/com/wormzjl/icheme/science/equipment/ProcessUnit.java)
+
+The `gas-turbine-shaft-detail.png` close-up and the `turbines-elevations-with-shaft-markers.png` and `turbines-3d-with-shaft-markers.png` sheets point to the coupling face. They are in `tmp/gas-turbine-photo-design/catalog/`.
+
 ## Optional heat recovery at every rating
 
 All nine catalog turbines shall offer **Heat recovery**, with simple cycle as the base arrangement. Use the same turbine body, intake, fuel connection and shaft position with either arrangement. Their downstream exhaust interface is common to both layouts for a given rating.
