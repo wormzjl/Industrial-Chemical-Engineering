@@ -17,9 +17,9 @@ import java.util.List;
  * combustion engine or a gas turbine package, one of its family's catalogue models ({@link PrimeMover#MODELS}). The shape's
  * size is the model's number (1 up), a gas turbine's length its steam coil (1 none, 2 a coil in its exhaust duct, owner P8
  * A), so a model is the kind and those two: no shape field of its own. Its shaft end is at the back, where a shaft block
- * joins the generator or the machine it drives. Each draws its own exhaust stack (25 m/s at its rated exhaust), its smoke
- * leaving at the stack's mouth ({@code stack_top_0}). An engine stands on its base frame with its radiator at its front; its
- * FUEL nozzle on its right. A gas turbine's enclosure (an open casing for a heavy-duty frame) carries its filter house over
+ * joins the generator or the machine it drives. An engine stands on its base frame with a radiator and FUEL on its right.
+ * Its exhaust ends at the package flange. A gas turbine has its own exhaust stack; both mark their smoke outlet as
+ * {@code stack_top_0}. A gas turbine's enclosure (an open casing for a heavy-duty frame) carries its filter house over
  * the compressor end at the back; its exhaust leaves forward through a duct (with the coil: FEEDWATER at the duct's cold
  * end, STEAM at its hot end, on its top) to the stack at the front.
  */
@@ -254,21 +254,21 @@ final class PrimeMoverDesign extends UnitDesign {
         }
     }
 
-    /** A flexible exhaust outlet with its narrow end seated inside the turbine housing. */
-    private static void exhaustOutlet(ProcessUnit u, Frame up, double seat, double neck, double top,
-                                      double outletRadius, double stackRadius) {
-        int sides = ProcessUnit.sides(2 * stackRadius);
+    /** An exhaust outlet casting seated in the turbine housing. */
+    private static void exhaustNeck(ProcessUnit u, Frame up, double seat, double top, double root, double radius) {
+        u.mesh.pipework().frustum(up, root, radius, seat, top, ProcessUnit.sides(2 * radius), Material.PIPE);
+        u.solids.add(Solid.cone(up.origin(), 1, seat, top, root, radius, 0));
+    }
+
+    /** The open flange is the end of the engine package and the origin of its exhaust plume. */
+    private static void exhaustFlange(ProcessUnit u, Frame up, double seat, double radius) {
+        double face = seat + .06, bore = .86 * radius;
+        int sides = ProcessUnit.sides(2 * radius);
         var pipework = u.mesh.pipework();
-        pipework.prism(up, outletRadius, seat, neck, sides, Material.PIPE);
-        pipework.frustum(up, outletRadius, stackRadius, neck, top, sides, Material.PIPE);
-        double joint = (neck - seat) / 6;
-        for (int ring = 0; ring < 3; ring++) {
-            double start = seat + (2 * ring + 1) * joint;
-            pipework.hoop(up, outletRadius, 1.12 * outletRadius, start, start + .55 * joint, sides, Material.PIPE);
-        }
-        pipework.hoop(up, outletRadius, 1.22 * outletRadius, neck - .5 * joint, neck, sides, Material.FLANGE);
-        u.solids.add(Solid.rod(up.origin(), 1, seat, neck, outletRadius, 0));
-        u.solids.add(Solid.cone(up.origin(), 1, neck, top, outletRadius, stackRadius, 0));
+        pipework.ring(up, bore, radius + .04, seat, face, sides, 3, Material.FLANGE);
+        pipework.disc(up, bore, seat + .002, sides, 1, Material.OPENING);
+        u.solids.add(Solid.rod(up.origin(), 1, seat, face, radius + .04, 0));
+        u.mouth("stack_top_0", up.origin()[0], up.origin()[2], bore, face);
     }
 
     /** The fin pack sits behind the fan deck, between the header tanks and inside its steel frame. */
@@ -299,28 +299,13 @@ final class PrimeMoverDesign extends UnitDesign {
         u.box(finLo, finHi, Material.AC_FINS, false);
     }
 
-    /** The stack clamp loads a braced stand on the skid, independently of the turbo bellows. */
-    private static void exhaustStand(ProcessUnit u, double ax, double z, double columnX, double deck, double height, double radius) {
-        var pipework = u.mesh.pipework();
-        double section = Math.min(.18, .1 + .08 * radius), half = section / 2;
-        double clamp = radius + .07;
-        var up = Frame.of(new double[]{ax, 0, z}, 1, 1);
-        pipework.hoop(up, radius, clamp, height - half, height + half, ProcessUnit.sides(2 * radius), Material.FLANGE);
-        u.post(columnX, z, deck, height - half, section, true);
-        double beamEnd = ax - radius - .03;
-        u.box(new double[]{columnX - half, height - half, z - half},
-                new double[]{beamEnd, height + half, z + half}, Material.STEELWORK, true);
-        u.mesh.bar(new double[]{columnX, height - Math.min(1, .8 * (beamEnd - columnX)), z},
-                new double[]{beamEnd - .1, height - half, z}, .7 * section, new double[]{0, 0, 1}, Material.STEELWORK);
-    }
-
     /**
      * An engine (owner review E1 to E6): a high-speed set compact, its radiator on its free end (front) with its fans facing
      * out; a medium-speed set (750 rpm and under) taller and longer, its radiator bank lying beside it on the left with its
      * fans facing up. The crankcase with a door per cylinder along both lower sides; the block (two inclined banks for more
      * than ten cylinders, else one) with a row of head covers on each bank and the exhaust manifold along its outer side to
-     * the turbocharger (two on a medium-speed set from 15 MW) on top at the free end; the exhaust up from it into the
-     * silencer and the stack; the flywheel housing and the coupling at the back; a steel base frame on its plinth.
+     * the turbocharger (two on a medium-speed set from 15 MW) on top at the free end. The engine ends at its exhaust flange.
+     * The flywheel housing and coupling sit at the back, above the steel base frame and plinth.
      */
     private void buildEngine(ProcessUnit u) {
         var pipework = u.mesh.pipework();
@@ -405,38 +390,33 @@ final class PrimeMoverDesign extends UnitDesign {
             }
         }
         u.solids.add(Solid.box(new double[]{ax - width / 2, crank, zb0 + .1}, new double[]{ax + width / 2, blockTop + coverHeight, zb1 - .1}));
-        // The turbochargers on top at the free end; the exhaust up from them into the silencer and the stack.
+        // The turbochargers on top at the free end, with the exhaust connection above.
         boolean twin = medium && m.power() >= 1.5e7;
         double rt = (twin ? .1 : .14) * width, yt = blockTop + coverHeight + rt + .05, zt = Math.ceil(zb0 + rt + .15 - .5) + .5;
-        double rs = Math.max(.08, law.stackDiameter() / 2), stackTop = blockTop + 2 + (medium ? 2.5 : 1.5) * s;
+        double discharge = Math.max(.08, law.stackDiameter() / 2);
         double[] turbines = twin ? new double[]{ax - .12 * width, ax + .12 * width} : new double[]{ax};
         for (int k = 0; k < turbines.length; k++) {
             int outward = twin && k == 0 ? -1 : 1;
             turbocharger(u, turbines[k], yt, zt, rt, outward, crank - .05);
         }
-        double seat = yt + .35 * rt, neck = yt + .83 * rt + .08;
-        double outletRadius = Math.min(.72 * rt, .84 * rs);
-        double stackRoot;
+        double seat = yt + .35 * rt;
+        double root = Math.min(.72 * rt, .84 * discharge);
+        var outlet = Frame.of(new double[]{ax, 0, zt}, 1, 1);
+        double flangeY = yt + 1.08 * rt;
         if (twin) {
-            // The two flexible branches enter the bottom of a fabricated collector.
-            double branchRadius = rs / Math.sqrt(2);
-            double collectorFloor = yt + 1.2 * rt + .42 * rs;
-            stackRoot = collectorFloor + .72 * rs;
+            double branchRadius = discharge / Math.sqrt(2);
+            double collectorFloor = flangeY;
+            flangeY += .46 * discharge;
             for (double tx : turbines) {
                 var branch = Frame.of(new double[]{tx, 0, zt}, 1, 1);
-                exhaustOutlet(u, branch, seat, neck, collectorFloor + .02, outletRadius, branchRadius);
+                exhaustNeck(u, branch, seat, collectorFloor + .02, root, branchRadius);
             }
-            u.pipeBox(new double[]{turbines[0] - .8 * rs, collectorFloor, zt - rs},
-                    new double[]{turbines[1] + .8 * rs, stackRoot, zt + rs}, Material.MACHINE, true);
+            u.pipeBox(new double[]{turbines[0] - .8 * discharge, collectorFloor, zt - discharge},
+                    new double[]{turbines[1] + .8 * discharge, flangeY, zt + discharge}, Material.MACHINE, true);
         } else {
-            stackRoot = neck + Math.max(.12, .7 * rs);
-            var riser = Frame.of(new double[]{ax, 0, zt}, 1, 1);
-            exhaustOutlet(u, riser, seat, neck, stackRoot, outletRadius, rs);
+            exhaustNeck(u, outlet, seat, flangeY, root, discharge);
         }
-        var riser = Frame.of(new double[]{ax, 0, zt}, 1, 1);
-        pipework.hoop(riser, rs, 1.16 * rs, stackRoot, stackRoot + .06, ProcessUnit.sides(2 * rs), Material.FLANGE);
-        stack(u, ax, zt, rs, stackRoot, stackTop, 1.2 + .6 * s);
-        exhaustStand(u, ax, zt, ax - half - (medium ? .23 : .02), deck, stackRoot + .2, rs);
+        exhaustFlange(u, outlet, flangeY, discharge);
         // Each manifold from the back of its bank to its turbine at the front.
         for (int b = 0; b < banks; b++) {
             double mx = manifold[b][0], my = manifold[b][1], tx = turbines[twin ? b : 0];
