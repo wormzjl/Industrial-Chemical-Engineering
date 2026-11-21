@@ -94,6 +94,7 @@ public final class GuiPrototypes {
         List<Prototype> all;
         if (only.startsWith("pollution-map")) all = pollutionMap();
         else if (only.startsWith("boundary-overview-built")) all = BoundaryOverviewRender.sheets();
+        else if (only.startsWith("process-equipment-overview-")) all = ProcessEquipmentOverviewRender.sheets();
         else if (only.startsWith("cooling-overview-built")) all = CoolingOverviewRender.sheets();
         else if (only.startsWith("furnace-overview-built")) all = FurnaceOverviewRender.sheets();
         else if (only.startsWith("exchanger-overview")) all = ExchangerOverviewPrototypes.sheets();
@@ -123,6 +124,7 @@ public final class GuiPrototypes {
         out.addAll(StorageOverviewPrototypes.sheets());
         out.addAll(VesselOverviewRender.sheets());
         out.addAll(BoundaryOverviewRender.sheets());
+        out.addAll(ProcessEquipmentOverviewRender.sheets());
         out.addAll(CoolingOverviewRender.sheets());
         out.addAll(FurnaceOverviewRender.sheets());
         out.addAll(ExchangerOverviewPrototypes.sheets());
