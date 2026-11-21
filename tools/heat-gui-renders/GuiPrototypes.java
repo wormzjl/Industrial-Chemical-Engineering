@@ -90,6 +90,7 @@ public final class GuiPrototypes {
         if (only.startsWith("pollution-map")) all = pollutionMap();
         else if (only.startsWith("boundary-overview-built")) all = BoundaryOverviewRender.sheets();
         else if (only.startsWith("cooling-overview-built")) all = CoolingOverviewRender.sheets();
+        else if (only.startsWith("furnace-overview-built")) all = FurnaceOverviewRender.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -117,6 +118,7 @@ public final class GuiPrototypes {
         out.addAll(VesselOverviewRender.sheets());
         out.addAll(BoundaryOverviewRender.sheets());
         out.addAll(CoolingOverviewRender.sheets());
+        out.addAll(FurnaceOverviewRender.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
@@ -126,7 +128,6 @@ public final class GuiPrototypes {
         out.addAll(plunger());
         out.addAll(createCoupling());
         out.addAll(controlPanels());
-        out.addAll(firedHeater());
         out.addAll(separator());
         out.addAll(separation());
         out.addAll(flareStack());
@@ -319,29 +320,6 @@ public final class GuiPrototypes {
         out.add(new Prototype("equipment-constructor-choose-heat", 464, 254, (d, s) -> constructorDoor(d, ConstructorColumn.choose(ConstructorColumn.Category.HEAT,
                 ConstructorColumn.Equipment.INDUCED_DRAFT_COOLING_TOWER, 16, DIALOG), "Constructor", "back", null, 0, Map.of()), true));
         return out;
-    }
-
-    /**
-     * A fired heater's radiant coil page on a short fuel supply (batch 2026-11-09-furnace-fuel-power): its coil rows, then
-     * the burners' fuel flow, the heat fired against the heat asked for, and the combustion-air fans' draw.
-     */
-    static List<Prototype> firedHeater() {
-        var input = new DeviceColumn.Input(Kind.HEAT_SIDE, true, true, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                phases("volume", 0, 1, 0, 0), List.of(meter("temperature", "50.0", "°C"), meter("throughput", "1995.0", "kmol/h"),
-                meter("outlet_temperature", "112.4", "°C"), new DeviceColumn.Meter("duty", "1598.0", "kW", TEXTS.get("duty.fired")),
-                meter("set_temperature", "170.0", "°C"), new DeviceColumn.Meter("duty_available", "3500.0", "kW", TEXTS.get("duty_available.hint")),
-                new DeviceColumn.Meter("fuel_flow", "204.1", "kg/h", TEXTS.get("fuel_flow.hint", "50.0 MJ/kg")),
-                new DeviceColumn.Meter("fuel_fired", "2836.0", "kW", TEXTS.get("fuel_fired.hint", "6213.0 kW")),
-                new DeviceColumn.Meter("burner_fans", "2.3", "kW", TEXTS.get("burner_fans.hint"))));
-        return List.of(devicePage("fired-heater-low-fuel", WINDOW[0], WINDOW[1], input, (d, s) -> {
-            d.title("Fired heater, radiant coil");
-            d.name("H-101", true);
-            d.tabs(0, "Overview", "Control", "Datasheet");
-            d.status(Door.tr("gui.icheme.fluid.flowing") + " · LOW FUEL", Palette.RED);
-            var box = device(d, input, DeviceColumn.rows(input, TEXTS), Map.of());
-            contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol/h"}, new String[]{"Water", "100.0", "1995"}));
-            d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-        }));
     }
 
     /** Two raised alarms (batch 2026-11-09-furnace-fuel-power): the alarms group is last on a DCS's controller list and a controller box's loop page. */
