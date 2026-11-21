@@ -8,10 +8,12 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.flowsheet.SizingCoverageTest;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ConstructorDefaults;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.SentDesign;
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.equipment.VesselPlacement.Form;
@@ -344,6 +346,26 @@ class ConstructorColumnTest {
 
     private static List<String> slots(ConstructorColumn.Page page) {
         return List.copyOf(Column.place(page.rows(), ConstructorColumn.LEFT, DialogColumns.TOP, ConstructorColumn.WIDTH, M, Column.Metrics.COMPACT).slots().keySet());
+    }
+
+    @Test
+    void gasTurbineIncludesItsExhaustRoute() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var choices = buttons(ConstructorColumn.choose(Category.ROTATING, Equipment.GAS_TURBINE, 16, t));
+        assertTrue(choices.get("kind:gas_turbine").latched());
+        assertFalse(choices.containsKey("kind:turbine_exhaust"));
+
+        var defaults = ConstructorDefaults.sizes(Form.GAS_TURBINE);
+        assertEquals(TurbineExhaustLayout.PACKAGE_STACK, defaults.length());
+        var direct = buttons(ConstructorColumn.design(design(Form.GAS_TURBINE, defaults.diameter(), defaults.length(), 0, 1, 0, 0), t));
+        assertEquals("Direct stack", direct.get("turbine_exhaust:stack").text());
+        assertEquals("Heat recovery", direct.get("turbine_exhaust:recovery").text());
+        assertTrue(direct.get("turbine_exhaust:stack").latched() && !direct.get("turbine_exhaust:stack").active());
+        assertTrue(direct.get("turbine_exhaust:recovery").active());
+
+        var recovery = buttons(ConstructorColumn.design(design(Form.GAS_TURBINE, defaults.diameter(), TurbineExhaustLayout.PACKAGE_RECOVERY, 0, 1, 0, 0), t));
+        assertTrue(recovery.get("turbine_exhaust:recovery").latched() && !recovery.get("turbine_exhaust:recovery").active());
+        assertTrue(recovery.get("turbine_exhaust:stack").active());
     }
 
     /** What each page shows, by its widgets' keys; the current positions latched, the others keys that move them there. */

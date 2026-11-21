@@ -103,7 +103,7 @@ public final class ConstructorColumn {
 
         PUMP(Category.ROTATING), PLUNGER_PUMP(Category.ROTATING), LIQUID_RING_PUMP(Category.ROTATING), DRY_SCREW_PUMP(Category.ROTATING),
         CENTRIFUGAL_COMPRESSOR(Category.ROTATING), COMPRESSOR(Category.ROTATING),
-        STEAM_TURBINE(Category.ROTATING), GAS_TURBINE(Category.ROTATING), TURBINE_EXHAUST(Category.ROTATING), COMBUSTION_ENGINE(Category.ROTATING),
+        STEAM_TURBINE(Category.ROTATING), GAS_TURBINE(Category.ROTATING), COMBUSTION_ENGINE(Category.ROTATING),
         MOTOR(Category.ROTATING), GENERATOR(Category.ROTATING), GEARBOX(Category.ROTATING),
 
         STIRRED_REACTOR(Category.REACTORS), TRICKLE_BED_REACTOR(Category.REACTORS), EBULLATED_BED_REACTOR(Category.REACTORS),
@@ -428,7 +428,7 @@ public final class ConstructorColumn {
      * owner pick 2026-11-04, {@link #machine}). Footer: Paint and Build; the main door overload inserts nozzle controls before Place. Keys: the settings
      * {@code size}, {@code length}, {@code support}, {@code parallel}, {@code series}, {@code forward}, {@code right}, {@code up} (their
      * steppers {@code <key>-} and {@code <key>+}); a column's {@code import} and {@code templates}; {@code axis:lengthwise}, {@code axis:crosswise};
-     * {@code outlet:<turn>}.
+     * {@code outlet:<turn>}; the turbine's {@code turbine_exhaust:stack} and {@code turbine_exhaust:recovery}.
      */
     public static Page design(Design in, HeatControlColumn.Texts t) {
         var form = in.form();
@@ -470,12 +470,6 @@ public final class ConstructorColumn {
                 size.add(step("parallel", "parallel", Integer.toString(in.bank().parallel()), "", t));
                 size.add(step("series", "series", Integer.toString(in.bank().series()), "", t));
             }
-            case TURBINE_EXHAUST -> {
-                var design = UnitDesign.of(form.kind());
-                size.add(step("size", design.sizeRow(), design.sizeText(in.diameter()), design.sizeUnit(), t));
-                String choice = in.length() == TurbineExhaustLayout.RECOVERY_STACK ? "recovery" : "stack";
-                size.add(step("length", design.lengthRow(), t.get(KEY + "turbine_exhaust.route." + choice), "", t));
-            }
             default -> {
                 // A unit's rows, as its design names them: its size, its second size and its support where it has them.
                 var design = UnitDesign.of(form.kind());
@@ -501,13 +495,12 @@ public final class ConstructorColumn {
         }
         if (form.designed() && UnitDesign.of(form.kind()).hasDuty()) rows.addAll(machine(in, t));
         else rows.add(new Column.Group(t.get(KEY + "group.size"), t.get(KEY + "shift"), size));
+        if (equipment == Equipment.GAS_TURBINE) rows.add(turbineExhaust(in.length(), t));
         if (form.kind() == EquipmentShape.Kind.BATCH_STILL) rows.addAll(still(in.still(), t));
         if (EquipmentShape.hasMaterial(form.kind())) rows.add(material(in.material(), t));
         // A bottom outlet leaving through the skirt turns where the design lets it (a trickle-bed reactor's effluent).
         if (form.designed() && Integer.bitCount(in.outlet().allowed()) > 1) rows.add(outlet(in.outlet(), t));
         var place = new ArrayList<Column.Row>();
-        if (equipment == Equipment.TURBINE_EXHAUST || equipment == Equipment.GAS_TURBINE && in.length() == TurbineExhaustLayout.MODULAR_TURBINE)
-            place.add(new Column.Paragraph(t.get(KEY + "turbine_exhaust.attach"), Palette.MUTED));
         if (form.designed()) {
             var design = UnitDesign.of(form.kind());
             if (design.fixedProportions() && design.supportRow() != null)
@@ -525,6 +518,15 @@ public final class ConstructorColumn {
         footer.add(push("paint", "paint.hint", t));
         footer.add(build(t));
         return new Page(rows, footer, true);
+    }
+
+    private static Column.Group turbineExhaust(int route, HeatControlColumn.Texts t) {
+        String key = KEY + "turbine_exhaust.route";
+        var stack = position("turbine_exhaust:stack", t.get(key + ".stack"),
+                route == TurbineExhaustLayout.PACKAGE_STACK, t.get(key + ".stack.hint"));
+        var recovery = position("turbine_exhaust:recovery", t.get(key + ".recovery"),
+                route == TurbineExhaustLayout.PACKAGE_RECOVERY, t.get(key + ".recovery.hint"));
+        return new Column.Group(t.get(key), t.get(key + ".hint"), List.of(new Column.Buttons(List.of(stack, recovery))));
     }
 
     /** The same design door includes its nozzle editor before placement; one footer and scroll view own all controls. */

@@ -367,7 +367,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         rememberTrim(origin,old,structure);
         var before = old == null ? null : old.shape();
         var after = structure == null ? null : structure.shape();
-        if (!Objects.equals(before, after) && (hasExhaustDuct(before) || hasExhaustDuct(after))) shafts.exhaustRoutesChanged();
+        if (!Objects.equals(before, after) && (hasRecoveryCoil(before) || hasRecoveryCoil(after))) shafts.exhaustRoutesChanged();
         // The far silhouettes follow the registry (W10): its subscribers see the change at the next presentation bucket.
         if(!Objects.equals(old,structure))silhouettes.changed(origin.dimension());
     }
@@ -708,37 +708,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         submit(edits,Math.addExact(first,placed.size()));return placed;
     }
-    private static boolean hasExhaustDuct(com.wormzjl.icheme.science.equipment.EquipmentShape shape) {
-        return shape != null && (TurbineExhaustLayout.modularTurbine(shape) || shape.kind() == EquipmentShape.Kind.TURBINE_EXHAUST);
+    private static boolean hasRecoveryCoil(EquipmentShape shape) {
+        return shape != null && TurbineExhaustLayout.recoveryPackage(shape);
     }
 
     private PrimeMovers.Route exhaustRoute(ShaftUnit unit) {
-        var origin = unit.position();
-        var structure = topology.structure(origin);
-        var shape = structure == null ? null : structure.shape();
-        var outlet = shape == null ? null : TurbineExhaustLayout.outlet(shape);
-        if (outlet == null) return PrimeMovers.Route.legacy(coilOf(unit));
-
-        var connected = new PrimeMovers.Route(true, false, 0);
-        for (int option : new int[]{TurbineExhaustLayout.STACK, TurbineExhaustLayout.RECOVERY_STACK}) {
-            var template = EquipmentShape.unit(EquipmentShape.Kind.TURBINE_EXHAUST, shape.diameter(), option, shape.front(), 0);
-            var inlet = Objects.requireNonNull(TurbineExhaustLayout.inlet(template));
-            var routeOrigin = new PhysicalFluidTopology.Position(origin.dimension(),
-                    origin.x() + outlet.cell().x() + outlet.face().dx - inlet.cell().x(),
-                    origin.y() + outlet.cell().y() - inlet.cell().y(),
-                    origin.z() + outlet.cell().z() + outlet.face().dz - inlet.cell().z());
-            var route = topology.structure(routeOrigin);
-            if (route == null || route.shape().tangentLength() != option || !TurbineExhaustLayout.matches(shape, route.shape())) continue;
-            if (connected.open()) return new PrimeMovers.Route(true, false, 0);
-            long coil = 0;
-            if (TurbineExhaustLayout.heatRecovery(route.shape())) {
-                var cell = ShapeRasterizer.fluidCells(route.shape()).getFirst();
-                coil = exhaustCoilAt(routeOrigin, cell);
-                if (coil == 0) continue;
-            }
-            connected = new PrimeMovers.Route(true, true, coil);
-        }
-        return connected;
+        if (unit.kind() != com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GAS_TURBINE) return PrimeMovers.Route.OPEN;
+        var structure = topology.structure(unit.position());
+        if (structure == null) return new PrimeMovers.Route(false, 0);
+        if (!TurbineExhaustLayout.recoveryPackage(structure.shape())) return PrimeMovers.Route.OPEN;
+        long coil = coilOf(unit);
+        return new PrimeMovers.Route(coil != 0, coil);
     }
 
     /** Shaft unit {@code u}'s steam coil registration: a gas turbine's at its structure's FEEDWATER cell; 0 for none. */

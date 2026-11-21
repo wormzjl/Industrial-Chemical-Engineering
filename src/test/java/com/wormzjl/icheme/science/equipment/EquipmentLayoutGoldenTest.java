@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Face;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Pipe;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer.Cell;
@@ -33,66 +34,19 @@ class EquipmentLayoutGoldenTest {
      */
     private static final String REVISION = " | revision ";
 
-    @Test
-    void catalogueTurbinesMateToExactlyOneExhaustAssemblyWithoutSharingCells() {
+    @Test void gasTurbinePackagesHaveTheirOwnFuelShaftAndOptionalWaterConnections() {
         for (double model : UnitDesign.of(Kind.GAS_TURBINE).sizes()) {
             for (var heading : Heading.values()) {
-                var turbine = EquipmentShape.unit(Kind.GAS_TURBINE, model, TurbineExhaustLayout.MODULAR_TURBINE, heading, 0);
-                var outlet = TurbineExhaustLayout.outlet(turbine);
-                assertNotNull(outlet);
-                assertEquals(heading, outlet.face());
-                assertTrue(ShapeRasterizer.layout(turbine).shell().contains(outlet.cell()), turbine.toString());
-                assertFalse(ShapeRasterizer.marks(turbine).containsKey("stack_top_0"));
-                assertEquals(1, ShapeRasterizer.fluidCells(turbine).size());
-                assertEquals(List.of(EquipmentShape.Role.FUEL), turbine.nozzles().stream().map(EquipmentShape.Nozzle::role).toList());
-
-                var otherModel = EquipmentShape.unit(Kind.TURBINE_EXHAUST, model == 1 ? 2 : 1, TurbineExhaustLayout.STACK, heading, 0);
-                assertFalse(TurbineExhaustLayout.matches(turbine, otherModel));
-                var direct = EquipmentShape.unit(Kind.TURBINE_EXHAUST, model, TurbineExhaustLayout.STACK, heading, 0);
-                var boiler = EquipmentShape.unit(Kind.TURBINE_EXHAUST, model, TurbineExhaustLayout.RECOVERY_STACK, heading, 0);
-                var turbineCells = occupied(turbine, 0, 0, 0);
-                var directCells = installedExhaust(turbine, outlet, direct);
-                var boilerCells = installedExhaust(turbine, outlet, boiler);
-                assertTrue(Collections.disjoint(turbineCells, directCells), turbine.toString());
-                assertTrue(Collections.disjoint(turbineCells, boilerCells), turbine.toString());
-                assertFalse(Collections.disjoint(directCells, boilerCells), turbine.toString());
-
-                assertFalse(direct.fluidDevice());
-                assertTrue(direct.nozzles().isEmpty());
-                assertTrue(ShapeRasterizer.fluidCells(direct).isEmpty());
-                assertTrue(boiler.fluidDevice());
-                assertEquals(List.of(EquipmentShape.Role.STEAM, EquipmentShape.Role.FEEDWATER),
-                        boiler.nozzles().stream().map(EquipmentShape.Nozzle::role).toList());
-                assertEquals(1, ShapeRasterizer.fluidCells(boiler).size());
-                assertEquals(EquipmentShape.Role.FEEDWATER, HeatSides.of(boiler).getFirst().inlet());
-                assertEquals(EquipmentShape.Role.STEAM, HeatSides.of(boiler).getFirst().outlet());
-
-                var legacy = EquipmentShape.unit(Kind.GAS_TURBINE, model, 2, heading, 0);
-                assertTrue(UnitDesign.steamCoil(legacy));
-                assertNull(TurbineExhaustLayout.outlet(legacy));
-                assertEquals(2, ShapeRasterizer.fluidCells(legacy).size());
+                for (int route : List.of(TurbineExhaustLayout.PACKAGE_STACK, TurbineExhaustLayout.PACKAGE_RECOVERY)) {
+                    var turbine = EquipmentShape.unit(Kind.GAS_TURBINE, model, route, heading, 0);
+                    boolean recovery = TurbineExhaustLayout.recoveryPackage(turbine);
+                    var roles = turbine.nozzles().stream().map(EquipmentShape.Nozzle::role).collect(java.util.stream.Collectors.toSet());
+                    assertEquals(recovery ? Set.of(Role.FUEL, Role.FEEDWATER, Role.STEAM) : Set.of(Role.FUEL), roles);
+                    assertEquals(1, ShapeRasterizer.shafts(turbine).size());
+                    assertEquals(recovery ? 2 : 1, ShapeRasterizer.fluidCells(turbine).size());
+                }
             }
         }
-    }
-
-    private static Set<Cell> installedExhaust(EquipmentShape turbine, TurbineExhaustLayout.DuctFace outlet, EquipmentShape route) {
-        var inlet = TurbineExhaustLayout.inlet(route);
-        assertNotNull(inlet);
-        assertEquals(Heading.of(-outlet.face().dx, -outlet.face().dz), inlet.face());
-        assertTrue(TurbineExhaustLayout.matches(turbine, route));
-        assertFalse(TurbineExhaustLayout.matches(turbine, route.withFront(route.front().counterClockwise())));
-        assertTrue(ShapeRasterizer.layout(route).shell().contains(inlet.cell()), route.toString());
-        assertTrue(ShapeRasterizer.marks(route).containsKey("stack_top_0"), route.toString());
-        return occupied(route, outlet.cell().x() + outlet.face().dx - inlet.cell().x(), outlet.cell().y() - inlet.cell().y(),
-                outlet.cell().z() + outlet.face().dz - inlet.cell().z());
-    }
-
-    private static Set<Cell> occupied(EquipmentShape shape, int x, int y, int z) {
-        var layout = ShapeRasterizer.layout(shape);
-        var cells = new HashSet<Cell>();
-        for (var group : List.of(layout.shell(), layout.interior()))
-            for (var cell : group) cells.add(new Cell(x + cell.x(), y + cell.y(), z + cell.z()));
-        return cells;
     }
 
     @Test
@@ -333,12 +287,9 @@ class EquipmentLayoutGoldenTest {
         for (double model : new double[]{1, 3}) shapes.add(EquipmentShape.unit(Kind.LIQUID_RING_PUMP, model, 2, Heading.NORTH, 0));
         // A plunger pump's second model (batch 2026-11-15-supercritical-fluids, S8): the loop above takes 1, 3 and 4.
         shapes.add(EquipmentShape.unit(Kind.PLUNGER_PUMP, 2, 1, Heading.NORTH, 0));
-        // A gas turbine with its steam coil (batch 2026-11-10-prime-movers): its smallest and largest models.
-        for (double model : new double[]{1, 9}) shapes.add(EquipmentShape.unit(Kind.GAS_TURBINE, model, 2, Heading.NORTH, 0));
-        for (double model : new double[]{1, 5, 9}) {
-            shapes.add(EquipmentShape.unit(Kind.GAS_TURBINE, model, TurbineExhaustLayout.MODULAR_TURBINE, Heading.NORTH, 0));
-            shapes.add(EquipmentShape.unit(Kind.TURBINE_EXHAUST, model, TurbineExhaustLayout.RECOVERY_STACK, Heading.NORTH, 0));
-        }
+        var turbineDesign = UnitDesign.of(Kind.GAS_TURBINE);
+        for (double model : new double[]{turbineDesign.minSize(), turbineDesign.maxSize()})
+            shapes.add(EquipmentShape.unit(Kind.GAS_TURBINE, model, TurbineExhaustLayout.PACKAGE_RECOVERY, Heading.NORTH, 0));
         // Steam turbines above one casing (owner P12): HP to vacuum at 300 MW (HP, MP, double-flow LP), HP to the MP header at
         // 150 MW (HP, MP), MP to vacuum at 80 MW (MP, LP), VHP into the LP header at 60 MW (HP, MP).
         for (var duty : List.of(MachineDuty.turbine(300000, MachineDuty.Steam.HP, 10), MachineDuty.turbine(150000, MachineDuty.Steam.HP, 1000),

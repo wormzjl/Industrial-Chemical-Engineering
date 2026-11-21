@@ -102,7 +102,7 @@ public final class HeatSides {
 
     /** The unit a shape kind's sides belong to, or null for a kind without heat sides. */
     public static @Nullable Unit unit(EquipmentShape.Kind kind) {
-        return switch(kind){case EXCHANGER->Unit.EXCHANGER;case KETTLE->Unit.KETTLE;case AIR_COOLER->Unit.AIR_COOLER;case VERTICAL_HEATER,CABIN_HEATER->Unit.FIRED_HEATER;case TURBINE_EXHAUST->Unit.PRIME_MOVER;default->null;};
+        return switch(kind){case EXCHANGER->Unit.EXCHANGER;case KETTLE->Unit.KETTLE;case AIR_COOLER->Unit.AIR_COOLER;case VERTICAL_HEATER,CABIN_HEATER->Unit.FIRED_HEATER;default->null;};
     }
     /**
      * Whether {@code kind}'s unit also registers a vessel, after its sides (W7, plan section 8): a kettle's shell, a reservoir
@@ -146,12 +146,6 @@ public final class HeatSides {
                 double convection=coilArea(Side.CONVECTION,duty),radiant=coilArea(Side.RADIANT,duty);
                 yield List.of(new Definition(Side.CONVECTION,EquipmentShape.Role.CONVECTION_INLET,EquipmentShape.Role.CONVECTION_OUTLET,convection,heaterPassage(convection,duty)),
                         new Definition(Side.RADIANT,EquipmentShape.Role.RADIANT_INLET,EquipmentShape.Role.RADIANT_OUTLET,radiant,heaterPassage(radiant,duty)));}
-            case PRIME_MOVER -> {
-                if (!TurbineExhaustLayout.heatRecovery(shape)) yield List.of();
-                var model = PrimeMoverDesign.model(shape);
-                yield List.of(new Definition(Side.EXHAUST, EquipmentShape.Role.FEEDWATER, EquipmentShape.Role.STEAM,
-                        PrimeMoverDesign.coilSurface(model), PrimeMoverDesign.coilPassage(model)));
-            }
             default->List.of();
         };
     }

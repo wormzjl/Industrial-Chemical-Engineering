@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.flowsheet.unit;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.flowsheet.Calculation;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
@@ -50,9 +51,12 @@ public final class PrimeMoverUnit implements UnitModel {
         return family == PrimeMover.Family.ENGINE ? EquipmentShape.Kind.COMBUSTION_ENGINE : EquipmentShape.Kind.GAS_TURBINE;
     }
 
-    /** The shape of model {@code model} (1 to the family's count); a gas turbine with its coil where {@code coil}. */
+    /** The shape of model {@code model}, with a direct stack or heat recovery for a gas turbine. */
     public static EquipmentShape shape(PrimeMover.Family family, int model, boolean coil) {
-        return EquipmentShape.unit(kind(family), model, family == PrimeMover.Family.GAS_TURBINE && coil ? 2 : 1, EquipmentShape.Heading.NORTH, 0);
+        int length = 1;
+        if (family == PrimeMover.Family.GAS_TURBINE)
+            length = coil ? TurbineExhaustLayout.PACKAGE_RECOVERY : TurbineExhaustLayout.PACKAGE_STACK;
+        return EquipmentShape.unit(kind(family), model, length, EquipmentShape.Heading.NORTH, 0);
     }
 
     /** The family's models, by number. */

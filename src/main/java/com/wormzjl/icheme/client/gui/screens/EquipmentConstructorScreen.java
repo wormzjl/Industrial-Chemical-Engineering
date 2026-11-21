@@ -31,6 +31,7 @@ import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.SentDesign;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.world.level.block.EquipmentDeconstruction;
@@ -527,6 +528,10 @@ public final class EquipmentConstructorScreen extends Screen {
             }
             case "outlet" -> {
                 outlet = Integer.parseInt(at);
+                refresh();
+            }
+            case "turbine_exhaust" -> {
+                tangentLength = at.equals("recovery") ? TurbineExhaustLayout.PACKAGE_RECOVERY : TurbineExhaustLayout.PACKAGE_STACK;
                 refresh();
             }
             case "drive" -> machine(duty.withDrive(MachineDuty.Drive.valueOf(at.toUpperCase(Locale.ROOT))));

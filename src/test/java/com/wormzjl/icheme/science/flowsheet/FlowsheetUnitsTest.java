@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.flowsheet.unit.MoverUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.PrimeMoverUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TurbineUnit;
 import com.wormzjl.icheme.science.machine.CentrifugalPump;
 import com.wormzjl.icheme.science.machine.Motor;
@@ -631,7 +632,7 @@ final class FlowsheetUnitsTest {
         var model = PrimeMover.models(PrimeMover.Family.GAS_TURBINE).getLast();
         double pressure = 1.10 * model.combustor();
         var mixedFuel = new Flowsheet.Feed(325, pressure, Map.of("Methane", 900., FluidMaterialCatalog.NITROGEN, 100.), List.of());
-        var run = closes(sheet().unit("GT", "gas_turbine", "{\"model\":9}")
+        var run = closes(sheet().unit("GT", "gas_turbine", "{\"model\":" + PrimeMoverUnit.models(PrimeMover.Family.GAS_TURBINE) + "}")
                 .feed("fuel", "GT", "fuel", mixedFuel).product("reject", "GT", "rejected_fuel")
                 .feed("water", "GT", "feedwater", feed(378.15, 4e6, PURE_WATER, 100)).product("steam", "GT", "steam").run());
 

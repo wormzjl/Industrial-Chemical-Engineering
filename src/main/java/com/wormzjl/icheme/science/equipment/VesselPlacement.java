@@ -41,7 +41,7 @@ public record VesselPlacement(int forward, int right, int up) {
         // The fluid converters (batch 2026-11-12-fluid-conversion).
         FLUID_CONVERTER(EquipmentShape.Kind.FLUID_CONVERTER), GAS_CONVERTER(EquipmentShape.Kind.GAS_CONVERTER),
         // The plunger pump (batch 2026-11-15-supercritical-fluids, S8).
-        PLUNGER_PUMP(EquipmentShape.Kind.PLUNGER_PUMP), TURBINE_EXHAUST(EquipmentShape.Kind.TURBINE_EXHAUST);
+        PLUNGER_PUMP(EquipmentShape.Kind.PLUNGER_PUMP);
 
         private final EquipmentShape.Kind kind;
 

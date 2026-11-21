@@ -49,7 +49,6 @@
     "equipment_dry_screw_pump": { "film": "page_dry_screw_pump" },
     "equipment_combustion_engine": { "film": "page_combustion_engine" },
     "equipment_gas_turbine": { "film": "page_gas_turbine" },
-    "equipment_turbine_exhaust": {},
     "equipment_fluid_converter": { "film": "unit_converter" },
     "equipment_gas_converter": { "film": "page_gas_converter" },
     "equipment_plunger_pump": { "film": "page_plunger_pump" },

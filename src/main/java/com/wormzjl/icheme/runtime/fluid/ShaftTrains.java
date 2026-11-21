@@ -373,14 +373,14 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     /** The fuelled prime movers (batch 2026-11-10-prime-movers): their fuel, the power it gives, their coils' gas. */
     private PrimeMovers primeMovers;
     /** A prime mover's steam coil registration, 0 for none. */
-    private java.util.function.Function<ShaftUnit, PrimeMovers.Route> routeOf = u -> PrimeMovers.Route.legacy(0);
+    private java.util.function.Function<ShaftUnit, PrimeMovers.Route> routeOf = u -> PrimeMovers.Route.OPEN;
     private boolean routesDirty;
     private final Map<Long, List<Long>> recoveryByIsland = new HashMap<>();
 
     void exhaustRoutesChanged() { routesDirty = true; }
 
     void resetRecoveryOwnership() {
-        if (primeMovers != null && primeMovers.hasModularRoutes()) routesDirty = true;
+        if (primeMovers != null && primeMovers.hasRecoveryRoutes()) routesDirty = true;
     }
 
     private void refreshExhaustRoutes() {
@@ -398,7 +398,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         routesDirty = false;
     }
     /** Each prime mover's fuel target, kg/s, by its fuel void; the targets and coil gas its islands were last woken for. */
-    private final Map<Long, Double> fuelTargets = new HashMap<>(), fuelWoken = new HashMap<>(), gasWoken = new HashMap<>();
+    private final Map<Long, Double> fuelTargets = new HashMap<>(), fuelWoken = new HashMap<>();
 
     /** Installs the prime movers and how a unit finds its steam coil. */
     void primeMovers(PrimeMovers value, java.util.function.Function<ShaftUnit, PrimeMovers.Route> route) {
@@ -1376,8 +1376,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             woken.put(k, target);
             owners(k, wake);
         }
-        // The prime movers (batch 2026-11-10-prime-movers): a fuel target past the valve's deadband wakes its fuel island; a
-        // coil's gas past it wakes the coil's. A set off its train, stopped or faulted, asks for no fuel.
+        // A prime mover's changed fuel target wakes its fuel island. A set off its train, stopped or faulted, asks for no fuel.
         if (primeMovers != null) {
             var fuels = new HashSet<Long>();
             for (var u : units.values()) {
@@ -1395,16 +1394,6 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 if (old != null && !outsideDeadband(old, e.getValue())) continue;
                 fuelWoken.put(e.getKey(), e.getValue());
                 owners(e.getKey(), wake);
-            }
-            var coils = primeMovers.coils();
-            gasWoken.keySet().retainAll(coils.values());
-            for (long coil : coils.values()) {
-                var gas = primeMovers.gas(coil);
-                double flue = gas == null ? 0 : gas.value();
-                Double old = gasWoken.get(coil);
-                if (old != null && !outsideDeadband(old, flue)) continue;
-                gasWoken.put(coil, flue);
-                owners(coil, wake);
             }
         }
         if (!wake.isEmpty()) coordinator.shaftsMoved(wake);

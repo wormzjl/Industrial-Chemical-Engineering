@@ -15,12 +15,11 @@ import java.util.List;
 /**
  * A fuelled prime mover on a shaft train (batch 2026-11-10-prime-movers, PRIME_MOVERS_PLAN.md section 7): a liquid-fuel
  * combustion engine or a gas turbine package, one of its family's catalogue models ({@link PrimeMover#MODELS}). The shape's
- * size is the model's number (1 up); a gas turbine's saved length selects the built-in stack, integrated coil or
- * separate exhaust route (1, 2 or 3). Its shaft end is at the back, where a shaft block
+ * size is the model's number (1 up), and a gas turbine's length selection chooses a direct stack or heat recovery.
+ * Its shaft end is at the back, where a shaft block
  * joins the generator or the machine it drives. An engine stands on its base frame with a free-end radiator and FUEL
- * on its right. Its exhaust ends at an upward pipe connection. The legacy gas turbine has its own stack; both mark their
- * smoke outlet as {@code stack_top_0}. A gas turbine carries its filter house over the compressor end at the back and
- * exhausts forward. The modular turbine has an exposed casing and mates to a separately supported exhaust assembly.
+ * on its right. Its exhaust ends at an upward pipe connection. A gas turbine carries its filter house over the compressor
+ * end at the back and exhausts forward into its integral exhaust. Both mark their smoke outlet as {@code stack_top_0}.
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
@@ -35,12 +34,12 @@ final class PrimeMoverDesign extends UnitDesign {
 
     PrimeMoverDesign(PrimeMover.Family family) {
         // moves: The coupling's hub and the radiator's fans turn.
-        // Computed in its overrides: maxSize, maxLength, lengthRow.
+        // The fuel family determines the model catalogue and exhaust selections.
         super(new Sizes(1, Sizes.COMPUTED, 1,
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : 1));
+                family == PrimeMover.Family.ENGINE ? 6 : 2));
         this.family = family;
     }
 
@@ -56,15 +55,12 @@ final class PrimeMoverDesign extends UnitDesign {
 
     /** The family a kind builds. */
     static PrimeMover.Family family(EquipmentShape.Kind kind) {
-        return switch (kind) {
-            case GAS_TURBINE, TURBINE_EXHAUST -> PrimeMover.Family.GAS_TURBINE;
-            default -> PrimeMover.Family.ENGINE;
-        };
+        return kind == EquipmentShape.Kind.GAS_TURBINE ? PrimeMover.Family.GAS_TURBINE : PrimeMover.Family.ENGINE;
     }
 
     /** Whether {@code shape} is a gas turbine with its steam coil. */
     static boolean coil(EquipmentShape shape) {
-        return shape.kind() == EquipmentShape.Kind.GAS_TURBINE && shape.tangentLength() == 2;
+        return TurbineExhaustLayout.recoveryPackage(shape);
     }
 
     /** The steam line's outside diameter, m, at the coil's design steam. */
@@ -96,13 +92,16 @@ final class PrimeMoverDesign extends UnitDesign {
         return models().size();
     }
 
-    /** Both saved legacy layouts and the modular turbine are valid; an engine has one layout. */
+    @Override public int minLength(double size) {
+        return family == PrimeMover.Family.GAS_TURBINE ? TurbineExhaustLayout.PACKAGE_STACK : super.minLength(size);
+    }
+
     @Override public int maxLength(double size) {
-        return family == PrimeMover.Family.GAS_TURBINE ? TurbineExhaustLayout.MODULAR_TURBINE : 1;
+        return family == PrimeMover.Family.GAS_TURBINE ? TurbineExhaustLayout.PACKAGE_RECOVERY : 1;
     }
 
     @Override public int startLength(double size) {
-        return family == PrimeMover.Family.GAS_TURBINE ? TurbineExhaustLayout.MODULAR_TURBINE : super.startLength(size);
+        return family == PrimeMover.Family.GAS_TURBINE ? minLength(size) : super.startLength(size);
     }
 
     /** A model reads as its rated power, the unit beside the box; its name is on the datasheet. */
@@ -543,8 +542,8 @@ final class PrimeMoverDesign extends UnitDesign {
         return new double[]{t * d[0], t * d[1], t * d[2]};
     }
 
-    /** Machine proportions and the flange envelope used by both halves of the dedicated exhaust contact. */
-    record TurbineDimensions(double scale, double length, double width, double height, boolean heavy, double shaftY) {
+    /** Turbine proportions and the rectangular section linking the diffuser and exhaust. */
+    record TurbineDimensions(double scale, double length, double width, double height, double shaftY) {
         static TurbineDimensions of(PrimeMover.Model model) {
             boolean heavy = model.name().startsWith("HD");
             double s = DeterministicMath.cbrt(model.power() / 3e7);
@@ -553,177 +552,201 @@ final class PrimeMoverDesign extends UnitDesign {
             double own = Math.ceil(deck + (heavy ? 1.2 * rc + .05 : .3 * height) - .5) + .5;
             double generator = ProcessUnit.generatorShaft(Motor.generatorRatingFor(model.power()) / 1e3, poles(model.speed()));
             double shaftY = Double.isNaN(generator) ? own : Math.max(own, generator);
-            return new TurbineDimensions(s, 6 * s + 3.5, width, height, heavy, shaftY);
+            return new TurbineDimensions(s, 6 * s + 3.5, width, height, shaftY);
         }
 
         double ductHalfWidth() { return .43 * width; }
         double ductHalfHeight() { return .28 * width; }
     }
 
-    /**
-     * A gas turbine package (owner review G1 to G5): from the front, its stack on a rectangular-to-round transition over the
-     * exhaust plenum (with the coil: the HRSG casing, taller than the package, its headers on top carrying FEEDWATER and
-     * STEAM, an expanding inlet duct behind it); the turbine: an enclosure with louvred sides and roof fans, or a
-     * heavy-duty frame's open casing (the diffuser widening into the plenum, the turbine, the ring of combustor cans, the
-     * narrower compressor, its split flange and bolt row) with its inlet plenum at the compressor's front and its raised
-     * filter house on a vertical inlet duct with its silencer; an enclosure's filter house on its roof over the compressor
-     * end. Every filter house shows its weather hoods. The coupling at the back. Its sizes go by the cube root of its power
-     * over 30 MW; its shaft lies at its generator's height.
-     */
-    private void buildTurbine(ProcessUnit u) {
+    /** Flat adapter plate and round collar at the end of the rectangular exhaust throat. */
+    private static void exhaustTransition(ProcessUnit u, Frame casing, int sides, double radius, double roundZ,
+                                          double halfWidth, double halfHeight, double ductZ) {
+        double z = roundZ - .24;
+        double x = casing.origin()[0], y = casing.origin()[1];
+        double outerX = Math.max(halfWidth, radius + .06), outerY = Math.max(halfHeight, radius + .06);
+        loft(u, across(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight, ductZ),
+                across(x - outerX, y - outerY, x + outerX, y + outerY, z),
+                new double[]{x, y, (ductZ + z) / 2}, Material.CLADDING);
+        var rectangle = new double[sides][];
+        for (int i = 0; i < sides; i++) {
+            double angle = 2 * Math.PI * i / sides;
+            double dx = DeterministicMath.cos(angle), dy = DeterministicMath.sin(angle);
+            double edge = Math.max(Math.abs(dx), Math.abs(dy));
+            rectangle[i] = new double[]{x + outerX * dx / edge, y + outerY * dy / edge, z};
+        }
+        for (int i = 0; i < sides; i++) {
+            int next = (i + 1) % sides;
+            var a = casing.at(2 * Math.PI * i / sides, radius, z);
+            var b = casing.at(2 * Math.PI * next / sides, radius, z);
+            u.mesh.flat(List.of(rectangle[i], rectangle[next], b, a), new double[]{0, 0, 1}, Material.FLANGE);
+        }
+        u.mesh.prism(casing, radius, z, roundZ, sides, Material.CLADDING);
+    }
+
+    /** A ring of bolted combustion cans and the external gas distribution from the skid's fuel valve. */
+    private static void combustorFuel(ProcessUnit u, double x, double y, double z, double rc, double width,
+            double scale, double deck, double fuelZ, double fuelDiameter) {
+        boolean low = u.mesh.detail() == RenderDetail.LOW;
+        int cans = (int) Math.max(8, Math.min(14, Math.round(6 + 3.7 * scale)));
+        int canSides = low ? 6 : 8, pipeSides = low ? 4 : 8;
+        double root = .82 * rc, radius = .13 * rc, canLength = .55 * rc;
+        double coverRadius = 1.2 * radius, coverEnd = canLength + .06 + .02 * scale;
+        // The lowest cover clears the foundation without moving the shaft, and the ring fits inside the skid envelope.
+        double room = Math.min(y - PLINTH - .045, .54 * width) - root;
+        double maxTilt = DeterministicMath.asin(Math.min(1, room / DeterministicMath.hypot(coverEnd, coverRadius)))
+                - DeterministicMath.atan2(coverRadius, coverEnd);
+        double beta = Math.min(Math.toRadians(55), maxTilt);
+        double radial = DeterministicMath.sin(beta), axial = DeterministicMath.cos(beta);
+        double ringRadius = .94 * rc, ringZ = z + coverEnd * axial + .20 * rc + .14;
+        double headerRadius = Math.max(.03, .32 * fuelDiameter);
+        double branchRadius = Math.max(.015, .18 * fuelDiameter);
+        var ring = Frame.of(new double[]{x, y, ringZ}, 2, 1);
+        var pipework = u.mesh.pipework();
+        // The half pitch puts a header vertex at both each branch and the skid feed on the right.
+        pipework.bend(ring, ringRadius, headerRadius, 0, 2 * Math.PI, 2 * cans, pipeSides, true, Material.PIPE);
+        for (int k = 0; k < cans; k++) {
+            double phi = 2 * Math.PI * (k + .5) / cans;
+            double cx = DeterministicMath.cos(phi), cy = DeterministicMath.sin(phi);
+            double[] tangent = {-cy, cx, 0};
+            var can = new Frame(new double[]{x + root * cx, y + root * cy, z},
+                    new double[]{cx * radial, cy * radial, axial}, tangent);
+            u.mesh.prism(can, radius, 0, canLength, canSides, Material.MACHINE);
+            u.mesh.prism(can, coverRadius, canLength, coverEnd, canSides, Material.FLANGE);
+            u.mesh.annulus(can, radius, coverRadius, canLength, canSides, -1, Material.FLANGE);
+            u.mesh.disc(can, coverRadius, coverEnd, canSides, 1, Material.FLANGE);
+            if (!low)
+                u.mesh.bolts(can, 2 * coverRadius, .45 * radius, coverRadius, coverEnd, 1, 6, Material.BOLT);
+
+            double unionEnd = coverEnd + .05 + branchRadius;
+            pipework.prism(can, 1.35 * branchRadius, coverEnd, unionEnd, pipeSides, Material.FLANGE);
+            pipework.annulus(can, branchRadius, 1.35 * branchRadius, unionEnd, pipeSides, 1, Material.FLANGE);
+            var from = can.along(unionEnd - .01);
+            var to = ring.at(phi, ringRadius, 0);
+            double[] run = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+            double length = Math.sqrt(run[0] * run[0] + run[1] * run[1] + run[2] * run[2]);
+            pipework.prism(new Frame(from, times(run, 1 / length), tangent), branchRadius, 0, length, pipeSides, Material.PIPE);
+        }
+        double valveX = x + 1.10 * rc, valveHalf = .15 + .45 * fuelDiameter;
+        // The original grid nozzle enters the outside of this valve housing; its outlet feeds the header around the casing.
+        u.box(new double[]{x + 1.01 * rc, y - valveHalf, fuelZ - valveHalf},
+                new double[]{x + width / 2, y + valveHalf, fuelZ + valveHalf}, Material.MOTOR_PLAIN, true);
+        u.box(new double[]{valveX - .07, deck, fuelZ - .08},
+                new double[]{valveX + .07, y - valveHalf, fuelZ + .08}, Mesh.ALL_FACES & ~12, Material.STEELWORK, true);
+        u.smoothPipe(headerRadius, pipeSides, new double[]{valveX, y, fuelZ},
+                new double[]{valveX, y, ringZ}, ring.at(0, ringRadius, 0));
+    }
+
+    private static void turbineSkid(ProcessUnit u, double x, double y, double rc, double deck,
+            double zg0, double zt0, double zt1, double zc1, double zi0) {
+        double front = zt0 + .45 * (zt1 - zt0), rear = zc1 + .82 * (zi0 - zc1);
+        double railHalf = .09 + .04 * rc;
+        for (int side : new int[]{-1, 1}) {
+            double rail = x + side * 1.10 * rc;
+            u.box(new double[]{rail - railHalf, PLINTH, zg0}, new double[]{rail + railHalf, deck, zi0},
+                    Mesh.ALL_FACES & ~(4 | 16 | 32), Material.STEELWORK, true);
+            turbineMount(u, x, side, rail, railHalf, front, y - .50 * rc, .68 * rc, deck);
+            turbineMount(u, x, side, rail, railHalf, rear, y - .38 * rc, .38 * rc, deck);
+        }
+    }
+
+    /** A sole plate, web and diagonal brace under a casing foot: no support occupies the combustor station. */
+    private static void turbineMount(ProcessUnit u, double x, int side, double rail, double railHalf, double z,
+            double seat, double inset, double deck) {
+        double foot = x + side * inset, depth = railHalf + .09, plate = .06, web = .6 * railHalf;
+        u.box(new double[]{rail - railHalf, deck, z - depth}, new double[]{rail + railHalf, deck + plate, z + depth},
+                Mesh.ALL_FACES & ~4, Material.FLANGE, true);
+        u.box(new double[]{rail - web, deck + plate, z - depth + .04}, new double[]{rail + web, seat - plate, z + depth - .04},
+                Mesh.ALL_FACES & ~12, Material.STEELWORK, true);
+        u.box(new double[]{Math.min(foot, rail - railHalf), seat - plate, z - depth},
+                new double[]{Math.max(foot, rail + railHalf), seat + plate, z + depth},
+                Material.MACHINE, true);
+        u.bar(new double[]{rail, deck + plate, z}, new double[]{foot, seat, z},
+                2 * web, new double[]{0, 0, 1}, Mesh.NO_ENDS, Material.STEELWORK, true);
+    }
+
+    /** An exposed frame with its intake, integral exhaust, and rear shaft connection. */
+    private static void buildTurbine(ProcessUnit u) {
         var m = model(u.shape);
-        var law = new PrimeMover(m);
         var dimensions = TurbineDimensions.of(m);
-        boolean heavy = dimensions.heavy(), coil = coil(u.shape), modular = TurbineExhaustLayout.modularTurbine(u.shape);
         double s = dimensions.scale(), length = dimensions.length(), width = dimensions.width(), height = dimensions.height();
-        double rs = Math.max(.2, law.stackDiameter() / 2), deck = PLINTH + .2, rc = .38 * width;
-        double top = deck + height, filterTop = top + .6 * height;
-        // The shaft at its generator's height (owner review T1), above the diffuser's or the enclosure's floor.
-        double ys = dimensions.shaftY();
-        // The plenum (the HRSG casing with the coil) at the front, the stack over its front end.
-        double dh = coil ? Math.max(.65 * width, rs + .35) : Math.max(.55 * width, rs + .3);
-        double half = Math.max(dh, .55 * width) + .15, ax = ProcessUnit.centre(half + .12);
-        double hz = rs + .25, zs = Math.ceil(hz + .2 - .5) + .5, zp0 = zs - hz;
-        double zp1 = coil ? zs + hz + Math.max(4, 1.5 * rs + 2) : zs + hz + Math.max(.4, .2 * rs);
-        // The package's top: an enclosure's filter house, or a heavy frame's raised one (below); the HRSG casing stands clear above it.
-        double packageTop = heavy ? ys + 1.1 * rc + Math.max(2, .5 * height) + .7 * height : filterTop;
-        double plenumTop = coil ? Math.max(packageTop + Math.max(1.5, .4 * height), deck + 2.4 * hz) : Math.max(deck + .8 * height, Math.max(deck + 2 * hz, heavy ? ys + 1.2 * rc + .1 : 0));
-        if (!modular) {
-            u.box(new double[]{ax - dh, deck, zp0}, new double[]{ax + dh, plenumTop, zp1}, Material.HEATER, true);
-            // The legacy stack (owner review G1): about four enclosure heights over the deck, on its transition.
-            double y1 = plenumTop + 1.2 * rs, stackTop = Math.max(deck + 4.2 * height, y1 + Math.max(6, 4 * rs)), hx = Math.min(dh - .05, 1.4 * rs);
-            double[] mid = {ax, (plenumTop + y1) / 2, zs};
-            loft(u, level(ax - hx, zs - hz + .05, ax + hx, zs + hz - .05, plenumTop), level(ax - .72 * rs, zs - .72 * rs, ax + .72 * rs, zs + .72 * rs, y1), mid, Material.HEATER);
-            u.solids.add(Solid.box(new double[]{ax - hx, plenumTop, zs - hz}, new double[]{ax + hx, y1, zs + hz}));
-            stack(u, ax, zs, rs, y1 - .1, stackTop, 0);
-        }
-        // With the coil: the expanding inlet duct from the turbine's exhaust to the casing.
-        double zg0 = zp1, mouthTop = heavy ? ys + 1.25 * rc : top, mouthHalf = heavy ? .6 * width : width / 2;
-        if (coil) {
-            double inlet = Math.max(1.5, .6 * height);
-            zg0 = zp1 + inlet;
-            loft(u, across(ax - dh, deck, ax + dh, plenumTop, zp1), across(ax - mouthHalf, deck, ax + mouthHalf, mouthTop, zg0), new double[]{ax, (deck + plenumTop) / 2, (zp1 + zg0) / 2},
-                    Material.HEATER);
-            u.solids.add(Solid.box(new double[]{ax - dh, deck, zp1}, new double[]{ax + dh, plenumTop, zg0}));
-        }
-        double ductFace = Math.floor(zg0) - 1;
-        if (modular) {
-            double dx = dimensions.ductHalfWidth(), dy = dimensions.ductHalfHeight();
-            TurbineExhaustDesign.flange(u, ax, ys, ductFace, dx, dy, 1);
-            loft(u, across(ax - dx, ys - dy, ax + dx, ys + dy, ductFace + .25),
-                    across(ax - 1.15 * rc, ys - 1.15 * rc, ax + 1.15 * rc, ys + 1.15 * rc, zg0),
-                    new double[]{ax, ys, (ductFace + zg0) / 2}, Material.CLADDING);
-            u.solids.add(Solid.box(new double[]{ax - dx, ys - dy, ductFace + .15},
-                    new double[]{ax + dx, ys + dy, zg0}));
-            TurbineExhaustLayout.mark(u, ax, ys, ductFace);
-        }
+        double deck = PLINTH + .2, rc = .38 * width, ys = dimensions.shaftY(), fuelDiameter = fuelNozzle(m);
+        double stackRadius = Math.max(.2, new PrimeMover(m).stackDiameter() / 2);
+        double half = Math.max(.55 * width, stackRadius + .3) + .15, ax = ProcessUnit.centre(half + .12);
+        double stackHalf = stackRadius + .25;
+        double stackCentre = Math.ceil(stackHalf + .2 - .5) + .5;
+        double zg0 = stackCentre + stackHalf + Math.max(.4, .2 * stackRadius);
+        double ductZ = Math.floor(zg0) - .75;
+        var along = Frame.of(new double[]{ax, ys, 0}, 2, 1);
+        // A multiple of eight gives the transition a vertex at each rectangular corner.
+        int casingSides = u.mesh.detail().sides(8 * ((ProcessUnit.sides(2 * rc) + 7) / 8));
+        double dx = dimensions.ductHalfWidth(), dy = dimensions.ductHalfHeight();
+        TurbineExhaustDesign.buildAttached(u, dimensions, ax, ductZ, coil(u.shape));
+        exhaustTransition(u, along, casingSides, 1.15 * rc, zg0, dx, dy, ductZ);
+        u.solids.add(Solid.box(new double[]{ax - dx, ys - dy, ductZ - .10}, new double[]{ax + dx, ys + dy, zg0}));
+
         double zg1 = zg0 + length, zf0 = zg1 - .45 * length;
-        // The fuel connection's row: the package's middle; a heavy frame's over its compressor (below).
-        double fuelZ = Math.floor((zg0 + zg1) / 2) + .5;
-        if (heavy || modular) {
-            var along = Frame.of(new double[]{ax, ys, 0}, 2, 1);
-            int n = ProcessUnit.sides(2 * rc);
-            double zt0 = zg0 + .22 * length, zt1 = zg0 + .38 * length, zc1 = zg0 + .52 * length, zi0 = zg1 - .2 * length;
-            // The package's middle lies in the combustors' ring (its solid 1.45 rc across the half width's 1.32 rc), so a heavy
-            // frame's fuel comes in over the compressor (0.75 to 0.62 rc): HD-300's 0.8 m neck met the ring (lane fixes 0.25.0).
-            fuelZ = Math.floor((zc1 + .2 * rc + zi0) / 2) + .5;
-            // The exhaust diffuser widening forward into the plenum, the turbine, the combustors' section, the narrower compressor.
-            u.mesh.frustum(along, 1.15 * rc, rc, zg0, zt0, n, Material.MACHINE);
-            u.mesh.prism(along, rc, zt0, zt1, n, Material.MACHINE);
-            u.mesh.annulus(along, .9 * rc, rc, zt1, n, 1, Material.MACHINE);
-            u.mesh.prism(along, .9 * rc, zt1, zc1, n, Material.MACHINE);
-            u.mesh.annulus(along, .75 * rc, .9 * rc, zc1, n, 1, Material.MACHINE);
-            u.mesh.frustum(along, .75 * rc, .62 * rc, zc1, zi0, n, Material.MACHINE);
-            u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, 1.15 * rc, 0));
-            // The split flange along both sides at the shaft, its bolt row on top.
-            double th = .08 + .04 * s, e = .1 * rc, stud = .03 + .01 * s;
-            double[][] runs = {{zg0, 1.15 * rc, zt0, rc}, {zt0, rc, zt1, rc}, {zt1, .9 * rc, zc1, .9 * rc}, {zc1, .75 * rc, zi0, .62 * rc}};
-            for (int side = -1; side <= 1; side += 2)
-                for (var run : runs) {
-                    ProcessUnit.ledge(u.mesh, ax, side, run[0], run[1], run[2], run[3], ys - th / 2, ys + th / 2, e, true, true, Material.MACHINE);
-                    int studs = Math.max(1, (int) Math.floor((run[2] - run[0]) / .35));
-                    for (int k = 0; k < studs; k++) {
-                        double t = (k + .5) / studs, z = run[0] + (run[2] - run[0]) * t, x = ax + side * (run[1] + (run[3] - run[1]) * t + .55 * e);
-                        u.mesh.box(new double[]{x - stud, ys + th / 2, z - stud}, new double[]{x + stud, ys + th / 2 + 2 * stud + .02, z + stud}, Mesh.ALL_FACES & ~4, Material.BOLT);
-                    }
+        double zi0 = zg1 - .2 * length;
+        double zt0 = zg0 + .22 * length, zt1 = zg0 + .38 * length, zc1 = zg0 + .52 * length;
+        // Feed the header from the compressor side, beyond the combustor casing.
+        double fuelZ = Math.floor((zc1 + .2 * rc + zi0) / 2) + .5;
+        // The exhaust diffuser widening forward into the plenum, the turbine, the combustors' section, the narrower compressor.
+        u.mesh.frustum(along, 1.15 * rc, rc, zg0, zt0, casingSides, Material.MACHINE);
+        u.mesh.prism(along, rc, zt0, zt1, casingSides, Material.MACHINE);
+        u.mesh.annulus(along, .9 * rc, rc, zt1, casingSides, 1, Material.MACHINE);
+        u.mesh.prism(along, .9 * rc, zt1, zc1, casingSides, Material.MACHINE);
+        u.mesh.annulus(along, .75 * rc, .9 * rc, zc1, casingSides, 1, Material.MACHINE);
+        u.mesh.frustum(along, .75 * rc, .62 * rc, zc1, zi0, casingSides, Material.MACHINE);
+        u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, 1.15 * rc, 0));
+        // The split flange along both sides at the shaft, its bolt row on top.
+        double th = .08 + .04 * s, e = .1 * rc, stud = .03 + .01 * s;
+        double[][] runs = {{zg0, 1.15 * rc, zt0, rc}, {zt0, rc, zt1, rc}, {zt1, .9 * rc, zc1, .9 * rc}, {zc1, .75 * rc, zi0, .62 * rc}};
+        for (int side = -1; side <= 1; side += 2)
+            for (int i = 0; i < runs.length; i++) {
+                var run = runs[i];
+                // The diffuser and turbine flange meet at equal radius; the smaller flange starts behind each casing step.
+                ProcessUnit.ledge(u.mesh, ax, side, run[0], run[1], run[2], run[3], ys - th / 2, ys + th / 2, e, i == 0, i != 0, Material.MACHINE);
+                int studs = Math.max(1, (int) Math.floor((run[2] - run[0]) / .35));
+                for (int k = 0; k < studs; k++) {
+                    double t = (k + .5) / studs, z = run[0] + (run[2] - run[0]) * t, x = ax + side * (run[1] + (run[3] - run[1]) * t + .55 * e);
+                    u.mesh.box(new double[]{x - stud, ys + th / 2, z - stud}, new double[]{x + stud, ys + th / 2 + 2 * stud + .02, z + stud}, Mesh.ALL_FACES & ~4, Material.BOLT);
                 }
-            // The ring of combustor cans, angled out towards the compressor (the lowest ones behind the base left out).
-            int cans = (int) Math.max(8, Math.min(14, Math.round(6 + 3.7 * s)));
-            double zc = zt1 + .25 * (zc1 - zt1), rk = .13 * rc, lk = .55 * rc, beta = Math.toRadians(55);
-            for (int k = 0; k < cans; k++) {
-                double phi = 2 * Math.PI * (k + .5) / cans, cx = DeterministicMath.cos(phi), cy = DeterministicMath.sin(phi);
-                if (cy < -.35) continue;
-                double[] dir = {cx * DeterministicMath.sin(beta), cy * DeterministicMath.sin(beta), DeterministicMath.cos(beta)}, t = {-cy, cx, 0};
-                var can = new Frame(new double[]{ax + .82 * rc * cx, ys + .82 * rc * cy, zc}, dir, t);
-                u.mesh.cylinder(can, rk, 0, lk, 8, Material.MACHINE);
-                u.mesh.cylinder(can, 1.2 * rk, lk, lk + .06 + .02 * s, 8, Material.FLANGE);
             }
-            u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zt1, zc1 + .2 * rc, 1.45 * rc, 0));
-            u.box(new double[]{ax - width / 2, deck, zg0}, new double[]{ax + width / 2, ys - .8 * rc, zi0}, Material.STEELWORK, true);
-            // The inlet plenum at the compressor's front; the vertical inlet duct with its silencer up to the raised filter house.
-            double pt = ys + 1.1 * rc;
-            u.box(new double[]{ax - .5 * width, deck, zi0}, new double[]{ax + .5 * width, pt, zg1}, Material.MACHINE, true);
-            double dz = .4 * (zg1 - zi0), zd = (zi0 + zg1) / 2, fy0 = pt + Math.max(2, .5 * height), fy1 = fy0 + .7 * height;
-            u.box(new double[]{ax - .3 * width, pt, zd - dz}, new double[]{ax + .3 * width, fy0, zd + dz}, Material.TOWER_PANEL, true);
-            double sm = (pt + fy0) / 2;
-            u.box(new double[]{ax - .3 * width - .08, sm - .4, zd - dz - .08}, new double[]{ax + .3 * width + .08, sm + .4, zd + dz + .08}, Material.MOTOR_PLAIN, false);
-            u.box(new double[]{ax - .55 * width, fy0, zf0}, new double[]{ax + .55 * width, fy1, zg1}, Material.TOWER_PANEL, true);
-            hoods(u, ax - .5 * width, ax + .5 * width, fy0 + .15, fy1 - .1, zf0, -1);
-            for (int side = -1; side <= 1; side += 2) {
-                double xp = ax + side * .5 * width;
-                u.box(new double[]{xp - .1, deck, zf0 + .05}, new double[]{xp + .1, fy0, zf0 + .25}, Material.STEELWORK, true);
-            }
-            // The fuel gas module on the right beside the combustors.
-            double zn = Math.floor((zg0 + zg1) / 2) + .5;
-            u.box(new double[]{ax + rc + .2, ys - .5, zn - .45}, new double[]{ax + width / 2, ys + .5, zn + .45}, Material.MACHINE, true);
-        } else {
-            // The enclosure, louvre bars over its vents, its roof fans; the filter house on its roof over the compressor end.
-            u.box(new double[]{ax - width / 2, deck, zg0}, new double[]{ax + width / 2, top, zg1}, Material.MACHINE, true);
-            for (int side = -1; side <= 1; side += 2) {
-                double xf = ax + side * width / 2;
-                for (double zl = zg0 + .6; zl < zg1 - .6; zl += 1.2)
-                    for (int k = 0; k < 4; k++) {
-                        double yb = deck + .3 * height + k * .1 * height;
-                        u.box(new double[]{Math.min(xf, xf + side * .06), yb, zl - .3}, new double[]{Math.max(xf, xf + side * .06), yb + .04, zl + .3}, Material.MOTOR_PLAIN, false);
-                    }
-            }
-            int fans = length > 7 ? 2 : 1;
-            double rf = Math.min(.5, .1 * width + .15);
-            for (int k = 0; k < fans; k++) {
-                double fz = zg0 + (zf0 - zg0) * (k + 1) / (fans + 1);
-                var f = Frame.of(new double[]{ax - .2 * width, 0, fz}, 1, 1);
-                int n = ProcessUnit.sides(2 * rf);
-                u.mesh.ring(f, rf, rf + .05, top, top + .3, n, 2, Material.AC_RING);
-                u.grilledFan(f, rf, top + .3, .2, n, ProcessUnit.FAN_SPEED);
-                u.solids.add(Solid.rod(new double[]{ax - .2 * width, 0, fz}, 1, top, top + .3, rf + .05, 0));
-            }
-            u.box(new double[]{ax - .55 * width, top, zf0}, new double[]{ax + .55 * width, filterTop, zg1}, Material.TOWER_PANEL, true);
-            hoods(u, ax - .5 * width, ax + .5 * width, top + .15, filterTop - .1, zf0, -1);
+        double zc = zt1 + .25 * (zc1 - zt1);
+        combustorFuel(u, ax, ys, zc, rc, width, s, deck, fuelZ, fuelDiameter);
+        u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zt1, zc1 + .2 * rc, 1.45 * rc, 0));
+        turbineSkid(u, ax, ys, rc, deck, zg0, zt0, zt1, zc1, zi0);
+        // On the two largest frames, a horizontal neck connects the compressor to the inlet plenum.
+        double plenumStart = zi0;
+        if (m.power() >= 130e6) {
+            plenumStart += .30 * (zg1 - zi0);
+            double inletRadius = .62 * rc;
+            u.mesh.prism(along, inletRadius, zi0, plenumStart, casingSides, Material.MACHINE);
+            u.solids.add(Solid.rod(along.origin(), 2, zi0, plenumStart, inletRadius, 0));
         }
-        // The coil's headers across the casing's top, each carrying its nozzle: steam at the hot end, feed water at the cold end.
-        if (coil) {
-            double steam = designSteam(m);
-            double so = steamNozzle(m);
-            double wo = PipeSizes.od(Math.sqrt(4 * steam / 1000 / WATER_SPEED / Math.PI), .05, .4);
-            double rh = Math.max(Math.max(so, wo) / 2 + .06, .18);
-            double cold = Math.ceil(zs + hz + rh + .05 - .5) + .5, hot = Math.floor(zp1 - .6) + .5;
-            if (hot - cold < 2) hot = cold + 2;
-            for (double zh : new double[]{cold, hot}) {
-                u.mesh.pipework().cylinder(Frame.of(new double[]{0, plenumTop + rh, zh}, 0, 1), rh, ax - .7 * dh, ax + .7 * dh, ProcessUnit.sides(2 * rh), Material.PIPE);
-                u.solids.add(Solid.rod(new double[]{0, plenumTop + rh, zh}, 0, ax - .7 * dh, ax + .7 * dh, rh, 0));
-            }
-            up(u, Role.STEAM, ax, hot, plenumTop + 2 * rh - .02, so);
-            up(u, Role.FEEDWATER, ax, cold, plenumTop + 2 * rh - .02, wo);
+        // The vertical inlet duct and its silencer stand on the plenum under the raised filter house.
+        double pt = ys + 1.1 * rc;
+        u.box(new double[]{ax - .5 * width, deck, plenumStart}, new double[]{ax + .5 * width, pt, zg1}, Material.MACHINE, true);
+        double dz = .4 * (zg1 - plenumStart), zd = (plenumStart + zg1) / 2;
+        double fy0 = pt + Math.max(2, .5 * height), fy1 = fy0 + .7 * height;
+        u.box(new double[]{ax - .3 * width, pt, zd - dz}, new double[]{ax + .3 * width, fy0, zd + dz}, Material.TOWER_PANEL, true);
+        double sm = (pt + fy0) / 2;
+        u.box(new double[]{ax - .3 * width - .08, sm - .4, zd - dz - .08}, new double[]{ax + .3 * width + .08, sm + .4, zd + dz + .08}, Material.MOTOR_PLAIN, false);
+        u.box(new double[]{ax - .55 * width, fy0, zf0}, new double[]{ax + .55 * width, fy1, zg1}, Material.TOWER_PANEL, true);
+        hoods(u, ax - .5 * width, ax + .5 * width, fy0 + .15, fy1 - .1, zf0, -1);
+        for (int side = -1; side <= 1; side += 2) {
+            double xp = ax + side * .5 * width;
+            u.box(new double[]{xp - .1, deck, zf0 + .05}, new double[]{xp + .1, fy0, zf0 + .25}, Material.STEELWORK, true);
         }
-        // The fuel connection on the right, near the middle (a heavy frame's over its compressor).
-        side(u, Role.FUEL, ax + width / 2, ys, fuelZ, fuelNozzle(m));
+
+        side(u, Role.FUEL, ax + width / 2, ys, fuelZ, fuelDiameter);
         // The coupling at the back; the base on its plinth.
         // The load shaft turning in its open guard (owner: visible turning parts), then the half coupling under its guard.
         double shaft = ProcessUnit.shaftRadius(m.power() / 1e3, m.speed()), zl = zg1 + .6 + .2 * s, face = Math.ceil(zl + .2 + shaft - 1e-9);
         u.loadShaft(ax, ys, zg1, zl, shaft, deck, ProcessUnit.shown(m.speed()));
         u.coupling(ax, ys, zl, face, 1, shaft, deck, ProcessUnit.shown(m.speed()), EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT);
-        double baseStart = modular ? ductFace + .2 : zp0 - .05;
-        u.box(new double[]{ax - half, PLINTH, baseStart}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);
-        u.driverBase(ax - half - .1, ax + half + .1, modular ? ductFace + .1 : zp0 - .15, face - .1, PLINTH, 0);
+        u.box(new double[]{ax - half, PLINTH, ductZ - .05}, new double[]{ax + half, deck, zg0}, Material.STEELWORK, true);
+        u.box(new double[]{ax - half, PLINTH, zi0}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);
+        u.driverBase(ax - half - .1, ax + half + .1, ductZ - .15, face - .1, PLINTH, 0);
     }
 }

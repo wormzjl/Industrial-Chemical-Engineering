@@ -42,7 +42,7 @@ public final class EquipmentInfo {
      */
     public static final Set<EquipmentShape.Kind> SIMULATOR_SHAPE = Set.copyOf(EnumSet.of(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER,
             EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX,
-            EquipmentShape.Kind.FLUID_CONVERTER, EquipmentShape.Kind.GAS_CONVERTER, EquipmentShape.Kind.TURBINE_EXHAUST));
+            EquipmentShape.Kind.FLUID_CONVERTER, EquipmentShape.Kind.GAS_CONVERTER));
 
     /** The ids of the mod's other items that need something to work (a {@code .needs} line beside their {@code .serves}). */
     public static final Set<String> ITEMS_THAT_NEED = Set.of("fluid_pump", "fluid_compressor", "local_controller", "dcs", "gas_blanketing_valve", "create_coupling", "alarm_beacon", "water_intake", "respirator");

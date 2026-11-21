@@ -51,8 +51,8 @@ public final class PrimeMovers {
 
     }
 
-    record Route(boolean modular, boolean open, long coil) {
-        static Route legacy(long coil) { return new Route(false, true, coil); }
+    record Route(boolean open, long coil) {
+        static final Route OPEN = new Route(true, 0);
     }
 
     private final double[] heatingValues, molarMasses;
@@ -64,7 +64,7 @@ public final class PrimeMovers {
     private final Map<Long, Long> recoveryFuel = new HashMap<>();
     private final Map<Long, Fired> sets = new HashMap<>();
     /** Each fuel void's set (its shaft unit), each coil's fuel void: rebuilt by {@link #sync}. */
-    private final Map<Long, Long> unitOfFuel = new HashMap<>(), fuelOfCoil = new HashMap<>();
+    private final Map<Long, Long> unitOfFuel = new HashMap<>();
     private final Map<Long, PrimeMover> laws = new HashMap<>();
 
     /**
@@ -90,7 +90,7 @@ public final class PrimeMovers {
 
     long recoveryCoil(long unit) {
         var route = routes.get(unit);
-        return route != null && route.modular() ? route.coil() : 0;
+        return route == null ? 0 : route.coil();
     }
 
     void retireRecovery(long coil, boolean removed, long now, SimulationTime time) {
@@ -128,7 +128,7 @@ public final class PrimeMovers {
         });
     }
 
-    boolean hasModularRoutes() { return routes.values().stream().anyMatch(Route::modular); }
+    boolean hasRecoveryRoutes() { return routes.values().stream().anyMatch(route -> !route.open() || route.coil() != 0); }
 
     boolean open(long unit) {
         var route = routes.get(unit);
@@ -144,7 +144,6 @@ public final class PrimeMovers {
     /** The world's sets: each prime mover unit with its fuel void and law, and its coil's registration ({@code coil}, 0 for none). */
     void sync(Collection<ShaftUnit> units, Function<ShaftUnit, Route> routeOf, Function<ShaftUnit, PrimeMover> law) {
         unitOfFuel.clear();
-        fuelOfCoil.clear();
         laws.clear();
         routes.clear();
         recoveryFuel.clear();
@@ -158,8 +157,7 @@ public final class PrimeMovers {
             routes.put(u.id(), route);
             long c = route.coil();
             if (c > 0) {
-                fuelOfCoil.put(c, u.fluid());
-                if (route.modular()) recoveryFuel.put(c, u.fluid());
+                recoveryFuel.put(c, u.fluid());
             }
         }
         sets.keySet().retainAll(laws.keySet());
@@ -222,30 +220,9 @@ public final class PrimeMovers {
                         open(unit) && !failed.test(fuel) ? targets.getOrDefault(fuel, 0.0) : 0));
             } else if (pipe.heat() instanceof ExhaustCoil) {
                 long coil = graph.reservoirs().get(pipe.first()).id();
-                var ledger = recovery.get(coil);
-                var gas = recoveryFuel.containsKey(coil) || ledger != null || ((ExhaustCoil) pipe.heat()).directional()
-                        ? ShaftPlan.recovery(recoveryGas(coil,start)) : gas(coil);
-                if (gas != null) out.put(coil, gas);
+                out.put(coil, ShaftPlan.recovery(recoveryGas(coil, start)));
             }
         }
-    }
-
-    /** Coil {@code coil}'s gas plan: its set's exhaust capacity rate and temperature, none while it is not fired; null for no set. */
-    ShaftPlan gas(long coil) {
-        Long fuel = fuelOfCoil.get(coil);
-        Long unit = fuel == null ? null : unitOfFuel.get(fuel);
-        var l = unit == null ? null : laws.get(unit);
-        if (l == null) return null;
-        var s = sets.get(unit);
-        double fired = s == null ? 0 : s.fired, flue = l.flue(l.exhaustHeat(fired, l.gross(fired)));
-        return flue > 0 ? new ShaftPlan(ShaftPlan.Kind.EXHAUST, flue, l.model().exhaust()) : new ShaftPlan(ShaftPlan.Kind.EXHAUST, 0, 0);
-    }
-
-    /** The coils whose set's fuel is booked: {@code fuel} void to coil. */
-    Map<Long, Long> coils() {
-        var out = new HashMap<Long, Long>();
-        for (var e : fuelOfCoil.entrySet()) if (!recoveryFuel.containsKey(e.getKey())) out.put(e.getValue(), e.getKey());
-        return out;
     }
 
     /** A committed or replayed span: each fuel void's fired heat, supply and phase, each coil's heat. Returns the units whose fuel was booked. */
@@ -295,7 +272,7 @@ public final class PrimeMovers {
                     s.firing = ExhaustRecovery.Firing.of(l, chemical, shaftLoad.applyAsDouble(unit), seconds);
                     s.delivered = s.firing.delivered() / seconds;
                     var route = routes.get(unit);
-                    if (route != null && route.modular() && route.coil() > 0) {
+                    if (route != null && route.coil() > 0) {
                         long coil = route.coil();
                         var ledger = recovery.computeIfAbsent(coil, ignored -> new ExhaustRecovery());
                         ledger.publish(start, end, waterAdmitted.applyAsLong(coil), s.firing.exhaust(), l, time);
@@ -313,7 +290,7 @@ public final class PrimeMovers {
                 out.add(unit);
             } else if (pipe.heat() instanceof ExhaustCoil) {
                 long coil = solved.reservoirs().get(pipe.first()).id();
-                Long fuel = fuelOfCoil.get(coil);
+                Long fuel = recoveryFuel.get(coil);
                 Long unit = fuel == null ? null : unitOfFuel.get(fuel);
                 var gas = (ExhaustCoil) pipe.heat();
                 if (unit == null && !gas.directional()) continue;
@@ -339,11 +316,11 @@ public final class PrimeMovers {
         var l = laws.get(unit);
         if (l == null) return null;
         var s = sets.get(unit);
-        double fired = s == null ? 0 : s.fired, gross = l.gross(fired), exhaust = l.exhaustHeat(fired, gross), flue = l.flue(exhaust), coil = s == null ? 0 : s.coilHeat;
+        double fired = s == null ? 0 : s.fired, gross = l.gross(fired), exhaust = l.exhaustHeat(fired, gross), coil = s == null ? 0 : s.coilHeat;
         return new View(l.model().name(), fired, s == null ? 0 : s.flow, s == null ? 0 : s.perKilogram, s == null ? Double.NaN : s.supply, l.model().required(), l.net(fired),
                 l.exhaustFlow(exhaust), fired > 0 ? l.model().exhaust() : PrimeMover.AIR, exhaust, l.cooling(fired, gross), coil,
-                s != null && s.stack > 0 && routes.getOrDefault(unit, Route.legacy(0)).modular() ? s.stack
-                        : fired > 0 ? ExhaustCoil.stack(l.model().exhaust(), flue, coil) : PrimeMover.AIR,
+                s != null && s.stack > 0 && recoveryCoil(unit) != 0 ? s.stack
+                        : fired > 0 ? l.model().exhaust() : PrimeMover.AIR,
                 s == null || s.fuel == null ? l.model().family() == PrimeMover.Family.ENGINE ? Burners.Fuel.LIQUID : Burners.Fuel.GAS : s.fuel,
                 s == null ? 0 : s.delivered);
     }

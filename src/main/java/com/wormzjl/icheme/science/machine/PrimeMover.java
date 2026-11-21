@@ -94,7 +94,6 @@ public record PrimeMover(Model model) {
             new Model("IND-15", Family.GAS_TURBINE, 1.5e7, 3000, .34, 763.15, 17, 0),
             new Model("IND-30", Family.GAS_TURBINE, 3e7, 3000, .36, 773.15, 20, 0),
             new Model("AE-35", Family.GAS_TURBINE, 3.5e7, 3000, .39, 823.15, 24, 0),
-            new Model("HD-45", Family.GAS_TURBINE, 4.5e7, 3000, .33, 818.15, 12.5, 0),
             new Model("AE-50", Family.GAS_TURBINE, 5e7, 3000, .41, 723.15, 31, 0),
             new Model("HD-130", Family.GAS_TURBINE, 1.3e8, 3000, .35, 813.15, 13, 0),
             new Model("HD-300", Family.GAS_TURBINE, 3e8, 3000, .39, 873.15, 18, 0));
