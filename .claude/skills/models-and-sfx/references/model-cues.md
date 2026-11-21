@@ -29,12 +29,12 @@ against its family's cues before you show it. Reuse the named parts.
   package height.
 - **Gas turbine with a steam coil (HRSG):** a coil casing taller than the turbine package; an expanding inlet duct from
   the exhaust; headers (or a drum) on top carrying WATER and STEAM; the stack rising from its far end.
-- **Combustion engine, high-speed set (1500 rpm, 0.5 to 2 MW):** a compact V block with two inclined banks of head covers;
-  crankcase doors along the lower side; a turbocharger on top feeding the silencer and stack; the radiator on the free
-  end, its fans facing out behind spoked grilles.
-- **Combustion engine, medium-speed set (500 to 750 rpm, 5 to 20 MW):** visibly taller and longer; a row of large
-  crankcase doors; two turbochargers on large sets; exhaust manifolds along each bank; a raised radiator bank beside the
-  engine with its fans facing up; a turning damper or flywheel rim at the free end.
+- **Combustion engine, high-speed set (1500 rpm, 0.5 to 2 MW):** a compact skid with two inclined banks of exposed
+  cylinder heads, round exhaust headers and an upright radiator at the free end. The turbocharger sits above the shaft
+  end and terminates in an upward pipe connection.
+- **Combustion engine, medium-speed set (500 to 750 rpm, 5 to 20 MW):** a longer skid, large crankcase doors and an
+  upright end radiator with two rows of guarded fans. The inline or V cylinder castings are individually visible.
+  The largest sets have two turbochargers feeding a common outlet.
 - **Gearbox:** a split casing with fins and a breather; the input and output shafts at different heights or sides.
 
 ## Combustion and stacks

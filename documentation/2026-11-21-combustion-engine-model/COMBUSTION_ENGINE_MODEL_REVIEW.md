@@ -25,3 +25,13 @@ The model render covered the compact set, the inline and V medium-speed sets, an
 The exported normal-detail polygon counts changed from 1,638 to 2,329 for the compact set, 2,526 to 2,766 for the 5 MW set, and 6,347 to 5,977 for the 20 MW set.
 
 Local drawings are under `tmp/equipment-drawings/combustion-engine-package/`. The untextured previews show geometry but cannot verify the in-game material finish or the original fan flicker.
+
+## Owner's generating-set reference
+
+The supplied photo is the basis for the current arrangement. The radiator is upright at the non-drive end of the skid. The cooler's headers feed two short coolant runs into the engine. Individual castings, raised head covers and pipe runners sit above the crankcase, with round exhaust headers feeding the turbocharger above the shaft end. The crankcase has removable doors, a narrower sump and separate mounting feet. The game's generator continues to mate with the engine's shaft and coupling as a separately constructed machine.
+
+The upward exhaust fitting is a standard attachable nozzle on the pipe grid. A connecting pipe takes up the flange, and the plume at the engine mouth stops when a pipe is attached. The exhaust transport and backpressure are outside the existing engine process model. The engine retains its fuel void and existing fuel valve.
+
+Layout revision 3 keeps the horizontal bounds and the existing fuel and shaft cells for all seven sizes in four headings. The upward connection has a clear pipe cell directly above the model. The smallest model remains three cells high. The 5 MW and 20 MW layouts are each one cell taller than revision 2.
+
+The final native drawings are under `tmp/equipment-drawings/combustion-engine-photo-final/`. Normal-detail polygon counts changed from 2,329 to 2,561 for the 0.5 MW set, from 2,766 to 3,173 for the 5 MW set, and from 5,977 to 4,509 for the 20 MW set. The drawings cover the normal and low detail levels. There was no model test or in-game run.

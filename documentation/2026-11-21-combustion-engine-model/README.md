@@ -2,8 +2,9 @@
 
 Status: In progress since 2026-11-21. Lane: equipment. Class: DEFECT. Worktree branch: `claude/large-column-surface-shader-f22680`.
 
-The owner reported a detached chimney root, coolant pipes ending in midair, flickering fan cowls, and an unreadable radiator pack. The owner confirmed that the package should have no chimney. The repair covers the engine's three high-speed and four medium-speed models. See [the model review](COMBUSTION_ENGINE_MODEL_REVIEW.md) for the source-backed design.
+The owner reported a detached chimney root, coolant pipes ending in midair, flickering fan cowls, and an unreadable radiator pack. The owner's reference photo establishes an upright cooler at the free end, exposed cylinder banks and manifolds on the skid, and a top exhaust pipe connection near the shaft end. The model covers the engine's three high-speed and four medium-speed sizes. See [the model review](COMBUSTION_ENGINE_MODEL_REVIEW.md) for the design and drawings.
 
 ## History
 
 - 2026-11-21. Reviewed the screenshots and native geometry. Rebuilt the radiator assembly and fan cowls (175746918). Following the owner's correction, removed the chimney and silencer and put the plume origin at the engine flange (0d4d5d47b). Exported and inspected normal- and low-detail drawings (63bb82dfe), and compared the footprint and connection cells for all 28 model and heading combinations. The owner runs model tests and in-game checks.
+- 2026-11-21. Rebuilt the engine package from the owner's reference photo, with a vertical end radiator at every size and a pipe-laying exhaust fitting (df0082bb6). Layout revision 3 retains the fuel and shaft locations in all 28 size and heading combinations. Compiled the source and exported drawings at both detail levels. Model tests and in-game checks are reserved for the owner.
