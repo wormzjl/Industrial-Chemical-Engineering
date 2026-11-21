@@ -276,7 +276,7 @@ final class PrimeMoverDesign extends UnitDesign {
     }
 
     /** The fin pack sits behind the fan deck, between the header tanks and inside its steel frame. */
-    private static void radiatorCore(ProcessUnit u, double[] lo, double[] hi, double headerLength) {
+    private static void radiatorCore(ProcessUnit u, double[] lo, double[] hi, double headerLength, double recess) {
         u.solids.add(Solid.box(lo, hi));
         var finLo = lo.clone();
         var finHi = hi.clone();
@@ -297,27 +297,25 @@ final class PrimeMoverDesign extends UnitDesign {
         u.box(lastRail, finHi, Material.AC_PLENUM, false);
         finLo[1] = firstRail[1];
         finHi[1] = lastRail[1];
-        finLo[2] += RADIATOR_RECESS;
+        finLo[2] += recess;
         u.box(finLo, finHi, Material.AC_FINS, false);
     }
 
-    /** A vertical radiator on the free end, with fans and guards outside the recessed coil face. */
+    /** A vertical radiator on the free end, with two stacked fans on a medium-speed set. */
     private static void engineRadiator(ProcessUnit u, double x, double half, double width, double deck, double top,
                                        double front, double back, boolean medium) {
         double headerWidth = .11 * width;
-        radiatorCore(u, new double[]{x - half, deck, front}, new double[]{x + half, top, back}, headerWidth);
         double faceWidth = 2 * (half - headerWidth);
-        int columns = Math.max(1, (int) Math.round(width / 1.4));
-        int rows = medium ? 2 : 1;
-        double pitchX = faceWidth / columns, pitchY = (top - deck) / rows;
-        double radius = .42 * Math.min(pitchX, pitchY);
-        for (int row = 0; row < rows; row++)
-            for (int col = 0; col < columns; col++) {
-                double fx = x - faceWidth / 2 + pitchX * (col + .5);
-                double fy = deck + pitchY * (row + .5);
-                var at = Frame.of(new double[]{fx, fy, 0}, 2, -1);
-                u.radiatorFan(at, radius, -front + .1, .1 + RADIATOR_RECESS);
-            }
+        int fans = medium ? 2 : 1;
+        double pitch = (top - deck) / fans;
+        double radius = .42 * Math.min(faceWidth, pitch);
+        // Recess the core farther behind the larger rotors so clearance and blade width grow with the guard.
+        double recess = medium ? .14 * radius : RADIATOR_RECESS;
+        radiatorCore(u, new double[]{x - half, deck, front}, new double[]{x + half, top, back}, headerWidth, recess);
+        for (int row = 0; row < fans; row++) {
+            var at = Frame.of(new double[]{x, deck + pitch * (row + .5), 0}, 2, -1);
+            u.radiatorFan(at, radius, -front + .1, .1 + recess);
+        }
     }
 
     /** Narrow oil sump, crankcase doors and the mounts that transfer the engine's weight into the skid. */
@@ -420,7 +418,7 @@ final class PrimeMoverDesign extends UnitDesign {
 
     /**
      * A V engine with an upright radiator at the free end (front). Medium-speed sets are taller and longer, with two
-     * rows of fans. The heads feed the round exhaust headers between the banks. At the shaft end the turbocharger
+     * stacked fans. The heads feed the round exhaust headers between the banks. At the shaft end the turbocharger
      * (two from 15 MW) sits above the flywheel housing, with the exhaust flange on top and the coupling behind.
      */
     private void buildEngine(ProcessUnit u) {
