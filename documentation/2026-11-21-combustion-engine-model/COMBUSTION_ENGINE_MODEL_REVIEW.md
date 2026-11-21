@@ -1,0 +1,27 @@
+# Combustion engine model review
+
+Cold coolant enters a radiator header, flows through finned tubes, and leaves through a second header. Fans draw air through the core. The package ends at the turbo exhaust flange. An installed exhaust duct and silencer attach downstream of that flange.
+
+| Finding | Cause | Repair |
+|---|---|---|
+| A chimney appeared to float above the turbo | The model added a tall stack and silencer to the engine package. | End the engine at a short cast neck and open flange. On twin-turbo sets, both necks feed one compact collector with an outlet flange. Move the plume origin to that flange. |
+| Exhaust header looked capped near the front | A capped round manifold ended next to a square diagonal connector. | Use a continuous round pipe rising through elbows into the turbine housing. Close the opposite end of the manifold. |
+| Coolant pipe ends under the side radiator | The horizontal and vertical cylinders used different join coordinates. On compact sets, the radiator had no visible coolant route to the block. | Use one connected coolant run per header with curved elbows. Route the compact set's pipes between the engine and the end radiator. |
+| Stipple flicker on the fan's inner wall | The cowl ring and motor-style recess drew coplanar bores. | Give the radiator fan cowl sole ownership of the inner wall. Keep the existing animated blades and fixed guard. |
+| Radiator looked like a slab | A uniform closed panel served as coil, tanks and fan deck. | Build header tanks, perimeter rails and a recessed fin pack using the existing fin and header materials. Keep the compact set's end-mounted radiator and the medium-speed set's raised side bank. |
+
+## Reference basis
+
+- The Wärtsilä 32 product photo shows the bare generating package. Caterpillar's exhaust application guide shows the connection between turbos and the downstream, separately supported exhaust equipment. Following the owner's correction, the mod stops at the package flange and retains the short twin collector as a game-layout choice. [Wärtsilä 32 product photo](https://www.wartsila.com/energy/solutions/engine-power-plants/wartsila-32-diesel-engine/) [Caterpillar exhaust guide, section 4.5.2](https://emc.cat.com/n/api/pubdirect?media_string_id=LEBW4970-)
+- Caterpillar's 3516B drawing shows an end-mounted vertical radiator with guarded fans on the compact skid. Energy Fiji's QSK60 remote-radiator drawing shows a raised frame, individually guarded fans, a finned coil and flanged coolant connections, which inform the larger mod radiator. [Cat 3516B dimensional drawing](https://emc.cat.com/n/api/pubdirect?media_string_id=LEHE1297-) [Energy Fiji, Figure 1](https://efl.com.fj/wp-content/uploads/2018/07/MR-255-2018-Tender-Specs.pdf) [Air Radiators horizontal module photo](https://airradiators.com/wp-content/uploads/2019/03/Horizontal.jpg)
+- Wärtsilä's 46TS power plant drawing shows the medium-speed engine, cooling equipment and exhaust stacks as distinct assemblies. It supports the separation between the engine and its auxiliaries. The mod keeps the radiator in the engine's footprint and omits the separate exhaust system. [Wärtsilä 46TS brochure, p. 5](https://www.wartsila.com/docs/default-source/energy-docs/technology-products/product-leaflets/2025-01_w46-ts-engine-family-brochure-a4_br_e_pe_web.pdf)
+
+## Verification
+
+The model export compiles the production geometry. Before and after layouts were compared by model and heading. The owner reserved model tests and in-game checks.
+
+The model render covered the compact set, the inline and V medium-speed sets, and the twin-turbo set. It included normal and low detail for the compact, inline, and twin sets. Comparing all seven models in four headings kept the footprint and every fuel and shaft connection cell. The default 5 MW set went from 11 blocks tall to 6. The 20 MW set went from 16 to 9. Layout revision 2 lets placed engines refresh on load.
+
+The exported normal-detail polygon counts changed from 1,638 to 2,329 for the compact set, 2,526 to 2,766 for the 5 MW set, and 6,347 to 5,977 for the 20 MW set.
+
+Local drawings are under `tmp/equipment-drawings/combustion-engine-package/`. The untextured previews show geometry but cannot verify the in-game material finish or the original fan flicker.

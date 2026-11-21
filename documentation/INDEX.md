@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-21-combustion-engine-model/](2026-11-21-combustion-engine-model/README.md) | Combustion engine exhaust, radiator and fan housing | In progress since 2026-11-21 |
 | [2026-11-21-equipment-sizing-overviews/](2026-11-21-equipment-sizing-overviews/README.md) | Single-dimension sizing, equipment Overviews, compressor startup and cooler fan motion | In progress since 2026-11-21 |
 | [2026-11-21-equipment-default-gui/](2026-11-21-equipment-default-gui/README.md) | Immediate equipment screens before the first process reading | In progress since 2026-11-21 |
 | [2026-11-21-tower-inlet-model/](2026-11-21-tower-inlet-model/README.md) | Factory instrument and wiring removal on both cooling tower models | In progress since 2026-11-21 |
