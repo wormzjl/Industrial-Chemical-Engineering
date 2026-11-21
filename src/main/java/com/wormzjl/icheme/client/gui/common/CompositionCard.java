@@ -34,6 +34,11 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         return new CompositionCard<>(key, state, phases, selectedPhase, phaseNotice, copy, table, extraTables);
     }
 
+    public CompositionCard<K, P> withHeaderColour(int colour) {
+        var title = new Header(header.name(), header.quantity(), header.temperature(), header.pressure(), header.reference(), colour & 0x00ffffff, header.hint());
+        return new CompositionCard<>(key, title, phases, selectedPhase, phaseNotice, copy, table, extraTables);
+    }
+
     /** A null phase identifies the whole sample. The order of this list is the displayed order. */
     public record Phase<P>(@Nullable P phase, String name, String percentage, String hint, boolean available) {
         String inlineLabel() {
@@ -316,10 +321,10 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         int titleHeight = Math.max(compact ? 15 : 19, pressureY + m.height() + 2);
         var copy = new Action<K, P>(card.key(), null, true, card.copy().available(),
                 new Rect(copyX, y + 1, sizes.copyWidth(), compact ? 13 : 16), card.copy().hint());
-        int next = y + titleHeight + (compact ? 1 : 3);
-        var tabs = placePhases(card, y, next, end, m, compact, captions);
+        int divider = y + titleHeight;
+        var tabs = placePhases(card, y, divider + 1 + TAB_GAP, end, m, compact, captions);
         // Leave the same breathing room above both the full-width table and the phase inset.
-        int tableTop = tabs.isEmpty() ? next : tabs.getLast().action().slot().bottom() + 1;
+        int tableTop = tabs.isEmpty() ? divider + (compact ? 1 : 3) : tabs.getLast().action().slot().bottom() + 1;
         for (var caption : captions) tableTop = Math.max(tableTop, y + caption.y() + m.height());
         return new Band<>(titleHeight, tableTop - y + 3, header.rgb(), List.copyOf(captions), copy,
                 card.copy().label(), tabs, card.selectedPhase() != null, header.hint());

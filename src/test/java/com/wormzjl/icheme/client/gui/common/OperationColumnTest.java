@@ -606,6 +606,12 @@ public class OperationColumnTest {
                 assertTrue(overview.has(units.mass() ? "67%" : "30%"));
                 assertTrue(overview.has(units.mass() ? "5.000 kg/s" : "360.000 kmol/h"));
                 assertFalse(overview.fills.contains(Palette.TEAL));
+                int phaseTop = overview.action(whole, "Whole stream").slot().y();
+                assertNotNull(whole.streamHint(phaseTop - 4));
+                for (int y = phaseTop - 3; y < phaseTop; y++) {
+                    assertNull(whole.streamHint(y));
+                    assertNull(whole.actionAt(new Rect(0, 0, width, whole.height()), 0, 7, y));
+                }
                 var organic = overview.action(whole, "Organic phase");
                 assertEquals(key, organic.stream());
                 assertEquals(CompositionPhase.ORGANIC, organic.phase());

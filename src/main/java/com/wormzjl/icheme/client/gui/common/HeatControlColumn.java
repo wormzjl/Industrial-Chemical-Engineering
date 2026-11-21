@@ -43,7 +43,14 @@ public final class HeatControlColumn {
      * cooler's switch); the player's temperature unit symbol; a fan unit's power (W7, reading A86), or null.
      */
     public record Input(FluidView.Heat heat, @Nullable HeatUnit.Control applied, boolean canEdit, boolean controllable,
-                        HeatUnit.Mode mode, boolean powerOn, TemperatureUnit temperatureUnit, PressureUnit pressureUnit, FlowRateUnit flowUnit, @Nullable DeviceColumn.Power power) {
+                        HeatUnit.Mode mode, boolean powerOn, TemperatureUnit temperatureUnit, PressureUnit pressureUnit,
+                        FlowRateUnit flowUnit, @Nullable DeviceColumn.Power power, boolean feedOnly) {
+        public Input(FluidView.Heat heat, @Nullable HeatUnit.Control applied, boolean canEdit, boolean controllable,
+                     HeatUnit.Mode mode, boolean powerOn, TemperatureUnit temperatureUnit, PressureUnit pressureUnit,
+                     FlowRateUnit flowUnit, @Nullable DeviceColumn.Power power) {
+            this(heat, applied, canEdit, controllable, mode, powerOn, temperatureUnit, pressureUnit, flowUnit, power, false);
+        }
+
         /** A side without fans' power. */
         public Input(FluidView.Heat heat, @Nullable HeatUnit.Control applied, boolean canEdit, boolean controllable, HeatUnit.Mode mode, boolean powerOn, TemperatureUnit temperatureUnit) {
             this(heat, applied, canEdit, controllable, mode, powerOn, temperatureUnit, PressureUnit.KILOPASCAL, FlowRateUnit.PER_SECOND, null);
@@ -130,7 +137,7 @@ public final class HeatControlColumn {
         if (in.burners()) {
             if (in.canEdit() && in.heat().fouling() != null)
                 right.add(new Column.Buttons(List.of(new Column.Button("clean", t.get("clean_coils"), true, t.get("clean.hint")))));
-        } else if (in.heat().fouling() != null) right.add(deposit(in, t));
+        } else if (in.unit() != HeatSides.Unit.EXCHANGER && in.heat().fouling() != null) right.add(deposit(in, t));
         // What acts now, named by the server, how hard it works, and the lines it works through.
         var acting = new ArrayList<Column.Row>();
         String now = in.heat().actuator();
@@ -241,7 +248,7 @@ public final class HeatControlColumn {
      */
     public static List<String> targets(Input in) {
         return switch (in.unit()) {
-            case EXCHANGER -> List.of("outlet_temperature", "duty", "ratio", "column");
+            case EXCHANGER -> in.feedOnly() ? List.of("ratio", "column") : List.of("outlet_temperature", "duty", "ratio", "column");
             case AIR_COOLER -> List.of("outlet_temperature", "duty", "fan_speed");
             // A kettle's tubes also the column's (W4, W5 of batch 2026-11-10-column-failure-modes): a reboiler's utility.
             case KETTLE -> List.of("outlet_temperature", "duty", "column");
@@ -266,7 +273,7 @@ public final class HeatControlColumn {
     /** What the control moves, named from the server's view (fans or louvers, burners), else the bypass. */
     static String actuator(Input in) {
         String a = in.heat().actuator();
-        return a.equals("fans") || a.equals("louvers") || a.equals("burners") ? a : "bypass";
+        return in.feedOnly() ? "feed_valve" : a.equals("fans") || a.equals("louvers") || a.equals("burners") ? a : "bypass";
     }
 
     /**
@@ -279,7 +286,7 @@ public final class HeatControlColumn {
         var list = new ArrayList<Column.Row>();
         String unit = in.temperatureUnit().symbol();
         if (in.burners() && in.on()) list.add(new Column.Field("temperature", t.get("radiant_outlet_target"), unit, null));
-        if (in.controllable() && !(in.fans() && !in.on())) {
+        if (in.controllable() && !((in.fans() || in.feedOnly()) && !in.on())) {
             switch (in.mode()) {
                 case OUTLET_TEMPERATURE -> list.add(new Column.Field("heatTemperature", t.get("heat_field.outlet"), unit, null));
                 case DUTY -> list.add(new Column.Field("heatDuty", t.get("heat_field.duty"), "kW", null));
@@ -288,7 +295,7 @@ public final class HeatControlColumn {
                 }
                 default -> list.add(in.fans() ? new Column.Field("fans", t.get("heat_field.fans"), "%", null) : new Column.Field("bypass", t.get("heat_field.bypass"), "%", null));
             }
-            if (!in.fans() && in.mode() != HeatUnit.Mode.COLUMN) list.add(new Column.Field("lowLimit", t.get("heat_field.low_limit"), unit, t.get("heat_field.low_limit.hint")));
+            if (!in.fans() && !in.feedOnly() && in.mode() != HeatUnit.Mode.COLUMN) list.add(new Column.Field("lowLimit", t.get("heat_field.low_limit"), unit, t.get("heat_field.low_limit.hint")));
         }
         return list;
     }

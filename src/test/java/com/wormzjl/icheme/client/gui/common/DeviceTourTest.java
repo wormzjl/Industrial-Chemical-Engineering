@@ -1,10 +1,12 @@
 package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -94,6 +96,13 @@ public class DeviceTourTest {
                     "", null, 0, List.of()), List.of(), List.of(), false, null, true, List.of()), null,
                     DeviceMeters.PhaseRatioBasis.VOLUME, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
             var coolingTabs = List.of("overview", "datasheet");
+            var exchangerTrim = new ExchangerOverview.Trim(Side.TUBE, edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE,
+                    .9, .18, null, null);
+            var exchangerReadings = new ExchangerOverview.Readings(375.15, 419.95, 630_000.0, 22_000.0, null, null);
+            var exchangerRows = ExchangerOverview.rows(new ExchangerOverview.Input(Side.TUBE, exchangerReadings,
+                    exchangerTrim, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE), T);
+            out.add(new Sample("exchanger" + who, "overview", DeviceTour.Layout.EXCHANGER, List.of("overview", "control", "datasheet"),
+                    edit, false, false, w -> device(exchangerRows, w)));
             var natural = CoolingOverview.rows(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, tankMeters, null, null, null, T);
             out.add(new Sample("natural tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, false, false, false,
                     w -> device(natural, w)));
@@ -193,6 +202,7 @@ public class DeviceTourTest {
                 case BOUNDARY -> BoundaryOverview.layout(w, h);
                 case COOLER, TOWER -> CoolingOverview.layout(w, h);
                 case FURNACE -> FurnaceOverview.layout(w, h);
+                case EXCHANGER -> ExchangerOverview.layout(w, h);
                 default -> null;
             };
             if (layout != null) {

@@ -22,6 +22,8 @@ import com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.HeatSides.Side;
+import com.wormzjl.icheme.science.equipment.HeatSides.Unit;
 import com.wormzjl.icheme.science.fluid.network.CoolingTower;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
@@ -63,7 +65,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private PhaseRatioBasis phaseBasis=preferredPhaseBasis;
     private String[][] particles=new String[64][3];
     private long revision=Long.MIN_VALUE,loadedRevision=Long.MIN_VALUE;
-    private final Draft generalDraft=new Draft(),converterDraft=new Draft();
+    private final Draft generalDraft=new Draft(),converterDraft=new Draft(),exchangerDraft=new Draft();
     private record Pending(String action,Draft draft,long version) {}
     private final Map<Long,Pending> pending=new LinkedHashMap<>();
     private List<String> outcomes=List.of();
@@ -95,7 +97,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     &&reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.APPLIED){
                 draft.saved=request.version();
                 if(draft==generalDraft){loadedRevision=Long.MIN_VALUE;stillDrafts.shown=null;}
-                else converterDrafts.shown=null;
+                else if(draft==converterDraft)converterDrafts.shown=null;
             }
             String detail=reply.detail();
             if(detail.startsWith("message.icheme."))detail=Component.translatable(detail).getString();
@@ -132,6 +134,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private FurnaceOverviewData.Overview furnaceModel;
     private FurnaceFigure.Layout furnaceFigureLayout;
     private FurnaceFigure.Input drawnFurnace;
+    private ExchangerOverviewData exchangerOverview;
+    private ExchangerOverviewData.Overview exchangerModel;
+    private ExchangerFigure.Layout exchangerFigureLayout;
+    private ExchangerFigure.Input drawnExchanger;
+    private HeatUnit.Control acceptedTrim;
+    private HeatUnit.Mode trimTarget = HeatUnit.Mode.OUTLET_TEMPERATURE;
+    private boolean trimAutomatic;
+    private double trimManualShare;
     private FluidView overviewView;
     private DenseLabel.Reading vesselInventoryDense = DenseLabel.Reading.NONE;
     private long overviewInstrumentRevision = Long.MIN_VALUE;
@@ -149,13 +159,18 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private int overviewCardWidth;
     private boolean overviewShowReadings, jumpToSamplePending, revealSamplePhase;
 
-    private boolean hasEquipmentOverview() { return vesselOverview != null || boundaryKind != null || coolingOverview != null || furnaceOverview != null; }
+    private boolean hasEquipmentOverview() { return vesselOverview != null || boundaryKind != null || coolingOverview != null || furnaceOverview != null || exchanger(); }
     private boolean equipmentOverviewPage() { return hasEquipmentOverview() && page == Page.OVERVIEW; }
-    private boolean fullDatasheet() { return (coolingOverview != null || furnace()) && page == Page.DATASHEET; }
+    private boolean fullDatasheet() { return (coolingOverview != null || furnace() || exchanger()) && page == Page.DATASHEET; }
     private boolean furnace() { return furnaceOverview != null; }
+    private boolean exchanger() { return exchangerOverview != null; }
+    private boolean exchangerFeedPage() {
+        return exchanger() && exchangerOverview.bypass(heat()) != EquipmentShape.ExchangerBypass.LEGACY;
+    }
     private double lastFurnaceTarget;
     private boolean airCooler() { return coolingKind == EquipmentShape.Kind.AIR_COOLER; }
     private VesselOverview.Layout overviewLayout() {
+        if (exchanger()) return ExchangerOverview.layout(imageWidth, imageHeight);
         if (furnace()) return FurnaceOverview.layout(imageWidth, imageHeight);
         if (coolingOverview != null) return CoolingOverview.layout(imageWidth, imageHeight);
         return boundaryKind == null ? VesselOverview.layout(imageWidth, imageHeight) : BoundaryOverview.layout(imageWidth, imageHeight);
@@ -187,6 +202,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(boundaryKind!=null)return DeviceTour.Layout.BOUNDARY;
         if(airCooler())return DeviceTour.Layout.COOLER;
         if(furnace())return DeviceTour.Layout.FURNACE;
+        if(exchanger())return DeviceTour.Layout.EXCHANGER;
         if(converter()!=null)return DeviceTour.Layout.CONVERTER;
         if(s!=null)return s.stages()>0&&s.condenser()?DeviceTour.Layout.STILL_COLUMN:DeviceTour.Layout.STILL;
         if(tower())return DeviceTour.Layout.TOWER;if(heat()!=null)return DeviceTour.Layout.HEAT;if(curve())return DeviceTour.Layout.PUMP_CURVE;
@@ -248,7 +264,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (kind == EquipmentShape.Kind.VERTICAL_HEATER || kind == EquipmentShape.Kind.CABIN_HEATER) {
             setFurnace(vessel.shape());
         }
+        if (kind == EquipmentShape.Kind.EXCHANGER) setExchanger(vessel.shape());
         refresh();rebuild();
+    }
+
+    private void setExchanger(@Nullable EquipmentShape shape) {
+        if (!exchanger()) overviewShowReadings = true;
+        exchangerOverview = new ExchangerOverviewData(shape);
     }
 
     private void setFurnace(@Nullable EquipmentShape shape) {
@@ -296,6 +318,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();
         if(data==null||fixed())return false;
         if(furnace())return page==Page.OVERVIEW&&burners();
+        if(exchanger()&&page==Page.OVERVIEW)return acceptedTrim != null;
         if(coolingOverview!=null){
             return page==Page.OVERVIEW&&(airCooler()&&controllable()
                     ||coolingKind==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER&&tower())
@@ -452,8 +475,20 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             page = Page.OVERVIEW;
             rebuildNext = true;
         }
-        // The side selector opens the other heat side on the same tab.
-        if(!heatPageSet&&data.view().heat()!=null){heatPageSet=true;if(!airCooler()&&!furnace()&&page==Page.OVERVIEW&&preferredHeatPage==Page.CONTROL){page=Page.CONTROL;rebuildNext=true;}}
+        if (heat() != null && unitKind() == Unit.EXCHANGER) {
+            if (!exchanger()) {
+                setExchanger(null);
+                page = Page.OVERVIEW;
+                rebuildNext = true;
+            }
+            refreshTrim(heat());
+            if (selectedSample.equals(VesselOverviewData.INVENTORY)) {
+                selectedSample = selectedConnection = ExchangerOverviewData.portKey(sideKind(), false);
+                jumpToSamplePending = true;
+            }
+        }
+        // The legacy side selector opens the other heat side on the same tab.
+        if(!heatPageSet&&data.view().heat()!=null){heatPageSet=true;if(!airCooler()&&!furnace()&&!exchanger()&&page==Page.OVERVIEW&&preferredHeatPage==Page.CONTROL){page=Page.CONTROL;rebuildNext=true;}}
         boolean connected=pipe()&&data.view().pipeInfo().connections().size()>1;
         if(connected!=hasConnections){hasConnections=connected;if(!connected&&page==Page.CONNECTIONS)page=Page.OVERVIEW;rebuildNext=true;}
         // A valve fitted or removed while the screen is open: its tab comes and goes, and its page closes with it.
@@ -499,7 +534,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         fields.put("maximumPressureRatio",new NumericDraft(c.maximumPressureRatio()));fields.put("massFlow",new NumericDraft(c.massFlow(),flowRateUnit));
         // A controllable heat side's control (W4): the set point of the other mode starts at 40 °C or 0 kW; no low limit is blank.
-        var heat=c.heat();heatMode=heat==null?HeatUnit.Mode.OFF:heat.mode();heatTarget=heatMode==HeatUnit.Mode.OFF?HeatUnit.Mode.OUTLET_TEMPERATURE:heatMode;
+        var heat=c.heat();heatMode=heat==null?HeatUnit.Mode.OFF:heat.mode();heatTarget=heatMode==HeatUnit.Mode.OFF
+                ? exchangerFeedPage() ? HeatUnit.Mode.RATIO : HeatUnit.Mode.OUTLET_TEMPERATURE : heatMode;
         fields.put("heatTemperature",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE?heat.target():313.15,temperatureUnit));
         fields.put("heatDuty",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.DUTY?heat.target()/1000:0));
         fields.put("heatRatio",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.RATIO?heat.target():1));
@@ -523,6 +559,31 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         loadSolids(c.solids());
         rebuildNext=true;
     }
+    private void refreshTrim(FluidView.Heat heat) {
+        var snapshot = heat.exchanger();
+        var applied = snapshot == null ? null : snapshot.trim();
+        if (Objects.equals(acceptedTrim, applied) || !exchangerDraft.follows(pending)) return;
+        acceptedTrim = applied;
+        if (applied != null) {
+            trimAutomatic = applied.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE || applied.mode() == HeatUnit.Mode.DUTY;
+            if (trimAutomatic) trimTarget = applied.mode();
+            var installed = exchangerOverview.fittedSide(heat);
+            var side = installed == null ? null : snapshot.side(installed.name());
+            var outlet = side == null ? null : side.outlet();
+            double currentTemperature = outlet == null || outlet.temperature() == null ? 313.15 : outlet.temperature();
+            double currentDuty = side == null || side.heatWatt() == null ? 0 : Math.abs(side.heatWatt());
+            fields.putIfAbsent("trimTemperature", new NumericDraft(currentTemperature, temperatureUnit));
+            fields.putIfAbsent("trimDuty", new NumericDraft(currentDuty / 1000));
+            if (applied.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE)
+                fields.put("trimTemperature", new NumericDraft(applied.target(), temperatureUnit));
+            else if (applied.mode() == HeatUnit.Mode.DUTY)
+                fields.put("trimDuty", new NumericDraft(applied.target() / 1000));
+            trimManualShare = applied.share();
+            fields.put("trimBypass", new NumericDraft(trimManualShare * 100));
+        }
+        rebuildNext = true;
+    }
+
     private void loadSolids(SlurryFeed solids){
         particles=new String[64][3];int i=0;
         for(var grade:solids.grades())particles[i++]=new String[]{grade.material(),new java.math.BigDecimal(grade.size().metres()).scaleByPowerOfTen(6).toPlainString(),Double.toString(grade.massShare())};
@@ -570,7 +631,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }catch(IllegalArgumentException e){message=tr("invalid_unit");return false;}
     }
     private void toggleTemperature(){
-        var next=temperatureUnit.next();if(convertUnit(next,"temperature","heatTemperature","lowLimit","towerTemperature")){temperatureUnit=next;ClientConfig.temperature(next);rebuild();}
+        var next=temperatureUnit.next();if(convertUnit(next,"temperature","heatTemperature","lowLimit","towerTemperature","trimTemperature")){temperatureUnit=next;ClientConfig.temperature(next);rebuild();}
     }
     private void toggleFlowRate(){
         var next=flowRateUnit.next();if(convertUnit(next,"volumeFlow","massFlow","converterRate")){flowRateUnit=next;ClientConfig.flowTime(next);rebuild();}
@@ -586,16 +647,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         boundaryModel = null;
         coolingModel = null;
         furnaceModel = null;
+        exchangerModel = null;
         overviewCards = null;
         vesselFigureLayout = null;
         boundaryFigureLayout = null;
         coolingFigureLayout = null;
         furnaceFigureLayout = null;
+        exchangerFigureLayout = null;
         door.view().shown(true);
         clearWidgets();editors.clear();nameEntry.forget();labels.clear();componentDropdown=null;
         var data=menu.clientData();
         var tabs=new ArrayList<String>();var pages=new ArrayList<Page>();tabs.add("overview");pages.add(Page.OVERVIEW);
-        if(heat()!=null&&!airCooler()&&!furnace()){tabs.add("control");pages.add(Page.CONTROL);}
+        if(heat()!=null&&!airCooler()&&!furnace()){
+            tabs.add("control");
+            pages.add(Page.CONTROL);
+        }
         if(generator()&&canEdit()){tabs.add("composition");pages.add(Page.COMPOSITION);tabs.add("solids");pages.add(Page.SOLIDS);}
         if(pipe()&&data.view().pipeInfo().connections().size()>1){tabs.add("connections");pages.add(Page.CONNECTIONS);}
         if(tank()&&vesselOverview==null&&coolingOverview==null){tabs.add("outlets");pages.add(Page.OUTLETS);}
@@ -605,7 +671,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var tabSlots=FluidGuiLayout.tabs(imageWidth,tabs.size());
         for(int i=0;i<tabs.size();i++){
             Page target=pages.get(i);var slot=tabSlots.get(i);
-            String label = boundaryKind == BoundaryFigure.Kind.GENERATOR && target == Page.COMPOSITION ? "overview.recipe" : tabs.get(i);
+            String label = tabs.get(i);
+            if (boundaryKind == BoundaryFigure.Kind.GENERATOR && target == Page.COMPOSITION) label = "overview.recipe";
+            if (exchangerFeedPage() && target == Page.CONTROL) label = "overview.exchanger.feed_control";
             doorAction(label,slot.x(),29,slot.width(),()->changePage(target)).latched(page == target).active = page != target;
         }
         tabIds=List.copyOf(tabs);tabPages=List.copyOf(pages);
@@ -781,6 +849,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private void apply(){
         if(!canEdit())return;
         if(!controlsApply()){saveName();return;}
+        if (exchanger() && page == Page.OVERVIEW) {
+            if (sendTrim(trimAutomatic, trimTarget)) saveName();
+            return;
+        }
         // A converter's page sends its settings by their own edit (W5); its accessory page sends the valves as a drum's.
         if(converter()!=null&&page!=Page.ACCESSORY){converterApply();return;}
         // A compressor's ratio outside its bounds is named with them (the bounds Controls validates with), not the generic message.
@@ -807,6 +879,39 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             saveName();
         }catch(IllegalArgumentException e){message=tr("invalid_input");}
     }
+    private boolean sendTrim(boolean automatic, HeatUnit.Mode target) {
+        if (!canEdit() || acceptedTrim == null) return false;
+        try {
+            HeatUnit.Mode mode = automatic ? target : HeatUnit.Mode.OFF;
+            double value = switch (mode) {
+                case OUTLET_TEMPERATURE -> fields.get("trimTemperature").si();
+                case DUTY -> fields.get("trimDuty").value() * 1000;
+                default -> 0;
+            };
+            double share = automatic ? trimManualShare : fields.get("trimBypass").value() / 100;
+            var control = new HeatUnit.Control(mode, value, acceptedTrim.lowLimit(), share);
+            exchangerDraft.change();
+            submit("apply", exchangerDraft, command -> FluidNetwork.sendExchangerTrim(menu, revision, command, control));
+            trimAutomatic = automatic;
+            trimTarget = target;
+            trimManualShare = share;
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            message = tr("invalid_input");
+            return false;
+        }
+    }
+
+    private void trimAction(String action) {
+        boolean automatic = !action.equals("trim:manual");
+        var target = switch (action) {
+            case "trim:outlet_temperature" -> HeatUnit.Mode.OUTLET_TEMPERATURE;
+            case "trim:duty" -> HeatUnit.Mode.DUTY;
+            default -> trimTarget;
+        };
+        if (sendTrim(automatic, target)) rebuild();
+    }
+
     private com.wormzjl.icheme.science.fluid.network.CoolingTower towerControl(){
         if(!tower())return null;var t=menu.clientData().controls().tower();
         return t.withControl(towerAuto?com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.TARGET_TEMPERATURE:com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.FAN_SPEED,
@@ -944,7 +1049,18 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var firing = furnace() ? FurnaceStatus.read(view, data.controls().power() == FluidNetwork.Power.ON,
                 temperatureUnit, FluidDeviceScreen::tr) : null;
         if (firing != null) words = firing.text();
-        doorStatus(canvas,skin,words,noSignal||warning(status)||firing!=null&&firing.warning()?WARN:MUTED);
+        boolean trimWarning = false;
+        if (equipmentOverviewPage() && exchanger()) {
+            var fitted = exchangerOverview.fittedSide(heat());
+            var branch = fitted == null ? null : ExchangerOverviewData.publishedSide(heat(), fitted);
+            if (branch != null) {
+                String trimStatus = ExchangerOverviewData.trimStatus(branch, FluidDeviceScreen::tr);
+                trimWarning = branch.trimStatus().equals("UNAVAILABLE") || branch.trimStatus().equals("REVERSED")
+                        || branch.trimStatus().equals("FULLY_OPEN");
+                if (trimStatus != null) words = trimStatus;
+            }
+        }
+        doorStatus(canvas,skin,words,noSignal||warning(status)||firing!=null&&firing.warning()||trimWarning?WARN:MUTED);
         if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=noSignal?tr("valve_no_signal.hint")+"\n"+status:words.equals(status)?words:words+"\n"+status;
         if (equipmentOverviewPage()) {
             if (overviewReadingsShown()) renderDevice(canvas, skin);
@@ -1005,6 +1121,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (newView) {
             overviewView = view;
             overviewSamples.clear();
+        }
+        if (exchanger()) {
+            if (exchangerModel == null || newView) {
+                exchangerModel = exchangerOverview.view(heat(), temperatureUnit, pressureUnit, flowRateUnit,
+                        FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText);
+                updateSampleCards(exchangerModel.sources());
+            }
+            return exchangerModel.sources();
         }
         if (furnace()) {
             if (furnaceModel == null || newView) {
@@ -1107,7 +1231,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var sources = overviewSources();
         var source = selectedSample(sources);
         var measure = GuiCanvas.measure(font);
-        if (boundaryModel != null) {
+        if (exchangerModel != null) {
+            renderExchangerFigure(canvas, source, measure);
+        } else if (boundaryModel != null) {
             renderBoundaryFigure(canvas, source, measure);
         } else if (coolingModel != null) {
             renderCoolingFigure(canvas, source, measure);
@@ -1164,6 +1290,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var card = OperationReadouts.vesselCard(option.key(), option.label(), option.inventory(), sample(option),
                         overviewPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
                         this::overviewComponentName, order, compact);
+                if (exchanger()) return card.withHeaderColour(ExchangerFigure.colour(ExchangerOverviewData.side(option.key())));
                 return coolingTower && option.inventory() ? card.withoutPressure() : card;
             }).toList();
             overviewCardWidth = overviewTable.w();
@@ -1219,6 +1346,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (!tip.isEmpty()) hovered = String.join("\n", tip);
     }
 
+    private void renderExchangerFigure(GuiCanvas canvas, @Nullable OverviewSample source, Measure measure) {
+        if (overviewFigureGlass == null) {
+            exchangerFigureLayout = null;
+            return;
+        }
+        var input = exchangerModel.figure();
+        if (exchangerFigureLayout == null || drawnExchanger != input || !exchangerFigureLayout.area().equals(overviewFigureGlass)) {
+            exchangerFigureLayout = ExchangerFigure.layout(overviewFigureGlass, input, measure);
+            drawnExchanger = input;
+        }
+        ExchangerFigure.draw(canvas, exchangerFigureLayout, source == null ? null : source.nozzle());
+        var tip = exchangerFigureLayout.tip(hoverX, hoverY);
+        if (!tip.isEmpty()) hovered = String.join("\n", tip);
+    }
+
     private void renderFurnaceFigure(GuiCanvas canvas, @Nullable OverviewSample source) {
         if (overviewFigureGlass == null) {
             furnaceFigureLayout = null;
@@ -1247,6 +1389,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 else selectPhase(source, action.phase());
             }
             return true;
+        }
+        if (exchangerModel != null) {
+            var connection = exchangerFigureLayout == null ? null : exchangerFigureLayout.hit(x, y);
+            return connection != null && showConnection(overviewSources(), connection);
         }
         if (boundaryModel != null) {
             var connection = boundaryFigureLayout == null ? null : boundaryFigureLayout.hit(x, y);
@@ -1644,7 +1790,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     @Override protected void containerTick(){super.containerTick();nameEntry.follow();}
     private FluidGuiLayout.ControlSlots controlSlots(){return FluidGuiLayout.control(imageWidth);}
     private int drawingRight(){return controlSlots().drawingRight();}
-    private HeatControlColumn.Input controlInput(){return new HeatControlColumn.Input(heat(),menu.clientData().controls().heat(),canEdit(),controllable(),heatMode,powerOn,temperatureUnit,pressureUnit,flowRateUnit,deviceMeters().power());}
+    private HeatControlColumn.Input controlInput(){return new HeatControlColumn.Input(heat(),menu.clientData().controls().heat(),canEdit(),controllable(),heatMode,powerOn,temperatureUnit,pressureUnit,flowRateUnit,deviceMeters().power(),exchangerFeedPage());}
     /**
      * The Control column on the GUI kit (batch 2026-10-28-gui-toolkit): placed once from the columns' widths, at compact
      * heights; its fields and buttons are kept at their slots and moved as it scrolls, so a scroll rebuilds nothing. Both
@@ -1679,7 +1825,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (equipmentOverviewPage()) {
             door.layout(overviewLayout().readings(), deviceRows(), GuiCanvas.measure(font));
             door.view().shown(overviewReadingsShown());
-            if (overviewReadingsShown()) keepWidgets(airCooler() || furnace() ? this::controlAction : this::deviceAction);
+            if (overviewReadingsShown()) {
+                keepWidgets(exchanger() ? this::trimAction : airCooler() || furnace() ? this::controlAction : this::deviceAction);
+            }
             return;
         }
         door.layout(List.of(new Rect(10,controlTop(),side()-10,controlBottom()-controlTop())),side()+3,List.of(deviceRows()),GuiCanvas.measure(font));
@@ -1687,6 +1835,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The device's page's column's rows, placed from x 10 to {@code FluidGuiLayout.side}. */
     private List<Column.Row> deviceRows(){
+        if (equipmentOverviewPage() && exchanger()) return exchangerRows();
         if (equipmentOverviewPage() && furnace()) {
             var controls = new FurnaceOverview.Controls(canEdit() && burners(), powerOn, temperatureUnit);
             return FurnaceOverview.rows(menu.clientData().view(), controls, pressureUnit, flowRateUnit,
@@ -1723,6 +1872,22 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
      * The door columns' fields and buttons, kept at their slots and moved as the view scrolls, so a scroll rebuilds
      * nothing; a button acts through {@code action}.
      */
+    private List<Column.Row> exchangerRows() {
+        Side side = heat() == null ? Side.TUBE : selectedSample.equals(VesselOverviewData.INVENTORY)
+                ? sideKind() : ExchangerOverviewData.side(selectedSample);
+        var data = menu.clientData();
+        var installed = exchangerOverview.fittedSide(heat());
+        ExchangerOverview.Trim trim = null;
+        if (installed != null && acceptedTrim != null) {
+            var branch = ExchangerOverviewData.publishedSide(heat(), installed);
+            trim = new ExchangerOverview.Trim(installed, canEdit(), trimAutomatic, trimTarget,
+                    branch == null ? null : branch.bypassFlow(), branch == null ? null : branch.bypassShare(),
+                    branch == null ? null : branch.valvePosition(), ExchangerOverviewData.trimStatus(branch, FluidDeviceScreen::tr));
+        }
+        return ExchangerOverview.rows(new ExchangerOverview.Input(side, exchangerOverview.readings(data == null ? null : data.view(), side),
+                trim, temperatureUnit, pressureUnit, flowRateUnit), FluidDeviceScreen::tr);
+    }
+
     private void keepWidgets(java.util.function.Consumer<String> action){
         door.keep(this::doorBox,(spec,slot)->{
             // The side shown is latched, as the page's tab is; a display key is flat.
@@ -1734,7 +1899,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** General Apply sends the switches with the device settings. */
     private boolean settingsPending(){
-        return pending.values().stream().anyMatch(request->request.draft()==generalDraft);
+        if (exchanger() && page == Page.OVERVIEW) return pending.containsKey(exchangerDraft.latest);
+        return pending.values().stream().anyMatch(request -> request.draft() == generalDraft);
     }
     /**
      * A device's page's action (DeviceColumn's keys): the other side's screen; the solids' recovery, sent at once; the
@@ -1788,7 +1954,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var box=new SkinField(font,leftPos+slot.x(),topPos+slot.y(),slot.w(),slot.h(),Component.literal(f.label()),FluidDeviceScreen::skin);
         box.setMaxLength(48);box.setValue(fields.get(f.key()).text());box.setResponder(v->{
             fields.get(f.key()).text(v);
-            (f.key().startsWith("converter")?converterDraft:generalDraft).change();
+            (f.key().startsWith("trim") ? exchangerDraft : f.key().startsWith("converter") ? converterDraft : generalDraft).change();
         });box.setEditable(canEdit());
         box.setTooltip(Tooltip.create(Component.literal(f.hint()==null?f.label():f.label()+"\n"+f.hint())));
         if(f.key().equals("lowLimit"))box.setHint(Component.literal(tr("heat_field.off")));
@@ -1961,7 +2127,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // The door column's view on every page: its bar, then a choice it places (a mode, a valve's target); then the table's scroll.
         double rx=x-leftPos,ry=y-topPos;
         if(door.press(rx,ry,button))return true;
-        if(button==0){var action=door.action(rx,ry);if(action!=null){if(page==Page.CONTROL||equipmentOverviewPage()&&(airCooler()||furnace()))controlAction(action);else deviceAction(action);return true;}}
+        if(button==0){var action=door.action(rx,ry);if(action!=null){if(equipmentOverviewPage()&&exchanger())trimAction(action);else if(page==Page.CONTROL||equipmentOverviewPage()&&(airCooler()||furnace()))controlAction(action);else deviceAction(action);return true;}}
         if (equipmentOverviewPage()) {
             if (overviewScroll.press(rx, ry, button)) return true;
             if (button == 0 && overviewClick(rx, ry)) return true;

@@ -136,6 +136,17 @@
       { "anchor": "status" }
     ]
   },
+  "fluid_device.exchanger": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "group:overview.exchanger.trim" },
+      { "anchor": "reading:outlet_temperature" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "tab:datasheet" },
+      { "anchor": "status" }
+    ]
+  },
   "fluid_device.heat": {
     "stops": [
       { "anchor": "title" },
