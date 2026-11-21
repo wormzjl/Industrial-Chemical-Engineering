@@ -14,3 +14,4 @@ The [gas turbine exterior design](GAS_TURBINE_MODEL_PLAN.md) maps the owner's fo
 - 2026-11-21. Verified heavy-frame dimensions against three OEM models in the 260–329 MW range, the 385 MW M701F and an EPRI 9FA transport study. Drew the HD-300 with a shared turbine and two exhaust layouts, and specified a separate optional recovery module for all nine sizes.
 - 2026-11-21. Compared the eight smaller enclosures and turbine assemblies with manufacturer dimensions and recorded family-specific design targets and the small recovery-module basis.
 - 2026-11-21. Rendered all nine turbines at a common scale, with and without heat recovery, in side and three-quarter views. Reviewed both sheets and compared all nine paired turbine silhouettes at the same origin.
+- 2026-11-21. Applied the owner's exposed-turbine correction to all six industrial and aeroderivative previews. Regenerated both all-size sheets and verified the shared turbine geometry and exhaust layout dimensions.

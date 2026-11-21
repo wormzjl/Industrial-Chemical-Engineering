@@ -26,13 +26,13 @@ The [dimension and installation review](GAS_TURBINE_MODEL_REVIEW.md#dimensional-
 
 ## Turbines below 300 MW
 
-Use the [smaller turbine scale review](GAS_TURBINE_MODEL_REVIEW.md#smaller-turbine-scale) as the basis for the main assemblies. These ranges are visual design targets for the turbine-only package, excluding the separately built generator and downstream stack.
+Use the [smaller turbine scale review](GAS_TURBINE_MODEL_REVIEW.md#smaller-turbine-scale) as the basis for the main assemblies. The owner wants the turbine exposed at every rating. Mount the compressor, combustor and hot-section casings on an open skid. Use separate inlet filter, exhaust transition and boiler housings where their equipment calls for them.
 
-| Models | Main assembly target | Scale cues |
+| Models | Exposed casing lengths in the preview | Scale cues |
 |---|---|---|
-| IND-1, IND-5, IND-15, IND-30 | About 5 m, 6–7 m, 7–8 m and 9–11 m long, respectively | Low, rectangular industrial driver skids. Use compact filter and exhaust connections with access panels sized for people. |
-| AE-35, AE-50 | About 9–10 m and 10–11 m enclosed on the game skid, respectively | Slim turbine and shallow side-service enclosure. Use the 6.7 m and 7.3 m bare-engine references for the geometry inside and give intake and silencing their own sections. |
-| HD-45, HD-130 | About 7–8 m and 10–11 m for the turbine assembly before the separate exhaust turn, respectively | Short, wide heavy frames on low skids. Keep the turbine casing, inlet and radial exhaust distinct. |
+| IND-1, IND-5, IND-15, IND-30 | 3.6 m, 4.6 m, 5.7 m and 7.4 m, respectively | Compact flanged casings with exposed tubing and low auxiliaries. The 15 MW design has six external combustor covers following the SGT-400 arrangement. The casing lengths are design targets within the earlier driver-skid envelopes. [Solar Taurus 60 driver skid](https://s7d2.scene7.com/is/content/Caterpillar/CM20150703-52095-49158) [Siemens Energy SGT-400](https://www.siemens-energy.com/global/en/home/products-services/product/sgt-400.html) |
+| AE-35, AE-50 | 6.7 m and 7.3 m, respectively | Slender stepped cores and exposed service lines. The engine lengths follow GE's marine references for the LM2500+G4 and LM6000. [GE Aerospace engine dimensions](https://www.geaerospace.com/sites/default/files/2023-11/Building-on-a-Marine-Power-Legacy.pdf) |
+| HD-45, HD-130 | 7.5 m and 10.7 m, respectively | Short, wide heavy frames on low skids. Give the turbine casing, inlet and radial exhaust distinct shapes. |
 
 Size the flue by exhaust flow and the boiler by heat-transfer duty. Set a separate stack height for each size family. Preserve a common turbine arrangement across its simple-cycle and recovery options.
 
@@ -54,9 +54,9 @@ The current constructor already supplies an integrated steam coil at all nine ra
 
 ## Review evidence
 
-The all-size preview sheets are `gas-turbines-same-scale-elevations.png` and `gas-turbines-same-scale-isometric.png` in `tmp/gas-turbine-photo-design/catalog/`. Both preserve 28 output pixels per metre at native size. Each row has the same turbine and intake with either a separate stack transition or a foundation-mounted recovery boiler followed by the stack. The HD-300 carries the 12.9 m body, 2.5 m diffuser, 18 m stack height and 16.1 m boiler foundation from the dimensioned study. The smaller boiler envelopes show proposed packaging space. Detailed boiler sizing and backpressure remain open.
+The all-size preview sheets are `open-turbines-same-scale-elevations.png` and `open-turbines-same-scale-isometric.png` in `tmp/gas-turbine-photo-design/catalog/`. Both preserve 28 output pixels per metre at native size. Each row has the same exposed turbine and intake with either a separate stack transition or a foundation-mounted recovery boiler followed by the stack. The HD-300 carries the 12.9 m body, 2.5 m diffuser, 18 m stack height and 16.1 m boiler foundation from the dimensioned study. The smaller boiler envelopes show proposed packaging space. Detailed boiler sizing and backpressure remain open.
 
-The draft uses the existing mesh drawing primitives and equipment textures without installing a new game layout. The local render inputs, individual views and dimension manifest are in the same preview folder. All nine side-elevation pairs were compared at a common origin, with identical rendered pixels across their shared turbine and intake.
+The draft uses the existing mesh drawing primitives and equipment textures without installing a new game layout. The local render inputs, individual views and dimension manifest are in the same preview folder. All nine side-elevation pairs were compared at a common origin, with identical rendered pixels across their shared turbine and intake. The open-skid revision keeps the overall train dimensions, stack height and boiler dimensions of the preceding design study.
 
 The revised dimensioned side elevations are in `tmp/gas-turbine-photo-design/hd300-scale-and-heat-recovery.png`. They use the same scale and geometry upstream of the flex joint. The 16.1 m recovery foundation is an illustrative game footprint. Boiler duty, gas-side backpressure and operating clearances have no sizing calculation in this drawing. The revision is a design study.
 
