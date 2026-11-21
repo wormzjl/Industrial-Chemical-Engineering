@@ -5,7 +5,10 @@ import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.science.fluid.network.Burners;
 import java.util.List;
@@ -32,8 +35,46 @@ public final class FurnaceOverview {
         return view == null || view.heat() == null ? null : view.heat().port(role.name());
     }
 
+    /** Rated fuel input, on the same radiant surface and firing basis used to register the burners. */
+    public static double ratedFiring(@Nullable EquipmentShape shape) {
+        if (shape == null) return 0;
+        for (var side : HeatSides.of(shape)) {
+            if (side.side() == Side.RADIANT) return Burners.fired(HeatSides.coilDuty(Side.RADIANT, side.area(), 1));
+        }
+        return 0;
+    }
+
+    public static FurnaceFigure.Input figure(@Nullable Kind kind, List<FurnaceFigure.Connection> connections,
+                                            @Nullable FluidView view, HeatControlColumn.Texts texts) {
+        var heat = view == null ? null : view.heat();
+        Double convection = absorbed(heat == null ? null : heat.coil(Side.CONVECTION.name()),
+                port(view, Role.CONVECTION_INLET), port(view, Role.CONVECTION_OUTLET));
+        Double radiant = absorbed(heat == null ? null : heat.coil(Side.RADIANT.name()),
+                port(view, Role.RADIANT_INLET), port(view, Role.RADIANT_OUTLET));
+        Long convectionShare = convection == null || radiant == null || convection < 0 || radiant < 0
+                || convection + radiant <= 0 ? null : Math.round(100 * (convection / (convection + radiant)));
+        return new FurnaceFigure.Input(kind, connections,
+                coilReading("convection", convection, convectionShare, texts),
+                coilReading("radiant", radiant, convectionShare == null ? null : 100 - convectionShare, texts));
+    }
+
+    private static FurnaceFigure.CoilReading coilReading(String side, @Nullable Double watts, @Nullable Long share,
+                                                        HeatControlColumn.Texts texts) {
+        String duty = UNAVAILABLE;
+        if (watts != null) {
+            duty = Math.abs(watts) >= 1e6 ? String.format(Locale.ROOT, "%.2f MW", watts / 1e6)
+                    : DeviceMeters.quantity(watts / 1000, "kW");
+        }
+        return new FurnaceFigure.CoilReading(texts.get(KEY + "diagram." + side), duty, share == null ? "" : share + "%");
+    }
+
+    private static @Nullable Double absorbed(@Nullable FluidView.Coil coil, @Nullable FluidView.Port inlet,
+                                              @Nullable FluidView.Port outlet) {
+        return coil != null && (inlet != null || outlet != null) ? coil.heatWatt() : null;
+    }
+
     public static List<Column.Row> rows(@Nullable FluidView view, Controls controls, PressureUnit pressure,
-                                         FlowRateUnit flow, HeatControlColumn.Texts texts) {
+                                        FlowRateUnit flow, double ratedFiringWatt, HeatControlColumn.Texts texts) {
         var radiantInlet = port(view, Role.RADIANT_INLET);
         var radiantOutlet = port(view, Role.RADIANT_OUTLET);
         var convectionInlet = port(view, Role.CONVECTION_INLET);
@@ -44,7 +85,6 @@ public final class FurnaceOverview {
         var fuel = heat == null ? null : heat.fuel();
         var temperature = controls.temperatureUnit();
         boolean radiantSampled = radiantInlet != null || radiantOutlet != null;
-        boolean convectionSampled = convectionInlet != null || convectionOutlet != null;
         return VesselOverview.alignedUnits(List.of(
                 burners(controls, texts),
                 new Column.Group(texts.get(KEY + "key_data"), null, List.of(
@@ -54,12 +94,12 @@ public final class FurnaceOverview {
                         temperature("convection_outlet", convectionOutlet, temperature, texts))),
                 new Column.Group(texts.get(KEY + "coil_duty"), null, List.of(
                         power("radiant:duty", texts.get(KEY + "radiant_duty"),
-                                radiantSampled && radiant != null ? radiant.heatWatt() : null, texts.get("duty.heated")),
+                                absorbed(radiant, radiantInlet, radiantOutlet), texts.get("duty.heated")),
                         power("convection:duty", texts.get(KEY + "convection_duty"),
-                                convectionSampled && convection != null ? convection.heatWatt() : null, texts.get("duty.heated")),
+                                absorbed(convection, convectionInlet, convectionOutlet), texts.get("duty.heated")),
                         power("radiant:limit", texts.get("duty_available"),
                                 radiantSampled && radiant != null ? radiant.maximumWatt() : null, texts.get("duty_available.hint")))),
-                combustion(fuel, flow, pressure, texts),
+                combustion(fuel, flow, pressure, ratedFiringWatt, texts),
                 new Column.Group(texts.get(KEY + "hydraulics"), texts.get(KEY + "pressure_drop.hint"), List.of(
                         pressureDrop(Side.RADIANT, radiantInlet, radiantOutlet, pressure, texts),
                         pressureDrop(Side.CONVECTION, convectionInlet, convectionOutlet, pressure, texts))),
@@ -95,14 +135,16 @@ public final class FurnaceOverview {
     }
 
     private static Column.Group combustion(@Nullable FluidView.Fuel fuel, FlowRateUnit flow, PressureUnit pressure,
-                                             HeatControlColumn.Texts texts) {
+                                             double ratedFiringWatt, HeatControlColumn.Texts texts) {
         String fuelFlow = fuel == null ? UNAVAILABLE : DeviceMeters.value(flow.display(fuel.massFlow()));
         String fuelHint = fuel == null ? null : texts.get("fuel_flow.hint", DeviceMeters.quantity(fuel.heatingValue() / 1e6, "MJ/kg"));
+        String firingLoad = fuel == null || !(ratedFiringWatt > 0) ? UNAVAILABLE
+                : DeviceMeters.value(100 * (fuel.firedWatt() / ratedFiringWatt));
         return new Column.Group(texts.get(KEY + "combustion"), null, List.of(
                 power("combustion:fired", texts.get(KEY + "actual_firing"), fuel == null ? null : fuel.firedWatt(),
                         texts.get(KEY + "firing.hint")),
-                power("combustion:requested", texts.get(KEY + "requested_firing"), fuel == null ? null : fuel.askedWatt(),
-                        texts.get(KEY + "requested_firing.hint")),
+                new Column.Reading("combustion:load", texts.get(KEY + "firing_load"), firingLoad, "%",
+                        texts.get(KEY + "firing_load.hint")),
                 new Column.Reading("combustion:flow", texts.get("fuel_flow"), fuelFlow, flow.unit("kg"), fuelHint),
                 power("combustion:fan_power", texts.get(KEY + "combustion_fan_power"), fuel == null ? null : fuel.fanWatt(),
                         texts.get("burner_fans.hint")),

@@ -183,7 +183,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
             var fuel=heat.fuel();
             if(fuel!=null){
                 rows.add(new DeviceColumn.Meter("fuel_flow",value(flowRateUnit.display(fuel.massFlow())),flowRateUnit.unit("kg"),tr("fuel_flow.hint",quantity(fuel.heatingValue()/1e6,"MJ/kg"))));
-                rows.add(new DeviceColumn.Meter("fuel_fired",value(fuel.firedWatt()/1000),"kW",tr("fuel_fired.hint",quantity(fuel.askedWatt()/1000,"kW"))));
+                rows.add(new DeviceColumn.Meter("fuel_fired",value(fuel.firedWatt()/1000),"kW",tr("overview.furnace.firing.hint")));
                 rows.add(new DeviceColumn.Meter("burner_fans",value(fuel.fanWatt()/1000),"kW",tr("burner_fans.hint")));
             }
         }

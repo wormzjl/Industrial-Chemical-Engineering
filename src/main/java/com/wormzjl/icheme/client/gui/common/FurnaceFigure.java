@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.common;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -13,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
-/** The furnace Overview's two coil passes and physical connection markers. */
+/** The furnace Overview's two coil passes, absorbed duty and physical connection markers. */
 public final class FurnaceFigure {
     private static final List<Role> PROCESS = List.of(Role.CONVECTION_INLET, Role.CONVECTION_OUTLET,
             Role.RADIANT_INLET, Role.RADIANT_OUTLET);
@@ -21,6 +22,11 @@ public final class FurnaceFigure {
     private static final Look REFRACTORY = new Look(0xFF3C3531, Palette.LINE, Palette.TEXT);
     private static final int COIL = 0xFF8DABB8;
     private static final int HIT = 6;
+    private static final int FRAME_MARGIN = 2 * HIT + 2, SHAPE_WIDTH = 84, SHAPE_HEIGHT = 92;
+    private static final double MIN_SCALE = .4;
+    private static final int MIN_FRAME_WIDTH = FRAME_MARGIN + (int) Math.ceil(SHAPE_WIDTH * MIN_SCALE);
+    private static final int MIN_FRAME_HEIGHT = FRAME_MARGIN + (int) Math.ceil(SHAPE_HEIGHT * MIN_SCALE);
+    private static final int SIDE_READOUT_WIDTH = 62;
 
     public enum Flow {
         UNAVAILABLE, IDLE, IN, OUT;
@@ -37,9 +43,17 @@ public final class FurnaceFigure {
         public Connection { tooltip = List.copyOf(tooltip); }
     }
 
+    /** A coil's section name, formatted absorbed duty and share of combined duty. */
+    public record CoilReading(String label, String duty, String share) {}
+
     /** A missing kind uses a generic furnace silhouette until the placed shape is known. */
-    public record Input(@Nullable Kind kind, List<Connection> connections) {
+    public record Input(@Nullable Kind kind, List<Connection> connections,
+                        @Nullable CoilReading convection, @Nullable CoilReading radiant) {
         public Input { connections = List.copyOf(connections); }
+
+        public Input(@Nullable Kind kind, List<Connection> connections) {
+            this(kind, connections, null, null);
+        }
     }
 
     private record Frame(int x, int y, double scale) {
@@ -49,17 +63,37 @@ public final class FurnaceFigure {
 
     private record Port(Connection connection, int rootX, int rootY, int x, int y) {}
 
+    private record Readout(List<String> names, List<String> values) {
+        int height() { return (names.size() + values.size()) * Measure.LINE; }
+
+        void place(List<Caption> captions, int centerX, int top, Measure measure) {
+            int y = top;
+            for (String name : names) {
+                captions.add(new Caption(name, centerX - measure.width(name) / 2, y, Palette.MUTED));
+                y += Measure.LINE;
+            }
+            for (String value : values) {
+                captions.add(new Caption(value, centerX - measure.width(value) / 2, y, Palette.TEXT));
+                y += Measure.LINE;
+            }
+        }
+    }
+
+    private record Caption(String text, int x, int y, int colour) {}
+
     public static final class Layout {
         private final Rect area;
         private final Frame frame;
         private final boolean cabin;
         private final List<Port> ports;
+        private final List<Caption> captions;
 
-        private Layout(Rect area, Frame frame, boolean cabin, List<Port> ports) {
+        private Layout(Rect area, Frame frame, boolean cabin, List<Port> ports, List<Caption> captions) {
             this.area = area;
             this.frame = frame;
             this.cabin = cabin;
             this.ports = List.copyOf(ports);
+            this.captions = List.copyOf(captions);
         }
 
         public Rect area() { return area; }
@@ -108,12 +142,14 @@ public final class FurnaceFigure {
         return List.copyOf(roles);
     }
 
-    public static Layout layout(Rect area, Input input) {
-        double scale = Math.min(1, Math.min((area.w() - 2 * HIT - 2) / 84.0, (area.h() - 2 * HIT - 2) / 92.0));
-        var frame = new Frame(area.x() + area.w() / 2, area.y() + area.h() / 2, scale);
+    public static Layout layout(Rect area, Input input, Measure measure) {
+        var captions = new ArrayList<Caption>();
+        Rect drawing = placeReadouts(area, input, measure, captions);
+        double scale = Math.min(wideScale(drawing.w()), (drawing.h() - FRAME_MARGIN) / (double) SHAPE_HEIGHT);
+        var frame = new Frame(drawing.x() + drawing.w() / 2, drawing.y() + drawing.h() / 2, scale);
         boolean cabin = input.kind() == Kind.CABIN_HEATER;
         var ports = new ArrayList<Port>();
-        if (scale >= .4) {
+        if (scale >= MIN_SCALE) {
             int radiant = cabin ? 29 : 21;
             int convection = cabin ? 22 : 16;
             for (var connection : input.connections()) {
@@ -129,17 +165,63 @@ public final class FurnaceFigure {
                 ports.add(port);
             }
         }
-        return new Layout(area, frame, cabin, ports);
+        return new Layout(area, frame, cabin, ports, captions);
+    }
+
+    private static double wideScale(int width) {
+        return Math.min(1, (width - FRAME_MARGIN) / (double) SHAPE_WIDTH);
+    }
+
+    /** Reserve separate text space so no caption can cover a port's hit target. */
+    private static Rect placeReadouts(Rect area, Input input, Measure measure, List<Caption> captions) {
+        if (input.convection() == null && input.radiant() == null) return area;
+        if (area.w() < MIN_FRAME_WIDTH || area.h() < MIN_FRAME_HEIGHT) return area;
+
+        int centerX = area.x() + area.w() / 2;
+        var convection = readout(input.convection(), area.w() - 2, measure, false);
+        var radiant = readout(input.radiant(), area.w() - 2, measure, false);
+        int drawingSpace = area.h() - convection.height() - radiant.height();
+        if (drawingSpace >= MIN_FRAME_HEIGHT) {
+            int drawingHeight = Math.min(drawingSpace, FRAME_MARGIN + (int) Math.ceil(SHAPE_HEIGHT * wideScale(area.w())));
+            int top = area.y() + (drawingSpace - drawingHeight) / 2;
+            int drawingTop = top + convection.height();
+            convection.place(captions, centerX, top, measure);
+            radiant.place(captions, centerX, drawingTop + drawingHeight, measure);
+            return new Rect(area.x(), drawingTop, area.w(), drawingHeight);
+        }
+
+        int sideWidth = Math.min(SIDE_READOUT_WIDTH, area.w() - MIN_FRAME_WIDTH);
+        if (sideWidth <= 2) return area;
+        convection = readout(input.convection(), sideWidth - 2, measure, true);
+        radiant = readout(input.radiant(), sideWidth - 2, measure, true);
+        int upperHeight = area.h() / 2;
+        int lowerHeight = area.h() - upperHeight;
+        if (convection.height() > upperHeight || radiant.height() > lowerHeight) return area;
+        int sideCenter = area.right() - (sideWidth + 1) / 2;
+        convection.place(captions, sideCenter, area.y() + (upperHeight - convection.height()) / 2, measure);
+        radiant.place(captions, sideCenter, area.y() + upperHeight + (lowerHeight - radiant.height()) / 2, measure);
+        return new Rect(area.x(), area.y(), area.w() - sideWidth, area.h());
+    }
+
+    private static Readout readout(@Nullable CoilReading reading, int width, Measure measure, boolean stacked) {
+        if (reading == null) return new Readout(List.of(), List.of());
+        var names = measure.wrap(reading.label(), width);
+        String combined = reading.share().isEmpty() ? reading.duty() : reading.duty() + "  " + reading.share();
+        if (!stacked && measure.width(combined) <= width) return new Readout(names, List.of(combined));
+        var values = new ArrayList<>(measure.wrap(reading.duty(), width));
+        if (!reading.share().isEmpty()) values.addAll(measure.wrap(reading.share(), width));
+        return new Readout(names, values);
     }
 
     public static void draw(Canvas canvas, Layout layout, @Nullable String selectedKey) {
         var frame = layout.frame;
-        if (frame.scale() < .4) return;
+        if (frame.scale() < MIN_SCALE) return;
         var painter = new FlowsheetPainter(canvas, frame.x(), frame.y(), frame.scale(), 1);
         canvas.clip(layout.area());
         canvas.batch(() -> {
             drawHeater(painter, layout.cabin);
             for (var port : layout.ports) drawPort(painter, port, port.connection().role().name().equals(selectedKey));
+            for (var caption : layout.captions) canvas.text(caption.text(), caption.x(), caption.y(), caption.colour());
         });
         canvas.unclip();
     }

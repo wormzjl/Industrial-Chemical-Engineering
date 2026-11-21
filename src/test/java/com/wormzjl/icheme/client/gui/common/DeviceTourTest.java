@@ -108,7 +108,7 @@ public class DeviceTourTest {
                 if (c.in().heat().unit().equals("FIRED_HEATER")) {
                     var view = new FluidView(1, 0, 0, 0, "", null, 0, List.of()).withHeat(c.in().heat());
                     var furnace = new FurnaceOverview.Controls(edit, c.in().powerOn(), TemperatureUnit.CELSIUS);
-                    var rows = FurnaceOverview.rows(view, furnace, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, T);
+                    var rows = FurnaceOverview.rows(view, furnace, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, 0, T);
                     out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.FURNACE, coolingTabs, edit, false, false,
                             w -> device(rows, w)));
                     continue;

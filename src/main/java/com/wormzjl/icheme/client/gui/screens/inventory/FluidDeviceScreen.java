@@ -1008,7 +1008,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if (furnace()) {
             if (furnaceModel == null || newView) {
-                furnaceModel = furnaceOverview.view(view, flowRateUnit, FluidDeviceScreen::tr);
+                furnaceModel = furnaceOverview.view(view, temperatureUnit, pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
                 updateSampleCards(furnaceModel.sources());
             }
             return furnaceModel.sources();
@@ -1223,7 +1223,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         var input = furnaceModel.figure();
         if (furnaceFigureLayout == null || drawnFurnace != input || !furnaceFigureLayout.area().equals(overviewFigureGlass)) {
-            furnaceFigureLayout = FurnaceFigure.layout(overviewFigureGlass, input);
+            furnaceFigureLayout = FurnaceFigure.layout(overviewFigureGlass, input, canvas.measure());
             drawnFurnace = input;
         }
         FurnaceFigure.draw(canvas, furnaceFigureLayout, source == null ? null : source.nozzle());
@@ -1686,7 +1686,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private List<Column.Row> deviceRows(){
         if (equipmentOverviewPage() && furnace()) {
             var controls = new FurnaceOverview.Controls(canEdit() && burners(), powerOn, temperatureUnit);
-            return FurnaceOverview.rows(menu.clientData().view(), controls, pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
+            return FurnaceOverview.rows(menu.clientData().view(), controls, pressureUnit, flowRateUnit,
+                    furnaceOverview.ratedFiringWatt(), FluidDeviceScreen::tr);
         }
         if (equipmentOverviewPage() && coolingOverview != null) {
             var data = menu.clientData();

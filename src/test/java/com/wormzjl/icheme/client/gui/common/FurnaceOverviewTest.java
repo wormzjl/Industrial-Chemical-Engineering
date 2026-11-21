@@ -7,7 +7,9 @@ import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.science.fluid.network.Burners;
 import java.util.List;
@@ -64,7 +66,9 @@ class FurnaceOverviewTest {
         assertReading(radiant, "convection:duty", "800.0", "kW");
         assertReading(radiant, "radiant:limit", "5000.0", "kW");
         assertReading(radiant, "combustion:fired", "6000.0", "kW");
-        assertReading(radiant, "combustion:requested", "7500.0", "kW");
+        assertReading(radiant, "combustion:load", "60.0", "%");
+        assertTrue(contents(radiant).stream().noneMatch(row -> row instanceof Column.Reading reading
+                && reading.key().equals("combustion:requested")));
         assertReading(radiant, "combustion:flow", "9.0", "kg/min");
         assertReading(radiant, "combustion:fan_power", "4.8", "kW");
         assertReading(radiant, "radiant:drop", "80.0000", "kPa");
@@ -93,7 +97,7 @@ class FurnaceOverviewTest {
         assertReading(partial, "radiant:limit", "—", "kW");
         assertReading(partial, "convection:duty", "800.0", "kW");
         assertReading(partial, "combustion:fired", "—", "kW");
-        assertReading(partial, "combustion:requested", "—", "kW");
+        assertReading(partial, "combustion:load", "—", "%");
         assertReading(partial, "combustion:flow", "—", "kg/min");
         assertReading(partial, "combustion:fan_power", "—", "kW");
 
@@ -105,6 +109,45 @@ class FurnaceOverviewTest {
         assertReading(idleRows, "radiant:drop", "—", "kPa");
         assertReading(idleRows, "radiant:duty", "0.0", "kW");
         assertReading(idleRows, "convection:duty", "—", "kW");
+    }
+
+    @Test
+    void firingLoadUsesTheBuiltRatingAndDistinguishesZeroFromAnUnknownRating() {
+        for (var kind : List.of(EquipmentShape.Kind.VERTICAL_HEATER, EquipmentShape.Kind.CABIN_HEATER)) {
+            var shape = EquipmentShape.unit(kind, 5, 12, EquipmentShape.Heading.NORTH, 3);
+            double area = HeatSides.of(shape).stream().filter(side -> side.side() == Side.RADIANT).findFirst().orElseThrow().area();
+            double rating = Burners.fired(HeatSides.coilDuty(Side.RADIANT, area, 1));
+            assertEquals(rating, FurnaceOverview.ratedFiring(shape));
+            var fuel = new FluidView.Fuel(.15, 40e6, 1.1 * rating, .5 * rating, 4800, List.of());
+            var flowing = view(Side.RADIANT, PORTS, fuel);
+            assertReading(FurnaceOverview.rows(flowing, ON, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, rating, KEYS),
+                    "combustion:load", "110.0", "%");
+            assertReading(FurnaceOverview.rows(flowing, ON, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE,
+                    FurnaceOverview.ratedFiring(null), KEYS), "combustion:load", "—", "%");
+        }
+        assertReading(rows(view(Side.RADIANT, PORTS, fuel(null)), OFF, KEYS), "combustion:load", "0.0", "%");
+    }
+
+    @Test
+    void drawingShowsAcceptedPowersAndTheirSharesAboveZero() {
+        var firing = FurnaceOverview.figure(null, List.of(), view(Side.RADIANT, PORTS, null), KEYS);
+        assertEquals("800.0 kW", firing.convection().duty());
+        assertEquals("19%", firing.convection().share());
+        assertEquals("3.50 MW", firing.radiant().duty());
+        assertEquals("81%", firing.radiant().share());
+
+        var partial = FurnaceOverview.figure(null, List.of(), view(Side.CONVECTION, PORTS.subList(0, 2), null), KEYS);
+        assertEquals("800.0 kW", partial.convection().duty());
+        assertEquals("", partial.convection().share());
+        assertEquals("—", partial.radiant().duty());
+        assertEquals("", partial.radiant().share());
+        var idle = new FluidView.Heat("FIRED_HEATER", "RADIANT", true, 665.15, 0, null, null,
+                0.0, 710.0, 5e6, null).with("burners", 0.0, "NONE", PORTS, null)
+                .withPartnerCoil(new FluidView.Coil(0, null, null, null));
+        var stopped = FurnaceOverview.figure(null, List.of(), acceptedView(20).withHeat(idle), KEYS);
+        assertEquals("0.0 kW", stopped.radiant().duty());
+        assertEquals("", stopped.radiant().share());
+        assertEquals("", stopped.convection().share());
     }
 
     @Test
@@ -153,7 +196,7 @@ class FurnaceOverviewTest {
     }
 
     private static List<Column.Row> rows(FluidView view, FurnaceOverview.Controls controls, HeatControlColumn.Texts texts) {
-        return FurnaceOverview.rows(view, controls, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, texts);
+        return FurnaceOverview.rows(view, controls, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, 10e6, texts);
     }
 
     private static List<Column.Row> contents(List<Column.Row> rows) {

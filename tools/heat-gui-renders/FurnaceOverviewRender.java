@@ -64,8 +64,9 @@ final class FurnaceOverviewRender {
                                                    boolean diagram) {
         var shape = EquipmentShape.unit(kind, 5, kind == Kind.CABIN_HEATER ? 14 : 10, Heading.NORTH, 3);
         var view = acceptedView(state, kind == Kind.CABIN_HEATER ? Side.CONVECTION : Side.RADIANT);
+        double ratedFiring = FurnaceOverview.ratedFiring(shape);
         return new GuiPrototypes.Prototype(PREFIX + name, width, height,
-                (door, skin) -> draw(door, shape, view, state, editor, diagram), !diagram);
+                (door, skin) -> draw(door, shape, view, state, ratedFiring, editor, diagram), !diagram);
     }
 
     private static FluidView acceptedView(State state, Side entry) {
@@ -130,8 +131,8 @@ final class FurnaceOverviewRender {
         return new FluidView.Port(role.name(), null, null, 0, new double[3][COMPONENTS.size()], new double[3]);
     }
 
-    private static void draw(GuiPrototypes.Door door, EquipmentShape shape, FluidView view, State state, boolean editor,
-                             boolean diagram) {
+    private static void draw(GuiPrototypes.Door door, EquipmentShape shape, FluidView view, State state,
+                             double ratedFiring, boolean editor, boolean diagram) {
         frame(door, shape.kind(), view, state, editor);
         var places = FurnaceOverview.layout(door.w, door.h);
         var texts = GuiPrototypes.TEXTS;
@@ -141,11 +142,11 @@ final class FurnaceOverviewRender {
         }
         var roles = FurnaceFigure.roles(shape);
         var selected = diagram || door.end ? Role.RADIANT_OUTLET : roles.getFirst();
-        if (!places.compact() || !diagram) drawReadings(door, places.readings(), view, state, editor);
+        if (!places.compact() || !diagram) drawReadings(door, places.readings(), view, state, ratedFiring, editor);
         if (!places.compact() || diagram) {
             var connections = roles.stream().map(role -> connection(view, role)).toList();
-            var input = new FurnaceFigure.Input(shape.kind(), connections);
-            var figure = FurnaceFigure.layout(door.well(places.figure()), input);
+            var input = FurnaceOverview.figure(shape.kind(), connections, view, texts);
+            var figure = FurnaceFigure.layout(door.well(places.figure()), input, door.c.measure());
             FurnaceFigure.draw(door.c, figure, selected.name());
         }
         drawComposition(door, places, view, roles, selected, diagram);
@@ -191,9 +192,10 @@ final class FurnaceOverviewRender {
         }
     }
 
-    private static void drawReadings(GuiPrototypes.Door door, Rect area, FluidView view, State state, boolean editor) {
+    private static void drawReadings(GuiPrototypes.Door door, Rect area, FluidView view, State state,
+                                     double ratedFiring, boolean editor) {
         var controls = new FurnaceOverview.Controls(editor, state.firing(), UNITS.temperature());
-        var rows = FurnaceOverview.rows(view, controls, UNITS.pressure(), UNITS.time(), GuiPrototypes.TEXTS);
+        var rows = FurnaceOverview.rows(view, controls, UNITS.pressure(), UNITS.time(), ratedFiring, GuiPrototypes.TEXTS);
         var column = Column.place(rows, area.x(), area.y(), area.w(), door.m, Column.Metrics.COMPACT);
         int width = area.w();
         if (column.bounds().h() > area.h()) {

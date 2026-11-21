@@ -5,6 +5,8 @@ import com.wormzjl.icheme.client.gui.common.FurnaceFigure.Flow;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -29,8 +31,10 @@ class FurnaceOverviewDataTest {
         var coldOut = port("CONVECTION_OUTLET", 417.0, -2);
         var hotIn = port("RADIANT_INLET", 540.0, 1);
         var hotOut = port("RADIANT_OUTLET", 613.0, 1);
-        var cold = adapter.view(view("CONVECTION", 5, List.of(coldIn, coldOut, hotIn, hotOut)), TIME, KEYS);
-        var hot = adapter.view(view("RADIANT", 11, List.of(hotIn, hotOut, coldIn, coldOut)), TIME, KEYS);
+        var cold = adapter.view(view("CONVECTION", 5, List.of(coldIn, coldOut, hotIn, hotOut)),
+                TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, TIME, KEYS);
+        var hot = adapter.view(view("RADIANT", 11, List.of(hotIn, hotOut, coldIn, coldOut)),
+                TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, TIME, KEYS);
         assertEquals(cold, hot);
         assertEquals(PROCESS, cold.sources().stream().map(OverviewSample::key).toList());
         assertEquals(List.of(Flow.OUT, Flow.IN, Flow.IN, Flow.OUT, Flow.UNAVAILABLE, Flow.UNAVAILABLE),
@@ -41,33 +45,50 @@ class FurnaceOverviewDataTest {
     @Test
     void acceptedPartnerZeroAndFlowWithoutCompositionSurviveAnUnavailableViewedInterval() {
         var ports = List.of(port("RADIANT_INLET", null, 0), port("RADIANT_OUTLET", null, 0));
-        var partner = adapter.view(view("CONVECTION", 0, ports), TIME, KEYS);
+        var partner = adapter.view(view("CONVECTION", 0, ports),
+                TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, TIME, KEYS);
         assertEquals(List.of(Flow.UNAVAILABLE, Flow.UNAVAILABLE, Flow.IDLE, Flow.IDLE,
                 Flow.UNAVAILABLE, Flow.UNAVAILABLE), partner.figure().connections().stream().map(Connection::flow).toList());
         assertFalse(partner.sources().getFirst().sampled());
         assertTrue(partner.sources().getLast().sampled());
         assertNull(partner.sources().getLast().port());
 
-        var incomplete = adapter.view(view("CONVECTION", 0, List.of(port("RADIANT_OUTLET", null, 1))), TIME, KEYS);
+        var incomplete = adapter.view(view("CONVECTION", 0, List.of(port("RADIANT_OUTLET", null, 1))),
+                TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, TIME, KEYS);
         assertEquals(Flow.OUT, incomplete.figure().connections().get(3).flow());
         assertFalse(incomplete.sources().getLast().sampled());
     }
 
     @Test
     void combustionConnectionsHaveCardsOnlyForPublishedSamples() {
-        var waiting = adapter.view(null, TIME, KEYS);
+        var waiting = adapter.view(null,
+                TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, TIME, KEYS);
         assertEquals(PROCESS, waiting.sources().stream().map(OverviewSample::key).toList());
         var fuel = port("FUEL", 302.0, 1);
-        var published = adapter.view(view("RADIANT", 11, List.of(fuel)), TIME, KEYS);
+        var published = adapter.view(view("RADIANT", 11, List.of(fuel)),
+                TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, TIME, KEYS);
         assertEquals("FUEL", published.sources().getLast().key());
         assertSame(fuel, published.sources().getLast().port());
         assertEquals(Flow.IN, published.figure().connections().get(4).flow());
         assertEquals(Flow.UNAVAILABLE, published.figure().connections().get(5).flow());
     }
 
+    @Test
+    void nozzleHoverShowsPublishedTemperatureAndPressureInTheSelectedUnits() {
+        var outlet = port("RADIANT_OUTLET", 613.0, 1);
+        var idle = port("RADIANT_INLET", null, 0);
+        var published = adapter.view(view("RADIANT", 11, List.of(idle, outlet)),
+                TemperatureUnit.KELVIN, PressureUnit.BAR, TIME, KEYS);
+        assertEquals(List.of("vessel.role.radiant_outlet", "overview.direction_out", "613.0 K", "1.013250 bar"),
+                published.figure().connections().get(3).tooltip());
+        assertEquals(List.of("vessel.role.radiant_inlet", "overview.no_flow"),
+                published.figure().connections().get(2).tooltip());
+    }
+
     private static FluidView view(String side, double seconds, List<FluidView.Port> ports) {
         var heat = new FluidView.Heat("FIRED_HEATER", side, true, 300, 0,
-                null, null, 0.0, 625.0, null, null).with("burners", null, "NONE", ports, null);
+                null, null, 0.0, 625.0, null, null).with("burners", null, "NONE", ports, null)
+                .withPartnerCoil(new FluidView.Coil(0, null, null, null));
         return new FluidView(1, 1, 100, 100, "", null, 0, List.of(), null, seconds, List.of(), null).withHeat(heat);
     }
 
