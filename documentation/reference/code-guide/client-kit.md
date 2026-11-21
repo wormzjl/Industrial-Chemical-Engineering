@@ -91,7 +91,7 @@ A kit screen, from open to close:
 
 ## Laws and constants
 
-- Layout: `Column.BOX` (an entry's or meter's box) and `Column.UNIT` (the unit after it) align the boxes and units within a column. Equipment Overview groups opt in to compact unit suffixes and reserve their rendered width; `Column.STEP` (a stepper); `Column.INSET` (a group's inset); `ScrollView` takes a 30 px wheel step.
+- Layout: `Column.BOX` (an entry's or meter's box) and `Column.UNIT` (the unit after it) align the boxes and units within a column. Equipment Overview groups opt in to compact bold unit suffixes and reserve their rendered width; `Column.STEP` (a stepper); `Column.INSET` (a group's inset); `ScrollView` takes a 30 px wheel step.
 - The device frame (`FluidGuiLayout`): `imageWidth` clamps the window to its range, `side(width)` is the door column's right edge, `DOOR_TOP` and `DOOR_FOOT` bound the door's view, `footer` shrinks Close and Apply before the four display keys (`softKeys`), `control` splits the Control tab into two columns where the right keeps `SPLIT_MIN`.
 - The title strip: the plate at the left, the name's place `TitleStrip.NAME` wide (less where the keys need room; none below `NAME_MIN`), the name cut to `DeviceName.MAX` letters ([equipment-geometry.md](equipment-geometry.md)).
 - `ProcessUi.pressure` rounds to 0.1 Pa and prints kPa through `PressureUnit.KILOPASCAL`; every `PressureUnit` keeps the 0.1 Pa resolution. The wire carries kelvin.
