@@ -6,6 +6,8 @@ The design starts with [close-range photos of assembled turbines](GAS_TURBINE_MO
 
 The [gas turbine exterior design](GAS_TURBINE_MODEL_PLAN.md) maps the owner's follow-up photos to the proposed casing, pipe routes, skid, intake and stack.
 
+The [gas turbine simulation plan](GAS_TURBINE_SIMULATION_PLAN.md) records the existing runtime and simulator laws, proposes the optional exhaust route and heat accounting, and gives a full-load screening point for every rating.
+
 ## History
 
 - 2026-11-21. Mapped the catalog to manufacturer photos, package drawings, turbine cutaways and heat-recovery installations. Compared the published arrangements with the current mesh and recorded design choices for the first preview.
@@ -16,3 +18,4 @@ The [gas turbine exterior design](GAS_TURBINE_MODEL_PLAN.md) maps the owner's fo
 - 2026-11-21. Rendered all nine turbines at a common scale, with and without heat recovery, in side and three-quarter views. Reviewed both sheets and compared all nine paired turbine silhouettes at the same origin.
 - 2026-11-21. Applied the owner's exposed-turbine correction to all six industrial and aeroderivative previews. Regenerated both all-size sheets and verified the shared turbine geometry and exhaust layout dimensions.
 - 2026-11-21. Verified the cold-end mechanical output in the production geometry and marked the coupling in both previews for all nine sizes. Added a focused connection view.
+- 2026-11-21. Audited fuel, shaft and exhaust behavior in the runtime and flowsheet simulator. Designed a dedicated optional recovery link with bounded heat accounting and recorded rated, part-load and pressure-limited reference cases.
