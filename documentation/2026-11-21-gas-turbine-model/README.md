@@ -1,6 +1,6 @@
 # Gas turbine model
 
-Status implemented in the worktree on 2026-11-21. Focused simulator and runtime verification passed. Model verification and plant performance measurements remain open. Lane equipment. Class DEFECT. Worktree branch `claude/large-column-surface-shader-f22680`.
+Status package revision compiled and rendered in the worktree on 2026-11-21. Owner model checks and plant performance measurements remain open. Lane equipment. Class DEFECT. Worktree branch `claude/large-column-surface-shader-f22680`.
 
 The design starts with [close-range photos of assembled turbines](GAS_TURBINE_MODEL_REVIEW.md#exterior-photos-for-modeling), anchored to the owner's turbine-hall photo. Supporting manufacturer references cover all nine turbine models and the steam-coil option. The mod uses its own shaft ratings and separately placed generators.
 
@@ -9,6 +9,8 @@ The [gas turbine exterior design](GAS_TURBINE_MODEL_PLAN.md) maps the owner's fo
 The [gas turbine simulation plan](GAS_TURBINE_SIMULATION_PLAN.md) records the existing runtime and simulator laws, proposes the optional exhaust route and heat accounting, and gives a full-load screening point for every rating.
 
 The [implementation review](GAS_TURBINE_IMPLEMENTATION_REVIEW.md) records the committed runtime behavior, the owner's inlet wear correction and the verification limits.
+
+The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the current layouts and replaces the earlier separate-exhaust arrangement.
 
 ## History
 
@@ -23,3 +25,5 @@ The [implementation review](GAS_TURBINE_IMPLEMENTATION_REVIEW.md) records the co
 - 2026-11-21. Audited fuel, shaft and exhaust behavior in the runtime and flowsheet simulator. Designed a dedicated optional recovery link with bounded heat accounting and recorded rated, part-load and pressure-limited reference cases.
 
 - 2026-11-21. Added modular turbine exhaust routes, phase-resolved fuel and machinery wear, bounded heat recovery and simulator fuel rejection. Compiled the project and passed 118 selected physics and runtime tests.
+
+- 2026-11-21. Combined the turbine, exhaust stack and optional heat recovery into one build. Closed the diffuser seam, completed the combustor ring and fuel header, added braced skid mounts, levelled the two largest compressor inlet necks, and retired the 45 MW rating and earlier layouts.

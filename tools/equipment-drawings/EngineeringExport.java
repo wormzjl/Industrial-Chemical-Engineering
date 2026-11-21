@@ -30,17 +30,12 @@ public class EngineeringExport {
    else if(kind==EquipmentShape.Kind.STEAM_TURBINE){emit("STEAM_TURBINE",EquipmentShape.unit(kind,1.6,1,heading,0).withDuty(MachineDuty.turbine(12800,MachineDuty.Steam.HP,10)));emit("STEAM_TURBINE_MP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_LP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_TANDEM",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(63000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_DOUBLE",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(150000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_TANDEM_80",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(80000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_TANDEM_300",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(300000,MachineDuty.Steam.HP,10)));}
    else if(kind==EquipmentShape.Kind.GAS_TURBINE){
     emit("GAS_TURBINE",s);
-    emit("GAS_TURBINE_IND",EquipmentShape.unit(kind,3,1,heading,0));
-    emit("GAS_TURBINE_COIL",EquipmentShape.unit(kind,5,2,heading,0));
-    emit("GAS_TURBINE_LARGEST",EquipmentShape.unit(kind,9,2,heading,0));
-    emit("GAS_TURBINE_MODULAR_SMALLEST",EquipmentShape.unit(kind,1,TurbineExhaustLayout.MODULAR_TURBINE,heading,0));
-    emit("GAS_TURBINE_MODULAR_LARGEST",EquipmentShape.unit(kind,9,TurbineExhaustLayout.MODULAR_TURBINE,heading,0));
-   }
-   else if(kind==EquipmentShape.Kind.TURBINE_EXHAUST){
-    emit("TURBINE_EXHAUST",s);
-    for(int model : new int[]{1,9}){
-     emit("TURBINE_EXHAUST_STACK_"+model,EquipmentShape.unit(kind,model,TurbineExhaustLayout.STACK,heading,0));
-     emit("TURBINE_EXHAUST_HRSG_"+model,EquipmentShape.unit(kind,model,TurbineExhaustLayout.RECOVERY_STACK,heading,0));
+    var models=com.wormzjl.icheme.science.machine.PrimeMover.models(com.wormzjl.icheme.science.machine.PrimeMover.Family.GAS_TURBINE);
+    for(int model : new int[]{1,models.size()-1,models.size()}) for(int route : new int[]{TurbineExhaustLayout.PACKAGE_STACK,TurbineExhaustLayout.PACKAGE_RECOVERY}){
+     var turbine=EquipmentShape.unit(kind,model,route,heading,0);
+     String id="GAS_TURBINE_"+(route==TurbineExhaustLayout.PACKAGE_STACK?"DIRECT":"RECOVERY")+"_"+models.get(model-1).name().replace('-','_');
+     emit(id,turbine);
+     emit(id+"_LOW",turbine,0,RenderDetail.LOW);
     }
    }
    else if(kind==EquipmentShape.Kind.COMBUSTION_ENGINE){
