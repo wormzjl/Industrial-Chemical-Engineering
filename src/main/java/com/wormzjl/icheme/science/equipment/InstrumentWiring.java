@@ -29,8 +29,8 @@ public final class InstrumentWiring {
     /** Branch and tray ribbon widths, m. */
     static final double BRANCH = .020, TRAY = .025;
 
-    /** Surface ribbons sit above the painted flow badges, whose outermost layer is 2 mm above the skin. */
-    private static final double RIBBON_STANDOFF = .004;
+    /** Keep the ribbon flush on bare panels, with clearance above the 2 mm flow badges on pipes and fittings. */
+    private static final double SURFACE_STANDOFF = .0005, FLOW_BADGE_STANDOFF = .004;
 
     /** Single-pair armoured IS cable, m across its sheath (real cables are 10 to 14 mm). */
     static final double CABLE = .012;
@@ -663,6 +663,8 @@ public final class InstrumentWiring {
         var along = scale(d, 1 / length);
         for (var poly : carriers) {
             var v = poly.positions();
+            boolean canCarryBadge = poly.material() == Material.PIPE || poly.material() == Material.FLANGE;
+            double standoff = canCarryBadge ? FLOW_BADGE_STANDOFF : SURFACE_STANDOFF;
             for (int i = 1; i + 1 < poly.size(); i++) {
                 var triangle =
                         new ArrayList<double[]>(
@@ -695,7 +697,7 @@ public final class InstrumentWiring {
                         normal = new double[pos.length];
                 for (int k = 0; k < clipped.size(); k++) {
                     var p = clipped.get(k);
-                    System.arraycopy(plus(p, scale(n, RIBBON_STANDOFF)), 0, pos, 3 * k, 3);
+                    System.arraycopy(plus(p, scale(n, standoff)), 0, pos, 3 * k, 3);
                     System.arraycopy(n, 0, normal, 3 * k, 3);
                     // u across: the whole tray texture, or the branch texture's ribbon half; v in
                     // metres along the run, so the texture repeats every PERIOD.
