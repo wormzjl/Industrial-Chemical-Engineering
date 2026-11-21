@@ -35,3 +35,14 @@ Production compilation passed. Twelve offline drawings cover 1.2, 130 and 300 MW
 The owner supplied another photo for the large exhausts. It shows a tall rectangular outlet housing with a stiffened rectangular-to-round shoulder and a short round collar beneath the stack. The 130 MW and 300 MW turbines now use that geometry for Direct stack and Heat recovery. The horizontal exhaust duct enters the rectangular housing. Three raised stiffeners brace each broad shoulder panel, with a bolted collar above it. Low detail retains the shoulder, stiffeners and collar with simplified bolt faces.
 
 Production compilation passed. Eight native drawings and stack close-ups cover both ratings, both exhaust configurations and both detail levels. Placement comparisons for all eight ratings, both configurations and all four headings retain equipment bounds and pipe, shaft and stack mouth coordinates. The sixteen heavy-frame placements change shell cells. The shared gas turbine layout advances to revision 6 and the five gas turbine reference rows were regenerated. Relative to the side-entry version, the new connection adds 169 polygons in Normal on HD-130, 183 on HD-300, and 89 in Low on either size. The owner handles model tests and the live client check.
+
+## Heat-recovery stack base proportions
+
+The heavy-frame Heat recovery stack housings now take their width and roof height from the adjacent exchanger casing. The concrete pads span the wider housings. The shorter shoulders keep the three raised stiffeners and bolted collars and allow about 3.26 m of straight upper barrel beneath the existing stack mouth.
+
+| Rating | Stack housing width before | Shared casing width | Stack housing roof before | Shared roof height above ground |
+|---|---:|---:|---:|---:|
+| 130 MW | 5.86 m | 6.75 m | 6.12 m | 8.73 m |
+| 300 MW | 7.63 m | 8.41 m | 8.17 m | 11.32 m |
+
+Production compilation passed. The four offline drawings cover both ratings at Normal and Low detail. Measurements taken from both render meshes give matching width and roof height on each rating. Polygon counts by material match the preceding version in all four cases. All 64 placement combinations retain their bounds, pipe ports, shaft positions and stack mouths. Shell cells change only on the two heavy Heat recovery variants across their four headings. The shared gas turbine layout advances to revision 7 and the five gas turbine reference rows were regenerated. The owner handles model tests and the live client check.
