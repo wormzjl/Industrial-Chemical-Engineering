@@ -35,3 +35,9 @@ The upward exhaust fitting is a standard attachable nozzle on the pipe grid. A c
 Layout revision 3 keeps the horizontal bounds and the existing fuel and shaft cells for all seven sizes in four headings. The upward connection has a clear pipe cell directly above the model. The smallest model remains three cells high. The 5 MW and 20 MW layouts are each one cell taller than revision 2.
 
 The final native drawings are under `tmp/equipment-drawings/combustion-engine-photo-final/`. Normal-detail polygon counts changed from 2,329 to 2,561 for the 0.5 MW set, from 2,766 to 3,173 for the 5 MW set, and from 5,977 to 4,509 for the 20 MW set. The drawings cover the normal and low detail levels. There was no model test or in-game run.
+
+## 5 MW inline casting correction
+
+Wärtsilä lists the inline nine-cylinder 9L32 at 5,220 kW engine output and 5,010 kW generator output at 750 rpm. Its outline shows a continuous body with a line of cylinder covers, a side manifold and a drive-end turbocharger that can discharge upwards. The mod retains the end radiator requested for its generating package. [Wärtsilä ratings](https://www.wartsila.com/marine/products/engines-and-generating-sets/generating-sets/wartsila-gensets) [W9L32 outline](https://www.wartsila.com/docs/default-source/drawings/wartsila-32/9l32/w32_engine_9l-cyl_dry-sump_tc-driving-end_fixed-mouting.pdf)
+
+The previous preview rendered the inline upper engine as isolated castings and exposed the exhaust runners above them. The replacement uses a continuous casting with low individual covers and short runners into a side-mounted manifold. Layout revision 4 keeps the boxes and connection cells for every size and heading. The inline layout changes from 193 to 186 shell cells. The mesh loses 100 machine polygons and six plain motor polygons at each detail level. Revised native drawings are under `tmp/equipment-drawings/combustion-engine-inline-block/`.

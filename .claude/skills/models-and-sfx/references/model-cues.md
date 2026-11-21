@@ -33,8 +33,9 @@ against its family's cues before you show it. Reuse the named parts.
   cylinder heads, round exhaust headers and an upright radiator at the free end. The turbocharger sits above the shaft
   end and terminates in an upward pipe connection.
 - **Combustion engine, medium-speed set (500 to 750 rpm, 5 to 20 MW):** a longer skid, large crankcase doors and an
-  upright end radiator with two rows of guarded fans. The inline or V cylinder castings are individually visible.
-  The largest sets have two turbochargers feeding a common outlet.
+  upright end radiator with two rows of guarded fans. The inline set has a continuous block, low individual head
+  covers and a side exhaust manifold. The V sets have inclined cylinder castings. The largest sets have two
+  turbochargers feeding a common outlet.
 - **Gearbox:** a split casing with fins and a breather; the input and output shafts at different heights or sides.
 
 ## Combustion and stacks
