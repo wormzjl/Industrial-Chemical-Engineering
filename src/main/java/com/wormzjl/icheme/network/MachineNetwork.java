@@ -82,6 +82,9 @@ public final class MachineNetwork {
             var f = v.fuel();
             for (double d : new double[]{f.fired(), f.fuelFlow(), f.supply(), f.required(), f.exhaust(), f.exhaustFlow(), f.cooling(), f.coil(), f.stack()}) b.writeDouble(d);
             b.writeBoolean(f.engine());
+            b.writeDouble(f.available());
+            b.writeDouble(f.delivered());
+            b.writeDouble(f.health());
         }
     }
 
@@ -101,7 +104,7 @@ public final class MachineNetwork {
             double ratio = b.readDouble(), steam = b.readDouble(), inlet = b.readDouble(), exhaust = b.readDouble();
             var coupling = b.readBoolean() ? new MachineView.Coupling(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
             var fuel = b.readBoolean() ? new MachineView.Fuel(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
-                    b.readDouble(), b.readBoolean()) : null;
+                    b.readDouble(), b.readBoolean(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
             return new MachineView(unit, kind, status, speed, shaft, electric, perTick, settings, trip, rated, design, poles, variable, share, seconds, governor, ratio, steam, inlet, exhaust,
                     coupling, fuel);
         } catch (IllegalArgumentException invalid) {

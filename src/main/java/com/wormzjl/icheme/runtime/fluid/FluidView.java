@@ -400,7 +400,14 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      */
     public record Heat(String unit,String side,boolean paired,double outletTemperature,double heatWatt,Double fans,Double fanPowerWatt,
                        Double burners,Double setPoint,Double maximumWatt,Double bypass,
-                       String actuator,Double effort,String limit,List<Port> ports,Lines lines,Fuel fuel,Double fouling,Double ua,Double uaClean,Coil partnerCoil,Exchanger exchanger) {
+                       String actuator,Double effort,String limit,List<Port> ports,Lines lines,Fuel fuel,Double fouling,Double ua,Double uaClean,Coil partnerCoil,Exchanger exchanger,Double stackTemperature) {
+        public Heat(String unit,String side,boolean paired,double outletTemperature,double heatWatt,Double fans,Double fanPowerWatt,
+                    Double burners,Double setPoint,Double maximumWatt,Double bypass,String actuator,Double effort,String limit,
+                    List<Port> ports,Lines lines,Fuel fuel,Double fouling,Double ua,Double uaClean,Coil partnerCoil,Exchanger exchanger) {
+            this(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,
+                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,exchanger,null);
+        }
+
         public Heat(String unit,String side,boolean paired,double outletTemperature,double heatWatt,Double fans,Double fanPowerWatt,
                     Double burners,Double setPoint,Double maximumWatt,Double bypass,String actuator,Double effort,String limit,
                     List<Port> ports,Lines lines,Fuel fuel,Double fouling,Double ua,Double uaClean,Coil partnerCoil) {
@@ -426,37 +433,43 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         public Heat {
             Objects.requireNonNull(unit);Objects.requireNonNull(side);
             actuator=actuator==null?"none":actuator;limit=limit==null?"NONE":limit;ports=ports==null?List.of():List.copyOf(ports);
-            if((!(outletTemperature>0)&&!("EXCHANGER".equals(unit)&&outletTemperature==0))||!Double.isFinite(outletTemperature)||!Double.isFinite(heatWatt)||(fans==null)!=(fanPowerWatt==null)
+            if((!(outletTemperature>0)&&!(("EXCHANGER".equals(unit)||"PRIME_MOVER".equals(unit))&&outletTemperature==0))||!Double.isFinite(outletTemperature)||!Double.isFinite(heatWatt)||(fans==null)!=(fanPowerWatt==null)
                     ||fans!=null&&!(fans>=0&&fans<=1&&fanPowerWatt>=0&&Double.isFinite(fanPowerWatt))||bypass!=null&&!(bypass>=0&&bypass<=1)
                     ||(burners==null)!=(setPoint==null)||burners!=null&&!(burners>=0&&burners<=1&&setPoint>0&&Double.isFinite(setPoint))
                     ||maximumWatt!=null&&!(maximumWatt>=0&&Double.isFinite(maximumWatt)))throw new IllegalArgumentException("Invalid heat side presentation");
+            if(stackTemperature!=null&&(!(stackTemperature>0)||!Double.isFinite(stackTemperature)))throw new IllegalArgumentException("Invalid recovery stack temperature");
             if(!ACTUATORS.contains(actuator)||effort!=null&&!(effort>=0&&effort<=1)||limit.length()>32||ports.size()>MAXIMUM_PORTS
                     ||ports.stream().map(Port::role).distinct().count()!=ports.size())throw new IllegalArgumentException("Invalid heat side control presentation");
             if(fouling!=null&&!(fouling>=0&&Double.isFinite(fouling))||ua!=null&&!(ua>0&&Double.isFinite(ua))||uaClean!=null&&!(uaClean>0&&Double.isFinite(uaClean)))throw new IllegalArgumentException("Invalid heat side deposit presentation");
         }
         /** This side with its control's actuator and effort, its limit, the unit's ports and lines. */
         public Heat with(String actuator,Double effort,String limit,List<Port> ports,Lines lines) {
-            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,exchanger);
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,exchanger,stackTemperature);
         }
         /** A fired heater's side with its burners' readings. */
-        public Heat withFuel(Fuel value){return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,value,fouling,ua,uaClean,partnerCoil,exchanger);}
+        public Heat withFuel(Fuel value){return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,value,fouling,ua,uaClean,partnerCoil,exchanger,stackTemperature);}
         /** This side with its fouling deposit (batch 2026-11-16-fouling-corrosion, WP5): {@code rf} m²K/W. */
         public Heat withFouling(double rf){
-            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,rf,ua,uaClean,partnerCoil,exchanger);
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,rf,ua,uaClean,partnerCoil,exchanger,stackTemperature);
         }
         /** This side with the unit's UA and clean UA, W/K, as last planned (decision D16), each null where none is known. */
         public Heat withConductance(Double value,Double clean){
-            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,value,clean,partnerCoil,exchanger);
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,value,clean,partnerCoil,exchanger,stackTemperature);
         }
         public Heat withPartnerCoil(Coil partner) {
             return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,
-                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partner,exchanger);
+                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partner,exchanger,stackTemperature);
         }
 
         /** Both exchanger sides and the installed trim settings, from the same publication. */
         public Heat withExchanger(Exchanger value) {
             return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,
-                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,value);
+                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,value,stackTemperature);
+        }
+
+        public Heat withStackTemperature(double temperature) {
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,
+                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,exchanger,temperature);
         }
 
         /** Both furnace sections are read from their own committed interval, whichever nozzle opened the menu. */

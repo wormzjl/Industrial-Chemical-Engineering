@@ -198,6 +198,12 @@ public record PrimeMover(Model model) {
         return supply >= high ? 1 : Math.sqrt((supply - low) / (high - low));
     }
 
+    /** Rate of fuel heat the metering valve can admit at the offered heat rate and absolute supply pressure. */
+    public double admissibleFuelHeat(double offeredWatts, double supplyPressure) {
+        double share = Double.isFinite(supplyPressure) ? supplyShare(supplyPressure) : 1;
+        return Math.min(Math.max(0, offeredWatts), share * model.ratedFuel());
+    }
+
     /** The fuel's heat, J/kg, a set uses until its fuel has arrived. */
     public double defaultHeatingValue() {
         return model.family() == Family.ENGINE ? DIESEL_LHV : METHANE_LHV;

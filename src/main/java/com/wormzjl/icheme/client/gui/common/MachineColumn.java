@@ -201,6 +201,11 @@ public final class MachineColumn {
         // A prime mover's supply is its fuel, its exhaust its stack's (batch 2026-11-10-prime-movers).
         var fuel = v.fuel();
         if (kind == Kind.PRIME_MOVER && fuel != null) {
+            if (!fuel.engine()) {
+                shaft.set(1, new Meter("delivered_shaft", Format.number(fuel.delivered() / 1000), "kW", null));
+                shaft.add(new Meter("available_shaft", Format.number(fuel.available() / 1000), "kW", null));
+                shaft.add(new Meter("health", Format.number(100 * fuel.health()), "%", null));
+            }
             supply.add(new Meter("fuel_heat", Format.number(fuel.fired() / 1e6), "MW", t.get(KEY + "fuel_heat.hint")));
             supply.add(new Meter("fuel_flow", Format.number(fuel.fuelFlow()), "kg/s", null));
             supply.add(new Meter("fuel_supply", Double.isFinite(fuel.supply()) ? Format.number(fuel.supply() / 1e5) : "—", "bar", t.get(KEY + "fuel_supply.hint", Format.number(fuel.required() / 1e5))));
@@ -230,7 +235,8 @@ public final class MachineColumn {
 
     /** Whether the status word {@code status} shows in the warning tone: a trip, a failed machine, no power, a limit. */
     public static boolean warns(String status) {
-        return status.startsWith("TRIPPED") || status.startsWith("FAILED") || status.contains("NO POWER") || status.contains("LIMITED") || status.contains("NO DATA LINK") || status.contains("MULTIPLE DUTIES") || status.contains("NO DUTY TARGET");
+        return status.startsWith("TRIPPED") || status.startsWith("FAILED") || status.contains("NO POWER") || status.contains("LIMITED") || status.contains("NO DATA LINK") || status.contains("MULTIPLE DUTIES") || status.contains("NO DUTY TARGET")
+                || status.contains("IN FUEL") || status.contains("EXHAUST DISCONNECTED");
     }
 
     /**

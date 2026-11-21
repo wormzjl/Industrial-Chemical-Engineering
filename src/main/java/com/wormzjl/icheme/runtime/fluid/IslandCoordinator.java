@@ -7,6 +7,7 @@ import com.wormzjl.icheme.runtime.fluid.ExchangerCoupling.SideRecord;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 /**
@@ -188,10 +189,12 @@ public final class IslandCoordinator {
         // commit never changes (validCandidate).
         final long[] sides;
         private final LongSupplier replayThrough;
+        private final BooleanSupplier transientShaftInput;
         /** An island registered from a snapshot that carries a payload generation (a loaded checkpoint's) keeps it, so
          * the checkpoint store's unit of that snapshot stays in place until something it records changes. */
-        private Island(Snapshot saved,FluidThermodynamics model,LongSupplier epoch,LongSupplier replayThrough) {
+        private Island(Snapshot saved,FluidThermodynamics model,LongSupplier epoch,LongSupplier replayThrough,BooleanSupplier transientShaftInput) {
             this.replayThrough=replayThrough;
+            this.transientShaftInput=transientShaftInput;
             id=saved.id;revision=saved.revision;this.model=Objects.requireNonNull(model);graph=saved.graph;sides=ExchangerCoupling.coupledSides(graph);
             clock=new IslandClock(saved.clock,epoch);lastResult=saved.lastResult;status=saved.status;fences.putAll(saved.fences);fencesChanged();
             notice=releaseLine(saved.lastResult,model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.suffix(saved.status);
@@ -205,7 +208,8 @@ public final class IslandCoordinator {
         /** Dated wakes are memory only. Save the materialized state when replay has a pending dependency limit. */
         boolean savesCertificate() {
             long wake=replayThrough.getAsLong();
-            return !suspended&&(wake==Long.MAX_VALUE||wake>certificate.horizonTick());
+            return !suspended&&(wake==Long.MAX_VALUE||wake>certificate.horizonTick())
+                    && !transientShaftInput.getAsBoolean();
         }
         /** Something a checkpoint payload records changed: the next checkpoint encodes this island afresh. */
         void touch(){payloadGeneration=PAYLOAD_GENERATIONS.incrementAndGet();}
@@ -324,6 +328,12 @@ public final class IslandCoordinator {
      */
     public interface Shafts {
         Map<Long,com.wormzjl.icheme.science.fluid.network.ShaftPlan> plans(long island,PassiveNetwork graph);
+        default Map<Long,com.wormzjl.icheme.science.fluid.network.ShaftPlan> plans(long island,PassiveNetwork graph,long start){return plans(island,graph);}
+        default long inputThrough(long island,long tick){return Long.MAX_VALUE;}
+        default boolean transientInput(long island){return false;}
+        default boolean currentInput(long island,PassiveNetwork graph,long tick){return true;}
+        default boolean sourceReady(long island,long tick){return true;}
+        default void prepare(long island,long tick){}
         void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result);
         void decide();
         Shafts NONE=new Shafts(){
@@ -333,6 +343,16 @@ public final class IslandCoordinator {
         };
     }
     Shafts shafts=Shafts.NONE;
+
+    long committedTick(long id){return require(id).clock.committedTick();}
+    long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
+    private long shaftFence(Island island){return shafts.inputThrough(island.id,island.clock.committedTick());}
+    private long sliceFence(Island island){return Math.min(island.fence(),shaftFence(island));}
+    void reconsiderShaftInput(long id) {
+        var island=islands.get(id);
+        if(island!=null)reconsider(island);
+    }
+
     private java.util.function.UnaryOperator<PassiveNetwork> controls=java.util.function.UnaryOperator.identity();
     public void controls(java.util.function.UnaryOperator<PassiveNetwork> value){owned();controls=Objects.requireNonNull(value);}
     public void controlsMoved(Collection<Long> changed){owned();for(long id:changed)if(islands.containsKey(id))toWake.add(id);}
@@ -389,7 +409,7 @@ public final class IslandCoordinator {
     void timed(FluidThermodynamics model){if(!model.time().equals(settings.time))throw new IllegalArgumentException("An island model on time factor "+model.time().factor()+" in a coordinator on "+settings.time.factor());}
     Island newIsland(Snapshot snapshot,FluidThermodynamics model) {
         long id=snapshot.id();
-        return new Island(snapshot,model,epoch,()->coupling.replayThrough(id));
+        return new Island(snapshot,model,epoch,()->coupling.replayThrough(id),()->shafts.transientInput(id));
     }
     public void register(Snapshot saved,FluidThermodynamics model) {
         owned();timed(model);if(stopped||islands.containsKey(saved.id))throw new IllegalStateException("Stopped/duplicate island");
@@ -455,7 +475,8 @@ public final class IslandCoordinator {
         var certificate=island.certificate;if(certificate==null)return island.clock.committedTick();
         long wake=certificate.horizonTick();
         long target=Math.min(Math.min(island.clock.onlineTick(),island.fence()),Math.min(island.holdTick,wake));
-        target=Math.min(target,coupling.replayThrough(island.id));
+        target=Math.min(Math.min(target,coupling.replayThrough(island.id)),shaftFence(island));
+        if(!shafts.currentInput(island.id,island.graph,island.clock.committedTick()))return island.clock.committedTick();
         return target==wake?wake-1:target;
     }
     /**
@@ -563,7 +584,8 @@ public final class IslandCoordinator {
         owned();var island=islands.get(id);if(island==null||island.clock.committedTick()>=tick)return true;
         if(island.held||island.phaseParked||island.suspended||suspension!=null)return true;
         var certificate=island.certificate;
-        return certificate!=null&&coupling.replayThrough(id)>=tick
+        return certificate!=null&&coupling.replayThrough(id)>=tick&&shaftFence(island)>=tick
+                &&shafts.currentInput(id,island.graph,island.clock.committedTick())
                 &&Math.min(Math.min(island.clock.onlineTick(),island.fence()),Math.min(island.holdTick,certificate.horizonTick()))>=tick;
     }
     /**
@@ -678,6 +700,8 @@ public final class IslandCoordinator {
                     // For a certified island this is its horizon: materialise and act.
                     var island=islands.get(due.id());if(island==null||island.generation!=due.generation())continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);island.deadline=Long.MAX_VALUE;
+                    long through=shaftFence(island);
+                    if(through!=Long.MAX_VALUE&&through<=island.clock.onlineTick())shafts.prepare(island.id,through);
                     certificates.materialise(island);reconsider(island);
                 }
                 case ROUND_TIMEOUT->{
@@ -730,17 +754,21 @@ public final class IslandCoordinator {
             if(capacity<=0)return;
             var admitted=new ArrayList<Pending>();long roundStarted=nanoClock.getAsLong();
             for(int slot=0;slot<capacity;slot++) {
-                var next=ready.nextReady(id->{FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.islandVisits);var i=require(id);return i.pendingEntries==0&&i.clock.nextSlice(1,i.fence(),i.maximumSliceTicks).isPresent()&&coupling.coupledThrough(i)&&ports.ready(i.id,i.graph,i.clock.committedTick());});
+                var next=ready.nextReady(id->{FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.islandVisits);var i=require(id);return i.pendingEntries==0&&i.clock.nextSlice(1,sliceFence(i),i.maximumSliceTicks).isPresent()&&coupling.coupledThrough(i)
+                        &&shafts.sourceReady(i.id,i.clock.committedTick())&&ports.ready(i.id,i.graph,i.clock.committedTick());});
                 if(next.isEmpty())break;
                 var island=require(next.getAsLong());long request=dispatcher.nextRequestId();
-                var slice=island.clock.nextSlice(request,island.fence(),island.maximumSliceTicks).orElseThrow();
+                shafts.prepare(island.id,island.clock.committedTick());
+                var nextSlice=island.clock.nextSlice(request,sliceFence(island),island.maximumSliceTicks);
+                if(nextSlice.isEmpty()){reconsider(island);continue;}
+                var slice=nextSlice.orElseThrow();
                 var attempt=new Attempt(island.id,island.revision,slice);
                 // The job starts from the committed interval, not from the solver's history; see RetainedSolver.
                 island.retained.committed(island.lastResult.orElse(null));
                 var reads=coupling.reads(island,slice);
                 // The shaft trains' slice inputs (W3), read here as a heat side's partner is.
                 var controlled=controls.apply(island.graph);
-                var dispatched=ports.dispatch(island.id,com.wormzjl.icheme.science.fluid.network.ShaftPlan.apply(controlled,shafts.plans(island.id,controlled)),slice);
+                var dispatched=ports.dispatch(island.id,com.wormzjl.icheme.science.fluid.network.ShaftPlan.apply(controlled,shafts.plans(island.id,controlled,slice.startTick())),slice);
                 var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.hardBudgetNanos,island.retained,reads,ports.plans(island.id,dispatched,slice));
                 if(!dispatcher.submit(attempt,command)) {island.status="WAITING: shared worker capacity";island.touch();break;}
                 String priorStatus=island.status;
@@ -992,12 +1020,13 @@ public final class IslandCoordinator {
             // materialisation it makes still stops exactly at the wake tick.
             kind=IslandScheduler.Kind.CERTIFICATE_HORIZON;
             if(!stopped&&suspension==null) {
-                long wake=island.certificate.horizonTick();
+                long wake=shafts.currentInput(island.id,island.graph,island.clock.committedTick())
+                        ?Math.min(island.certificate.horizonTick(),shaftFence(island)):island.clock.committedTick();
                 if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake)due=island.clock.epochTickAt(wake);
             }
         }
         else if(!stopped&&suspension==null&&island.pendingEntries==0&&island.capability==null) {
-            long fence=island.fence();
+            long fence=sliceFence(island);
             // Behind the coupling fence a slice waits for its exchangers' other sides, whose commits re-derive it (below).
             if(island.clock.nextSlice(1,fence,island.maximumSliceTicks).isPresent())eligible=coupling.coupledThrough(island);
             else {
@@ -1131,12 +1160,13 @@ public final class IslandCoordinator {
             if(island.certificate!=null) {
                 if(island.pendingEntries!=0||island.retained!=null)throw new IllegalStateException("Certified island "+island.id+" owns an attempt or solver caches");
                 if(!stopped&&suspension==null) {
-                    long wake=island.certificate.horizonTick();
+                    long wake=shafts.currentInput(island.id,island.graph,island.clock.committedTick())
+                            ?Math.min(island.certificate.horizonTick(),shaftFence(island)):island.clock.committedTick();
                     if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake)due=island.clock.epochTickAt(wake);
                 }
             }
             else if(!stopped&&suspension==null&&island.pendingEntries==0&&island.capability==null) {
-                long fence=island.fence();
+                long fence=sliceFence(island);
                 if(island.clock.nextSlice(1,fence,island.maximumSliceTicks).isPresent())eligible=coupling.coupledThrough(island);
                 else{long at=island.clock.readyAtTick(fence,island.maximumSliceTicks);if(at!=Long.MAX_VALUE)due=island.clock.epochTickAt(at);}
             }

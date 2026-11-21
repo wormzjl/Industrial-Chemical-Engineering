@@ -15,13 +15,12 @@ import java.util.List;
 /**
  * A fuelled prime mover on a shaft train (batch 2026-11-10-prime-movers, PRIME_MOVERS_PLAN.md section 7): a liquid-fuel
  * combustion engine or a gas turbine package, one of its family's catalogue models ({@link PrimeMover#MODELS}). The shape's
- * size is the model's number (1 up), a gas turbine's length its steam coil (1 none, 2 a coil in its exhaust duct, owner P8
- * A), so a model is the kind and those two: no shape field of its own. Its shaft end is at the back, where a shaft block
+ * size is the model's number (1 up); a gas turbine's saved length selects the built-in stack, integrated coil or
+ * separate exhaust route (1, 2 or 3). Its shaft end is at the back, where a shaft block
  * joins the generator or the machine it drives. An engine stands on its base frame with a free-end radiator and FUEL
- * on its right. Its exhaust ends at an upward pipe connection. A gas turbine has its own stack; both mark their smoke
- * outlet as {@code stack_top_0}. A gas turbine's enclosure (an open casing for a heavy-duty frame) carries its filter house over
- * the compressor end at the back; its exhaust leaves forward through a duct (with the coil: FEEDWATER at the duct's cold
- * end, STEAM at its hot end, on its top) to the stack at the front.
+ * on its right. Its exhaust ends at an upward pipe connection. The legacy gas turbine has its own stack; both mark their
+ * smoke outlet as {@code stack_top_0}. A gas turbine carries its filter house over the compressor end at the back and
+ * exhausts forward. The modular turbine has an exposed casing and mates to a separately supported exhaust assembly.
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
@@ -57,12 +56,15 @@ final class PrimeMoverDesign extends UnitDesign {
 
     /** The family a kind builds. */
     static PrimeMover.Family family(EquipmentShape.Kind kind) {
-        return kind == EquipmentShape.Kind.GAS_TURBINE ? PrimeMover.Family.GAS_TURBINE : PrimeMover.Family.ENGINE;
+        return switch (kind) {
+            case GAS_TURBINE, TURBINE_EXHAUST -> PrimeMover.Family.GAS_TURBINE;
+            default -> PrimeMover.Family.ENGINE;
+        };
     }
 
     /** Whether {@code shape} is a gas turbine with its steam coil. */
     static boolean coil(EquipmentShape shape) {
-        return shape.kind() == EquipmentShape.Kind.GAS_TURBINE && shape.tangentLength() >= 2;
+        return shape.kind() == EquipmentShape.Kind.GAS_TURBINE && shape.tangentLength() == 2;
     }
 
     /** The steam line's outside diameter, m, at the coil's design steam. */
@@ -94,9 +96,13 @@ final class PrimeMoverDesign extends UnitDesign {
         return models().size();
     }
 
-    /** A gas turbine with or without its steam coil; an engine has none. */
+    /** Both saved legacy layouts and the modular turbine are valid; an engine has one layout. */
     @Override public int maxLength(double size) {
-        return family == PrimeMover.Family.GAS_TURBINE ? 2 : 1;
+        return family == PrimeMover.Family.GAS_TURBINE ? TurbineExhaustLayout.MODULAR_TURBINE : 1;
+    }
+
+    @Override public int startLength(double size) {
+        return family == PrimeMover.Family.GAS_TURBINE ? TurbineExhaustLayout.MODULAR_TURBINE : super.startLength(size);
     }
 
     /** A model reads as its rated power, the unit beside the box; its name is on the datasheet. */
@@ -107,10 +113,6 @@ final class PrimeMoverDesign extends UnitDesign {
     @Override public String sizeText(double size) {
         var m = models().get((int) Math.max(0, Math.min(models().size() - 1, Math.round(size) - 1)));
         return number(m.power() / 1e6);
-    }
-
-    @Override public String lengthRow() {
-        return family == PrimeMover.Family.GAS_TURBINE ? "gas_turbine.coil" : null;
     }
 
     @Override public boolean lengthInMetres() {
@@ -159,7 +161,7 @@ final class PrimeMoverDesign extends UnitDesign {
     }
 
     /** A nozzle up out of a box top at {@code y}, on cell column ({@code x}, {@code z}). */
-    private static void up(ProcessUnit u, Role role, double x, double z, double y, double od) {
+    static void up(ProcessUnit u, Role role, double x, double z, double y, double od) {
         double rn = od / 2 + .03, neck = y + .1;
         var frame = Frame.of(new double[]{x, 0, z}, 1, 1);
         u.mesh.pipework().cylinder(frame, rn, y - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
@@ -177,7 +179,7 @@ final class PrimeMoverDesign extends UnitDesign {
     }
 
     /** An exhaust stack at ({@code x}, {@code z}) of radius {@code r} from {@code y0} to {@code y1}: its open top's rim and dark inside, its mouth marked for the smoke. */
-    private static void stack(ProcessUnit u, double x, double z, double r, double y0, double y1, double silencer) {
+    static void stack(ProcessUnit u, double x, double z, double r, double y0, double y1, double silencer) {
         var pipework = u.mesh.pipework();
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         int n = ProcessUnit.sides(2 * r);
@@ -196,7 +198,7 @@ final class PrimeMoverDesign extends UnitDesign {
     }
 
     /** The four sides of a duct from corners {@code a} to corners {@code b} (each four points in order round it), around {@code centre}. */
-    private static void loft(ProcessUnit u, double[][] a, double[][] b, double[] centre, Material material) {
+    static void loft(ProcessUnit u, double[][] a, double[][] b, double[] centre, Material material) {
         for (int i = 0; i < 4; i++) {
             int j = (i + 1) % 4;
             var face = List.of(a[i], a[j], b[j], b[i]);
@@ -208,12 +210,12 @@ final class PrimeMoverDesign extends UnitDesign {
     }
 
     /** The corners of a rectangle across z at {@code z}: x from x0 to x1, y from y0 to y1. */
-    private static double[][] across(double x0, double y0, double x1, double y1, double z) {
+    static double[][] across(double x0, double y0, double x1, double y1, double z) {
         return new double[][]{{x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}};
     }
 
     /** The corners of a level rectangle at {@code y}: x from x0 to x1, z from z0 to z1. */
-    private static double[][] level(double x0, double z0, double x1, double z1, double y) {
+    static double[][] level(double x0, double z0, double x1, double z1, double y) {
         return new double[][]{{x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}};
     }
 
@@ -541,6 +543,23 @@ final class PrimeMoverDesign extends UnitDesign {
         return new double[]{t * d[0], t * d[1], t * d[2]};
     }
 
+    /** Machine proportions and the flange envelope used by both halves of the dedicated exhaust contact. */
+    record TurbineDimensions(double scale, double length, double width, double height, boolean heavy, double shaftY) {
+        static TurbineDimensions of(PrimeMover.Model model) {
+            boolean heavy = model.name().startsWith("HD");
+            double s = DeterministicMath.cbrt(model.power() / 3e7);
+            double width = 2.4 * s + 1.2, height = 2.6 * s + 1.4;
+            double rc = .38 * width, deck = PLINTH + .2;
+            double own = Math.ceil(deck + (heavy ? 1.2 * rc + .05 : .3 * height) - .5) + .5;
+            double generator = ProcessUnit.generatorShaft(Motor.generatorRatingFor(model.power()) / 1e3, poles(model.speed()));
+            double shaftY = Double.isNaN(generator) ? own : Math.max(own, generator);
+            return new TurbineDimensions(s, 6 * s + 3.5, width, height, heavy, shaftY);
+        }
+
+        double ductHalfWidth() { return .43 * width; }
+        double ductHalfHeight() { return .28 * width; }
+    }
+
     /**
      * A gas turbine package (owner review G1 to G5): from the front, its stack on a rectangular-to-round transition over the
      * exhaust plenum (with the coil: the HRSG casing, taller than the package, its headers on top carrying FEEDWATER and
@@ -554,14 +573,13 @@ final class PrimeMoverDesign extends UnitDesign {
     private void buildTurbine(ProcessUnit u) {
         var m = model(u.shape);
         var law = new PrimeMover(m);
-        boolean heavy = m.name().startsWith("HD"), coil = coil(u.shape);
-        double s = DeterministicMath.cbrt(m.power() / 3e7), length = 6 * s + 3.5, width = 2.4 * s + 1.2, height = 2.6 * s + 1.4;
+        var dimensions = TurbineDimensions.of(m);
+        boolean heavy = dimensions.heavy(), coil = coil(u.shape), modular = TurbineExhaustLayout.modularTurbine(u.shape);
+        double s = dimensions.scale(), length = dimensions.length(), width = dimensions.width(), height = dimensions.height();
         double rs = Math.max(.2, law.stackDiameter() / 2), deck = PLINTH + .2, rc = .38 * width;
         double top = deck + height, filterTop = top + .6 * height;
         // The shaft at its generator's height (owner review T1), above the diffuser's or the enclosure's floor.
-        double own = Math.ceil(deck + (heavy ? 1.2 * rc + .05 : .3 * height) - .5) + .5;
-        double generator = ProcessUnit.generatorShaft(Motor.generatorRatingFor(m.power()) / 1e3, poles(m.speed()));
-        double ys = Double.isNaN(generator) ? own : Math.max(own, generator);
+        double ys = dimensions.shaftY();
         // The plenum (the HRSG casing with the coil) at the front, the stack over its front end.
         double dh = coil ? Math.max(.65 * width, rs + .35) : Math.max(.55 * width, rs + .3);
         double half = Math.max(dh, .55 * width) + .15, ax = ProcessUnit.centre(half + .12);
@@ -570,13 +588,15 @@ final class PrimeMoverDesign extends UnitDesign {
         // The package's top: an enclosure's filter house, or a heavy frame's raised one (below); the HRSG casing stands clear above it.
         double packageTop = heavy ? ys + 1.1 * rc + Math.max(2, .5 * height) + .7 * height : filterTop;
         double plenumTop = coil ? Math.max(packageTop + Math.max(1.5, .4 * height), deck + 2.4 * hz) : Math.max(deck + .8 * height, Math.max(deck + 2 * hz, heavy ? ys + 1.2 * rc + .1 : 0));
-        u.box(new double[]{ax - dh, deck, zp0}, new double[]{ax + dh, plenumTop, zp1}, Material.HEATER, true);
-        // The stack (owner review G1): about four enclosure heights over the deck (HD-300: 30 m), on its transition.
-        double y1 = plenumTop + 1.2 * rs, stackTop = Math.max(deck + 4.2 * height, y1 + Math.max(6, 4 * rs)), hx = Math.min(dh - .05, 1.4 * rs);
-        double[] mid = {ax, (plenumTop + y1) / 2, zs};
-        loft(u, level(ax - hx, zs - hz + .05, ax + hx, zs + hz - .05, plenumTop), level(ax - .72 * rs, zs - .72 * rs, ax + .72 * rs, zs + .72 * rs, y1), mid, Material.HEATER);
-        u.solids.add(Solid.box(new double[]{ax - hx, plenumTop, zs - hz}, new double[]{ax + hx, y1, zs + hz}));
-        stack(u, ax, zs, rs, y1 - .1, stackTop, 0);
+        if (!modular) {
+            u.box(new double[]{ax - dh, deck, zp0}, new double[]{ax + dh, plenumTop, zp1}, Material.HEATER, true);
+            // The legacy stack (owner review G1): about four enclosure heights over the deck, on its transition.
+            double y1 = plenumTop + 1.2 * rs, stackTop = Math.max(deck + 4.2 * height, y1 + Math.max(6, 4 * rs)), hx = Math.min(dh - .05, 1.4 * rs);
+            double[] mid = {ax, (plenumTop + y1) / 2, zs};
+            loft(u, level(ax - hx, zs - hz + .05, ax + hx, zs + hz - .05, plenumTop), level(ax - .72 * rs, zs - .72 * rs, ax + .72 * rs, zs + .72 * rs, y1), mid, Material.HEATER);
+            u.solids.add(Solid.box(new double[]{ax - hx, plenumTop, zs - hz}, new double[]{ax + hx, y1, zs + hz}));
+            stack(u, ax, zs, rs, y1 - .1, stackTop, 0);
+        }
         // With the coil: the expanding inlet duct from the turbine's exhaust to the casing.
         double zg0 = zp1, mouthTop = heavy ? ys + 1.25 * rc : top, mouthHalf = heavy ? .6 * width : width / 2;
         if (coil) {
@@ -586,10 +606,21 @@ final class PrimeMoverDesign extends UnitDesign {
                     Material.HEATER);
             u.solids.add(Solid.box(new double[]{ax - dh, deck, zp1}, new double[]{ax + dh, plenumTop, zg0}));
         }
+        double ductFace = Math.floor(zg0) - 1;
+        if (modular) {
+            double dx = dimensions.ductHalfWidth(), dy = dimensions.ductHalfHeight();
+            TurbineExhaustDesign.flange(u, ax, ys, ductFace, dx, dy, 1);
+            loft(u, across(ax - dx, ys - dy, ax + dx, ys + dy, ductFace + .25),
+                    across(ax - 1.15 * rc, ys - 1.15 * rc, ax + 1.15 * rc, ys + 1.15 * rc, zg0),
+                    new double[]{ax, ys, (ductFace + zg0) / 2}, Material.CLADDING);
+            u.solids.add(Solid.box(new double[]{ax - dx, ys - dy, ductFace + .15},
+                    new double[]{ax + dx, ys + dy, zg0}));
+            TurbineExhaustLayout.mark(u, ax, ys, ductFace);
+        }
         double zg1 = zg0 + length, zf0 = zg1 - .45 * length;
         // The fuel connection's row: the package's middle; a heavy frame's over its compressor (below).
         double fuelZ = Math.floor((zg0 + zg1) / 2) + .5;
-        if (heavy) {
+        if (heavy || modular) {
             var along = Frame.of(new double[]{ax, ys, 0}, 2, 1);
             int n = ProcessUnit.sides(2 * rc);
             double zt0 = zg0 + .22 * length, zt1 = zg0 + .38 * length, zc1 = zg0 + .52 * length, zi0 = zg1 - .2 * length;
@@ -691,7 +722,8 @@ final class PrimeMoverDesign extends UnitDesign {
         double shaft = ProcessUnit.shaftRadius(m.power() / 1e3, m.speed()), zl = zg1 + .6 + .2 * s, face = Math.ceil(zl + .2 + shaft - 1e-9);
         u.loadShaft(ax, ys, zg1, zl, shaft, deck, ProcessUnit.shown(m.speed()));
         u.coupling(ax, ys, zl, face, 1, shaft, deck, ProcessUnit.shown(m.speed()), EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT);
-        u.box(new double[]{ax - half, PLINTH, zp0 - .05}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);
-        u.driverBase(ax - half - .1, ax + half + .1, zp0 - .15, face - .1, PLINTH, 0);
+        double baseStart = modular ? ductFace + .2 : zp0 - .05;
+        u.box(new double[]{ax - half, PLINTH, baseStart}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);
+        u.driverBase(ax - half - .1, ax + half + .1, modular ? ductFace + .1 : zp0 - .15, face - .1, PLINTH, 0);
     }
 }

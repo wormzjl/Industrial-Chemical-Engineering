@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.SentDesign;
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
@@ -102,7 +103,7 @@ public final class ConstructorColumn {
 
         PUMP(Category.ROTATING), PLUNGER_PUMP(Category.ROTATING), LIQUID_RING_PUMP(Category.ROTATING), DRY_SCREW_PUMP(Category.ROTATING),
         CENTRIFUGAL_COMPRESSOR(Category.ROTATING), COMPRESSOR(Category.ROTATING),
-        STEAM_TURBINE(Category.ROTATING), GAS_TURBINE(Category.ROTATING), COMBUSTION_ENGINE(Category.ROTATING),
+        STEAM_TURBINE(Category.ROTATING), GAS_TURBINE(Category.ROTATING), TURBINE_EXHAUST(Category.ROTATING), COMBUSTION_ENGINE(Category.ROTATING),
         MOTOR(Category.ROTATING), GENERATOR(Category.ROTATING), GEARBOX(Category.ROTATING),
 
         STIRRED_REACTOR(Category.REACTORS), TRICKLE_BED_REACTOR(Category.REACTORS), EBULLATED_BED_REACTOR(Category.REACTORS),
@@ -469,6 +470,12 @@ public final class ConstructorColumn {
                 size.add(step("parallel", "parallel", Integer.toString(in.bank().parallel()), "", t));
                 size.add(step("series", "series", Integer.toString(in.bank().series()), "", t));
             }
+            case TURBINE_EXHAUST -> {
+                var design = UnitDesign.of(form.kind());
+                size.add(step("size", design.sizeRow(), design.sizeText(in.diameter()), design.sizeUnit(), t));
+                String choice = in.length() == TurbineExhaustLayout.RECOVERY_STACK ? "recovery" : "stack";
+                size.add(step("length", design.lengthRow(), t.get(KEY + "turbine_exhaust.route." + choice), "", t));
+            }
             default -> {
                 // A unit's rows, as its design names them: its size, its second size and its support where it has them.
                 var design = UnitDesign.of(form.kind());
@@ -499,6 +506,8 @@ public final class ConstructorColumn {
         // A bottom outlet leaving through the skirt turns where the design lets it (a trickle-bed reactor's effluent).
         if (form.designed() && Integer.bitCount(in.outlet().allowed()) > 1) rows.add(outlet(in.outlet(), t));
         var place = new ArrayList<Column.Row>();
+        if (equipment == Equipment.TURBINE_EXHAUST || equipment == Equipment.GAS_TURBINE && in.length() == TurbineExhaustLayout.MODULAR_TURBINE)
+            place.add(new Column.Paragraph(t.get(KEY + "turbine_exhaust.attach"), Palette.MUTED));
         if (form.designed()) {
             var design = UnitDesign.of(form.kind());
             if (design.fixedProportions() && design.supportRow() != null)

@@ -174,6 +174,7 @@ public final class HeatControlColumn {
      * and the side's other pages both lead with it ({@code DeviceColumn}).
      */
     public static List<Column.Row> sideSelector(Input in, Texts t) {
+        if (in.unit() == HeatSides.Unit.PRIME_MOVER) return List.of(recoveryReadings(in, t));
         var sides = sides(in);
         if (sides == null) return List.of();
         var buttons = new ArrayList<Column.Button>();
@@ -194,6 +195,22 @@ public final class HeatControlColumn {
             case KETTLE -> new String[]{"kettle_tube", "pool"};
             default -> null;
         };
+    }
+
+    private static Column.Group recoveryReadings(Input in, Texts t) {
+        var inlet = in.heat().port("FEEDWATER");
+        var outlet = in.heat().port("STEAM");
+        var temp = in.temperatureUnit();
+        var pressure = in.pressureUnit();
+        Double tin = inlet == null ? null : inlet.temperature(), tout = outlet == null ? null : outlet.temperature();
+        Double pin = inlet == null ? null : inlet.pressure(), pout = outlet == null ? null : outlet.pressure();
+        Double stack = in.heat().stackTemperature();
+        return new Column.Group(t.get("heat_group.recovery"), null, List.of(
+                new Column.Reading("recovery:inlet", t.get("inlet_temperature"), tin == null ? "—" : Format.number(temp.display(tin)), temp.symbol(), null),
+                new Column.Reading("recovery:outlet", t.get("outlet_temperature"), tout == null ? "—" : Format.number(temp.display(tout)), temp.symbol(), null),
+                new Column.Reading("recovery:drop", t.get("pressure_drop"), pin == null || pout == null ? "—" : pressure.number(pin - pout), pressure.symbol(), null),
+                new Column.Reading("recovery:duty", t.get("coil_heat"), Format.number(in.heat().heatWatt() / 1e6), "MW", null),
+                new Column.Reading("recovery:stack", t.get("recovery_stack_temperature"), stack == null ? "—" : Format.number(temp.display(stack)), temp.symbol(), null)));
     }
 
     /** The two coil groups in process-flow order. Missing port measurements stay blank. */

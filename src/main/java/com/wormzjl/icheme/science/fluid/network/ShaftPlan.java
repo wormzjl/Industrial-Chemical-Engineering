@@ -22,7 +22,15 @@ import java.util.Map;
  * capacity rate W/K ({@code value}) and its inlet K ({@code second}), keyed by the coil's device; a prime mover's fuel valve
  * takes {@code FUEL}, keyed by its fuel void, the node its run enters.
  */
-public record ShaftPlan(Kind kind, double value, double second, FlowControl.ControlValve valve) {
+public record ShaftPlan(Kind kind, double value, double second, FlowControl.ControlValve valve, ExhaustCoil exhaust) {
+    public ShaftPlan(Kind kind, double value, double second, FlowControl.ControlValve valve) {
+        this(kind, value, second, valve, null);
+    }
+
+    public static ShaftPlan recovery(ExhaustCoil exhaust) {
+        return new ShaftPlan(Kind.EXHAUST, exhaust.flue(), exhaust.gasInlet(), null, exhaust);
+    }
+
     /**
      * {@code TRIM} (batch 2026-11-16-fouling-corrosion, WP2, owner decision D5): a control valve whose trim failed stands
      * open, as an unconfigured valve does ({@link FlowControl.ControlValve#unconfigured}), its registered settings kept; a
@@ -119,9 +127,12 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
                 continue;
             }
             if (plan.kind == Kind.EXHAUST) {
-                if (pipe.heat() instanceof ExhaustCoil coil && (coil.flue() != plan.value || coil.gasInlet() != plan.second)) {
-                    if (pipes == null) pipes = new ArrayList<>(graph.pipes());
-                    pipes.set(e, pipe.withHeat(coil.withGas(plan.second, plan.value)));
+                if (pipe.heat() instanceof ExhaustCoil coil) {
+                    var next = plan.exhaust != null ? plan.exhaust : coil.withGas(plan.second, plan.value);
+                    if (!coil.equals(next)) {
+                        if (pipes == null) pipes = new ArrayList<>(graph.pipes());
+                        pipes.set(e, pipe.withHeat(next));
+                    }
                 }
                 continue;
             }

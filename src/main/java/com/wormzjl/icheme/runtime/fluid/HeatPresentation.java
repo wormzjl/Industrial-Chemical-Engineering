@@ -57,6 +57,7 @@ final class HeatPresentation {
         String actuator;Double effort;
         var reported=source.lines(id);boolean complete=reported!=null&&reported.status()==FluidWorldAuthority.Lines.Status.COMPLETE;
         switch(unit.unit()) {
+            case PRIME_MOVER->{actuator="none";effort=null;}
             case FIRED_HEATER->{actuator="burners";effort=heat.maximumWatt()!=null&&heat.maximumWatt()>0?Math.clamp(Math.abs(heat.heatWatt())/heat.maximumWatt(),0,1):null;}
             // The louvers and fans: one effort, the air's share of full fans (the owner's test of 2026-10-28).
             case AIR_COOLER->{actuator="louvers";effort=law instanceof AirCooled cooled?cooled.draught():heat.fans();}

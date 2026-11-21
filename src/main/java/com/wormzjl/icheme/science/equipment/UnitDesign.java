@@ -312,6 +312,7 @@ public abstract class UnitDesign {
         DESIGNS.put(Kind.DRY_SCREW_PUMP, new VacuumPumpDesign(false));
         DESIGNS.put(Kind.COMBUSTION_ENGINE, new PrimeMoverDesign(com.wormzjl.icheme.science.machine.PrimeMover.Family.ENGINE));
         DESIGNS.put(Kind.GAS_TURBINE, new PrimeMoverDesign(com.wormzjl.icheme.science.machine.PrimeMover.Family.GAS_TURBINE));
+        DESIGNS.put(Kind.TURBINE_EXHAUST, new TurbineExhaustDesign());
         DESIGNS.put(Kind.FLUID_CONVERTER, new ConverterDesign(false));
         DESIGNS.put(Kind.GAS_CONVERTER, new ConverterDesign(true));
         DESIGNS.put(Kind.PLUNGER_PUMP, new PlungerPumpDesign());

@@ -43,9 +43,11 @@ final class Certificates {
     void materialise(Island island,long cap) {
         var certificate=island.certificate;if(certificate==null)return;
         long committed=island.clock.committedTick(),online=island.clock.onlineTick();
+        if(!coordinator.shafts.currentInput(island.id,island.graph,committed)){end(island);return;}
         long wake=certificate.horizonTick();
+        long gasChange=coordinator.shafts.inputThrough(island.id,committed);
         long target=Math.min(Math.min(Math.min(online,cap),island.fence()),Math.min(island.holdTick,wake));
-        target=Math.min(target,coordinator.coupling.replayThrough(island.id));
+        target=Math.min(Math.min(target,coordinator.coupling.replayThrough(island.id)),gasChange);
         if(target>committed) {
             // The island keeps its last solved interval as its result (what a save records and a view reads, whose
             // rates replay repeats); the replayed span with its scaled accounting goes to the replay listener only.
@@ -65,7 +67,8 @@ final class Certificates {
             coordinator.replayed.published(List.of(new Snapshot(stored.id(),stored.revision(),stored.graph(),stored.clock(),Optional.of(replay),stored.status(),stored.fences(),stored.certificate(),stored.payloadGeneration())));
         }
         if(coordinator.stopped||coordinator.suspension!=null)return;
-        if(target==wake)revalidate(island,certificate);
+        if(target==gasChange)end(island);
+        else if(target==wake)revalidate(island,certificate);
     }
     /**
      * Ends a certified island's certificate where it stands (its committed tick) because something it solves against changed:

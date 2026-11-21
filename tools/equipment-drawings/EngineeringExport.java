@@ -28,7 +28,21 @@ public class EngineeringExport {
    else {int support=UnitDesign.of(kind).minSupport(size.diameter(),size.length());s=EquipmentShape.unit(kind,size.diameter(),size.length(),heading,support);}
    if(kind==EquipmentShape.Kind.MOTOR||kind==EquipmentShape.Kind.GENERATOR){emit(kind.name()+"_SMALL",EquipmentShape.unit(kind,250,1,heading,0));emit(kind.name()+"_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));if(kind==EquipmentShape.Kind.GENERATOR)emit("GENERATOR_TURBO",EquipmentShape.unit(kind,400000,1,heading,0).withDuty(MachineDuty.generator(400000,2)));}
    else if(kind==EquipmentShape.Kind.STEAM_TURBINE){emit("STEAM_TURBINE",EquipmentShape.unit(kind,1.6,1,heading,0).withDuty(MachineDuty.turbine(12800,MachineDuty.Steam.HP,10)));emit("STEAM_TURBINE_MP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_LP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_TANDEM",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(63000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_DOUBLE",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(150000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_TANDEM_80",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(80000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_TANDEM_300",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(300000,MachineDuty.Steam.HP,10)));}
-   else if(kind==EquipmentShape.Kind.GAS_TURBINE){emit("GAS_TURBINE",s);emit("GAS_TURBINE_IND",EquipmentShape.unit(kind,3,1,heading,0));emit("GAS_TURBINE_COIL",EquipmentShape.unit(kind,5,2,heading,0));emit("GAS_TURBINE_LARGEST",EquipmentShape.unit(kind,9,2,heading,0));}
+   else if(kind==EquipmentShape.Kind.GAS_TURBINE){
+    emit("GAS_TURBINE",s);
+    emit("GAS_TURBINE_IND",EquipmentShape.unit(kind,3,1,heading,0));
+    emit("GAS_TURBINE_COIL",EquipmentShape.unit(kind,5,2,heading,0));
+    emit("GAS_TURBINE_LARGEST",EquipmentShape.unit(kind,9,2,heading,0));
+    emit("GAS_TURBINE_MODULAR_SMALLEST",EquipmentShape.unit(kind,1,TurbineExhaustLayout.MODULAR_TURBINE,heading,0));
+    emit("GAS_TURBINE_MODULAR_LARGEST",EquipmentShape.unit(kind,9,TurbineExhaustLayout.MODULAR_TURBINE,heading,0));
+   }
+   else if(kind==EquipmentShape.Kind.TURBINE_EXHAUST){
+    emit("TURBINE_EXHAUST",s);
+    for(int model : new int[]{1,9}){
+     emit("TURBINE_EXHAUST_STACK_"+model,EquipmentShape.unit(kind,model,TurbineExhaustLayout.STACK,heading,0));
+     emit("TURBINE_EXHAUST_HRSG_"+model,EquipmentShape.unit(kind,model,TurbineExhaustLayout.RECOVERY_STACK,heading,0));
+    }
+   }
    else if(kind==EquipmentShape.Kind.COMBUSTION_ENGINE){
     var ids=List.of("COMBUSTION_ENGINE_SMALLEST","COMBUSTION_ENGINE_1MW","COMBUSTION_ENGINE_2MW",
       "COMBUSTION_ENGINE","COMBUSTION_ENGINE_MEDIUM_V","COMBUSTION_ENGINE_15MW","COMBUSTION_ENGINE_LARGEST");

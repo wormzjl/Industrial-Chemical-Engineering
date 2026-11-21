@@ -15,6 +15,9 @@ package com.wormzjl.icheme.science.fluid.network;
  * ducts at 70 %: {@link #FAN_SHAFT_PER_FIRED} 0.72 W at the shaft per kW fired. The fans follow the firing.</p>
  */
 public final class Burners {
+    /** Phase-amount roundoff below which the fuel is treated as dry gas. */
+    public static final double GAS_TRACE = 1e-10;
+
     private Burners() {}
     /** The combustion air the fans draw, K: 25 °C, as an air cooler's air. */
     public static final double AIR=298.15;

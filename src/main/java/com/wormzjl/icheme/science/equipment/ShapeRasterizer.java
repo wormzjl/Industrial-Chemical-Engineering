@@ -1012,7 +1012,7 @@ public final class ShapeRasterizer {
             classify();
             Cell node;
             List<Cell> sides = null;
-            if (HeatSides.unit(shape.kind()) != null) {
+            if (HeatSides.unit(shape.kind()) != null && shape.fluidDevice()) {
                 // A heat unit's sides each register at their first inlet's cell; the first side's is the fluid cell.
                 sides = HeatSides.of(shape).stream().map(definition -> ports.stream().filter(port -> nozzles.get(port.nozzle()).role() == definition.inlet())
                         .findFirst().orElseThrow(() -> new IllegalStateException("A heat side needs an inlet nozzle: " + definition.side())).cell()).toList();

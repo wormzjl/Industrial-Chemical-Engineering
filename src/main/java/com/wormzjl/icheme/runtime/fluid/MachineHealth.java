@@ -79,6 +79,8 @@ public final class MachineHealth {
         double wetGas;
         /** A steam turbine's wet exhaust intensity at its last committed slice (N4): its {@code WET EXHAUST} word while above 0. */
         double wetExhaust;
+        String fuelContamination = "";
+        boolean fuelExposure;
         long bookedTick;
         boolean failed;
     }
@@ -196,6 +198,32 @@ public final class MachineHealth {
      */
     public static boolean pump(WorldTopologyLedger.Registration r) {
         return r != null && worn(r.device().control());
+    }
+
+    /** A prime mover's inlet valve is also the registration for gas turbine fuel wear. */
+    static boolean turbineFuel(WorldTopologyLedger.Registration r) {
+        return r != null && r.device().control() instanceof FlowControl.ControlValve valve
+                && valve.source() == FlowControl.ValveSource.ENGINE;
+    }
+
+    void turbineFuel(long id, long start, long end, double liquid, double solids) {
+        var p = pumps.get(id);
+        if (p == null && (liquid > 0 || solids > 0)) {
+            p = pump(id);
+            if (p != null) p.bookedTick = start;
+        }
+        if (p == null) return;
+        // Both contaminants act through erosion. A gas supply with two contaminants does not double the peak rate.
+        double rate = Wear.rate(Math.min(1, liquid + solids), 0, settings());
+        if (!p.fuelExposure) p.bookedTick = start;
+        p.fuelExposure = true;
+        book(p, rate, start, end);
+        p.rate = 0; // Exposure ends with the accepted flow. Cadence cannot extrapolate inlet damage.
+        p.fuelContamination = rate == 0 ? "" : solids > liquid ? "SOLIDS IN FUEL" : "LIQUID IN FUEL";
+        if (settings().enabled() && p.health <= 0 && !p.failed) {
+            p.failed = true;
+            wake(id);
+        }
     }
 
     private Wear.Settings settings() {
@@ -390,7 +418,7 @@ public final class MachineHealth {
         boolean enabled = settings().enabled();
         for (var e : pumps.entrySet()) {
             var p = e.getValue();
-            if (now - p.bookedTick >= CADENCE) book(p, enabled ? p.rate : 0, p.bookedTick, now);
+            if (!p.fuelExposure && now - p.bookedTick >= CADENCE) book(p, enabled ? p.rate : 0, p.bookedTick, now);
             if (enabled && !p.failed && p.health <= 0) {
                 p.failed = true;
                 wake(e.getKey());
@@ -597,6 +625,7 @@ public final class MachineHealth {
         var s = suction(id);
         if (s.sigma() < Wear.INCEPTION) return "CAVITATION";
         if (s.ratio() > GAS_RATIO) return "GAS";
+        if (screw != null && !screw.fuelContamination.isEmpty()) return screw.fuelContamination;
         if (screw != null && screw.wetGas > 0) return "WET GAS";
         if (screw != null && screw.wetExhaust > 0) return "WET EXHAUST";
         return "";

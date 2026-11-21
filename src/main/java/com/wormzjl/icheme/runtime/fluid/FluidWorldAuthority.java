@@ -1,5 +1,8 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -192,7 +195,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
             IChemE.LOGGER.error("pollution status=RELEASES_OFF detail={}",String.valueOf(failure));
         }
         // The prime movers (batch 2026-11-10-prime-movers): their fuel's heat; a gas turbine's coil at its structure's FEEDWATER cell.
-        shafts.primeMovers(new PrimeMovers(heatingValues(catalog,model),model.molecularWeights()),this::coilOf);
+        var primeMovers = new PrimeMovers(heatingValues(catalog,model),model.molecularWeights());
+        primeMovers.localHeating(local -> heatingValues(this.catalog, local));
+        shafts.primeMovers(primeMovers, this::exhaustRoute);
         // The batch stills (batch 2026-11-09-batch-distiller): their pots, heads and outlets share the port hooks with the columns.
         stills=new Stills(topology,registry::owner,runtime.coordinator(),runtime.coordinator()::model,electric,model.components(),model.molecularWeights(),heatingValues(catalog,model));
         ejectors=new Ejectors(runtime.coordinator()::model);
@@ -216,7 +221,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         });
         // A control loop's planned column feed (W6.3): the control service's last cadence; the cycle takes it below the set rate.
         columns.feedPlans(unit->controls==null?Double.NaN:controls.columnFeed(unit));
-        health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id)),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
+        health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
+                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         // A running column's trays foul and its wall is lost with the solids it carries (WP8 of batch 2026-11-16-fouling-corrosion).
@@ -359,6 +365,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if (structure == null && old != null) structureInstances.merge(origin, 1L, Math::addExact);
         topology.structure(origin,structure);if(structure!=null){chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);}data.setDirty();
         rememberTrim(origin,old,structure);
+        var before = old == null ? null : old.shape();
+        var after = structure == null ? null : structure.shape();
+        if (!Objects.equals(before, after) && (hasExhaustDuct(before) || hasExhaustDuct(after))) shafts.exhaustRoutesChanged();
         // The far silhouettes follow the registry (W10): its subscribers see the change at the next presentation bucket.
         if(!Objects.equals(old,structure))silhouettes.changed(origin.dimension());
     }
@@ -699,11 +708,47 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         submit(edits,Math.addExact(first,placed.size()));return placed;
     }
+    private static boolean hasExhaustDuct(com.wormzjl.icheme.science.equipment.EquipmentShape shape) {
+        return shape != null && (TurbineExhaustLayout.modularTurbine(shape) || shape.kind() == EquipmentShape.Kind.TURBINE_EXHAUST);
+    }
+
+    private PrimeMovers.Route exhaustRoute(ShaftUnit unit) {
+        var origin = unit.position();
+        var structure = topology.structure(origin);
+        var shape = structure == null ? null : structure.shape();
+        var outlet = shape == null ? null : TurbineExhaustLayout.outlet(shape);
+        if (outlet == null) return PrimeMovers.Route.legacy(coilOf(unit));
+
+        var connected = new PrimeMovers.Route(true, false, 0);
+        for (int option : new int[]{TurbineExhaustLayout.STACK, TurbineExhaustLayout.RECOVERY_STACK}) {
+            var template = EquipmentShape.unit(EquipmentShape.Kind.TURBINE_EXHAUST, shape.diameter(), option, shape.front(), 0);
+            var inlet = Objects.requireNonNull(TurbineExhaustLayout.inlet(template));
+            var routeOrigin = new PhysicalFluidTopology.Position(origin.dimension(),
+                    origin.x() + outlet.cell().x() + outlet.face().dx - inlet.cell().x(),
+                    origin.y() + outlet.cell().y() - inlet.cell().y(),
+                    origin.z() + outlet.cell().z() + outlet.face().dz - inlet.cell().z());
+            var route = topology.structure(routeOrigin);
+            if (route == null || route.shape().tangentLength() != option || !TurbineExhaustLayout.matches(shape, route.shape())) continue;
+            if (connected.open()) return new PrimeMovers.Route(true, false, 0);
+            long coil = 0;
+            if (TurbineExhaustLayout.heatRecovery(route.shape())) {
+                var cell = ShapeRasterizer.fluidCells(route.shape()).getFirst();
+                coil = exhaustCoilAt(routeOrigin, cell);
+                if (coil == 0) continue;
+            }
+            connected = new PrimeMovers.Route(true, true, coil);
+        }
+        return connected;
+    }
+
     /** Shaft unit {@code u}'s steam coil registration: a gas turbine's at its structure's FEEDWATER cell; 0 for none. */
     private long coilOf(ShaftUnit u) {
         var held=topology.structure(u.position());if(held==null||!held.shape().kind().primeMover())return 0;
         var cells=com.wormzjl.icheme.science.equipment.ShapeRasterizer.fluidCells(held.shape());if(cells.size()<2)return 0;
-        var c=cells.get(1);var p=u.position();
+        return exhaustCoilAt(u.position(), cells.get(1));
+    }
+
+    private long exhaustCoilAt(PhysicalFluidTopology.Position p, ShapeRasterizer.Cell c) {
         var r=registry.at(new PhysicalFluidTopology.Position(p.dimension(),p.x()+c.x(),p.y()+c.y(),p.z()+c.z())).orElse(null);
         return r!=null&&r.device().heat()!=null&&r.device().heat().unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.PRIME_MOVER?r.device().id():0;
     }
@@ -2044,7 +2089,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private void applyPending() {
         if(propertyHold!=null)return;
         // A newly queued recovery is attempted at once, as the old per-tick attempt after applying events did.
-        if(registry.applyPending())deliverRecoveries();
+        if(registry.applyPending()) {
+            shafts.resetRecoveryOwnership();
+            deliverRecoveries();
+        }
         operate();
         data.setDirty();
     }
@@ -2384,7 +2432,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public FluidSavedData.Capture capture() {
         owned();flush();var islands=new ArrayList<FluidCheckpointCodec.IslandEntry>();
         // Materialised first: a certified side's replay books its heat in transit, which the facts then carry.
-        var snapshots=runtime.coordinator().snapshots();electric.flush();health.flush();integrity.flush();var world=topology.snapshot().withHeatTransits(runtime.coordinator().transits());
+        var snapshots=runtime.coordinator().snapshots();
+        shafts.settleRecoveryForSave(closed);
+        electric.flush();health.flush();integrity.flush();var world=topology.snapshot().withHeatTransits(runtime.coordinator().transits());
         for(var snapshot:snapshots) {
             if(registry.members(snapshot.id()).isEmpty())throw new IllegalStateException("Fluid island "+snapshot.id()+" holds no device; refusing to save it");
             String dimension=world.active().get(registry.members(snapshot.id()).getFirst()).device().position().dimension();

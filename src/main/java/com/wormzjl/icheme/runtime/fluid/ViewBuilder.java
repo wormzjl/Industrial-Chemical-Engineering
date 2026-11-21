@@ -394,6 +394,11 @@ final class ViewBuilder {
             view=view.withHeat(new FluidView.Heat(heat.unit().name(),heat.side().name(),heat.partner()!=0,outlet,seconds>0?joule/seconds:0,
                     heat.fans()?share:null,heat.fans()?com.wormzjl.icheme.science.equipment.HeatSides.fanPower(heat.area(),share):null,
                     heat.burners()?share:null,heat.burners()?heat.control().target():null,coil!=null?coil.duty():null,bypass));
+            if (pipe.heat() instanceof com.wormzjl.icheme.science.fluid.network.ExhaustCoil gas && gas.directional()) {
+                double duty=seconds>0?joule/seconds:0;
+                view=view.withHeat(view.heat().withStackTemperature(com.wormzjl.icheme.science.fluid.network.ExhaustCoil.stack(gas.gasInlet(),gas.flue(),duty)));
+                if (flow<0) view=view.withStatus(view.status()+" / REVERSE WATER FLOW");
+            }
         }
         // A kettle's shell (W7): the heat its pool took over the interval, booked at its key, at the pool's temperature.
         if(heat!=null&&heat.pool()&&nodeIndex>=0) {

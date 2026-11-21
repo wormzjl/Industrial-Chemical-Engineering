@@ -140,7 +140,7 @@ class EquipmentInfoCoverageTest {
         // the converters (0.28.0) are a vessel with two hidden ports.
         for (var kind : EquipmentInfo.SIMULATOR_SHAPE)
             assertTrue(kind.coolingTower() || kind == EquipmentShape.Kind.MOTOR || kind == EquipmentShape.Kind.GENERATOR || kind == EquipmentShape.Kind.GEARBOX
-                    || kind == EquipmentShape.Kind.FLUID_CONVERTER || kind == EquipmentShape.Kind.GAS_CONVERTER, kind.name());
+                    || kind == EquipmentShape.Kind.FLUID_CONVERTER || kind == EquipmentShape.Kind.GAS_CONVERTER || kind == EquipmentShape.Kind.TURBINE_EXHAUST, kind.name());
         assertNotNull(lang.get(EquipmentInfo.SHAPE_ONLY_KEY));
         assertNotNull(lang.get(EquipmentInfo.SIMULATOR_SHAPE_KEY));
     }

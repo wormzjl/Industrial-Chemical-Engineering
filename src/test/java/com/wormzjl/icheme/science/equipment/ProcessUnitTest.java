@@ -401,6 +401,7 @@ class ProcessUnitTest {
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
                 Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+")),
                 Map.entry(Kind.GAS_TURBINE, Map.of(Role.FUEL, "0+", Role.STEAM, "1+", Role.FEEDWATER, "1+")),
+                Map.entry(Kind.TURBINE_EXHAUST, Map.of(Role.STEAM, "1+", Role.FEEDWATER, "1+")),
                 // A flare stack's vent gas towards the front (batch 2026-11-09-flare-stack).
                 Map.entry(Kind.FLARE_STACK, Map.of(Role.FLARE_GAS, "2-")),
                 // A chimney's gas inlet towards the front (batch 2026-11-10-chimney).
@@ -427,6 +428,7 @@ class ProcessUnitTest {
         for (var shape : everySize()) {
             var sides = shape.kind() == Kind.PUMP && shape.diameter() > ProcessUnit.OH2_MAX ? Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")
                     : shape.kind() == Kind.BATCH_STILL ? stillSides(shape.still())
+                    : shape.kind() == Kind.TURBINE_EXHAUST && !TurbineExhaustLayout.heatRecovery(shape) ? Map.<Role, String>of()
                     : shape.kind() == Kind.GAS_TURBINE && !PrimeMoverDesign.coil(shape) ? Map.of(Role.FUEL, "0+") : expected.get(shape.kind());
             var nozzles = shape.nozzles();
             assertEquals(sides.keySet(), new HashSet<>(nozzles.stream().map(EquipmentShape.Nozzle::role).toList()), shape.toString());
