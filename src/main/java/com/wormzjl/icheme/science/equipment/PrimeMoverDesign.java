@@ -39,7 +39,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : 5));
+                6));
         this.family = family;
     }
 

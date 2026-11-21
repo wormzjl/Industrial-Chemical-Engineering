@@ -13,7 +13,7 @@ import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.across;
 import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.loft;
 import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.up;
 
-/** A base-mounted exhaust stack, fed through side breeching with an optional upstream HRSG. */
+/** Exhaust stacks fed by a rectangular duct, optionally downstream of heat recovery. */
 final class TurbineExhaustDesign {
     private TurbineExhaustDesign() {}
 
@@ -55,7 +55,7 @@ final class TurbineExhaustDesign {
                     new double[]{ax + diffuserHalf, ys + diffuserHalf, neck}));
             u.box(new double[]{ax - boilerHalf, deck, breechStart}, new double[]{ax + boilerHalf, boilerRoof, inletEnd},
                     Mesh.ALL_FACES & ~(16 | 32), Material.TOWER_PANEL, true);
-            recoveryOutlet(u.mesh, ax, breechStart, boilerHalf, deck, boilerRoof, breechHalf, breechFloor, breechRoof);
+            breechOpening(u.mesh, ax, breechStart, boilerHalf, deck, boilerRoof, breechHalf, breechFloor, breechRoof, 16);
             for (int side : new int[]{-1, 1}) {
                 double x = ax + side * (boilerHalf - .15);
                 for (double z : new double[]{breechStart + .35, (breechStart + inletEnd) / 2, inletEnd - .35})
@@ -74,6 +74,17 @@ final class TurbineExhaustDesign {
         }
 
         u.driverBase(ax - foundationHalf - .18, ax + foundationHalf + .18, padEnd - .1, padInlet, foundation, 0);
+        var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
+        // Use the upper stack's angular grid at every joint, including in low detail.
+        int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * stackRadius));
+        double stackTop = Math.max(exhaustHeight + Math.max(.45, .46 * stackRadius) + 4, 6 + 5.57 * dimensions.scale());
+        if (model.name().equals("HD-130") || model.name().equals("HD-300")) {
+            double stackBase = heavyStackConnection(u, vertical, sides, foundation, foundationHalf, padInlet, stackRadius,
+                    breechStart, breechHalf, breechFloor, breechRoof);
+            PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, stackTop, 0);
+            return;
+        }
+
         double footHalf = Math.min(.09, .16 * breechHalf);
         for (int side : new int[]{-1, 1}) {
             double postX = ax + side * (breechHalf - footHalf);
@@ -82,9 +93,6 @@ final class TurbineExhaustDesign {
                     Mesh.ALL_FACES & ~(4 | 8), Material.STEELWORK, true);
         }
 
-        var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
-        // Use the upper stack's angular grid at every joint, including in low detail.
-        int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * stackRadius));
         double anchorTop = foundation + Math.max(.09, .04 * stackRadius);
         double barrelTop = breechRoof + Math.max(.14, .10 * barrelRadius);
         double stackBase = barrelTop + Math.max(.56, 3 * (barrelRadius - stackRadius));
@@ -98,17 +106,75 @@ final class TurbineExhaustDesign {
         u.solids.add(Solid.cone(vertical.origin(), 1, barrelTop, stackBase, barrelRadius, stackRadius, 0));
         double ductEnd = stackZ + Math.sqrt(barrelRadius * barrelRadius - breechHalf * breechHalf);
         u.solids.add(Solid.box(new double[]{ax - breechHalf, breechFloor, ductEnd}, new double[]{ax + breechHalf, breechRoof, breechStart}));
-        double stackTop = Math.max(exhaustHeight + Math.max(.45, .46 * stackRadius) + 4, 6 + 5.57 * dimensions.scale());
         PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, stackTop, 0);
     }
 
-    /** The recovery module's downstream plate, with the rectangular outlet left clear. */
-    private static void recoveryOutlet(Mesh mesh, double x, double z, double half, double bottom, double top,
-                                       double openingHalf, double openingBottom, double openingTop) {
-        mesh.box(new double[]{x - half, bottom, z}, new double[]{x + half, openingBottom, z}, 16, Material.TOWER_PANEL);
-        mesh.box(new double[]{x - half, openingTop, z}, new double[]{x + half, top, z}, 16, Material.TOWER_PANEL);
-        mesh.box(new double[]{x - half, openingBottom, z}, new double[]{x - openingHalf, openingTop, z}, 16, Material.TOWER_PANEL);
-        mesh.box(new double[]{x + openingHalf, openingBottom, z}, new double[]{x + half, openingTop, z}, 16, Material.TOWER_PANEL);
+    /** The heavy frame's outlet housing supports a square-to-round transition and the barrel's flanged collar. */
+    private static double heavyStackConnection(ProcessUnit u, Frame vertical, int sides, double foundation,
+                                               double foundationHalf, double padInlet, double stackRadius,
+                                               double breechStart, double breechHalf, double breechFloor, double breechRoof) {
+        double x = vertical.origin()[0], z = vertical.origin()[2];
+        double halfWidth = foundationHalf - .04, halfDepth = padInlet - z - .10;
+        double face = z + halfDepth, roof = breechRoof + .32 * stackRadius;
+        // The same rectangular breeching from the turbine or boiler meets an opening in the tall housing.
+        u.box(new double[]{x - breechHalf, breechFloor, face}, new double[]{x + breechHalf, breechRoof, breechStart},
+                Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING, true);
+        u.box(new double[]{x - halfWidth, foundation, z - halfDepth}, new double[]{x + halfWidth, roof, face},
+                Mesh.ALL_FACES & ~(4 | 8 | 32), Material.TOWER_PANEL, true);
+        breechOpening(u.mesh, x, face, halfWidth, foundation, roof, breechHalf, breechFloor, breechRoof, 32);
+
+        double collarBase = roof + 1.15 * stackRadius, collarTop = collarBase + .38 * stackRadius;
+        double collarRadius = 1.05 * stackRadius, flangeRadius = 1.16 * stackRadius;
+        double flangeTop = collarBase + .07 * stackRadius;
+        u.transition(1, x - halfWidth, x + halfWidth, z - halfDepth, face, roof,
+                x, z, collarRadius, collarBase, sides, Material.CLADDING, false);
+        stiffenTransition(u.mesh, vertical, halfWidth, halfDepth, roof, collarBase, collarRadius);
+        // The cone stays inside the blended rectangular and round sections.
+        u.solids.add(Solid.cone(vertical.origin(), 1, roof, collarBase, Math.min(halfWidth, halfDepth), collarRadius, 0));
+
+        var pipework = u.mesh.pipework();
+        pipework.hoop(vertical, collarRadius, flangeRadius, collarBase, flangeTop, sides, Material.FLANGE);
+        pipework.bolts(vertical, 2 * stackRadius, collarRadius, flangeRadius, flangeTop, 1, 8, Material.BOLT);
+        pipework.prism(vertical, collarRadius, flangeTop, collarTop, sides, Material.PIPE);
+        pipework.annulus(vertical, stackRadius, collarRadius, collarTop, sides, 1, Material.FLANGE);
+        u.solids.add(Solid.rod(vertical.origin(), 1, collarBase, flangeTop, flangeRadius, 0));
+        u.solids.add(Solid.rod(vertical.origin(), 1, flangeTop, collarTop, collarRadius, 0));
+        return collarTop;
+    }
+
+    /** Horizontal stiffeners fit across the flat main panels of the transition, between its tapered corners. */
+    private static void stiffenTransition(Mesh mesh, Frame vertical, double halfWidth, double halfDepth,
+                                          double bottom, double top, double radius) {
+        double rise = top - bottom, height = .07 + .015 * radius, projection = .07 + .035 * radius;
+        for (double fraction : new double[]{.20, .42, .64}) {
+            double y = bottom + rise * fraction, upper = fraction + height / rise;
+            for (int axis : new int[]{0, 2}) {
+                int across = 2 - axis;
+                double half = axis == 0 ? halfWidth : halfDepth;
+                double span = (axis == 0 ? halfDepth : halfWidth) * (1 - upper);
+                double inner = half + upper * (radius - half) - .02;
+                double outer = half + fraction * (radius - half) + projection;
+                for (int side : new int[]{-1, 1}) {
+                    var lo = vertical.along(y);
+                    var hi = vertical.along(y + height);
+                    lo[across] -= span;
+                    hi[across] += span;
+                    lo[axis] += side < 0 ? -outer : inner;
+                    hi[axis] += side < 0 ? -inner : outer;
+                    int back = 1 << (2 * axis + (side < 0 ? 1 : 0));
+                    mesh.box(lo, hi, Mesh.ALL_FACES & ~back, Material.CLADDING);
+                }
+            }
+        }
+    }
+
+    /** Close the end wall around the rectangular breeching opening. */
+    private static void breechOpening(Mesh mesh, double x, double z, double half, double bottom, double top,
+                                       double openingHalf, double openingBottom, double openingTop, int face) {
+        mesh.box(new double[]{x - half, bottom, z}, new double[]{x + half, openingBottom, z}, face, Material.TOWER_PANEL);
+        mesh.box(new double[]{x - half, openingTop, z}, new double[]{x + half, top, z}, face, Material.TOWER_PANEL);
+        mesh.box(new double[]{x - half, openingBottom, z}, new double[]{x - openingHalf, openingTop, z}, face, Material.TOWER_PANEL);
+        mesh.box(new double[]{x + openingHalf, openingBottom, z}, new double[]{x + half, openingTop, z}, face, Material.TOWER_PANEL);
     }
 
     /** Cut an opening in the upstream (+Z) half of the barrel. The duct shares each cut edge with the barrel. */
