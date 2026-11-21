@@ -21,16 +21,14 @@ import java.util.List;
 
 /**
  * A combustion engine or a gas turbine (batch 2026-11-10-prime-movers, PRIME_MOVERS_PLAN.md section 11, owner P14 A): the world's
- * law. The fuel leaves the sheet through the combustor, as a flare's gas does ({@link FlareUnit}); its heat, the flow times its
- * lower heating value ({@link Burners#perKilogram}), gives the shaft power on the model's Willans line ({@link PrimeMover}). Its
- * model ({@code model}: 0 for the smallest whose rated fuel holds the fuel with the 20 % spare, or the model's number) is the
- * world's. The run moves what it is given, so where the built set would act the unit warns: fuel of the wrong phase (the built
- * set shuts its valve), fuel over the rated (the governor holds it back), a supply under the pressure the fuel needs (the built
- * set derates). A gas turbine's free pair is its heat-recovery steam coil: water in, steam out, designed to its pinch as the
- * world's {@link ExhaustCoil}, read at the two knots that can decide: the water's inlet and its bubble point.
+ * law. The admitted fuel leaves the sheet through the combustor, as a flare's gas does ({@link FlareUnit}); its heat gives the
+ * shaft power on the model's Willans line ({@link PrimeMover}). The model ({@code model}: 0 for the smallest whose rated fuel
+ * covers the offered fuel with the 20 % spare, or the model's number) is the world's. A gas turbine returns the fuel it
+ * cannot admit at its supply pressure through a separate material outlet. Its optional steam coil uses the world's
+ * {@link ExhaustCoil} on the feedwater's heat curve.
  */
 public final class PrimeMoverUnit implements UnitModel {
-    public static final String FUEL = "fuel", FEEDWATER = "feedwater", STEAM = "steam";
+    public static final String FUEL = "fuel", FEEDWATER = "feedwater", STEAM = "steam", REJECTED_FUEL = "rejected_fuel";
     /** A vapour share under this is a liquid; over one less this, a gas. */
     private static final double TRACE = 1e-6;
     /** The spare the automatic model holds over the fuel. */
@@ -43,7 +41,8 @@ public final class PrimeMoverUnit implements UnitModel {
     }
 
     @Override public List<Port> ports(Params params) {
-        return family == PrimeMover.Family.ENGINE ? List.of(Port.in(FUEL)) : List.of(Port.in(FUEL), Port.optionalIn(FEEDWATER), Port.out(STEAM));
+        return family == PrimeMover.Family.ENGINE ? List.of(Port.in(FUEL))
+                : List.of(Port.in(FUEL), Port.optionalIn(FEEDWATER), Port.out(STEAM), Port.out(REJECTED_FUEL));
     }
 
     /** The kind the family builds. */
@@ -75,12 +74,15 @@ public final class PrimeMoverUnit implements UnitModel {
         var reads = new ArrayList<String>();
         reads.add(fuel);
         if (water != null) reads.add(water);
-        return List.of(u.calculation(reads, water != null ? List.of(u.out(STEAM)) : List.of(), (board, report) -> {
+        var writes = new ArrayList<String>();
+        if (water != null) writes.add(u.out(STEAM));
+        if (turbine) writes.add(u.out(REJECTED_FUEL));
+        return List.of(u.calculation(reads, writes, (board, report) -> {
             var thermo = u.thermo();
             var in = board.stream(fuel);
-            report.leaves(in.mass(), in.enthalpy());
             double perKilogram = in.empty() ? 0 : Burners.perKilogram(in.amountsView(), thermo.model().molecularWeights(), FlareUnit.heatingValues(thermo));
-            double offered = in.mass() * perKilogram;
+            double fuelMass = turbine ? in.mass() - in.solids().massKg() : in.mass();
+            double offered = fuelMass * perKilogram;
             int asked = (int) Math.round(u.params().number("model", 0));
             int model = asked >= 1 && asked <= models(family) ? asked : smallest(family, offered);
             if (model == 0) {
@@ -92,7 +94,7 @@ public final class PrimeMoverUnit implements UnitModel {
             double fired = offered;
             if (!in.empty()) {
                 double vapour = thermo.vapourShare(in);
-                boolean wrong = turbine ? vapour < 1 - TRACE : vapour > TRACE;
+                boolean wrong = turbine ? 1 - vapour > Burners.GAS_TRACE || !in.solids().empty() : vapour > TRACE;
                 if (wrong) {
                     report.note(Note.warning(u.id(), "prime_mover.wrong_fuel"));
                     fired = 0;
@@ -102,12 +104,23 @@ public final class PrimeMoverUnit implements UnitModel {
                     if (law.supplyShare(in.pressure()) < 1) report.note(Note.warning(u.id(), "prime_mover.pressure"));
                 }
             }
-            double burnt = Math.min(fired, m.ratedFuel()), gross = law.gross(burnt), net = law.net(burnt), exhaust = law.exhaustHeat(burnt, gross), flue = law.flue(exhaust);
+            double burnt = turbine ? law.admissibleFuelHeat(fired, in.pressure()) : Math.min(fired, m.ratedFuel());
+            if (turbine) {
+                double admitted = offered > 0 ? burnt / offered : 0;
+                var rejected = rejectedFuel(thermo, in, 1 - admitted);
+                double fuelFlow = in.mass() - rejected.mass();
+                report.leaves(fuelFlow, in.enthalpy() - rejected.enthalpy());
+                report.reading("fuel_flow", fuelFlow);
+                report.reading("rejected_fuel_flow", rejected.mass());
+                u.write(board, report, REJECTED_FUEL, rejected);
+            } else report.leaves(in.mass(), in.enthalpy());
+            double gross = law.gross(burnt), net = law.net(burnt), exhaust = law.exhaustHeat(burnt, gross), flue = law.flue(exhaust);
+            double exhaustTemperature = turbine && flue == 0 ? PrimeMover.AIR : m.exhaust();
             report.reading("power", net);
             report.reading("fired", burnt);
             report.reading("efficiency", burnt > 0 ? net / burnt : 0);
             report.reading("model", model);
-            report.reading("exhaust", m.exhaust());
+            report.reading("exhaust", exhaustTemperature);
             report.reading("exhaust_flow", law.exhaustFlow(exhaust));
             report.reading("exhaust_heat", exhaust);
             report.reading("required", m.required());
@@ -115,29 +128,31 @@ public final class PrimeMoverUnit implements UnitModel {
             if (!turbine) report.reading("radiator", law.cooling(burnt, gross));
             if (water != null) {
                 var w = board.stream(water);
-                double heat = coil(thermo, w, m.exhaust(), flue);
-                u.write(board, report, STEAM, w.empty() ? w : thermo.heated(w, heat, w.pressure()));
+                double heat = Math.min(exhaust, coil(thermo, w, exhaustTemperature, flue));
+                u.write(board, report, STEAM, heat == 0 ? w : thermo.heated(w, heat, w.pressure()));
                 report.duty(heat);
                 report.reading("coil", heat);
-                report.reading("stack", ExhaustCoil.stack(m.exhaust(), flue, heat));
-            } else report.reading("stack", m.exhaust());
+                report.reading("stack", ExhaustCoil.stack(exhaustTemperature, flue, heat));
+            } else report.reading("stack", exhaustTemperature);
         }));
     }
 
-    /**
-     * The heat, W, the coil gives {@code water} from gas at {@code gas} K of capacity rate {@code flue} W/K: its outlet the least of
-     * its enthalpy {@link ExhaustCoil#APPROACH} under the gas, and, at its inlet and at its bubble point, the enthalpy that leaves
-     * the gas {@link ExhaustCoil#PINCH} over it.
-     */
+    /** The unaccepted share of a fuel stream retains its composition and state. */
+    private static FlowStream rejectedFuel(FlowThermo thermo, FlowStream offered, double share) {
+        if (share == 1) return offered;
+        if (share == 0) return FlowStream.empty(offered.amountsView().length);
+        double[] amounts = offered.amounts();
+        for (int i = 0; i < amounts.length; i++) amounts[i] *= share;
+        return thermo.atEnthalpy(offered.pressure(), offered.enthalpy() * share, amounts, offered.temperature(), offered.solids().scale(share));
+    }
+
+    /** The runtime coil's heat law on the feedwater's curve, W. */
     static double coil(FlowThermo thermo, FlowStream water, double gas, double flue) {
         if (water.empty() || !(flue > 0)) return 0;
-        double tin = water.temperature(), top = gas - ExhaustCoil.APPROACH, pressure = water.pressure();
-        if (!(tin < gas - ExhaustCoil.PINCH)) return 0;
-        double out = Math.min(thermo.atTemperature(top, pressure, water.amountsView(), water.solids()).enthalpy(), water.enthalpy() + flue * (gas - tin - ExhaustCoil.PINCH));
-        double bubble = EjectorUnit.saturation(thermo, pressure);
-        if (bubble > tin && bubble < top)
-            out = Math.min(out, thermo.atTemperature(bubble - 1e-3, pressure, water.amountsView(), water.solids()).enthalpy() + flue * (gas - bubble - ExhaustCoil.PINCH));
-        return Math.max(0, out - water.enthalpy());
+        double inlet = water.temperature(), top = gas - ExhaustCoil.APPROACH;
+        if (inlet > top) return 0;
+        var side = ExchangerRating.side(thermo, water, inlet, top);
+        return new ExhaustCoil(gas, flue).heat(side.curve(), side.inlet(), side.massFlow());
     }
 
     /** The model's name a reading {@code model} gives ({@code IND-30}). */
