@@ -794,6 +794,19 @@ public class OperationColumnTest {
     }
 
     @Test
+    void aNarrowCompositionTableStacksItsPhaseHeadingAsAWhole() {
+        var rows = List.of(new String[]{"Vapor composition", "Mole %", "kmol/min"},
+                new String[]{"Methane", "100.000", "123456.000"});
+        int width = 126;
+        var table = CompositionTable.place(rows, width, M, true, new int[0], List.of());
+        var box = new Rect(0, 0, width, table.height());
+        var painted = new Painted(box);
+        table.draw(painted, box, 0, M, true);
+        assertTrue(painted.word("Vapor composition").y() < painted.word("Mole %").y());
+        assertTrue(painted.word("Mole %").y() < painted.word("Methane").y());
+    }
+
+    @Test
     void vesselCardsListInventoryAndAllLocalDirectionsWithIndependentCopyAndPhaseControls() {
         var ids = List.of("Water", "Methane");
         var weights = List.of(.018, .016);

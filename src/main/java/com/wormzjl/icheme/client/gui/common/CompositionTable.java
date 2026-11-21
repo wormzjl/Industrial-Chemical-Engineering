@@ -65,20 +65,17 @@ public final class CompositionTable {
         return place(rows, width, m, true, new int[0], List.of());
     }
 
-    private record Line(List<List<String>> cells, int height, int colour, List<String> note) {
+    private record Line(List<List<String>> cells, int height, int colour, List<String> note, boolean stacked) {
     }
 
     static final class Placed {
         private final int[] widths;
         private final List<Line> lines;
         private final int height;
-        private final boolean stacked;
-
-        private Placed(int[] widths, List<Line> lines, int height, boolean stacked) {
+        private Placed(int[] widths, List<Line> lines, int height) {
             this.widths = widths;
             this.lines = List.copyOf(lines);
             this.height = height;
-            this.stacked = stacked;
         }
 
         int height() {
@@ -103,9 +100,8 @@ public final class CompositionTable {
                 boolean header = row == 0;
                 if (row > 0 && row % 2 == 0) c.fill(box.x(), y - 2, box.right(), y + line.height() - 2, DialogColumns.BAND);
                 int x = box.x() + 3;
-                boolean stackedRow = !header && stacked;
                 for (int i = 0; i < line.cells().size(); i++) {
-                    int dy = stackedRow && i > 0 ? line.cells().getFirst().size() * PITCH : 0;
+                    int dy = line.stacked() && i > 0 ? line.cells().getFirst().size() * PITCH : 0;
                     int colour = header ? (i == 0 && selectedPhase ? Palette.ACCENT : Palette.MUTED)
                             : i == 0 ? line.colour() : Palette.ACCENT;
                     int right = x + widths[i];
@@ -134,13 +130,15 @@ public final class CompositionTable {
             widths[0] = width - tailWidth;
         else
             fit(widths, width);
-        boolean stacked = allowStack && widths.length > 1 && rows.stream().skip(1)
-                .anyMatch(row -> Arrays.stream(row[0].split(" ")).anyMatch(word -> m.width(word) > widths[0] - PAD));
+        boolean canStack = allowStack && widths.length > 1;
+        int nameWidth = widths[0] - PAD;
+        boolean stackedHeading = canStack && hasLongWord(rows.getFirst()[0], nameWidth, m);
+        boolean stackedEntries = canStack && rows.stream().skip(1).anyMatch(row -> hasLongWord(row[0], nameWidth, m));
         var lines = new ArrayList<Line>();
         int height = 0;
         for (int row = 0; row < rows.size(); row++) {
             var cells = new ArrayList<List<String>>();
-            boolean stackedRow = row > 0 && stacked;
+            boolean stackedRow = row == 0 ? stackedHeading : stackedEntries;
             for (int col = 0; col < widths.length; col++) {
                 int room = stackedRow && col == 0 ? width : widths[col];
                 cells.add(m.wrap(rows.get(row)[col], room - PAD));
@@ -149,10 +147,14 @@ public final class CompositionTable {
                     : cells.stream().mapToInt(List::size).max().orElse(1);
             List<String> note = notes.isEmpty() || row == 0 ? List.of() : m.wrap(notes.get(row - 1), width - 10);
             int pitch = (lineCount + note.size()) * PITCH;
-            lines.add(new Line(cells, pitch, row < colours.length ? colours[row] : Palette.TEXT, note));
+            lines.add(new Line(cells, pitch, row < colours.length ? colours[row] : Palette.TEXT, note, stackedRow));
             height += pitch;
         }
-        return new Placed(widths, lines, height, stacked);
+        return new Placed(widths, lines, height);
+    }
+
+    private static boolean hasLongWord(String text, int width, Measure measure) {
+        return Arrays.stream(text.split(" ")).anyMatch(word -> measure.width(word) > width);
     }
 
     /** Size to the widest cells first, then give spare room to the numbers up to the shared cap. */
