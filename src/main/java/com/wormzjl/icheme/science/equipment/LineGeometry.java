@@ -36,7 +36,7 @@ public final class LineGeometry {
     /** Pipes are welded in spools of this many blocks; the block at each spool end carries a flange pair (a rack lane's, staggered by its position). */
     public static final int SPOOL = 12;
     private static final double[] CENTRE = {.5, .5, .5};
-    private static final int UP = 1, NORTH = 2, SOUTH = 3;
+    private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3;
 
     /**
      * What a device block draws. {@code facing} and the six faces follow {@link #STEPS}; {@code connections} has a bit per
@@ -224,6 +224,24 @@ public final class LineGeometry {
     /** A concentric reducer's length: ASME B16.9 gives 0.6 to 1.3 times the large end; 0.8 OD, a texel to 0.3 m. */
     static double reducerLength(double large) {
         return Math.max(1 / 16.0, Math.min(.3, .8 * large));
+    }
+
+    /** A welded shoe joins a centred horizontal arm to the iron post in the cell below. */
+    public static List<Mesh.Polygon> supportShoe(Key key, RenderDetail detail) {
+        if (key.connected(DOWN)) return List.of();
+        for (int face = NORTH; face < STEPS.length; face++) {
+            if (!key.connected(face) || !key.centred(face)) continue;
+            var mesh = new Mesh(detail);
+            double top = .52 - PipeSizes.outsideOf(key.outside()) / 2;
+            double bottom = top - 1 / 16.0;
+            double endX = .5 + STEPS[face][0] * .4375;
+            double endZ = .5 + STEPS[face][2] * .4375;
+            mesh.box(new double[]{.4375, 0, .4375}, new double[]{.5625, bottom, .5625}, ALL_FACES, Material.STEELWORK);
+            mesh.box(new double[]{Math.min(.4375, endX), bottom, Math.min(.4375, endZ)},
+                    new double[]{Math.max(.5625, endX), top, Math.max(.5625, endZ)}, ALL_FACES, Material.STEELWORK);
+            return mesh.cell(0, 0, 0);
+        }
+        return List.of();
     }
 
     private static void pipe(Mesh m, Key key) {

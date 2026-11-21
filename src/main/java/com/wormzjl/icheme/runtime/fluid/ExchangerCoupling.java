@@ -141,6 +141,14 @@ final class ExchangerCoupling {
         }
         return null;
     }
+    ExchangerRelay.Partner streamWithFeed(PassiveNetwork graph,double[] flows,long pipe,FluidThermodynamics model) {
+        var stream=stream(graph,flows,pipe,model);
+        var operation=operations.get(pipe);
+        var physical=operation==null?null:operation.physicalBypass();
+        if(stream==null||physical==null||physical.feed()==null)return stream;
+        double feed=physical.feed().flow(graph,flows);
+        return Double.isFinite(feed)?stream.withFeedMassFlow(feed):stream;
+    }
     /** The island holding {@code side}'s other side, or null where none does. */
     private Island other(Coupled side){Long owner=coordinator.sideOwners.get(side.partner);return owner==null?null:coordinator.islands.get(owner);}
     /** The other islands holding the other sides of {@code island}'s exchangers. */
@@ -215,7 +223,7 @@ final class ExchangerCoupling {
             var read=reads==null?null:reads.get(pipe);
             side.rememberColumnOutlet(read,joule,result.advancedSeconds());
             if(read!=null){if(read.stopped())side.stopped(start,end);side.read=true;side.readUsed=read.partner();side.rateUsed=read.heatRate();side.heatRate=joule/coordinator.settings.time().seconds(end-start);}
-            side.record(new SideRecord(end,stream(island.graph,result.endpointFlows(),pipe,island.model),joule/coordinator.settings.time().seconds(end-start)));
+            side.record(new SideRecord(end,streamWithFeed(island.graph,result.endpointFlows(),pipe,island.model),joule/coordinator.settings.time().seconds(end-start)));
             if(other!=null&&other!=island&&other.certificate!=null&&moved(side,coordinator.coupled.get(side.partner),other))wake(other,end);
         }
     }
@@ -309,6 +317,7 @@ final class ExchangerCoupling {
         if(used==null)return true;
         return Math.abs(offered.donor().temperature()-used.donor().temperature())>WAKE_TEMPERATURE
                 ||Math.abs(offered.massFlow()-used.massFlow())>WAKE_FLOW*Math.abs(used.massFlow())
+                ||Math.abs(offered.feedMassFlow()-used.feedMassFlow())>WAKE_FLOW*Math.abs(used.feedMassFlow())
                 ||offered.law()!=null&&used.law()!=null&&Math.abs(offered.law().bypass()-used.law().bypass())>WAKE_FLOW
                 ||offered.pool()!=used.pool()||offered.pool()&&Math.abs(offered.bath().film()-used.bath().film())>WAKE_FLOW*used.bath().film();
     }

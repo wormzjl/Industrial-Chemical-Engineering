@@ -33,15 +33,18 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
 import net.neoforged.neoforge.client.model.IDynamicBakedModel;
 import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.data.ModelProperty;
 import net.neoforged.neoforge.client.model.geometry.IGeometryBakingContext;
 import net.neoforged.neoforge.client.model.geometry.IGeometryLoader;
 import net.neoforged.neoforge.client.model.geometry.IUnbakedGeometry;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -61,6 +64,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
     public static final IGeometryLoader<Geometry> LOADER = (json, context) ->
             new Geometry(TopologyCompiler.Kind.valueOf(GsonHelper.getAsString(json, "kind").toUpperCase(Locale.ROOT)),GsonHelper.getAsBoolean(json,"sight_glass_accessory",false),GsonHelper.getAsBoolean(json,"shutoff_valve_accessory",false),GsonHelper.getAsBoolean(json,"check_valve_accessory",false),GsonHelper.getAsBoolean(json,"pressure_valve_accessory",false),GsonHelper.getAsBoolean(json,"inline_mover_accessory",false),GsonHelper.getAsBoolean(json,"orifice_accessory",false),GsonHelper.getAsBoolean(json,"actuated_valve_accessory",false),GsonHelper.getAsString(json,"body",""));
     private static final int CACHE = 4096;
+    private static final ModelProperty<Boolean> IRON_POST = new ModelProperty<>();
     private final RenderDetail detail;
     private final TopologyCompiler.Kind kind;
     private final Accessories accessories;
@@ -98,7 +102,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         }
     }
 
-    private record Look(LineLook line, boolean apart, ShellVariant variant, boolean millFinish) {}
+    private record Look(LineLook line, boolean apart, ShellVariant variant, boolean millFinish, boolean ironPost) {}
     private record Polygons(List<Mesh.Polygon> solid, List<Mesh.Polygon> glass) {
         Polygons(List<Mesh.Polygon> solid) {
             this(solid, List.of());
@@ -125,9 +129,10 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
 
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-        if (millSprites.available() && state.getBlock() instanceof FluidDeviceBlock block
-                && block.kind() == TopologyCompiler.Kind.PIPE) return PipeMillFinish.at(data, pos);
-        return data;
+        if (!(state.getBlock() instanceof FluidDeviceBlock block) || block.kind() != TopologyCompiler.Kind.PIPE) return data;
+        var placed = millSprites.available() ? PipeMillFinish.at(data, pos) : data;
+        return level.getBlockState(pos.below()).is(Blocks.IRON_BARS)
+                ? placed.derive().with(IRON_POST, true).build() : placed;
     }
 
     @Override
@@ -144,7 +149,8 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
 
     List<BakedQuad> getQuads(LineLook line, ModelData data, ShellVariant variant, @Nullable RenderType renderType) {
         var position = line.pipeline() ? data.get(PipeMillFinish.POSITION) : null;
-        var key = new Look(line, Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)), variant, position != null);
+        var key = new Look(line, Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)), variant, position != null,
+                Boolean.TRUE.equals(data.get(IRON_POST)));
         var cached = quads.get(key);
         if(cached==null){if(quads.size()>=CACHE)quads.clear();cached=quads.computeIfAbsent(key,this::bake);}
         if (renderType != null && renderType == RenderType.translucent()) return cached.glass;
@@ -194,7 +200,12 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         var polygons = polygons(look.line, accessories, detail, look.apart);
         int painted = look.line.painted();
         var millPipe = look.millFinish ? millSprites.forPaint(painted) : null;
-        var solid = EquipmentShellModel.bake(polygons.solid(), paintedSprites[painted],
+        var mesh = polygons.solid();
+        if (look.ironPost) {
+            mesh = new ArrayList<>(mesh);
+            mesh.addAll(LineGeometry.supportShoe(look.line.geometry().pipe(), detail));
+        }
+        var solid = EquipmentShellModel.bake(mesh, paintedSprites[painted],
                 EquipmentShellModel.lineTints(painted, 0), look.variant, millPipe, look.line.plainPipe());
         return new Baked(solid, EquipmentShellModel.bake(polygons.glass(), sprites, false));
     }

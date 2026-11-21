@@ -10,6 +10,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.Mesh.Polygon;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.Paint;
@@ -177,13 +178,16 @@ public final class EquipmentGhost {
     }
 
     private static List<BlockPos> blocked(ClientLevel level, EquipmentStructure.Vessel vessel) {
-        var cells = layout(vessel.shape()).cells();
+        var footprint = layout(vessel.shape());
+        var cells = footprint.cells();
         var out = new ArrayList<BlockPos>();
         var position = new BlockPos.MutableBlockPos();
-        for (var list : List.of(cells.shell(), cells.interior()))
+        var bypass = footprint.bypass();
+        for (var list : List.of(cells.shell(), cells.interior(), bypass == null ? List.<ShapeRasterizer.Cell>of() : bypass.reservedCells()))
             for (var cell : list) {
                 position.setWithOffset(vessel.origin(), cell.x(), cell.y(), cell.z());
-                if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position) || !level.getBlockState(position).canBeReplaced()) out.add(position.immutable());
+                if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position) || !level.getWorldBorder().isWithinBounds(position)
+                        || !level.getBlockState(position).canBeReplaced()) out.add(position.immutable());
             }
         return out;
     }
@@ -296,18 +300,27 @@ public final class EquipmentGhost {
         }
     }
 
-    private record Footprint(ShapeRasterizer.Layout cells, ShapeRasterizer.Cell controller, AABB bounds) {}
+    private record Footprint(ShapeRasterizer.Layout cells, ShapeRasterizer.Cell controller, AABB bounds,
+                             @Nullable ExchangerBypassRoute bypass) {}
 
     private static Footprint layout(EquipmentShape shape) {
         return LAYOUTS.computeIfAbsent(shape, key -> {
             var cells = ShapeRasterizer.layout(key);
-            return new Footprint(cells, cells.controller(), new AABB(0, 0, 0, key.sizeX(), key.sizeY(), key.sizeZ()));
+            var bounds = new AABB(0, 0, 0, key.sizeX(), key.sizeY(), key.sizeZ());
+            var bypass = ExchangerBypassRoute.of(key);
+            if (bypass != null) for (var cell : bypass.reservedCells())
+                bounds = bounds.minmax(new AABB(cell.x(), cell.y(), cell.z(), cell.x() + 1, cell.y() + 1, cell.z() + 1));
+            return new Footprint(cells, cells.controller(), bounds, bypass);
         });
     }
 
     private static float[] mesh(EquipmentShape shape) {
         var out = new FloatArrayList();
-        if (detail == RenderDetail.LOW) {
+        var bypass = layout(shape).bypass();
+        if (bypass != null) {
+            for (var polygon : ShapeRasterizer.renderPreview(shape, detail, bypass.nozzleOutside(shape))) quads(out, polygon, 0, 0, 0);
+            for (var polygon : bypass.preview(detail)) quads(out, polygon, 0, 0, 0);
+        } else if (detail == RenderDetail.LOW) {
             for (var polygon : ShapeRasterizer.renderPreview(shape, detail)) quads(out, polygon, 0, 0, 0);
         } else if (shape.kind().coolingTower()) {
             for (var polygon : ShapeRasterizer.towerPreview(shape)) quads(out, polygon, 0, 0, 0);

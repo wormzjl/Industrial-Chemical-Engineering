@@ -2,6 +2,9 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.equipment.*;
 import com.wormzjl.icheme.world.level.block.*;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
@@ -12,6 +15,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -28,6 +32,67 @@ import java.util.function.Consumer;
 @PrefixGameTestTemplate(false)
 public final class EquipmentProtectionGameTests {
     private EquipmentProtectionGameTests() {}
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "equipment-exchanger-bypass")
+    public static void exchangerBypassAdmitsTheWholeBuildAndRemovesOnlyItsOriginalPipes(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        var origin = helper.absolutePos(new BlockPos(8, 8, 8));
+        var shape = EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER, .5, 2, EquipmentShape.Heading.NORTH, 2)
+                .withExchangerType(ExchangerType.CROSSFLOW).withExchangerBypass(EquipmentShape.ExchangerBypass.SHELL);
+        var route = ExchangerBypassRoute.of(shape);
+        var vessel = new EquipmentStructure.Vessel(origin, shape);
+        for (var cell : route.reservedCells()) level.getChunkAt(origin.offset(cell.x(), cell.y(), cell.z()));
+        var player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 7805), "ExchangerFitter"));
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(origin.getCenter());
+        var valve = route.valve();
+        var valveAt = origin.offset(valve.x(), valve.y(), valve.z());
+        var keyedOrigin = Positions.of(level, origin);
+        Runnable build = () -> EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, "", Integer.MAX_VALUE, player);
+        level.setBlock(valveAt, Blocks.STONE.defaultBlockState(), 3);
+        helper.assertTrue(refused(build), "A blocked valve refuses the whole build");
+        helper.assertTrue(level.getBlockState(vessel.controller()).isAir() && world.structure(keyedOrigin) == null,
+                "A refusal leaves no equipment cells or construction facts");
+        level.removeBlock(valveAt, false);
+        helper.assertTrue(refused(build), "Missing parts refuse the whole build");
+        player.getInventory().setItem(0, new ItemStack(ModItems.FLUID_PIPE.get(), route.pipes().size()));
+        player.getInventory().setItem(1, new ItemStack(ModItems.PRESSURE_CONTROL_VALVE.get()));
+        player.getInventory().setItem(2, new ItemStack(ModItems.FLOWMETER.get()));
+        player.getInventory().setItem(3, new ItemStack(Blocks.IRON_BARS, route.supports().size()));
+        build.run();
+        var held = world.structure(keyedOrigin);
+        helper.assertTrue(held.bypassPipes().size() == route.pipes().size(), "Every pipe has a saved owned identity");
+        long valveId = held.bypassPipes().get(route.valveIndex());
+        var control = (FlowControl.ControlValve) world.registrations().get(valveId).device().control();
+        helper.assertTrue(FluidDeviceBlock.hasPressureValve(level.getBlockState(valveAt))
+                && held.bypassMeter().equals(control.sensor()) && control.massTarget() == 0,
+                "The fitted valve points down the branch and selects the real installed flowmeter");
+        for (int slot = 0; slot < 4; slot++)
+            helper.assertTrue(player.getInventory().getItem(slot).isEmpty(), "The build uses its actual parts");
+        var replaced = route.pipes().get(1).cell();
+        var replacementAt = origin.offset(replaced.x(), replaced.y(), replaced.z());
+        level.removeBlock(replacementAt, false);
+        level.setBlock(replacementAt, ModBlocks.FLUID_PIPE.get().defaultBlockState(), 3);
+        long replacement = world.at(Positions.of(level, replacementAt)).orElseThrow().device().id();
+        helper.assertTrue(replacement != held.bypassPipes().get(1), "The player pipe has an independent identity");
+        EquipmentDeconstruction.remove(player, level, vessel);
+        helper.assertTrue(level.getBlockState(vessel.controller()).isAir() && level.getBlockState(valveAt).isAir()
+                && world.structure(keyedOrigin) == null, "Deconstruction removes all owned hardware");
+        helper.assertTrue(world.at(Positions.of(level, replacementAt)).orElseThrow().device().id() == replacement,
+                "Deconstruction preserves the replacement");
+        level.removeBlock(replacementAt, false);
+        helper.succeed();
+    }
+
+    private static boolean refused(Runnable build) {
+        try {
+            build.run();
+            return false;
+        } catch (IllegalStateException expected) {
+            return true;
+        }
+    }
 
     private record Fixture(
             ServerLevel level,

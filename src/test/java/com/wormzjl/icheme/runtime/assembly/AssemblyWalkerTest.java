@@ -5,6 +5,7 @@ import com.wormzjl.icheme.runtime.assembly.AssemblyWalker.Shell;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.PortGraph.*;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import net.minecraft.core.BlockPos;
@@ -28,6 +29,7 @@ class AssemblyWalkerTest {
         final Map<BlockPos, Piece> pieces = new HashMap<>();
         final Map<BlockPos, Shell> shells = new HashMap<>();
         final Set<Long> unloaded = new HashSet<>();
+        final Map<BlockPos,Map.Entry<Direction,AssemblyWalker.FittedPort>> tees = new HashMap<>();
 
         Shell place(BlockPos origin, EquipmentShape shape) {
             var shell = new Shell(origin, shape);
@@ -46,6 +48,12 @@ class AssemblyWalkerTest {
 
         void tank(BlockPos at) {
             pieces.put(at, new Piece(false, true, null, Direction.NORTH, ALL));
+        }
+
+        @Override
+        public @Nullable AssemblyWalker.FittedPort exchangerTie(BlockPos position,Direction outward) {
+            var tee=tees.get(position);
+            return tee!=null&&tee.getKey()==outward?tee.getValue():null;
         }
 
         @Override
@@ -210,4 +218,35 @@ class AssemblyWalkerTest {
         assertInstanceOf(NotLoaded.class, run.end());
         assertEquals(10, run.pipes());
     }
+    @Test
+    void aFittedExchangerFeedStationWalkStartsBeyondTheOwnedSplitter() {
+        var g=new FakeGround();
+        var shape=EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER,2,8,EquipmentShape.Heading.NORTH,4)
+                .withExchangerBypass(EquipmentShape.ExchangerBypass.TUBE);
+        var shell=g.place(ORIGIN,shape);
+        var route=ExchangerBypassRoute.of(shape);
+        for(var pipe:route.pipes()) {
+            var cell=pipe.cell();
+            g.pieces.put(ORIGIN.offset(cell.x(),cell.y(),cell.z()),
+                    new Piece(true,false,cell.equals(route.valve())?Fitting.CONTROL_VALVE:null,
+                            Direction.valueOf(pipe.facing().name()),pipe.joints()));
+        }
+        var feed=route.feed();
+        var tee=ORIGIN.offset(feed.x(),feed.y(),feed.z());
+        var outward=Direction.valueOf(route.feedFace().name());
+        g.tees.put(tee,Map.entry(outward,new AssemblyWalker.FittedPort(shell,Role.TUBE_INLET)));
+        var plantValve=tee.relative(outward,2);
+        g.pipe(tee.relative(outward));
+        g.fitting(plantValve,Fitting.CONTROL_VALVE,outward.getOpposite());
+        g.fitting(tee.relative(outward,3),Fitting.FLOWMETER,outward);
+        g.tank(tee.relative(outward,4));
+        var walker=new AssemblyWalker(g);
+        var unit=walker.unit(ORIGIN,shape);
+        var run=walker.run(new Port(unit,Role.TUBE_INLET,0));
+        assertEquals(new Terminal(tee.relative(outward,4).asLong()),run.end());
+        assertEquals(List.of(Fitting.CONTROL_VALVE,Fitting.FLOWMETER),run.elements().stream().map(Element::kind).toList());
+        assertEquals(plantValve.asLong(),run.elements().getFirst().position());
+        assertTrue(walker.codes().containsKey(tee.asLong()));
+    }
+
 }

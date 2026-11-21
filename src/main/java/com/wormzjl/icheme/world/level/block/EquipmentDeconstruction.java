@@ -115,7 +115,7 @@ public final class EquipmentDeconstruction {
             if (level.getBlockEntity(vessel.origin().offset(cell.x(), cell.y(), cell.z()))
                     instanceof EquipmentShellBlockEntity shell)
                 shell.instruments().recoverOnBreak(!player.isCreative());
-        EquipmentStructure.dismantle(level, vessel);
+        EquipmentStructure.dismantle(level, vessel, !player.isCreative());
         return checked.cells();
     }
 
@@ -183,6 +183,18 @@ public final class EquipmentDeconstruction {
                                         .isCanceled()) throw new IllegalStateException("protected");
                 count++;
             }
+        if (breaking && vessel.shape().exchangerBypass().fitted()) {
+            var world = com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.find(level.getServer()).orElse(null);
+            if (world != null) for (var owned : EquipmentBypass.ownedCells(level, world, vessel).entrySet()) {
+                var position = owned.getKey();
+                if (!level.hasChunkAt(position)) throw new IllegalStateException("unloaded");
+                if (!EquipmentBypass.standsAt(level, position, owned.getValue())) continue;
+                if (!level.mayInteract(player, position) || net.neoforged.neoforge.common.CommonHooks.fireBlockBreak(
+                        level, player.gameMode.getGameModeForPlayer(), player, position, level.getBlockState(position)).isCanceled())
+                    throw new IllegalStateException("protected");
+                count++;
+            }
+        }
         return new Checked(vessel, count);
     }
 }

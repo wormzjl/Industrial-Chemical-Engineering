@@ -193,6 +193,7 @@ class SentDesignTagsTest {
                     if (!expected.contains("material=")) expected = expected.replaceAll("(still=BatchStillOptions\\[[^\\]]*\\])\\], column=", "$1, material=CARBON_STEEL], column=");
                     // Shape fields 14: a design stored before the demister has none.
                     if (!expected.contains("demister=")) expected = expected.replaceAll("(material=[A-Z_]+)\\], column=", "$1, demister=false], column=");
+                    if (!expected.contains("exchangerBypass=")) expected = expected.replaceAll("(demister=(?:true|false))\\], column=", "$1, exchangerBypass=LEGACY], column=");
                     var design = read.designs().getFirst();
                     if (!expected.contains("exchangers=Exchangers[") && design.shape().trays() != null && design.shape().trays().components() != null) {
                         var pattern = java.util.regex.Pattern.compile("(units=Units\\[condenser=\\d+, kettle=\\d+, coolers=\\[[0-9, ]*\\], trim=\\d+\\])\\]");

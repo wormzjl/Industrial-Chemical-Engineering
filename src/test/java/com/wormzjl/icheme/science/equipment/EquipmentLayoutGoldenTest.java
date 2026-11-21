@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
 import java.io.IOException;
@@ -28,6 +29,76 @@ class EquipmentLayoutGoldenTest {
      * them stands as it was.
      */
     private static final String REVISION = " | revision ";
+
+    @Test
+    void fittedBypassesKeepTheExistingNozzlesAndClearTheEquipmentAtEveryHeading() {
+        var design = UnitDesign.of(Kind.EXCHANGER);
+        for (var type : ExchangerType.CATALOG)
+            for (var heading : Heading.values())
+                for (double diameter : new double[]{design.minSize(), design.maxSize()})
+                    for (int length : new int[]{design.minLength(diameter), design.maxLength(diameter)})
+                        for (int height : new int[]{design.minSupport(diameter, length), design.maxSupport()}) {
+                            var legacy = EquipmentShape.unit(Kind.EXCHANGER, diameter, length, heading, height).withExchangerType(type);
+                            assertNull(ExchangerBypassRoute.of(legacy));
+                            assertNull(ExchangerBypassRoute.of(legacy.withExchangerBypass(ExchangerBypass.NONE)));
+                            for (var side : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL)) {
+                                var shape = legacy.withExchangerBypass(side);
+                                var route = ExchangerBypassRoute.of(shape);
+                                var layout = ShapeRasterizer.layout(legacy);
+                                assertEquals(ShapeRasterizer.ports(legacy), ShapeRasterizer.ports(shape));
+                                assertEquals(layout.shell(), ShapeRasterizer.layout(shape).shell());
+                                assertEquals(layout.interior(), ShapeRasterizer.layout(shape).interior());
+                                var reserved = route.reservedCells();
+                                assertEquals(reserved.size(), new HashSet<>(reserved).size(), shape.toString());
+                                assertTrue(Collections.disjoint(layout.shell(), reserved), shape.toString());
+                                assertTrue(Collections.disjoint(layout.interior(), reserved), shape.toString());
+                                assertTrue(reserved.stream().allMatch(cell -> cell.y() >= 0), shape.toString());
+                                assertTrue(Collections.disjoint(reserved, List.of(route.feedFace().from(route.feed()),
+                                        route.productFace().from(route.product()))), shape.toString());
+                                var valve = route.pipes().get(route.valveIndex());
+                                assertEquals(route.valveOutlet(), valve.facing().from(route.valve()));
+                                assertEquals(route.valveInlet(), valve.facing().opposite().from(route.valve()));
+                                assertEquals(2, Integer.bitCount(valve.joints()), shape.toString());
+                                assertEquals(3, Integer.bitCount(route.pipes().getFirst().joints()), shape.toString());
+                                assertEquals(3, Integer.bitCount(route.pipes().getLast().joints()), shape.toString());
+                                assertEquals(2, Arrays.stream(route.nozzleOutside(shape)).filter(od -> od > 0).count());
+                            }
+                        }
+    }
+
+    @Test
+    void minimumBypassPreviewConnectsTheValveToBothPipeFacesAtBothDetailLevels() {
+        var shape = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2);
+        for (var side : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL)) {
+            var route = ExchangerBypassRoute.of(shape.withExchangerBypass(side));
+            var valve = route.valve();
+            for (var detail : RenderDetail.values()) {
+                var preview = route.preview(detail);
+                for (var adjacent : List.of(route.valveInlet(), route.valveOutlet())) {
+                    int axis = valve.x() != adjacent.x() ? 0 : 2;
+                    double centre = (axis == 0 ? valve.x() : valve.z()) + .5;
+                    double direction = (axis == 0 ? adjacent.x() : adjacent.z()) > centre ? 1 : -1;
+                    double joint = centre + direction * .5;
+                    assertTrue(preview.stream().filter(polygon -> polygon.material() == Mesh.Material.OPENING)
+                            .anyMatch(polygon -> crossesValveFlangeSeam(polygon, axis, joint, direction)),
+                            side + " " + detail + " " + adjacent);
+                }
+            }
+        }
+    }
+
+    private static boolean crossesValveFlangeSeam(Mesh.Polygon polygon, int axis, double joint, double direction) {
+        boolean atJoint = false;
+        boolean insideValve = false;
+        var positions = polygon.positions();
+        for (int vertex = axis; vertex < positions.length; vertex += 3) {
+            double distanceIn = (joint - positions[vertex]) * direction;
+            if (distanceIn < -1e-8 || distanceIn > PipeSizes.FLANGE_SEAM) return false;
+            atJoint |= Math.abs(distanceIn) < 1e-8;
+            insideValve |= distanceIn > 1e-8;
+        }
+        return atJoint && insideValve;
+    }
 
     /** Each kind at its smallest, middle and largest size, facing north. */
     static List<EquipmentShape> shapes() {
@@ -98,7 +169,8 @@ class EquipmentLayoutGoldenTest {
         var layout = ShapeRasterizer.layout(shape);
         // Shape fields 13: a carbon steel shape prints as it did before the material (which places no cell).
         // Shape fields 14: a shape without a demister prints as it did before the field (a pad places no cell).
-        var printed = shape.toString().replace(", demister=false]", "]").replace(", material=CARBON_STEEL]", "]").replace(", baseSpeed=0.0]","]");
+        var printed = shape.toString().replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
+                .replace(", material=CARBON_STEEL]", "]").replace(", baseSpeed=0.0]","]");
         // Shape fields 11: a shape with the default still options prints as it did before they existed.
         if (shape.still().equals(BatchStillOptions.DEFAULT)) printed = printed.replace(", still=" + BatchStillOptions.DEFAULT + "]", "]");
         if (shape.exchangerType() == ExchangerType.STANDARD) printed = printed.replace(", exchangerType=STANDARD]", "]").replaceAll(", exchangers=Exchangers\\[condenser=STANDARD, trim=STANDARD, coolers=\\[[A-Z, ]*\\]\\]", "");

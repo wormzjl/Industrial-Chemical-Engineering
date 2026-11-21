@@ -3,6 +3,7 @@ package com.wormzjl.icheme.runtime.assembly;
 import com.wormzjl.icheme.science.assembly.PortGraph;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.NozzlePorts;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import net.minecraft.core.BlockPos;
@@ -33,6 +34,9 @@ public final class AssemblyWalker implements PortGraph {
 
         /** The bound equipment structure whose shell cell stands at {@code position}, or null. */
         @Nullable Shell shell(BlockPos position);
+
+        /** A fitted exchanger nozzle's owned process tee, on its exposed face only. */
+        default @Nullable FittedPort exchangerTie(BlockPos position, Direction outward) {return null;}
     }
 
     /**
@@ -71,6 +75,10 @@ public final class AssemblyWalker implements PortGraph {
     public static int nozzleCode(EquipmentShape.Kind kind, int nozzle) {
         return -1 - (kind.ordinal() << 16 | nozzle);
     }
+
+    public record FittedPort(Shell shell, EquipmentShape.Role role) {}
+
+    private record Tie(BlockPos position,Direction outward) {}
 
     private record Key(long origin, EquipmentShape.Role role, int ordinal) {
     }
@@ -141,6 +149,12 @@ public final class AssemblyWalker implements PortGraph {
         }
         for (long member : report.members()) {
             var shell = shells.get(member);
+            for(var nozzle:shell.shape().nozzles()) {
+                var tie=externalTie(shell,nozzle.role());
+                if(tie==null)continue;
+                var code=codes.get(tie.position().asLong());
+                if(code!=null)owned.put(tie.position().asLong(),code);
+            }
             for (var port : ShapeRasterizer.ports(shell.shape())) {
                 var cell = port.cell();
                 long at = shell.origin().offset(cell.x(), cell.y(), cell.z()).asLong();
@@ -164,11 +178,33 @@ public final class AssemblyWalker implements PortGraph {
                 if (p.nozzle() != nozzle) continue;
                 var flange = shell.origin().offset(p.cell().x(), p.cell().y(), p.cell().z());
                 codes.put(flange.asLong(), nozzleCode(shell.shape().kind(), nozzle));
-                run = walk(flange, Direction.fromDelta(p.dx(), p.dy(), p.dz()), true);
+                var tie=externalTie(shell,port.role());
+                if(tie==null)run=walk(flange,Direction.fromDelta(p.dx(),p.dy(),p.dz()),true);
+                else if(!ground.loaded(tie.position()))run=new Run(List.of(),new NotLoaded(tie.position().asLong()),0,List.of());
+                else {
+                    var owned=ground.exchangerTie(tie.position(),tie.outward());
+                    var piece=ground.piece(tie.position());
+                    if(owned!=null&&owned.shell().origin().equals(shell.origin())&&piece!=null) {
+                        codes.put(tie.position().asLong(),piece.code());
+                        run=walk(tie.position(),tie.outward(),false);
+                    }
+                }
                 break;
             }
         runs.put(key, run);
         return run;
+    }
+
+    private static @Nullable Tie externalTie(Shell shell,EquipmentShape.Role role) {
+        var policy=shell.shape().exchangerBypass();
+        if(!policy.fitted())return null;
+        boolean feed=role==(policy==EquipmentShape.ExchangerBypass.TUBE?EquipmentShape.Role.TUBE_INLET:EquipmentShape.Role.SHELL_INLET);
+        boolean product=role==(policy==EquipmentShape.ExchangerBypass.TUBE?EquipmentShape.Role.TUBE_OUTLET:EquipmentShape.Role.SHELL_OUTLET);
+        if(!feed&&!product)return null;
+        var route=ExchangerBypassRoute.of(shell.shape());
+        var cell=feed?route.feed():route.product();
+        var face=feed?route.feedFace():route.productFace();
+        return new Tie(shell.origin().offset(cell.x(),cell.y(),cell.z()),Direction.valueOf(face.name()));
     }
 
     @Override
@@ -204,6 +240,7 @@ public final class AssemblyWalker implements PortGraph {
         if (!ground.loaded(at)) return new Run(elements, new NotLoaded(at.asLong()), 0, positions);
         var piece = ground.piece(at);
         if (piece == null || nozzle && !piece.pipe() || !piece.faces(t.getOpposite())) return Run.unconnected();
+        if(piece.terminal())return new Run(List.of(),new Terminal(at.asLong()),0,List.of());
         End end;
         while (true) {
             if (visited++ >= budget) {
@@ -245,6 +282,13 @@ public final class AssemblyWalker implements PortGraph {
             var n = at.relative(d);
             if (!ground.loaded(n)) {
                 out.add(new Next(n, d, new NotLoaded(n.asLong())));
+                continue;
+            }
+            var tie=ground.exchangerTie(n,d.getOpposite());
+            if(tie!=null) {
+                var port=ground.piece(n);
+                if(port!=null)codes.put(n.asLong(),port.code());
+                out.add(new Next(n,d,new AtPort(new Port(unit(tie.shell()),tie.role(),0))));
                 continue;
             }
             var shell = ground.shell(n);

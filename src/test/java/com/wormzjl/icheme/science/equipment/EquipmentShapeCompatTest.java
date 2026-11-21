@@ -659,7 +659,7 @@ class EquipmentShapeCompatTest {
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
      * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot).
      */
-    private static final int SHAPE_FIELDS = 16;
+    private static final int SHAPE_FIELDS = 17;
 
     /** A column's components as an image written before the member counts shows them. */
     private static final java.util.regex.Pattern COMPONENTS_BEFORE_UNITS = java.util.regex.Pattern.compile(
@@ -738,6 +738,7 @@ class EquipmentShapeCompatTest {
                     if (!expected.contains("material=")) expected = expected.substring(0, expected.length() - 1) + ", material=CARBON_STEEL]";
                     // Shape fields 14: a shape saved before the demister has none.
                     if (!expected.contains("demister=")) expected = expected.substring(0, expected.length() - 1) + ", demister=false]";
+                    if (!expected.contains("exchangerBypass=")) expected = expected.substring(0, expected.length() - 1) + ", exchangerBypass=LEGACY]";
                     // Shape fields 15: an operating point saved without a clean reference reads as unavailable.
                     if (expected.contains("operating=ColumnOperatingPoint[") && !expected.contains(", hydraulics="))
                         expected = expected.replace("]], connections=", ", hydraulics=null]], connections=");

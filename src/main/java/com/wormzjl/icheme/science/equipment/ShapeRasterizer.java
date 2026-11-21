@@ -219,10 +219,17 @@ public final class ShapeRasterizer {
 
     /** Constructor ghost: the complete neutral-pose drawing, including moving parts and unconnected nozzles. */
     public static List<Polygon> renderPreview(EquipmentShape shape, RenderDetail detail) {
+        return renderPreview(shape, detail, new double[shape.nozzles().size()]);
+    }
+
+    public static List<Polygon> renderPreview(EquipmentShape shape, RenderDetail detail, double[] nozzleOutside) {
         var g = geometry(shape, detail);
         var out = new ArrayList<Polygon>();
         for (var facet : g.mesh.facets()) out.addAll(Mesh.tiled(facet));
-        for (int nozzle = 0; nozzle < g.nozzles.size(); nozzle++) for (var facet : g.nozzle(nozzle, 0).facets()) out.addAll(Mesh.tiled(facet));
+        for (int nozzle = 0; nozzle < g.nozzles.size(); nozzle++) {
+            int code = nozzleOutside[nozzle] > 0 ? PipeSizes.code(nozzleOutside[nozzle]) : 0;
+            for (var facet : g.nozzle(nozzle, code).facets()) out.addAll(Mesh.tiled(facet));
+        }
         if(g.instruments.probes().stream().anyMatch(p->!p.manual())){
             out.addAll(InstrumentWiring.atlas(instrumentWiring(shape,Set.of(),detail).polygons()));
             for(var probe:g.instruments.probes())if(!probe.manual()&&probe.display())out.addAll(InstrumentGeometry.previewHead(probe));

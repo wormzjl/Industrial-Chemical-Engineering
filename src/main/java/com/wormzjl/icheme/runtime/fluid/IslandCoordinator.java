@@ -1103,7 +1103,7 @@ public final class IslandCoordinator {
             var side=coupled.computeIfAbsent(pipe,p->{var made=new Coupled(p,ExchangerCoupling.partnerOf(island.graph,p),ExchangerCoupling.kindOf(island.graph,p));pairSides.computeIfAbsent(made.pair(),k->new ArrayList<>(2)).add(made);return made;});
             if(side.current==null){
                 double rate=island.lastResult.map(last->last.advancedSeconds()>0?ExchangerCoupling.heat(last,pipe)/last.advancedSeconds():0.).orElse(0.);
-                side.record(new SideRecord(island.clock.committedTick(),ExchangerCoupling.stream(island.graph,island.lastResult.map(PassiveIntervalSolver.Result::endpointFlows).orElse(null),pipe,island.model),rate));
+                side.record(new SideRecord(island.clock.committedTick(),coupling.streamWithFeed(island.graph,island.lastResult.map(PassiveIntervalSolver.Result::endpointFlows).orElse(null),pipe,island.model),rate));
                 // Its last span from its last interval (a loaded island's; a certified one replays that interval's rate up to its committed
                 // tick): behind the fence the only span its other side may still read past its own start.
                 island.lastResult.ifPresent(last->{long end=island.clock.committedTick(),start=Math.max(0,end-Math.round(settings.time.ticks(last.advancedSeconds())));if(end>start)side.book(start,end,ExchangerCoupling.heat(last,pipe));});

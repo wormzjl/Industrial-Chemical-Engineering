@@ -173,7 +173,17 @@ public final class FluidNetwork {
                 requirePhaseAxis(view.pipeInfo().contents().phaseMoles(),components.size());
             }
             if(view.state()!=null)requirePhaseAxis(view.state().phaseMoles(),components.size());
-            if(view.heat()!=null)for(var port:view.heat().ports())requirePhaseAxis(port.phaseMoles(),components.size());
+            if(view.heat()!=null) {
+                for(var port:view.heat().ports())requireNozzleStreamAxis(port,components);
+                var exchanger=view.heat().exchanger();
+                if(exchanger!=null)for(var side:new FluidView.ExchangerSide[]{exchanger.tube(),exchanger.shell()}) {
+                    if(side==null)continue;
+                    requireNozzleStreamAxis(side.inlet(),components);
+                    requireNozzleStreamAxis(side.outlet(),components);
+                    requireNozzleStreamAxis(side.nozzleInlet(),components);
+                    requireNozzleStreamAxis(side.nozzleOutlet(),components);
+                }
+            }
             for(var transfer:view.pipeHistory()){requirePhaseAxis(transfer.forward().phaseMoles(),components.size());requirePhaseAxis(transfer.reverse().phaseMoles(),components.size());}
             // A crystal (owner decision D23) is made of a component of the axis, wherever the view shows solids.
             if(view.state()!=null)requireCrystalAxis(view.state().solids(),components);
@@ -255,6 +265,23 @@ public final class FluidNetwork {
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
+    /** Thermal trim may be operated from either side of the exchanger. The server finds the fitted side. */
+    public record TrimPayload(int menuId,BlockPos position,long identity,long revision,long command,
+                              HeatUnit.Mode mode,double target,double lowLimit,double share) implements CustomPacketPayload {
+        public static final Type<TrimPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_exchanger_trim"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,TrimPayload> STREAM_CODEC=new StreamCodec<>() {
+            @Override public TrimPayload decode(RegistryFriendlyByteBuf b) {
+                return new TrimPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readLong(),b.readVarLong(),
+                        b.readEnum(HeatUnit.Mode.class),b.readDouble(),b.readDouble(),b.readDouble());
+            }
+            @Override public void encode(RegistryFriendlyByteBuf b,TrimPayload p) {
+                b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeLong(p.revision);b.writeVarLong(p.command);
+                b.writeEnum(p.mode);b.writeDouble(p.target);b.writeDouble(p.lowLimit);b.writeDouble(p.share);
+            }
+        };
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
+
     public record RecoverPayload(int menuId,BlockPos position,long identity,long revision,long command) implements CustomPacketPayload {
         public static final Type<RecoverPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_recover_solids"));
         public static final StreamCodec<RegistryFriendlyByteBuf,RecoverPayload> STREAM_CODEC=new StreamCodec<>() {
@@ -348,6 +375,9 @@ public final class FluidNetwork {
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         registrar.playToServer(EditPayload.TYPE,EditPayload.STREAM_CODEC,FluidNetwork::edit);
+        registrar.playToServer(TrimPayload.TYPE,TrimPayload.STREAM_CODEC,(payload,context)->{
+            if(context.player() instanceof ServerPlayer player)exchangerTrim(payload,player);
+        });
         registrar.playToServer(RecoverPayload.TYPE,RecoverPayload.STREAM_CODEC,FluidNetwork::recover);
         registrar.playToServer(ConverterEditPayload.TYPE,ConverterEditPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)converterEdit(payload,player);});
         registrar.playToServer(PartnerPayload.TYPE,PartnerPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)openPartner(payload,player);});
@@ -578,8 +608,45 @@ public final class FluidNetwork {
     }
     private static void edit(EditPayload payload,IPayloadContext context){if(context.player() instanceof ServerPlayer player)edit(payload,player);}
 
+    public static void sendExchangerTrim(FluidDeviceMenu menu,long revision,long command,HeatUnit.Control control) {
+        PacketDistributor.sendToServer(new TrimPayload(menu.containerId,menu.position(),menu.identity(),revision,command,
+                control.mode(),control.target(),control.lowLimit(),control.share()));
+    }
+
+    static void exchangerTrim(TrimPayload payload,ServerPlayer player) {
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
+        FluidWorldAuthority.find(player.server).ifPresent(world->{
+            if(!allowed(world,player,menu,payload.command))return;
+            try {
+                var control=new HeatUnit.Control(payload.mode,payload.target,payload.lowLimit,payload.share);
+                var record=trimSide(world,registration(world,menu,payload.command,payload.revision));
+                record.device().heat().withTrim(control);
+                if(control.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE)world.model().domain().requireInputTemperature(control.target());
+                if(control.lowLimit()>0)world.model().domain().requireInputTemperature(control.lowLimit());
+                var request=new DeviceEdit(world,menu,player,payload.command,payload.revision,null,null,control);
+                if(!world.queueDeviceSettings(record.device().id(),DEVICE_EDITS,request))
+                    world.input(menu,payload.command,null,"The device is unavailable or its command queue is full",null);
+            } catch(RuntimeException rejected) {
+                world.input(menu,payload.command,null,reason(rejected),null);
+            }
+        });
+    }
+
+    private static WorldTopologyLedger.Registration trimSide(FluidWorldAuthority world,WorldTopologyLedger.Registration own) {
+        var heat=own.device().heat();
+        if(heat!=null&&heat.fittedBypass())return own;
+        if(heat!=null&&heat.physicalBypassOnly()) {
+            var partner=world.registrations().get(heat.partner());
+            var other=partner==null?null:partner.device().heat();
+            if(other!=null&&other.fittedBypass()&&other.exchangerBypass()==heat.exchangerBypass()
+                    &&other.partner()==own.device().id())return partner;
+        }
+        throw new IllegalArgumentException("This exchanger has no installed bypass");
+    }
+
     private record DeviceEdit(FluidWorldAuthority world, FluidDeviceMenu menu, ServerPlayer player, long command,
-                              long revision, Controls baseline, Controls asked) {}
+                              long revision, Controls baseline, Controls asked, HeatUnit.Control trim) {}
     private record DeviceEdits(WorldTopologyLedger.Registration record, Controls projected, EditPlan plan,
                                List<DeviceEdit> accepted) {}
     private static final ColumnOperatorQueue.Batch<DeviceEdit> DEVICE_EDITS =
@@ -597,7 +664,7 @@ public final class FluidNetwork {
                 var current = editControls(world, record);
                 prepareEdit(world, record, validBurnerStop(world, record.device().heat(), current, controls));
                 var baseline = menu.draftBaseline(payload.revision, current);
-                var request = new DeviceEdit(world, menu, player, payload.command, payload.revision, baseline, controls);
+                var request = new DeviceEdit(world, menu, player, payload.command, payload.revision, baseline, controls, null);
                 if (world.queueDeviceSettings(menu.identity(), DEVICE_EDITS, request))
                     menu.rememberDraft(payload.revision, controls);
                 else
@@ -623,18 +690,31 @@ public final class FluidNetwork {
             var menu = request.menu();
             try {
                 var record = registration(world, menu, request.command(), request.revision());
+                if (request.trim() != null) record = trimSide(world, record);
                 var heat = record.device().heat();
                 long id = record.device().id();
                 long key = heat != null && heat.burners() && heat.partner() > 0 ? Math.min(id, heat.partner()) : id;
                 var same = devices.get(key);
-                var current = same == null ? editControls(world, record) : same.projected();
-                var baseline = preceding.getOrDefault(menu, request.baseline());
-                var combined = validBurnerStop(world, heat, current, mergeEdits(current, baseline, request.asked()));
-                var plan = prepareEdit(world, record, combined);
+                var combined = same == null ? editControls(world, record) : same.projected();
+                EditPlan plan;
+                if (request.trim() != null) {
+                    // Project station and trim on one registration revision; either menu can send either field.
+                    var base = same == null ? new EditPlan(record.device(), record.spec(), null) : same.plan();
+                    var device = base.device().withHeat(base.device().heat().withTrim(request.trim()));
+                    plan = new EditPlan(device, base.spec(), base.still());
+                } else {
+                    var baseline = preceding.getOrDefault(menu, request.baseline());
+                    combined = validBurnerStop(world, heat, combined, mergeEdits(combined, baseline, request.asked()));
+                    plan = prepareEdit(world, record, combined);
+                    if (same != null && heat != null && heat.fittedBypass()) {
+                        var device = plan.device().withHeat(plan.device().heat().withTrim(same.plan().device().heat().trim()));
+                        plan = new EditPlan(device, plan.spec(), plan.still());
+                    }
+                    preceding.put(menu, request.asked());
+                }
                 var accepted = same == null ? new ArrayList<DeviceEdit>() : same.accepted();
                 accepted.add(request);
                 devices.put(key, new DeviceEdits(record, combined, plan, accepted));
-                preceding.put(menu, request.asked());
             } catch (RuntimeException rejected) {
                 world.input(menu, request.command(), null, reason(rejected), null);
             }
@@ -834,6 +914,8 @@ public final class FluidNetwork {
                 }
                 else if(heat.controllable()&&controls.heat!=null) {
                     var c=controls.heat;
+                    if(heat.physicalBypassOnly()&&(c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE||c.mode()==HeatUnit.Mode.DUTY))
+                        throw new IllegalArgumentException("Operate the installed bypass through Thermal trim.");
                     if(c.mode()==HeatUnit.Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires to a set point.");
                     if(c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE)world.model().domain().requireInputTemperature(c.target());
                     if(c.lowLimit()>0)world.model().domain().requireInputTemperature(c.lowLimit());

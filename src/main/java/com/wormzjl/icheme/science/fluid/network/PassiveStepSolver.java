@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.thermo.NumericalBox;
 import java.util.*;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
+import org.jetbrains.annotations.Nullable;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.transport.SlurryTransport;
 
@@ -1503,14 +1504,25 @@ public final class PassiveStepSolver {
             var read=reads.getOrDefault(pipe.id(),ExchangerRelay.Read.NONE);var partner=read.partner();
             var operation=read.operation();int valve=operation==null?-1:valvePipe(graph,operation.valve());
             boolean bypassed=valve>=0&&!operation.feed()&&flow>=0;
+            var physical=operation==null?null:operation.physicalBypass();
+            var trim=physical==null?null:physical.controller();
+            int trimValve=trim==null?-1:valvePipe(graph,physical.valve());
+            // Leave the branch to its hydraulic law until an accepted forward flow supplies a trim basis.
+            double around=trimValve>=0&&known?flows[trimValve]:0;
+            double feed=physical==null||physical.feed()==null?flow+around:physical.feed().flow(graph,flows);
+            double product=physical==null||physical.product()==null?flow+around:physical.product().flow(graph,flows);
+            boolean trimValid=trimValve>=0&&known&&flow>=0&&around>=0&&feed>0&&product>=0;
+            double trimTarget=Double.NaN;
             if(bypassed) {
                 // The side's stream as its controller sees it: what crosses it and what the bypass valve passes.
-                double around=known?Math.max(0,flows[valve]):0;flow+=around;
-                side=side.withInputs(side.wall(),flow>0?around/flow:0,side.giveBack(),side.active(),side.limit());
+                double legacyAround=known?Math.max(0,flows[valve]):0;flow+=legacyAround;
+                side=side.withInputs(side.wall(),flow>0?legacyAround/flow:0,side.giveBack(),side.active(),side.limit());
             }
             double[] flat=new double[side.cells()];Arrays.fill(flat,start.temperature());
             var planned=side.withInputs(flat,side.bypass(),0,1).withConductance(null);
             double regulated=Double.NaN;
+            if(trimValid&&trim.target()==HeatControl.Target.MANUAL&&trim.lowLimit()==0)
+                trimTarget=(1-trim.manual())*feed;
             if(PortStreams.endMass(model,start,port,pipe.volume())>0) {
                 double own=PortStreams.endSpecificEnthalpy(model,start,port,pipe.volume()),low=start.temperature(),high=low;
                 // A kettle's tube side reads its pool (W7): the vessel's contents, isothermal, no stream.
@@ -1523,9 +1535,15 @@ public final class PassiveStepSolver {
                 var curve=PortStreams.spanned(model,start,port,pipe.volume(),low,high,side.films(),checkpoint);
                 var other=!drawn||pool?null:PortStreams.spanned(partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),checkpoint);
                 var stream=curve==null?null:new ExchangerRelay.Stream(curve,own,flow,side,true);
+                var remote=other==null?null:new ExchangerRelay.Stream(other,PortStreams.endSpecificEnthalpy(partnerModel(partner),partner.donor(),partner.port(),partner.volume()),partner.massFlow(),partner.law(),false);
                 if(stream!=null&&pool)planned=ExchangerRelay.plan(side,stream,partner.bath(),read);
-                else if(stream!=null)planned=ExchangerRelay.plan(side,stream,
-                        other==null?null:new ExchangerRelay.Stream(other,PortStreams.endSpecificEnthalpy(partnerModel(partner),partner.donor(),partner.port(),partner.volume()),partner.massFlow(),partner.law(),false),read,seconds);
+                else if(stream!=null)planned=ExchangerRelay.plan(side,stream,remote,read,seconds);
+                // Fit the trim target on the combined feed. Only the accepted passage flow sets the physical wall and duty.
+                if(trimValid&&Double.isNaN(trimTarget)&&stream!=null) {
+                    var virtual=side.withInputs(side.wall(),Math.clamp(around/feed,0,1),0,1).withControl(trim);
+                    var demand=ExchangerRelay.plan(virtual,new ExchangerRelay.Stream(curve,own,feed,virtual,true),remote,read,seconds);
+                    trimTarget=demand.bypass()*feed;
+                }
                 // A column's water side (U2): the flow that carries the heat the column asks for, the water rising its range but
                 // staying under the ceiling; water at or over the ceiling can take nothing, and its valve holds. A column's heating
                 // side (W4, a reboiler's tubes) gives its heat down to the floor: the flow is the heat rate over h(inlet) − h(floor);
@@ -1545,20 +1563,27 @@ public final class PassiveStepSolver {
                 double share=planned.bypass();target=share*flow;
                 planned=planned.withInputs(planned.wall(),0,share<.99?planned.giveBack()/(1-share):planned.giveBack(),planned.active(),planned.limit());
             } else if(valve>=0&&operation.column())target=regulated;
-            else if(valve>=0&&operation.feed()&&partner!=null)target=operation.ratio()*Math.abs(partner.massFlow());
-            if(!Double.isNaN(target)) {
-                var driven=pipes==null?graph.pipes().get(valve):pipes.get(valve);var valveLaw=(FlowControl.ControlValve)driven.control();
-                if(valveLaw.source()!=FlowControl.ValveSource.MASS_FLOW||Math.abs(target-valveLaw.massTarget())>VALVE_DEADBAND*Math.max(valveLaw.massTarget(),target)+1e-6) {
-                    if(pipes==null)pipes=new ArrayList<>(graph.pipes());
-                    pipes.set(valve,driven.withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,valveLaw.targetPressure(),Math.max(0,target),valveLaw.volumeTarget(),valveLaw.sensor(),valveLaw.revision())));
-                }
-            }
+            else if(valve>=0&&operation.feed()&&partner!=null)target=operation.ratio()*Math.abs(partner.feedMassFlow());
+            pipes=withValveTarget(graph,pipes,valve,target);
+            pipes=withValveTarget(graph,pipes,trimValve,trimTarget);
             // The unit's UA (D16) is a reading: one within its deadband of the last stands, so a steady plant keeps its graph.
             if(planned.equals(law)&&ExchangerRelay.Conductance.same(planned.conductance(),law.conductance()))continue;
             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
             pipes.set(e,pipe.withHeat(planned));
         }
         return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
+    }
+    private static @Nullable List<PassiveNetwork.Pipe> withValveTarget(PassiveNetwork graph,
+            @Nullable List<PassiveNetwork.Pipe> pipes,int valve,double target) {
+        if(Double.isNaN(target))return pipes;
+        var driven=(pipes==null?graph.pipes():pipes).get(valve);
+        var law=(FlowControl.ControlValve)driven.control();
+        if(law.source()==FlowControl.ValveSource.MASS_FLOW
+                &&Math.abs(target-law.massTarget())<=VALVE_DEADBAND*Math.max(law.massTarget(),target)+1e-6)return pipes;
+        if(pipes==null)pipes=new ArrayList<>(graph.pipes());
+        pipes.set(valve,driven.withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,
+                law.targetPressure(),Math.max(0,target),law.volumeTarget(),law.sensor(),law.revision())));
+        return pipes;
     }
     /** A planned valve target within this share of the valve's stands (W8): a steady plant keeps its graph, so it certifies. */
     public static final double VALVE_DEADBAND=1e-3;

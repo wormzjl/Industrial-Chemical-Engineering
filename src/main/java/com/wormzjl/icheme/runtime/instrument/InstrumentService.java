@@ -220,6 +220,21 @@ public final class InstrumentService {
     public void discardHost(long id){recover(id,null,null,null,false);}
     public void recover(long id,Level level,BlockPos position,Instrument.Type legacy,boolean drop){recoverSensors(id,null,level,position,drop);for(var i:store.host(id))if(store.remove(i.key(),i.instance())!=null){if(drop)refund(null,level,position,item(i));samples.remove(i.instance());}var fitting=store.legacy(id);if(fitting!=null&&store.removeLegacy(id,fitting.instance())!=null&&drop)refund(null,level,position,item(fitting));var relief=store.relief(id);if(relief!=null&&store.removeRelief(id,relief.instance())!=null&&drop)refund(null,level,position,item(relief));forget(id);}
     public void legacyInstalled(long host,Instrument.Type type){legacyInstalled(host,type,0);}
+    /** Selects a newly built package's valve-mounted flowmeter at a closed mass-flow target. */
+    public UUID installLocalFlowmeter(long valve) {
+        var key = new Instrument.Key(valve, "valve_sensor");
+        var device = world.registrations().get(valve).device();
+        var law = (com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve) device.control();
+        var sensor = store.installSensor(key, UUID.randomUUID(), Sensor.Kind.FLOW, store.revision(valve));
+        if (sensor == null) throw new IllegalStateException("The new valve's flowmeter mount is occupied");
+        world.flowmeter(valve, true);
+        var selected = com.wormzjl.icheme.runtime.control.ValveSignal.select(law, sensor.instance(), Sensor.Kind.FLOW,
+                com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW,
+                law.targetPressure(), 0, law.volumeTarget());
+        editSensorValve(world.registrations().get(valve), selected);
+        bind(world.instrumentHost(valve));
+        return sensor.instance();
+    }
     /** An installed pipe fitting's record, with an orifice plate's bore ratio ({@code ratio}, else 0). */
     public void legacyInstalled(long host,Instrument.Type type,double ratio){store.installLegacy(host,type,ratio);if(type==Instrument.Type.PRESSURE_VALVE){store.modular.add(host);store.setDirty();}bind(world.instrumentHost(host));}
     /** The type of the pipe fitting the store holds for {@code host}, or null: the fact a pipe block's fitting is drawn from. */

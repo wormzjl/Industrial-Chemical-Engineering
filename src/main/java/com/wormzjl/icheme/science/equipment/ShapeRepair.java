@@ -21,6 +21,16 @@ import org.jetbrains.annotations.Nullable;
  * no longer has is {@link Read#retired}: its structure is removed whole (owner decision D6).
  */
 public final class ShapeRepair {
+    public static EquipmentShape.ExchangerBypass exchangerBypass(String saved, EquipmentShape.ExchangerBypass fallback,
+                                                                  java.util.function.Consumer<String> repairs) {
+        try {
+            return EquipmentShape.ExchangerBypass.valueOf(saved);
+        } catch (IllegalArgumentException invalid) {
+            repairs.accept("exchanger bypass " + saved + " -> " + fallback.name());
+            return fallback;
+        }
+    }
+
     /** The saved name of the retired condensing turbine kind: it reads as a steam turbine exhausting to a condenser. */
     static final String CONDENSING_TURBINE = "CONDENSING_TURBINE";
     /**

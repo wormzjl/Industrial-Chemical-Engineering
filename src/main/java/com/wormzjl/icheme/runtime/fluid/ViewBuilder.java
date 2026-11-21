@@ -210,6 +210,8 @@ final class ViewBuilder {
                 for(var a:alarms)if(!view.status().contains(a))view=view.withStatus(view.status()+" / "+a);
             }
         }
+        if(view.heat()==null&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER)
+            view=view.withHeat(new FluidView.Heat(heat.unit().name(),heat.side().name(),heat.partner()!=0,0,0,null,null,null,null,null,null));
         if(view.heat()!=null) {
             var source=authority.heatSource(islands);
             view=view.withHeat(HeatPresentation.complete(view.heat(),id,heat,law,source));
@@ -245,7 +247,7 @@ final class ViewBuilder {
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
             var heat = registration.device().heat();
-            if (heat != null && heat.burners()) {
+            if (heat != null && (heat.burners() || heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER)) {
                 view = heatReadings(view, id, heat, null, islands);
                 var integrity = wall(id, registration);
                 if (integrity != null) view = view.withIntegrity(integrity, null);

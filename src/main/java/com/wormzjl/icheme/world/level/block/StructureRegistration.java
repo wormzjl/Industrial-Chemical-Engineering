@@ -205,7 +205,7 @@ final class StructureRegistration {
         var placing = new ArrayList<FluidWorldAuthority.UnitSide>();
         for (int i = 0; i < sides.size(); i++) {
             var side = sides.get(i);
-            placing.add(new FluidWorldAuthority.UnitSide(Positions.of(level, nodes.get(i)), sidePorts(level, vessel, side), side.passage(), new HeatUnit(unit, side.side(), side.area(), 0).withFans(HeatSides.fans(shape)).withExchangerType(shape.exchangerType())));
+            placing.add(new FluidWorldAuthority.UnitSide(Positions.of(level, nodes.get(i)), sidePorts(level, vessel, side), side.passage(), new HeatUnit(unit, side.side(), side.area(), 0).withFans(HeatSides.fans(shape)).withExchangerType(shape.exchangerType()).withExchangerBypass(shape.exchangerBypass())));
         }
         // A kettle's shell (W7): a closed vessel at its pool's node, its phase ports the drum's, its surface its tubes'.
         var pool = HeatSides.pool(shape.kind()) ? new FluidWorldAuthority.UnitVessel(Positions.of(level, nodes.get(sides.size())), ports(level, vessel), shape.volume(), shape.levelHeight(),
@@ -291,7 +291,8 @@ final class StructureRegistration {
             var node = nodes.get(i);
             var device = record.device();
             // An air cooler's fans follow the drawing (W5), as its surface does.
-            var moved = device.withPlacement(Positions.of(level, node), sidePorts(level, vessel, side)).withGeometry(side.passage()).withHeat(device.heat().withArea(side.area()).withFans(HeatSides.fans(vessel.shape())));
+            var moved = device.withPlacement(Positions.of(level, node), sidePorts(level, vessel, side)).withGeometry(side.passage()).withHeat(device.heat().withArea(side.area()).withFans(HeatSides.fans(vessel.shape()))
+                    .withExchangerBypass(vessel.shape().exchangerBypass()));
             if (!moved.equals(device)) world.edit(device.id(), record.revision(), moved, record.spec());
             for (var other : nodes)
                 if (!other.equals(node) && level.getBlockEntity(other) instanceof EquipmentShellBlockEntity stale && stale.fluidIdentity() == device.id()) stale.releaseIdentity();

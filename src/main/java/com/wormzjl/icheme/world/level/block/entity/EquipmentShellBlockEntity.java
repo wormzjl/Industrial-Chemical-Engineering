@@ -667,6 +667,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      */
     public static void writeShape(CompoundTag tag, EquipmentShape shape) {
         if (shape.kind() == EquipmentShape.Kind.EXCHANGER) tag.putString("ExchangerType", shape.exchangerType().name());
+        if (shape.exchangerBypass() != EquipmentShape.ExchangerBypass.LEGACY)
+            tag.putString("ExchangerBypass", shape.exchangerBypass().name());
         tag.putString("Kind", shape.kind().name().toLowerCase(Locale.ROOT));
         tag.putDouble("Diameter", shape.diameter());
         tag.putDouble("TangentLength", shape.tangentLength());
@@ -737,6 +739,17 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             var repairs = new java.util.ArrayList<>(read.repairs());
             var type = ShapeRepair.exchangerType("exchanger type", tag.getString("ExchangerType"), repairs::add);
             read = new ShapeRepair.Read(read.shape().withExchangerType(type), read.retired(), repairs);
+        }
+        if (read.shape() != null && tag.contains("ExchangerBypass")) {
+            var repairs = new java.util.ArrayList<>(read.repairs());
+            var shape = read.shape();
+            if (shape.kind() == EquipmentShape.Kind.EXCHANGER) {
+                shape = shape.withExchangerBypass(ShapeRepair.exchangerBypass(tag.getString("ExchangerBypass"),
+                        EquipmentShape.ExchangerBypass.NONE, repairs::add));
+            } else {
+                repairs.add("bypass piping on a " + shape.kind().name().toLowerCase(Locale.ROOT) + " -> none");
+            }
+            read = new ShapeRepair.Read(shape, read.retired(), repairs);
         }
         if (read.shape() != null && read.shape().kind() == EquipmentShape.Kind.BATCH_STILL) {
             // Shape fields 11: a still saved without its options is the default still; a refused field is repaired to its default.

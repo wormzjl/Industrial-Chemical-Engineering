@@ -1395,6 +1395,80 @@ class FluidFactsCompatTest {
         return world;
     }
 
+    void writeExchangerBypassFixture(Path target) throws IOException {write(image(exchangerBypassWorld()),target);}
+
+    /** Every new bypass policy and its durable trim and ownership facts. */
+    private EventPathWorld exchangerBypassWorld() {
+        var world=world();
+        var spec=FluidDeviceSpec.water();
+        for(var policy:List.of(EquipmentShape.ExchangerBypass.NONE,EquipmentShape.ExchangerBypass.TUBE,EquipmentShape.ExchangerBypass.SHELL)) {
+            int x=100+40*policy.ordinal();
+            var shape=EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER,2,8,EquipmentShape.Heading.NORTH,4)
+                    .withExchangerBypass(policy);
+            var origin=new PhysicalFluidTopology.Position(EventPathWorld.DIM,x,64,0);
+            var route=com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.of(shape);
+            var ids=new ArrayList<Long>();
+            var edits=new ArrayList<WorldTopologyLedger.Edit>();
+            long tube=world.ledger.nextIdentity(),shell=tube+1;
+            var tubeUnit=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.TUBE,90,shell)
+                    .withExchangerBypass(policy).withControl(new HeatUnit.Control(HeatUnit.Mode.RATIO,.75,0,0));
+            var shellUnit=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,90,tube).withExchangerBypass(policy);
+            if(tubeUnit.fittedBypass())tubeUnit=tubeUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,320,289,.25));
+            if(shellUnit.fittedBypass())shellUnit=shellUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.DUTY,25000,0,.4));
+            edits.add(new WorldTopologyLedger.Edit(tube,new WorldTopologyLedger.Registration(
+                    heatSide(tube,x,-5,HeatSides.tubePassage(2,8),tubeUnit),spec,0)));
+            edits.add(new WorldTopologyLedger.Edit(shell,new WorldTopologyLedger.Registration(
+                    heatSide(shell,x,-9,HeatSides.shellPassage(2,8),shellUnit),spec,0)));
+            long next=shell+1;
+            UUID meter=null;
+            var supports=new ArrayList<Long>();
+            if(route!=null) {
+                meter=new UUID(1,policy.ordinal());
+                for(var pipe:route.pipes()) {
+                    var cell=pipe.cell();
+                    var at=new PhysicalFluidTopology.Position(origin.dimension(),origin.x()+cell.x(),origin.y()+cell.y(),origin.z()+cell.z());
+                    boolean valve=cell.equals(route.valve());
+                    FlowControl law=valve?new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,meter,1):new FlowControl.Passive();
+                    var device=PhysicalFluidTopology.Device.builder(next,at,Kind.PIPE,Direction.valueOf(pipe.facing().name()),
+                            new PipeResistance.Geometry(1,route.bore(),PipeResistance.DEFAULT_ROUGHNESS_METRES,0),law)
+                            .joints(pipe.joints()).build();
+                    edits.add(new WorldTopologyLedger.Edit(next,new WorldTopologyLedger.Registration(device,spec,0)));
+                    ids.add(next++);
+                }
+                for(var support:route.supports())supports.add(net.minecraft.core.BlockPos.asLong(support.x(),support.y(),support.z()));
+            }
+            world.registry.submit(edits,next,null);
+            world.ledger.structure(origin,WorldTopologyLedger.Structure.of(shape,Paint.DEFAULT,
+                    "Exchanger "+policy,ids,meter,supports));
+        }
+        world.runTo(630);
+        return world;
+    }
+
+    @Test void anExchangerKeepsItsFittedTrimAndFeedSettingThroughBothLoadRoutes() throws IOException {
+        var fixture=CORPUS.resolve("schema-35");
+        if(!Files.isDirectory(fixture))return; // The general corpus gate writes the missing fixture.
+        var installed=read(fixture);
+        for(var data:List.of(installed,edited(installed,core->core.putInt("StateFormat",Integer.MAX_VALUE)))) {
+            var saved=load(data,key->key.on(model),CATALOG).world().orElseThrow();
+            var heat=saved.active().values().stream().map(r->r.device().heat()).filter(h->h!=null&&h.fittedBypass()).toList();
+            assertEquals(2,heat.size());
+            for(var side:heat) {
+                var unit=(HeatSide)side.heatSide();
+                assertEquals(0,unit.bypass());
+                assertNull(unit.control());
+                if(side.side()==HeatSides.Side.TUBE) {
+                    assertEquals(HeatUnit.Mode.RATIO,side.control().mode());
+                    assertEquals(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,320,289,.25),side.trim());
+                } else assertEquals(new HeatUnit.Control(HeatUnit.Mode.DUTY,25000,0,.4),side.trim());
+            }
+            assertEquals(2,saved.builds().structures().values().stream().filter(s->s.bypassMeter()!=null&&!s.bypassPipes().isEmpty()).count());
+        }
+        var legacy=load(read(CORPUS.resolve("schema-33")),key->key.on(model),CATALOG).world().orElseThrow();
+        assertTrue(legacy.active().values().stream().map(r->r.device().heat()).filter(Objects::nonNull)
+                .allMatch(h->h.exchangerBypass()==EquipmentShape.ExchangerBypass.LEGACY&&h.trim().equals(HeatUnit.Control.OFF)));
+    }
+
     /**
      * Every corpus image rebuilds from its facts to the registry, vessel count and stock it was written with. The image
      * of this build's schema must exist (AGENTS.md: a facts-schema change adds one); when it is missing the test writes
@@ -1404,9 +1478,7 @@ class FluidFactsCompatTest {
         var current=CORPUS.resolve("schema-"+FluidFacts.SCHEMA);
         if(!Files.isDirectory(current)) {
             var written=Path.of("build/compat/fluid/schema-"+FluidFacts.SCHEMA);
-            var world=FluidFacts.SCHEMA==34?furnaceBufferWorld():corpusWorld();
-            if(FluidFacts.SCHEMA!=34)crossflow(world);
-            write(image(world),written);
+            writeExchangerBypassFixture(written);
             fail("No corpus image of facts schema "+FluidFacts.SCHEMA+": copy "+written.toAbsolutePath()+" to "+current);
         }
         try(var images=Files.list(CORPUS)) {
@@ -1631,6 +1703,7 @@ class FluidFactsCompatTest {
             // Schema 11: an air cooler's fans, written only where known, as an older image has none.
             if(h!=null&&h.fanCount()>0)text.append(":fans=").append(h.fanCount());
             if(h!=null&&h.exchangerType()!=com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD)text.append(":type=").append(h.exchangerType());
+            if(h!=null&&h.physicalBypassOnly())text.append(":bypass=").append(h.exchangerBypass()).append(":trim=").append(h.trim());
         }
         return text.toString();
     }

@@ -31,12 +31,19 @@ public final class ExchangerRelay {
      * its heat side, whose surface, films and bypass it passes the cells with. A kettle's pool (W7) is read as its vessel's
      * contents alone ({@link #pool(PassiveNetwork.Reservoir)}): no stream, no heat side.
      */
-    public record Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model) {
+    public record Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,
+                          @Nullable Bath bath,@Nullable FluidThermodynamics model,double feedMassFlow) {
+        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,
+                       @Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model) {
+            this(donor,port,volume,massFlow,law,bath,model,massFlow);
+        }
         public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,@Nullable Bath bath){this(donor,port,volume,massFlow,law,bath,null);}
         /** This read with the model of the island it was taken from (batch 2026-11-04-refinery-compounds, V2: an island carries its own
          * compound list, so the reading side evaluates its partner's stream on the partner's model); null reads it on the reader's own. */
-        public Partner withModel(@Nullable FluidThermodynamics value){return new Partner(donor,port,volume,massFlow,law,bath,value);}
-        public Partner {Objects.requireNonNull(donor);Objects.requireNonNull(port);if(!Double.isFinite(massFlow)||!(volume>=0)||(law==null)==(bath==null)||bath!=null&&massFlow!=0)throw new IllegalArgumentException("Invalid partner read");}
+        public Partner withModel(@Nullable FluidThermodynamics value){return new Partner(donor,port,volume,massFlow,law,bath,value,feedMassFlow);}
+        /** The reference feed includes the bypass; the thermal balance still uses the body flow. */
+        public Partner withFeedMassFlow(double feed) {return new Partner(donor,port,volume,massFlow,law,bath,model,feed);}
+        public Partner {Objects.requireNonNull(donor);Objects.requireNonNull(port);if(!Double.isFinite(massFlow)||!Double.isFinite(feedMassFlow)||!(volume>=0)||(law==null)==(bath==null)||bath!=null&&massFlow!=0)throw new IllegalArgumentException("Invalid partner read");}
         public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,HeatSide law){this(donor,port,volume,massFlow,law,null);}
         /** A kettle's pool as its tube side reads it: vessel {@code node}'s contents at its temperature and film ({@link Pool#film}),
          * or null where it holds no fluid (it then takes no heat). */
@@ -61,7 +68,13 @@ public final class ExchangerRelay {
      * 2026-11-02-process-simulator), the flow that carries the heat the column asks for ({@link Read#heatRate}) with the water
      * rising {@code rise} K, never past the column's ceiling ({@link Read#ceiling}).
      */
-    public record Operation(long valve,boolean feed,double ratio,double rise) {
+    public record Operation(long valve,boolean feed,double ratio,double rise,@Nullable PhysicalBypass physicalBypass) {
+        public Operation(long valve,boolean feed,double ratio,double rise){this(valve,feed,ratio,rise,null);}
+        /** The independent fitted branch, attached to a feed-station operation when both are in use. */
+        public static Operation withPhysicalBypass(@Nullable Operation station, PhysicalBypass bypass) {
+            if(station==null)return new Operation(0,false,0,0,bypass);
+            return new Operation(station.valve,station.feed,station.ratio,station.rise,bypass);
+        }
         public Operation {if(feed&&!((ratio>0)!=(rise>0)&&Double.isFinite(ratio+rise)&&ratio>=0&&rise>=0)||!feed&&(ratio!=0||rise!=0))throw new IllegalArgumentException("Invalid exchanger operation");}
         public static Operation bypass(long valve){return new Operation(valve,false,0,0);}
         public static Operation feed(long valve,double ratio){return new Operation(valve,true,ratio,0);}
@@ -73,6 +86,23 @@ public final class ExchangerRelay {
     public record Bath(double temperature,double film) {
         public Bath {if(!(temperature>0)||!(film>0)||!Double.isFinite(temperature+film))throw new IllegalArgumentException("Invalid bath");}
     }
+    /** A physical tee leg and its nominal flow direction relative to the compiled pipe. */
+    public record FlowTap(long pipe,boolean forward) {
+        public double flow(PassiveNetwork graph,double[] flows) {
+            if(flows==null||flows.length!=graph.pipes().size())return Double.NaN;
+            for(int i=0;i<graph.pipes().size();i++)if(graph.pipes().get(i).id()==pipe)return forward?flows[i]:-flows[i];
+            return Double.NaN;
+        }
+    }
+
+    /** A fitted branch's hardware and trim setting. An unavailable actuator has no controller for this slice. */
+    public record PhysicalBypass(long valve,@Nullable HeatControl controller,@Nullable FlowTap feed,@Nullable FlowTap product) {
+        public PhysicalBypass(long valve,HeatControl controller){this(valve,controller,null,null);}
+        public PhysicalBypass {
+            if(valve<0||valve==0&&controller!=null)throw new IllegalArgumentException("Invalid bypass valve");
+        }
+    }
+
     /**
      * One coupled side's slice inputs, read on the server at its dispatch: the other side as read ({@code partner}, null
      * where none is known), whether it counts as {@code stopped} (no island, held, phase-parked: it then moves no heat and

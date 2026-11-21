@@ -13,6 +13,7 @@ import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.SentDesign;
@@ -86,7 +87,7 @@ public final class EquipmentNetwork {
      */
     public record ConstructorPayload(BlockPos position, double diameter, int tangentLength, int form, int support, int forward, int right, int up,
                                      int[] trays, int[] connections, int[] paint, int[] bank, boolean boot, int outlet, int[] turns, Action action, int[] towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
-                                     com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, long afterImport, int editedFields) implements CustomPacketPayload {
+                                     com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, long afterImport, int editedFields, ExchangerBypass exchangerBypass) implements CustomPacketPayload {
         public ConstructorPayload(BlockPos position, double diameter, int tangentLength, int form, int support,
                                   int forward, int right, int up, int[] trays, int[] connections, int[] paint, int[] bank,
                                   boolean boot, int outlet, int[] turns, Action action, int[] towerBank, MachineDuty duty,
@@ -94,7 +95,7 @@ public final class EquipmentNetwork {
                                   com.wormzjl.icheme.science.equipment.BatchStillOptions still,
                                   com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister) {
             this(position, diameter, tangentLength, form, support, forward, right, up, trays, connections, paint, bank,
-                    boot, outlet, turns, action, towerBank, duty, exchangerType, still, material, demister, 0, 0);
+                    boot, outlet, turns, action, towerBank, duty, exchangerType, still, material, demister, 0, 0, ExchangerBypass.NONE);
         }
 
         /** A design without a demister (shape fields 14). */
@@ -117,7 +118,7 @@ public final class EquipmentNetwork {
                 return new ConstructorPayload(b.readBlockPos(), b.readDouble(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                         b.readVarInt(), b.readVarIntArray(ColumnTrays.MAX_ENCODED), b.readVarIntArray(3 * EquipmentShape.MAX_CONNECTIONS), b.readVarIntArray(2), b.readVarIntArray(2), b.readBoolean(), b.readVarInt(),
                         b.readVarIntArray(3 * ColumnTrays.MAX_TURNS), b.readEnum(Action.class), b.readVarIntArray(2), readDuty(b),com.wormzjl.icheme.science.equipment.ExchangerType.valueOf(b.readUtf(64)),readStill(b),
-                        com.wormzjl.icheme.science.integrity.Metallurgy.byName(b.readUtf(64)), b.readBoolean(), b.readVarLong(), b.readVarInt());
+                        com.wormzjl.icheme.science.integrity.Metallurgy.byName(b.readUtf(64)), b.readBoolean(), b.readVarLong(), b.readVarInt(), b.readEnum(ExchangerBypass.class));
             }
 
             public void encode(RegistryFriendlyByteBuf b, ConstructorPayload p) {
@@ -144,6 +145,7 @@ public final class EquipmentNetwork {
                 b.writeBoolean(p.demister);
                 b.writeVarLong(p.afterImport);
                 b.writeVarInt(p.editedFields);
+                b.writeEnum(p.exchangerBypass);
             }
         };
 
@@ -153,7 +155,7 @@ public final class EquipmentNetwork {
             TRAYS(Design::trays), CONNECTIONS(Design::connections, true), PAINT(Design::paint), BANK(Design::bank),
             BOOT(Design::boot, true), OUTLET(Design::outlet, true), TURNS(Design::turns), TOWER(Design::towerBank),
             DUTY(Design::duty, true), EXCHANGER(Design::exchangerType), STILL(Design::still),
-            MATERIAL(Design::material), DEMISTER(Design::demister);
+            MATERIAL(Design::material), DEMISTER(Design::demister), BYPASS(Design::exchangerBypass);
 
             private final Function<Design, ?> value;
             private final boolean withForm;
@@ -184,7 +186,7 @@ public final class EquipmentNetwork {
             return new ConstructorPayload(position, design.diameter(), design.tangentLength(), design.form().ordinal(), design.support(), p.forward(), p.right(), p.up(),
                     design.trays().encode(), EquipmentShape.Connection.encode(design.connections()), design.paint().encode(), design.bank().encode(), design.boot(), design.outlet(),
                     ColumnTrays.encodeTurns(design.turns()), action, design.towerBank().encode(), design.duty(), design.exchangerType(), design.still(), design.material(), design.demister(),
-                    afterImport, edited);
+                    afterImport, edited, design.exchangerBypass());
         }
 
         /**
@@ -208,7 +210,8 @@ public final class EquipmentNetwork {
                     value(Field.TURNS, ColumnTrays.decodeTurns(turns), stored.turns()),
                     value(Field.TOWER, com.wormzjl.icheme.science.equipment.TowerBank.decode(towerBank), stored.towerBank()), stored.name(),
                     value(Field.DUTY, duty, stored.duty()), value(Field.EXCHANGER, exchangerType, stored.exchangerType()),
-                    value(Field.STILL, still, stored.still()), value(Field.MATERIAL, material, stored.material()), value(Field.DEMISTER, demister, stored.demister()));
+                    value(Field.STILL, still, stored.still()), value(Field.MATERIAL, material, stored.material()), value(Field.DEMISTER, demister, stored.demister()),
+                    value(Field.BYPASS, exchangerBypass, stored.exchangerBypass()));
         }
 
         private <T> T value(Field field, T sent, T stored) {
@@ -791,7 +794,7 @@ public final class EquipmentNetwork {
             return;
         }
         try {
-            int placed = EquipmentStructure.place(player.serverLevel(), vessel.origin(), vessel.shape(), design.paint(), design.name(), Integer.MAX_VALUE);
+            int placed = EquipmentStructure.place(player.serverLevel(), vessel.origin(), vessel.shape(), design.paint(), design.name(), Integer.MAX_VALUE, player);
             com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.EQUIPMENT_BUILT.get().trigger(player, vessel.shape());
             var at = vessel.origin().toShortString();
             var kind = Component.translatable("gui.icheme.vessel.title." + vessel.shape().kind().name().toLowerCase(java.util.Locale.ROOT));

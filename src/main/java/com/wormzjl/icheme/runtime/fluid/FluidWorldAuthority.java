@@ -132,7 +132,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var savedTopology=data.world().orElseGet(()->WorldTopologyLedger.Snapshot.empty(catalog));savedTopology.basis().requireCurrent(catalog);
         FluidPropertyReloadGuard.validateSolids(catalog.solids(),data.checkpoint(),savedTopology);observedSolidData=catalog;
         topology=new WorldTopologyLedger(savedTopology);
-        topology.builds().structures().forEach((origin,structure)->{chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);});
+        topology.builds().structures().forEach((origin,structure)->{
+            chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);rememberTrim(origin,structure);
+        });
         presentation=new FluidPresentation<>(new PresentationHost(),topology.onlineTick());
         var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time());
         // Island clocks read the world's online tick: one epoch increment per tick advances every island.
@@ -249,6 +251,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         world.chunks.holdWithoutLevel();
         world.controls().restoreSavedBindings();
         com.wormzjl.icheme.runtime.assembly.AssemblyService.restoreExchangerLines(server,world);
+        world.operate();
     }
     /** Retain early chunk loads as well as normal ones; called only on this server's thread. */
     public static void loadedChunk(MinecraftServer server,ResourceKey<Level> dimension,long chunk) {
@@ -352,6 +355,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();savedEquipment.invalidate(origin);var old=topology.structure(origin);if(old!=null){chunks.indexStructure(origin,old,false);nozzles.index(origin,old,false);}
         if (structure == null && old != null) structureInstances.merge(origin, 1L, Math::addExact);
         topology.structure(origin,structure);if(structure!=null){chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);}data.setDirty();
+        rememberTrim(origin,structure);
         // The far silhouettes follow the registry (W10): its subscribers see the change at the next presentation bucket.
         if(!Objects.equals(old,structure))silhouettes.changed(origin.dimension());
     }
@@ -2054,6 +2058,42 @@ public final class FluidWorldAuthority implements AutoCloseable {
         public Lines {Objects.requireNonNull(status);slots=List.copyOf(slots);if(missing<0||valve<0||status==Status.COMPLETE&&valve==0)throw new IllegalArgumentException("Invalid exchanger lines");}
     }
     private final Map<Long,Lines> lines=new HashMap<>();
+    private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> ownedTrim=new HashMap<>();
+    private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> trimTies=new HashMap<>();
+    private final Map<Long,ExchangerTrim> trimBranches=new HashMap<>();
+    private void rememberTrim(PhysicalFluidTopology.Position origin,@org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure structure) {
+        var owned=structure==null?null:ExchangerTrim.Owned.from(origin,structure);
+        var previous=ownedTrim.remove(origin);
+        if(previous!=null) {
+            trimTies.remove(previous.at(previous.route().feed()),previous);
+            trimTies.remove(previous.at(previous.route().product()),previous);
+        }
+        if(owned!=null) {
+            ownedTrim.put(origin,owned);
+            trimTies.put(owned.at(owned.route().feed()),owned);
+            trimTies.put(owned.at(owned.route().product()),owned);
+        }
+    }
+    /** A fitted exchanger's owned external connection, as read by assembly walks. */
+    public record ExchangerTie(PhysicalFluidTopology.Position origin,
+                               com.wormzjl.icheme.science.equipment.EquipmentShape shape,
+                               com.wormzjl.icheme.science.equipment.EquipmentShape.Role role) {}
+
+    public @org.jetbrains.annotations.Nullable ExchangerTie exchangerTie(PhysicalFluidTopology.Position at,PhysicalFluidTopology.Direction face) {
+        owned();
+        var branch=trimTies.get(at);
+        if(branch==null)return null;
+        long tee=branch.tee(at,face);
+        var record=tee==0?null:topology.latest().get(tee);
+        if(record==null||!record.device().position().equals(at)||record.device().held()||!record.device().mechanicallyConnects(face))return null;
+        var shape=structure(branch.origin()).shape();
+        boolean feed=tee==branch.pipes().getFirst();
+        return new ExchangerTie(branch.origin(),shape,switch(branch.side()) {
+            case TUBE->feed?com.wormzjl.icheme.science.equipment.EquipmentShape.Role.TUBE_INLET:com.wormzjl.icheme.science.equipment.EquipmentShape.Role.TUBE_OUTLET;
+            case SHELL->feed?com.wormzjl.icheme.science.equipment.EquipmentShape.Role.SHELL_INLET:com.wormzjl.icheme.science.equipment.EquipmentShape.Role.SHELL_OUTLET;
+            default->throw new IllegalStateException("A fitted tie needs a tube or shell side");
+        });
+    }
     /** The valves whose lines reverted, with the target each holds, applied as their settings at the next tick. */
     private final Map<Long,Double> holds=new java.util.LinkedHashMap<>();
     /**
@@ -2108,6 +2148,29 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 case NONE->{}
             }
         });
+        trimBranches.clear();
+        for(var built:ownedTrim.values()) {
+            var shape=structure(built.origin()).shape();
+            for(long id:com.wormzjl.icheme.world.level.block.EquipmentStructure.heatSides(this,built.origin(),shape)) {
+                var registered=registrations().get(id);
+                var heat=registered==null?null:registered.device().heat();
+                if(heat==null||!heat.fittedBypass()||heat.exchangerBypass()!=built.side())continue;
+                var branch=built.bind(this,id);
+                trimBranches.put(id,branch);
+                var owner=registry.owner(id);
+                if(owner==null)continue;
+                var graph=runtime.coordinator().presentation(owner).graph();
+                var feed=ExchangerTrim.tie(branch.feed(),branch.feedFace(),true,graph,registry.pipeViews(branch.feed()));
+                var product=ExchangerTrim.tie(branch.product(),branch.productFace(),false,graph,registry.pipeViews(branch.product()));
+                boolean ready=branch.available()&&feed!=null&&product!=null;
+                if(feed!=null) {
+                    long key=PhysicalFluidTopology.sideIdentity(id);
+                    var bypass=new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.PhysicalBypass(branch.valve(),
+                            ready?heat.trimController():null,feed.flow(),product==null?null:product.flow());
+                    next.put(key,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.withPhysicalBypass(next.get(key),bypass));
+                }
+            }
+        }
         runtime.coordinator().operations(next);
     }
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */
@@ -2315,6 +2378,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
             @Override public WorldTopologyLedger.Registration registration(long id){return registrations().get(id);}
             @Override public IslandCoordinator.Snapshot island(long device){Long owner=registry.owner(device);return owner==null?null:islands.computeIfAbsent(owner,FluidWorldAuthority.this::presentation);}
             @Override public Lines lines(long side){return lines.get(side);}
+            @Override public ExchangerTrim trim(long side){return trimBranches.get(side);}
+            @Override public List<PhysicalFluidTopology.View> pipeViews(long id){return registry.pipeViews(id);}
+            @Override public FluidView.Integrity wall(long id){var record=registrations().get(id);return record==null?null:views.wall(id,record);}
+            @Override public Double fouling(long id){return integrity.kindOf(id)==Integrity.Kind.HEAT_SIDE?integrity.fouling(id):null;}
             @Override public WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position){return registry.at(position).orElse(null);}
             @Override public FluidView view(long device){return views.view(device,islands);}
             @Override public double[] weights(){return model.molecularWeights();}
@@ -2573,7 +2640,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             // Every recompiled device's cached snapshot predates the change, and one left in no island (a pipe whose only
             // tank was broken) gets no publication that would mark it: each is marked for its next bucket, which presents
             // its new view (its replacement island, or "no hydraulic boundary"); an opening menu waits for that bucket.
-            publishedMenuData.keySet().removeAll(recompiled);displays.recompiled(recompiled);for(long device:recompiled)presentation.markIfLoaded(device);
+            publishedMenuData.keySet().removeAll(recompiled);displays.recompiled(recompiled);for(long device:recompiled)markDeviceAndExchangerPartner(device);
             // Open menus follow their devices to the replacement islands' buckets.
             presentation.rekey();
             // A committed edit is drawn now: a loaded pipe takes its registered bore, and its neighbours their faces.
@@ -2593,12 +2660,20 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if(observer!=null){var timings=new HashMap<Long,IslandCoordinator.Metrics>();for(var island:changed)runtime.coordinator().metrics(island.id()).ifPresent(m->timings.put(island.id(),m));observer.accept(changed,Map.copyOf(timings));}
         data.setDirty();
     }
+    /** Both nozzle menus use the entire exchanger's accepted view, even while one island is certified. */
+    private void markDeviceAndExchangerPartner(long device) {
+        presentation.markIfLoaded(device);
+        var registered=registrations().get(device);
+        var heat=registered==null?null:registered.device().heat();
+        if(heat!=null&&heat.partner()>0&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER)
+            presentation.markIfLoaded(heat.partner());
+    }
     private void published(List<IslandCoordinator.Snapshot> changed) {
         if(observer!=null){var timings=new HashMap<Long,IslandCoordinator.Metrics>();for(var island:changed)runtime.coordinator().metrics(island.id()).ifPresent(m->timings.put(island.id(),m));observer.accept(changed,Map.copyOf(timings));}
         // A phase hold has its own, rate-limited line with the full detail (phaseHeld); every other hold keeps this one.
         data.setDirty();var ids=new HashSet<Long>();for(var snapshot:changed){ids.add(snapshot.id());if(snapshot.status().startsWith("HELD")&&!snapshot.status().startsWith(com.wormzjl.icheme.runtime.ProcessSolveJobs.PHASE_HOLD))IChemE.LOGGER.warn("fluid_island={} committed_tick={} status={}",snapshot.id(),snapshot.clock().committedTick(),snapshot.status());}
         // Only loaded devices are marked; their bucket presents them. A publication itself pushes nothing.
-        for(long island:ids)for(long physical:registry.members(island))presentation.markIfLoaded(physical);
+        for(long island:ids)for(long physical:registry.members(island))markDeviceAndExchangerPartner(physical);
         if(options.debugChat()&&(lastDebugChat==Long.MIN_VALUE||topology.onlineTick()-lastDebugChat>=20)) {
             changed.stream().filter(s->s.status().startsWith("HELD")).findFirst().ifPresent(s->{
                 lastDebugChat=topology.onlineTick();String message="Fluid network "+s.id()+": "+s.status();if(message.length()>180)message=message.substring(0,180)+" (see log)";

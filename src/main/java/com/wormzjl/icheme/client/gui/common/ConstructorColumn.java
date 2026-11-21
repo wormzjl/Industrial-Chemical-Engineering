@@ -5,6 +5,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.SentDesign;
@@ -392,7 +393,15 @@ public final class ConstructorColumn {
      */
     public record Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                          @Nullable Imported column, Outlet outlet, int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
-                         com.wormzjl.icheme.science.integrity.Metallurgy material) {
+                         com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass) {
+        public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
+                      @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
+                      com.wormzjl.icheme.science.equipment.BatchStillOptions still, com.wormzjl.icheme.science.integrity.Metallurgy material) {
+            this(form, diameter, length, support, forward, right, up, bank, column, outlet, reach, towerBank, duty, exchangerType,
+                    still, material, ExchangerBypass.NONE);
+        }
+
         /** The draft of carbon steel (shape fields 13). */
         public Design(VesselPlacement.Form form,double diameter,int length,int support,int forward,int right,int up,ProcessUnit.Bank bank,@Nullable Imported column,Outlet outlet,int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank,MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still) {
             this(form,diameter,length,support,forward,right,up,bank,column,outlet,reach,towerBank,duty,exchangerType,still,com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL);
@@ -477,6 +486,11 @@ public final class ConstructorColumn {
             var types=new ArrayList<Column.Button>();
             for(var type:com.wormzjl.icheme.science.equipment.ExchangerType.CATALOG)types.add(position("exchanger:"+type.name(),t.get("exchanger.type."+type.key()),type==in.exchangerType(),t.get("exchanger.type_hint")));
             rows.add(new Column.Group(t.get(KEY+"group.subtype"),null,List.of(new Column.Buttons(types))));
+            var bypass = new ArrayList<Column.Button>();
+            for (var side : List.of(ExchangerBypass.NONE, ExchangerBypass.TUBE, ExchangerBypass.SHELL))
+                bypass.add(position("bypass:" + side.name(), t.get(KEY + "bypass." + side.name().toLowerCase(java.util.Locale.ROOT)),
+                        side == in.exchangerBypass(), null));
+            rows.add(new Column.Group(t.get(KEY + "bypass"), null, List.of(new Column.Buttons(bypass))));
         }
         if (form.designed() && UnitDesign.of(form.kind()).hasDuty()) rows.addAll(machine(in, t));
         else rows.add(new Column.Group(t.get(KEY + "group.size"), t.get(KEY + "shift"), size));

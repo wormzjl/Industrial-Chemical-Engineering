@@ -400,7 +400,13 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      */
     public record Heat(String unit,String side,boolean paired,double outletTemperature,double heatWatt,Double fans,Double fanPowerWatt,
                        Double burners,Double setPoint,Double maximumWatt,Double bypass,
-                       String actuator,Double effort,String limit,List<Port> ports,Lines lines,Fuel fuel,Double fouling,Double ua,Double uaClean,Coil partnerCoil) {
+                       String actuator,Double effort,String limit,List<Port> ports,Lines lines,Fuel fuel,Double fouling,Double ua,Double uaClean,Coil partnerCoil,Exchanger exchanger) {
+        public Heat(String unit,String side,boolean paired,double outletTemperature,double heatWatt,Double fans,Double fanPowerWatt,
+                    Double burners,Double setPoint,Double maximumWatt,Double bypass,String actuator,Double effort,String limit,
+                    List<Port> ports,Lines lines,Fuel fuel,Double fouling,Double ua,Double uaClean,Coil partnerCoil) {
+            this(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,
+                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,null);
+        }
         /** A side without its deposit's readings. */
         public Heat(String unit,String side,boolean paired,double outletTemperature,double heatWatt,Double fans,Double fanPowerWatt,Double burners,Double setPoint,Double maximumWatt,Double bypass,
                     String actuator,Double effort,String limit,List<Port> ports,Lines lines,Fuel fuel) {
@@ -420,7 +426,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         public Heat {
             Objects.requireNonNull(unit);Objects.requireNonNull(side);
             actuator=actuator==null?"none":actuator;limit=limit==null?"NONE":limit;ports=ports==null?List.of():List.copyOf(ports);
-            if(!(outletTemperature>0)||!Double.isFinite(outletTemperature)||!Double.isFinite(heatWatt)||(fans==null)!=(fanPowerWatt==null)
+            if((!(outletTemperature>0)&&!("EXCHANGER".equals(unit)&&outletTemperature==0))||!Double.isFinite(outletTemperature)||!Double.isFinite(heatWatt)||(fans==null)!=(fanPowerWatt==null)
                     ||fans!=null&&!(fans>=0&&fans<=1&&fanPowerWatt>=0&&Double.isFinite(fanPowerWatt))||bypass!=null&&!(bypass>=0&&bypass<=1)
                     ||(burners==null)!=(setPoint==null)||burners!=null&&!(burners>=0&&burners<=1&&setPoint>0&&Double.isFinite(setPoint))
                     ||maximumWatt!=null&&!(maximumWatt>=0&&Double.isFinite(maximumWatt)))throw new IllegalArgumentException("Invalid heat side presentation");
@@ -430,21 +436,27 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         }
         /** This side with its control's actuator and effort, its limit, the unit's ports and lines. */
         public Heat with(String actuator,Double effort,String limit,List<Port> ports,Lines lines) {
-            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil);
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,exchanger);
         }
         /** A fired heater's side with its burners' readings. */
-        public Heat withFuel(Fuel value){return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,value,fouling,ua,uaClean,partnerCoil);}
+        public Heat withFuel(Fuel value){return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,value,fouling,ua,uaClean,partnerCoil,exchanger);}
         /** This side with its fouling deposit (batch 2026-11-16-fouling-corrosion, WP5): {@code rf} m²K/W. */
         public Heat withFouling(double rf){
-            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,rf,ua,uaClean,partnerCoil);
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,rf,ua,uaClean,partnerCoil,exchanger);
         }
         /** This side with the unit's UA and clean UA, W/K, as last planned (decision D16), each null where none is known. */
         public Heat withConductance(Double value,Double clean){
-            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,value,clean,partnerCoil);
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,fuel,fouling,value,clean,partnerCoil,exchanger);
         }
         public Heat withPartnerCoil(Coil partner) {
             return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,
-                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partner);
+                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partner,exchanger);
+        }
+
+        /** Both exchanger sides and the installed trim settings, from the same publication. */
+        public Heat withExchanger(Exchanger value) {
+            return new Heat(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,
+                    actuator,effort,limit,ports,lines,fuel,fouling,ua,uaClean,partnerCoil,value);
         }
 
         /** Both furnace sections are read from their own committed interval, whichever nozzle opened the menu. */
@@ -455,6 +467,39 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         /** The port of nozzle role {@code role}, or null. */
         public Port port(String role){for(var p:ports)if(p.role().equals(role))return p;return null;}
     }
+    /** The exchanger's two circuits and, when fitted, the saved thermal trim for its owned valve. */
+    public record Exchanger(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass bypass,
+                            ExchangerSide tube,ExchangerSide shell,HeatUnit.Control trim) {
+        public Exchanger {
+            Objects.requireNonNull(bypass);
+        }
+        public ExchangerSide side(String side) {
+            return switch(side) {
+                case "TUBE"->tube;
+                case "SHELL"->shell;
+                default->null;
+            };
+        }
+    }
+
+    /**
+     * Accepted readings for one circuit. Positive mass flow follows the nominal flow path, including the
+     * branch from splitter to mixer. A fitted circuit has plant tie-in streams and separate body nozzle streams.
+     */
+    public record ExchangerSide(Port inlet,Port outlet,Port nozzleInlet,Port nozzleOutlet,Double heatWatt,
+                                Double fouling,Double ua,Double uaClean,Integrity wall,Double bypassFlow,
+                                Double bypassShare,Double valvePosition,String trimStatus) {
+        private static final Set<String> TRIM_STATUSES=Set.of("NONE","UNAVAILABLE","DRY","REVERSED","READY","FULLY_OPEN","FULLY_CLOSED");
+        public ExchangerSide {
+            if(heatWatt!=null&&!Double.isFinite(heatWatt)||bypassFlow!=null&&!Double.isFinite(bypassFlow)
+                    ||!share(bypassShare)||!share(valvePosition)||!TRIM_STATUSES.contains(trimStatus)
+                    ||fouling!=null&&!(fouling>=0&&Double.isFinite(fouling))
+                    ||ua!=null&&!(ua>0&&Double.isFinite(ua))||uaClean!=null&&!(uaClean>0&&Double.isFinite(uaClean)))
+                throw new IllegalArgumentException("Invalid exchanger circuit readings");
+        }
+        private static boolean share(Double value){return value==null||value>=0&&value<=1;}
+    }
+
     /** Furnace coil heat absorbed (W), available radiant duty (W) and fouling resistance (m²K/W). */
     public record Coil(double heatWatt, Double maximumWatt, Double fouling, Integrity wall) {
         public Coil {

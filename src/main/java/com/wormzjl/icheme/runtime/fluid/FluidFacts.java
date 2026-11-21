@@ -94,8 +94,9 @@ final class FluidFacts {
      *  WP8 of the same batch, under the same unreleased schema: a column unit's tray fouling (0 to 1), wall loss (mm) and
      *  material of construction by name, after its members (absent: a clean, new carbon steel column).
      *  30 (batch 2026-11-17-three-phase-separator): a vessel geometry's {@code demister} after its boot length (absent:
-     *  none). 34: burner fuel receivers use the established finite vessel records, keyed by burner identity. */
-    static final int SCHEMA=34;
+     *  none). 34: burner fuel receivers use the established finite vessel records, keyed by burner identity.
+     * 35: heat units carry their built bypass policy and the fitted side's separate trim, absent as LEGACY and OFF. */
+    static final int SCHEMA=35;
     // Schema 31 belongs to the unmerged solute batch. Its additional facts cannot be read on this branch.
     static boolean readsSchema(int schema){return schema>=1 && schema<=SCHEMA && schema!=31;}
     /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 30. */
@@ -396,7 +397,8 @@ final class FluidFacts {
     private static void heatUnit(Fields f,HeatUnit h) {
         var c=h.control();
         f.name(h.unit()).name(h.side()).f64(h.area()).count(h.partner()).record(q->q.name(c.mode()).f64(c.target()).f64(c.lowLimit()).f64(c.share())).f64(h.transitJoule())
-                .count(h.fanCount()).name(h.exchangerType());
+                .count(h.fanCount()).name(h.exchangerType()).name(h.exchangerBypass())
+                .record(q->q.name(h.trim().mode()).f64(h.trim().target()).f64(h.trim().lowLimit()).f64(h.trim().share()));
     }
     private static HeatUnit heatUnit(Record f) {
         var unit=f.name(com.wormzjl.icheme.science.equipment.HeatSides.Unit.class,null);var side=f.name(com.wormzjl.icheme.science.equipment.HeatSides.Side.class,null);double area=f.f64(0);long partner=f.count(0);
@@ -408,7 +410,13 @@ final class FluidFacts {
         required(unit,f,"heat unit");required(side,f,"heat unit side");
         if(fans>HeatUnit.MAXIMUM_FANS)throw f.invalid("heat unit fans "+fans);
         var type=f.name(com.wormzjl.icheme.science.equipment.ExchangerType.class,com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD);
-        return valid(f,"heat unit",()->new HeatUnit(unit,side,area,partner,control,transit,(int)fans,type));
+        var bypass=f.name(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.class,
+                com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.LEGACY);
+        var trim=f.record(HeatUnit.Control.OFF,q->{
+            var mode=q.name(HeatUnit.Mode.class,HeatUnit.Mode.OFF);double target=q.f64(0),lowLimit=q.f64(0),share=q.f64(0);
+            return valid(q,"exchanger bypass trim",()->new HeatUnit.Control(mode,target,lowLimit,share));
+        });
+        return valid(f,"heat unit",()->new HeatUnit(unit,side,area,partner,control,transit,(int)fans,type,bypass,trim));
     }
     private static void geometry(Fields f,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){f.name(g.form()).f64(g.capacity()).f64(g.height()).f64(g.diameter()).f64(g.length()).f64(g.bootDiameter()).f64(g.bootLength()).bool(g.demister());}
     private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Record f){var form=f.name(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.class,null);double capacity=f.f64(0),height=f.f64(0),d=f.f64(0),l=f.f64(0),bd=f.f64(0),bl=f.f64(0);boolean demister=f.bool(false);return valid(f,"vessel geometry",()->new com.wormzjl.icheme.science.fluid.network.VesselGeometry(form,capacity,height,d,l,bd,bl,demister));}

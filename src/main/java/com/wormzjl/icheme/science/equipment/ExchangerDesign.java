@@ -39,7 +39,8 @@ final class ExchangerDesign extends UnitDesign {
     @Override
     public List<Line> datasheet(EquipmentShape shape) {
         double d = shape.diameter(), tubes = shape.tangentLength();
-        return List.of(new Line("shell", size(d)), new Line("tubes", number(tubes), number(UnitRatings.tubeSurface(d, tubes))));
+        return List.of(new Line("shell", size(d)), new Line("tubes", number(tubes), number(UnitRatings.tubeSurface(d, tubes))),
+                new Line("exchanger_bypass." + shape.exchangerBypass().name().toLowerCase(java.util.Locale.ROOT)));
     }
 
     /**

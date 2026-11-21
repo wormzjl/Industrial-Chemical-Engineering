@@ -25,6 +25,7 @@ import com.wormzjl.icheme.network.EquipmentNetwork;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.SentDesign;
@@ -110,6 +111,7 @@ public final class EquipmentConstructorScreen extends Screen {
     /** A machine's design point, which its sizes follow ({@link UnitDesign#size}); {@link MachineDuty#NONE} for another form. */
     private MachineDuty duty;
     private com.wormzjl.icheme.science.equipment.ExchangerType exchangerType;
+    private ExchangerBypass exchangerBypass;
     /** A batch still's heater, condenser and stages (W6); the default for another form. */
     private com.wormzjl.icheme.science.equipment.BatchStillOptions still=com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT;
     /** The material of construction (shape fields 13): kept across pages and form switches; a form without a fluid device builds carbon steel. */
@@ -223,6 +225,7 @@ public final class EquipmentConstructorScreen extends Screen {
         tangentLength = design.tangentLength();
         duty = design.duty();
         exchangerType=design.exchangerType();
+        exchangerBypass = design.exchangerBypass();
         still=design.still();
         material = design.material();
         boot = design.boot();
@@ -253,7 +256,7 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The draft; always valid, because every stepper is clamped to the bounds of its parameter. */
     public Design design() {
         return new Design(diameter, tangentLength, form, support, new VesselPlacement(forward, right, up), trays, List.copyOf(connections), paint, bank, hasBoot(), outlet(),
-                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister);
+                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass);
     }
 
     private static Skin skin() {
@@ -337,7 +340,7 @@ public final class EquipmentConstructorScreen extends Screen {
             case CHOOSE -> ConstructorColumn.choose(category != null ? category : Equipment.of(form).category, Equipment.of(form), EquipmentNetwork.IMPORT_REACH, EquipmentConstructorScreen::tr);
             case DESIGN -> ConstructorColumn.design(new ConstructorColumn.Design(form, diameter, tangentLength, support, forward, right, up, bank,
                     form.column() ? new ConstructorColumn.Imported(column != null ? column.diameter() : diameter, shownTrays().trays() + 2, shownTrays().feed() + 1) : null,
-                    new ConstructorColumn.Outlet(outlets(), outlet(), words()), EquipmentNetwork.IMPORT_REACH,towerBank,duty,exchangerType,still,material),
+                    new ConstructorColumn.Outlet(outlets(), outlet(), words()), EquipmentNetwork.IMPORT_REACH,towerBank,duty,exchangerType,still,material,exchangerBypass),
                     !form.designed()&&!form.column()?connectionInput():null,form.column()?nozzleInput():null,EquipmentConstructorScreen::tr);
             case PAINT -> ConstructorColumn.paint(channel, EquipmentConstructorScreen::tr);
             case TEMPLATES -> ConstructorColumn.templates(templateKeys(), templates.unreadable(), EquipmentConstructorScreen::tr);
@@ -493,6 +496,7 @@ public final class EquipmentConstructorScreen extends Screen {
         String what = colon < 0 ? key : key.substring(0, colon), at = colon < 0 ? "" : key.substring(colon + 1);
         switch (what) {
             case "exchanger" -> {exchangerType=com.wormzjl.icheme.science.equipment.ExchangerType.valueOf(at);rebuildWidgets();}
+            case "bypass" -> {exchangerBypass = ExchangerBypass.valueOf(at); rebuildWidgets();}
             case "material" -> {material = com.wormzjl.icheme.science.integrity.Metallurgy.byName(at);rebuildWidgets();}
             case "still_heater" -> {still=still.withHeater(com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.valueOf(at));refresh();}
             case "still_condenser" -> {still=still.withCondenser(com.wormzjl.icheme.science.equipment.BatchStillOptions.Condenser.valueOf(at));refresh();}

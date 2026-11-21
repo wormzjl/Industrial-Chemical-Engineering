@@ -46,6 +46,9 @@ class ConstructorColumnTest {
             var button=buttons.stream().filter(b->b.key().equals("exchanger:"+subtype.name())).findFirst().orElseThrow();
             assertEquals(subtype==type,button.latched());
         }
+        var choices = buttons.stream().filter(button -> button.key().startsWith("bypass:")).toList();
+        assertEquals(List.of("bypass:NONE", "bypass:TUBE", "bypass:SHELL"), choices.stream().map(Column.Button::key).toList());
+        assertEquals(List.of("bypass:NONE"), choices.stream().filter(Column.Button::latched).map(Column.Button::key).toList());
     }
     @Test void deconstructionNamesItsPhysicalTargetAndDisablesMissingOrPendingTargets() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");

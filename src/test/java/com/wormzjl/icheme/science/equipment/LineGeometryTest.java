@@ -34,6 +34,27 @@ class LineGeometryTest {
         assertFalse(LineGeometry.polygons(tee).isEmpty());
     }
 
+    @Test
+    void supportShoeReachesFromThePostToTheHorizontalArmAtBothDetailLevels() {
+        for (var detail : RenderDetail.values()) {
+            for (double size : SIZES) {
+                var elbow = key(Kind.PIPE, EAST, size, new int[]{UP, EAST}, 0, 0, false);
+                var shoe = LineGeometry.supportShoe(elbow, detail);
+                assertTrue(shoe.stream().allMatch(polygon -> polygon.material() == Material.STEELWORK && !polygon.pipework()));
+                assertTrue(shoe.stream().anyMatch(polygon -> polygon.positions()[1] == 0));
+                double underside = .5 - PipeSizes.outsideOf(elbow.outside()) / 2;
+                assertTrue(shoe.stream().anyMatch(polygon -> {
+                    var positions = polygon.positions();
+                    for (int vertex = 0; vertex < positions.length; vertex += 3)
+                        if (positions[vertex] > .9 && positions[vertex + 1] > underside) return true;
+                    return false;
+                }));
+            }
+            var downcomer = key(Kind.PIPE, EAST, .15, new int[]{DOWN, EAST}, 0, 0, false);
+            assertTrue(LineGeometry.supportShoe(downcomer, detail).isEmpty());
+        }
+    }
+
     /** A key whose connected faces meet lines of {@code met} outside (0: own size), flanged where {@code flanged} says. */
     private static Key key(Kind kind, int facing, double own, int[] faces, double met, int flanged, boolean spool) {
         int connections = 0;
