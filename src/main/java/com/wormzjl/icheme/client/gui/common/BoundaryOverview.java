@@ -8,8 +8,6 @@ import org.jetbrains.annotations.Nullable;
 /** Readings and existing controls on a boundary equipment's Overview door. */
 public final class BoundaryOverview {
     private static final int FIGURE_WIDTH = 88;
-    /** Fits kmol/min beside the meter, including at the compact pane width. */
-    private static final int UNIT_WIDTH = 48;
 
     private BoundaryOverview() {}
 
@@ -38,6 +36,6 @@ public final class BoundaryOverview {
             rows.add(VesselOverview.corrosion(input.wall(), corrosionUsedPercent, texts));
         }
         rows.addAll(input.lead());
-        return VesselOverview.alignedUnits(rows, UNIT_WIDTH);
+        return VesselOverview.alignedUnits(rows);
     }
 }

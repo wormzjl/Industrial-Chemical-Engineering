@@ -16,8 +16,6 @@ import org.jetbrains.annotations.Nullable;
 public final class CoolingOverview {
     private static final String KEY = "overview.cooling.";
     private static final int FIGURE_WIDTH = 88;
-    /** Fits kg/min and m²K/kW and keeps the same value slot in each group. */
-    private static final int UNIT_WIDTH = 36;
     private static final String UNAVAILABLE = "—";
 
     private CoolingOverview() {}
@@ -79,7 +77,7 @@ public final class CoolingOverview {
         if (wall != null && view.integrity() != null) {
             rows.add(VesselOverview.corrosion(wall, 100 * view.integrity().usedShare(), texts));
         }
-        return VesselOverview.alignedUnits(rows, UNIT_WIDTH);
+        return VesselOverview.alignedUnits(rows);
     }
 
     private static Column.Group keyData(boolean airCooler, DeviceMeters meters, HeatControlColumn.Texts texts) {

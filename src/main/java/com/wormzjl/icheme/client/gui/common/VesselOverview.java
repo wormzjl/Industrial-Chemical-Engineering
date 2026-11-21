@@ -15,8 +15,8 @@ public final class VesselOverview {
     private static final int READINGS_WIDTH = 152, COMPACT_READINGS_WIDTH = 124;
     private static final int FIGURE_WIDTH = 114;
     private static final int WIDE_MINIMUM = 2 * (EDGE + GAP + READINGS_WIDTH) + FIGURE_WIDTH + 1;
-    /** Room for mm/y and the longest relief-flow suffix, kg/min, in the same slot on every row. */
-    private static final int UNITS_WIDTH = 36;
+    /** Fits full-size unit fragments such as kmol and /min. */
+    private static final int UNIT_WIDTH = 24;
 
     private VesselOverview() {}
 
@@ -75,7 +75,7 @@ public final class VesselOverview {
         }
         var carried = meters.carried();
         if (!carried.isEmpty()) rows.add(DeviceColumn.gasLiquidSeparation(carried, texts));
-        return alignedUnits(rows, UNITS_WIDTH);
+        return alignedUnits(rows);
     }
 
     static Column.Group corrosion(DeviceColumn.Wall wall, double usedPercent, HeatControlColumn.Texts texts) {
@@ -87,9 +87,9 @@ public final class VesselOverview {
         return new Column.Group(base.title(), base.hint(), condition);
     }
 
-    static List<Column.Row> alignedUnits(List<Column.Row> rows, int suffixWidth) {
+    static List<Column.Row> alignedUnits(List<Column.Row> rows) {
         return rows.stream().map(row -> row instanceof Column.Group group
-                ? new Column.Group(group.title(), group.hint(), group.rows(), suffixWidth, true) : row).toList();
+                ? new Column.Group(group.title(), group.hint(), group.rows(), UNIT_WIDTH, true) : row).toList();
     }
 
     /** Keep the pressure on Readings and the independent settings under their own plates. */

@@ -16,7 +16,6 @@ import org.jetbrains.annotations.Nullable;
 public final class FurnaceOverview {
     private static final String KEY = "overview.furnace.";
     private static final int FIGURE_WIDTH = 88;
-    private static final int UNIT_WIDTH = 36;
     private static final String UNAVAILABLE = "—";
 
     private FurnaceOverview() {}
@@ -69,7 +68,7 @@ public final class FurnaceOverview {
                         fouling(Side.CONVECTION, convection, texts))),
                 new Column.Group(texts.get("overview.corrosion"), texts.get("wall_left.hint"), List.of(
                         wall(Side.RADIANT, wall(view, Side.RADIANT, radiant), texts),
-                        wall(Side.CONVECTION, wall(view, Side.CONVECTION, convection), texts)))), UNIT_WIDTH);
+                        wall(Side.CONVECTION, wall(view, Side.CONVECTION, convection), texts)))));
     }
 
     private static Column.Group burners(Controls controls, HeatControlColumn.Texts texts) {

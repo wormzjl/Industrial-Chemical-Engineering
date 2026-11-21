@@ -366,42 +366,46 @@ class KitLayoutTest {
     }
 
     @Test
-    void compactUnitsFreeLabelSpaceAndDrawBoldWholeSuffixesBesideAlignedBoxes() {
+    void longRatioUnitsWrapBesideAlignedValuesInTheRegularFont() {
         var rows = List.<Column.Row>of(new Column.Reading("fouling", "Fouling", "0.2", "m²K/kW", null),
-                new Column.Gauge("gas", "Gas", .5, 0, "50.0", "%", null),
-                new Column.Field("flow", "Flow", "kmol/min", null));
+                new Column.Gauge("gas", "Gas", .5, 0, "50.0", "kg/min", null),
+                new Column.Field("target", "Target", "kg/s", null),
+                new Column.Reading("flow", "Flow", "1.1", "kmol/hour", null));
         var standard = Column.place(List.of(new Column.Group("Standard", null, rows, 36)), 7, 8, 140, M);
-        var compact = Column.place(List.of(new Column.Group("Compact", null, rows, 36, true)), 7, 8, 140, M);
-        var fouling = compact.rows().get(1);
-        var gas = compact.rows().get(2);
-        var flow = compact.rows().get(3);
+        var layout = new Column.Metrics(Measure.LINE, Column.WIDGET, Column.WIDGET, 8);
+        var wrapped = Column.place(List.of(new Column.Group("Wrapped", null, rows, 24, true)), 7, 8, 140, M, layout);
+        var fouling = wrapped.rows().get(1);
+        var gas = wrapped.rows().get(2);
+        var target = wrapped.rows().get(3);
+        var flow = wrapped.rows().get(4);
 
-        int boxX = compact.slots().get("fouling").x();
-        assertEquals(6, boxX - standard.slots().get("fouling").x());
-        assertEquals(boxX, compact.slots().get("gas").x());
-        assertEquals(boxX, compact.slots().get("flow").x());
-        assertEquals(36, standard.rows().get(1).unitSlot().w());
-        assertEquals(36, standard.rows().get(1).unitWidth(M));
-        assertEquals(1f, standard.rows().get(1).unitScale());
-        assertEquals(30, fouling.unitSlot().w());
-        assertEquals(30, fouling.unitWidth(M));
-        assertEquals(boxX + Column.BOX + 3, fouling.unitSlot().x());
-        assertEquals(fouling.unitSlot().x(), gas.unitSlot().x());
+        int boxX = wrapped.slots().get("fouling").x();
+        int suffixX = boxX + Column.BOX + 3;
+        assertEquals(12, boxX - standard.slots().get("fouling").x());
+        assertTrue(wrapped.slots().values().stream().allMatch(box -> box.x() == boxX && box.w() == Column.BOX));
+        assertEquals(List.of("m²K/kW"), standard.rows().get(1).unitLines());
+        assertEquals(List.of("m²K", "/kW"), fouling.unitLines());
         assertEquals("m²K/kW", fouling.texts().getLast());
-        assertNull(flow.unitSlot(), "a wider unit stays whole on the label");
-        assertEquals(0, flow.unitWidth(M));
-        assertEquals(List.of("Flow", "kmol/min"), flow.texts().subList(0, flow.lead()));
+        assertEquals(18, fouling.unitWidth(M));
+        assertEquals(List.of("kg", "/min"), gas.unitLines());
+        assertEquals("kg/min", gas.texts().getLast());
+        assertEquals(24, gas.unitWidth(M));
+        assertEquals(List.of("kg/s"), target.unitLines(), "a short ratio already fits intact");
+        for (var placed : List.of(fouling, gas, target)) {
+            assertEquals(suffixX, placed.unitSlot().x());
+            assertEquals(24, placed.unitSlot().w());
+            assertTrue(placed.unitSlot().inside(placed.rect()));
+        }
+        assertEquals(wrapped.slots().get("fouling").y(), fouling.unitSlot().y());
+        assertEquals(wrapped.slots().get("gas").y(), gas.unitSlot().y());
+        assertEquals(2 * Measure.LINE, fouling.rect().h(), "the unit needs two lines in this row");
+        assertEquals(2 * Measure.LINE, gas.rect().h(), "the shorter gauge row grows to fit");
+        assertEquals(Column.WIDGET, target.rect().h(), "a one-line suffix keeps the requested row height");
+        assertNull(flow.unitSlot(), "the denominator is too wide to split beside the box");
+        assertEquals(List.of("Flow", "kmol/hour"), flow.texts().subList(0, flow.lead()));
 
-        var tight = Column.place(List.of(new Column.Group("Compact", null,
-                List.of(rows.getFirst(), new Column.Setting("step", "Set", "5", "", null, true)), 36, true)), 7, 8, 118, M);
-        var tightFouling = tight.rows().get(1);
-        assertEquals(29, tightFouling.rect().right() - tight.slots().get("fouling").right() - 3);
-        assertNull(tightFouling.unitSlot(), "the thicker stroke needs one more pixel");
-        assertEquals(List.of("Fouling", "m²K/kW"), tightFouling.texts().subList(0, tightFouling.lead()));
-
-        record ScaledText(String value, float x, float y, float scale, int colour) {}
-        var scaled = new ArrayList<ScaledText>();
-        var normal = new ArrayList<String>();
+        record DrawnText(String value, int x, int y, int colour) {}
+        var calls = new ArrayList<DrawnText>();
         var canvas = new Canvas() {
             @Override
             public Measure measure() {
@@ -414,12 +418,12 @@ class KitLayoutTest {
 
             @Override
             public void text(String text, int x, int y, int argb) {
-                normal.add(text);
+                calls.add(new DrawnText(text, x, y, argb));
             }
 
             @Override
             public void text(String text, float x, float y, float scale, int argb) {
-                scaled.add(new ScaledText(text, x, y, scale, argb));
+                fail("Column text uses the regular font: " + text);
             }
 
             @Override
@@ -432,20 +436,17 @@ class KitLayoutTest {
         };
         int scroll = -7;
         var skin = PanelSkin.LIGHT;
-        standard.draw(canvas, scroll, skin);
-        assertTrue(scaled.isEmpty());
-        assertTrue(normal.contains("m²K/kW"));
-        normal.clear();
-        compact.draw(canvas, scroll, skin);
+        wrapped.draw(canvas, scroll, skin);
         int colour = skin.tone(Palette.MUTED);
-        float foulingY = fouling.unitSlot().y() + scroll + 0.9f;
-        float gasY = gas.unitSlot().y() + scroll + 0.9f;
+        int foulingY = fouling.unitSlot().y() + scroll;
+        int gasY = gas.unitSlot().y() + scroll;
         assertEquals(List.of(
-                new ScaledText("m²K/kW", fouling.unitSlot().x(), foulingY, .8f, colour),
-                new ScaledText("m²K/kW", fouling.unitSlot().x() + .6f, foulingY, .8f, colour),
-                new ScaledText("%", gas.unitSlot().x(), gasY, .8f, colour),
-                new ScaledText("%", gas.unitSlot().x() + .6f, gasY, .8f, colour)), scaled);
-        assertTrue(normal.containsAll(List.of("Fouling", "Gas", "50.0", "Flow", "kmol/min")));
+                new DrawnText("m²K", suffixX, foulingY, colour),
+                new DrawnText("/kW", suffixX, foulingY + Measure.LINE, colour),
+                new DrawnText("kg", suffixX, gasY, colour),
+                new DrawnText("/min", suffixX, gasY + Measure.LINE, colour),
+                new DrawnText("kg/s", suffixX, target.unitSlot().y() + scroll, colour)),
+                calls.stream().filter(call -> call.x() == suffixX && !call.value().isEmpty()).toList());
     }
 
     /**
