@@ -1269,7 +1269,12 @@ public final class ProcessUnit {
 
     /** A burner header with open branches and tangent elbows. The eight-sided straight and bend end rings coincide. */
     void fuelPipe(double radius, double[]... points) {
-        pipe(radius, 8, Material.PIPE, false, true, points);
+        smoothPipe(radius, 8, points);
+    }
+
+    /** A visual pipe run with tangent elbows and matching straight and bend end rings. */
+    void smoothPipe(double radius, int sides, double[]... points) {
+        pipe(radius, sides, Material.PIPE, false, true, points);
     }
 
     private void pipe(double r, int sides, Material material, boolean solid, boolean smoothElbows, double[]... points) {
@@ -1634,6 +1639,13 @@ public final class ProcessUnit {
         mesh.annulus(f, 0, r, face - depth, n, 1, Material.OPENING);
         // The rotor turns, so it is unpainted (a moving part draws without the cell's tint): bare steel behind the painted grille.
         fanRotorAndGrille(f, r, face, depth, n, speed, Material.SHAFT, Material.MOTOR_PLAIN);
+    }
+
+    /** A guarded fan over a radiator core. Only the cowl owns the bore; the fin pack is the backing face. */
+    void radiatorFan(Frame f, double r, double face, double depth) {
+        int n = sides(2 * r);
+        mesh.ring(f, r, r + .05, face - depth, face, n, 2, Material.AC_RING);
+        fanRotorAndGrille(f, r, face, depth, n, FAN_SPEED, Material.SHAFT, Material.MOTOR_PLAIN);
     }
 
     /** An open axial-flow fan with a metal cowl, rather than a motor fan's closed backing plate. */
