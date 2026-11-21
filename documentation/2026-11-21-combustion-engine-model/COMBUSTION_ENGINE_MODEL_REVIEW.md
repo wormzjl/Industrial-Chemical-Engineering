@@ -43,3 +43,9 @@ Wärtsilä lists the inline nine-cylinder 9L32 at 5,220 kW engine output and 5,0
 The previous preview rendered the inline upper engine as isolated castings and exposed the exhaust runners above them. The replacement uses a continuous casting with low individual covers and short runners into a side-mounted manifold. Layout revision 4 keeps the boxes and connection cells for every size and heading. The inline layout changes from 193 to 186 shell cells. The mesh loses 100 machine polygons and six plain motor polygons at each detail level. Revised native drawings are under `tmp/equipment-drawings/combustion-engine-inline-block/`.
 
 The owner specified an inclined cylinder bank. The 5 MW model uses the same 25° bank angle as the V-engine models, with the bank leaning toward the fuel side. Its covers and exhaust runners follow the bank's angle. The crankcase retains a level mounting face. The final offline drawings are under `tmp/equipment-drawings/combustion-engine-inclined-final/`. The occupied cells, layout revision, fuel, shaft and exhaust interfaces match the previous layout in every heading. Polygon counts by material match at both detail levels.
+
+## Top assembly from the second owner reference
+
+The 5 MW inline set adopts the new photo's long raised clad housing, beveled individual cylinder covers and large swept piping near the turbo. The model uses the housing as a jacket over its exhaust manifold. It ends before the turbo takeoff to expose the connection. The compressor's charge-air return has two swept bends to reach the side of the bank.
+
+The normal and low detail exports add 164 polygons each, comprising eight cladding, 18 plain motor and 138 pipe polygons. All 28 saved layout rows match revision 4. Native views are under `tmp/equipment-drawings/combustion-engine-top-reference/`. The owner retains model tests and in-game checks.
