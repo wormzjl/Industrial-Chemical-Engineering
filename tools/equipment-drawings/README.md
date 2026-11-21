@@ -24,6 +24,9 @@ From the repository root on Windows:
 # Draw the smallest tube branch and largest shell branch at normal and low detail.
 .\tools\equipment-drawings\update.ps1 -Only EXCHANGER_TUBE_BYPASS_SMALL,EXCHANGER_TUBE_BYPASS_SMALL_LOW,EXCHANGER_SHELL_BYPASS_LARGE,EXCHANGER_SHELL_BYPASS_LARGE_LOW
 
+# Draw the combustion-engine package and its radiator at normal and low detail.
+./tools/equipment-drawings/update.ps1 -Only COMBUSTION_ENGINE
+
 # Draw the lower access on a 7.5 m column with a low feed.
 .\tools\equipment-drawings\update.ps1 -Only COLUMN_LOWER_ACCESS
 
