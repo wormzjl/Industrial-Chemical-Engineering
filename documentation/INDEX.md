@@ -14,7 +14,8 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Air cooler and cooling tower Overviews with temperature-first readings | In progress since 2026-11-20 |
+| [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace control, coil data and combustion display review | Planned |
+| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Air cooler and cooling tower Overviews with controls and key readings | In progress since 2026-11-20 |
 | [2026-11-20-boundary-overview/](2026-11-20-boundary-overview/README.md) | Boundary equipment Overview, accepted streams and flare readouts | In progress since 2026-11-20 |
 | [2026-11-20-pollution-and-command-order/](2026-11-20-pollution-and-command-order/README.md) | Pollution visibility, toxic references and same-interval command precedence | In progress since 2026-11-20 |
 | [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel overview layout, local status and shared composition cards | In progress since 2026-11-20 |
