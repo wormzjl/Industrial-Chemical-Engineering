@@ -61,3 +61,16 @@ Layout revision 5 records the changed shell cells while preserving the bounding 
 The owner identified the 5 MW inline package as the visual outlier. The new model uses two inclined rows of four cylinder heads and a centered jacket covering both exhaust headers. The real Wärtsilä 8V31 provides a configuration reference in this class. At 750 rpm its listed outputs are 5.20 MW at the shaft and 4.99 MW electrical. The game's catalogue retains its established fuel, power and speed values. [Wärtsilä 31 generating-set data](https://www.wartsila.com/marine/products/engines-and-generating-sets/generating-sets/wartsila-gensets)
 
 Layout revision 6 records 208 shell cells for the 5 MW set, up from 186. The bounding box and the fuel, exhaust and shaft connection coordinates match revision 5 at all seven sizes and four headings. The other six meshes match polygon for polygon at both detail levels. The V8 adds 100 machine and 112 pipe polygons and removes 62 plain motor polygons at each detail level. The final drawing book is under `tmp/equipment-drawings/combustion-engine-v8-range/`. Model tests and in-game checks are reserved for the owner.
+
+## Medium-speed radiator fan scale
+
+The old fan grid added columns as the engine grew, which kept each rotor about a meter across. The 5–20 MW radiators now use two guarded fans stacked on the centerline. The rotor diameter follows the radiator width and the space available per fan. The deeper fin recess gives the larger rotors room behind the guards.
+
+| Set | Previous fan count and diameter | Updated fan count and diameter |
+|---|---|---|
+| 5 MW | 4 × 1.05 m | 2 × 1.73 m |
+| 10 MW | 6 × 0.86 m | 2 × 2.19 m |
+| 15 MW | 6 × 0.97 m | 2 × 2.50 m |
+| 20 MW | 6 × 1.06 m | 2 × 2.75 m |
+
+The native export compiled and produced all seven sizes at Normal and Low detail. Face, side and isometric views were inspected for the four revised models. All 28 placement records match layout revision 6, including occupied cells and connection coordinates. The 0.5–2 MW models match polygon for polygon at both detail levels. Native drawings are under `tmp/equipment-drawings/combustion-engine-radiator-fan-scale/`. Model tests and in-game checks are reserved for the owner.
