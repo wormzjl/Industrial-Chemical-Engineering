@@ -27,5 +27,14 @@ The bundled crude cases were run through the current sizer. Both process runs re
 
 - 2026-11-21. Implemented single-width sizing (`93a47e2e1`), checked the two recorded simulator cases and compiled the sizing regressions.
 - 2026-11-21. Modernized the converter and fluid-side rotating equipment (`6663be4fa`) and the shaft-machine screens (`3579cc36b`). Compiled production and regression classes and checked headless GUI renders in both themes at standard and minimum sizes (`d30c9b2c5`). The focused Gradle test run remains pending while the dev client is open. The owner performs in-game and 3D model checks.
+- 2026-11-21. Fixed the compressor's first publication (a7a07e246) and the inline movers' first-open layout. Added actual discharge pressure, shaft duty and equipment speed to the rotating Overview (c79be59a8). Compiled production and regression classes and checked all three priority readings in both themes at standard and minimum sizes (30fb6be69). Focused tests are pending while the dev client is open.
 
-The [GUI render guide](../../tools/heat-gui-renders/README.md) gives the render command. Local previews are under `tmp/process-equipment-overview/` in the worktree.
+### Rotating equipment follow-up
+
+The reported centrifugal compressor emitted repeated publication failures for one registration. The form put the machine's rated capacity into a command field limited to 10 m³/s. The design catalog reaches 48.82 m³/s. The form now takes the adjustable target from the machine's controls. The reciprocating compressor also keeps a zero target instead of substituting its displacement. Fixed inline models continue to show their capacity and use the fitted block state to identify which Overview to open before the first publication.
+
+The Overview reads discharge pressure from the accepted observation at the near end of the discharge run, projected to the physical nozzle's elevation. It includes accepted static pressure at zero flow. It uses actual machine shaft power and multiplies the accepted speed share by the equipment's design RPM, which accounts for gearing. Shaft data remains visible when no fluid island covers the equipment. The compact view opens on the primary readings. Individual port compositions remain unavailable on rotating equipment with aggregate-only flow publications.
+
+The audit also found that a newly placed motor, generator or gearbox can still open its Datasheet before the queued shaft registration is available. That fallback is independent of the compressor publication failure. An unset pressure target is represented by the spec pressure in the shared form, which can be written by Apply.
+
+The [GUI render guide](../../tools/heat-gui-renders/README.md) gives the render command. Local previews are under `tmp/process-equipment-overview/` and `tmp/rotating-key-readings/` in the worktree.
