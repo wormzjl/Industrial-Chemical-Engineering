@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-21-equipment-sizing-overviews/](2026-11-21-equipment-sizing-overviews/README.md) | Single-width air-cooler and converter sizing, converter and rotating-equipment Overviews | In progress since 2026-11-21 |
 | [2026-11-21-equipment-default-gui/](2026-11-21-equipment-default-gui/README.md) | Immediate equipment screens before the first process reading | In progress since 2026-11-21 |
 | [2026-11-21-tower-inlet-model/](2026-11-21-tower-inlet-model/README.md) | Factory instrument and wiring removal on both cooling tower models | In progress since 2026-11-21 |
 | [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Exchanger Overview, paired bypass stations, decals beneath wiring and steel supports | In progress since 2026-11-21 |
