@@ -9,3 +9,4 @@ Status — Planned. Client, equipment and fluid runtime. The operator layout and
 
 - 2026-11-21. Traced the existing physical and internal bypass controls. Proposed Thermal trim, the three-pane Overview and one optional metered bypass selected in the constructor. Rendered standard, compact, tall and construction design sheets. Production behavior awaits implementation.
 - 2026-11-21. Changed the Thermal trim selector to Manual / Auto and spaced the rotary, mode buttons and setpoint apart. Checked the standard, minimum and tall previews in both themes.
+- 2026-11-21. Spaced the first phase button three pixels below the shared composition card header. Compilation passed and the exchanger, column and drum software previews show the gap. The focused composition test is pending while the development client is open.
