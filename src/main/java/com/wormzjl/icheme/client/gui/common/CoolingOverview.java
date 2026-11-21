@@ -46,9 +46,9 @@ public final class CoolingOverview {
         var view = meters.data().view();
         boolean airCooler = kind == Kind.AIR_COOLER;
         boolean induced = kind == Kind.INDUCED_DRAFT_COOLING_TOWER;
-        rows.add(temperatures(airCooler, meters, texts));
         if (airCooler && air != null) rows.add(airControls(air, texts));
         if (induced && tower != null) rows.add(towerControls(tower, texts));
+        rows.add(keyData(airCooler, meters, texts));
 
         var readings = new ArrayList<Column.Row>();
         var accepted = meters.meters();
@@ -70,7 +70,7 @@ public final class CoolingOverview {
         var heat = view.heat();
         if (airCooler) {
             rows.add(fans(heat == null ? null : heat.fans(), heat == null ? null : heat.fanPowerWatt(), meters.power(), texts));
-            if (heat != null && heat.fouling() != null) rows.add(deposit(heat.fouling(), air != null && air.canEdit(), texts));
+            if (heat != null && heat.fouling() != null) rows.add(deposit(heat.fouling(), texts));
         } else if (induced) {
             var rates = view.tower() == null ? null : view.tower().rates();
             rows.add(fans(rates == null ? null : rates.fill().speed(), rates == null ? null : rates.fill().fanPowerWatt(),
@@ -82,7 +82,7 @@ public final class CoolingOverview {
         return VesselOverview.alignedUnits(rows, UNIT_WIDTH);
     }
 
-    private static Column.Group temperatures(boolean airCooler, DeviceMeters meters, HeatControlColumn.Texts texts) {
+    private static Column.Group keyData(boolean airCooler, DeviceMeters meters, HeatControlColumn.Texts texts) {
         var view = meters.data().view();
         var unit = meters.temperatureUnit();
         var inlet = airCooler ? airPort(view, Role.PROCESS_INLET) : towerPort(view, true);
@@ -90,6 +90,10 @@ public final class CoolingOverview {
         var rows = new ArrayList<Column.Row>();
         rows.add(temperature("inlet_temperature", "inlet_temperature", flowingTemperature(inlet), unit, texts));
         rows.add(temperature("outlet_temperature", "outlet_temperature", flowingTemperature(outlet), unit, texts));
+        var pressureUnit = meters.pressureUnit();
+        var inletPressure = inlet == null ? null : inlet.pressure();
+        rows.add(new Column.Reading("reading:inlet_pressure", texts.get(KEY + "inlet_pressure"),
+                inletPressure == null ? UNAVAILABLE : pressureUnit.number(inletPressure), pressureUnit.symbol(), null));
         if (!airCooler) {
             var rates = view.tower() == null ? null : view.tower().rates();
             Double fillOutlet = rates == null || rates.inletFlow() == 0 ? null : rates.fill().outletTemperature();
@@ -97,7 +101,7 @@ public final class CoolingOverview {
             rows.add(temperature("tower_basin_temperature", "basin_temperature",
                     view.state() == null ? null : view.state().temperature(), unit, texts));
         }
-        return new Column.Group(texts.get(KEY + "temperatures"), null, rows);
+        return new Column.Group(texts.get(KEY + "key_data"), null, rows);
     }
 
     /** Each tower has one spray inlet and one liquid outlet, including a bank of induced-draft cells. */
@@ -150,7 +154,7 @@ public final class CoolingOverview {
 
     private static Column.Group towerControls(TowerControls in, HeatControlColumn.Texts texts) {
         boolean target = in.targetTemperature();
-        return new Column.Group(texts.get("tower_control"), null, List.of(
+        return new Column.Group(texts.get("heat_group.control"), null, List.of(
                 new Column.Choice(texts.get(KEY + "tower_manual"), null, !target, in.canEdit() ? "tower:manual" : null),
                 new Column.Choice(texts.get(KEY + "tower_auto"), null, target, in.canEdit() ? "tower:auto" : null),
                 new Column.Field(target ? "towerTemperature" : "towerSpeed",
@@ -176,19 +180,14 @@ public final class CoolingOverview {
         }
         readings.add(new Column.Reading("reading:fan_power", texts.get("fan_power"),
                 fanWatt == null ? UNAVAILABLE : DeviceMeters.value(fanWatt / 1000), "kW", fanPowerHint));
-        // Keep the cleaning button in place when an electric store starts publishing.
         readings.add(new Column.Reading("power:store", texts.get("power_store"),
                 power == null || power.store() == null ? UNAVAILABLE : power.store(), "%", texts.get("power_store.hint")));
         return new Column.Group(texts.get("heat_acting.fans"), null, readings);
     }
 
-    private static Column.Group deposit(double fouling, boolean canEdit, HeatControlColumn.Texts texts) {
-        var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Reading("fouling:rf", texts.get("fouling_rf"), DeviceMeters.value(fouling * 1000),
-                "m²K/kW", texts.get("fouling_rf.hint")));
-        if (canEdit) {
-            rows.add(new Column.Buttons(List.of(new Column.Button("clean", texts.get("clean"), true, texts.get(KEY + "clean.hint")))));
-        }
-        return new Column.Group(texts.get("heat_group.deposit"), texts.get("heat_group.deposit.hint"), rows);
+    private static Column.Group deposit(double fouling, HeatControlColumn.Texts texts) {
+        var resistance = new Column.Reading("fouling:rf", texts.get("fouling_rf"), DeviceMeters.value(fouling * 1000),
+                "m²K/kW", texts.get("fouling_rf.hint"));
+        return new Column.Group(texts.get(KEY + "fouling"), texts.get("heat_group.deposit.hint"), List.of(resistance));
     }
 }

@@ -109,7 +109,7 @@
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "overview:readings" },
-      { "anchor": "group:tower_control" },
+      { "anchor": "group:heat_group.control" },
       { "anchor": "group:device_group.readings" },
       { "anchor": "status" }
     ]

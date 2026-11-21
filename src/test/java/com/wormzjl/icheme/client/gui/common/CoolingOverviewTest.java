@@ -36,14 +36,18 @@ class CoolingOverviewTest {
         assertEquals(List.of("target:outlet_temperature", "target:fan_speed"), choices(manual).stream().map(Column.Choice::action).toList());
         assertTrue(choices(manual).getLast().selected());
         assertEquals(List.of("fans"), fields(manual));
-        assertEquals(List.of("overview.cooling.temperatures", "heat_group.control", "device_group.readings",
-                "heat_acting.fans", "heat_group.deposit", "overview.corrosion"),
+        assertEquals(List.of("heat_group.control", "overview.cooling.key_data", "device_group.readings",
+                "heat_acting.fans", "overview.cooling.fouling", "overview.corrosion"),
                 manual.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
-        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:duty", "reading:pressure_drop",
-                        "reading:fan_speed_actual", "reading:fan_power", "power:store", "fouling:rf", "wall:rate", "wall:used", "wall:life"),
+        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:inlet_pressure", "reading:duty",
+                        "reading:pressure_drop", "reading:fan_speed_actual", "reading:fan_power", "power:store",
+                        "fouling:rf", "wall:rate", "wall:used", "wall:life"),
                 readingKeys(manual));
         assertEquals("338.0", reading(manual, "reading:inlet_temperature").value());
         assertEquals("311.0", reading(manual, "reading:outlet_temperature").value());
+        assertEquals("105.0000", reading(manual, "reading:inlet_pressure").value());
+        assertEquals("kPa", reading(manual, "reading:inlet_pressure").unit());
+        assertTrue(flatten(manual).stream().noneMatch(Column.Buttons.class::isInstance));
         assertEquals("38.0", reading(manual, "reading:fan_speed_actual").value());
         assertEquals("800.0", reading(manual, "reading:duty").value());
 
@@ -75,6 +79,7 @@ class CoolingOverviewTest {
                 true, false, HeatUnit.Mode.OFF, KEYS);
         assertEquals("—", reading(initial, "reading:inlet_temperature").value());
         assertEquals("—", reading(initial, "reading:outlet_temperature").value());
+        assertEquals("—", reading(initial, "reading:inlet_pressure").value());
 
         var missing = heat.with("none", null, "NONE", List.of(port("PROCESS_INLET", 338.0, 0),
                 port("PROCESS_OUTLET", null, 1)), null);
@@ -82,6 +87,7 @@ class CoolingOverviewTest {
                 true, false, HeatUnit.Mode.OFF, KEYS);
         assertEquals("—", reading(noReading, "reading:inlet_temperature").value());
         assertEquals("—", reading(noReading, "reading:outlet_temperature").value());
+        assertEquals("105.0000", reading(noReading, "reading:inlet_pressure").value());
     }
 
     @Test
@@ -89,11 +95,14 @@ class CoolingOverviewTest {
         var induced = Kind.INDUCED_DRAFT_COOLING_TOWER;
         var natural = Kind.NATURAL_DRAFT_COOLING_TOWER;
         var auto = towerRows(induced, tower(induced, 8), true, true, KEYS);
+        assertEquals("heat_group.control", assertInstanceOf(Column.Group.class, auto.getFirst()).title());
+        assertEquals("overview.cooling.key_data", assertInstanceOf(Column.Group.class, auto.get(1)).title());
         assertEquals(List.of("towerTemperature"), fields(auto));
         assertEquals(List.of("tower:manual", "tower:auto"), choices(auto).stream().map(Column.Choice::action).toList());
         assertTrue(choices(auto).getLast().selected());
         assertEquals("309.0", reading(auto, "reading:inlet_temperature").value());
         assertEquals("301.0", reading(auto, "reading:outlet_temperature").value());
+        assertEquals("105.0000", reading(auto, "reading:inlet_pressure").value());
         assertEquals("299.0", reading(auto, "reading:fill_outlet_temperature").value());
         assertEquals("300.0", reading(auto, "reading:tower_basin_temperature").value());
         assertEquals("48.0", reading(auto, "reading:fan_speed_actual").value());
@@ -104,6 +113,7 @@ class CoolingOverviewTest {
         assertEquals("—", reading(manual, "reading:inlet_temperature").value());
         assertEquals("—", reading(manual, "reading:outlet_temperature").value());
         assertEquals("—", reading(manual, "reading:fill_outlet_temperature").value());
+        assertEquals("—", reading(manual, "reading:inlet_pressure").value());
         assertEquals("0.0", reading(manual, "reading:tower_return").value());
         var waiting = towerRows(induced, WAITING, true, false, KEYS);
         assertEquals("—", reading(waiting, "reading:tower_return").value());
@@ -113,8 +123,9 @@ class CoolingOverviewTest {
         assertTrue(choices(passive).isEmpty());
         assertTrue(fields(passive).isEmpty());
         assertTrue(flatten(passive).stream().noneMatch(Column.Selector.class::isInstance));
-        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:fill_outlet_temperature",
-                "reading:tower_basin_temperature", "reading:tower_cooling_duty", "reading:tower_return",
+        assertEquals("overview.cooling.key_data", assertInstanceOf(Column.Group.class, passive.getFirst()).title());
+        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:inlet_pressure",
+                "reading:fill_outlet_temperature", "reading:tower_basin_temperature", "reading:tower_cooling_duty", "reading:tower_return",
                 "reading:tower_evaporation", "reading:tower_other_losses", "reading:bottom_pressure"), readingKeys(passive));
     }
 
@@ -157,7 +168,7 @@ class CoolingOverviewTest {
                 }
                 var before = Column.place(coolerBefore, 0, 0, available, measure, Column.Metrics.COMPACT).slots();
                 var after = Column.place(coolerAfter, 0, 0, available, measure, Column.Metrics.COMPACT).slots();
-                for (var key : List.of("power:on", "heatTemperature", "clean")) {
+                for (var key : List.of("power:on", "heatTemperature")) {
                     assertNotNull(before.get(key), key);
                     assertEquals(before.get(key), after.get(key), key);
                 }
@@ -221,7 +232,7 @@ class CoolingOverviewTest {
     }
 
     private static List<Column.Row> controls(List<Column.Row> rows) {
-        return assertInstanceOf(Column.Group.class, rows.get(1)).rows();
+        return assertInstanceOf(Column.Group.class, rows.getFirst()).rows();
     }
 
     private static List<Column.Row> flatten(List<Column.Row> rows) {

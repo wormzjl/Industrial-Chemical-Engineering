@@ -287,7 +287,7 @@ public class DeviceTourTest {
     @Test
     void aStopWhoseRowIsAbsentIsSkipped() {
         var natural = samples().stream().filter(s -> s.name().equals("natural tower reader")).findFirst().orElseThrow();
-        assertNull(at(natural, "group:tower_control", 464, 238));
+        assertNull(at(natural, "group:heat_group.control", 464, 238));
         assertNull(at(natural, "tower:manual", 464, 238));
         assertNull(at(natural, "towerSpeed", 464, 238));
         assertNotNull(at(natural, "status", 464, 238));
