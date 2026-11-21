@@ -4,7 +4,10 @@ Status planned since 2026-11-21. Lane equipment. Class DEFECT. Worktree branch `
 
 The design starts with [close-range photos of assembled turbines](GAS_TURBINE_MODEL_REVIEW.md#exterior-photos-for-modeling), anchored to the owner's turbine-hall photo. Supporting manufacturer references cover all nine turbine models and the steam-coil option. The mod uses its own shaft ratings and separately placed generators.
 
+The [gas turbine exterior design](GAS_TURBINE_MODEL_PLAN.md) maps the owner's follow-up photos to the proposed casing, pipe routes, skid, intake and stack.
+
 ## History
 
 - 2026-11-21. Mapped the catalog to manufacturer photos, package drawings, turbine cutaways and heat-recovery installations. Compared the published arrangements with the current mesh and recorded design choices for the first preview.
 - 2026-11-21. Added close-range photos of assembled 6B, 9E, 9FA/9FB, Taurus 60 and LM6000 turbines after the owner supplied a turbine-hall reference. Prioritized the casing profile, insulated exterior pipework, structural mounts and service access.
+- 2026-11-21. Prepared Normal and Low design previews from the supplied exterior photos, refined the 300 MW casing against the large-machine scale reference and reduced the chimney to 70% of the first preview diameter. Compared horizontal envelopes and connection coordinates for all 72 combinations.
