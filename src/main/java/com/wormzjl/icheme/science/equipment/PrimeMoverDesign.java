@@ -39,7 +39,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : 3));
+                family == PrimeMover.Family.ENGINE ? 6 : 4));
         this.family = family;
     }
 
@@ -537,7 +537,7 @@ final class PrimeMoverDesign extends UnitDesign {
         return new double[]{t * d[0], t * d[1], t * d[2]};
     }
 
-    /** Turbine proportions and the rectangular section linking the diffuser and exhaust. */
+    /** Turbine casing proportions and shaft centreline. */
     record TurbineDimensions(double scale, double length, double width, double height, double shaftY) {
         static TurbineDimensions of(PrimeMover.Model model) {
             boolean heavy = model.name().startsWith("HD");
@@ -549,34 +549,27 @@ final class PrimeMoverDesign extends UnitDesign {
             double shaftY = Double.isNaN(generator) ? own : Math.max(own, generator);
             return new TurbineDimensions(s, 6 * s + 3.5, width, height, shaftY);
         }
-
-        double ductHalfWidth() { return .43 * width; }
-        double ductHalfHeight() { return .28 * width; }
     }
 
-    /** Flat adapter plate and round collar at the end of the rectangular exhaust throat. */
-    private static void exhaustTransition(ProcessUnit u, Frame casing, int sides, double radius, double roundZ,
-                                          double halfWidth, double halfHeight, double ductZ) {
-        double z = roundZ - .24;
-        double x = casing.origin()[0], y = casing.origin()[1];
-        double outerX = Math.max(halfWidth, radius + .06), outerY = Math.max(halfHeight, radius + .06);
-        loft(u, across(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight, ductZ),
-                across(x - outerX, y - outerY, x + outerX, y + outerY, z),
-                new double[]{x, y, (ductZ + z) / 2}, Material.CLADDING);
+    /** The round exhaust outlet meets an open rectangular diffuser at the adapter plate. */
+    private static void exhaustOutlet(ProcessUnit u, Frame casing, int sides, double radius, double roundZ,
+                                      double half, double ductZ) {
         var rectangle = new double[sides][];
         for (int i = 0; i < sides; i++) {
             double angle = 2 * Math.PI * i / sides;
             double dx = DeterministicMath.cos(angle), dy = DeterministicMath.sin(angle);
             double edge = Math.max(Math.abs(dx), Math.abs(dy));
-            rectangle[i] = new double[]{x + outerX * dx / edge, y + outerY * dy / edge, z};
+            rectangle[i] = new double[]{casing.origin()[0] + half * dx / edge,
+                    casing.origin()[1] + half * dy / edge, ductZ};
         }
         for (int i = 0; i < sides; i++) {
             int next = (i + 1) % sides;
-            var a = casing.at(2 * Math.PI * i / sides, radius, z);
-            var b = casing.at(2 * Math.PI * next / sides, radius, z);
-            u.mesh.flat(List.of(rectangle[i], rectangle[next], b, a), new double[]{0, 0, 1}, Material.FLANGE);
+            var a = casing.at(2 * Math.PI * i / sides, radius, ductZ);
+            var b = casing.at(2 * Math.PI * next / sides, radius, ductZ);
+            u.mesh.flat(List.of(rectangle[i], rectangle[next], b, a), casing.axis(), Material.FLANGE);
         }
-        u.mesh.prism(casing, radius, z, roundZ, sides, Material.CLADDING);
+        u.mesh.prism(casing, radius, ductZ, roundZ, sides, Material.CLADDING);
+        u.solids.add(Solid.rod(casing.origin(), 2, ductZ, roundZ, radius, 0));
     }
 
     /** A ring of bolted combustion cans and the external gas distribution from the skid's fuel valve. */
@@ -675,10 +668,9 @@ final class PrimeMoverDesign extends UnitDesign {
         var along = Frame.of(new double[]{ax, ys, 0}, 2, 1);
         // A multiple of eight gives the transition a vertex at each rectangular corner.
         int casingSides = u.mesh.detail().sides(8 * ((ProcessUnit.sides(2 * rc) + 7) / 8));
-        double dx = dimensions.ductHalfWidth(), dy = dimensions.ductHalfHeight();
-        TurbineExhaustDesign.buildAttached(u, dimensions, ax, ductZ, coil(u.shape));
-        exhaustTransition(u, along, casingSides, 1.15 * rc, zg0, dx, dy, ductZ);
-        u.solids.add(Solid.box(new double[]{ax - dx, ys - dy, ductZ - .10}, new double[]{ax + dx, ys + dy, zg0}));
+        double exhaustRadius = 1.15 * rc, diffuserHalf = exhaustRadius + .035;
+        TurbineExhaustDesign.buildAttached(u, dimensions, ax, ductZ, diffuserHalf, coil(u.shape));
+        exhaustOutlet(u, along, casingSides, exhaustRadius, zg0, diffuserHalf, ductZ);
 
         double zg1 = zg0 + length, zf0 = zg1 - .45 * length;
         double zi0 = zg1 - .2 * length;
@@ -686,16 +678,16 @@ final class PrimeMoverDesign extends UnitDesign {
         // Feed the header from the compressor side, beyond the combustor casing.
         double fuelZ = Math.floor((zc1 + .2 * rc + zi0) / 2) + .5;
         // The exhaust diffuser widening forward into the plenum, the turbine, the combustors' section, the narrower compressor.
-        u.mesh.frustum(along, 1.15 * rc, rc, zg0, zt0, casingSides, Material.MACHINE);
+        u.mesh.frustum(along, exhaustRadius, rc, zg0, zt0, casingSides, Material.MACHINE);
         u.mesh.prism(along, rc, zt0, zt1, casingSides, Material.MACHINE);
         u.mesh.annulus(along, .9 * rc, rc, zt1, casingSides, 1, Material.MACHINE);
         u.mesh.prism(along, .9 * rc, zt1, zc1, casingSides, Material.MACHINE);
         u.mesh.annulus(along, .75 * rc, .9 * rc, zc1, casingSides, 1, Material.MACHINE);
         u.mesh.frustum(along, .75 * rc, .62 * rc, zc1, zi0, casingSides, Material.MACHINE);
-        u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, 1.15 * rc, 0));
+        u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, exhaustRadius, 0));
         // The split flange along both sides at the shaft, its bolt row on top.
         double th = .08 + .04 * s, e = .1 * rc, stud = .03 + .01 * s;
-        double[][] runs = {{zg0, 1.15 * rc, zt0, rc}, {zt0, rc, zt1, rc}, {zt1, .9 * rc, zc1, .9 * rc}, {zc1, .75 * rc, zi0, .62 * rc}};
+        double[][] runs = {{zg0, exhaustRadius, zt0, rc}, {zt0, rc, zt1, rc}, {zt1, .9 * rc, zc1, .9 * rc}, {zc1, .75 * rc, zi0, .62 * rc}};
         for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < runs.length; i++) {
                 var run = runs[i];
