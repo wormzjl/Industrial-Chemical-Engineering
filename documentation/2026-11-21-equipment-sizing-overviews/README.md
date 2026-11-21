@@ -29,6 +29,8 @@ The bundled crude cases were run through the current sizer. Both process runs re
 - 2026-11-21. Modernized the converter and fluid-side rotating equipment (`6663be4fa`) and the shaft-machine screens (`3579cc36b`). Compiled production and regression classes and checked headless GUI renders in both themes at standard and minimum sizes (`d30c9b2c5`). The focused Gradle test run remains pending while the dev client is open. The owner performs in-game and 3D model checks.
 - 2026-11-21. Fixed the compressor's first publication (a7a07e246) and the inline movers' first-open layout. Added actual discharge pressure, shaft duty and equipment speed to the rotating Overview (c79be59a8). Compiled production and regression classes and checked all three priority readings in both themes at standard and minimum sizes (30fb6be69). Focused tests are pending while the dev client is open.
 
+- 2026-11-21. Added one-dimension heater sizing (e58ccddc9), corrected unpowered air-cooler animation (6ecad1e2d), and simplified the constructor material labels (8349d00d8). Compiled production and regression classes, checked both themes in the constructor and simulator (13fcbb7d4), and ran Size All for the bundled crude case to steady state. Focused tests remain pending while the dev client is open. The fan animation was not checked in game.
+
 ### Rotating equipment follow-up
 
 The reported centrifugal compressor emitted repeated publication failures for one registration. The form put the machine's rated capacity into a command field limited to 10 m³/s. The design catalog reaches 48.82 m³/s. The form now takes the adjustable target from the machine's controls. The reciprocating compressor also keeps a zero target instead of substituting its displacement. Fixed inline models continue to show their capacity and use the fitted block state to identify which Overview to open before the first publication.
@@ -38,3 +40,14 @@ The Overview reads discharge pressure from the accepted observation at the near 
 The audit also found that a newly placed motor, generator or gearbox can still open its Datasheet before the queued shaft registration is available. That fallback is independent of the compressor publication failure. An unset pressure target is represented by the spec pressure in the shared form, which can be written by Apply.
 
 The [GUI render guide](../../tools/heat-gui-renders/README.md) gives the render command. Local previews are under `tmp/process-equipment-overview/` and `tmp/rotating-key-readings/` in the worktree.
+
+## Heater sizing and air-cooler fan motion
+
+- New vertical heaters take one diameter from 2.5 to 12 m. The radiant height is twice diameter, capped at 20 m.
+- New cabin heaters take one width from 4 to 12 m. Length starts at 6 m, increases by 5.5 m per metre of width before rounding to the nearest metre, and caps at 48 m. Above 24 m the existing twin-cell layout applies.
+- The constructor's floor clearance stays under Place. The simulator's Auto and Manual settings share the same dimensions, and the parallel count is independent. Existing shapes and imported or Fixed designs keep their saved dimensions until the size is stepped. The construction summary still lists both dimensions.
+- Size All on the bundled crude case selects H-101 at 11 × 45 m and 96.6 MW. The separate 86.2 MW load in the sizing regression moves from 12 × 45 m and 105.37 MW to 12 × 48 m and 112.72 MW, above the 103.44 MW spare-adjusted minimum. The largest single sizes and the coil laws are unchanged.
+- Air-cooler fans previously used the default cosmetic motion of a non-mover. They now use the published speed from their heat side or the column that drives them. The model rests while power or a published running state is absent. Natural-draught cooling and the fan sound retain their existing paths.
+- Constructor material buttons show material names and their existing service guidance. The simulator's Materials table still reports its cost index.
+
+The [GUI render guide](../../tools/heat-gui-renders/README.md) records the constructor and simulator preview commands. Local copies are under `tmp/heater-single-size/`.
