@@ -52,3 +52,16 @@ Production compilation passed. The four offline drawings cover both ratings at N
 The 300 MW version gains 3 m of straight barrel in Direct stack and Heat recovery. Its mouth moves from about 18 m to 21 m above the foundation. The 130 MW version provides the scale comparison at about 15.08 m total height. The 300 MW Heat recovery barrel is about 6.61 m across. Its straight length above the collar increases from about 3.26 m to 6.26 m, giving a height-to-diameter ratio of about 0.95. This is a visual proportion for the model. The angled reference shows stepped side landings, a caged ladder and a barrel platform. They give relative scale and access locations. Absolute reference dimensions require a surveyed elevation or known scale at the stack.
 
 Production compilation passed. Four drawings cover both 300 MW exhaust configurations at Normal and Low detail. All 64 placement combinations keep their pipe ports and shaft positions. The eight 300 MW combinations gain 3 m in height and keep their horizontal bounds. Polygon counts by material match the preceding drawings. The shared gas turbine layout advances to revision 8 and the five reference rows were regenerated. The owner handles model tests and the live client check.
+
+## Large stack access design preview
+
+The proposed 130 MW and 300 MW stacks follow the access route in the owner’s aerial photo. Three staggered cage flights reach two rest landings and a shoulder landing. A shorter flight connects the shoulder landing to a guarded ring platform halfway up the round section. The preview uses the existing native ladder, grating, rail, and bracket geometry. Its access steel is darkened in the drawing for legibility.
+
+The shoulder is about 0.42 barrel diameters high. The round section including the collar is 1.20 diameters tall. The Heat recovery roofline stays aligned with its exchanger. In this proposal the Direct stack housing rises to the same roof height as the Heat recovery version so the two exhaust routes share the same stack proportions. The photo is angled, so these are approximate visual proportions for the game.
+
+| Frame | Barrel diameter | Shoulder rise | Rest landings | Shoulder landing | Ring platform | Stack mouth |
+|---|---:|---:|---:|---:|---:|---:|
+| 130 MW | 4.84 m | 2.03 m | 3.90 and 7.81 m | 11.71 m | 13.67 m | 16.57 m |
+| 300 MW | 6.61 m | 2.78 m | 5.13 and 10.25 m | 15.38 m | 18.06 m | 22.03 m |
+
+The preview compiled a scratch copy of the model and exported all eight scenes for both sizes, both exhaust routes and both detail levels. The prototype increases the native mesh by 2,096 faces on the 130 MW frame and 2,488 on the 300 MW frame, mostly rails and cages. The preview extends all sixteen heavy-frame placement boxes by one axial block and both Heat recovery widths by one block. Normalizing the wider geometry shifts pipe and shaft coordinates in ten placements. Production work requires a placement solution that preserves those coordinates or owner approval for a move. The production model, layout revision and fixtures remain at the preceding revision while the owner reviews the drawings.
