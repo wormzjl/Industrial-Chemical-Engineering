@@ -35,3 +35,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-21. Matched the 130 MW and 300 MW Heat recovery stack housings to the exchanger casing width and roofline. Compiled and reviewed both detail levels and verified the interfaces across all 64 placement combinations.
 - 2026-11-21. Raised the 300 MW stack mouth by 3 m through a straight-barrel extension. Compiled and reviewed both routes and detail levels, and checked the height and interfaces in all four headings.
 - 2026-11-21. Previewed caged ladders, staggered landings and a mid-barrel ring platform on both heavy stack ratings. Compared proportions and placement effects before production work.
+- 2026-11-21. Revised the heavy-stack preview to one caged ladder to the upper ring and a full-width junction between the recovery exchanger and stack housing. Rechecked all four models and both detail levels.
