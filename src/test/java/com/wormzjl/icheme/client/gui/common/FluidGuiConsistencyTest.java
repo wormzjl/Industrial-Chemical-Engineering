@@ -9,12 +9,36 @@ import com.wormzjl.icheme.client.gui.common.ProcessUi.NumericDraft;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.fluid.state.ParticleSize;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluidGuiConsistencyTest {
+    @Test void moverReadingsUseTheStaticDischargeObservationAndEquipmentShaft() {
+        HeatControlColumn.Texts texts = (key, args) -> key;
+        var observation = new FluidView.Reading(298.15, 450_000, false);
+        var view = new FluidView(1, 1, 2, 2, "REST", null, 0, List.of())
+                .withPipeInfo(FluidView.PipeInfo.empty(1).withReading(observation))
+                .withDrive(new FluidView.Drive("STEAM_TURBINE", 33_000, 0, "RUNNING", 3300, false, .6, 11_600));
+        var in = new DeviceColumn.Input(Kind.COMPRESSOR, true, true, true, "kPa", "°C", "/min",
+                DeviceColumn.Valve.NONE, null, false, null, null, List.of(), null,
+                List.of(new DeviceColumn.Meter("shaft_power", "11.6", "kW", null)), null, null, null);
+        var rows = RotatingOverview.rows(in, view, PressureUnit.KILOPASCAL, 3000, false, texts);
+        var group = assertInstanceOf(Column.Group.class, rows.get(1));
+        assertEquals("device_group.readings", group.title());
+        var readings = group.rows().stream().map(row -> assertInstanceOf(Column.Reading.class, row)).toList();
+        assertEquals(List.of("reading:discharge_pressure", "reading:shaft_duty", "reading:shaft_speed"),
+                readings.stream().map(Column.Reading::key).toList());
+        assertEquals(List.of("450.0000", "11.6", "1800"), readings.stream().map(Column.Reading::value).toList());
+        assertEquals(List.of("kPa", "kW", "rpm"), readings.stream().map(Column.Reading::unit).toList());
+        assertEquals(group, RotatingOverview.rows(in, view, PressureUnit.KILOPASCAL, 3000, true, texts).getFirst());
+        var waiting = assertInstanceOf(Column.Group.class,
+                RotatingOverview.waitingRows(true, PressureUnit.KILOPASCAL, texts).getFirst());
+        assertTrue(waiting.rows().stream().allMatch(row -> ((Column.Reading) row).value().equals("—")));
+    }
+
     @Test void stackShowsItsReadingsBeforeTheFirstPublication() {
         HeatControlColumn.Texts texts = (key, args) -> key;
         var temperature = TemperatureUnit.KELVIN;

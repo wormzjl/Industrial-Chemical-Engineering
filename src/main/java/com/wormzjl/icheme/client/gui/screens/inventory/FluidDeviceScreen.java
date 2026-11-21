@@ -179,7 +179,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (exchanger()) return ExchangerOverview.layout(imageWidth, imageHeight);
         if (furnace()) return FurnaceOverview.layout(imageWidth, imageHeight);
         if (coolingOverview != null) return CoolingOverview.layout(imageWidth, imageHeight);
-        if (processOverview != null) return VesselOverview.layout(imageWidth, imageHeight);
+        if (processOverview != null && !processOverview.isConverter()) return RotatingOverview.layout(imageWidth, imageHeight);
         return boundaryKind == null ? VesselOverview.layout(imageWidth, imageHeight) : BoundaryOverview.layout(imageWidth, imageHeight);
     }
     private boolean overviewReadingsShown() { return !overviewLayout().compact() || overviewShowReadings; }
@@ -269,7 +269,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(equipmentIdentified||level==null)return;
         var position=menu.position();
         var vessel=EquipmentStructure.find(level,position);
-        var block=level.getBlockState(position).getBlock();
+        var state=level.getBlockState(position);
+        var block=state.getBlock();
         if(vessel==null&&!(block instanceof FluidDeviceBlock))return;
         equipmentIdentified=true;
         datasheet=vessel==null?null:com.wormzjl.icheme.client.gui.screens.VesselScreen.sheet(vessel);
@@ -277,7 +278,12 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 ? new VesselOverviewData(vessel, FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText) : null;
         boundaryKind = BoundaryOverviewData.kind(block, vessel);
         if (vessel != null) processOverview = ProcessOverviewData.of(vessel);
-        else if (block instanceof FluidDeviceBlock device) processOverview = ProcessOverviewData.of(device.kind());
+        else if (block instanceof FluidDeviceBlock device) {
+            var kind=FluidDeviceBlock.hasPump(state)?TopologyCompiler.Kind.PUMP
+                    :FluidDeviceBlock.hasCompressor(state)?TopologyCompiler.Kind.COMPRESSOR:device.kind();
+            processOverview=ProcessOverviewData.of(kind);
+        }
+        if(processOverview!=null&&!processOverview.isConverter())overviewShowReadings=true;
         var kind = vessel == null ? null : vessel.shape().kind();
         if (kind != null && CoolingOverview.supports(kind)) {
             setCooling(kind, vessel);
@@ -485,7 +491,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (processOverview == null && boundaryKind == null) {
             processOverview = converter() != null && !hopper()
                     ? ProcessOverviewData.converter() : ProcessOverviewData.of(data.kind());
-            if (processOverview != null) rebuildNext = true;
+            if (processOverview != null) {
+                if (!processOverview.isConverter()) overviewShowReadings=true;
+                rebuildNext = true;
+            }
         }
         boolean performance = curve();
         if (hasPerformance != performance) {
@@ -1899,9 +1908,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The device's page's column's rows, placed from x 10 to {@code FluidGuiLayout.side}. */
     private List<Column.Row> deviceRows(){
+        if(equipmentOverviewPage()&&processOverview!=null&&!processOverview.isConverter()) {
+            var data=menu.clientData();
+            return data==null?RotatingOverview.waitingRows(processOverview.isMover(),pressureUnit,FluidDeviceScreen::tr)
+                    :RotatingOverview.rows(deviceInput(),data.view(),pressureUnit,processOverview.designSpeed(),overviewLayout().compact(),FluidDeviceScreen::tr);
+        }
         if(menu.clientData()==null)return BoundaryOverview.waitingRows(boundaryKind,temperatureUnit,pressureUnit,flowRateUnit,FluidDeviceScreen::tr);
         if (equipmentOverviewPage() && processOverview != null) {
-            if (!processOverview.isConverter()) return RotatingOverview.rows(deviceInput(), FluidDeviceScreen::tr);
             if (converter() == null)
                 return BoundaryOverview.waitingRows(null, temperatureUnit, pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
             var meters = deviceMeters();

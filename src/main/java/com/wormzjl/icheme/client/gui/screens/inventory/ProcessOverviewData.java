@@ -1,14 +1,15 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.gui.common.ConverterDoor;
-import com.wormzjl.icheme.client.gui.common.DeviceMeters;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Kind;
+import com.wormzjl.icheme.client.gui.common.RotatingOverview;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import java.util.ArrayList;
@@ -39,10 +40,12 @@ final class ProcessOverviewData {
 
     private final Kind kind;
     private final List<Connection> connections;
+    private final double designSpeed;
 
-    private ProcessOverviewData(Kind kind, List<Connection> connections) {
+    private ProcessOverviewData(Kind kind, List<Connection> connections, double designSpeed) {
         this.kind = kind;
         this.connections = List.copyOf(connections);
+        this.designSpeed = designSpeed;
     }
 
     static @Nullable ProcessOverviewData of(EquipmentStructure.Vessel vessel) {
@@ -64,7 +67,7 @@ final class ProcessOverviewData {
             if (face != null) connections.add(new Connection(port.nozzle() + "/" + face.name(),
                     nozzles.get(port.nozzle()).role(), at, face));
         }
-        return new ProcessOverviewData(kind, connections);
+        return new ProcessOverviewData(kind, connections, kind == Kind.CONVERTER ? 0 : UnitDesign.designSpeed(shape));
     }
 
     static @Nullable ProcessOverviewData of(TopologyCompiler.Kind topology) {
@@ -75,15 +78,23 @@ final class ProcessOverviewData {
         };
         return kind == null ? null : new ProcessOverviewData(kind, List.of(
                 new Connection("suction", Role.SUCTION, null, null),
-                new Connection("discharge", Role.DISCHARGE, null, null)));
+                new Connection("discharge", Role.DISCHARGE, null, null)), 0);
     }
 
     static ProcessOverviewData converter() {
-        return new ProcessOverviewData(Kind.CONVERTER, List.of());
+        return new ProcessOverviewData(Kind.CONVERTER, List.of(), 0);
     }
 
     boolean isConverter() {
         return kind == Kind.CONVERTER;
+    }
+
+    boolean isMover() {
+        return kind == Kind.PUMP || kind == Kind.COMPRESSOR;
+    }
+
+    double designSpeed() {
+        return designSpeed;
     }
 
     Overview view(@Nullable FluidNetwork.MenuData data, @Nullable ConverterDoor.Input tanks, Texts texts, Texts names) {
@@ -129,8 +140,8 @@ final class ProcessOverviewData {
                 default -> 0;
             };
         }
-        String speed = view == null || view.drive() == null || view.drive().driver().isBlank() ? null
-                : DeviceMeters.quantity(view.drive().speed(), "rpm");
+        String rpm = RotatingOverview.speed(view, designSpeed);
+        String speed = "—".equals(rpm) ? null : rpm + " rpm";
         return new Overview(new ProcessEquipmentFigure.Input(kind, ports, forge, process, direction, speed), List.copyOf(sources));
     }
 
@@ -155,9 +166,8 @@ final class ProcessOverviewData {
             for (int component = 0; component < moles[phase].length; component++) moles[phase][component] /= seconds;
             volumes[phase] /= seconds;
         }
-        var sample = transport.reading();
-        return new FluidView.Port("throughput", sample == null ? null : sample.temperature(),
-                sample == null ? null : sample.pressure(), contents.massKg() / seconds, moles, volumes,
+        // This aggregate is not a sample at any single port.
+        return new FluidView.Port("throughput", null, null, contents.massKg() / seconds, moles, volumes,
                 contents.solids().scale(1 / seconds));
     }
 }

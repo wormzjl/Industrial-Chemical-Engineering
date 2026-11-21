@@ -53,7 +53,11 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         var view=data.view();var port=selectedPort();var info=view.pipeInfo();var state=view.state();
         double t,p;double[] volumes;
         if(port!=null){t=port.temperature()==null?Double.NaN:port.temperature();p=port.pressure()==null?Double.NaN:port.pressure();volumes=port.phaseVolumes();}
-        else if(info!=null){var line=info.reading();t=line==null?Double.NaN:line.temperature();p=line==null?Double.NaN:line.pressure();volumes=info.contents().phaseVolumes();}
+        else if(info!=null){
+            // A mover's line observation is local to the discharge. It does not describe this aggregate.
+            var line=data.kind()==TopologyCompiler.Kind.PUMP||data.kind()==TopologyCompiler.Kind.COMPRESSOR?null:info.reading();
+            t=line==null?Double.NaN:line.temperature();p=line==null?Double.NaN:line.pressure();volumes=info.contents().phaseVolumes();
+        }
         else if(state!=null){t=state.temperature();p=state.pressure();volumes=state.phaseVolumes();}
         else return DenseLabel.Reading.NONE;
         return DenseLabel.read(model,data.components(),t,p,volumes,amounts());

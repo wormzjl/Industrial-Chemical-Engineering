@@ -13,7 +13,7 @@ public final class VesselOverview {
     private static final int EDGE = 8;
     private static final int GAP = 5;
     private static final int READINGS_WIDTH = 152, COMPACT_READINGS_WIDTH = 124;
-    private static final int FIGURE_WIDTH = 114;
+    static final int FIGURE_WIDTH = 114;
     private static final int WIDE_MINIMUM = 2 * (EDGE + GAP + READINGS_WIDTH) + FIGURE_WIDTH + 1;
     /** Fits full-size unit fragments such as kmol and /min. */
     private static final int UNIT_WIDTH = 24;
@@ -33,10 +33,14 @@ public final class VesselOverview {
     }
 
     static Layout layout(int width, int height, int figureBaseWidth) {
+        return layout(width, height, figureBaseWidth, COMPACT_READINGS_WIDTH);
+    }
+
+    static Layout layout(int width, int height, int figureBaseWidth, int compactReadingsWidth) {
         int bottom = Math.max(BODY_TOP, height - 51);
         int bodyHeight = bottom - BODY_TOP;
         if (width < WIDE_MINIMUM) {
-            var side = new Rect(EDGE, BODY_TOP + 18, COMPACT_READINGS_WIDTH, Math.max(0, bodyHeight - 18));
+            var side = new Rect(EDGE, BODY_TOP + 18, compactReadingsWidth, Math.max(0, bodyHeight - 18));
             var composition = new Rect(side.right() + GAP, BODY_TOP, width - side.right() - GAP - EDGE, bodyHeight);
             int tabGap = 3;
             int vesselWidth = (side.w() - tabGap) / 2;
