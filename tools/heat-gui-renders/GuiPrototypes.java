@@ -69,6 +69,11 @@ public final class GuiPrototypes {
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        // The scrollbar state and context sheets use the shipped panel kit.
+        if (System.getProperty("only", "").startsWith("scrollbar")) {
+            ScrollbarRender.sheets(out);
+            return;
+        }
         // The valve's Sensor option sheets alone (they need no material catalog).
         if (System.getProperty("only", "").startsWith("valve-sensor")) {
             valveSensorSheets(out);

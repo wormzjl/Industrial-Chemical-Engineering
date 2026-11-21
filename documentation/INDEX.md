@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | In progress since 2026-11-21 |
 | [2026-11-19-release-0353/](2026-11-19-release-0353/README.md) | Equipment and unloaded-plant release preparation | Implemented 2026-11-19 (0.35.3) |
 | [2026-11-18-furnace-model/](2026-11-18-furnace-model/README.md) | Furnace leg faces and burner fuel pipe joints | Implemented 2026-11-19 (0.35.3) |
 | [2026-11-18-junction-lag/](2026-11-18-junction-lag/README.md) | Junction thermal fronts, rollback and watch-world hold causes | Abandoned 2026-11-19, implementation reverted |

@@ -32,7 +32,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `Format` | `Format.number`: one decimal, three significant figures below 0.05 | 14 |
 | `HeldDraws` | What a batch holds back (texts and sprites with their boxes) so its fills go out in one run, and the draw calls that makes, counted as 1.21.1 `GuiGraphics` makes them | 201 |
 | `Skin` | How a screen and its rows draw: page, title, status, buttons (`Press` `REST`, `OFF`, `CURRENT`, `PRIMARY`, `DUE`), display keys (`softKey`, `softKeys`), `recess`, `field`, `meter`, the glass (`well`), groups, marks, bars, splits, scroll bars, `Icon`; `Skin.PLAIN` | 258 |
-| `PanelSkin` | The light door (`PanelSkin.LIGHT`, RAL 7035, red LED meters) and the dark door (`.DARK`, RAL 7016, amber meters): engraved plates, 7-segment LCD entries (`segments`), LED meters, IEC 60073 button colours | 389 |
+| `PanelSkin` | The light door (`PanelSkin.LIGHT`, RAL 7035, red LED meters) and the dark door (`.DARK`, RAL 7016, amber meters): engraved plates, 7-segment LCD entries (`segments`), LED meters, IEC 60073 button colours, beveled metal scroll thumbs with grip marks and a green drag tint | 401 |
 | `ScrollView` | A viewport over a taller column: an offset and its own 8 px bar; input only while shown and inside | 120 |
 | `KitWidgets` | Game widgets kept at their slots in a scrolled column, shown only wholly inside | 39 |
 | `KitDoor` | A door's columns in one view with one bar (`layout`, `place`, `placeAll`), the kept widgets (`keep`), `draw`, `action` (the `Choice` under a door point), `choice` (its row, where a choice's hover stands beside the column), `wheel`, `press`, `drag`, `release`, static `hint` | 213 |
@@ -78,6 +78,7 @@ A kit screen, from open to close:
 - **One placement serves everything.** Drawing, slots, `Column.action` and `Column.hover` come from the same placed column; a group's plate hover says more, and sentences go to hovers, never on the door.
 - **Widgets come first.** Rows with widgets stand before rows whose texts follow the plant, so a widget never moves while values change; the builders' gates test it.
 - **One key per widget.** Two widgets with one key in a placed column throw (`Column.slots`); keys are unique across a door's columns.
+- **Scrollbars.** Both panel themes draw a recessed rail and a beveled metal thumb with two grip marks; dragging adds a subdued green tint. Colours come from the door palette and the fills share one canvas batch. The existing 8 px bar and input geometry stay the same.
 - **The GUI scale is the player's.** No screen sets it; `KitLayoutTest` fails on a `setGuiScale` call. A door that does not fit scrolls.
 - **Display units are presentation.** `ClientConfig`'s units, basis and theme are kept for every screen in `icheme-client.toml`; the keys convert the drafts and the shown values and send nothing. Before the config loads, `ClientConfig` reads its defaults and its setters do nothing.
 - **Drafts keep exact values.** `ProcessUi.NumericDraft` holds a short text over the exact SI value: untouched text returns the exact bits across any number of unit changes; a value below 1 shows 4 significant digits; a blank stays blank. `RelativeComposition` normalises on use, and its basis toggle converts through the molecular weights.
