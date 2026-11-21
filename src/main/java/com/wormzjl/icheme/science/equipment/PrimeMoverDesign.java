@@ -41,7 +41,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 4 : 1));
+                family == PrimeMover.Family.ENGINE ? 5 : 1));
         this.family = family;
     }
 
@@ -220,10 +220,9 @@ final class PrimeMoverDesign extends UnitDesign {
     /**
      * A turbocharger lying across x at height {@code y} and station {@code z}: its turbine's snail housing centred at
      * {@code tx}, its bearing housing, its compressor's snail housing and air filter towards {@code sg} (±x), the charge-air
-     * pipe down from the compressor into the engine at {@code block}. The inline set's charge-air return sweeps out
-     * beside the end of the cylinder bank.
+     * pipe sweeping down from the compressor beside the cylinder bank into the engine at {@code block}.
      */
-    private static void turbocharger(ProcessUnit u, double tx, double y, double z, double r, int sg, double block, boolean inline) {
+    private static void turbocharger(ProcessUnit u, double tx, double y, double z, double r, int sg, double block) {
         var dir = new double[]{sg, 0, 0};
         var f = new Frame(new double[]{tx, y, z}, dir, new double[]{0, 1, 0});
         var c = new Frame(new double[]{tx + sg * 1.05 * r, y, z}, dir, new double[]{0, 1, 0});
@@ -235,13 +234,9 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.torus(c, .6 * r, .3 * r, .3, 1.75 * Math.PI, 10, 8, Material.MOTOR_PLAIN);
         u.mesh.cylinder(c, .55 * r, .25 * r, .75 * r, n, Material.AC_FINS);
         double xc = tx + sg * 1.05 * r;
-        if (inline) {
-            double turn = y - 1.55 * r, inlet = xc + sg * 1.15 * r;
-            u.smoothPipe(.37 * r, 10, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
-                    new double[]{inlet, turn, z}, new double[]{inlet, block, z});
-        } else {
-            u.mesh.pipework().cylinder(Frame.of(new double[]{xc, 0, z}, 1, 1), .22 * r, block, y - .5 * r, 10, Material.PIPE);
-        }
+        double turn = y - 1.55 * r, inlet = xc + sg * 1.15 * r;
+        u.smoothPipe(.37 * r, 10, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
+                new double[]{inlet, turn, z}, new double[]{inlet, block, z});
         double x0 = Math.min(tx - .95 * r, xc + sg * .75 * r), x1 = Math.max(tx + .95 * r, xc + sg * .75 * r);
         x0 = Math.min(x0, tx + sg * .95 * r);
         x1 = Math.max(x1, tx + sg * .95 * r);
@@ -374,33 +369,41 @@ final class PrimeMoverDesign extends UnitDesign {
         var runnerRoot = plus(exhaust, across, -.26 * width);
         var runnerDirection = times(across, -1);
         double pitch = (end - start - .4) / cylinders;
-        double coverHeight = .105 * width, coverHalf = .208 * width;
-        var coverTop = plus(deck, up, coverHeight);
-        var coverBase = plus(deck, up, -.01);
-        var coverShoulder = plus(coverTop, up, -.035 * width);
-        var coverOutline = List.of(plus(coverBase, across, -coverHalf), plus(coverBase, across, coverHalf),
-                plus(coverShoulder, across, coverHalf), plus(coverTop, across, .165 * width),
-                plus(coverTop, across, -.165 * width), plus(coverShoulder, across, -coverHalf));
-        var coverX = times(across, .165 * width);
-        var coverY = times(up, (coverHeight + .01) / 2);
-        var coverZ = new double[]{0, 0, .35 * pitch};
+        engineHeadCovers(u, deck, up, across, .208 * width, .105 * width, start, pitch, cylinders);
         var pipework = u.mesh.pipework();
         for (int k = 0; k < cylinders; k++) {
             double z = start + .2 + pitch * (k + .5);
-            var cover = plus(deck, up, (coverHeight - .01) / 2);
-            cover[2] = z;
-            u.extrude(coverOutline, z - .35 * pitch, z + .35 * pitch, Material.MOTOR_PLAIN);
-            u.solids.add(Solid.block(cover, coverX, coverY, coverZ));
             var runner = new Frame(new double[]{runnerRoot[0], runnerRoot[1], z}, runnerDirection, new double[]{0, 0, 1});
             pipework.prism(runner, .6 * pipeRadius, 0, .165 * width, 8, Material.PIPE);
         }
         return header;
     }
 
-    /** The raised sheet-metal jacket around the inline exhaust header, with clear runs at the turbo end. */
-    private static void engineExhaustJacket(ProcessUnit u, double[] header, double width, double start, double end) {
-        double x = header[0], y = header[1];
-        double side = .138 * width, crown = .098 * width, bottom = y - .102 * width, top = y + .153 * width;
+    /** Beveled covers fitted to a cylinder bank's inclined deck. */
+    private static void engineHeadCovers(ProcessUnit u, double[] deck, double[] up, double[] across, double coverHalf,
+                                         double coverHeight, double start, double pitch, int cylinders) {
+        double crown = coverHalf * (.165 / .208), halfLength = .35 * pitch;
+        var coverTop = plus(deck, up, coverHeight);
+        var coverBase = plus(deck, up, -.01);
+        var coverShoulder = plus(coverTop, up, -coverHeight / 3);
+        var coverOutline = List.of(plus(coverBase, across, -coverHalf), plus(coverBase, across, coverHalf),
+                plus(coverShoulder, across, coverHalf), plus(coverTop, across, crown),
+                plus(coverTop, across, -crown), plus(coverShoulder, across, -coverHalf));
+        var coverX = times(across, crown);
+        var coverY = times(up, (coverHeight + .01) / 2);
+        var coverZ = new double[]{0, 0, halfLength};
+        for (int k = 0; k < cylinders; k++) {
+            double z = start + .2 + pitch * (k + .5);
+            var cover = plus(deck, up, (coverHeight - .01) / 2);
+            cover[2] = z;
+            u.extrude(coverOutline, z - halfLength, z + halfLength, Material.MOTOR_PLAIN);
+            u.solids.add(Solid.block(cover, coverX, coverY, coverZ));
+        }
+    }
+
+    /** A raised sheet-metal jacket around the exhaust header or pair of headers, clear of the turbo takeoff. */
+    private static void engineExhaustJacket(ProcessUnit u, double x, double y, double width, double side, double start, double end) {
+        double crown = side - .04 * width, bottom = y - .102 * width, top = y + .153 * width;
         double shoulder = top - .047 * width;
         u.extrude(List.of(new double[]{x - side, bottom}, new double[]{x + side, bottom},
                 new double[]{x + side, shoulder}, new double[]{x + crown, top},
@@ -409,16 +412,23 @@ final class PrimeMoverDesign extends UnitDesign {
         u.solids.add(Solid.box(new double[]{x - crown, shoulder, start}, new double[]{x + crown, top, end}));
     }
 
-    /** Inclined cylinder castings and head covers, with short manifold runners above them. Returns the header centre. */
-    private static double[] engineCylinderBank(ProcessUnit u, double x, double width, double crank, double top,
-                                               double start, double end, int cylinders, int side, double pipeRadius) {
+    /** Inclined cylinder castings with beveled covers and runners from their inner shoulders to the exhaust header. */
+    private static void engineCylinderBank(ProcessUnit u, double x, double width, double crank, double top,
+                                           double start, double end, int cylinders, int side, double[] header, double pipeRadius) {
         double rise = top - crank, pitch = (end - start - .4) / cylinders;
         double sn = DeterministicMath.sin(CYLINDER_BANK_ANGLE), cs = DeterministicMath.cos(CYLINDER_BANK_ANGLE);
         double[] up = {side * sn, cs, 0}, out = {side * cs, -sn, 0};
         double base = crank - .06 * rise, stem = (top - base) / cs;
         double rootX = x + side * .12 * width;
-        double coverHeight = Math.min(.075 * width, .24 * rise);
-        double headerX = x + side * .40 * width, headerY = top + .19 * width;
+        var deck = plus(new double[]{rootX, base, 0}, up, stem);
+        // A continuous casting behind the cylinders leaves their outer faces and individual heads visible.
+        var casting = plus(plus(new double[]{rootX, base, (start + end) / 2}, up, .37 * stem), out, -.036 * width);
+        var castingX = times(out, .083 * width);
+        var castingY = times(up, .38 * stem);
+        var castingZ = new double[]{0, 0, (end - start) / 2 - .08};
+        u.mesh.block(casting, castingX, castingY, castingZ, Material.MACHINE);
+        u.solids.add(Solid.block(casting, castingX, castingY, castingZ));
+        engineHeadCovers(u, deck, up, out, .127 * width, Math.min(.105 * width, .30 * rise), start, pitch, cylinders);
         for (int k = 0; k < cylinders; k++) {
             double z = start + .2 + pitch * (k + .5);
             double[] root = {rootX, base, z};
@@ -434,16 +444,12 @@ final class PrimeMoverDesign extends UnitDesign {
             var headZ = new double[]{0, 0, .38 * pitch};
             u.mesh.block(head, headX, headY, headZ, Material.MACHINE);
             u.solids.add(Solid.block(head, headX, headY, headZ));
-            var cap = plus(root, up, stem + .42 * coverHeight);
-            u.mesh.block(cap, times(out, .124 * width), times(up, .5 * coverHeight), new double[]{0, 0, .36 * pitch}, Material.MOTOR_PLAIN);
-
-            var shoulder = plus(head, out, .09 * width);
-            double dx = headerX - shoulder[0], dy = headerY - shoulder[1];
+            var shoulder = plus(head, out, -.10 * width);
+            double dx = header[0] - shoulder[0], dy = header[1] - shoulder[1];
             double run = Math.sqrt(dx * dx + dy * dy);
             var runner = new Frame(shoulder, new double[]{dx / run, dy / run, 0}, new double[]{0, 0, 1});
             u.mesh.pipework().prism(runner, .48 * pipeRadius, 0, run, 8, Material.PIPE);
         }
-        return new double[]{headerX, headerY};
     }
 
     /**
@@ -482,24 +488,30 @@ final class PrimeMoverDesign extends UnitDesign {
                     new double[]{engineX, coolantY, zb0 + .03});
         }
         double rm = .061 * width;
+        boolean twin = medium && m.power() >= 1.5e7;
+        double headerOffset = (twin ? .12 : .094) * width, headerY = blockTop + .15 * width;
         double[][] manifold = new double[banks][];
         if (vee) {
             // A narrow casting between the banks leaves the head covers and pipes exposed.
             u.box(new double[]{ax - .19 * width, crank - .02, zb0 + .08},
                     new double[]{ax + .19 * width, crank + .40 * (blockTop - crank), zb1 - .08}, Material.MOTOR_PLAIN, true);
-            for (int b = 0; b < banks; b++)
-                manifold[b] = engineCylinderBank(u, ax, width, crank, blockTop, zb0, zb1, perBank, b == 0 ? -1 : 1, rm);
+            for (int b = 0; b < banks; b++) {
+                int side = b == 0 ? -1 : 1;
+                manifold[b] = new double[]{ax + side * headerOffset, headerY};
+                engineCylinderBank(u, ax, width, crank, blockTop, zb0, zb1, perBank, side, manifold[b], rm);
+            }
         } else {
             manifold[0] = engineInlineBlock(u, ax, width, crank, blockTop, zb0, zb1, perBank, rm);
         }
 
         // The turbochargers on a carrier above the shaft end, with the exhaust connection above.
-        boolean twin = medium && m.power() >= 1.5e7;
         double rt = (twin ? .1 : .14) * width, yt = blockTop + .19 * width + .21 * width;
         double zt = Math.floor(zb1 - rt - .65) + .5;
-        if (!vee) engineExhaustJacket(u, manifold[0], width, zb0 + .18, zt - .24 * width);
+        double jacketX = vee ? ax : manifold[0][0], jacketY = vee ? headerY : manifold[0][1];
+        double jacketHalf = vee ? headerOffset + .082 * width : .138 * width;
+        engineExhaustJacket(u, jacketX, jacketY, width, jacketHalf, zb0 + .18, zt - .24 * width);
         double discharge = Math.max(.08, law.stackDiameter() / 2);
-        double[] turbines = twin ? new double[]{ax - .12 * width, ax + .12 * width} : new double[]{ax};
+        double[] turbines = twin ? new double[]{ax - headerOffset, ax + headerOffset} : new double[]{ax};
         double carrier = (twin ? .21 : .10) * width, carrierBase = blockTop - .23 * (blockTop - crank);
         u.box(new double[]{ax - .36 * width, carrierBase, zt - .64 * rt},
                 new double[]{ax + .36 * width, carrierBase + .09 * width, zt + .64 * rt}, Material.STEELWORK, true);
@@ -507,8 +519,8 @@ final class PrimeMoverDesign extends UnitDesign {
                 new double[]{ax + carrier, yt - .71 * rt, zt + .55 * rt}, Material.MOTOR_PLAIN, true);
         for (int k = 0; k < turbines.length; k++) {
             int outward = twin && k == 0 ? -1 : 1;
-            double chargeInlet = vee ? crank - .05 : blockTop - .22 * width;
-            turbocharger(u, turbines[k], yt, zt, rt, outward, chargeInlet, !vee);
+            double chargeInlet = vee ? crank + .45 * (blockTop - crank) : blockTop - .22 * width;
+            turbocharger(u, turbines[k], yt, zt, rt, outward, chargeInlet);
         }
         double seat = yt + .35 * rt;
         double root = Math.min(.72 * rt, .84 * discharge);
@@ -535,8 +547,14 @@ final class PrimeMoverDesign extends UnitDesign {
             var header = Frame.of(new double[]{mx, my, 0}, 2, 1);
             pipework.cylinder(header, rm, zb0 + .12, zb1 - .12, sides, Material.PIPE);
             u.solids.add(Solid.rod(header.origin(), 2, zb0 + .12, zb1 - .12, rm, 0));
-            u.smoothPipe(.82 * rm, sides, new double[]{mx, my, zt}, new double[]{mx, exhaustInlet, zt},
-                    new double[]{tx, exhaustInlet, zt});
+            if (twin) {
+                u.smoothPipe(.82 * rm, sides, new double[]{mx, my, zt - .24 * width}, new double[]{mx, my, zt},
+                        new double[]{mx, exhaustInlet, zt});
+            } else {
+                double branchRadius = (vee ? .70 : .82) * rm;
+                u.smoothPipe(branchRadius, sides, new double[]{mx, my, zt}, new double[]{mx, exhaustInlet, zt},
+                        new double[]{tx, exhaustInlet, zt});
+            }
         }
         // The flywheel housing and the coupling at the back.
         double rf = .42 * width, zf = zb1 + .15 + .1 * s;
