@@ -299,9 +299,14 @@ public final class ProcessUnit {
      * second from {@code phase} (turns). A sliding part rides a slider-crank of crank radius {@code crank} and connecting
      * rod {@code rod}, drawn at mid stroke (the crank a quarter turn round). Real speeds alias at frame rates (a fan's 5
      * rev/s, a pump's 50, a compressor crank's 5 to 15), so these are slower; each makes whole turns in
-     * {@link #MOTION_PERIOD} ticks. The client moves them only while its switch is on; the server never does.
+     * {@link #MOTION_PERIOD} ticks. A driven auxiliary uses its own visible speed scaled by the driver's published speed
+     * share. The client moves these parts only while its switch is on; the server never does.
      */
-    public record Motion(double[] pivot, double[] axis, double speed, double phase, double crank, double rod) {
+    public record Motion(double[] pivot, double[] axis, double speed, double phase, double crank, double rod, boolean drivenAuxiliary) {
+        public Motion(double[] pivot, double[] axis, double speed, double phase, double crank, double rod) {
+            this(pivot, axis, speed, phase, crank, rod, false);
+        }
+
         static Motion turning(double[] pivot, double[] axis, double speed, double phase) {
             return new Motion(pivot, axis, speed, phase, 0, 0);
         }
@@ -323,7 +328,7 @@ public final class ProcessUnit {
 
         /** The same motion in the box: its pivot and axis turned by {@code transform}. */
         public Motion in(Transform transform) {
-            return new Motion(transform.point(pivot), transform.direction(axis), speed, phase, crank, rod);
+            return new Motion(transform.point(pivot), transform.direction(axis), speed, phase, crank, rod, drivenAuxiliary);
         }
     }
 
@@ -1642,20 +1647,28 @@ public final class ProcessUnit {
         mesh.bore(f, r, face - depth, face, n, Material.OPENING);
         mesh.annulus(f, 0, r, face - depth, n, 1, Material.OPENING);
         // The rotor turns, so it is unpainted (a moving part draws without the cell's tint): bare steel behind the painted grille.
-        fanRotorAndGrille(f, r, face, depth, n, speed, Material.SHAFT, Material.MOTOR_PLAIN);
+        fanRotorAndGrille(f, r, face, depth, n, speed, Material.SHAFT, Material.MOTOR_PLAIN, false);
     }
 
-    /** A guarded fan over a radiator core. Only the cowl owns the bore; the fin pack is the backing face. */
-    void radiatorFan(Frame f, double r, double face, double depth) {
+    /** A shrouded fan backed by the fin pack, with a front sheet cut to match the cowl at both detail levels. */
+    void radiatorFan(Frame f, double r, double face, double depth, List<double[]> shroud) {
         int n = sides(2 * r);
-        mesh.ring(f, r, r + .05, face - depth, face, n, 2, Material.AC_RING);
-        fanRotorAndGrille(f, r, face, depth, n, FAN_SPEED, Material.SHAFT, Material.MOTOR_PLAIN);
+        int sides = mesh.detail().sides(n);
+        double panelStation = face - .1;
+        var opening = new ArrayList<double[]>(sides);
+        for (int i = 0; i < sides; i++) opening.add(f.at(2 * Math.PI * i / sides, r, panelStation));
+        for (var panel : Mesh.subtract(shroud, opening, f.axis())) mesh.flat(panel, f.axis(), Material.MOTOR_PLAIN);
+        mesh.prism(f, r + .05, panelStation, face, n, Material.STEELWORK);
+        mesh.bore(f, r, face - depth, face, n, Material.STEELWORK);
+        mesh.annulus(f, r, r + .05, face, n, 1, Material.STEELWORK);
+        // This blade pitch exhausts air out of the radiator when the rotor turns clockwise viewed from the guard.
+        fanRotorAndGrille(f, r, face, depth, n, -FAN_SPEED, Material.SHAFT, Material.STEELWORK, true);
     }
 
     /** An open axial-flow fan with a metal cowl, rather than a motor fan's closed backing plate. */
     void axialFan(Frame f, double r, double face, double depth, int n, double speed) {
         mesh.ring(f, r, r + .08, face - depth, face, n, 3, Material.AC_PLENUM);
-        fanRotorAndGrille(f, r, face, depth, n, speed, Material.MOTOR, Material.MOTOR);
+        fanRotorAndGrille(f, r, face, depth, n, speed, Material.MOTOR, Material.MOTOR, false);
     }
 
     /** A cooling tower's fan low in its stack: a plain hub and five flat pitched blades, one moving part, seen only from above. */
@@ -1675,7 +1688,8 @@ public final class ProcessUnit {
     }
 
     /** The turning hub and blades in {@code rotor} (unpainted: a moving part), the still grille in {@code material}. */
-    private void fanRotorAndGrille(Frame f, double r, double face, double depth, int n, double speed, Material rotor, Material material) {
+    private void fanRotorAndGrille(Frame f, double r, double face, double depth, int n, double speed, Material rotor,
+                                   Material material, boolean drivenAuxiliary) {
         double hub = .2 * r, t = .01 + .01 * r, deep = face - depth + .01, shallow = face - 2 * t - .005, width = Math.min(.4 * r, 1.6 * (shallow - deep));
         mesh.part(motions.size());
         mesh.cylinder(f, hub, deep, shallow, 10, rotor);
@@ -1689,7 +1703,7 @@ public final class ProcessUnit {
         }
         mesh.part(-1);
         // The pivot's cell owns the animated part. Keep it inside the hub, including on a sparse/open structure.
-        motions.add(Motion.turning(f.along((deep + shallow) / 2), f.axis(), speed, 0));
+        motions.add(new Motion(f.along((deep + shallow) / 2), f.axis(), speed, 0, 0, 0, drivenAuxiliary));
         // Spokes sit behind the hoops, with their faces touching the hoops' backs instead of overlapping their fronts.
         for (int k = 0; k < 8; k++) mesh.bar(f.at(k * Math.PI / 4, .15 * r, face - 1.5 * t), f.at(k * Math.PI / 4, r, face - 1.5 * t), t, f.axis(), material);
         for (double ring : new double[]{.45 * r, .75 * r}) mesh.ring(f, ring - t / 2, ring + t / 2, face - t, face, n, 3, material);

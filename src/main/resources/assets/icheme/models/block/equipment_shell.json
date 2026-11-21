@@ -23,6 +23,8 @@
     "ac_ring": "icheme:block/ac_ring",
     "ac_motor": "icheme:block/ac_motor",
     "ac_fins": "icheme:block/ac_fins",
+    "radiator_core": "icheme:block/radiator_core",
+    "radiator_core_flat": "icheme:block/radiator_core_flat",
     "ac_header": "icheme:block/ac_header",
     "ac_plenum": "icheme:block/ac_plenum",
     "tower_panel": "icheme:block/tower_panel",

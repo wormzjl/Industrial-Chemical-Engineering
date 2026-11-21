@@ -82,7 +82,9 @@ public final class Mesh {
          * A large motor's or generator's louvred cooler openings (batch 2026-11-15-equipment-visual-design): 16 blades a
          * metre in relief, a neutral grey its body paint tints, tiled by the metre ({@code tools/pbr-textures}).
          */
-        MOTOR_LOUVRE(1, Paint.BODY);
+        MOTOR_LOUVRE(1, Paint.BODY),
+        /** Pleated aluminium fins and horizontal tubes in a combustion engine's end radiator. */
+        RADIATOR_CORE(1, -1);
 
         private final double period;
         private final int channel;

@@ -25,7 +25,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final double RADIATOR_RECESS = .07;
+    private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
     private static final double CYLINDER_BANK_ANGLE = Math.toRadians(25);
     /** The fuel line's speed at the rated fuel, m/s: a liquid's 1.5, a gas's 20 at its supply's pressure. */
     static final double LIQUID_SPEED = 1.5, GAS_SPEED = 20;
@@ -291,14 +291,14 @@ final class PrimeMoverDesign extends UnitDesign {
 
         var firstRail = finHi.clone();
         var lastRail = finLo.clone();
-        firstRail[1] = finLo[1] + .07;
-        lastRail[1] = finHi[1] - .07;
+        firstRail[1] = finLo[1] + RADIATOR_RAIL;
+        lastRail[1] = finHi[1] - RADIATOR_RAIL;
         u.box(finLo, firstRail, Material.AC_PLENUM, false);
         u.box(lastRail, finHi, Material.AC_PLENUM, false);
         finLo[1] = firstRail[1];
         finHi[1] = lastRail[1];
         finLo[2] += recess;
-        u.box(finLo, finHi, Material.AC_FINS, false);
+        u.box(finLo, finHi, Material.RADIATOR_CORE, false);
     }
 
     /** A vertical radiator on the free end, with two stacked fans on a medium-speed set. */
@@ -312,9 +312,14 @@ final class PrimeMoverDesign extends UnitDesign {
         // Recess the core farther behind the larger rotors so clearance and blade width grow with the guard.
         double recess = medium ? .14 * radius : RADIATOR_RECESS;
         radiatorCore(u, new double[]{x - half, deck, front}, new double[]{x + half, top, back}, headerWidth, recess);
+        double left = x - half + headerWidth, right = x + half - headerWidth;
         for (int row = 0; row < fans; row++) {
-            var at = Frame.of(new double[]{x, deck + pitch * (row + .5), 0}, 2, -1);
-            u.radiatorFan(at, radius, -front + .1, .1 + recess);
+            double low = Math.max(deck + RADIATOR_RAIL, deck + pitch * row);
+            double high = Math.min(top - RADIATOR_RAIL, deck + pitch * (row + 1));
+            var at = Frame.of(new double[]{x, deck + pitch * (row + .5), front}, 2, -1);
+            var shroud = List.of(new double[]{left, low, front}, new double[]{right, low, front},
+                    new double[]{right, high, front}, new double[]{left, high, front});
+            u.radiatorFan(at, radius, .1, .1 + recess, shroud);
         }
     }
 

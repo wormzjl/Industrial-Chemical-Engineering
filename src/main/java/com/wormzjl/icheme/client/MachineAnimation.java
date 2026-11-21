@@ -13,6 +13,7 @@ import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.ShaftGeometry;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VisualRotation;
 import com.wormzjl.icheme.world.level.block.ShaftBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -116,16 +117,24 @@ public final class MachineAnimation {
                     double dx = px - camera.x, dy = py - camera.y, dz = pz - camera.z, reach = part.reach() + 1.2 * motion.crank();
                     if (dx * dx + dy * dy + dz * dz > RANGE * RANGE) continue;
                     if (!frustum.isVisible(new AABB(px - reach, py - reach, pz - reach, px + reach, py + reach, pz + reach))) continue;
-                    double turns = liveRotation ? RotationAnimation.turns(shape, origin, motion, rotationSeconds) + motion.phase()
-                            : CLOCKS.computeIfAbsent(cell, c -> new HashMap<>()).computeIfAbsent(index, i -> new VisualRotation.Clock())
-                                    .advance(rotationSeconds, motion.speed() * speedScale) + motion.phase() + unitPhase;
+                    boolean shaftMotion = liveRotation && !motion.drivenAuxiliary();
+                    double turns;
+                    if (shaftMotion) {
+                        turns = RotationAnimation.turns(shape, origin, motion, rotationSeconds) + motion.phase();
+                    } else {
+                        double scale = speedScale;
+                        if (running && motion.drivenAuxiliary())
+                            scale = Math.min(1, RotationAnimation.rpm(origin) / UnitDesign.designSpeed(shape));
+                        turns = CLOCKS.computeIfAbsent(cell, c -> new HashMap<>()).computeIfAbsent(index, i -> new VisualRotation.Clock())
+                                .advance(rotationSeconds, motion.speed() * scale) + motion.phase() + unitPhase;
+                    }
                     var pose = new Matrix4f(event.getModelViewMatrix()).translate((float) dx, (float) dy, (float) dz);
                     if (motion.slides()) {
                         double d = motion.offset(turns);
                         pose.translate((float) (axis[0] * d), (float) (axis[1] * d), (float) (axis[2] * d));
                     } else {
                         // Shaft blocks rotate about the positive world axis; heading must not reverse a coupled machine.
-                        double direction = liveRotation ? Math.signum(axis[0] + axis[1] + axis[2]) : 1;
+                        double direction = shaftMotion ? Math.signum(axis[0] + axis[1] + axis[2]) : 1;
                         pose.rotate((float) (2 * Math.PI * (turns - Math.floor(turns)) * direction), (float) axis[0], (float) axis[1], (float) axis[2]);
                     }
                     draws.draw(new Key(shape, index, LevelRenderer.getLightColor(level, BlockPos.containing(px, py, pz))), part.polygons(), pose);

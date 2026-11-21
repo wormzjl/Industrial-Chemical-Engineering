@@ -77,6 +77,12 @@ public final class RotationAnimation {
         return UnitDesign.shafted(shape.kind());
     }
 
+    /** The last published speed for this machine itself, before any visual clock is shared with its shaft. */
+    static double rpm(BlockPos origin) {
+        var state = WATCH.state(origin);
+        return state == null ? 0 : state.rpm();
+    }
+
     public static void accept(RotationNetwork.State state) {
         var level = Minecraft.getInstance().level;
         if (level == null || level != world || !WATCH.watches(state.position())) return;

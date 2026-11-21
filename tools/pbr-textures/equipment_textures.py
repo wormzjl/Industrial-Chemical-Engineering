@@ -257,6 +257,39 @@ def motor_louvre():
     return matched(lit(albedo, shading), mean(albedo)), albedo, height, shading, parts
 
 
+def radiator_core():
+    """A metre of horizontal tubes alternating with folded aluminium fins, tiled in both directions."""
+    n = 64
+    px = 1000.0 / n
+    finish = lab_finish(.68, 232)
+    gap_finish = lab_finish(.85, 8)
+    folds = (-3.0, .5, 3.0, .5)
+    height, parts, albedo = [], [], []
+    for y in range(n):
+        hrow, prow, arow = [], [], []
+        tube_row = y % 8
+        for x in range(n):
+            fold = folds[(x + 2 * (y // 8 % 2)) % len(folds)]
+            grain = 5 * (jhash(x, y, 91) - .5)
+            if tube_row < 2:
+                h, base = (4.0, (125, 132, 135)) if tube_row == 0 else (5.5, (114, 121, 124))
+                specular = finish
+            elif tube_row in (2, 7):
+                h, base, specular = -4.0, (65, 71, 74), gap_finish
+            else:
+                h = fold
+                base = (107, 115, 119) if fold >= 0 else (81, 88, 92)
+                specular = finish
+            hrow.append(h)
+            prow.append(specular)
+            arow.append(colour(base, grain))
+        height.append(hrow)
+        parts.append(prow)
+        albedo.append(arow)
+    shading = relief(height, px, px, True)
+    return matched(lit(albedo, shading), mean(albedo)), albedo, height, shading, parts
+
+
 def cladding(painted):
     """Today's 2 m of jacketing at 64 x 64 (each of today's texels two by two), laps as they are, a band strap every
     metre (rows 0 and 32, about 31 mm: a 19 mm band and its edge) drawn 2.5 mm proud (a band and its seal, raised so it reads at a block's scale); the laps are 0.8 mm steps."""
@@ -297,6 +330,7 @@ def cladding(painted):
 SPRITES = {
     "equipment_bolt_face": bolt_face,
     "motor_louvre": motor_louvre,
+    "radiator_core": radiator_core,
     "equipment_cladding": lambda: cladding(False),
     "painted_cladding": lambda: cladding(True),
 }
