@@ -161,3 +161,5 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - 2026-11-21 — Added cooling Overview sheets in both themes, including the compact Readings pages and a tall natural-draft reader.
 - 2026-11-20 — The boundary Overview sheets cover all nine kinds in both themes at standard and minimum sizes. They include flowing, idle and unavailable pipe samples, the generator editor and reader, and a tall steel stack pane.
 - 2026-11-21 — Added the shared furnace Overview renderer for both shapes and three firing states.
+
+- 2026-11-21, batch `2026-11-21-scrollbar-style`: the owner picked A, the beveled metal thumb with grip marks. The discarded options left the tool. `GuiPrototypes -Donly=scrollbar` now calls `ScrollbarRender` to draw the shipped `PanelSkin.scrollbar`: long, middle, bottom and dragged thumbs in both themes, plus the constructor connections page at 464 by 254 and 320 by 240, opened and scrolled to its end. Output belongs in the worktree's `tmp/scrollbar-style/`.
