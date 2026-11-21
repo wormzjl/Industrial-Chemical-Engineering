@@ -49,3 +49,9 @@ The owner specified an inclined cylinder bank. The 5 MW model uses the same 25°
 The 5 MW inline set adopts the new photo's long raised clad housing, beveled individual cylinder covers and large swept piping near the turbo. The model uses the housing as a jacket over its exhaust manifold. It ends before the turbo takeoff to expose the connection. The compressor's charge-air return has two swept bends to reach the side of the bank.
 
 The normal and low detail exports add 164 polygons each, comprising eight cladding, 18 plain motor and 138 pipe polygons. All 28 saved layout rows match revision 4. Native views are under `tmp/equipment-drawings/combustion-engine-top-reference/`. The owner retains model tests and in-game checks.
+
+## Range-wide top assembly
+
+All six V-bank sizes use the same beveled cover profile as the 5 MW inline set, scaled to their head spacing. Each inclined row stands on a continuous casting. The V headers run between the head rows under a central jacket. Each turbocharger has a swept charge-air return. The 15 and 20 MW sets use a separate curved exhaust takeoff per bank under their common upward outlet. The inline set keeps its side jacket.
+
+Layout revision 5 records the changed shell cells while preserving the bounding boxes and the fuel, exhaust and shaft positions across all seven sizes and four headings. Re-exporting the previous and revised geometry showed an increase of 180–356 polygons for each V-bank size at both detail levels. These come from the cladding, bank castings, beveled covers and curved pipework. The 5 MW counts match the previous model. The fourteen native drawings are under `tmp/equipment-drawings/combustion-engine-all-sizes-final/`.
