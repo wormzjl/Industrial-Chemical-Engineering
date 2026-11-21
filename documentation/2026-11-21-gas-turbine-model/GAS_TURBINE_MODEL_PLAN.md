@@ -24,6 +24,18 @@ A tall stack remains plausible on a built plant. The Aghada owner's environmenta
 
 The [dimension and installation review](GAS_TURBINE_MODEL_REVIEW.md#dimensional-check) compares the frame against additional actual engines and separates bare, transport and package dimensions.
 
+## Turbines below 300 MW
+
+Use the [smaller turbine scale review](GAS_TURBINE_MODEL_REVIEW.md#smaller-turbine-scale) as the basis for the main assemblies. These ranges are visual design targets for the turbine-only package, excluding the separately built generator and downstream stack.
+
+| Models | Main assembly target | Scale cues |
+|---|---|---|
+| IND-1, IND-5, IND-15, IND-30 | About 5 m, 6–7 m, 7–8 m and 9–11 m long, respectively | Low, rectangular industrial driver skids. Use compact filter and exhaust connections with access panels sized for people. |
+| AE-35, AE-50 | About 9–10 m and 10–11 m enclosed on the game skid, respectively | Slim turbine and shallow side-service enclosure. Use the 6.7 m and 7.3 m bare-engine references for the geometry inside and give intake and silencing their own sections. |
+| HD-45, HD-130 | About 7–8 m and 10–11 m for the turbine assembly before the separate exhaust turn, respectively | Short, wide heavy frames on low skids. Keep the turbine casing, inlet and radial exhaust distinct. |
+
+Size the flue by exhaust flow and the boiler by heat-transfer duty. Set a separate stack height for each size family. Preserve a common turbine arrangement across its simple-cycle and recovery options.
+
 ## Optional heat recovery at every rating
 
 All nine catalog turbines shall offer **Heat recovery**, with simple cycle as the base arrangement. Use the same turbine body, intake, fuel connection and shaft position with either arrangement. Their downstream exhaust interface is common to both layouts for a given rating.
