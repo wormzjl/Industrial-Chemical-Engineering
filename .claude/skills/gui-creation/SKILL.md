@@ -67,8 +67,9 @@ and `SkinField` hold Minecraft classes and belong to the screens.
    amber pilot means the associated command is queued. Keep it interactive while a command is queued. A latched mode
    key whose press has a meaning of its own still acts (the
    constructor's current kind opens its design; owner report 2026-10-28); `SkinButton` draws it latched.
-3. No cut text: wrap, stack buttons, keep units whole. No noise: no timestamps, no raw engine lines on the door, no
-   status said twice. The status is said once, on the message display; the engine's own line goes in its hover.
+3. Wrap labels and stack buttons to keep text legible. Break a long ratio unit at the slash when it can fit beside
+   its box. Keep the door free of timestamps, raw engine lines and
+   duplicate status. Show the status on the message display and the engine's own line in its hover.
 4. The door holds switches, set points and meters; the HMI glass (`Skin.well`) holds tables and drawings.
 5. What the player types is an LCD entry (`Column.Field`); what the plant reads is an LED meter (`Column.Reading`).
 6. Display keys (a unit, a basis) change what the screens show, not the plant: flat black keys (`soft`) in a tray
@@ -90,7 +91,7 @@ The owner reports what they see. Find the cause in the code before you change th
 
 | The owner says | Look at |
 | --- | --- |
-| "cut", "cannot read" | Rule 3: wrap, stack, keep units whole. Check a close call on a render: the tests' font is wider. |
+| "cut", "cannot read" | Rule 3: wrap labels and units, stack buttons. Check a close call on a render: the tests' font is wider. |
 | "align", "looks weird" | Alignment, below: boxes and units at one place. |
 | "too big", "should fit", "slider", "scale" | `references/fit-and-scale.md`. Scale before a new layout. |
 | "cannot click", "does nothing" | Is the key active? A latched key may still act (rule 2). Does `act` take its key? |

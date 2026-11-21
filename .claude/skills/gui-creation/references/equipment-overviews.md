@@ -7,8 +7,9 @@ industrial rotary control. Reuse the approved controls, layout and card code whe
   setpoints on one page with short labels and units after the boxes. A display unit change leaves the command's units
   alone. The column's setpoint controls keep their molar basis. Show a configured value once, in its setpoint control
   when visible. Readings can show the actual measured value from the accepted snapshot.
-- Use the shared compact bold unit style beside the Overview's numeric fields and readings. Reserve the rendered width of
-  the whole unit so the labels gain space and all value boxes remain aligned.
+- Use full-size, regular-weight units beside numeric boxes. Break long compound units at the slash and keep the slash
+  with the denominator on the second line. Center the lines against the box and size the shared suffix column to fit
+  the widest line.
 - Reserve a narrow middle pane for the equipment schematic. Center it vertically in tall panes. Label every reported
   height, including fill and liquid interface heights, and give the datum. Draw actual connections, fitted sensors
   and accessories using the viewed equipment's facts. At compact widths the drawing and Readings can share a pane
