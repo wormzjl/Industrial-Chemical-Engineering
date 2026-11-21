@@ -8,7 +8,7 @@ Read this when a page does not fit, or when the owner says "too big", "scale", "
   resizing, switching or closing a screen must not override the Minecraft window or saved GUI scale. Fit/reflow/scroll
   panel content instead." This replaced the whole-screen scale of `WindowScale` ("This should be scaled to window
   size", 2026-10-28), which `5b84b9ec6` removed.
-- No stretching, no fractional scale, no smaller font.
+- Keep the whole screen and its ordinary text at the player's GUI scale. Equipment Overview unit suffixes use the shared compact size described in [Equipment Overview](equipment-overviews.md).
 
 ## The rule in code
 
