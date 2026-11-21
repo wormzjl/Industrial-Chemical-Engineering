@@ -31,7 +31,7 @@ public record PrimeMover(Model model) {
 
     /**
      * A catalogue line: its name, family, rated gross shaft power W, rated speed rpm, rated efficiency (shaft, LHV), exhaust
-     * temperature K, pressure ratio (1 for an engine) and an engine's cylinders (the sound's firing pulses; 0 for a GT).
+     * temperature K, pressure ratio (1 for an engine) and an engine's cylinder count (0 for a gas turbine).
      */
     public record Model(String name, Family family, double power, double speed, double efficiency, double exhaust, double ratio, int cylinders) {
         public Model {
@@ -85,7 +85,7 @@ public record PrimeMover(Model model) {
             new Model("HS-500", Family.ENGINE, 5e5, 1500, .41, 753.15, 1, 12),
             new Model("HS-1000", Family.ENGINE, 1e6, 1500, .42, 753.15, 1, 16),
             new Model("HS-2000", Family.ENGINE, 2e6, 1500, .435, 743.15, 1, 20),
-            new Model("MS-5000", Family.ENGINE, 5e6, 750, .455, 633.15, 1, 9),
+            new Model("MS-5000", Family.ENGINE, 5e6, 750, .455, 633.15, 1, 8),
             new Model("MS-10000", Family.ENGINE, 1e7, 750, .465, 623.15, 1, 18),
             new Model("MS-15000", Family.ENGINE, 1.5e7, 500, .475, 613.15, 1, 16),
             new Model("MS-20000", Family.ENGINE, 2e7, 500, .48, 613.15, 1, 20),
