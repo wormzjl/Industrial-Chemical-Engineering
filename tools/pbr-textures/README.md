@@ -51,6 +51,7 @@ unpainted relief nut is the exception: `BOLT_FACE_MEAN` = 78, near the prisms' b
 |---|---|---|
 | `equipment_bolt_face` | 32 x 32, stretched over one nut (`Mesh.disc`, corners on u) | hex nut 1.6 d across its flats, 30 degree chamfer, countersink, stud end 0.4 d proud; drawn for M20, every dimension in d; mean grey 78 |
 | `motor_louvre` | 64 x 64, 1 m, tiled | 16 blades a metre, each face sloping out to its lip, the dark slot under it; neutral grey (body paint) |
+| `radiator_core` | 64 x 64, 1 m, tiled | Horizontal tubes and alternating folded aluminium fins, with darker air gaps. Unpainted. |
 | `equipment_cladding`, `painted_cladding` | 64 x 64, 2 m, tiled | today's jacketing laps, twice the texels; a band strap every metre (rows 0 and 32), drawn 2.5 mm proud |
 
 The tool also ports the old generators of these sprites exactly (`VesselTextures.cladding`, `paintedCladding`,

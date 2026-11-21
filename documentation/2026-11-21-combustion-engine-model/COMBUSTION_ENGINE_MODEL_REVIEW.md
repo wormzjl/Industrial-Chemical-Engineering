@@ -74,3 +74,11 @@ The old fan grid added columns as the engine grew, which kept each rotor about a
 | 20 MW | 6 × 1.06 m | 2 × 2.75 m |
 
 The native export compiled and produced all seven sizes at Normal and Low detail. Face, side and isometric views were inspected for the four revised models. All 28 placement records match layout revision 6, including occupied cells and connection coordinates. The 0.5–2 MW models match polygon for polygon at both detail levels. Native drawings are under `tmp/equipment-drawings/combustion-engine-radiator-fan-scale/`. Model tests and in-game checks are reserved for the owner.
+
+## Radiator finish and animation
+
+Each radiator has a recessed tube-and-fin pack between coolant headers and steel rails. A fitted front shroud has a round aperture on the same angular grid as each cowl. Only the cowl forms the inner wall. The steel guard, shroud and core are fixed, with blades and hub inside. Folded aluminium fins and horizontal tubes use a dedicated baked relief sprite and a flat albedo with LabPBR normal and specular maps.
+
+The rotor is a driven auxiliary. Its client clock uses the engine’s own published RPM as a fraction of design speed, capped at 1.5 clockwise turns per second when viewed from outside the guard. At zero or unpublished speed, or with animation disabled, the clock holds the rotor angle. The engine’s shaft remains on the existing shaft clock.
+
+The source compiled. Native drawings and game-sprite software renders cover all seven sizes at Normal and Low detail. The radiator mesh adds 12–56 polygons, depending on size and detail. Layout revision 6 matches all 28 previous placement records. Each configuration exposes one or two independently drawable fan rotors as designed. A 20 MW offline animation renders the rotor in motion behind its fixed guard. The model tests and in-game check remain with the owner.
