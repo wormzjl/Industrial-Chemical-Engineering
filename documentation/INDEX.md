@@ -15,8 +15,8 @@ Status words:
 | Batch | Purpose | Status |
 |---|---|---|
 | [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | In progress since 2026-11-21 |
-| [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge and two-line units | In progress since 2026-11-21 |
-| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Air cooler and cooling tower Overviews with controls and key readings | In progress since 2026-11-20 |
+| [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge, firing load and coil duty | In progress since 2026-11-21 |
+| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower basin readings and electrical displays | In progress since 2026-11-20 |
 | [2026-11-20-boundary-overview/](2026-11-20-boundary-overview/README.md) | Boundary equipment Overview, accepted streams and flare readouts | In progress since 2026-11-20 |
 | [2026-11-20-pollution-and-command-order/](2026-11-20-pollution-and-command-order/README.md) | Pollution visibility, toxic references and same-interval command precedence | In progress since 2026-11-20 |
 | [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel overview layout, local status and shared composition cards | In progress since 2026-11-20 |
