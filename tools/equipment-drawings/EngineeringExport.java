@@ -30,16 +30,13 @@ public class EngineeringExport {
    else if(kind==EquipmentShape.Kind.STEAM_TURBINE){emit("STEAM_TURBINE",EquipmentShape.unit(kind,1.6,1,heading,0).withDuty(MachineDuty.turbine(12800,MachineDuty.Steam.HP,10)));emit("STEAM_TURBINE_MP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_LP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_TANDEM",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(63000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_DOUBLE",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(150000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_TANDEM_80",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(80000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_TANDEM_300",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(300000,MachineDuty.Steam.HP,10)));}
    else if(kind==EquipmentShape.Kind.GAS_TURBINE){emit("GAS_TURBINE",s);emit("GAS_TURBINE_IND",EquipmentShape.unit(kind,3,1,heading,0));emit("GAS_TURBINE_COIL",EquipmentShape.unit(kind,5,2,heading,0));emit("GAS_TURBINE_LARGEST",EquipmentShape.unit(kind,9,2,heading,0));}
    else if(kind==EquipmentShape.Kind.COMBUSTION_ENGINE){
-    var smallest=EquipmentShape.unit(kind,1,1,heading,0);
-    var mediumV=EquipmentShape.unit(kind,5,1,heading,0);
-    var largest=EquipmentShape.unit(kind,7,1,heading,0);
-    emit("COMBUSTION_ENGINE_SMALLEST",smallest);
-    emit("COMBUSTION_ENGINE",s);
-    emit("COMBUSTION_ENGINE_MEDIUM_V",mediumV);
-    emit("COMBUSTION_ENGINE_LARGEST",largest);
-    emit("COMBUSTION_ENGINE_SMALLEST_LOW",smallest,0,RenderDetail.LOW);
-    emit("COMBUSTION_ENGINE_LOW",s,0,RenderDetail.LOW);
-    emit("COMBUSTION_ENGINE_LARGEST_LOW",largest,0,RenderDetail.LOW);
+    var ids=List.of("COMBUSTION_ENGINE_SMALLEST","COMBUSTION_ENGINE_1MW","COMBUSTION_ENGINE_2MW",
+      "COMBUSTION_ENGINE","COMBUSTION_ENGINE_MEDIUM_V","COMBUSTION_ENGINE_15MW","COMBUSTION_ENGINE_LARGEST");
+    for(int i=0;i<ids.size();i++){
+     var engine=EquipmentShape.unit(kind,i+1,1,heading,0);
+     emit(ids.get(i),engine);
+     emit(ids.get(i)+"_LOW",engine,0,RenderDetail.LOW);
+    }
    }
    else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));}
    else if(kind==EquipmentShape.Kind.BATCH_STILL){emit("BATCH_STILL",s);emit("BATCH_STILL_SMALL",EquipmentShape.unit(kind,100,1,heading,0));emit("BATCH_STILL_LIQUID_COLUMN",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.LIQUID,BatchStillOptions.Condenser.BUILT_IN,5)));emit("BATCH_STILL_ELECTRIC_VAPOUR",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC,BatchStillOptions.Condenser.NONE,0)));emit("BATCH_STILL_LARGE_COLUMN",EquipmentShape.unit(kind,2000,1,heading,0).withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID,BatchStillOptions.Condenser.BUILT_IN,8)));}
