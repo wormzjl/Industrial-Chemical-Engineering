@@ -73,27 +73,22 @@ class InstrumentWiringTest {
     }
 
     @Test
-    void bothCoolingTowersOnlyWireTheirBasinInstruments() {
+    void bothCoolingTowersHaveNoInstrumentModelsOrWiring() {
         var induced = EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, 8, 2,
                 EquipmentShape.Heading.NORTH, 0).withTowerBank(new TowerBank(2, 2));
         var natural = EquipmentShape.unit(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, 40, 52,
                 EquipmentShape.Heading.EAST, 0);
         for (var shape : List.of(induced, natural)) {
-            var probes = EquipmentInstruments.of(shape).probes();
-            assertEquals(List.of("temperature_basin", "level_body"), probes.stream().map(EquipmentInstruments.Probe::id).toList());
-            assertTrue(probes.getLast().display(), "Keep the basin level head");
-            var inlet = shape.nozzles().stream().filter(n -> n.role() == EquipmentShape.Role.HOT_WATER_INLET)
-                    .findFirst().orElseThrow();
-            double inletHeight = shape.transform().point(inlet.face())[1];
+            assertTrue(EquipmentInstruments.of(shape).probes().isEmpty());
+            assertFalse(EquipmentInstruments.automatic(shape.kind()));
             for (var detail : RenderDetail.values()) {
                 var drawing = ShapeRasterizer.instrumentWiring(shape, Set.of(), detail);
-                assertFalse(drawing.polygons().isEmpty(), "Keep the basin hardware and wiring");
-                assertTrue(drawing.unresolved().isEmpty(), () -> String.join(", ", drawing.unresolved()));
-                for (var polygon : drawing.polygons()) {
-                    var corners = polygon.positions();
-                    for (int y = 1; y < corners.length; y += 3)
-                        assertTrue(corners[y] < inletHeight, "The inlet is clear of instrument hardware and wiring");
-                }
+                assertTrue(drawing.polygons().isEmpty());
+                assertTrue(drawing.runs().isEmpty());
+                assertTrue(drawing.unresolved().isEmpty());
+                assertTrue(ShapeRasterizer.renderPreview(shape, detail).stream().noneMatch(polygon ->
+                        polygon.material() == Mesh.Material.INSTRUMENT_STEEL
+                                || polygon.material() == Mesh.Material.INSTRUMENT_CONDUIT));
             }
         }
     }

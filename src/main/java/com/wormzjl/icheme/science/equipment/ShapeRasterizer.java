@@ -760,7 +760,9 @@ public final class ShapeRasterizer {
     private record WiringKey(Set<String> installed,List<Integer> codes){WiringKey{installed=Set.copyOf(installed);codes=List.copyOf(codes);}}
     public static InstrumentWiring.Drawing instrumentWiring(EquipmentShape shape,Set<String> installed,RenderDetail detail,List<Integer> codes){
         if(codes.size()!=shape.nozzles().size())throw new IllegalArgumentException("One size code per nozzle");
-        var g=geometry(shape,detail);var key=new WiringKey(installed,codes);
+        var g=geometry(shape,detail);
+        if(g.instruments.probes().isEmpty())return InstrumentWiring.Drawing.EMPTY;
+        var key=new WiringKey(installed,codes);
         return g.wiring.computeIfAbsent(key,k->{var carriers=new ArrayList<>(g.mesh.facets().stream().filter(f->f.part()<0).map(Mesh::whole).toList());for(int n=0;n<g.nozzles.size();n++)for(var f:g.nozzle(n,k.codes().get(n)).facets())carriers.add(Mesh.whole(f));var plan=shape.kind()==EquipmentShape.Kind.EXCHANGER?EquipmentInstruments.build(shape,carriers,g.unit):g.instruments;return InstrumentWiring.build(shape,carriers,g.services,plan,k.installed(),detail);});
     }
     /** Per-shape tables (facet directions, head rings, plate and saddle layout), the static mesh, nozzles and layout. */
@@ -935,7 +937,7 @@ public final class ShapeRasterizer {
                 mesh.transform(transform);
             }
             if(detail!=RenderDetail.NORMAL)instruments=geometry(shape).instruments;
-            else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.EXCHANGER||shape.kind().coolingTower()) {
+            else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.EXCHANGER) {
                 var carriers=new ArrayList<>(mesh.facets().stream().filter(f->f.part()<0).map(Mesh::whole).toList());
                 for(int k=0;k<nozzles.size();k++)for(var facet:nozzle(k,0).facets())carriers.add(Mesh.whole(facet));
                 instruments=EquipmentInstruments.build(shape,carriers,unit);

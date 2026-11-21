@@ -338,49 +338,17 @@ class EquipmentServicesTest {
     }
 
     @Test
-    void constructorPreviewIncludesTheFactoryProbeCapsAndLevelDisplays() {
-        var shapes =
-                List.of(
-                        EquipmentShape.unit(
-                                EquipmentShape.Kind.EXCHANGER,
-                                1.5,
-                                8,
-                                EquipmentShape.Heading.NORTH,
-                                2),
-                        EquipmentShape.unit(
-                                EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER,
-                                8,
-                                2,
-                                EquipmentShape.Heading.NORTH,
-                                0));
-        for (var shape : shapes)
-            for (var detail : RenderDetail.values()) {
-                var preview = new ServiceSurface(ShapeRasterizer.renderPreview(shape, detail));
-                for (var probe : EquipmentInstruments.of(shape).probes())
-                    if (!probe.manual()) {
-                        var n = probe.top() ? new double[] {0, 1, 0} : probe.normal();
-                        int axis = Math.abs(n[0]) > .5 ? 0 : Math.abs(n[1]) > .5 ? 1 : 2;
-                        int sign = n[axis] > 0 ? 1 : -1;
-                        var face =
-                                preview.ray(
-                                        axis,
-                                        probe.centre(),
-                                        sign,
-                                        Set.of(
-                                                probe.display()
-                                                        ? Mesh.Material.OPENING
-                                                        : Mesh.Material.INSTRUMENT_STEEL));
-                        assertEquals(
-                                probe.centre()[axis] + n[axis] * (probe.display() ? .072 : .045),
-                                face[axis],
-                                1e-6,
-                                shape.kind()
-                                        + " "
-                                        + detail
-                                        + " "
-                                        + probe.id()
-                                        + " is missing from the constructor preview");
-                    }
+    void exchangerConstructorPreviewIncludesAllFactoryTransmitters() {
+        var shape = EquipmentShape.unit(
+                EquipmentShape.Kind.EXCHANGER, 1.5, 8, EquipmentShape.Heading.NORTH, 2);
+        var probes = EquipmentInstruments.of(shape).probes();
+        assertEquals(4, probes.size());
+        for (var detail : RenderDetail.values()) {
+            var preview = new ServiceSurface(ShapeRasterizer.renderPreview(shape, detail));
+            for (var probe : probes) {
+                var face = preview.ray(0, probe.centre(), 1, Set.of(Mesh.Material.OPENING));
+                assertEquals(probe.centre()[0] + .072, face[0], 1e-6, detail + " " + probe.id());
             }
+        }
     }
 }

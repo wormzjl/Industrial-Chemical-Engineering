@@ -126,7 +126,6 @@ public final class EquipmentInstruments {
 
     public static boolean automatic(EquipmentShape.Kind kind) {
         return kind.mover()
-                || kind.coolingTower()
                 || switch (kind) {
                     case COLUMN,
                                     EXCHANGER,
@@ -472,45 +471,6 @@ public final class EquipmentInstruments {
                                     axis,
                                     null));
                 }
-            }
-            case INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> {
-                var tower = north.coolingTower();
-                boolean natural = kind == EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER;
-                double lx = natural ? tower.width() / 2 + .5 : tower.width() * tower.columns() / 2,
-                        lz = natural ? tower.width() + .84 : tower.width() * tower.rows() + .34;
-                var wall = natural ? Set.of(Material.CONCRETE) : Set.of(Material.TOWER_PANEL);
-                var bottom =
-                        surface.ray(
-                                2,
-                                north.transform().point(new double[] {lx - .8, .60, 0}),
-                                1,
-                                wall);
-                points.add(
-                        new Probe(
-                                "temperature_basin",
-                                Quantity.TEMPERATURE,
-                                plus(bottom, new double[] {0, 0, .20}),
-                                bottom,
-                                new double[] {0, 0, 1},
-                                false,
-                                false,
-                                false,
-                                null,
-                                null));
-                var centre = north.transform().point(new double[] {lx, 1, lz});
-                var levelTap = surface.ray(2, centre, 1, wall);
-                points.add(
-                        new Probe(
-                                "level_body",
-                                Quantity.LEVEL,
-                                centre,
-                                levelTap,
-                                new double[] {0, 0, 1},
-                                false,
-                                false,
-                                true,
-                                null,
-                                null));
             }
             default -> {}
         }

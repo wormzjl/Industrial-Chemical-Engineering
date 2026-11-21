@@ -75,6 +75,8 @@ public final class InstrumentWiring {
     /** The structure's wiring; {@code finishes} holds one entry per polygon, in order. */
     public record Drawing(
             List<Polygon> polygons, List<Run> runs, List<String> unresolved, List<Finish> finishes) {
+        static final Drawing EMPTY = new Drawing(List.of(), List.of(), List.of(), List.of());
+
         public Drawing {
             polygons = List.copyOf(polygons);
             runs = List.copyOf(runs);
@@ -114,10 +116,6 @@ public final class InstrumentWiring {
                     Material.SUPPORT,
                     Material.STEELWORK,
                     Material.CONCRETE,
-                    Material.TOWER_PANEL,
-                    Material.TOWER_LOUVER,
-                    Material.TOWER_CONCRETE,
-                    Material.TOWER_FLOOR,
                     Material.GRATING,
                     Material.SERVICE_CASE);
     private static final Set<Material> PROCESS =
@@ -125,7 +123,6 @@ public final class InstrumentWiring {
                     Material.SHELL,
                     Material.HEAD,
                     Material.PIPE,
-                    Material.TOWER_PANEL,
                     Material.CONCRETE);
 
     static Drawing build(
@@ -172,13 +169,13 @@ public final class InstrumentWiring {
                             || shape.kind() == EquipmentShape.Kind.DRUM
                                     && !shape.orientation().horizontal();
             int axis =
-                    roof || shape.kind() == EquipmentShape.Kind.TANK || shape.kind().coolingTower()
+                    roof || shape.kind() == EquipmentShape.Kind.TANK
                             ? 0
                             : 2;
             // The baseline has one station transverse to the probe row; all sources join that same
             // line.
             var baseline = centre.clone();
-            if (shape.kind() == EquipmentShape.Kind.TANK || shape.kind().coolingTower())
+            if (shape.kind() == EquipmentShape.Kind.TANK)
                 baseline[1] = target[1];
             if (shape.kind() == EquipmentShape.Kind.EXCHANGER) {
                 var skin = surface.bounds(Set.of(Material.SHELL));
@@ -583,7 +580,7 @@ public final class InstrumentWiring {
     private static double[] project(
             ServiceSurface surface, double[] point, boolean roof, EquipmentShape.Kind kind) {
         if (roof) return surface.ray(1, point, 1, PROCESS);
-        if (kind == EquipmentShape.Kind.TANK || kind.coolingTower())
+        if (kind == EquipmentShape.Kind.TANK)
             return surface.ray(2, point, -1, PROCESS);
         if (kind == EquipmentShape.Kind.EXCHANGER)
             return surface.ray(0, point, 1, Set.of(Material.SHELL, Material.HEAD));
