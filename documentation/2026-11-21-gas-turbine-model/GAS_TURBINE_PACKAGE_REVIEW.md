@@ -46,3 +46,9 @@ The heavy-frame Heat recovery stack housings now take their width and roof heigh
 | 300 MW | 7.63 m | 8.41 m | 8.17 m | 11.32 m |
 
 Production compilation passed. The four offline drawings cover both ratings at Normal and Low detail. Measurements taken from both render meshes give matching width and roof height on each rating. Polygon counts by material match the preceding version in all four cases. All 64 placement combinations retain their bounds, pipe ports, shaft positions and stack mouths. Shell cells change only on the two heavy Heat recovery variants across their four headings. The shared gas turbine layout advances to revision 7 and the five gas turbine reference rows were regenerated. The owner handles model tests and the live client check.
+
+## 300 MW stack height
+
+The 300 MW version gains 3 m of straight barrel in Direct stack and Heat recovery. Its mouth moves from about 18 m to 21 m above the foundation. The 130 MW version provides the scale comparison at about 15.08 m total height. The 300 MW Heat recovery barrel is about 6.61 m across. Its straight length above the collar increases from about 3.26 m to 6.26 m, giving a height-to-diameter ratio of about 0.95. This is a visual proportion for the model. The angled reference shows stepped side landings, a caged ladder and a barrel platform. They give relative scale and access locations. Absolute reference dimensions require a surveyed elevation or known scale at the stack.
+
+Production compilation passed. Four drawings cover both 300 MW exhaust configurations at Normal and Low detail. All 64 placement combinations keep their pipe ports and shaft positions. The eight 300 MW combinations gain 3 m in height and keep their horizontal bounds. Polygon counts by material match the preceding drawings. The shared gas turbine layout advances to revision 8 and the five reference rows were regenerated. The owner handles model tests and the live client check.
