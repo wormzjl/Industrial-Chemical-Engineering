@@ -487,9 +487,10 @@ public final class ConstructorColumn {
             for(var type:com.wormzjl.icheme.science.equipment.ExchangerType.CATALOG)types.add(position("exchanger:"+type.name(),t.get("exchanger.type."+type.key()),type==in.exchangerType(),t.get("exchanger.type_hint")));
             rows.add(new Column.Group(t.get(KEY+"group.subtype"),null,List.of(new Column.Buttons(types))));
             var bypass = new ArrayList<Column.Button>();
-            for (var side : List.of(ExchangerBypass.NONE, ExchangerBypass.TUBE, ExchangerBypass.SHELL))
-                bypass.add(position("bypass:" + side.name(), t.get(KEY + "bypass." + side.name().toLowerCase(java.util.Locale.ROOT)),
-                        side == in.exchangerBypass(), null));
+            var selected = in.exchangerBypass();
+            bypass.add(position("bypass:NONE", t.get(KEY + "bypass.none"), !selected.fitted(), null));
+            bypass.add(position("bypass:TUBE_PAIRED", t.get(KEY + "bypass.tube"), selected.tube(), null));
+            bypass.add(position("bypass:SHELL_PAIRED", t.get(KEY + "bypass.shell"), selected.fitted() && !selected.tube(), null));
             rows.add(new Column.Group(t.get(KEY + "bypass"), null, List.of(new Column.Buttons(bypass))));
         }
         if (form.designed() && UnitDesign.of(form.kind()).hasDuty()) rows.addAll(machine(in, t));

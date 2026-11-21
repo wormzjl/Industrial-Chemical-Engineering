@@ -57,10 +57,18 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                              BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass) {
     /** Legacy shells predate construction-time bypass piping. New designs make an explicit selection. */
     public enum ExchangerBypass {
-        LEGACY, NONE, TUBE, SHELL;
+        LEGACY, NONE, TUBE, SHELL, TUBE_PAIRED, SHELL_PAIRED;
 
         public boolean fitted() {
-            return this == TUBE || this == SHELL;
+            return this != LEGACY && this != NONE;
+        }
+
+        public boolean tube() {
+            return this == TUBE || this == TUBE_PAIRED;
+        }
+
+        public boolean paired() {
+            return this == TUBE_PAIRED || this == SHELL_PAIRED;
         }
     }
 

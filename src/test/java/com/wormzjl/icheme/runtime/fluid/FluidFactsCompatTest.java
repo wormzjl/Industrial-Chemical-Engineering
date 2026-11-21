@@ -1395,13 +1395,16 @@ class FluidFactsCompatTest {
         return world;
     }
 
-    void writeExchangerBypassFixture(Path target) throws IOException {write(image(exchangerBypassWorld()),target);}
+    void writeExchangerBypassFixture(Path target) throws IOException {
+        write(image(exchangerBypassWorld(List.of(EquipmentShape.ExchangerBypass.NONE,
+                EquipmentShape.ExchangerBypass.TUBE,EquipmentShape.ExchangerBypass.SHELL))),target);
+    }
 
-    /** Every new bypass policy and its durable trim and ownership facts. */
-    private EventPathWorld exchangerBypassWorld() {
+    /** The installed bypass policies and their durable trim and ownership facts. */
+    private EventPathWorld exchangerBypassWorld(List<EquipmentShape.ExchangerBypass> policies) {
         var world=world();
         var spec=FluidDeviceSpec.water();
-        for(var policy:List.of(EquipmentShape.ExchangerBypass.NONE,EquipmentShape.ExchangerBypass.TUBE,EquipmentShape.ExchangerBypass.SHELL)) {
+        for(var policy:policies) {
             int x=100+40*policy.ordinal();
             var shape=EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER,2,8,EquipmentShape.Heading.NORTH,4)
                     .withExchangerBypass(policy);
@@ -1427,8 +1430,10 @@ class FluidFactsCompatTest {
                 for(var pipe:route.pipes()) {
                     var cell=pipe.cell();
                     var at=new PhysicalFluidTopology.Position(origin.dimension(),origin.x()+cell.x(),origin.y()+cell.y(),origin.z()+cell.z());
-                    boolean valve=cell.equals(route.valve());
-                    FlowControl law=valve?new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,meter,1):new FlowControl.Passive();
+                    FlowControl law=new FlowControl.Passive();
+                    if(cell.equals(route.valve()))law=new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,meter,1);
+                    if(route.paired()&&cell.equals(route.exchangerValve()))
+                        law=new FlowControl.ControlValve(FlowControl.ValveSource.VOLUME_FLOW,200_000,0,.5,new UUID(2,policy.ordinal()),1);
                     var device=PhysicalFluidTopology.Device.builder(next,at,Kind.PIPE,Direction.valueOf(pipe.facing().name()),
                             new PipeResistance.Geometry(1,route.bore(),PipeResistance.DEFAULT_ROUGHNESS_METRES,0),law)
                             .joints(pipe.joints()).build();
@@ -1467,6 +1472,42 @@ class FluidFactsCompatTest {
         var legacy=load(read(CORPUS.resolve("schema-33")),key->key.on(model),CATALOG).world().orElseThrow();
         assertTrue(legacy.active().values().stream().map(r->r.device().heat()).filter(Objects::nonNull)
                 .allMatch(h->h.exchangerBypass()==EquipmentShape.ExchangerBypass.LEGACY&&h.trim().equals(HeatUnit.Control.OFF)));
+    }
+
+    @Test void pairedExchangerPoliciesKeepBothRegisteredValvesAndIndependentTrimThroughBothLoads() throws IOException {
+        String folder="schema-35-paired-exchanger";
+        var fixture=CORPUS.resolve(folder);
+        if(!Files.isDirectory(fixture)) {
+            var output=Path.of("build/compat/fluid",folder);
+            var paired=List.of(EquipmentShape.ExchangerBypass.TUBE_PAIRED,EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+            write(image(exchangerBypassWorld(paired)),output);
+            fail("No paired exchanger corpus image: copy "+output.toAbsolutePath()+" to "+fixture);
+        }
+        var installed=read(fixture);
+        for(var data:List.of(installed,edited(installed,core->core.putInt("StateFormat",Integer.MAX_VALUE)))) {
+            var saved=load(data,key->key.on(model),CATALOG).world().orElseThrow();
+            var units=saved.active().values().stream().map(r->r.device().heat()).filter(Objects::nonNull).toList();
+            int count=0;
+            for(var structure:saved.builds().structures().values()) {
+                var policy=structure.shape().exchangerBypass();
+                if(!policy.paired())continue;
+                count++;
+                var route=com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.of(structure.shape());
+                assertEquals(route.pipes().size(),structure.bypassPipes().size());
+                var controls=List.of(saved.active().get(structure.bypassPipes().get(route.valveIndex())).device().control(),
+                        saved.active().get(structure.bypassPipes().get(route.exchangerValveIndex())).device().control());
+                var bypass=assertInstanceOf(FlowControl.ControlValve.class,controls.getFirst());
+                var passage=assertInstanceOf(FlowControl.ControlValve.class,controls.getLast());
+                assertEquals(structure.bypassMeter(),bypass.sensor());
+                assertEquals(new UUID(2,policy.ordinal()),passage.sensor());
+                assertEquals(FlowControl.ValveSource.VOLUME_FLOW,passage.source());
+                var fitted=units.stream().filter(u->u.exchangerBypass()==policy&&u.fittedBypass()).findFirst().orElseThrow();
+                assertEquals(policy.tube()?HeatUnit.Mode.OUTLET_TEMPERATURE:HeatUnit.Mode.DUTY,fitted.trim().mode());
+                assertEquals(0,((HeatSide)fitted.heatSide()).bypass());
+                assertTrue(units.stream().anyMatch(u->u.exchangerBypass()==policy&&u.control().mode()==HeatUnit.Mode.RATIO));
+            }
+            assertEquals(2,count);
+        }
     }
 
     /**

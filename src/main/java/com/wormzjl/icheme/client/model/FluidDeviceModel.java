@@ -102,7 +102,8 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         }
     }
 
-    private record Look(LineLook line, boolean apart, ShellVariant variant, boolean millFinish, boolean ironPost) {}
+    private record Look(LineLook line, boolean apart, ShellVariant variant, boolean millFinish, boolean ironPost,
+                        boolean stationFoot) {}
     private record Polygons(List<Mesh.Polygon> solid, List<Mesh.Polygon> glass) {
         Polygons(List<Mesh.Polygon> solid) {
             this(solid, List.of());
@@ -149,8 +150,9 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
 
     List<BakedQuad> getQuads(LineLook line, ModelData data, ShellVariant variant, @Nullable RenderType renderType) {
         var position = line.pipeline() ? data.get(PipeMillFinish.POSITION) : null;
+        var drawn = data.get(FluidDeviceBlockEntity.DRAWN);
         var key = new Look(line, Boolean.TRUE.equals(data.get(FluidDeviceBlockEntity.APART)), variant, position != null,
-                Boolean.TRUE.equals(data.get(IRON_POST)));
+                Boolean.TRUE.equals(data.get(IRON_POST)), drawn != null && drawn.stationFoot());
         var cached = quads.get(key);
         if(cached==null){if(quads.size()>=CACHE)quads.clear();cached=quads.computeIfAbsent(key,this::bake);}
         if (renderType != null && renderType == RenderType.translucent()) return cached.glass;
@@ -201,9 +203,11 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         int painted = look.line.painted();
         var millPipe = look.millFinish ? millSprites.forPaint(painted) : null;
         var mesh = polygons.solid();
-        if (look.ironPost) {
+        if (look.ironPost || look.stationFoot) {
             mesh = new ArrayList<>(mesh);
-            mesh.addAll(LineGeometry.supportShoe(look.line.geometry().pipe(), detail));
+            var pipe = look.line.geometry().pipe();
+            if (look.stationFoot) mesh.addAll(LineGeometry.exchangerStationFoot(pipe, detail));
+            else mesh.addAll(LineGeometry.supportShoe(pipe, detail));
         }
         var solid = EquipmentShellModel.bake(mesh, paintedSprites[painted],
                 EquipmentShellModel.lineTints(painted, 0), look.variant, millPipe, look.line.plainPipe());
@@ -246,7 +250,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         int facing = state.getValue(FluidDeviceBlock.FACING).ordinal();
         var drawn = data.get(FluidDeviceBlockEntity.DRAWN);
         if (drawn == null) return new LineGeometry.Key(block.kind(), facing, connections, PipeSizes.code(PipeSizes.outside(.05)), 0, 0, false);
-        return new LineGeometry.Key(block.kind(), facing, connections, PipeSizes.code(PipeSizes.outside(drawn.bore())), drawn.faces(), drawn.flanged(), drawn.spool(), drawn.offsets());
+        return new LineGeometry.Key(block.kind(), facing, connections | drawn.stationFaces(), PipeSizes.code(PipeSizes.outside(drawn.bore())), drawn.faces(), drawn.flanged(), drawn.spool(), drawn.offsets());
     }
 
     @Override

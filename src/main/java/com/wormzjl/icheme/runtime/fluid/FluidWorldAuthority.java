@@ -8,7 +8,10 @@ import com.wormzjl.icheme.science.material.*;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.still.BatchStill;
+import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
+import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -133,7 +136,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         FluidPropertyReloadGuard.validateSolids(catalog.solids(),data.checkpoint(),savedTopology);observedSolidData=catalog;
         topology=new WorldTopologyLedger(savedTopology);
         topology.builds().structures().forEach((origin,structure)->{
-            chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);rememberTrim(origin,structure);
+            chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);rememberTrim(origin,null,structure);
         });
         presentation=new FluidPresentation<>(new PresentationHost(),topology.onlineTick());
         var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time());
@@ -355,7 +358,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();savedEquipment.invalidate(origin);var old=topology.structure(origin);if(old!=null){chunks.indexStructure(origin,old,false);nozzles.index(origin,old,false);}
         if (structure == null && old != null) structureInstances.merge(origin, 1L, Math::addExact);
         topology.structure(origin,structure);if(structure!=null){chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);}data.setDirty();
-        rememberTrim(origin,structure);
+        rememberTrim(origin,old,structure);
         // The far silhouettes follow the registry (W10): its subscribers see the change at the next presentation bucket.
         if(!Objects.equals(old,structure))silhouettes.changed(origin.dimension());
     }
@@ -2061,8 +2064,30 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> ownedTrim=new HashMap<>();
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> trimTies=new HashMap<>();
     private final Map<Long,ExchangerTrim> trimBranches=new HashMap<>();
-    private void rememberTrim(PhysicalFluidTopology.Position origin,@org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure structure) {
+    private final Map<Long,Integer> pairedPipeConnections=new HashMap<>();
+
+    /** A paired package pipe remains fixed even when its layout is incomplete. */
+    public int pairedExchangerConnection(long pipe) {
+        owned();
+        return pairedPipeConnections.getOrDefault(pipe,ExchangerPipeConnection.ORDINARY);
+    }
+
+    private void rememberTrim(PhysicalFluidTopology.Position origin,
+                              @org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure old,
+                              @org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure structure) {
         var owned=structure==null?null:ExchangerTrim.Owned.from(origin,structure);
+        if(old!=null&&old.shape().exchangerBypass().paired())
+            old.bypassPipes().forEach(pairedPipeConnections::remove);
+        if(structure!=null&&structure.shape().exchangerBypass().paired()) {
+            structure.bypassPipes().forEach(pipe->pairedPipeConnections.put(pipe,ExchangerPipeConnection.INTERNAL));
+            if(owned!=null) {
+                var side=owned.side().tube()?Side.TUBE:Side.SHELL;
+                pairedPipeConnections.put(owned.pipes().getFirst(),
+                        ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,true),owned.route().feedFace()));
+                pairedPipeConnections.put(owned.pipes().getLast(),
+                        ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,false),owned.route().productFace()));
+            }
+        }
         var previous=ownedTrim.remove(origin);
         if(previous!=null) {
             trimTies.remove(previous.at(previous.route().feed()),previous);
@@ -2088,11 +2113,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if(record==null||!record.device().position().equals(at)||record.device().held()||!record.device().mechanicallyConnects(face))return null;
         var shape=structure(branch.origin()).shape();
         boolean feed=tee==branch.pipes().getFirst();
-        return new ExchangerTie(branch.origin(),shape,switch(branch.side()) {
-            case TUBE->feed?com.wormzjl.icheme.science.equipment.EquipmentShape.Role.TUBE_INLET:com.wormzjl.icheme.science.equipment.EquipmentShape.Role.TUBE_OUTLET;
-            case SHELL->feed?com.wormzjl.icheme.science.equipment.EquipmentShape.Role.SHELL_INLET:com.wormzjl.icheme.science.equipment.EquipmentShape.Role.SHELL_OUTLET;
-            default->throw new IllegalStateException("A fitted tie needs a tube or shell side");
-        });
+        var side=branch.side().tube()?com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE:com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL;
+        var role=feed?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.inlet(side)
+                :com.wormzjl.icheme.science.assembly.ExchangerBlueprint.outlet(side);
+        return new ExchangerTie(branch.origin(),shape,role);
     }
     /** The valves whose lines reverted, with the target each holds, applied as their settings at the next tick. */
     private final Map<Long,Double> holds=new java.util.LinkedHashMap<>();
@@ -2166,7 +2190,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 if(feed!=null) {
                     long key=PhysicalFluidTopology.sideIdentity(id);
                     var bypass=new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.PhysicalBypass(branch.valve(),
-                            ready?heat.trimController():null,feed.flow(),product==null?null:product.flow());
+                            ready?heat.trimController():null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
                     next.put(key,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.withPhysicalBypass(next.get(key),bypass));
                 }
             }

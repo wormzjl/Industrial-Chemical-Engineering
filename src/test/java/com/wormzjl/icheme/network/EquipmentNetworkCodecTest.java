@@ -64,7 +64,7 @@ class EquipmentNetworkCodecTest {
         // icheme-3: the steam classes gained LP, first, so their ordinals moved; the conversion rules sync and the alarm beacon's payloads (batch 2026-11-15-fluid-interfaces).
         // icheme-5: the constructor's design carries its material of construction (batch 2026-11-16-fouling-corrosion, WP3).
         // icheme-7: a vessel's view carries its carry-over (batch 2026-11-17-three-phase-separator); icheme-6 is another batch's.
-        assertEquals("icheme-21", NetworkProtocol.VERSION);
+        assertEquals("icheme-22", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 
@@ -72,7 +72,7 @@ class EquipmentNetworkCodecTest {
 
     /** The removal group's Repair and its structure state (batch 2026-11-16-fouling-corrosion, WP4, still icheme-5). */
     @Test void repairAndStructureStateRoundTrip() {
-        assertEquals("icheme-21", NetworkProtocol.VERSION);
+        assertEquals("icheme-22", NetworkProtocol.VERSION);
         var repair = new EquipmentNetwork.Repair(AT, AT.north(5), -778, 12, new VesselPlacement(4, 2, -1));
         assertEquals(repair, roundTrip(EquipmentNetwork.Repair.STREAM_CODEC, repair));
         // RepairAnswer carries a Component, as DeconstructAnswer does: its codec needs the game's bootstrap, so it is not round-tripped here.
@@ -92,18 +92,24 @@ class EquipmentNetworkCodecTest {
     void exchangerSubTypeCrossesWithTheConstructorDraftAndImportedShape() {
         var type=com.wormzjl.icheme.science.equipment.ExchangerType.CROSSFLOW;
         var legacy=EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER,1.5,6,EquipmentShape.Heading.NORTH,2).withExchangerType(type);
-        var bypass = EquipmentShape.ExchangerBypass.SHELL;
-        var shape = legacy.withExchangerBypass(bypass);
-        var sent=new SentDesign("E-1","",1,shape,null);
-        var draft=Design.DEFAULT.landed(sent);
         assertEquals(EquipmentShape.ExchangerBypass.NONE, Design.DEFAULT.landed(new SentDesign("E-1", "", 1, legacy, null)).exchangerBypass());
-        assertEquals(type,draft.exchangerType());
-        assertEquals(bypass,draft.exchangerBypass());
-        var wire=EquipmentNetwork.ConstructorPayload.of(AT,draft,EquipmentNetwork.Action.KEEP);
-        var read=roundTrip(EquipmentNetwork.ConstructorPayload.STREAM_CODEC,wire);
-        assertEquals(type,read.exchangerType());
-        assertEquals(type,read.design(STORED).exchangerType());
-        assertEquals(bypass,read.design(STORED).shape(net.minecraft.core.Direction.NORTH).exchangerBypass());
+        for (var fitted : List.of(EquipmentShape.ExchangerBypass.TUBE, EquipmentShape.ExchangerBypass.SHELL,
+                EquipmentShape.ExchangerBypass.TUBE_PAIRED, EquipmentShape.ExchangerBypass.SHELL_PAIRED)) {
+            var shape = legacy.withExchangerBypass(fitted);
+            var sent = new SentDesign("E-1", "", 1, shape, null);
+            var stored = SentDesignTags.read(SentDesignTags.write(List.of(sent), List.of()));
+            assertTrue(stored.whole(), stored.repairs().toString());
+            assertEquals(List.of(sent), stored.designs(), "Saved shapes preserve their installed pipe policy");
+            var bypass = fitted.tube() ? EquipmentShape.ExchangerBypass.TUBE_PAIRED : EquipmentShape.ExchangerBypass.SHELL_PAIRED;
+            var draft = Design.DEFAULT.landed(sent);
+            assertEquals(type, draft.exchangerType());
+            assertEquals(bypass, draft.exchangerBypass(), "A draft builds the paired station");
+            var wire = EquipmentNetwork.ConstructorPayload.of(AT, draft, EquipmentNetwork.Action.KEEP);
+            var read = roundTrip(EquipmentNetwork.ConstructorPayload.STREAM_CODEC, wire);
+            assertEquals(type, read.exchangerType());
+            assertEquals(type, read.design(STORED).exchangerType());
+            assertEquals(bypass, read.design(STORED).shape(net.minecraft.core.Direction.NORTH).exchangerBypass());
+        }
     }
 
     /**

@@ -143,9 +143,10 @@ public final class EquipmentStructure {
         if (route != null) {
             if (rows < shape.sizeY()) throw new IllegalStateException("Build the exchanger and its bypass whole");
             world = FluidWorldAuthority.find(level.getServer()).orElseThrow(() -> new IllegalStateException("The fluid world is unavailable"));
-            EquipmentBypass.check(level, world, origin, route, player);
+            EquipmentBypass.check(level, world, origin, shape, route, player);
             if (player != null && !EquipmentBypass.hasParts(player, route))
-                throw new IllegalStateException(Component.translatable("message.icheme.equipment.bypass_parts",
+                throw new IllegalStateException(Component.translatable(route.paired()
+                                ? "message.icheme.equipment.bypass_parts_paired" : "message.icheme.equipment.bypass_parts",
                         route.pipes().size(), route.supports().size()).getString());
         }
         if (name.isEmpty() && rows >= shape.sizeY()) name = defaultName(level, origin, shape);
@@ -167,6 +168,7 @@ public final class EquipmentStructure {
             var installed = EquipmentBypass.place(level, world, origin, route, paint);
             world.structure(Positions.of(level, origin), WorldTopologyLedger.Structure.of(shape, paint, name,
                     installed.pipes(), installed.meter(), installed.supports()));
+            ExchangerPipeConnection.sync(level, origin, shape, route);
             placed += installed.pipes().size() + installed.supports().size();
             if (player != null) EquipmentBypass.takeParts(player, route);
         } else if (rows >= shape.sizeY()) record(level, origin, shape, paint, name);

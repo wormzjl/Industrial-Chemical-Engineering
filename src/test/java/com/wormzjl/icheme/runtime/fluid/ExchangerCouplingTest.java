@@ -488,7 +488,7 @@ class ExchangerCouplingTest {
     }
     // ---- the exchanger's real lines (W8, plan section 7) ----
 
-    private static final long BYPASS_VALVE=30,FEED_VALVE=31,INLET_TEE=120,OUTLET_TEE=121;
+    private static final long BYPASS_VALVE=30,FEED_VALVE=31,EXCHANGER_VALVE=32,INLET_TEE=120,OUTLET_TEE=121;
     /** The bypass line's pipe: 0.15 m, so its valve can pass most of the stream. 0.1 m before decision D15 of batch
      * 2026-11-16-fouling-corrosion: water's film of 5000 W/m²K heats the side to within 0.5 K of the hot inlet, and after the
      * hot inlet's +15 K step the wide-open valve passed 11.29 of the 11.53 kg/s the 45 °C mix needs (it held 46.2 °C). */
@@ -504,15 +504,20 @@ class ExchangerCouplingTest {
     }
 
     private Rig lined(boolean bypass,HeatUnit.Control cold,ExchangerBypass fitted) {
-        var hotSide=fitted==ExchangerBypass.TUBE?HeatSides.Side.SHELL:HeatSides.Side.TUBE;
-        var coldSide=fitted==ExchangerBypass.TUBE?HeatSides.Side.TUBE:HeatSides.Side.SHELL;
+        var hotSide=fitted.tube()?HeatSides.Side.SHELL:HeatSides.Side.TUBE;
+        var coldSide=fitted.tube()?HeatSides.Side.TUBE:HeatSides.Side.SHELL;
         var devices=new ArrayList<PhysicalFluidTopology.Device>(line(1,HOT,2,0,HeatSides.tubePassage(SHELL,TUBES),
                 new HeatUnit(HeatSides.Unit.EXCHANGER,hotSide,AREA,COLD).withExchangerBypass(fitted)));
         var valve=new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,1,new UUID(8,8),0);
         var shell=new HeatUnit(HeatSides.Unit.EXCHANGER,coldSide,AREA,HOT).withControl(cold).withExchangerBypass(fitted);
         devices.add(plain(3,0,0,5,Kind.GENERATOR));devices.add(plain(111,1,0,5,Kind.PIPE));
         if(bypass) {
-            devices.add(plain(INLET_TEE,2,0,5,Kind.PIPE));devices.add(plain(112,3,0,5,Kind.PIPE));
+            devices.add(plain(INLET_TEE,2,0,5,Kind.PIPE));
+            if(fitted.paired()) {
+                var passageValve=new FlowControl.ControlValve(FlowControl.ValveSource.VOLUME_FLOW,200_000,0,.5,new UUID(8,9),0);
+                devices.add(PhysicalFluidTopology.Device.builder(EXCHANGER_VALVE,at(3,0,5),Kind.PIPE,EAST,WIDE,passageValve).build());
+                valve=new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,new UUID(8,8),0);
+            } else devices.add(plain(112,3,0,5,Kind.PIPE));
             devices.add(side(COLD,at(4,0,5),at(6,0,5),HeatSides.shellPassage(SHELL,TUBES),shell));
             devices.add(plain(113,7,0,5,Kind.PIPE));devices.add(plain(OUTLET_TEE,8,0,5,Kind.PIPE));devices.add(plain(114,9,0,5,Kind.PIPE));devices.add(plain(4,10,0,5,Kind.VOID));
             devices.add(PhysicalFluidTopology.Device.builder(115,at(2,0,6),Kind.PIPE,EAST,WIDE,new FlowControl.Passive()).build());
@@ -628,6 +633,113 @@ class ExchangerCouplingTest {
         var planned=new PassiveStepSolver(model).couple(graph,Map.of(PhysicalFluidTopology.sideIdentity(COLD),read),flows,5,()->{});
         assertEquals(graph.pipes().get(valve).control(),planned.pipes().get(valve).control());
         assertEquals(0,((HeatSide)pipe(planned,COLD).heat()).bypass());
+    }
+
+    @Test void pairedValvesSplitRealFlowAndHoldTheMixedOutletOnBothCircuits() {
+        for(var choice:List.of(ExchangerBypass.TUBE_PAIRED,ExchangerBypass.SHELL_PAIRED)) {
+            var rig=lined(true,HeatUnit.Control.OFF,choice);
+            var graph=rig.island(rig.coldIsland).graph();
+            long side=PhysicalFluidTopology.sideIdentity(COLD);
+            rig.coordinator.operations(Map.of(side,pairedTrim(graph,manual(.75))));
+            rig.run(160);
+            var island=rig.island(rig.coldIsland);
+            assertPairedShare(island,.75,choice+" in manual");
+            double desired=temperatureAt(island,OUTLET_TEE)-2;
+            var automatic=pairedTrim(graph,new HeatControl(HeatControl.Target.OUTLET_TEMPERATURE,desired,0,.75));
+            rig.coordinator.operations(Map.of(side,automatic));
+            rig.run(250);
+            island=rig.island(rig.coldIsland);
+            assertEquals(desired,temperatureAt(island,OUTLET_TEE),.35,choice+" at the physical mixer");
+            assertTrue(seen(island,COLD).out.temperature()>desired+1,choice+" has a distinct body outlet");
+            assertLedger(rig,0,choice+" automatic trim");
+
+            var loaded=rig.reloaded();
+            loaded.coordinator.operations(Map.of(side,automatic));
+            loaded.run(50);
+            assertEquals(desired,temperatureAt(loaded.island(loaded.coldIsland),OUTLET_TEE),.35,choice+" after restore");
+            assertLedger(loaded,0,choice+" after restore");
+
+            for(double share:new double[]{1,0,.75}) {
+                loaded.coordinator.operations(Map.of(side,pairedTrim(graph,manual(share))));
+                loaded.run(140);
+                island=loaded.island(loaded.coldIsland);
+                assertPairedShare(island,share,choice+" after closing and reopening a valve");
+                assertEquals(0,seen(island,COLD).law.bypass());
+            }
+            assertLedger(loaded,0,choice+" after both end limits");
+        }
+    }
+
+    @Test void pairedTrimHandlesReverseFlowSignalLossAndExactShutoff() {
+        var rig=lined(true,HeatUnit.Control.OFF,ExchangerBypass.SHELL_PAIRED);
+        var graph=rig.island(rig.coldIsland).graph();
+        long side=PhysicalFluidTopology.sideIdentity(COLD);
+        var operation=pairedTrim(graph,manual(.75));
+        double[] flows=new double[graph.pipes().size()];
+        int passage=graph.pipes().indexOf(pipe(graph,COLD));
+        int[] valves=new int[2];
+        for(int i=0;i<graph.pipes().size();i++) {
+            var pipe=graph.pipes().get(i);
+            long node=graph.reservoirs().get(pipe.first()).id();
+            if(node==EXCHANGER_VALVE&&pipe.control() instanceof FlowControl.ControlValve)valves[0]=i;
+            if(node==BYPASS_VALVE&&pipe.control() instanceof FlowControl.ControlValve)valves[1]=i;
+            if(pipe.id()==operation.physicalBypass().feed().pipe())flows[i]=operation.physicalBypass().feed().forward()?3:-3;
+            if(pipe.id()==operation.physicalBypass().product().pipe())flows[i]=operation.physicalBypass().product().forward()?3:-3;
+        }
+        flows[passage]=2;
+        for(int reversed:valves) {
+            flows[valves[0]]=2;flows[valves[1]]=1;
+            flows[reversed]=-1;
+            var planned=new PassiveStepSolver(model).couple(graph,Map.of(side,ExchangerRelay.Read.NONE.withOperation(operation)),flows,5,()->{});
+            for(int valve:valves)assertEquals(graph.pipes().get(valve).control(),planned.pipes().get(valve).control());
+            assertEquals(0,((HeatSide)pipe(planned,COLD).heat()).bypass());
+        }
+        flows[valves[0]]=2;flows[valves[1]]=1;
+        var pipe=graph.pipes().get(valves[0]);
+        var law=(FlowControl.ControlValve)pipe.control();
+        var pipes=new ArrayList<>(graph.pipes());
+        pipes.set(valves[0],pipe.withControl(law.withSource(law.source(),null,law.revision())));
+        var unavailable=new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
+        var solver=new PassiveStepSolver(model);
+        var planned=solver.couple(unavailable,Map.of(side,ExchangerRelay.Read.NONE.withOperation(operation)),flows,5,()->{});
+        for(int valve:valves)assertEquals(unavailable.pipes().get(valve).control(),planned.pipes().get(valve).control());
+
+        // Cross the exact stop in both directions even below the usual valve-target deadband.
+        for(int i=0;i<flows.length;i++)flows[i]*=1e-7;
+        var opening=solver.couple(graph,Map.of(side,ExchangerRelay.Read.NONE.withOperation(operation)),flows,5,()->{});
+        assertEquals(7.5e-8,((FlowControl.ControlValve)opening.pipes().get(valves[1]).control()).massTarget(),1e-16);
+        var fullPassage=pairedTrim(graph,manual(1));
+        var closed=solver.couple(opening,Map.of(side,ExchangerRelay.Read.NONE.withOperation(fullPassage)),flows,5,()->{});
+        assertEquals(0,((FlowControl.ControlValve)closed.pipes().get(valves[1]).control()).massTarget());
+    }
+
+    private static HeatControl manual(double share) {
+        return new HeatControl(HeatControl.Target.MANUAL,0,0,share);
+    }
+
+    private static ExchangerRelay.Operation pairedTrim(PassiveNetwork graph,HeatControl setting) {
+        return ExchangerRelay.Operation.withPhysicalBypass(null,new ExchangerRelay.PhysicalBypass(BYPASS_VALVE,setting,
+                tap(graph,3,INLET_TEE),tap(graph,OUTLET_TEE,4),EXCHANGER_VALVE));
+    }
+
+    private static ExchangerRelay.FlowTap tap(PassiveNetwork graph,long from,long to) {
+        for(var pipe:graph.pipes()) {
+            long first=graph.reservoirs().get(pipe.first()).id(),second=graph.reservoirs().get(pipe.second()).id();
+            if(first==from&&second==to)return new ExchangerRelay.FlowTap(pipe.id(),true);
+            if(second==from&&first==to)return new ExchangerRelay.FlowTap(pipe.id(),false);
+        }
+        throw new AssertionError("No compiled tap from "+from+" to "+to);
+    }
+
+    private static void assertPairedShare(IslandCoordinator.Snapshot island,double share,String description) {
+        var graph=island.graph();
+        double[] flows=island.lastResult().orElseThrow().endpointFlows();
+        double feed=tap(graph,3,INLET_TEE).flow(graph,flows),product=tap(graph,OUTLET_TEE,4).flow(graph,flows);
+        double passage=valve(island,EXCHANGER_VALVE)[1],bypass=valve(island,BYPASS_VALVE)[1];
+        assertTrue(feed>0,description+" has a flowing feed");
+        assertEquals(feed,product,1e-6,description+" conserves total flow");
+        assertEquals(feed,passage+bypass,1e-6,description+" conserves the split");
+        assertEquals(share,passage/feed,.01,description+" real passage share");
     }
 
     private static ExchangerRelay.Operation physicalTrim(HeatControl setting) {

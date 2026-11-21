@@ -47,7 +47,7 @@ class ConstructorColumnTest {
             assertEquals(subtype==type,button.latched());
         }
         var choices = buttons.stream().filter(button -> button.key().startsWith("bypass:")).toList();
-        assertEquals(List.of("bypass:NONE", "bypass:TUBE", "bypass:SHELL"), choices.stream().map(Column.Button::key).toList());
+        assertEquals(List.of("bypass:NONE", "bypass:TUBE_PAIRED", "bypass:SHELL_PAIRED"), choices.stream().map(Column.Button::key).toList());
         assertEquals(List.of("bypass:NONE"), choices.stream().filter(Column.Button::latched).map(Column.Button::key).toList());
     }
     @Test void deconstructionNamesItsPhysicalTargetAndDisablesMissingOrPendingTargets() {

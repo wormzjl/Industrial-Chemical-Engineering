@@ -97,6 +97,18 @@ final class FluidLineBackend implements LineBackend {
     public PortResult socket(Level level, LineTarget target, LineProfile.Settings settings) {
         var state = level.getBlockState(target.clicked());
         var next = target.clicked().relative(target.face());
+        var entity = level.getBlockEntity(target.clicked());
+        if (entity instanceof FluidDeviceBlockEntity pipe) {
+            int connection = pipe.exchangerConnection();
+            if (connection != ExchangerPipeConnection.ORDINARY) {
+                var face = ExchangerPipeConnection.face(connection);
+                if (face != target.face()) return new PortResult(true, null, PipeAnchor.Refusal.DEVICE_FACE);
+                if (settings.outside() > PipeSizes.outside(pipe.bore()) + 1e-9)
+                    return new PortResult(true, null, PipeAnchor.Refusal.NOZZLE_SIZE);
+                return new PortResult(true, new Socket(null, target.clicked(), target.clicked().getCenter(),
+                        next, face.getOpposite(), -1, null), null);
+            }
+        }
         if (state.getBlock() instanceof FluidDeviceBlock block
                 && block.kind() != TopologyCompiler.Kind.PIPE) {
             if (!FluidDeviceBlock.face(state, target.face()))
@@ -114,8 +126,13 @@ final class FluidLineBackend implements LineBackend {
                             PipeAnchor.Kind.DEVICE),
                     null);
         }
-        if (level.getBlockEntity(target.clicked()) instanceof EquipmentShellBlockEntity shell
-                && shell.nozzleFacing(target.face()) != null) {
+        if (entity instanceof EquipmentShellBlockEntity shell) {
+            var nozzle = shell.nozzleFacing(target.face());
+            if (nozzle == null) return new PortResult(false, null, null);
+            var id = ExchangerPlantPorts.Id.of(nozzle.role());
+            var shape = shell.shape();
+            if (id != null && shape != null && shape.exchangerBypass().paired() && ExchangerPlantPorts.fitted(shape, id))
+                return new PortResult(true, null, PipeAnchor.Refusal.DEVICE_FACE);
             if (settings.outside() > PipeSizes.outside(shell.largestBore(target.face())) + 1e-9)
                 return new PortResult(true, null, PipeAnchor.Refusal.NOZZLE_SIZE);
             return new PortResult(

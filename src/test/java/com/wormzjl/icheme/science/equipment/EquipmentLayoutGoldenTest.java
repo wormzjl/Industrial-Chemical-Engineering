@@ -4,6 +4,9 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Face;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Pipe;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer.Cell;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -48,6 +51,7 @@ class EquipmentLayoutGoldenTest {
                                 assertEquals(ShapeRasterizer.ports(legacy), ShapeRasterizer.ports(shape));
                                 assertEquals(layout.shell(), ShapeRasterizer.layout(shape).shell());
                                 assertEquals(layout.interior(), ShapeRasterizer.layout(shape).interior());
+                                assertEquals(-1, route.exchangerValveIndex());
                                 var reserved = route.reservedCells();
                                 assertEquals(reserved.size(), new HashSet<>(reserved).size(), shape.toString());
                                 assertTrue(Collections.disjoint(layout.shell(), reserved), shape.toString());
@@ -64,6 +68,130 @@ class EquipmentLayoutGoldenTest {
                                 assertEquals(2, Arrays.stream(route.nozzleOutside(shape)).filter(od -> od > 0).count());
                             }
                         }
+    }
+
+    @Test
+    void pairedStationsFitTheGridWithoutMovingNozzlesOrBlockingPlantConnections() {
+        var design = UnitDesign.of(Kind.EXCHANGER);
+        for (var type : ExchangerType.CATALOG)
+            for (var heading : Heading.values())
+                for (double diameter : design.sizes())
+                    for (int length : new int[]{design.minLength(diameter), design.maxLength(diameter)})
+                        for (int height : new int[]{design.minSupport(diameter, length), design.maxSupport()}) {
+                            var legacy = EquipmentShape.unit(Kind.EXCHANGER, diameter, length, heading, height).withExchangerType(type);
+                            for (var side : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED))
+                                assertPairedStation(legacy, side);
+                        }
+    }
+
+    private static void assertPairedStation(EquipmentShape original, ExchangerBypass side) {
+        var shape = original.withExchangerBypass(side);
+        var label = shape.toString();
+        var route = ExchangerBypassRoute.of(shape);
+        assertTrue(route.paired(), label);
+        var layout = ShapeRasterizer.layout(shape);
+        var ports = ShapeRasterizer.ports(shape);
+        assertEquals(ShapeRasterizer.ports(original), ports, label);
+        var reserved = route.reservedCells();
+        var plant = route.externalPipeCells(shape);
+        assertEquals(reserved.size(), new HashSet<>(reserved).size(), label);
+        assertEquals(4, new HashSet<>(plant).size(), label);
+        assertTrue(Collections.disjoint(reserved, plant), label);
+        for (var cells : List.of(reserved, plant)) {
+            assertTrue(Collections.disjoint(layout.shell(), cells), label);
+            assertTrue(Collections.disjoint(layout.interior(), cells), label);
+            assertTrue(cells.stream().allMatch(cell -> cell.y() >= 0), label);
+        }
+        var byCell = new HashMap<Cell, Pipe>();
+        for (var pipe : route.pipes()) byCell.put(pipe.cell(), pipe);
+        assertEquals(2, Integer.bitCount(byCell.get(route.feed()).joints()), label);
+        assertEquals(2, Integer.bitCount(byCell.get(route.product()).joints()), label);
+        assertEquals(3, Integer.bitCount(byCell.get(route.split()).joints()), label);
+        assertEquals(3, Integer.bitCount(byCell.get(route.mixer()).joints()), label);
+        for (var valve : List.of(byCell.get(route.valve()), byCell.get(route.exchangerValve()))) {
+            assertEquals(0, valve.cell().y(), label);
+            assertNotEquals(Face.UP, valve.facing(), label);
+            assertNotEquals(Face.DOWN, valve.facing(), label);
+            assertEquals(valve.facing().bit() | valve.facing().opposite().bit(), valve.joints(), label);
+            assertTrue(byCell.containsKey(valve.facing().from(valve.cell())), label);
+            assertTrue(byCell.containsKey(valve.facing().opposite().from(valve.cell())), label);
+        }
+
+        // The only open joints belong to the two fitted nozzle tie-ins and the two station flanges.
+        var external = new HashSet<Cell>();
+        for (var pipe : route.pipes()) {
+            for (var face : Face.values()) {
+                if ((pipe.joints() & face.bit()) == 0) continue;
+                var neighbour = face.from(pipe.cell());
+                if (byCell.containsKey(neighbour))
+                    assertNotEquals(0, byCell.get(neighbour).joints() & face.opposite().bit(), label);
+                else
+                    external.add(neighbour);
+            }
+        }
+        var expected = new HashSet<>(plant.subList(0, 2));
+        var od = route.nozzleOutside(shape);
+        for (var port : ports) {
+            var role = shape.nozzles().get(port.nozzle()).role();
+            boolean fitted = side.tube() ? role == EquipmentShape.Role.TUBE_INLET || role == EquipmentShape.Role.TUBE_OUTLET
+                    : role == EquipmentShape.Role.SHELL_INLET || role == EquipmentShape.Role.SHELL_OUTLET;
+            if (fitted) {
+                var at = NozzlePorts.front(port);
+                assertTrue(byCell.containsKey(at), label);
+                expected.add(port.cell());
+                assertTrue(od[port.nozzle()] > 0, label);
+            } else {
+                assertTrue(plant.contains(NozzlePorts.front(port)), label);
+                assertEquals(0, od[port.nozzle()], label);
+            }
+        }
+        assertEquals(expected, external, label);
+    }
+
+    @Test
+    void northFacingReferenceStationsMatchTheApprovedPlantPipeCells() {
+        var standard = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 9, Heading.NORTH, 2);
+        var crossflow = standard.withExchangerType(ExchangerType.CROSSFLOW);
+        var tubeStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.TUBE_PAIRED));
+        var shellStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
+        var crossflowStation = ExchangerBypassRoute.of(crossflow.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
+        assertEquals(List.of(new Cell(4, 0, -1), new Cell(4, 0, 8), new Cell(3, 0, 1), new Cell(4, 0, 4)),
+                stationCells(tubeStation));
+        assertEquals(List.of(new Cell(-3, 0, 11), new Cell(-3, 0, 1), new Cell(-2, 0, 9), new Cell(-3, 0, 6)),
+                stationCells(shellStation));
+        assertEquals(List.of(new Cell(-3, 0, 8), new Cell(-3, 0, -1), new Cell(-2, 0, 6), new Cell(-3, 0, 3)),
+                stationCells(crossflowStation));
+    }
+
+    @Test
+    void foldedStationEnvelopesScaleWithTubeLength() {
+        int[] lengths = {2, 5, 9, 12};
+        int[] spans = {2, 3, 5, 7};
+        for (int i = 0; i < lengths.length; i++) {
+            var standard = EquipmentShape.unit(Kind.EXCHANGER, .5, lengths[i], Heading.NORTH, 2);
+            var crossflow = standard.withExchangerType(ExchangerType.CROSSFLOW);
+            var tubeStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.TUBE_PAIRED));
+            var crossflowStation = ExchangerBypassRoute.of(crossflow.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
+            assertStationSpan(tubeStation, spans[i]);
+            assertStationSpan(crossflowStation, spans[i]);
+            int returnSupportRow = tubeStation.split().z() + spans[i] / 2;
+            assertFalse(tubeStation.supports().isEmpty());
+            assertTrue(tubeStation.supports().stream().allMatch(cell -> cell.z() == returnSupportRow));
+        }
+        var shortStandard = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2)
+                .withExchangerBypass(ExchangerBypass.SHELL_PAIRED);
+        assertStationSpan(ExchangerBypassRoute.of(shortStandard), 2);
+    }
+
+    private static void assertStationSpan(ExchangerBypassRoute route, int span) {
+        assertEquals(span, Math.abs(route.split().z() - route.mixer().z()));
+        assertEquals(span + 2, Math.abs(route.feed().z() - route.product().z()));
+        assertEquals(span + 4, Math.abs(route.feedFace().from(route.feed()).z() - route.productFace().from(route.product()).z()));
+    }
+
+    private static List<Cell> stationCells(ExchangerBypassRoute route) {
+        return List.of(route.feedFace().from(route.feed()), route.productFace().from(route.product()),
+                route.exchangerValve(), route.valve());
     }
 
     @Test

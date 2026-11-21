@@ -8,12 +8,13 @@ import com.wormzjl.icheme.science.fluid.network.ExchangerRelay;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /** Construction facts used to bind an exchanger's physical split and mix. No chunk or block-entity reads. */
 record ExchangerTrim(long feed, PhysicalFluidTopology.Direction feedFace, long product,
-                     PhysicalFluidTopology.Direction productFace, long valve, boolean available) {
+                     PhysicalFluidTopology.Direction productFace, long valve, boolean available, long exchangerValve) {
     record Tie(ExchangerRelay.FlowTap flow,int node) {}
 
     static @Nullable Tie tie(long device,PhysicalFluidTopology.Direction face,boolean inlet,
@@ -54,6 +55,8 @@ record ExchangerTrim(long feed, PhysicalFluidTopology.Direction feedFace, long p
 
         ExchangerTrim bind(FluidWorldAuthority world,long fitted) {
             long feed=0,product=0,valve=0;
+            int cv1=route.exchangerValveIndex();
+            long exchangerValve=cv1<0?0:pipes.get(cv1);
             boolean intact=true;
             for(int i=0;i<pipes.size();i++) {
                 var pipe=route.pipes().get(i);
@@ -66,21 +69,27 @@ record ExchangerTrim(long feed, PhysicalFluidTopology.Direction feedFace, long p
                     continue;
                 }
                 var device=record.device();
-                if(cell.equals(route.feed()))feed=id;
-                if(cell.equals(route.product()))product=id;
-                if(cell.equals(route.valve())) {
-                    if(device.control() instanceof FlowControl.ControlValve law) {
-                        valve=id;
-                        if(device.facing()!=direction(pipe.facing())||law.bare()||!meter.equals(law.sensor())
-                                ||world.instruments().sensors(id).stream().noneMatch(s->s.instance().equals(meter)&&s.kind()==Sensor.Kind.FLOW))
-                            intact=false;
-                    } else intact=false;
+                if(cell.equals(route.split()))feed=id;
+                if(cell.equals(route.mixer()))product=id;
+                if(i==route.valveIndex()) {
+                    if(device.control() instanceof FlowControl.ControlValve)valve=id;
+                    intact &= meteredValve(world,device,pipe,meter);
+                } else if(i==cv1) {
+                    intact &= meteredValve(world,device,pipe,null);
                 }
                 if(device.joints()!=pipe.joints()||device.cutoff()==PhysicalFluidTopology.Cutoff.CLOSED
-                        ||!java.util.Objects.equals(world.registry.owner(fitted),world.registry.owner(id)))intact=false;
+                        ||!Objects.equals(world.registry.owner(fitted),world.registry.owner(id)))intact=false;
             }
-            return new ExchangerTrim(feed,direction(route.feedFace()),product,direction(route.productFace()),valve,
-                    intact&&feed>0&&product>0&&valve>0&&world.registry.owner(fitted)!=null);
+            return new ExchangerTrim(feed,direction(route.splitFeedFace()),product,direction(route.mixerProductFace()),valve,
+                    intact&&feed>0&&product>0&&valve>0&&world.registry.owner(fitted)!=null,exchangerValve);
+        }
+
+        private static boolean meteredValve(FluidWorldAuthority world,PhysicalFluidTopology.Device device,
+                                            ExchangerBypassRoute.Pipe pipe,@Nullable UUID requiredMeter) {
+            if(!(device.control() instanceof FlowControl.ControlValve law)||law.bare()||device.facing()!=direction(pipe.facing())
+                    ||requiredMeter!=null&&!requiredMeter.equals(law.sensor()))return false;
+            return world.instruments().sensors(device.id()).stream()
+                    .anyMatch(s->s.instance().equals(law.sensor())&&s.kind()==Sensor.Kind.FLOW);
         }
 
         private static PhysicalFluidTopology.Direction direction(Face face) {

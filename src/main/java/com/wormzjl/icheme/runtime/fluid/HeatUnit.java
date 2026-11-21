@@ -51,8 +51,8 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
         return isFitted(unit,side,exchangerBypass);
     }
     private static boolean isFitted(HeatSides.Unit unit,HeatSides.Side side,ExchangerBypass bypass) {
-        return unit==HeatSides.Unit.EXCHANGER&&(side==HeatSides.Side.TUBE&&bypass==ExchangerBypass.TUBE
-                ||side==HeatSides.Side.SHELL&&bypass==ExchangerBypass.SHELL);
+        return unit==HeatSides.Unit.EXCHANGER&&bypass.fitted()
+                &&side==(bypass.tube()?HeatSides.Side.TUBE:HeatSides.Side.SHELL);
     }
     /** A side without a fan count (a save before schema 11). */
     public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule){this(unit,side,area,partner,control,transitJoule,0);}

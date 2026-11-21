@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer.Cell;
@@ -39,8 +40,9 @@ final class EquipmentBypass {
     }
 
     private static Map<Item, Integer> parts(ExchangerBypassRoute route) {
-        return Map.of(ModItems.FLUID_PIPE.get(), route.pipes().size(), ModItems.PRESSURE_CONTROL_VALVE.get(), 1,
-                ModItems.FLOWMETER.get(), 1, Blocks.IRON_BARS.asItem(), route.supports().size());
+        int valves = route.paired() ? 2 : 1;
+        return Map.of(ModItems.FLUID_PIPE.get(), route.pipes().size(), ModItems.PRESSURE_CONTROL_VALVE.get(), valves,
+                ModItems.FLOWMETER.get(), valves, Blocks.IRON_BARS.asItem(), route.supports().size());
     }
 
     static boolean hasParts(ServerPlayer player, ExchangerBypassRoute route) {
@@ -62,16 +64,20 @@ final class EquipmentBypass {
             parts(route).forEach((part, count) -> LinePlacement.take(player, part, count));
     }
 
-    static void check(ServerLevel level, FluidWorldAuthority world, BlockPos origin, ExchangerBypassRoute route,
-                      @Nullable ServerPlayer player) {
-        for (var cell : route.pipes()) {
-            var position = at(origin, cell.cell());
-            EquipmentStructure.checkBuildCell(level, position, player);
-            if (world.at(Positions.of(level, position)).isPresent())
-                throw new IllegalStateException("Cell " + position.toShortString() + " already has registered piping");
-        }
+    static void check(ServerLevel level, FluidWorldAuthority world, BlockPos origin, EquipmentShape shape,
+                      ExchangerBypassRoute route, @Nullable ServerPlayer player) {
+        for (var cell : route.pipes()) checkPipeCell(level, world, at(origin, cell.cell()), player);
         for (var cell : route.supports()) EquipmentStructure.checkBuildCell(level, at(origin, cell), player);
         for (var cell : route.clearance()) EquipmentStructure.checkBuildCell(level, at(origin, cell), player);
+        if (route.paired())
+            for (var cell : route.externalPipeCells(shape)) checkPipeCell(level, world, at(origin, cell), player);
+    }
+
+    private static void checkPipeCell(ServerLevel level, FluidWorldAuthority world, BlockPos position,
+                                      @Nullable ServerPlayer player) {
+        EquipmentStructure.checkBuildCell(level, position, player);
+        if (world.at(Positions.of(level, position)).isPresent())
+            throw new IllegalStateException("Cell " + position.toShortString() + " already has registered piping");
     }
 
     static Installed place(ServerLevel level, FluidWorldAuthority world, BlockPos origin, ExchangerBypassRoute route, Paint paint) {
@@ -81,8 +87,10 @@ final class EquipmentBypass {
                     PhysicalFluidTopology.Direction.valueOf(pipe.facing().name()), pipe.joints(), 0, 0));
         var records = world.lay(laid, route.bore(), Map.of(), paint.body(), paint.structure());
         long valve = records.get(route.valveIndex()).device().id();
-        if (!world.installPipePressureValve(valve, laid.get(route.valveIndex()).facing()))
-            throw new IllegalStateException("The bypass valve needs a straight pipe span");
+        for (int index = 0; index < records.size(); index++) {
+            if (route.valveAt(index) && !world.installPipePressureValve(records.get(index).device().id(), laid.get(index).facing()))
+                throw new IllegalStateException("The exchanger bypass valves need straight pipe spans");
+        }
         for (var support : route.supports()) level.setBlock(at(origin, support), Blocks.IRON_BARS.defaultBlockState(), FLAGS);
         FluidDeviceBlock.quietly(() -> {
             for (int i = 0; i < records.size(); i++) {
@@ -90,7 +98,7 @@ final class EquipmentBypass {
                 var position = at(origin, pipe.cell());
                 var state = ModBlocks.FLUID_PIPE.get().defaultBlockState()
                         .setValue(FluidDeviceBlock.FACING, Direction.valueOf(pipe.facing().name()))
-                        .setValue(FluidDeviceBlock.PRESSURE_CONTROL, i == route.valveIndex());
+                        .setValue(FluidDeviceBlock.PRESSURE_CONTROL, route.valveAt(i));
                 level.setBlock(position, state, FLAGS);
                 var entity = (FluidDeviceBlockEntity) level.getBlockEntity(position);
                 entity.bindIdentity(records.get(i).device().id());
@@ -98,6 +106,11 @@ final class EquipmentBypass {
         });
         world.instruments().legacyInstalled(valve, Instrument.Type.PRESSURE_VALVE);
         var meter = world.instruments().installLocalFlowmeter(valve);
+        if (route.paired()) {
+            long exchangerValve = records.get(route.exchangerValveIndex()).device().id();
+            world.instruments().legacyInstalled(exchangerValve, Instrument.Type.PRESSURE_VALVE);
+            world.instruments().installOpenLocalFlowmeter(exchangerValve);
+        }
         for (var pipe : route.pipes()) {
             var pos = at(origin, pipe.cell());
             if (level.getBlockEntity(pos) instanceof FluidDeviceBlockEntity entity) entity.refreshGeometry(route.bore(), true);

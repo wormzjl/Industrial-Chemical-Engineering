@@ -222,15 +222,28 @@ public final class InstrumentService {
     public void legacyInstalled(long host,Instrument.Type type){legacyInstalled(host,type,0);}
     /** Selects a newly built package's valve-mounted flowmeter at a closed mass-flow target. */
     public UUID installLocalFlowmeter(long valve) {
+        return installLocalFlowmeter(valve, 0);
+    }
+
+    /** The passage valve starts with a volume target at the line's velocity cap so it can supply the first feed reading. */
+    public void installOpenLocalFlowmeter(long valve) {
+        var geometry = world.registrations().get(valve).device().geometry();
+        double volume = Math.min(com.wormzjl.icheme.science.fluid.network.FlowControl.Mover.MAXIMUM_VOLUME_FLOW,
+                geometry.area() * world.model().maximumVelocityMetresPerSecond());
+        installLocalFlowmeter(valve, volume);
+    }
+
+    private UUID installLocalFlowmeter(long valve, double initialVolume) {
         var key = new Instrument.Key(valve, "valve_sensor");
         var device = world.registrations().get(valve).device();
         var law = (com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve) device.control();
         var sensor = store.installSensor(key, UUID.randomUUID(), Sensor.Kind.FLOW, store.revision(valve));
         if (sensor == null) throw new IllegalStateException("The new valve's flowmeter mount is occupied");
         world.flowmeter(valve, true);
+        var source = initialVolume > 0 ? com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.VOLUME_FLOW
+                : com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW;
         var selected = com.wormzjl.icheme.runtime.control.ValveSignal.select(law, sensor.instance(), Sensor.Kind.FLOW,
-                com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW,
-                law.targetPressure(), 0, law.volumeTarget());
+                source, law.targetPressure(), 0, initialVolume > 0 ? initialVolume : law.volumeTarget());
         editSensorValve(world.registrations().get(valve), selected);
         bind(world.instrumentHost(valve));
         return sensor.instance();

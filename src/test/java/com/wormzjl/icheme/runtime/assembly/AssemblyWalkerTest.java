@@ -220,21 +220,28 @@ class AssemblyWalkerTest {
     }
     @Test
     void aFittedExchangerFeedStationWalkStartsBeyondTheOwnedSplitter() {
+        for(var bypass:List.of(EquipmentShape.ExchangerBypass.TUBE,EquipmentShape.ExchangerBypass.TUBE_PAIRED,
+                EquipmentShape.ExchangerBypass.SHELL_PAIRED))checkExternalFeedStation(bypass);
+    }
+
+    private void checkExternalFeedStation(EquipmentShape.ExchangerBypass bypass) {
         var g=new FakeGround();
         var shape=EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER,2,8,EquipmentShape.Heading.NORTH,4)
-                .withExchangerBypass(EquipmentShape.ExchangerBypass.TUBE);
+                .withExchangerBypass(bypass);
         var shell=g.place(ORIGIN,shape);
         var route=ExchangerBypassRoute.of(shape);
         for(var pipe:route.pipes()) {
             var cell=pipe.cell();
+            boolean valve=cell.equals(route.valve())||route.paired()&&cell.equals(route.exchangerValve());
             g.pieces.put(ORIGIN.offset(cell.x(),cell.y(),cell.z()),
-                    new Piece(true,false,cell.equals(route.valve())?Fitting.CONTROL_VALVE:null,
+                    new Piece(true,false,valve?Fitting.CONTROL_VALVE:null,
                             Direction.valueOf(pipe.facing().name()),pipe.joints()));
         }
         var feed=route.feed();
         var tee=ORIGIN.offset(feed.x(),feed.y(),feed.z());
         var outward=Direction.valueOf(route.feedFace().name());
-        g.tees.put(tee,Map.entry(outward,new AssemblyWalker.FittedPort(shell,Role.TUBE_INLET)));
+        var role=bypass.tube()?Role.TUBE_INLET:Role.SHELL_INLET;
+        g.tees.put(tee,Map.entry(outward,new AssemblyWalker.FittedPort(shell,role)));
         var plantValve=tee.relative(outward,2);
         g.pipe(tee.relative(outward));
         g.fitting(plantValve,Fitting.CONTROL_VALVE,outward.getOpposite());
@@ -242,7 +249,7 @@ class AssemblyWalkerTest {
         g.tank(tee.relative(outward,4));
         var walker=new AssemblyWalker(g);
         var unit=walker.unit(ORIGIN,shape);
-        var run=walker.run(new Port(unit,Role.TUBE_INLET,0));
+        var run=walker.run(new Port(unit,role,0));
         assertEquals(new Terminal(tee.relative(outward,4).asLong()),run.end());
         assertEquals(List.of(Fitting.CONTROL_VALVE,Fitting.FLOWMETER),run.elements().stream().map(Element::kind).toList());
         assertEquals(plantValve.asLong(),run.elements().getFirst().position());

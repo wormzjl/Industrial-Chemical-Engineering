@@ -203,8 +203,10 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
     /** A pipe's shape follows its drawn outside diameter (at least 3/16 block across, so a thin line can be aimed at); devices nearly fill their block. */
     @Override protected net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state,BlockGetter level,BlockPos position,net.minecraft.world.phys.shapes.CollisionContext context) {
         if(kind!=TopologyCompiler.Kind.PIPE)return LinePieces.shape(level,position,DEVICE);
-        double bore=level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity?entity.bore():.05;
-        int code=com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(bore)),mask=0;
+        var pipe = level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity ? entity : null;
+        double bore = pipe == null ? .05 : pipe.bore();
+        var station = pipe == null ? null : ExchangerPipeConnection.face(pipe.exchangerConnection());
+        int code=com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(bore)),mask=station == null ? 0 : 1 << station.ordinal();
         for(var direction:Direction.values())if(state.getValue(CONNECTIONS.get(direction)))mask|=1<<direction.ordinal();
         // Unconnected, it lies along its facing as drawn. A dead end likewise runs to a blind flange at the other face.
         if(mask==0)mask=3<<(state.getValue(FACING).ordinal()&~1);

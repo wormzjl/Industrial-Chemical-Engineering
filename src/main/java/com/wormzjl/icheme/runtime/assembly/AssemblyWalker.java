@@ -198,8 +198,8 @@ public final class AssemblyWalker implements PortGraph {
     private static @Nullable Tie externalTie(Shell shell,EquipmentShape.Role role) {
         var policy=shell.shape().exchangerBypass();
         if(!policy.fitted())return null;
-        boolean feed=role==(policy==EquipmentShape.ExchangerBypass.TUBE?EquipmentShape.Role.TUBE_INLET:EquipmentShape.Role.SHELL_INLET);
-        boolean product=role==(policy==EquipmentShape.ExchangerBypass.TUBE?EquipmentShape.Role.TUBE_OUTLET:EquipmentShape.Role.SHELL_OUTLET);
+        boolean feed=role==(policy.tube()?EquipmentShape.Role.TUBE_INLET:EquipmentShape.Role.SHELL_INLET);
+        boolean product=role==(policy.tube()?EquipmentShape.Role.TUBE_OUTLET:EquipmentShape.Role.SHELL_OUTLET);
         if(!feed&&!product)return null;
         var route=ExchangerBypassRoute.of(shell.shape());
         var cell=feed?route.feed():route.product();

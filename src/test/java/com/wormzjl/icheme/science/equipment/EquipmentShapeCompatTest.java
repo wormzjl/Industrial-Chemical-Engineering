@@ -85,7 +85,12 @@ class EquipmentShapeCompatTest {
         shapes.add(EquipmentShape.unit(Kind.MOTOR, .75, 1, Heading.NORTH, 2).withDuty(MachineDuty.motor(4500, 6, MachineDuty.Drive.VARIABLE)));
         shapes.add(EquipmentShape.unit(Kind.GENERATOR, .75, 1, Heading.WEST, 0).withDuty(MachineDuty.generator(2000, 2)));
         shapes.add(EquipmentShape.unit(Kind.GEARBOX, .75, 1, Heading.EAST, 0).withDuty(MachineDuty.gearbox(5000)));
-        shapes.add(EquipmentShape.unit(Kind.EXCHANGER, 1.5, 6, Heading.EAST, 3).withExchangerType(ExchangerType.CROSSFLOW));
+        var exchanger = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 6, Heading.EAST, 3).withExchangerType(ExchangerType.CROSSFLOW);
+        shapes.add(exchanger);
+        // Shape fields 17 preserve both original fitted routes and the new paired stations by name.
+        for (var bypass : EquipmentShape.ExchangerBypass.values()) {
+            if (bypass.fitted()) shapes.add(exchanger.withExchangerBypass(bypass));
+        }
         shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)),
                 trimmed.withExchangers(new ColumnComponents.Exchangers(ExchangerType.CROSSFLOW, ExchangerType.CROSSFLOW, List.of(ExchangerType.CROSSFLOW)))),
                 Heading.NORTH, EquipmentShape.minimumSkirt(3)));
@@ -255,6 +260,23 @@ class EquipmentShapeCompatTest {
                 design.towerBank(), design.name(), design.duty(), design.exchangerType(), design.still(), design.material(), true);
         assertTrue(column.demister());
         assertFalse(column.shape(net.minecraft.core.Direction.NORTH).demister());
+    }
+
+    @Test
+    void anOlderConstructorDraftOffersThePairedStationWithoutChangingTheStoredShape() {
+        var shape = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 6, Heading.EAST, 3);
+        var draft = EquipmentConstructorBlockEntity.Design.DEFAULT.landed(new SentDesign(
+                "E-101", "", 1, shape, null));
+        var tag = new CompoundTag();
+        EquipmentConstructorBlockEntity.writeDesign(tag, draft);
+        tag.putString("ExchangerBypass", "SHELL");
+        var repairs = new ArrayList<String>();
+        var normalized = EquipmentConstructorBlockEntity.readDesign(tag, draft, repairs::add);
+        assertTrue(repairs.isEmpty(), repairs.toString());
+        assertEquals(EquipmentShape.ExchangerBypass.SHELL_PAIRED, normalized.exchangerBypass());
+        assertEquals(EquipmentShape.ExchangerBypass.SHELL_PAIRED, normalized.shape(net.minecraft.core.Direction.NORTH).exchangerBypass());
+        var built = shape.withExchangerBypass(EquipmentShape.ExchangerBypass.SHELL);
+        assertEquals(built, EquipmentShellBlockEntity.readShape(saved(built)).shape());
     }
 
     private static CompoundTag saved(EquipmentShape shape) {

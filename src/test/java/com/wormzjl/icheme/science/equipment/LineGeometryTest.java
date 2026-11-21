@@ -55,6 +55,20 @@ class LineGeometryTest {
         }
     }
 
+    @Test
+    void pairedStationPedestalReachesFromGradeIntoThePipe() {
+        for (var detail : RenderDetail.values()) {
+            var key = key(Kind.PIPE, EAST, PipeSizes.MIN_OUTSIDE, new int[]{WEST, EAST}, 0, 0, false);
+            var pedestal = LineGeometry.exchangerStationFoot(key, detail);
+            assertTrue(pedestal.stream().allMatch(p -> p.material() == Material.STEELWORK && !p.pipework()));
+            var heights = pedestal.stream().flatMapToDouble(p -> java.util.stream.IntStream.range(0, p.size())
+                    .mapToDouble(vertex -> p.positions()[3 * vertex + 1])).summaryStatistics();
+            assertEquals(0, heights.getMin());
+            assertTrue(heights.getMax() > .5 - PipeSizes.MIN_OUTSIDE / 2);
+            assertTrue(heights.getMax() <= .5);
+        }
+    }
+
     /** A key whose connected faces meet lines of {@code met} outside (0: own size), flanged where {@code flanged} says. */
     private static Key key(Kind kind, int facing, double own, int[] faces, double met, int flanged, boolean spool) {
         int connections = 0;

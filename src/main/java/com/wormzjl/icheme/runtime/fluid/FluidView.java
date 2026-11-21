@@ -488,11 +488,17 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      */
     public record ExchangerSide(Port inlet,Port outlet,Port nozzleInlet,Port nozzleOutlet,Double heatWatt,
                                 Double fouling,Double ua,Double uaClean,Integrity wall,Double bypassFlow,
-                                Double bypassShare,Double valvePosition,String trimStatus) {
+                                Double bypassShare,Double valvePosition,String trimStatus,Double exchangerValvePosition) {
+        public ExchangerSide(Port inlet,Port outlet,Port nozzleInlet,Port nozzleOutlet,Double heatWatt,
+                             Double fouling,Double ua,Double uaClean,Integrity wall,Double bypassFlow,
+                             Double bypassShare,Double valvePosition,String trimStatus) {
+            this(inlet,outlet,nozzleInlet,nozzleOutlet,heatWatt,fouling,ua,uaClean,wall,bypassFlow,
+                    bypassShare,valvePosition,trimStatus,null);
+        }
         private static final Set<String> TRIM_STATUSES=Set.of("NONE","UNAVAILABLE","DRY","REVERSED","READY","FULLY_OPEN","FULLY_CLOSED");
         public ExchangerSide {
             if(heatWatt!=null&&!Double.isFinite(heatWatt)||bypassFlow!=null&&!Double.isFinite(bypassFlow)
-                    ||!share(bypassShare)||!share(valvePosition)||!TRIM_STATUSES.contains(trimStatus)
+                    ||!share(bypassShare)||!share(valvePosition)||!share(exchangerValvePosition)||!TRIM_STATUSES.contains(trimStatus)
                     ||fouling!=null&&!(fouling>=0&&Double.isFinite(fouling))
                     ||ua!=null&&!(ua>0&&Double.isFinite(ua))||uaClean!=null&&!(uaClean>0&&Double.isFinite(uaClean)))
                 throw new IllegalArgumentException("Invalid exchanger circuit readings");

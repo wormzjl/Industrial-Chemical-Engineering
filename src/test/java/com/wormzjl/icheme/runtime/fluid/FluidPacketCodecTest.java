@@ -50,6 +50,27 @@ class FluidPacketCodecTest {
         } finally {buffer.release();}
     }
 
+    @Test void pairedExchangerPublishesBothOpeningsAndTheMixedProduct() {
+        var base=generatorMenu("");
+        var rates=new double[3][base.components().size()];
+        var mixed=new FluidView.Port("TUBE_OUTLET",318.0,110_000.0,10,rates,new double[3]);
+        var body=new FluidView.Port("TUBE_OUTLET",343.0,115_000.0,6,rates,new double[3]);
+        var side=new FluidView.ExchangerSide(null,mixed,null,body,1000.0,null,null,null,null,4.0,.4,.75,"READY",.35);
+        var exchanger=new FluidView.Exchanger(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.TUBE_PAIRED,
+                side,null,new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,318,0,.4));
+        var heat=new FluidView.Heat("EXCHANGER","TUBE",true,343,1000,null,null,null,null,null,0.0).withExchanger(exchanger);
+        var live=new FluidNetwork.LiveData(base.view().withHeat(heat),base.controls(),"");
+        String json=new Gson().toJson(live);
+        var decoded=FluidNetwork.decodeLive(json).view().heat().exchanger();
+        assertEquals(exchanger.bypass(),decoded.bypass());
+        assertEquals(318,decoded.tube().outlet().temperature());
+        assertEquals(343,decoded.tube().nozzleOutlet().temperature());
+        assertEquals(.35,decoded.tube().exchangerValvePosition());
+        assertEquals(.75,decoded.tube().valvePosition());
+        assertThrows(RuntimeException.class,()->FluidNetwork.decodeLive(json.replace("\"exchangerValvePosition\":0.35",
+                "\"exchangerValvePosition\":1.35")));
+    }
+
     @Test void nonfiniteOutOfDomainAndMalformedCompositionControlsCannotReachAnApply() {
         double[] n=new double[com.wormzjl.icheme.science.material.MaterialTestBasis.NETWORK+1];n[com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN]=1;
         assertThrows(IllegalArgumentException.class,()->new FluidNetwork.Controls(Double.NaN,101325,.05,.000045,.01,500000,n));
@@ -307,7 +328,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-21",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-22",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -397,7 +418,7 @@ class FluidPacketCodecTest {
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
         // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion).
-        assertEquals("icheme-21",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-22",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);

@@ -1507,11 +1507,17 @@ public final class PassiveStepSolver {
             var physical=operation==null?null:operation.physicalBypass();
             var trim=physical==null?null:physical.controller();
             int trimValve=trim==null?-1:valvePipe(graph,physical.valve());
-            // Leave the branch to its hydraulic law until an accepted forward flow supplies a trim basis.
+            boolean paired=physical!=null&&physical.paired();
+            int exchangerValve=!paired||trim==null?-1:valvePipe(graph,physical.exchangerValve());
+            // Leave the branches to their hydraulic laws until an accepted forward flow supplies a trim basis.
             double around=trimValve>=0&&known?flows[trimValve]:0;
             double feed=physical==null||physical.feed()==null?flow+around:physical.feed().flow(graph,flows);
             double product=physical==null||physical.product()==null?flow+around:physical.product().flow(graph,flows);
             boolean trimValid=trimValve>=0&&known&&flow>=0&&around>=0&&feed>0&&product>=0;
+            if(paired)trimValid=trimValid&&exchangerValve>=0&&flows[exchangerValve]>=0
+                    &&physical.feed()!=null&&physical.product()!=null
+                    &&!((FlowControl.ControlValve)graph.pipes().get(trimValve).control()).bare()
+                    &&!((FlowControl.ControlValve)graph.pipes().get(exchangerValve).control()).bare();
             double trimTarget=Double.NaN;
             if(bypassed) {
                 // The side's stream as its controller sees it: what crosses it and what the bypass valve passes.
@@ -1521,7 +1527,7 @@ public final class PassiveStepSolver {
             double[] flat=new double[side.cells()];Arrays.fill(flat,start.temperature());
             var planned=side.withInputs(flat,side.bypass(),0,1).withConductance(null);
             double regulated=Double.NaN;
-            if(trimValid&&trim.target()==HeatControl.Target.MANUAL&&trim.lowLimit()==0)
+            if(trimValid&&!paired&&trim.target()==HeatControl.Target.MANUAL&&trim.lowLimit()==0)
                 trimTarget=(1-trim.manual())*feed;
             if(PortStreams.endMass(model,start,port,pipe.volume())>0) {
                 double own=PortStreams.endSpecificEnthalpy(model,start,port,pipe.volume()),low=start.temperature(),high=low;
@@ -1539,7 +1545,7 @@ public final class PassiveStepSolver {
                 if(stream!=null&&pool)planned=ExchangerRelay.plan(side,stream,partner.bath(),read);
                 else if(stream!=null)planned=ExchangerRelay.plan(side,stream,remote,read,seconds);
                 // Fit the trim target on the combined feed. Only the accepted passage flow sets the physical wall and duty.
-                if(trimValid&&Double.isNaN(trimTarget)&&stream!=null) {
+                if(trimValid&&!paired&&Double.isNaN(trimTarget)&&stream!=null) {
                     var virtual=side.withInputs(side.wall(),Math.clamp(around/feed,0,1),0,1).withControl(trim);
                     var demand=ExchangerRelay.plan(virtual,new ExchangerRelay.Stream(curve,own,feed,virtual,true),remote,read,seconds);
                     trimTarget=demand.bypass()*feed;
@@ -1564,8 +1570,16 @@ public final class PassiveStepSolver {
                 planned=planned.withInputs(planned.wall(),0,share<.99?planned.giveBack()/(1-share):planned.giveBack(),planned.active(),planned.limit());
             } else if(valve>=0&&operation.column())target=regulated;
             else if(valve>=0&&operation.feed()&&partner!=null)target=operation.ratio()*Math.abs(partner.feedMassFlow());
-            pipes=withValveTarget(graph,pipes,valve,target);
-            pipes=withValveTarget(graph,pipes,trimValve,trimTarget);
+            pipes=withValveTarget(graph,pipes,valve,target,false);
+            if(trimValid&&paired) {
+                double passageShare=pairedPassageShare(graph,physical,side,read,feed,flows[exchangerValve],checkpoint);
+                // The upstream station can request more than the observed flow. Let it increase feed through the pair.
+                double total=valve>=0&&operation.feed()&&Double.isFinite(target)?Math.max(feed,target):feed;
+                double passage=passageShare*total;
+                pipes=withValveTarget(graph,pipes,exchangerValve,passage,true);
+                trimTarget=total-passage;
+            }
+            pipes=withValveTarget(graph,pipes,trimValve,trimTarget,paired);
             // The unit's UA (D16) is a reading: one within its deadband of the last stands, so a steady plant keeps its graph.
             if(planned.equals(law)&&ExchangerRelay.Conductance.same(planned.conductance(),law.conductance()))continue;
             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
@@ -1573,12 +1587,43 @@ public final class PassiveStepSolver {
         }
         return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
     }
+    private double pairedPassageShare(PassiveNetwork graph,ExchangerRelay.PhysicalBypass physical,HeatSide side,
+                                      ExchangerRelay.Read read,double feed,double passage,Runnable checkpoint) {
+        var control=physical.controller();
+        if(control.target()==HeatControl.Target.MANUAL&&control.lowLimit()==0)return control.manual();
+        double previous=Math.clamp(passage/feed,0,1);
+        var partner=read.partner();
+        if(read.stopped()||partner==null||partner.pool()||partner.massFlow()==0)
+            return control.target()==HeatControl.Target.MANUAL?control.manual():previous;
+
+        var feedPipe=graph.pipes().get(physical.feed().index(graph));
+        var productPipe=graph.pipes().get(physical.product().index(graph));
+        int split=physical.feed().forward()?feedPipe.second():feedPipe.first();
+        int mixer=physical.product().forward()?productPipe.first():productPipe.second();
+        var start=graph.reservoirs().get(split).state();
+        var product=graph.reservoirs().get(mixer).state();
+        var port=feedPipe.portAt(split);
+        double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(start.temperature(),partner.donor().temperature())-10);
+        double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(start.temperature(),partner.donor().temperature())+10);
+        var curve=PortStreams.spanned(model,start,port,feedPipe.volume(),low,high,side.films(),checkpoint);
+        var otherModel=partnerModel(partner);
+        var otherCurve=PortStreams.spanned(otherModel,partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),checkpoint);
+        if(curve==null||otherCurve==null)return previous;
+        double own=PortStreams.endSpecificEnthalpy(model,start,port,feedPipe.volume());
+        double theirs=PortStreams.endSpecificEnthalpy(otherModel,partner.donor(),partner.port(),partner.volume());
+        var other=new ExchangerRelay.Stream(otherCurve,theirs,partner.massFlow(),partner.law(),false);
+        // The same feed composition recombines downstream. Convert the temperature target at the mixer's pressure.
+        var productCurve=control.target()==HeatControl.Target.DUTY&&control.lowLimit()==0||product.pressure()==start.pressure()?curve:
+                HeatCurve.sample(model,PortStreams.endMoles(model,start,port,feedPipe.volume()),product.pressure(),low,high,side.films(),checkpoint);
+        return ExchangerRelay.passageShare(control,side,curve,productCurve,own,feed,previous,other);
+    }
     private static @Nullable List<PassiveNetwork.Pipe> withValveTarget(PassiveNetwork graph,
-            @Nullable List<PassiveNetwork.Pipe> pipes,int valve,double target) {
+            @Nullable List<PassiveNetwork.Pipe> pipes,int valve,double target,boolean exactShutoff) {
         if(Double.isNaN(target))return pipes;
         var driven=(pipes==null?graph.pipes():pipes).get(valve);
         var law=(FlowControl.ControlValve)driven.control();
-        if(law.source()==FlowControl.ValveSource.MASS_FLOW
+        // Even a small positive leg target must reopen a shut leg, and the end limits must close it exactly.
+        if(law.source()==FlowControl.ValveSource.MASS_FLOW&&(!exactShutoff||(target==0)==(law.massTarget()==0))
                 &&Math.abs(target-law.massTarget())<=VALVE_DEADBAND*Math.max(law.massTarget(),target)+1e-6)return pipes;
         if(pipes==null)pipes=new ArrayList<>(graph.pipes());
         pipes.set(valve,driven.withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,

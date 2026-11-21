@@ -301,6 +301,10 @@ public final class LineLaying {
         if (!LinePlacement.editable(player, target.clicked()))
             return LineLaying.message("not_allowed");
         var backend = LineBackend.of(settings.profile());
+        if (settings.profile() == LineProfile.FLUID && level.getBlockEntity(target.clicked())
+                instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe
+                && pipe.exchangerConnection() != ExchangerPipeConnection.ORDINARY)
+            return LineLaying.message("not_a_pipe");
         var hosts = backend.hosts(level, target.clicked(), settings.profile());
         int lane = target.lane();
         if (level.getBlockEntity(target.clicked())

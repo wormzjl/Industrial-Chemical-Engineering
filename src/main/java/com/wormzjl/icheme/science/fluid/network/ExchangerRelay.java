@@ -90,17 +90,49 @@ public final class ExchangerRelay {
     public record FlowTap(long pipe,boolean forward) {
         public double flow(PassiveNetwork graph,double[] flows) {
             if(flows==null||flows.length!=graph.pipes().size())return Double.NaN;
-            for(int i=0;i<graph.pipes().size();i++)if(graph.pipes().get(i).id()==pipe)return forward?flows[i]:-flows[i];
-            return Double.NaN;
+            int index=index(graph);
+            return index<0?Double.NaN:forward?flows[index]:-flows[index];
+        }
+        int index(PassiveNetwork graph) {
+            for(int i=0;i<graph.pipes().size();i++)if(graph.pipes().get(i).id()==pipe)return i;
+            return -1;
         }
     }
 
-    /** A fitted branch's hardware and trim setting. An unavailable actuator has no controller for this slice. */
-    public record PhysicalBypass(long valve,@Nullable HeatControl controller,@Nullable FlowTap feed,@Nullable FlowTap product) {
-        public PhysicalBypass(long valve,HeatControl controller){this(valve,controller,null,null);}
-        public PhysicalBypass {
-            if(valve<0||valve==0&&controller!=null)throw new IllegalArgumentException("Invalid bypass valve");
+    /** The bypass valve and optional passage valve, with the combined feed and mixed product flow taps. */
+    public record PhysicalBypass(long valve,@Nullable HeatControl controller,@Nullable FlowTap feed,@Nullable FlowTap product,
+                                 long exchangerValve) {
+        public PhysicalBypass(long valve,HeatControl controller){this(valve,controller,null,null,0);}
+        public PhysicalBypass(long valve,@Nullable HeatControl controller,@Nullable FlowTap feed,@Nullable FlowTap product) {
+            this(valve,controller,feed,product,0);
         }
+        public PhysicalBypass {
+            if(valve<0||valve==0&&controller!=null||exchangerValve<0||exchangerValve>0&&exchangerValve==valve)
+                throw new IllegalArgumentException("Invalid bypass valve");
+        }
+        boolean paired(){return exchangerValve>0;}
+    }
+
+    /** Forecasts the heat in the mixed product from the mass sent through the actual exchanger passage. */
+    static double passageShare(HeatControl control,HeatSide law,HeatCurve inletCurve,HeatCurve productCurve,
+                               double inlet,double feed,double previous,@Nullable Stream other) {
+        double effort=control.target()==HeatControl.Target.MANUAL?control.manual():previous;
+        if(other==null||!(other.through()>0))return effort;
+        double[] profile=law.wall();
+        for(int round=0;round<MAXIMUM_ROUNDS;round++) {
+            if(effort==0) {
+                profile=new double[law.cells()];
+                Arrays.fill(profile,other.temperature());
+            } else {
+                var trial=new Stream(inletCurve,inlet,feed*effort,law,true);
+                profile=wall(trial,other,profile).temperatures();
+            }
+            var passage=law.withInputs(profile,0,0,1);
+            var setting=control.setting(u->passage.heat(inletCurve,inlet,feed*u),productCurve,inlet,feed,effort);
+            if(Math.abs(setting.effort()-effort)<BYPASS_TOLERANCE)return setting.effort();
+            effort=setting.effort();
+        }
+        return effort;
     }
 
     /**

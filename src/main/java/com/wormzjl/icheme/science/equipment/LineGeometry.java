@@ -244,6 +244,16 @@ public final class LineGeometry {
         return List.of();
     }
 
+    /** A ground-level pedestal supporting a paired exchanger's valve or terminal flange. */
+    public static List<Mesh.Polygon> exchangerStationFoot(Key key, RenderDetail detail) {
+        double radius = PipeSizes.outsideOf(key.outside()) / 2;
+        double stem = Math.min(.10, .55 * radius);
+        var mesh = new Mesh(detail);
+        mesh.box(new double[]{.30, 0, .30}, new double[]{.70, .0625, .70}, ALL_FACES, Material.STEELWORK);
+        mesh.box(new double[]{.5 - stem, .0625, .5 - stem}, new double[]{.5 + stem, .48, .5 + stem}, ALL_FACES, Material.STEELWORK);
+        return mesh.cell(0, 0, 0);
+    }
+
     private static void pipe(Mesh m, Key key) {
         double od = PipeSizes.outsideOf(key.outside());
         int sides = PipeSizes.sides(od);

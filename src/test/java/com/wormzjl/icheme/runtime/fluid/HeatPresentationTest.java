@@ -210,7 +210,7 @@ class HeatPresentationTest {
         assertNull(HeatPresentation.complete(view,10,tube.withControl(HeatUnit.Control.OFF),own.heat(),source(registrations,island,Map.of(),views)).lines());
     }
     @Test void fittedSidePublishesItsExactTieInSamplesAndSeparateNozzleSamplesFromEitherMenu() {
-        var policy=EquipmentShape.ExchangerBypass.TUBE;
+        var policy=EquipmentShape.ExchangerBypass.TUBE_PAIRED;
         var trim=new HeatUnit.Control(HeatUnit.Mode.OFF,0,0,.2);
         var tube=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.TUBE,100,11).withExchangerBypass(policy).withTrim(trim);
         var shell=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,100,10).withExchangerBypass(policy);
@@ -222,18 +222,20 @@ class HeatPresentationTest {
                 new PassiveNetwork.Reservoir(36,0,water(348,110_000)),
                 new PassiveNetwork.Reservoir(31,0,water(298,148_000)),
                 new PassiveNetwork.Reservoir(1,0,water(297,155_000)),
-                new PassiveNetwork.Reservoir(2,0,water(290,100_000)));
+                new PassiveNetwork.Reservoir(2,0,water(290,100_000)),
+                new PassiveNetwork.Reservoir(32,0,water(298,148_000)));
         var always=new FlowControl.Passive();
         var graph=new PassiveNetwork(nodes,List.of(
                 new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(10),0,1,List.of(STUB),always),
                 new PassiveNetwork.Pipe(90,5,2,List.of(STUB),always),
                 new PassiveNetwork.Pipe(91,6,3,List.of(STUB),always),
-                new PassiveNetwork.Pipe(92,4,3,List.of(STUB),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,2,new UUID(1,2),0))));
-        var tubes=fittedInterval(graph,new double[]{8,10,-10,2});
+                new PassiveNetwork.Pipe(92,4,3,List.of(STUB),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,2,new UUID(1,2),0)),
+                new PassiveNetwork.Pipe(93,7,0,List.of(STUB),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,8,new UUID(1,3),0))));
+        var tubes=fittedInterval(graph,new double[]{8,10,-10,2,8});
         var shells=furnaceInterval(11,5,12,410);
         var tubeHeat=new FluidView.Heat("EXCHANGER","TUBE",true,360,0,null,null,null,null,null,0.0);
         var shellHeat=new FluidView.Heat("EXCHANGER","SHELL",true,430,0,null,null,null,null,null,0.0);
-        var branches=Map.of(10L,new ExchangerTrim(30,WEST,36,EAST,31,true));
+        var branches=Map.of(10L,new ExchangerTrim(30,WEST,36,EAST,31,true,32));
         // Both compiled legs run into their tee; their signs in the publication still follow their nominal feed/product directions.
         var views=Map.of(30L,List.of(new PhysicalFluidTopology.View(0,90,true,1,EAST)),
                 36L,List.of(new PhysicalFluidTopology.View(0,91,true,1,WEST)));
@@ -251,11 +253,13 @@ class HeatPresentationTest {
             assertEquals(2,measured.tube().bypassFlow());
             assertEquals(.2,measured.tube().bypassShare());
             assertEquals(1,measured.tube().valvePosition());
+            assertEquals(1,measured.tube().exchangerValvePosition());
+            assertNull(measured.shell().exchangerValvePosition());
             assertEquals("FULLY_OPEN",measured.tube().trimStatus());
             assertEquals(12,measured.shell().inlet().massFlow());
             assertEquals(430,measured.shell().outlet().temperature(),1e-8);
         }
-        var reversed=fittedInterval(graph,new double[]{-8,-10,10,-2});
+        var reversed=fittedInterval(graph,new double[]{-8,-10,10,-2,-8});
         var reverseSource=sourceBySide(registrations,Map.of(10L,reversed),Map.of(),Map.of(),branches,views);
         var backward=HeatPresentation.complete(tubeHeat,10,tube,null,reverseSource).exchanger().tube();
         assertEquals("REVERSED",backward.trimStatus());
@@ -271,8 +275,8 @@ class HeatPresentationTest {
 
     private static IslandCoordinator.Snapshot fittedInterval(PassiveNetwork graph,double[] flows) {
         var result=new PassiveIntervalSolver.Result(graph,5,flows,1,0,0,List.of(),Map.of(),
-                List.of(FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.VALVE_OPEN),
-                new double[4],flows,List.of());
+                List.of(FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.VALVE_OPEN,FlowControl.Mode.VALVE_OPEN),
+                new double[flows.length],flows,List.of());
         return new IslandCoordinator.Snapshot(10,0,graph,new IslandClock.Snapshot(400,400,0,100),Optional.of(result),"FULL");
     }
 

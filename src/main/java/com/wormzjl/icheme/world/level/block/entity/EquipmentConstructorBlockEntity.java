@@ -184,7 +184,13 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         public Design {
             Objects.requireNonNull(exchangerType);
             Objects.requireNonNull(exchangerBypass);
-            if (exchangerBypass == ExchangerBypass.LEGACY) exchangerBypass = ExchangerBypass.NONE;
+            // A draft represents a future build. Only already installed shapes retain the single-valve station.
+            exchangerBypass = switch (exchangerBypass) {
+                case LEGACY -> ExchangerBypass.NONE;
+                case TUBE -> ExchangerBypass.TUBE_PAIRED;
+                case SHELL -> ExchangerBypass.SHELL_PAIRED;
+                default -> exchangerBypass;
+            };
             if (material == null) material = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
             if (still == null) still = com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT;
             Objects.requireNonNull(form, "form");
