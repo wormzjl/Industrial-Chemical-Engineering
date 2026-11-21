@@ -18,7 +18,7 @@ Design proposal for review. The render shows the native 1.5 m × 9 m exchanger w
 | S1 | Shell inlet | Station feed flange with shell bypass. Upper shell nozzle with tube bypass. |
 | S2 | Shell outlet | Station product flange with shell bypass. Lower shell nozzle with tube bypass. |
 
-The rings identify the exposed block face. The arrows point outward into the first player pipe cell. Each sheet lists that cell relative to the equipment origin for the north-facing example. With tube bypass the fitted feed faces north and product faces south. With shell bypass the fitted feed faces south and product faces north. Horizontal faces rotate with the unit. Vertical faces of the direct nozzles keep their orientation.
+The rings identify the exposed block face. The arrows show process flow, pointing into the flange at inlets and away at outlets. Each sheet lists the first player pipe cell relative to the equipment origin for the north-facing example. With tube bypass the fitted feed faces north and product faces south. With shell bypass the fitted feed faces south and product faces north. Horizontal faces rotate with the unit. Vertical faces of the direct nozzles keep their orientation.
 
 The proposed constructor ghost, pipe-laying overlay and Overview use the same role names, IDs, colours and resolved positions. When placing pipe, the marker belongs only to the exterior face of a designated plant connection. The pipe tool would use the same resolved face when snapping to a station terminal. Internal tees and valve flanges are not attachment targets. The same layout must verify that the next cell is reachable and available for a pipe.
 

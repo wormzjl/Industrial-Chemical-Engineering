@@ -45,6 +45,14 @@ class Port:
     def direction(self):
         return {(0, -1, 0): "Down", (0, 1, 0): "Up", (0, 0, -1): "North", (0, 0, 1): "South"}[self.outward]
 
+    @property
+    def inlet(self):
+        return self.role.endswith("_INLET")
+
+    @property
+    def flow_direction(self):
+        return tuple(-axis for axis in self.outward) if self.inlet else self.outward
+
 
 def native(path):
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -216,13 +224,15 @@ def tag(draw, centre, text, fill, size=18):
     draw.text(tuple(at), text, font=font(size, True), fill="white", anchor="mm")
 
 
-def arrow(draw, start, end, colour, width=3):
+def arrow(draw, start, end, colour, width=3, head=9, outline=None):
     start, end = np.array(start, dtype=float), np.array(end, dtype=float)
     direction = end - start
     direction /= np.linalg.norm(direction)
     normal = np.array([-direction[1], direction[0]])
-    draw.line([tuple(start), tuple(end)], fill=colour, width=width)
-    draw.polygon([tuple(end), tuple(end - direction*9 + normal*4), tuple(end - direction*9 - normal*4)], fill=colour)
+    neck = end - direction*head
+    tail, wing = normal*(width/2), normal*(head/2)
+    points = (start+tail, neck+tail, neck+wing, end, neck-wing, neck-tail, start-tail)
+    draw.polygon([tuple(point) for point in points], fill=colour, outline=outline, width=2 if outline else 1)
 
 
 def flow_diagram(draw, fitted):
@@ -235,6 +245,7 @@ def flow_diagram(draw, fitted):
               fill=side, width=3)
     # Erase the centre run: the two branches alone connect the tees.
     draw.rectangle((x+79, y+34, x+353, y+44), fill="white")
+    arrow(draw, (x+35, y+39), (x+70, y+39), side)
     arrow(draw, (x+360, y+39), (x+394, y+39), side)
     for valve_x, valve_y in ((x+146, y+6), (x+146, y+74)):
         draw.polygon([(valve_x-10, valve_y-7), (valve_x+10, valve_y+7),
@@ -267,7 +278,7 @@ def draw_sheet(data, native_mesh, valve_mesh, fitted, out):
     draw.text((40, 23), "SHELL-AND-TUBE EXCHANGER  /  DESIGN PROPOSAL", font=font(16, True), fill="#a2c8d5")
     draw.text((40, 46), title, font=font(40, True), fill="white")
     draw.text((41, 134), "Two control valves on one circuit", font=font(21, True), fill=NAVY)
-    draw.text((41, 162), "Rings mark the attachment faces. Arrows point to the first pipe cell.", font=font(17), fill=MUTED)
+    draw.text((41, 162), "Rings mark the connection. Arrows show flow.", font=font(17), fill=MUTED)
 
     left, top = int(547 - view.width/2), int(492 - view.height/2)
     sheet.paste(view, (left, top))
@@ -278,17 +289,19 @@ def draw_sheet(data, native_mesh, valve_mesh, fitted, out):
         return np.array([left + u*scale, top + view.height - v*scale])
 
     label_shifts = {
-        "TUBE": {"T1": (58, 20), "T2": (-32, 39), "S1": (69, -15), "S2": (-72, 22)},
-        "SHELL": {"T1": (69, 29), "T2": (59, -19), "S1": (57, 25), "S2": (-29, 35)},
+        "TUBE": {"T1": (48, -17), "T2": (-32, 39), "S1": (69, -15), "S2": (-72, 22)},
+        "SHELL": {"T1": (69, 29), "T2": (59, -19), "S1": (53, -17), "S2": (-29, 35)},
     }
     for port in ports.values():
         at = point(port.face)
         normal = (np.array(port.outward) @ basis.T)[:2] * [1, -1]
         normal /= np.linalg.norm(normal)
-        arrow(draw, at + normal*12, at + normal*31, port.colour)
-        draw.ellipse([tuple(at-9), tuple(at+9)], fill="white", outline=port.colour, width=4)
         anchor = at + label_shifts[fitted][port.tag]
         draw.line([tuple(at), tuple(anchor)], fill=port.colour, width=2)
+        inner, outer = at + normal*9, at + normal*(42 if port.outward[1] else 54)
+        start, end = (outer, inner) if port.inlet else (inner, outer)
+        arrow(draw, start, end, port.colour, width=10, head=18, outline="white")
+        draw.ellipse([tuple(at-9), tuple(at+9)], fill="white", outline=port.colour, width=4)
         tag(draw, anchor, port.tag, port.colour)
 
     for identifier, (centre, _) in zip(("CV1", "CV2"), valves):
@@ -318,7 +331,8 @@ def draw_sheet(data, native_mesh, valve_mesh, fitted, out):
               font=font(15), fill=MUTED, anchor="ra")
     name = f"{fitted.lower()}-side" + ("-crossflow" if crossflow else "")
     sheet.save(out / f"hx-bypass-{name}.png")
-    return {port.tag: dict(role=port.role, face=port.face, outward=port.outward, firstPipeCell=port.adjacent)
+    return {port.tag: dict(role=port.role, face=port.face, outward=port.outward,
+                           flowDirection=port.flow_direction, firstPipeCell=port.adjacent)
             for port in ports.values()}
 
 

@@ -18,3 +18,4 @@ Status — In progress since 2026-11-21. The exchanger Overview and the construc
 - 2026-11-21. Implemented the Overview, tutorial and metered single-side bypass. Targeted unit tests and equipment gates passed. The headless fluid server passed all 138 required GameTests, including obstruction, parts, placement and deconstruction of the new bypass. Reviewed eight native model variants and checked the valve joints and support shoes at both detail levels.
 - 2026-11-21. Reviewed industrial bypass piping and valves. Documented where the installed thermal trim matches published practice and which features would be needed for wider-range control or maintenance isolation.
 - 2026-11-21. Rendered the proposed two-valve station with labelled attachment faces for the tube-side, Standard shell-side and Crossflow shell-side arrangements.
+- 2026-11-21. Added directional flow arrows at all four connection faces in each proposal render.

@@ -50,7 +50,7 @@ python tools/equipment-drawings/update.py --only EXCHANGER_STANDARD,EXCHANGER_CR
 python tools/equipment-drawings/exchanger_trim_proposal.py --geometry tmp/equipment-drawings/hx-port-plan-source/geometry --output-dir tmp/exchanger-trim-proposal
 ```
 
-The three PNGs show Standard tube bypass, Standard shell bypass and Crossflow shell bypass. The output also includes `plant-connections.json` with the proposed north-facing face coordinates, outward vectors and adjacent pipe cells. The overlays are design geometry for review.
+The three PNGs show Standard tube bypass, Standard shell bypass and Crossflow shell bypass. The output also includes `plant-connections.json` with the proposed north-facing face coordinates, outward vectors, flow directions and adjacent pipe cells. The overlays are design geometry for review.
 
 ## Dependencies
 
