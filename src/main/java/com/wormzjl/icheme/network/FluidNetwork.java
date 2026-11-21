@@ -128,6 +128,11 @@ public final class FluidNetwork {
             double sum=0;for(double n:composition){if(!Double.isFinite(n)||n<0)throw new IllegalArgumentException("Composition entries must be nonnegative");sum+=n;}if(!Double.isFinite(sum)||sum<=0)throw new IllegalArgumentException("Composition cannot be empty");
         }
         @Override public double[] composition(){return composition.clone();}
+        /** The furnace form edits only the shared burner enable and radiant setpoint. */
+        public Controls withBurnerSettings(double target, Power enabled) {
+            return new Controls(target, pressure, diameter, roughness, volumeFlow, maximumAddedPressure, composition,
+                    solids, maximumPressureRatio, enabled, valveSource, massFlow, heat, tower, fixedMover, still, blanket, relief, sensor);
+        }
         public static Controls from(WorldTopologyLedger.Registration record) {
             var d=record.device();double flow=d.control() instanceof FlowControl.Machine m?m.law().ratedFlow():d.control() instanceof FlowControl.Mover m?m.requestedVolumeFlow():.01;
             double head=d.control() instanceof FlowControl.Pump p?p.maximumAddedPressure():500000;
@@ -589,8 +594,9 @@ public final class FluidNetwork {
             try{
                 var controls=Objects.requireNonNull(JSON.fromJson(payload.json,Controls.class),"Missing fluid controls");
                 var record=registration(world,menu,payload.command,payload.revision);
-                prepareEdit(world,record,controls);
-                var baseline = menu.draftBaseline(payload.revision, editControls(world, record));
+                var current = editControls(world, record);
+                prepareEdit(world, record, validBurnerStop(world, record.device().heat(), current, controls));
+                var baseline = menu.draftBaseline(payload.revision, current);
                 var request = new DeviceEdit(world, menu, player, payload.command, payload.revision, baseline, controls);
                 if (world.queueDeviceSettings(menu.identity(), DEVICE_EDITS, request))
                     menu.rememberDraft(payload.revision, controls);
@@ -623,7 +629,7 @@ public final class FluidNetwork {
                 var same = devices.get(key);
                 var current = same == null ? editControls(world, record) : same.projected();
                 var baseline = preceding.getOrDefault(menu, request.baseline());
-                var combined = mergeEdits(current, baseline, request.asked());
+                var combined = validBurnerStop(world, heat, current, mergeEdits(current, baseline, request.asked()));
                 var plan = prepareEdit(world, record, combined);
                 var accepted = same == null ? new ArrayList<DeviceEdit>() : same.accepted();
                 accepted.add(request);
@@ -682,6 +688,22 @@ public final class FluidNetwork {
             }
             for (var request : edits.accepted()) world.input(request.menu(), request.command(), event, refusal, null);
         });
+    }
+
+    private static Controls validBurnerStop(FluidWorldAuthority world, HeatUnit heat, Controls current, Controls asked) {
+        if (heat == null || !heat.burners() || asked.power() != Power.OFF) return asked;
+        double target = stoppedBurnerTarget(world.model().domain(), current.temperature(), asked.temperature());
+        return target == asked.temperature() ? asked : asked.withBurnerSettings(target, Power.OFF);
+    }
+
+    /** An out-of-range radiant setpoint leaves the last valid target alone when switching the burners off. */
+    static double stoppedBurnerTarget(com.wormzjl.icheme.science.fluid.thermo.FluidDomain domain, double current, double asked) {
+        try {
+            domain.requireInputTemperature(asked);
+            return asked;
+        } catch (IllegalArgumentException invalid) {
+            return current;
+        }
     }
 
     /** An unchanged form value leaves the projected setting alone. Repeated submissions from one menu can undo its earlier draft. */
@@ -805,7 +827,11 @@ public final class FluidNetwork {
             // fixed fan speed holds with no controller; GUI_TOOLKIT_PLAN.md section 11).
             case HEAT_SIDE->{
                 double share=controls.power==Power.ON?1:0;
-                if(heat.burners()){world.model().domain().requireInputTemperature(controls.temperature);heat=heat.withControl(new HeatUnit.Control(HeatUnit.Mode.FIRING,controls.temperature,0,share));}
+                if(heat.burners()){
+                    if(controls.power==Power.ON||controls.temperature!=heat.control().target())
+                        world.model().domain().requireInputTemperature(controls.temperature);
+                    heat=heat.withControl(new HeatUnit.Control(HeatUnit.Mode.FIRING,controls.temperature,0,share));
+                }
                 else if(heat.controllable()&&controls.heat!=null) {
                     var c=controls.heat;
                     if(c.mode()==HeatUnit.Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires to a set point.");

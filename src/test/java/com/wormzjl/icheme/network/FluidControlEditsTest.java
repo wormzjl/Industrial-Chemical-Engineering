@@ -25,6 +25,14 @@ class FluidControlEditsTest {
         assertEquals(0.02, finalSettings.volumeFlow());
     }
 
+    @Test
+    void stoppingTheBurnersKeepsTheProjectedTargetWhenTheDraftIsOutOfRange() {
+        var domain = com.wormzjl.icheme.fluid.support.FluidTestSupport.networkModel().domain();
+        double target = 450;
+        assertEquals(target, FluidNetwork.stoppedBurnerTarget(domain, target, domain.envelope().maximumTemperature() + 1));
+        assertEquals(500, FluidNetwork.stoppedBurnerTarget(domain, target, 500));
+    }
+
     private static Controls form(Power power, double pressure, double flow) {
         return new Controls(298.15, pressure, 0.05, 0.000045, flow, 500000,
                 new double[]{1}, SlurryFeed.NONE, FluidNetwork.DEFAULT_PRESSURE_RATIO, power);
