@@ -73,7 +73,8 @@ final class TurbineExhaustDesign {
                     new double[]{ax + half, Math.min(ys + diffuserHalf, breechRoof), neck}));
         }
 
-        boolean heavy = model.name().equals("HD-130") || model.name().equals("HD-300");
+        boolean largest = model.name().equals("HD-300");
+        boolean heavy = largest || model.name().equals("HD-130");
         double padHalf = heavy && recovery ? boilerHalf : foundationHalf;
         u.driverBase(ax - padHalf - .18, ax + padHalf + .18, padEnd - .1, padInlet, foundation, 0);
         var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
@@ -85,7 +86,9 @@ final class TurbineExhaustDesign {
             double housingRoof = recovery ? boilerRoof : breechRoof + .32 * stackRadius;
             double stackBase = heavyStackConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
                     padInlet, stackRadius, breechStart, breechHalf, breechFloor, breechRoof, stackTop, recovery);
-            PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, stackTop, 0);
+            // Extend only the straight barrel on the largest frame.
+            double mouthHeight = largest ? stackTop + 3 : stackTop;
+            PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, mouthHeight, 0);
             return;
         }
 
