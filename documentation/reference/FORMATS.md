@@ -54,6 +54,7 @@ Every payload registrar of the mod carries one version, [`network/NetworkProtoco
 | Tutorial | `icheme-19` (was `tutorial-1`) | `NetworkProtocol#VERSION` | `TutorialNetwork.register` |
 | Process simulator | `icheme-19` (was `3`) | `NetworkProtocol#VERSION` | `ProcessSimulatorNetwork.register` |
 | Pollution map request and answer | `icheme-19` (joined at `icheme-2`, batch 2026-11-15-pollution-system WP9) | `NetworkProtocol#VERSION` | `PollutionMapNetwork.register` |
+| Protocol version `icheme-20` | reserved by `2026-11-21-furnace-gui-review` | worktree only | Fuel receiver pressure |
 | Protocol version `icheme-8` | reserved by `2026-11-16-solute-reaction-system` (it used `icheme-6` on its branch; it merges the separator batch, which holds `icheme-7`: owner, 2026-11-17) | not on `main` yet | This branch takes `icheme-9` |
 
 `icheme-9` adds the partner coil duty, radiant duty limit, fouling resistance and wall condition to the furnace snapshot. The preceding release uses `icheme-7`. Protocol `icheme-8` is reserved for the solute batch.
