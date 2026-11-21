@@ -73,14 +73,18 @@ final class TurbineExhaustDesign {
                     new double[]{ax + half, Math.min(ys + diffuserHalf, breechRoof), neck}));
         }
 
-        u.driverBase(ax - foundationHalf - .18, ax + foundationHalf + .18, padEnd - .1, padInlet, foundation, 0);
+        boolean heavy = model.name().equals("HD-130") || model.name().equals("HD-300");
+        double padHalf = heavy && recovery ? boilerHalf : foundationHalf;
+        u.driverBase(ax - padHalf - .18, ax + padHalf + .18, padEnd - .1, padInlet, foundation, 0);
         var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
         // Use the upper stack's angular grid at every joint, including in low detail.
         int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * stackRadius));
         double stackTop = Math.max(exhaustHeight + Math.max(.45, .46 * stackRadius) + 4, 6 + 5.57 * dimensions.scale());
-        if (model.name().equals("HD-130") || model.name().equals("HD-300")) {
-            double stackBase = heavyStackConnection(u, vertical, sides, foundation, foundationHalf, padInlet, stackRadius,
-                    breechStart, breechHalf, breechFloor, breechRoof);
+        if (heavy) {
+            double housingHalf = recovery ? boilerHalf : foundationHalf - .04;
+            double housingRoof = recovery ? boilerRoof : breechRoof + .32 * stackRadius;
+            double stackBase = heavyStackConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
+                    padInlet, stackRadius, breechStart, breechHalf, breechFloor, breechRoof, stackTop, recovery);
             PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, stackTop, 0);
             return;
         }
@@ -111,11 +115,11 @@ final class TurbineExhaustDesign {
 
     /** The heavy frame's outlet housing supports a square-to-round transition and the barrel's flanged collar. */
     private static double heavyStackConnection(ProcessUnit u, Frame vertical, int sides, double foundation,
-                                               double foundationHalf, double padInlet, double stackRadius,
-                                               double breechStart, double breechHalf, double breechFloor, double breechRoof) {
+                                               double halfWidth, double roof, double padInlet, double stackRadius,
+                                               double breechStart, double breechHalf, double breechFloor, double breechRoof,
+                                               double stackTop, boolean recovery) {
         double x = vertical.origin()[0], z = vertical.origin()[2];
-        double halfWidth = foundationHalf - .04, halfDepth = padInlet - z - .10;
-        double face = z + halfDepth, roof = breechRoof + .32 * stackRadius;
+        double halfDepth = padInlet - z - .10, face = z + halfDepth;
         // The same rectangular breeching from the turbine or boiler meets an opening in the tall housing.
         u.box(new double[]{x - breechHalf, breechFloor, face}, new double[]{x + breechHalf, breechRoof, breechStart},
                 Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING, true);
@@ -123,7 +127,14 @@ final class TurbineExhaustDesign {
                 Mesh.ALL_FACES & ~(4 | 8 | 32), Material.TOWER_PANEL, true);
         breechOpening(u.mesh, x, face, halfWidth, foundation, roof, breechHalf, breechFloor, breechRoof, 32);
 
-        double collarBase = roof + 1.15 * stackRadius, collarTop = collarBase + .38 * stackRadius;
+        double collarHeight = .38 * stackRadius;
+        double shoulderRise = 1.15 * stackRadius;
+        if (recovery) {
+            // Reserve most of the remaining height for the straight barrel above the collar.
+            double shoulderAndBarrelHeight = stackTop - roof - collarHeight;
+            shoulderRise = Math.min(shoulderRise, .4 * shoulderAndBarrelHeight);
+        }
+        double collarBase = roof + shoulderRise, collarTop = collarBase + collarHeight;
         double collarRadius = 1.05 * stackRadius, flangeRadius = 1.16 * stackRadius;
         double flangeTop = collarBase + .07 * stackRadius;
         u.transition(1, x - halfWidth, x + halfWidth, z - halfDepth, face, roof,
