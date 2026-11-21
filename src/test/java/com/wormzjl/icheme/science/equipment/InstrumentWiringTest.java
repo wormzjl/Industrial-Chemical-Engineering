@@ -53,6 +53,26 @@ class InstrumentWiringTest {
     }
 
     @Test
+    void aBranchAndATrayCoverAPaintedFlowArrowWhereTheyCrossIt() {
+        double[] positions = {.1, .75, .25, .1, .75, .75, .9, .75, .75, .9, .75, .25};
+        double[] normals = {0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+        var carrier = List.of(new Mesh.Polygon(positions, new double[8], normals, Mesh.Material.FLANGE));
+        var stencil = PortMarkings.fitting(carrier, 5, -.35, .35);
+        assertEquals(4, stencil.size());
+        double stencilTop = stencil.stream().mapToDouble(p -> p.positions()[1]).max().orElseThrow();
+        for (boolean tray : new boolean[]{false, true}) {
+            var wire = InstrumentWiring.paint(carrier, new double[]{.5, .75, .3}, new double[]{.5, .75, .7},
+                    tray ? InstrumentWiring.TRAY : InstrumentWiring.BRANCH, 0, tray);
+            assertFalse(wire.isEmpty());
+            for (var polygon : InstrumentWiring.atlas(wire)) {
+                var corners = polygon.positions();
+                for (int y = 1; y < corners.length; y += 3)
+                    assertTrue(corners[y] > stencilTop, "The ribbon must cover the highest part of the flow arrow");
+            }
+        }
+    }
+
+    @Test
     void aBaselineSegmentCarriesTheCablesJoinedBeyondIt() {
         // Joins at 1, 2, 3, 7 and 9 m; the exit at 4.5 m.
         double[] joins = {1, 2, 3, 7, 9};
