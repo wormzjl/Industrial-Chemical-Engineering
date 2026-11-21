@@ -2,7 +2,7 @@
 
 The vertical cylindrical and cabin furnaces use the same fired-heater screen. Put burner control at the top of Overview and let the next group answer whether the radiant outlet has reached its target. Keep nozzle samples on the shared composition cards and static specifications on Datasheet.
 
-## Findings
+## Findings before implementation
 
 | Current behaviour | Cause and change |
 | --- | --- |
@@ -15,7 +15,7 @@ The vertical cylindrical and cabin furnaces use the same fired-heater screen. Pu
 
 The source paths are [the coil and setpoint builder](../../src/main/java/com/wormzjl/icheme/client/gui/common/HeatControlColumn.java), [the screen and status routing](../../src/main/java/com/wormzjl/icheme/client/gui/screens/inventory/FluidDeviceScreen.java), and [the view publication](../../src/main/java/com/wormzjl/icheme/runtime/fluid/ViewBuilder.java).
 
-## Recommended layout
+## Approved layout
 
 Use **Overview** and **Datasheet** for both furnace shapes. Open Overview from either coil, independent of the last tab chosen on an exchanger.
 
@@ -30,4 +30,10 @@ Use **Overview** and **Datasheet** for both furnace shapes. Open Overview from e
 
 Put a small furnace schematic in the middle and the four process-port cards on the right. The schematic selects a card. Show fuel and exhaust as physical connections when available from the placed geometry. Their composition cards require published samples. Use the shared Overview layout, phase tabs, JSON copy and player units. The alternative is a separate **Coils** page holding hydraulics and condition if the Overview scroll is too long at minimum size. In either arrangement, keep each group in one place.
 
-Verify that both menu entry points show the same measurements, that each coil uses its own accepted interval, and that missing ports or unavailable fuel data stay unavailable. Render both panel themes at 464 × 254 and 320 × 240 in stopped, firing and fuel-limited states when implementing.
+## Implemented
+
+Overview holds the approved groups and Datasheet shows the static sheet at full width. The live status reads the accepted radiant outlet by role, with the active published burner alarm first. The stop path keeps the last valid projected target when the draft is invalid. Compact composition headers stack as whole words where the first column would split them.
+
+**Fuel buffer** is in Combustion. It reads 100% at the design charge pressure of 400 kPa absolute and 0% at or below 201.325 kPa absolute, the firebox delivery pressure. The reading can exceed 100% at higher pressure. The hover gives the actual receiver pressure and both references. It denotes pressure charge. Actual usable fuel depends on the fuel composition and temperature.
+
+The published coil ports use each coil's own accepted interval. Missing coil results leave their rows and stream samples unavailable. Fuel and exhaust composition cards require a real published transport sample. The new live receiver pressure comes from the same presentation bucket's cached island graph. The wire reservation is on this worktree and should be reconciled against main before merge.
