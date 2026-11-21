@@ -2,6 +2,7 @@
 
 Run `GuiPrototypes` with `-Donly=operation` and the class path `build/classes/java/main;build/classes/java/test;build/resources/main;<gson-2.10.1.jar>` for the shipped column Operation layout. The renders cover all five readout tabs, the four composition groups, mass display, the smallest Basic info, Compositions and Settings pages, and both themes. Use `-Donly=operation-compositions` to render the framed streams, multiphase feed, utility and solved PA readings, and bundled crude-cut names at standard and minimum panel sizes. Run `-Donly=assembly` for the selected pump and condenser design specs. Use `tmp/column-designer-readouts` for output.
 
+Use `-Donly=exchanger-overview-design` with the same class path to render the proposed shell-and-tube Overview at standard, minimum and tall sizes and the two mutually exclusive constructor choices. Save to `tmp/exchanger-overview-design`. These are dual-theme design sheets with illustrative readings and conceptual pipe routes.
 Use `-Donly=operation-outlet-limit` for a distillate outlet limit at standard and minimum panel sizes. The sheets show both themes and the Ports tab scrolled to its `Outlet full` row.
 
 The 0.22.0 equipment-protection follow-up (`efa22cfe`, 2026-11-07) adds `equipment-constructor-removal` to `GuiPrototypes.java`: the shared constructor builder with its physical target and Deconstruct action, in both themes and at both scroll positions. Use `-Donly=equipment-constructor-removal` with the existing prototype recipe; output belongs in an indexed worktree `tmp/` folder.

@@ -96,6 +96,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("boundary-overview-built")) all = BoundaryOverviewRender.sheets();
         else if (only.startsWith("cooling-overview-built")) all = CoolingOverviewRender.sheets();
         else if (only.startsWith("furnace-overview-built")) all = FurnaceOverviewRender.sheets();
+        else if (only.startsWith("exchanger-overview-design")) all = ExchangerOverviewPrototypes.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -124,6 +125,7 @@ public final class GuiPrototypes {
         out.addAll(BoundaryOverviewRender.sheets());
         out.addAll(CoolingOverviewRender.sheets());
         out.addAll(FurnaceOverviewRender.sheets());
+        out.addAll(ExchangerOverviewPrototypes.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
