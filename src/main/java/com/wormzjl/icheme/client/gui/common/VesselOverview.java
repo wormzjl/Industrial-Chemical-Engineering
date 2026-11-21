@@ -89,7 +89,7 @@ public final class VesselOverview {
 
     static List<Column.Row> alignedUnits(List<Column.Row> rows, int suffixWidth) {
         return rows.stream().map(row -> row instanceof Column.Group group
-                ? new Column.Group(group.title(), group.hint(), group.rows(), suffixWidth) : row).toList();
+                ? new Column.Group(group.title(), group.hint(), group.rows(), suffixWidth, true) : row).toList();
     }
 
     /** Keep the pressure on Readings and the independent settings under their own plates. */

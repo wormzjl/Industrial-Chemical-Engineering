@@ -74,7 +74,7 @@ class VesselOverviewTest {
                             var box = placed.slots().values().iterator().next();
                             assertEquals(alignedX, box.x(), placed.row().toString());
                             assertEquals(unit, placed.texts().getLast(), placed.row().toString());
-                            assertTrue(box.right() + 3 + m.width(unit) <= placed.rect().right(), placed.row().toString());
+                            assertTrue(box.right() + 3 + Math.ceil(m.width(unit) * placed.unitScale()) <= placed.rect().right(), placed.row().toString());
                         }
                         var metersByKey = column.rows().stream().map(Column.Placed::row)
                                 .filter(Column.Reading.class::isInstance).map(Column.Reading.class::cast).toList();

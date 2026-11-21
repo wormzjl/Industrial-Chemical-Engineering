@@ -365,6 +365,71 @@ class KitLayoutTest {
         }
     }
 
+    @Test
+    void compactUnitsFreeLabelSpaceAndDrawWholeSuffixesBesideAlignedBoxes() {
+        var rows = List.<Column.Row>of(new Column.Reading("fouling", "Fouling", "0.2", "m²K/kW", null),
+                new Column.Gauge("gas", "Gas", .5, 0, "50.0", "%", null),
+                new Column.Field("flow", "Flow", "kmol/min", null));
+        var standard = Column.place(List.of(new Column.Group("Standard", null, rows, 36)), 7, 8, 140, M);
+        var compact = Column.place(List.of(new Column.Group("Compact", null, rows, 36, true)), 7, 8, 140, M);
+        var fouling = compact.rows().get(1);
+        var gas = compact.rows().get(2);
+        var flow = compact.rows().get(3);
+
+        int boxX = compact.slots().get("fouling").x();
+        assertEquals(7, boxX - standard.slots().get("fouling").x());
+        assertEquals(boxX, compact.slots().get("gas").x());
+        assertEquals(boxX, compact.slots().get("flow").x());
+        assertEquals(36, standard.rows().get(1).unitSlot().w());
+        assertEquals(1f, standard.rows().get(1).unitScale());
+        assertEquals(29, fouling.unitSlot().w());
+        assertEquals(boxX + Column.BOX + 3, fouling.unitSlot().x());
+        assertEquals(fouling.unitSlot().x(), gas.unitSlot().x());
+        assertEquals("m²K/kW", fouling.texts().getLast());
+        assertNull(flow.unitSlot(), "a wider unit stays whole on the label");
+        assertEquals(List.of("Flow", "kmol/min"), flow.texts().subList(0, flow.lead()));
+
+        record ScaledText(String value, float x, float y, float scale, int colour) {}
+        var scaled = new ArrayList<ScaledText>();
+        var normal = new ArrayList<String>();
+        var canvas = new Canvas() {
+            @Override
+            public Measure measure() {
+                return M;
+            }
+
+            @Override
+            public void fill(int x0, int y0, int x1, int y1, int argb) {
+            }
+
+            @Override
+            public void text(String text, int x, int y, int argb) {
+                normal.add(text);
+            }
+
+            @Override
+            public void text(String text, float x, float y, float scale, int argb) {
+                scaled.add(new ScaledText(text, x, y, scale, argb));
+            }
+
+            @Override
+            public void clip(Rect area) {
+            }
+
+            @Override
+            public void unclip() {
+            }
+        };
+        int scroll = -7;
+        var skin = PanelSkin.LIGHT;
+        compact.draw(canvas, scroll, skin);
+        int colour = skin.tone(Palette.MUTED);
+        assertEquals(List.of(
+                new ScaledText("m²K/kW", fouling.unitSlot().x(), fouling.unitSlot().y() + scroll + 0.9f, .8f, colour),
+                new ScaledText("%", gas.unitSlot().x(), gas.unitSlot().y() + scroll + 0.9f, .8f, colour)), scaled);
+        assertTrue(normal.containsAll(List.of("Fouling", "Gas", "50.0", "Flow", "kmol/min")));
+    }
+
     /**
      * Batch 2026-11-17-dynamic-settling (owner: "C: bars and section"): a gauge is a label, a bar in its colour and a value
      * in a meter's box place with its unit after it. A group's bars start after its widest gauge label and end at one x;

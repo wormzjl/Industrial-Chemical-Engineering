@@ -22,10 +22,15 @@ public final class Column {
      * overwhelmed"; GUI_TOOLKIT_PLAN.md section 11): its rows in a frame, {@link #INSET} px in, under a plate that names the
      * function in a word or two. The plate's hover (or null) says more. The skin draws the frame and the plate.
      * A group may reserve a wider area for unit suffixes so its values can keep longer units beside their boxes.
+     * With compact units, suffix text and its reserved width scale down together from the given full-size width.
      */
-    public record Group(String title, @Nullable String hint, List<Row> rows, int suffixWidth) implements Row {
+    public record Group(String title, @Nullable String hint, List<Row> rows, int suffixWidth, boolean compactUnits) implements Row {
         public Group(String title, @Nullable String hint, List<Row> rows) {
             this(title, hint, rows, UNIT);
+        }
+
+        public Group(String title, @Nullable String hint, List<Row> rows, int suffixWidth) {
+            this(title, hint, rows, suffixWidth, false);
         }
 
         public Group {
@@ -199,14 +204,28 @@ public final class Column {
      * down a column (owner: "Try to align them somehow", "make alignment a rule"). A wider unit is the label's last line.
      */
     public static final int UNIT = 23;
+    private static final float COMPACT_UNIT_SCALE = 0.80f;
+    private static final UnitSuffix STANDARD_UNITS = new UnitSuffix(UNIT, 1f);
+
+    private record UnitSuffix(int width, float scale) {
+        boolean fits(String unit, Measure measure) {
+            return scaledWidth(measure.width(unit), scale) <= width;
+        }
+    }
+
+    private static int scaledWidth(int width, float scale) {
+        return (int) Math.ceil(width * scale);
+    }
     /** A stepper's width, and the room a {@link Setting}'s two take before its box: [−], 2 px, [+], 2 px. */
     public static final int STEP = 14, STEPPERS = 2 * STEP + 4;
 
     /**
      * A row as placed: its rect, its widget slots by key, the lines it draws, how many of them lead (a field's label;
      * after them its unit), and its hover text (or null). A group is placed before its rows, its rect around them.
+     * The unit scale applies to a suffix drawn after a value box.
      */
-    public record Placed(Row row, Rect rect, Map<String, Rect> slots, List<String> texts, int lead, @Nullable String hover, @Nullable Rect mark) {
+    public record Placed(Row row, Rect rect, Map<String, Rect> slots, List<String> texts, int lead, @Nullable String hover,
+                         @Nullable Rect mark, float unitScale) {
         public Placed {
             slots = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(slots));
             texts = List.copyOf(texts);
@@ -214,7 +233,16 @@ public final class Column {
 
         /** A row that draws no mark of its own placement ({@code mark}: a {@link Gauge}'s bar). */
         public Placed(Row row, Rect rect, Map<String, Rect> slots, List<String> texts, int lead, @Nullable String hover) {
-            this(row, rect, slots, texts, lead, hover, null);
+            this(row, rect, slots, texts, lead, hover, null, 1f);
+        }
+
+        /** The available suffix space after the value box, or null when no unit is drawn there. */
+        public @Nullable Rect unitSlot() {
+            if (texts.size() <= lead || texts.getLast().isEmpty()) return null;
+            var box = slots.values().iterator().next();
+            int x = box.right() + 3;
+            int y = mark == null ? box.y() + 5 : mark.y();
+            return new Rect(x, y, rect.right() - x, Measure.LINE);
         }
     }
 
@@ -243,7 +271,7 @@ public final class Column {
     public static Column place(List<? extends Row> rows, int x, int y, int width, Measure m, Metrics metrics) {
         if (width < FIELD_TAIL + 20) throw new IllegalArgumentException("A column narrower than a field row");
         var placed = new ArrayList<Placed>();
-        int bottom = place(rows, x, y, width, m, metrics, UNIT, placed);
+        int bottom = place(rows, x, y, width, m, metrics, STANDARD_UNITS, placed);
         if (!rows.isEmpty() && rows.getLast() instanceof Group) bottom -= GROUP_GAP;
         return new Column(placed, new Rect(x, y, width, bottom - y));
     }
@@ -254,12 +282,12 @@ public final class Column {
      * beside its box, or every label above it. Every box has one width and one place in its row, so boxes and units stand
      * in line down the column whatever the rows hold.
      */
-    private static int place(List<? extends Row> rows, int x, int y, int w, Measure m, Metrics h, int suffixWidth, List<Placed> out) {
+    private static int place(List<? extends Row> rows, int x, int y, int w, Measure m, Metrics h, UnitSuffix units, List<Placed> out) {
         boolean beside = rows.stream().filter(Column::labelled)
-                .allMatch(row -> beside(label(row), unit(row), share(row, w, suffixWidth), m, suffixWidth));
+                .allMatch(row -> beside(label(row), unit(row), share(row, w, units.width()), m, units));
         // A group's gauges: their bars start after the widest gauge label (-1: every gauge label above its bar).
         int widest = rows.stream().filter(Gauge.class::isInstance).mapToInt(row -> m.width(((Gauge) row).label())).max().orElse(0);
-        int gauge = widest + 6 + GAUGE_MIN <= gaugeEnd(w, m, suffixWidth) ? widest + 6 : -1;
+        int gauge = widest + 6 + GAUGE_MIN <= gaugeEnd(w, m, units.width()) ? widest + 6 : -1;
         int at = y;
         for (var row : rows) {
             if (row instanceof Group g) {
@@ -268,11 +296,11 @@ public final class Column {
                 int index = out.size();
                 out.add(null);
                 int inner = w - 2 * INSET;
-                int bottom = place(g.rows(), x + INSET, at + plate(title.size()) + 2, inner, m, h, suffixWidth(g, inner, m), out) + INSET;
+                int bottom = place(g.rows(), x + INSET, at + plate(title.size()) + 2, inner, m, h, unitSuffix(g, inner, m), out) + INSET;
                 out.set(index, new Placed(g, new Rect(x, at, w, bottom + GROUP_GAP - at), Map.of(), title, title.size(), g.hint()));
                 at = bottom + GROUP_GAP;
             } else {
-                var p = row instanceof Gauge g ? gauge(g, x, at, w, m, h, gauge, suffixWidth) : place(row, x, at, w, m, h, beside, suffixWidth);
+                var p = row instanceof Gauge g ? gauge(g, x, at, w, m, h, gauge, units) : place(row, x, at, w, m, h, beside, units);
                 out.add(p);
                 at = p.rect().bottom();
             }
@@ -281,13 +309,16 @@ public final class Column {
     }
 
     /** Clamp a wider suffix at narrow widths so the value, any steppers and any gauge bar still have room. */
-    private static int suffixWidth(Group group, int w, Measure m) {
-        if (group.suffixWidth() == UNIT) return UNIT;
+    private static UnitSuffix unitSuffix(Group group, int w, Measure m) {
+        if (!group.compactUnits() && group.suffixWidth() == UNIT) return STANDARD_UNITS;
+        float scale = group.compactUnits() ? COMPACT_UNIT_SCALE : 1f;
+        int width = scaledWidth(group.suffixWidth(), scale);
+        int minimum = scaledWidth(UNIT, scale);
         int reserve = group.rows().stream().anyMatch(row -> row instanceof Setting s && s.steps()) ? STEPPERS : 0;
         if (group.rows().stream().anyMatch(Gauge.class::isInstance)) {
             reserve = Math.max(reserve, m.width(GAUGE_VALUE) + 8 + GAUGE_MIN - BOX);
         }
-        return Math.max(UNIT, Math.min(group.suffixWidth(), boxX(w, 0) - reserve));
+        return new UnitSuffix(Math.max(minimum, Math.min(width, boxX(w, 0) - reserve)), scale);
     }
 
     /** Whether {@code row} is a labelled box: an entry, a meter or a setting. */
@@ -322,17 +353,17 @@ public final class Column {
     }
 
     /** Whether a label (and a unit under it) fits beside its box in {@code share}: two lines at most, every word whole. */
-    private static boolean beside(String label, String unit, int share, Measure m, int suffixWidth) {
+    private static boolean beside(String label, String unit, int share, Measure m, UnitSuffix units) {
         var words = new ArrayList<>(List.of(label.split(" ")));
         int lines = m.wrap(label, share).size();
-        if (m.width(unit) > suffixWidth) {
+        if (!units.fits(unit, m)) {
             words.add(unit);
             lines++;
         }
         return lines <= 2 && words.stream().allMatch(word -> m.width(word) <= share);
     }
 
-    private static Placed place(Row row, int x, int y, int w, Measure m, Metrics h, boolean beside, int suffixWidth) {
+    private static Placed place(Row row, int x, int y, int w, Measure m, Metrics h, boolean beside, UnitSuffix units) {
         var slots = new LinkedHashMap<String, Rect>();
         return switch (row) {
             case Line l -> {
@@ -348,13 +379,13 @@ public final class Column {
                 var lines = m.wrap(c.title(), w - 12);
                 yield new Placed(row, new Rect(x, y, w, h.line() + (lines.size() - 1) * Measure.LINE), slots, lines, lines.size(), c.hint());
             }
-            case Field f -> labelled(row, f.key(), f.label(), f.unit(), f.hint(), x, y, w, m, h, beside, suffixWidth);
+            case Field f -> labelled(row, f.key(), f.label(), f.unit(), f.hint(), x, y, w, m, h, beside, units);
             case Wide wide -> {
                 slots.put(wide.key(), new Rect(x, y, w, WIDGET));
                 yield new Placed(row, new Rect(x, y, w, h.field()), slots, List.of(), 0, wide.hint());
             }
-            case Reading r -> labelled(row, r.key(), r.label(), r.unit(), r.hint(), x, y, w, m, h, beside, suffixWidth);
-            case Setting s -> labelled(row, s.key(), s.label(), s.unit(), s.hint(), x, y, w, m, h, beside, suffixWidth);
+            case Reading r -> labelled(row, r.key(), r.label(), r.unit(), r.hint(), x, y, w, m, h, beside, units);
+            case Setting s -> labelled(row, s.key(), s.label(), s.unit(), s.hint(), x, y, w, m, h, beside, units);
             case Buttons b -> {
                 // Side by side while every button keeps 40 px and its text fits; else one button a row, each the whole width.
                 int n = b.buttons().size(), bw = (w - BUTTON_GAP * (n - 1)) / n;
@@ -377,7 +408,7 @@ public final class Column {
                 yield new Placed(row, new Rect(x, y, w, 12 + s.shares().size() * Measure.LINE + 2), slots, texts, texts.size(), s.hint());
             }
             case Gap g -> new Placed(row, new Rect(x, y, w, g.height()), slots, List.of(), 0, null);
-            case Gauge g -> gauge(g, x, y, w, m, h, -1, suffixWidth);
+            case Gauge g -> gauge(g, x, y, w, m, h, -1, units);
             case Group g -> throw new IllegalStateException("A group is placed with its rows");
         };
     }
@@ -392,19 +423,19 @@ public final class Column {
      * the bar's line; else its label wrapped to the row on the lines above a bar across the row's left. The box place
      * after the bar holds the value; the unit after it in the unit place, or a wider unit as the label's last line.
      */
-    private static Placed gauge(Gauge g, int x, int y, int w, Measure m, Metrics h, int start, int suffixWidth) {
-        boolean under = m.width(g.unit()) > suffixWidth;
+    private static Placed gauge(Gauge g, int x, int y, int w, Measure m, Metrics h, int start, UnitSuffix units) {
+        boolean under = !units.fits(g.unit(), m);
         var lines = new ArrayList<>(start >= 0 ? List.of(g.label()) : m.wrap(g.label(), w));
         if (under) lines.add(g.unit());
         int above = start >= 0 ? 0 : lines.size() * Measure.LINE, line = h.line() + 1;
         var texts = new ArrayList<>(lines);
         texts.add(under ? "" : g.unit());
-        var box = new Rect(x + boxX(w, suffixWidth), y + above, BOX, line);
-        var bar = new Rect(x + Math.max(0, start), y + above + 2, gaugeEnd(w, m, suffixWidth) - Math.max(0, start), GAUGE_BAR);
+        var box = new Rect(x + boxX(w, units.width()), y + above, BOX, line);
+        var bar = new Rect(x + Math.max(0, start), y + above + 2, gaugeEnd(w, m, units.width()) - Math.max(0, start), GAUGE_BAR);
         var slots = new LinkedHashMap<String, Rect>();
         slots.put(g.key(), box);
         int height = above + (start >= 0 ? Math.max(line, lines.size() * Measure.LINE + 2) : line);
-        return new Placed(g, new Rect(x, y, w, height), slots, texts, lines.size(), g.hint(), bar);
+        return new Placed(g, new Rect(x, y, w, height), slots, texts, lines.size(), g.hint(), bar, units.scale());
     }
 
     /**
@@ -415,21 +446,21 @@ public final class Column {
      * steppers stand before its box, on the box's line: its slot first, then {@code key + "-"} and {@code key + "+"}.
      */
     private static Placed labelled(Row row, String key, String label, String unit, @Nullable String hint, int x, int y, int w, Measure m, Metrics h,
-                                   boolean beside, int suffixWidth) {
-        boolean under = m.width(unit) > suffixWidth;
-        var lines = new ArrayList<>(m.wrap(label, beside ? share(row, w, suffixWidth) : w));
+                                   boolean beside, UnitSuffix units) {
+        boolean under = !units.fits(unit, m);
+        var lines = new ArrayList<>(m.wrap(label, beside ? share(row, w, units.width()) : w));
         if (under) lines.add(unit);
         int above = beside ? 0 : h.line() + (lines.size() - 1) * Measure.LINE;
         var texts = new ArrayList<>(lines);
         texts.add(under ? "" : unit);
-        var box = new Rect(x + boxX(w, suffixWidth), y + above, BOX, WIDGET);
+        var box = new Rect(x + boxX(w, units.width()), y + above, BOX, WIDGET);
         var slots = new LinkedHashMap<String, Rect>();
         slots.put(key, box);
         if (row instanceof Setting s && s.steps()) {
             slots.put(s.minus().key(), new Rect(Math.max(x, box.x() - STEPPERS), box.y(), STEP, WIDGET));
             slots.put(s.plus().key(), new Rect(box.x() - STEP - 2, box.y(), STEP, WIDGET));
         }
-        return new Placed(row, new Rect(x, y, w, above + h.field()), slots, texts, lines.size(), hint != null ? label + "\n" + hint : null);
+        return new Placed(row, new Rect(x, y, w, above + h.field()), slots, texts, lines.size(), hint != null ? label + "\n" + hint : null, null, units.scale());
     }
 
     public List<Placed> rows() {
@@ -531,7 +562,7 @@ public final class Column {
                     for (int i = 0; i < p.lead(); i++) skin.text(c, texts.get(i), r.x(), top + i * Measure.LINE, Palette.MUTED);
                     skin.gauge(c, bar, g.share(), g.colour());
                     skin.text(c, g.value(), box.right() - 4 - c.measure().width(g.value()), bar.y(), Palette.TEXT);
-                    skin.text(c, texts.getLast(), box.right() + 3, bar.y(), Palette.MUTED);
+                    drawUnit(c, skin, p, box.right() + 3, bar.y());
                 }
                 case Buttons ignored -> {
                 }
@@ -552,7 +583,18 @@ public final class Column {
         var box = p.slots().values().iterator().next().moved(0, dy);
         int top = box.y() > r.y() || p.lead() > 1 ? r.y() : r.y() + 5;
         for (int i = 0; i < p.lead(); i++) skin.text(c, texts.get(i), r.x(), top + i * Measure.LINE, Palette.MUTED);
-        skin.text(c, texts.getLast(), box.right() + 3, box.y() + 5, Palette.MUTED);
+        drawUnit(c, skin, p, box.right() + 3, box.y() + 5);
         return box;
+    }
+
+    private static void drawUnit(Canvas c, Skin skin, Placed p, int x, int y) {
+        String unit = p.texts().getLast();
+        float scale = p.unitScale();
+        if (scale == 1f) {
+            skin.text(c, unit, x, y, Palette.MUTED);
+        } else if (!unit.isEmpty()) {
+            float centeredY = y + c.measure().height() * (1f - scale) / 2;
+            c.text(unit, x, centeredY, scale, skin.tone(Palette.MUTED));
+        }
     }
 }

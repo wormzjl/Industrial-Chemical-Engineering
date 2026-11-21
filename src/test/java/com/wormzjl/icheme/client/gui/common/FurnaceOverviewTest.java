@@ -140,7 +140,7 @@ class FurnaceOverviewTest {
                         var box = placed.slots().get(meter.key());
                         assertEquals(targetX, box.x(), placed.toString());
                         assertEquals(meter.unit(), placed.texts().getLast(), placed.toString());
-                        assertTrue(box.right() + 3 + measure.width(meter.unit()) <= placed.rect().right(), placed.toString());
+                        assertTrue(box.right() + 3 + Math.ceil(measure.width(meter.unit()) * placed.unitScale()) <= placed.rect().right(), placed.toString());
                     }
                 }
                 for (var key : List.of("power:on", "temperature")) {

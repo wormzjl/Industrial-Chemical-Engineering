@@ -163,7 +163,7 @@ class CoolingOverviewTest {
                         if (valueX == null) valueX = box.x();
                         assertEquals(valueX.intValue(), box.x(), placed.toString());
                         assertEquals(unit, placed.texts().getLast(), placed.toString());
-                        assertTrue(box.right() + 3 + measure.width(unit) <= placed.rect().right(), placed.toString());
+                        assertTrue(box.right() + 3 + Math.ceil(measure.width(unit) * placed.unitScale()) <= placed.rect().right(), placed.toString());
                     }
                 }
                 var before = Column.place(coolerBefore, 0, 0, available, measure, Column.Metrics.COMPACT).slots();
