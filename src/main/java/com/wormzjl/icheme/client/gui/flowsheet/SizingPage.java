@@ -429,7 +429,6 @@ public final class SizingPage {
             case HeaterSizing.Size h -> {
                 group.add(new Column.Setting(KEY + "size/count", x.text("sizing.count"), Integer.toString(h.count()), "", hint, edits));
                 group.add(Door.entry(KEY + "size/diameter", x.text("sizing.diameter"), "m"));
-                group.add(Door.entry(KEY + "size/length", x.text("sizing.length"), "m"));
             }
             case CompressorSizing.Size k -> {
                 group.add(Door.entry(KEY + "size/size", x.text("sizing.frame"), "m"));
@@ -512,7 +511,7 @@ public final class SizingPage {
             case ChimneySizing.Size c -> new Dimensions(c.kind(), "diameter", "height", c.diameter(), c.height());
             case StillSizing.Size s -> new Dimensions(EquipmentShape.Kind.BATCH_STILL, "pot", null, s.pot(), 1);
             case ExchangerSizing.Size e -> new Dimensions(e.kettle() ? EquipmentShape.Kind.KETTLE : EquipmentShape.Kind.EXCHANGER, "shell", "tubes", e.shell(), e.tubes());
-            case HeaterSizing.Size h -> new Dimensions(h.type().kind(), "diameter", "length", h.diameter(), h.length());
+            case HeaterSizing.Size h -> new Dimensions(h.type().kind(), "diameter", null, h.diameter(), h.length());
             case CompressorSizing.Size c -> new Dimensions(c.type().kind(), "size", "length", c.size(), c.length());
             case TankSizing.Size t -> new Dimensions(t.type().kind(), "diameter", t.type() == UnitType.SPHERE ? null : "shell", t.diameter(), t.shell());
             case null, default -> null;
@@ -639,10 +638,7 @@ public final class SizingPage {
                     values.put(KEY + "size/tubes", Integer.toString(e.tubes()));
                 }
                 case AirCoolerSizing.Size a -> { } // The bay width and bank counts are steppers.
-                case HeaterSizing.Size h -> {
-                    values.put(KEY + "size/diameter", SheetUnits.number(1, h.diameter()));
-                    values.put(KEY + "size/length", Integer.toString(h.length()));
-                }
+                case HeaterSizing.Size h -> values.put(KEY + "size/diameter", UnitDesign.size(h.diameter()));
                 case CompressorSizing.Size k -> {
                     values.put(KEY + "size/size", SheetUnits.number(2, k.size()));
                     values.put(KEY + "size/length", Integer.toString(k.length()));
@@ -769,8 +765,7 @@ public final class SizingPage {
             };
             case HeaterSizing.Size h -> switch (field) {
                 case "count" -> new HeaterSizing.Size(h.type(), whole, h.diameter(), h.length());
-                case "diameter" -> new HeaterSizing.Size(h.type(), h.count(), value, h.length());
-                case "length" -> new HeaterSizing.Size(h.type(), h.count(), h.diameter(), whole);
+                case "diameter" -> value == h.diameter() ? h : new HeaterSizing.Size(h.type(), h.count(), value);
                 default -> null;
             };
             case CompressorSizing.Size k -> switch (field) {
@@ -923,7 +918,7 @@ public final class SizingPage {
         if(type==UnitType.STANDING_DRUM||type==UnitType.LYING_DRUM)return new DrumSizing.Size(type,2,type==UnitType.STANDING_DRUM?4:6,false);
         var design=UnitDesign.of(type.kind());double d=design.minSize();int length=design.defaultLength(d);
         return switch(type) {
-            case VERTICAL_HEATER,CABIN_HEATER -> new HeaterSizing.Size(type,1,d,length);
+            case VERTICAL_HEATER,CABIN_HEATER -> new HeaterSizing.Size(type,1,d);
             case FLOATING_ROOF,SPHERE -> new TankSizing.Size(type,1,d,length);
             case PISTON,TURBO -> new CompressorSizing.Size(type,d,length);
             case AIR_COOLER -> new AirCoolerSizing.Size(d,ProcessUnit.Bank.ONE,1);

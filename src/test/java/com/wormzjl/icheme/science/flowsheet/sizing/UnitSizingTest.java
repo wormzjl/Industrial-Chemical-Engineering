@@ -356,7 +356,7 @@ final class UnitSizingTest {
     @Test void aHeaterTakesTheLeastDutyThatHoldsTheSpare() {
         var load = new HeaterSizing.Load(86.2, null);
         var choice = HeaterSizing.auto(load, null);
-        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12, 45), choice.size(), "11 × 41 m held the bare 86.2 MW before S4c");
+        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12, 48), choice.size(), "11 × 45 m does not hold the spare");
         assertTrue(choice.size().held() >= SPARE * load.duty());
         assertEquals(Lamp.GREEN, choice.rating().lamp());
         assertEquals(HeaterSizing.rate(load, choice.size()), choice.rating(), "Fixed reads the same limits");
@@ -499,10 +499,9 @@ final class UnitSizingTest {
     }
 
     private static List<HeaterSizing.Size> verticals() {
-        var design = com.wormzjl.icheme.science.equipment.UnitDesign.of(EquipmentShape.Kind.VERTICAL_HEATER);
         var sizes = new ArrayList<HeaterSizing.Size>();
         for (double size : UnitSize.grid(EquipmentShape.Kind.VERTICAL_HEATER))
-            for (int length = design.minLength(size); length <= design.maxLength(size); length++) sizes.add(new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, size, length));
+            sizes.add(new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, size));
         sizes.sort(java.util.Comparator.comparingDouble(HeaterSizing.Size::held));
         return sizes;
     }

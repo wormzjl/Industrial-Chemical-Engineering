@@ -22,10 +22,8 @@ public final class HeaterSizing {
     }
 
     private static List<Size> sizes(UnitType type) {
-        var design = UnitDesign.of(type.kind());
         var sizes = new ArrayList<Size>();
-        for (double size : UnitSize.grid(type.kind()))
-            for (int length = design.minLength(size); length <= design.maxLength(size); length++) sizes.add(new Size(type, 1, size, length));
+        for (double size : UnitSize.grid(type.kind())) sizes.add(new Size(type, 1, size));
         sizes.sort(Comparator.comparingDouble(Size::held));
         return List.copyOf(sizes);
     }
@@ -41,6 +39,11 @@ public final class HeaterSizing {
         public Size {
             if (type != UnitType.VERTICAL_HEATER && type != UnitType.CABIN_HEATER) throw new IllegalArgumentException("Not a heater: " + type);
             if (count < 1 || !(diameter > 0) || !Double.isFinite(diameter) || length < 1) throw new IllegalArgumentException("Invalid heater size");
+        }
+
+        /** A catalog size. Fixed saved designs can carry their original explicit length. */
+        public Size(UnitType type, int count, double diameter) {
+            this(type, count, diameter, UnitDesign.of(type.kind()).defaultLength(diameter));
         }
 
         /** What all of them hold, MW. */

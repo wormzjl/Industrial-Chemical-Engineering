@@ -475,7 +475,8 @@ public final class ConstructorColumn {
                 if (design.hasDuty()) break;
                 size.add(step("size", design.sizeRow(), design.sizeText(in.diameter()), design.sizeUnit(), t));
                 if (design.lengthRow() != null) size.add(step("length", design.lengthRow(), length, design.lengthInMetres() ? "m" : "", t));
-                if (design.supportRow() != null) size.add(step("support", design.supportRow(), support, "m", t));
+                if (design.supportRow() != null && !design.fixedProportions())
+                    size.add(step("support", design.supportRow(), support, "m", t));
             }
         }
         var rows = new ArrayList<Column.Row>();
@@ -498,6 +499,11 @@ public final class ConstructorColumn {
         // A bottom outlet leaving through the skirt turns where the design lets it (a trickle-bed reactor's effluent).
         if (form.designed() && Integer.bitCount(in.outlet().allowed()) > 1) rows.add(outlet(in.outlet(), t));
         var place = new ArrayList<Column.Row>();
+        if (form.designed()) {
+            var design = UnitDesign.of(form.kind());
+            if (design.fixedProportions() && design.supportRow() != null)
+                place.add(step("support", design.supportRow(), support, "m", t));
+        }
         if (equipment == Equipment.HORIZONTAL_DRUM)
             place.add(new Column.Buttons(List.of(
                     position("axis:lengthwise", t.get(KEY + "form.lengthwise"), form == VesselPlacement.Form.LENGTHWISE, t.get(KEY + "axis.hint")),

@@ -411,7 +411,11 @@ class SizingPageTest {
         assertTrue(equipment.rows().stream().filter(row -> row instanceof Column.Setting setting && setting.key().equals("sizing/size/diameter")).map(row -> (Column.Setting) row).findFirst().orElseThrow().steps());
         assertFalse(equipment.rows().stream().anyMatch(row -> row instanceof Column.Field));
         SizingPage.press(x, state, "sizing/size/diameter-");
-        assertEquals(SizingPage.stepped(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 41), "diameter", -1), x.editor().sheet().sizing().unit("H-101").size());
+        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 10, 39), x.editor().sheet().sizing().unit("H-101").size());
+        assertFalse(SimulatorPage.keys(equipment.rows()).contains("sizing/size/length+"));
+        var saved = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12, 41);
+        assertSame(saved, SizingPage.stepped(saved, "diameter", 1), "a clamped step leaves a saved length intact");
+        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 2, 12, 41), SizingPage.stepped(saved, "count", 1));
         SizingPage.press(x, state, "sizing/auto");
         var held = x.editor().sheet().sizing().unit("H-101").size();
         SizingPage.press(x, state, "sizing/size/diameter+");

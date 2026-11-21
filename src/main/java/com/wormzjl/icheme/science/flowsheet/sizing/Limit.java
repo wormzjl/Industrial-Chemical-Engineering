@@ -356,7 +356,7 @@ public enum Limit {
 
     private static double largestHeater(EquipmentShape.Kind kind) {
         var design = UnitDesign.of(kind);
-        return UnitRatings.heaterDuty(kind, design.maxSize(), design.maxLength(design.maxSize()));
+        return UnitRatings.heaterDuty(kind, design.maxSize(), design.defaultLength(design.maxSize()));
     }
 
     private static Bound size(EquipmentShape.Kind kind) {
