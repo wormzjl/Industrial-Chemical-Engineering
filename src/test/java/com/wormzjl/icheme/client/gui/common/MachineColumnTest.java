@@ -23,6 +23,15 @@ import static org.junit.jupiter.api.Assertions.*;
  * what its kind sets and a reader nothing; the published view maps to the page as the plan words it.
  */
 class MachineColumnTest {
+    @Test
+    void shaftOverviewStacksTheNameplateWhenTheWindowIsNarrow() {
+        var standard = MachineOverview.layout(464, 254);
+        assertTrue(standard.diagram().right() < standard.details().x());
+        var compact = MachineOverview.layout(FluidGuiLayout.imageWidth(320), FluidGuiLayout.imageHeight(240));
+        assertTrue(compact.diagram().bottom() < compact.details().y());
+        assertTrue(compact.contentHeight() > compact.viewport().h());
+        assertTrue(compact.details().right() < compact.barX());
+    }
     private static final Measure M = Measure.fixed(6);
 
     private static Column place(MachineColumn.Input in, HeatControlColumn.Texts t, int width) {

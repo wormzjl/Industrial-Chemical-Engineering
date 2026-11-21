@@ -1,9 +1,10 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
-import com.wormzjl.icheme.client.gui.common.DeviceColumn;
-
 import com.wormzjl.icheme.client.ClientConfig;
+import com.wormzjl.icheme.client.gui.common.DeviceColumn;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.MachineColumn;
+import com.wormzjl.icheme.client.gui.common.MachineOverview;
 import com.wormzjl.icheme.client.gui.common.ProcessUi;
 import com.wormzjl.icheme.client.gui.common.ScreenTours;
 import com.wormzjl.icheme.client.gui.common.TitleStrip;
@@ -15,19 +16,19 @@ import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
+import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
-import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.network.MachineNetwork;
 import com.wormzjl.icheme.runtime.fluid.MachineView;
 import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
 import com.wormzjl.icheme.world.inventory.MachineMenu;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.client.gui.GuiGraphics;
@@ -42,12 +43,14 @@ import org.lwjgl.glfw.GLFW;
 /**
  * A machine's own page (batch 2026-11-03-rotating-machinery, W7, owner decision D31: option A): the device page's frame
  * ({@link FluidGuiLayout}: the title strip with the device's name, one tab, the message display, the door column, the HMI
- * glass, the footer), the door column from {@link MachineColumn}, the nameplate on the glass. It shows the view its
- * session last received; before the first it says it waits. Apply and Reset send an edit; the page says it waits until the
+ * glass, the footer), the door column from {@link MachineColumn}, and the shaft schematic and details from
+ * {@link MachineOverview}. It shows the view its session last received. Apply and Reset send an edit; the page says it waits until the
  * bucket that answers it, and a refusal's reason goes on the message display (reading A87).
  */
 public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private final KitDoor door = new KitDoor();
+    private final ScrollView overviewScroll = new ScrollView();
+    private MachineOverview.Layout layout;
     /** The drafts: the switch's position, what a driver regulates, the entries as typed; taken from the view until edited. */
     private boolean running = true;
     private MachineColumn.Mode mode = MachineColumn.Mode.SPEED;
@@ -118,9 +121,9 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private List<Column.Row> rows() {
         var v = menu.view();
         if (v == null) return MachineColumn.rows(new MachineColumn.Input(kind(), false, running, true, mode, false, null, List.of(), List.of()), MachineScreen::tr);
-        var rows=new java.util.ArrayList<>(MachineColumn.rows(MachineColumn.input(v, canEdit(), running, mode, MachineScreen::tr), MachineScreen::tr));
-        rows.addAll(DeviceColumn.instrumentIds(instrumentIds,(key,args)->tr("fluid."+key,args)));
-        return java.util.List.copyOf(rows);
+        var rows = new ArrayList<>(MachineColumn.rows(MachineColumn.input(v, canEdit(), running, mode, MachineScreen::tr), MachineScreen::tr));
+        rows.addAll(DeviceColumn.instrumentIds(instrumentIds, (key, args) -> tr("fluid." + key, args)));
+        return List.copyOf(rows);
     }
 
     /** The structure's name, as its cells hold it (empty for a creative motor or none). */
@@ -143,8 +146,9 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         gatherIds();
         var m = GuiCanvas.measure(font);
         var rows = rows();
-        int side = FluidGuiLayout.side(imageWidth);
-        door.layout(new Rect(10, FluidGuiLayout.DOOR_TOP, side - 10, imageHeight - FluidGuiLayout.DOOR_FOOT - FluidGuiLayout.DOOR_TOP), rows, m);
+        layout = MachineOverview.layout(imageWidth, imageHeight);
+        door.layout(layout.door(), rows, m);
+        overviewScroll.layout(layout.viewport(), layout.barX(), layout.contentHeight());
         door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, MachineScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, MachineScreen::skin, this::settingsPending, this::act)));
         signature = signature(rows);
@@ -279,7 +283,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     /** What the widgets show and where they stand: the screen rebuilds them only when this changes. */
     private String signature(List<Column.Row> rows) {
         var out = new StringBuilder().append(menu.view() != null).append(canEdit());
-        for (var p : Column.place(rows, 10, FluidGuiLayout.DOOR_TOP, FluidGuiLayout.side(imageWidth) - 10, GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
+        var area = layout.door();
+        for (var p : Column.place(rows, area.x(), area.y(), area.w(), GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
             if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) out.append('|').append(spec.key()).append(spec.active()).append(spec.latched()).append(p.slots().get(spec.key()));
             if (p.row() instanceof Column.Selector s) out.append('|').append(s.key()).append(s.on().latched()).append(p.slots().get(s.key()));
@@ -326,14 +331,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         g.pose().pushPose();
         g.pose().translate(leftPos, topPos, 0);
         skin().page(canvas, new Rect(0, 0, imageWidth, imageHeight));
-        skin().well(canvas, glass());
+        skin().well(canvas, layout.glass());
         g.pose().popPose();
-    }
-
-    /** The HMI glass right of the door column. */
-    private Rect glass() {
-        int side = FluidGuiLayout.side(imageWidth);
-        return new Rect(side + 15, 72, imageWidth - side - 20, imageHeight - 50 - 72);
     }
 
     @Override
@@ -353,7 +352,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         String status;
         int tone = Palette.MUTED;
         if (v == null) status = mt("waiting_first");
-        else if (waiting()) status = tr("fluid.pending_count", pending.size());
+        else if (waiting()) {
+            status = tr("fluid.pending_count", pending.size());
+            tone = Palette.WARN;
+        }
         else if (!message.isEmpty()) {
             status = message;
             tone = Palette.WARN;
@@ -365,53 +367,39 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         String shown = font.plainSubstrByWidth(status, width);
         skin.status(canvas, new Rect(10, 59, width, 9), shown, tone);
         if (hx >= 10 && hx < 10 + width && hy >= 55 && hy < 69 && shown.length() < status.length()) hovered = status;
-        int side = FluidGuiLayout.side(imageWidth);
-        skin.vDivider(canvas, side + 13, FluidGuiLayout.DOOR_TOP, imageHeight - FluidGuiLayout.DOOR_FOOT);
+        skin.vDivider(canvas, layout.glass().x() - 2, FluidGuiLayout.DOOR_TOP, imageHeight - FluidGuiLayout.DOOR_FOOT);
         skin.hDivider(canvas, 8, imageWidth - 8, imageHeight - 35);
         // The door column, placed again for this frame's texts; the widgets keep their slots.
         door.place(rows(), GuiCanvas.measure(font));
         String hint = door.draw(canvas, skin, hx, hy);
         if (hint != null) hovered = hint;
-        if (v != null) {
-            if(kind()==MachineColumn.Kind.MOTOR)com.wormzjl.icheme.client.gui.common.MotorCurve.draw(canvas,glass(),v.ratedPower(),v.designSpeed(),v.speed(),v.shaftPower(),MachineScreen::tr);
-            else nameplate(canvas,v);
-        }
-    }
-
-    /** The nameplate on the glass ({@link MachineColumn#nameplate}: rating, poles, drive, a coupling's stress rate, rated speed). */
-    private void nameplate(GuiCanvas c, MachineView v) {
-        var box = glass();
-        int x = box.x() + 6, y = box.y() + 6, w = Math.min(box.w() - 12, 240);
-        var lines = new ArrayList<String[]>();
-        lines.add(new String[]{mt("nameplate"), ""});
-        lines.addAll(MachineColumn.nameplate(v, MachineScreen::tr));
-        for (int i = 0; i < lines.size() && y + 10 <= box.bottom(); i++, y += 12) {
-            var line = lines.get(i);
-            c.text(font.plainSubstrByWidth(line[0], w - 80), x, y, i == 0 ? Palette.MUTED : Palette.TEXT);
-            c.text(line[1], x + w - font.width(line[1]), y, Palette.ACCENT);
-            if (i == 0) c.hLine(x - 2, x + w + 2, y + 10, Palette.LINE);
-        }
+        overviewScroll.shown(v != null);
+        MachineOverview.draw(canvas, layout, overviewScroll.offset(), menu.kind(), v, MachineScreen::tr);
+        overviewScroll.drawBar(canvas, skin);
     }
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        return DoorInput.press(this, font, tour, door, x, y, leftPos, topPos, button) || super.mouseClicked(x, y, button);
+        return DoorInput.press(this, font, tour, door, x, y, leftPos, topPos, button)
+                || overviewScroll.press(x - leftPos, y - topPos, button) || super.mouseClicked(x, y, button);
     }
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        return door.drag(y - topPos) || super.mouseDragged(x, y, button, dx, dy);
+        return door.drag(y - topPos) || overviewScroll.drag(y - topPos) || super.mouseDragged(x, y, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
         door.release();
+        overviewScroll.release();
         return super.mouseReleased(x, y, button);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        return DoorInput.wheel(tour, door, x, y, leftPos, topPos, vertical) || super.mouseScrolled(x, y, horizontal, vertical);
+        return DoorInput.wheel(tour, door, x, y, leftPos, topPos, vertical)
+                || overviewScroll.wheel(x - leftPos, y - topPos, vertical) || super.mouseScrolled(x, y, horizontal, vertical);
     }
 
     @Override

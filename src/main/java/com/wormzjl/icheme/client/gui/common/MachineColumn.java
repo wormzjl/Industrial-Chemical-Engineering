@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * A machine's own page (batch 2026-11-03-rotating-machinery, W7, owner decision D31: option A): the door column of a motor,
  * a steam turbine's drive, a generator, a gearbox or a creative motor, on the device page's frame. Rows with widgets come
  * first (Off and On, the drive, what it regulates and its set point, a limit or a ratio), then what the plant reads (the
- * governor, the shaft, the supply). Minecraft-free, so the gates and the render tool place the rows the screen draws.
+ * shaft, the supply and the governor). Minecraft-free, so the gates and the render tool place the rows the screen draws.
  */
 public final class MachineColumn {
     /** The keys' prefix under {@code gui.icheme.}. */
@@ -125,11 +125,11 @@ public final class MachineColumn {
         }
         if (in.canEdit()) rows.addAll(settings(in, t));
         // From here the texts follow the plant: these groups hold no widget.
-        if (in.governor() != null)
-            rows.add(new Column.Group(t.get(KEY + "governor"), t.get(KEY + "governor.hint"), List.of(new Column.Line(in.governor(), Palette.TEXT))));
         if (!in.shaft().isEmpty()) rows.add(new Column.Group(t.get(KEY + "shaft"), null, meters(in.shaft(), t)));
         var supply = meters(in.supply(), t);
         if (!supply.isEmpty()) rows.add(new Column.Group(t.get(KEY + "supply"), null, supply));
+        if (in.governor() != null)
+            rows.add(new Column.Group(t.get(KEY + "governor"), t.get(KEY + "governor.hint"), List.of(new Column.Line(in.governor(), Palette.TEXT))));
         return rows;
     }
 
@@ -186,8 +186,8 @@ public final class MachineColumn {
         var shaft = new ArrayList<Meter>();
         var supply = new ArrayList<Meter>();
         shaft.add(new Meter("speed", whole(v.speed()), "rpm", null));
-        if (kind == Kind.GEARBOX) shaft.add(new Meter("ratio_now", v.ratio() > 0 ? Format.number(v.ratio()) : "—", "", t.get(KEY + "ratio_now.hint")));
         shaft.add(new Meter("power", Format.number(v.shaftPower() / 1000), "kW", null));
+        if (kind == Kind.GEARBOX) shaft.add(new Meter("ratio_now", v.ratio() > 0 ? Format.number(v.ratio()) : "—", "", t.get(KEY + "ratio_now.hint")));
         if (kind == Kind.MOTOR || kind == Kind.GENERATOR) {
             supply.add(new Meter(kind == Kind.MOTOR ? "electric" : "output", Format.number(v.electricPower() / 1000), "kW", null));
             supply.add(new Meter(kind == Kind.MOTOR ? "draw" : "give", whole(v.energyPerTick()), "FE/t", t.get(KEY + "fe.hint")));
