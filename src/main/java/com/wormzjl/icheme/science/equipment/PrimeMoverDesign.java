@@ -39,7 +39,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : 4));
+                family == PrimeMover.Family.ENGINE ? 6 : 5));
         this.family = family;
     }
 
@@ -237,20 +237,6 @@ final class PrimeMoverDesign extends UnitDesign {
         x0 = Math.min(x0, tx + sg * .95 * r);
         x1 = Math.max(x1, tx + sg * .95 * r);
         u.solids.add(Solid.rod(new double[]{0, y, z}, 0, Math.min(x0, xc - r), Math.max(x1, xc + r), .95 * r, 0));
-    }
-
-    /**
-     * A vertical box face's weather hoods: rows of hoods across x from {@code x0} to {@code x1}, each over its dark slot, on
-     * the face at {@code z} facing {@code sign} along z, from {@code y0} to {@code y1}.
-     */
-    private static void hoods(ProcessUnit u, double x0, double x1, double y0, double y1, double z, int sign) {
-        int rows = Math.max(2, (int) Math.floor((y1 - y0) / .5));
-        double pitch = (y1 - y0) / rows;
-        for (int k = 0; k < rows; k++) {
-            double yt = y1 - k * pitch - .05, yb = yt - .55 * pitch;
-            u.box(new double[]{x0, yb, Math.min(z, z + sign * .01)}, new double[]{x1, yt, Math.max(z, z + sign * .01)}, Material.OPENING, false);
-            u.box(new double[]{x0 - .02, yt - .06, Math.min(z, z + sign * .18)}, new double[]{x1 + .02, yt + .02, Math.max(z, z + sign * .18)}, Material.MOTOR_PLAIN, false);
-        }
     }
 
     /** An exhaust outlet casting seated in the turbine housing. */
@@ -653,11 +639,83 @@ final class PrimeMoverDesign extends UnitDesign {
                 2 * web, new double[]{0, 0, 1}, Mesh.NO_ENDS, Material.STEELWORK, true);
     }
 
+    /** The filter house admits air at the shaft end. Its clean side feeds the plenum through a descending duct. */
+    private static void turbineIntake(ProcessUnit u, TurbineDimensions dimensions, double x, double deck,
+                                      double casingRadius, double plenumStart, double end) {
+        double width = dimensions.width(), height = dimensions.height(), left = x - .55 * width, right = x + .55 * width;
+        double back = end - .45 * dimensions.length(), projection = Math.min(.66, .24 + .065 * width);
+        double face = end - projection, screen = face - .08, rail = .07 + .012 * width;
+        double plenumTop = dimensions.shaftY() + 1.1 * casingRadius;
+        double floor = plenumTop + Math.max(2, .5 * height), roof = floor + .7 * height;
+        u.box(new double[]{x - .5 * width, deck, plenumStart}, new double[]{x + .5 * width, plenumTop, end}, Material.MACHINE, true);
+
+        double plenumLength = end - plenumStart, ductLeft = x - .30 * width, ductRight = x + .30 * width;
+        double throat = plenumStart + .10 * plenumLength, ductEnd = end - .14 * plenumLength;
+        double upperThroat = back + .16 * (face - back), upperEnd = screen - .12;
+        double elbow = (plenumTop + floor) / 2;
+        u.box(new double[]{ductLeft, plenumTop, throat}, new double[]{ductRight, elbow, ductEnd},
+                Mesh.ALL_FACES & ~12, Material.TOWER_PANEL, true);
+        loft(u, new double[][]{{ductLeft, elbow, throat}, {ductRight, elbow, throat}, {ductRight, elbow, ductEnd}, {ductLeft, elbow, ductEnd}},
+                new double[][]{{ductLeft, floor, upperThroat}, {ductRight, floor, upperThroat}, {ductRight, floor, upperEnd},
+                        {ductLeft, floor, upperEnd}}, new double[]{x, (elbow + floor) / 2, (throat + ductEnd + upperThroat + upperEnd) / 4},
+                Material.TOWER_PANEL);
+        u.solids.add(Solid.box(new double[]{ductLeft, elbow, throat}, new double[]{ductRight, floor, upperEnd}));
+        double band = .14 + .04 * width;
+        u.box(new double[]{ductLeft - .045, elbow - band - .05, throat - .045},
+                new double[]{ductRight + .045, elbow - .05, ductEnd + .045}, Material.MOTOR_PLAIN, false);
+
+        // The bank's recessed filter screen sits behind the weather face, away from the clean-air outlet.
+        u.box(new double[]{left, floor, back}, new double[]{right, roof, face}, Mesh.ALL_FACES & ~32, Material.TOWER_PANEL, false);
+        u.solids.add(Solid.box(new double[]{left, floor, back}, new double[]{right, roof, end}));
+        u.box(new double[]{left, floor, screen}, new double[]{right, roof, screen}, 32, Material.MOTOR_LOUVRE, false);
+        intakeLouvers(u, left + rail, right - rail, floor, roof, face, projection, rail);
+
+        double post = .12 + .02 * width, backPost = back + post, facePost = face - post;
+        for (double edge : new double[]{left, right - post}) {
+            double postX = edge + post / 2;
+            u.box(new double[]{edge, floor - rail, back}, new double[]{edge + post, floor, face}, Material.STEELWORK, true);
+            for (double z : new double[]{backPost, facePost}) {
+                u.box(new double[]{edge, PLINTH, z - post / 2}, new double[]{edge + post, floor - rail, z + post / 2},
+                        Mesh.ALL_FACES & ~12, Material.STEELWORK, true);
+            }
+            // Keep the shaft alley clear by bracing along the two outer sides.
+            u.bar(new double[]{postX, floor - rail - .08, backPost}, new double[]{postX, deck + .12, facePost},
+                    .55 * post, new double[]{1, 0, 0}, Mesh.NO_ENDS, Material.STEELWORK, true);
+        }
+    }
+
+    /** Two banks of outward-projecting weather blades, with the same silhouette at low detail. */
+    private static void intakeLouvers(ProcessUnit u, double left, double right, double floor, double roof,
+                                     double face, double projection, double rail) {
+        double mid = (floor + roof) / 2, bankHeight = (roof - floor - 3 * rail) / 2;
+        int maxRows = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
+        int rows = Math.clamp((int) Math.round(bankHeight / .38), 3, maxRows);
+        double pitch = bankHeight / rows, drop = .60 * pitch, run = projection - .025;
+        double thickness = (.012 + .02 * pitch) / Math.hypot(run, drop);
+        double x = (left + right) / 2;
+        double[] span = {(right - left) / 2, 0, 0}, normal = {0, run * thickness, drop * thickness};
+        double[] slope = {0, -.5 * drop, .5 * run};
+        for (double base : new double[]{floor + rail, mid + rail / 2}) {
+            for (int i = 0; i < rows; i++) {
+                double y = base + (i + .92) * pitch;
+                u.mesh.block(new double[]{x, y - .5 * drop, face + .5 * run}, span, normal, slope,
+                        Mesh.ALL_FACES & ~16, Material.MOTOR_PLAIN);
+            }
+        }
+        double rim = face + rail;
+        for (double y : new double[]{floor, mid - rail / 2, roof - rail})
+            u.box(new double[]{left, y, face}, new double[]{right, y + rail, rim}, Mesh.ALL_FACES & ~16, Material.STEELWORK, false);
+        for (double x0 : new double[]{left - rail, right})
+            u.box(new double[]{x0, floor, face}, new double[]{x0 + rail, roof, rim}, Mesh.ALL_FACES & ~16, Material.STEELWORK, false);
+        u.box(new double[]{x - .27 * rail, floor + rail, face}, new double[]{x + .27 * rail, roof - rail, face + .72 * run},
+                Mesh.ALL_FACES & ~(4 | 8 | 16), Material.STEELWORK, false);
+    }
+
     /** An exposed frame with its intake, integral exhaust, and rear shaft connection. */
     private static void buildTurbine(ProcessUnit u) {
         var m = model(u.shape);
         var dimensions = TurbineDimensions.of(m);
-        double s = dimensions.scale(), length = dimensions.length(), width = dimensions.width(), height = dimensions.height();
+        double s = dimensions.scale(), length = dimensions.length(), width = dimensions.width();
         double deck = PLINTH + .2, rc = .38 * width, ys = dimensions.shaftY(), fuelDiameter = fuelNozzle(m);
         double stackRadius = Math.max(.2, new PrimeMover(m).stackDiameter() / 2);
         double half = Math.max(.55 * width, stackRadius + .3) + .15, ax = ProcessUnit.centre(half + .12);
@@ -672,7 +730,7 @@ final class PrimeMoverDesign extends UnitDesign {
         TurbineExhaustDesign.buildAttached(u, dimensions, ax, ductZ, diffuserHalf, coil(u.shape));
         exhaustOutlet(u, along, casingSides, exhaustRadius, zg0, diffuserHalf, ductZ);
 
-        double zg1 = zg0 + length, zf0 = zg1 - .45 * length;
+        double zg1 = zg0 + length;
         double zi0 = zg1 - .2 * length;
         double zt0 = zg0 + .22 * length, zt1 = zg0 + .38 * length, zc1 = zg0 + .52 * length;
         // Feed the header from the compressor side, beyond the combustor casing.
@@ -711,20 +769,7 @@ final class PrimeMoverDesign extends UnitDesign {
             u.mesh.prism(along, inletRadius, zi0, plenumStart, casingSides, Material.MACHINE);
             u.solids.add(Solid.rod(along.origin(), 2, zi0, plenumStart, inletRadius, 0));
         }
-        // The vertical inlet duct and its silencer stand on the plenum under the raised filter house.
-        double pt = ys + 1.1 * rc;
-        u.box(new double[]{ax - .5 * width, deck, plenumStart}, new double[]{ax + .5 * width, pt, zg1}, Material.MACHINE, true);
-        double dz = .4 * (zg1 - plenumStart), zd = (plenumStart + zg1) / 2;
-        double fy0 = pt + Math.max(2, .5 * height), fy1 = fy0 + .7 * height;
-        u.box(new double[]{ax - .3 * width, pt, zd - dz}, new double[]{ax + .3 * width, fy0, zd + dz}, Material.TOWER_PANEL, true);
-        double sm = (pt + fy0) / 2;
-        u.box(new double[]{ax - .3 * width - .08, sm - .4, zd - dz - .08}, new double[]{ax + .3 * width + .08, sm + .4, zd + dz + .08}, Material.MOTOR_PLAIN, false);
-        u.box(new double[]{ax - .55 * width, fy0, zf0}, new double[]{ax + .55 * width, fy1, zg1}, Material.TOWER_PANEL, true);
-        hoods(u, ax - .5 * width, ax + .5 * width, fy0 + .15, fy1 - .1, zf0, -1);
-        for (int side = -1; side <= 1; side += 2) {
-            double xp = ax + side * .5 * width;
-            u.box(new double[]{xp - .1, deck, zf0 + .05}, new double[]{xp + .1, fy0, zf0 + .25}, Material.STEELWORK, true);
-        }
+        turbineIntake(u, dimensions, ax, deck, rc, plenumStart, zg1);
 
         side(u, Role.FUEL, ax + width / 2, ys, fuelZ, fuelDiameter);
         // The coupling at the back; the base on its plinth.
