@@ -105,6 +105,14 @@ public class DeviceTourTest {
             }
             for (var c : HeatControlColumnTest.cases()) {
                 if (c.in().canEdit() != edit) continue;
+                if (c.in().heat().unit().equals("FIRED_HEATER")) {
+                    var view = new FluidView(1, 0, 0, 0, "", null, 0, List.of()).withHeat(c.in().heat());
+                    var furnace = new FurnaceOverview.Controls(edit, c.in().powerOn(), TemperatureUnit.CELSIUS);
+                    var rows = FurnaceOverview.rows(view, furnace, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, T);
+                    out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.FURNACE, coolingTabs, edit, false, false,
+                            w -> device(rows, w)));
+                    continue;
+                }
                 if (c.in().heat().unit().equals("AIR_COOLER")) {
                     var view = new FluidView(1, 0, 0, 0, "", null, 0, List.of()).withHeat(c.in().heat());
                     var airMeters = new DeviceMeters(new DeviceMeters.Data(Kind.HEAT_SIDE, view, List.of(), List.of(), false,
@@ -181,8 +189,13 @@ public class DeviceTourTest {
     /** Where {@code anchor} stands on {@code s}'s page at image width {@code w} and height {@code h}, or null. */
     public static Rect at(Sample s, String anchor, int w, int h) {
         if (s.tab().equals("overview")) {
-            if (s.layout() == DeviceTour.Layout.BOUNDARY || s.layout() == DeviceTour.Layout.COOLER || s.layout() == DeviceTour.Layout.TOWER) {
-                var layout = s.layout() == DeviceTour.Layout.BOUNDARY ? BoundaryOverview.layout(w, h) : CoolingOverview.layout(w, h);
+            var layout = switch (s.layout()) {
+                case BOUNDARY -> BoundaryOverview.layout(w, h);
+                case COOLER, TOWER -> CoolingOverview.layout(w, h);
+                case FURNACE -> FurnaceOverview.layout(w, h);
+                default -> null;
+            };
+            if (layout != null) {
                 if (anchor.equals("figure")) return layout.figure();
                 if (anchor.equals("glass")) return layout.composition();
                 // This stop is available in the compact layout alone.

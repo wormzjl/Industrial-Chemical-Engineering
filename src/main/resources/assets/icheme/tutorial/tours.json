@@ -125,6 +125,17 @@
       { "anchor": "status" }
     ]
   },
+  "fluid_device.furnace": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "group:heat_acting.burners" },
+      { "anchor": "reading:radiant_outlet" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "status" }
+    ]
+  },
   "fluid_device.heat": {
     "stops": [
       { "anchor": "title" },

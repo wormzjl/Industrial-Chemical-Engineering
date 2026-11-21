@@ -32,7 +32,7 @@ public final class DeviceTour {
      * pipe, a process boundary, and every other device (tanks, vessels, filters).
      */
     public enum Layout {
-        STILL, STILL_COLUMN, CONVERTER, TOWER, COOLER, HEAT, PUMP_CURVE, MOVER, VALVE, PIPE, VESSEL, BOUNDARY;
+        STILL, STILL_COLUMN, CONVERTER, TOWER, COOLER, FURNACE, HEAT, PUMP_CURVE, MOVER, VALVE, PIPE, VESSEL, BOUNDARY;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
