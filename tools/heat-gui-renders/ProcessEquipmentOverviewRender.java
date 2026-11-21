@@ -40,7 +40,7 @@ final class ProcessEquipmentOverviewRender {
 
     private static void device(GuiPrototypes.Door d, boolean converter) {
         var t = GuiPrototypes.TEXTS;
-        var places = VesselOverview.layout(d.w, d.h);
+        var places = converter ? VesselOverview.layout(d.w, d.h) : RotatingOverview.layout(d.w, d.h);
         var units = OperationPrototypes.UNITS;
         var ports = List.of(
                 new ProcessEquipmentFigure.Port("in", t.get("overview.process.inlet"), "Inlet", true, true, "Flowing"),
@@ -50,7 +50,7 @@ final class ProcessEquipmentOverviewRender {
         if (converter) d.tabs(0, t.get("overview"), t.get("datasheet"));
         else d.tabs(0, t.get("overview"), t.get("performance"), t.get("datasheet"));
         d.status(converter ? "Converting to Forge" : t.get("flowing"), Palette.MUTED);
-        boolean showReadings = places.compact() && d.end;
+        boolean showReadings = places.compact() && (converter ? d.end : !d.end);
         if (places.compact()) {
             EquipmentOverviewPrototypes.tab(d, places.vesselTab(), t.get("overview.diagram"), !showReadings);
             EquipmentOverviewPrototypes.tab(d, places.readingsTab(), t.get("device_group.readings"), showReadings);
@@ -73,7 +73,10 @@ final class ProcessEquipmentOverviewRender {
                 GuiPrototypes.doorColumn(d, ConverterDoor.overview(input, meters, t), places.readings(),
                         Map.of("converterRate", "48", "converterIchemeHigh", "90", "converterForgeHigh", "95"), "converter");
             } else {
-                GuiPrototypes.doorColumn(d, RotatingOverview.rows(GuiPrototypes.casingInput(), t), places.readings(),
+                var pump = new FluidView(10, 1, 5, 5, "FLOWING", null, 27.7, List.of())
+                        .withPipeInfo(FluidView.PipeInfo.empty(1).withReading(new FluidView.Reading(298.15, 904_000, true)))
+                        .withDrive(new FluidView.Drive("MOTOR", 30_000, 2, "RUNNING", 2950, false, 1, 24_900));
+                GuiPrototypes.doorColumn(d, RotatingOverview.rows(GuiPrototypes.casingInput(), pump, units.pressure(), 2950, places.compact(), t), places.readings(),
                         Map.of("volumeFlow", "100", "maximumAddedPressure", "10"), "pump");
             }
         }
