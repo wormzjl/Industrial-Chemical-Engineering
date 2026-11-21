@@ -476,28 +476,6 @@ public final class EquipmentInstruments {
             case INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> {
                 var tower = north.coolingTower();
                 boolean natural = kind == EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER;
-                var hot =
-                        north.nozzles().stream()
-                                .filter(n -> n.role() == EquipmentShape.Role.HOT_WATER_INLET)
-                                .findFirst()
-                                .orElseThrow();
-                var at =
-                        plus(
-                                north.transform().point(hot.face()),
-                                scale(north.transform().direction(hot.direction()), -.35));
-                var tap = surface.ray(1, at, 1, Set.of(Material.PIPE));
-                points.add(
-                        new Probe(
-                                "temperature_inlet",
-                                Quantity.TEMPERATURE,
-                                plus(tap, new double[] {0, .25, 0}),
-                                tap,
-                                new double[] {1, 0, 0},
-                                true,
-                                false,
-                                false,
-                                null,
-                                null));
                 double lx = natural ? tower.width() / 2 + .5 : tower.width() * tower.columns() / 2,
                         lz = natural ? tower.width() + .84 : tower.width() * tower.rows() + .34;
                 var wall = natural ? Set.of(Material.CONCRETE) : Set.of(Material.TOWER_PANEL);
