@@ -53,11 +53,13 @@ final class ExchangerOverviewPrototypes {
     private static void readings(GuiPrototypes.Door d, Rect area) {
         var rows = List.of(
                 group("Thermal trim",
-                        new Column.Selector("Thermal trim", new Column.Button("manual", "MAN", true, null),
-                                new Column.Button("auto", "AUTO", true, null, true)),
+                        new Column.Selector("Thermal trim", new Column.Button("manual", "Manual", true, null),
+                                new Column.Button("auto", "Auto", true, null, true)),
+                        new Column.Gap(4),
                         new Column.Buttons(List.of(
                                 new Column.Button("temperature", "Outlet T", true, null, true),
                                 new Column.Button("duty", "Duty", true, null, false))),
+                        new Column.Gap(2),
                         new Column.Field("target", "Tube T set", "°C", null)),
                 group("Tube readings",
                         meter("Outlet T", "146.8", "°C"), meter("Inlet T", "102.0", "°C"),
@@ -80,7 +82,7 @@ final class ExchangerOverviewPrototypes {
         column.draw(d.c, -scroll.offset(), d.skin);
         for (var placed : column.rows()) {
             if (placed.row() instanceof Column.Selector selector) {
-                var slot = scroll.onScreen(placed.slots().get(selector.key()));
+                var slot = scroll.onScreen(placed.rect());
                 RotarySwitch.draw(d.c, d.skin, slot, selector.state(false), selector.off().text(), selector.on().text(), false);
             } else if (placed.row() instanceof Column.Field field) {
                 d.skin.field(d.c, scroll.onScreen(placed.slots().get(field.key())), "148.0", "", false);

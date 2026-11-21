@@ -8,3 +8,4 @@ Status — Planned. Client, equipment and fluid runtime. The operator layout and
 ## History
 
 - 2026-11-21. Traced the existing physical and internal bypass controls. Proposed Thermal trim, the three-pane Overview and one optional metered bypass selected in the constructor. Rendered standard, compact, tall and construction design sheets. Production behavior awaits implementation.
+- 2026-11-21. Changed the Thermal trim selector to Manual / Auto and spaced the rotary, mode buttons and setpoint apart. Checked the standard, minimum and tall previews in both themes.

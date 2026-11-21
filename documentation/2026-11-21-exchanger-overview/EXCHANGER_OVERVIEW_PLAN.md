@@ -4,7 +4,7 @@
 
 - Equipment title — **Shell-and-tube exchanger**.
 - Constructor group — **Bypass piping**. The mutually exclusive choices are **None**, **Tube side** and **Shell side**. Default to None for new designs.
-- Operator group — **Thermal trim**, with the installed side identified in the setpoint label and on the schematic. **Outlet T** and **Duty** are the automatic targets. Use the shared panel-mounted **MAN / AUTO** selector for bypass control. The exchanger remains a passive heat-transfer device in either position.
+- Operator group — **Thermal trim**, with the installed side identified in the setpoint label and on the schematic. **Outlet T** and **Duty** are the automatic targets. Use the shared panel-mounted **Manual / Auto** selector for bypass control. Separate the selector, mode buttons and setpoint with 4 px and 2 px gaps respectively. The exchanger remains a passive heat-transfer device in either position.
 - Hardware readings — **Bypass flow** and **Bypass share**. Show valve position separately if the published data provides it.
 
 ## Flow path
