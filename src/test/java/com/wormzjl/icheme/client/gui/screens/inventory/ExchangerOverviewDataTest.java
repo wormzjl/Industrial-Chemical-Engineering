@@ -57,6 +57,27 @@ class ExchangerOverviewDataTest {
         assertEquals(ExchangerFigure.Flow.IDLE, overview.figure().connections().get(2).flow());
     }
 
+    @Test
+    void pairedShellOverviewLabelsAllFourPlantPortsAndReadsTheMixedShellProduct() {
+        var feed = port("SHELL_INLET", 410.0, 400_000.0, 10);
+        var product = port("SHELL_OUTLET", 375.0, 350_000.0, 10);
+        var nozzle = port("SHELL_OUTLET", 367.0, 350_000.0, 8);
+        var shell = new FluidView.ExchangerSide(feed, product, feed, nozzle, -630_000.0, null, null, null,
+                null, 2.0, .2, .4, "READY", .6);
+        var heat = shellMenu(null, shell, nozzle)
+                .withExchanger(new FluidView.Exchanger(ExchangerBypass.SHELL_PAIRED, null, shell, HeatUnit.Control.OFF));
+        var overview = overview(new ExchangerOverviewData(null), heat);
+
+        assertEquals(List.of("T1", "T2", "S1", "S2"), overview.figure().connections().stream()
+                .map(port -> port.label().substring(0, 2)).toList());
+        assertTrue(overview.figure().connections().stream().allMatch(ExchangerFigure.Connection::labelledTieIn));
+        assertTrue(overview.figure().connections().get(2).inlet());
+        assertFalse(overview.figure().connections().get(3).inlet());
+        assertSame(product, overview.sources().getLast().port());
+        assertEquals("overview.exchanger.exchanger_valve", overview.figure().branch().exchangerValveTip().getFirst());
+        assertEquals("overview.exchanger.bypass_valve", overview.figure().branch().valveTip().getFirst());
+    }
+
     private static ExchangerOverviewData.Overview overview(ExchangerOverviewData data, FluidView.Heat heat) {
         return data.view(heat, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE,
                 (key, args) -> key, (key, args) -> key);

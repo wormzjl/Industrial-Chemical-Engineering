@@ -9,7 +9,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
-import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts.Id;
 import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +20,7 @@ import static com.wormzjl.icheme.client.gui.common.DeviceMeters.quantity;
 
 /** Exchanger cards and schematic read the published tie-ins. Nozzle samples only describe the body. */
 final class ExchangerOverviewData {
-    private static final List<Role> ROLES = List.of(Role.TUBE_INLET, Role.TUBE_OUTLET, Role.SHELL_INLET, Role.SHELL_OUTLET);
+    private static final Id[] PORTS = Id.values();
     private final @Nullable EquipmentShape shape;
 
     record Overview(ExchangerFigure.Input figure, List<OverviewSample> sources) {}
@@ -35,11 +35,8 @@ final class ExchangerOverviewData {
     }
 
     @Nullable Side fittedSide(@Nullable FluidView.Heat heat) {
-        return switch (bypass(heat)) {
-            case TUBE -> Side.TUBE;
-            case SHELL -> Side.SHELL;
-            default -> null;
-        };
+        var bypass = bypass(heat);
+        return bypass.fitted() ? bypass.tube() ? Side.TUBE : Side.SHELL : null;
     }
 
     static Side side(String role) {
@@ -56,19 +53,22 @@ final class ExchangerOverviewData {
 
     Overview view(@Nullable FluidView.Heat heat, TemperatureUnit temperature, PressureUnit pressure, FlowRateUnit flow,
                   Texts texts, Texts names) {
-        var connections = new ArrayList<ExchangerFigure.Connection>(ROLES.size());
-        var sources = new ArrayList<OverviewSample>(ROLES.size());
+        var connections = new ArrayList<ExchangerFigure.Connection>(PORTS.length);
+        var sources = new ArrayList<OverviewSample>(PORTS.length);
         var installed = fittedSide(heat);
-        for (var role : ROLES) {
-            String key = role.name();
-            Side side = side(key);
-            boolean inlet = key.endsWith("_INLET");
-            String label = names.get("vessel.role." + key.toLowerCase(Locale.ROOT));
+        boolean paired = bypass(heat).paired();
+        for (var id : PORTS) {
+            String key = id.role().name();
+            String shortKey = key.toLowerCase(Locale.ROOT);
+            Side side = id.side();
+            boolean inlet = id.inlet();
+            String label = paired ? id.name() + " · " + texts.get("overview.exchanger." + shortKey)
+                    : names.get("vessel.role." + shortKey);
             var port = port(heat, side, inlet);
             var direction = direction(port, inlet);
             var tooltip = tip(label, port, inlet, temperature, pressure, flow, texts);
             connections.add(new ExchangerFigure.Connection(key, side, inlet, direction,
-                    names.get("heat.port." + key.toLowerCase(Locale.ROOT)), tooltip));
+                    paired ? label : names.get("heat.port." + shortKey), tooltip, paired));
 
             var sample = direction != ExchangerFigure.Flow.IDLE && port != null && port.temperature() != null ? port : null;
             sources.add(new OverviewSample(key, key, label, false, direction == ExchangerFigure.Flow.IDLE || sample != null, sample));
@@ -89,7 +89,7 @@ final class ExchangerOverviewData {
             var mix = tip(texts.get("overview.exchanger.mixer"), reading == null ? null : reading.outlet(),
                     false, temperature, pressure, flow, texts);
             var valve = new ArrayList<String>();
-            valve.add(texts.get("overview.exchanger.valve"));
+            valve.add(texts.get(paired ? "overview.exchanger.bypass_valve" : "overview.exchanger.valve"));
             if (reading != null) {
                 String status = trimStatus(reading, texts);
                 if (status != null) valve.add(status);
@@ -97,7 +97,13 @@ final class ExchangerOverviewData {
             }
             var meter = List.of(texts.get("overview.exchanger.meter"),
                     bypassFlow == null ? texts.get("overview.waiting") : quantity(flow.display(bypassFlow), flow.unit("kg")));
-            branch = new ExchangerFigure.Branch(installed, state, nozzleIn, nozzleOut, split, mix, List.copyOf(valve), meter);
+            var exchangerValve = new ArrayList<String>();
+            if (paired) {
+                exchangerValve.add(texts.get("overview.exchanger.exchanger_valve"));
+                if (reading != null && reading.exchangerValvePosition() != null)
+                    exchangerValve.add(quantity(reading.exchangerValvePosition() * 100, "%"));
+            }
+            branch = new ExchangerFigure.Branch(installed, state, nozzleIn, nozzleOut, split, mix, valve, meter, exchangerValve);
         }
         return new Overview(new ExchangerFigure.Input(List.copyOf(connections), branch), List.copyOf(sources));
     }

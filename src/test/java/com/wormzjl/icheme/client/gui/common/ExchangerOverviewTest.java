@@ -79,7 +79,8 @@ class ExchangerOverviewTest {
         var cases = List.of(rows(WAITING, null, texts),
                 rows(WAITING, new ExchangerOverview.Trim(Side.TUBE, true, false, Mode.OFF, null, null, null, null), texts),
                 rows(RUNNING, new ExchangerOverview.Trim(Side.SHELL, false, true, Mode.DUTY, 1.08, .18, 1.0, null), texts),
-                rows(RUNNING, new ExchangerOverview.Trim(Side.TUBE, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null), texts));
+                rows(RUNNING, new ExchangerOverview.Trim(Side.TUBE, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null), texts),
+                rows(RUNNING, new ExchangerOverview.Trim(Side.TUBE, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null, true, .7), texts));
         for (int width = 300; width <= 790; width += 7) {
             var layout = ExchangerOverview.layout(width, 254);
             assertEquals(layout.compact(), layout.readings().equals(layout.figure()));
@@ -142,6 +143,49 @@ class ExchangerOverviewTest {
         var unfitted = ExchangerFigure.layout(area, new ExchangerFigure.Input(ports, null), FONT);
         assertEquals(List.of(), unfitted.tip(23, 74));
         assertEquals(List.of(), unfitted.tip(111, 74));
+    }
+
+    @Test
+    void pairedTrimPresentsBothActualValvePositionsAndTheirSeparateHoverTargets() {
+        var trim = new ExchangerOverview.Trim(Side.SHELL, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null, true, .7);
+        var rows = rows(RUNNING, trim, KEYS);
+        assertEquals("70.0", reading(rows, "bypass:cv1").value());
+        assertEquals("55.0", reading(rows, "bypass:cv2").value());
+
+        var ports = List.of(connection("tube_in", Side.TUBE, true), connection("tube_out", Side.TUBE, false),
+                connection("shell_in", Side.SHELL, true), connection("shell_out", Side.SHELL, false));
+        var branch = new ExchangerFigure.Branch(Side.SHELL, Flow.IN, List.of("nozzle inlet"), List.of("nozzle outlet"),
+                List.of("splitter"), List.of("mixer"), List.of("CV2"), List.of("meter"), List.of("CV1"));
+        var layout = ExchangerFigure.layout(new Rect(5, 20, 124, 120), new ExchangerFigure.Input(ports, branch), FONT);
+        assertEquals(List.of("CV1"), layout.tip(91, 64));
+        assertEquals(List.of("CV2"), layout.tip(111, 100));
+        assertNull(layout.hit(91, 64));
+        assertNull(layout.hit(111, 100));
+    }
+
+    @Test
+    void compactDiagramKeepsEveryPairedHitTargetAndItsFullLabel() {
+        var ports = java.util.Arrays.stream(com.wormzjl.icheme.science.equipment.ExchangerPlantPorts.Id.values()).map(id -> {
+            String title = id.name() + " · " + (id.side() == Side.TUBE ? "Tube" : "Shell") + (id.inlet() ? " inlet" : " outlet");
+            return new ExchangerFigure.Connection(id.name(), id.side(), id.inlet(), Flow.UNAVAILABLE, title, List.of(title), true);
+        }).toList();
+        var branch = new ExchangerFigure.Branch(Side.TUBE, Flow.IN, List.of("nozzle inlet"), List.of("nozzle outlet"),
+                List.of("splitter"), List.of("mixer"), List.of("CV2"), List.of("meter"), List.of("CV1"));
+        var area = new Rect(0, 0, 118, 73);
+        var layout = ExchangerFigure.layout(area, new ExchangerFigure.Input(ports, branch), FONT);
+        var hits = new java.util.HashMap<String, List<String>>();
+        var hovers = new java.util.HashSet<List<String>>();
+        for (int y = area.y(); y < area.bottom(); y++) {
+            for (int x = area.x(); x < area.right(); x++) {
+                var hit = layout.hit(x, y);
+                var tip = layout.tip(x, y);
+                if (hit != null) hits.put(hit, tip);
+                hovers.add(tip);
+            }
+        }
+        assertEquals(Set.of("T1", "T2", "S1", "S2"), hits.keySet());
+        for (var port : ports) assertEquals(List.of(port.label()), hits.get(port.key()));
+        assertTrue(hovers.containsAll(List.of(List.of("CV1"), List.of("CV2"))));
     }
 
     @Test

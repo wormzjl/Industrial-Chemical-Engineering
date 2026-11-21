@@ -11,6 +11,7 @@ import com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
+import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
 import com.wormzjl.icheme.science.equipment.Mesh.Polygon;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.Paint;
@@ -26,6 +27,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.AABB;
@@ -89,6 +91,8 @@ public final class EquipmentGhost {
     private static final Map<EquipmentShape, float[]> MESHES = lru();
 
     private static final Batch BATCH = new Batch();
+    private static final LineToolMarkers PORT_MARKERS = new LineToolMarkers();
+    private static List<ExchangerConnectionMarkers.Mark> ports = List.of();
     private static TextureAtlasSprite plate;
     private static RenderDetail detail;
 
@@ -168,6 +172,22 @@ public final class EquipmentGhost {
         blocked = focus == null ? List.of() : collisions.getOrDefault(focus, List.of());
         if (outlined.isEmpty()) Outlines.remove(BLOCKED_SLOT);
         else Outlines.keep(BLOCKED_SLOT);
+
+        var marks = new ArrayList<ExchangerConnectionMarkers.Mark>();
+        PORT_MARKERS.begin();
+        for (var vessel : visible) {
+            for (var port : layout(vessel.shape()).plantPorts()) {
+                var cell = port.cell();
+                var mark = new ExchangerConnectionMarkers.Mark(vessel.origin().offset(cell.x(), cell.y(), cell.z()),
+                        Direction.values()[port.face().ordinal()], port.id());
+                marks.add(mark);
+                ExchangerConnectionMarkers.draw(PORT_MARKERS, "icheme:exchanger_ghost:", mark);
+                PORT_MARKERS.box("icheme:exchanger_ghost:first:" + mark.cell().asLong() + ":" + mark.face().ordinal(),
+                        new AABB(mark.firstPipe()).deflate(.04), port.id().rgb());
+            }
+        }
+        PORT_MARKERS.end();
+        ports = List.copyOf(marks);
     }
 
     /** The vessel already stands there: its controller cell is a shell cell of the same vessel. */
@@ -189,6 +209,12 @@ public final class EquipmentGhost {
                 if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position) || !level.getWorldBorder().isWithinBounds(position)
                         || !level.getBlockState(position).canBeReplaced()) out.add(position.immutable());
             }
+        for (var port : footprint.plantPorts()) {
+            var cell = port.firstPipe();
+            position.setWithOffset(vessel.origin(), cell.x(), cell.y(), cell.z());
+            if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position) || !level.getWorldBorder().isWithinBounds(position)
+                    || !level.getBlockState(position).canBeReplaced()) out.add(position.immutable());
+        }
         return out;
     }
 
@@ -209,6 +235,7 @@ public final class EquipmentGhost {
             if (event.getFrustum().isVisible(ghost.bounds())) visible.add(ghost);
         }
         if (!visible.isEmpty()) BATCH.draw(visible, event);
+        ExchangerConnectionMarkers.labels(event, ports);
     }
 
     /** One sorted batch across all visible ghosts, including previews that overlap. Keep vertices camera-relative
@@ -301,7 +328,7 @@ public final class EquipmentGhost {
     }
 
     private record Footprint(ShapeRasterizer.Layout cells, ShapeRasterizer.Cell controller, AABB bounds,
-                             @Nullable ExchangerBypassRoute bypass) {}
+                             @Nullable ExchangerBypassRoute bypass, List<ExchangerPlantPorts.Port> plantPorts) {}
 
     private static Footprint layout(EquipmentShape shape) {
         return LAYOUTS.computeIfAbsent(shape, key -> {
@@ -310,7 +337,8 @@ public final class EquipmentGhost {
             var bypass = ExchangerBypassRoute.of(key);
             if (bypass != null) for (var cell : bypass.reservedCells())
                 bounds = bounds.minmax(new AABB(cell.x(), cell.y(), cell.z(), cell.x() + 1, cell.y() + 1, cell.z() + 1));
-            return new Footprint(cells, cells.controller(), bounds, bypass);
+            var ports = key.exchangerBypass().paired() ? ExchangerPlantPorts.of(key, bypass) : List.<ExchangerPlantPorts.Port>of();
+            return new Footprint(cells, cells.controller(), bounds, bypass, ports);
         });
     }
 
