@@ -160,13 +160,20 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     /**
      * A fired heater's burners as its coils' pages show them (batch 2026-11-09-furnace-fuel-power): the fuel's mass flow
      * into the firebox (kg/s) and its lower heating value (J/kg), the heat fired and asked for (W), the combustion-air fans'
-     * electric draw (W), and the alarms raised, by their status words.
+     * electric draw (W), and the alarms raised, by their status words. The receiver's absolute pressure is in Pa.
+     * Zero marks a known empty receiver. Null marks an unavailable receiver reading.
      */
-    public record Fuel(double massFlow,double heatingValue,double firedWatt,double askedWatt,double fanWatt,List<String> alarms) {
+    public record Fuel(double massFlow,double heatingValue,double firedWatt,double askedWatt,double fanWatt,List<String> alarms,
+                       Double bufferPressure) {
+        public Fuel(double massFlow, double heatingValue, double firedWatt, double askedWatt, double fanWatt, List<String> alarms) {
+            this(massFlow, heatingValue, firedWatt, askedWatt, fanWatt, alarms, null);
+        }
         public Fuel {
             alarms=List.copyOf(alarms);
             if(!(massFlow>=0)||!(heatingValue>=0)||!(firedWatt>=0)||!(askedWatt>=0)||!(fanWatt>=0)||!Double.isFinite(massFlow+heatingValue+firedWatt+askedWatt+fanWatt)||alarms.size()>4)
                 throw new IllegalArgumentException("Invalid fuel presentation");
+            if(bufferPressure!=null&&!(bufferPressure>=0&&Double.isFinite(bufferPressure)))
+                throw new IllegalArgumentException("Invalid fuel buffer pressure");
         }
     }
     public record Power(double draw,double perTick,Double store,String status) {

@@ -30,11 +30,12 @@ package com.wormzjl.icheme.network;
  * {@code icheme-16} carries each phase's component fractions and adds the pumparound return stream role.
  * {@code icheme-17} carries molar and mass rates with the column's composition samples.
  * {@code icheme-18} carries physical vessel nozzle contacts and accepted directional streams in the fluid live view.
- * {@code icheme-19} adds the exact process contacts and accepted streams of standalone fluid boundaries.</p>
+ * {@code icheme-19} adds the exact process contacts and accepted streams of standalone fluid boundaries.
+ * {@code icheme-20} adds accepted fuel receiver pressure to fired-heater live views.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-19";
+    public static final String VERSION = "icheme-20";
 
     private NetworkProtocol() {
     }

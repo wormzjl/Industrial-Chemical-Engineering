@@ -47,9 +47,13 @@ class HeatPresentationTest {
 
     /** A source over fixed registrations, one island for side 10, lines and the views of the parts' devices. */
     private HeatPresentation.Source source(Map<Long,WorldTopologyLedger.Registration> registrations,IslandCoordinator.Snapshot island,Map<Long,FluidWorldAuthority.Lines> lines,Map<Long,FluidView> views) {
+        return sourceBySide(registrations,island==null?Map.of():Map.of(10L,island),lines,views);
+    }
+
+    private HeatPresentation.Source sourceBySide(Map<Long,WorldTopologyLedger.Registration> registrations,Map<Long,IslandCoordinator.Snapshot> islands,Map<Long,FluidWorldAuthority.Lines> lines,Map<Long,FluidView> views) {
         return new HeatPresentation.Source() {
             @Override public WorldTopologyLedger.Registration registration(long id){return registrations.get(id);}
-            @Override public IslandCoordinator.Snapshot island(long device){return device==10?island:null;}
+            @Override public IslandCoordinator.Snapshot island(long device){return islands.get(device);}
             @Override public FluidWorldAuthority.Lines lines(long side){return lines.get(side);}
             @Override public WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position){
                 for(var r:registrations.values())if(r.device().position().equals(position))return r;return null;
@@ -59,6 +63,59 @@ class HeatPresentationTest {
             @Override public double portPressure(PassiveNetwork.Reservoir node,PassiveNetwork.PhasePort port){return node.state().pressure()+PortStreams.portHead(model,node,port,node.state());}
         };
     }
+
+    @Test
+    void furnacePortsAppearOnlyAfterEachCoilsOwnAcceptedInterval() {
+        var convection = new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.CONVECTION, 20, 11);
+        var radiant = new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT, 30, 10);
+        var registrations = Map.of(10L, registration(side(10, STUB, convection)),
+                11L, registration(side(11, STUB, radiant)));
+        var convectionView = new FluidView.Heat("FIRED_HEATER", "CONVECTION", true, 320, 0,
+                null, null, 0.0, 570.0, null, null);
+        var radiantView = new FluidView.Heat("FIRED_HEATER", "RADIANT", true, 450, 0,
+                null, null, 0.0, 570.0, null, null);
+
+        var cold = furnaceInterval(10, 5, 0, 310);
+        var hot = furnaceInterval(11, 11, -2, 430);
+        var pending = new IslandCoordinator.Snapshot(10, 0, cold.graph(), cold.clock(), Optional.empty(), "READY");
+        var beforeAcceptance = sourceBySide(registrations, Map.of(10L, pending, 11L, hot), Map.of(), Map.of());
+        var first = HeatPresentation.complete(convectionView, 10, convection, null, beforeAcceptance);
+        assertNull(first.port("CONVECTION_INLET"));
+        assertNull(first.port("CONVECTION_OUTLET"));
+        assertEquals(-2, first.port("RADIANT_INLET").massFlow());
+        assertEquals(450, first.port("RADIANT_OUTLET").temperature(), 1e-10);
+
+        var accepted = sourceBySide(registrations, Map.of(10L, cold, 11L, hot), Map.of(), Map.of());
+        var fromConvection = HeatPresentation.complete(convectionView, 10, convection, null, accepted);
+        var fromRadiant = HeatPresentation.complete(radiantView, 11, radiant, null, accepted);
+        assertEquals(4, fromConvection.ports().size());
+        assertEquals(4, fromRadiant.ports().size());
+        for (var port : fromConvection.ports()) {
+            var samePort = fromRadiant.port(port.role());
+            assertEquals(port.massFlow(), samePort.massFlow());
+            assertEquals(port.temperature(), samePort.temperature());
+        }
+        assertEquals(0, fromRadiant.port("CONVECTION_INLET").massFlow());
+        assertEquals(330, fromRadiant.port("CONVECTION_OUTLET").temperature(), 1e-10);
+
+        var noRadiantIsland = sourceBySide(registrations, Map.of(10L, cold), Map.of(), Map.of());
+        var missing = HeatPresentation.complete(radiantView, 11, radiant, null, noRadiantIsland);
+        assertNull(missing.port("RADIANT_INLET"));
+        assertEquals(0, missing.port("CONVECTION_INLET").massFlow());
+    }
+
+    private IslandCoordinator.Snapshot furnaceInterval(long device, double seconds, double flow, double inletTemperature) {
+        var inlet = new PassiveNetwork.Reservoir(device, 0, water(inletTemperature, 120_000));
+        var outlet = new PassiveNetwork.Reservoir(device + 100, 0, water(inletTemperature + 20, 100_000));
+        var pipe = new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(device), 0, 1, List.of(STUB),
+                new FlowControl.Passive());
+        var graph = new PassiveNetwork(List.of(inlet, outlet), List.of(pipe));
+        var result = new PassiveIntervalSolver.Result(graph, seconds, new double[]{flow}, 1, 0, 0,
+                List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[]{0}, new double[]{flow}, List.of());
+        return new IslandCoordinator.Snapshot(device, 0, graph, new IslandClock.Snapshot(400, 400, 0, 100),
+                Optional.of(result), "FULL");
+    }
+
     private static WorldTopologyLedger.Registration registration(PhysicalFluidTopology.Device device){return new WorldTopologyLedger.Registration(device,FluidDeviceSpec.water(),1);}
 
     @Test void acceptedPortVolumesAreRatesAtTheSameDensityAsTheirMassFlow(){

@@ -190,11 +190,66 @@ final class ViewBuilder {
             break;}
         return DenseReadings.moved(sums);
     }
+    /** Heat readings reuse the same bucket indexes for both coil entry points and the fuel receiver. */
+    private FluidView heatReadings(FluidView view, long id, HeatUnit heat, HeatLaw law,
+                                   Map<Long,IslandCoordinator.Snapshot> islands) {
+        if (heat == null) return view;
+        if(heat.burners()) {
+            if (view.heat() == null) {
+                // Even if this coil has no graph yet, the partner and receiver can have published readings.
+                var control = heat.control();
+                view = view.withHeat(new FluidView.Heat(heat.unit().name(), heat.side().name(), heat.partner()!=0,
+                        control.target(), 0, null, null, control.share(), control.target(), null, null));
+            }
+            long b=authority.burners.burnersOf(heat.side()==com.wormzjl.icheme.science.equipment.HeatSides.Side.RADIANT?id:heat.partner());
+            var fired=b==0?null:authority.burners.view(b);
+            if(fired!=null) {
+                var alarms=fired.alarms().stream().map(a->a.text).toList();
+                view=view.withHeat(view.heat().withFuel(new FluidView.Fuel(fired.fuelFlow(),fired.heatingValue(),fired.fired(),fired.asked(),fired.fanDraw(),alarms,bufferPressure(b,islands))));
+                var fans=authority.electric.power(b);if(fans!=null)view=view.withPower(fans);
+                for(var a:alarms)if(!view.status().contains(a))view=view.withStatus(view.status()+" / "+a);
+            }
+        }
+        if(view.heat()!=null) {
+            var source=authority.heatSource(islands);
+            view=view.withHeat(HeatPresentation.complete(view.heat(),id,heat,law,source));
+            // A heat side's fouling deposit (batch 2026-11-16-fouling-corrosion, WP5): its Rf.
+            if(authority.integrity.kindOf(id)==Integrity.Kind.HEAT_SIDE)view=view.withHeat(view.heat().withFouling(authority.integrity.fouling(id)));
+            // The unit's UA (decision D16 of the same batch) as its side's last plan read it; a kettle's pool page, which plans
+            // none of its own, reads its tube side's from that side's island. Cached readings only: nothing is computed here.
+            var conductance=conductance(law);
+            if(heat.pool()&&heat.partner()!=0) {
+                var tubes=source.island(heat.partner());long tube=PhysicalFluidTopology.sideIdentity(heat.partner());
+                if(tubes!=null)for(var p:tubes.graph().pipes())if(p.id()==tube)conductance=conductance(p.heat());
+            }
+            if(conductance!=null)view=view.withHeat(view.heat().withConductance(conductance.ua(),conductance.clean()));
+            if (heat.burners() && heat.partner() != 0) view = view.withHeat(view.heat().withPartnerCoil(partnerCoil(heat.partner(), islands)));
+        }
+        return view;
+    }
+
+    private Double bufferPressure(long burner, Map<Long,IslandCoordinator.Snapshot> islands) {
+        var registration = authority.registrations().get(burner);
+        Long owner = authority.registry.owner(burner);
+        if (registration == null || !registration.device().bufferedBurner() || owner == null) return null;
+        var ix = index(owner, islands);
+        Integer at = ix.nodes.get(burner);
+        if (at == null) return null;
+        var receiver = ix.snapshot.graph().reservoirs().get(at);
+        return receiver.empty() ? 0.0 : receiver.state().pressure();
+    }
+
     FluidView view(long id,Map<Long,IslandCoordinator.Snapshot> islands) {
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.viewBuilds);var registration=authority.registrations().get(id);if(registration==null)return new FluidView(id,0,0,authority.topology.onlineTick(),"REMOVED",null,0,List.of());
         Long owner=authority.registry.owner(id);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
+            var heat = registration.device().heat();
+            if (heat != null && heat.burners()) {
+                view = heatReadings(view, id, heat, null, islands);
+                var integrity = wall(id, registration);
+                if (integrity != null) view = view.withIntegrity(integrity, null);
+            }
             return withBoundaryNozzles(view, registration.device(), islands);
         }
         var ix=index(owner,islands);var snapshot=ix.snapshot;FluidView.State state=null;int nodeIndex=-1;boolean empty=false;
@@ -323,40 +378,13 @@ final class ViewBuilder {
                     heat.fans()?share:null,heat.fans()?com.wormzjl.icheme.science.equipment.HeatSides.fanPower(heat.area(),share):null,
                     heat.burners()?share:null,heat.burners()?heat.control().target():null,coil!=null?coil.duty():null,bypass));
         }
-        // A fired heater's burners (batch 2026-11-09-furnace-fuel-power): fuel, fired heat, the fans' power and the alarms on both coils' pages.
-        if(heat!=null&&heat.burners()&&view.heat()!=null) {
-            long b=authority.burners.burnersOf(heat.side()==com.wormzjl.icheme.science.equipment.HeatSides.Side.RADIANT?id:heat.partner());
-            var fired=b==0?null:authority.burners.view(b);
-            if(fired!=null) {
-                var alarms=fired.alarms().stream().map(a->a.text).toList();
-                view=view.withHeat(view.heat().withFuel(new FluidView.Fuel(fired.fuelFlow(),fired.heatingValue(),fired.fired(),fired.asked(),fired.fanDraw(),alarms)));
-                var fans=authority.electric.power(b);if(fans!=null)view=view.withPower(fans);
-                for(var a:alarms)if(!view.status().contains(a))view=view.withStatus(view.status()+" / "+a);
-            }
-        }
         // A kettle's shell (W7): the heat its pool took over the interval, booked at its key, at the pool's temperature.
         if(heat!=null&&heat.pool()&&nodeIndex>=0) {
             long key=PhysicalFluidTopology.sideIdentity(id);double joule=ix.heat(key);
             view=view.withHeat(new FluidView.Heat(heat.unit().name(),heat.side().name(),true,snapshot.graph().reservoirs().get(nodeIndex).state().temperature(),seconds>0?joule/seconds:0,
                     null,null,null,null,null,null));
         }
-        // The heat GUI (HEAT_GUI_PLAN.md section 1): the actuator, the unit's ports and its lines.
-        if(heat!=null&&view.heat()!=null) {
-            com.wormzjl.icheme.science.fluid.network.HeatLaw law=ownPipe==null?null:ownPipe.heat();
-            var source=authority.heatSource(islands);
-            view=view.withHeat(HeatPresentation.complete(view.heat(),id,heat,law,source));
-            // A heat side's fouling deposit (batch 2026-11-16-fouling-corrosion, WP5): its Rf.
-            if(authority.integrity.kindOf(id)==Integrity.Kind.HEAT_SIDE)view=view.withHeat(view.heat().withFouling(authority.integrity.fouling(id)));
-            // The unit's UA (decision D16 of the same batch) as its side's last plan read it; a kettle's pool page, which plans
-            // none of its own, reads its tube side's from that side's island. Cached readings only: nothing is computed here.
-            var conductance=conductance(law);
-            if(heat.pool()&&heat.partner()!=0) {
-                var tubes=source.island(heat.partner());long tube=PhysicalFluidTopology.sideIdentity(heat.partner());
-                if(tubes!=null)for(var p:tubes.graph().pipes())if(p.id()==tube)conductance=conductance(p.heat());
-            }
-            if(conductance!=null)view=view.withHeat(view.heat().withConductance(conductance.ua(),conductance.clean()));
-            if (heat.burners() && heat.partner() != 0) view = view.withHeat(view.heat().withPartnerCoil(partnerCoil(heat.partner(), islands)));
-        }
+        view=heatReadings(view,id,heat,ownPipe==null?null:ownPipe.heat(),islands);
         // A batch still's pot (batch 2026-11-09-batch-distiller, W3): its status and alarms on the status line, an electric one's power.
         if(registration.device().stillPot()) {
             var line=authority.stills.statusLine(id);if(!line.isEmpty()&&!view.status().contains(line))view=view.withStatus(view.status()+" / "+line);

@@ -96,13 +96,21 @@ final class HeatPresentation {
         var island=source.island(id);
         if(unit.pool())return island==null?List.of():poolPorts(id,island,source);
         var roles=roles(unit.side());
-        if(island==null)return List.of(empty(roles[0],0,components),empty(roles[1],0,components));
+        boolean furnace=unit.unit()==HeatSides.Unit.FIRED_HEATER;
+        var result=island==null?null:island.lastResult().orElse(null);
+        // The furnace's list distinguishes an unavailable interval from an accepted zero on either coil.
+        if(furnace&&(result==null||!(result.advancedSeconds()>0)))return List.of();
+        if(island==null)return unmeasured(roles,components);
         var graph=island.graph();int in=-1,pipe=-1;
         for(int i=0;i<graph.reservoirs().size();i++)if(graph.reservoirs().get(i).id()==id)in=i;
         for(int i=0;i<graph.pipes().size();i++)if(graph.pipes().get(i).id()==PhysicalFluidTopology.sideIdentity(id))pipe=i;
-        if(in<0||pipe<0)return List.of(empty(roles[0],0,components),empty(roles[1],0,components));
-        double flow=island.lastResult().map(r->r.averageMassFlows()).orElse(new double[graph.pipes().size()])[pipe];
+        if(in<0||pipe<0)return furnace?List.of():unmeasured(roles,components);
+        double flow=result==null?0:result.averageMassFlows()[pipe];
         return List.of(port(roles[0],graph.reservoirs().get(in),flow,source),port(roles[1],graph.reservoirs().get(graph.pipes().get(pipe).second()),flow,source));
+    }
+
+    private static List<FluidView.Port> unmeasured(String[] roles,int components) {
+        return List.of(empty(roles[0],0,components),empty(roles[1],0,components));
     }
 
     private static FluidView.Port empty(String role,double flow,int components){return new FluidView.Port(role,null,null,flow,new double[3][components],new double[3]);}

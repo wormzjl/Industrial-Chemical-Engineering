@@ -293,10 +293,10 @@ class FluidPacketCodecTest {
      * the live payload as a solid with its crystal record and comes back equal; a crystal made of a component off the
      * menu's axis is refused. fluid-14 adds a tank's capacity and paired pressures; fluid-16 a heat unit's ports, lines and
      * actuator and a pipe's line reading (the heat GUI). */
-    @Test void theProtocolIsFluidNineteenWithDistinctStaticAndLivePayloads() {
+    @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-19",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-20",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -315,6 +315,22 @@ class FluidPacketCodecTest {
         assertEquals("component_3",copy.view().state().solids().crystals().getFirst().material().crystal().component());
         assertTrue(assertThrows(IllegalArgumentException.class,()->tank.apply("CarbonDioxide")).getMessage().contains("off the fluid axis"));
     }
+    @Test void furnaceFuelReceiverPressureRoundTripsAsPresentEmptyOrUnavailable() {
+        var base = generatorMenu("");
+        var heat = new FluidView.Heat("FIRED_HEATER", "RADIANT", true, 450, 0,
+                null, null, 0.0, 500.0, null, null);
+        for (Double pressure : java.util.Arrays.asList(375_000.0, 0.0, null)) {
+            var fuel = new FluidView.Fuel(0, 0, 0, 0, 0, List.of(), pressure);
+            var view = base.view().withHeat(heat.withFuel(fuel));
+            var data = new FluidNetwork.MenuData(TopologyCompiler.Kind.HEAT_SIDE, view, base.controls(),
+                    base.components(), base.presets(), "", base.materialNames(), base.molecularWeights());
+            var copy = FluidNetwork.decodeLive(new Gson().toJson(live(data)));
+            assertEquals(fuel, copy.view().heat().fuel());
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new FluidView.Fuel(0, 0, 0, 0, 0, List.of(), -1.0));
+    }
+
     /** fluid-18 (W7): a casing's Drive and a fan unit's Power ride the live payload and come back as sent; a bad one is refused. */
     @Test void aCasingsDriveAndAFanUnitsPowerRoundTripTheLivePayload() {
         var base=generatorMenu("");
@@ -370,7 +386,7 @@ class FluidPacketCodecTest {
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
         // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion).
-        assertEquals("icheme-19",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-20",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);
