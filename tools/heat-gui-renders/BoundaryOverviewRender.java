@@ -26,6 +26,7 @@ import com.wormzjl.icheme.science.material.MaterialCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Illustrative accepted samples on the boundary equipment's shipped Overview builders. */
 final class BoundaryOverviewRender {
@@ -45,7 +46,42 @@ final class BoundaryOverviewRender {
         }
         sheets.add(sheet("generator-reader", Kind.GENERATOR, MIN_WIDTH, MIN_HEIGHT, false, true));
         sheets.add(sheet("steel-stack-tall", Kind.STEEL_CHIMNEY, 720, 540, false, false));
+        sheets.add(waitingSheet("steel-stack-waiting", 464, 254, false));
+        sheets.add(waitingSheet("steel-stack-waiting-minimum", MIN_WIDTH, MIN_HEIGHT, false));
+        sheets.add(waitingSheet("steel-stack-waiting-minimum-readings", MIN_WIDTH, MIN_HEIGHT, true));
         return sheets;
+    }
+
+    private static GuiPrototypes.Prototype waitingSheet(String name, int width, int height, boolean showReadings) {
+        return new GuiPrototypes.Prototype(PREFIX + name, width, height, (d, skin) -> drawWaitingStack(d, showReadings), false);
+    }
+
+    private static void drawWaitingStack(GuiPrototypes.Door d, boolean showReadings) {
+        var texts = GuiPrototypes.TEXTS;
+        var units = OperationPrototypes.UNITS;
+        var kind = Kind.STEEL_CHIMNEY;
+        var places = BoundaryOverview.layout(d.w, d.h);
+        d.title(title(kind));
+        d.name("", true);
+        tabs(d, texts.get("overview"), texts.get("datasheet"));
+        d.status(texts.get("waiting"), Palette.MUTED);
+        footer(d, true, units);
+        if (places.compact()) {
+            EquipmentOverviewPrototypes.tab(d, places.vesselTab(), texts.get("overview.diagram"), !showReadings);
+            EquipmentOverviewPrototypes.tab(d, places.readingsTab(), texts.get("device_group.readings"), showReadings);
+        }
+        if (!places.compact() || showReadings) {
+            var rows = BoundaryOverview.waitingRows(kind, units.temperature(), units.pressure(), units.time(), texts);
+            drawReadingColumn(d, places.readings(), rows, Map.of(), false);
+        }
+        if (!showReadings) {
+            var figure = new BoundaryFigure.Input(kind, List.of(), List.of(), false, List.of());
+            BoundaryFigure.draw(d.c, BoundaryFigure.layout(d.well(places.figure()), figure, d.m), null);
+        }
+        var glass = d.well(places.composition());
+        String title = texts.get("overview.composition");
+        d.c.text(title, glass.x() + (glass.w() - d.m.width(title)) / 2, glass.y() + 5, Palette.MUTED);
+        d.c.text(texts.get("overview.waiting"), glass.x() + 6, glass.y() + 24, Palette.MUTED);
     }
 
     private static GuiPrototypes.Prototype sheet(String name, Kind kind, int width, int height, boolean editor, boolean readings) {
@@ -202,11 +238,17 @@ final class BoundaryOverviewRender {
                 units.temperature().symbol(), units.time().suffix(), DeviceColumn.Valve.NONE, null, false, null,
                 null, lead, null, meters.meters());
         var rows = BoundaryOverview.rows(input, null, GuiPrototypes.TEXTS);
+        var values = Map.of("pressure", units.pressure().number(pressure),
+                "temperature", DeviceMeters.value(units.temperature().display(temp)));
+        drawReadingColumn(d, area, rows, values, pending);
+    }
+
+    private static void drawReadingColumn(GuiPrototypes.Door d, Rect area, List<Column.Row> rows,
+                                          Map<String, String> values, boolean pending) {
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         if (column.bounds().h() > area.h())
             column = Column.place(rows, area.x(), area.y(), area.w() - ScrollView.BAR - 4, d.m, Column.Metrics.COMPACT);
         var scroll = scroll(d, area, column.bounds().h());
-        var values = java.util.Map.of("pressure", units.pressure().number(pressure), "temperature", DeviceMeters.value(units.temperature().display(temp)));
         d.c.clip(area);
         column.draw(d.c, -scroll.offset(), d.skin);
         for (var placed : column.rows()) {
