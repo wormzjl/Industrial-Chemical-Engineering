@@ -24,6 +24,7 @@ import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.fluid.network.CoolingTower;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort;
 import com.wormzjl.icheme.science.fluid.network.TowerExchange;
 import com.wormzjl.icheme.science.fluid.network.TowerTransfer;
 import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
@@ -114,8 +115,9 @@ final class CoolingOverviewRender {
         double outletPressure = pressure + basinLevel * 9.81 * 995;
         var inlet = stream("water_inlet", "SPRAY", "hot_water_inlet", feedTemp, 112_000.0, flow,
                 new double[][]{{0}, {flow / waterWeight}, {0}}, new double[]{0, flow / 995, 0});
-        var outlet = stream("water_outlet", "LIQUID", "cold_water_outlet", basinTemp, outletPressure, flow - loss,
-                new double[][]{{0}, {(flow - loss) / waterWeight}, {0}}, new double[]{0, (flow - loss) / 995, 0});
+        double outletFlow = flow - loss;
+        var outlet = stream("water_outlet", "LIQUID", "cold_water_outlet", basinTemp, outletPressure, outletFlow,
+                new double[][]{{0}, {outletFlow / waterWeight}, {0}}, new double[]{0, outletFlow / 995, 0});
         var state = new FluidView.State(pressure, basinTemp, basinVolume, basinMass, new double[]{0, basinVolume, 0},
                 new double[][]{{0}, {basinMass / waterWeight}, {0}}, SolidInventory.EMPTY, spec.basinVolume());
         var nozzles = List.of(
@@ -131,8 +133,11 @@ final class CoolingOverviewRender {
         var transfer = new TowerTransfer.Result(fillOutletTemp, new double[]{loss}, duty, duty + loss * 127_000,
                 induced ? 80 : 750, fan, speed, basinTemp + 1, .025);
         var rates = new TowerExchange.Rates(transfer, flow * 4180 * .2, feedTemp, flow, "RUNNING");
+        var connections = List.of(
+                new FluidView.Outlet(2, Direction.WEST, PhasePort.SPRAY, -flow, -flow / waterWeight, FluidView.Outlet.NONE, 0),
+                new FluidView.Outlet(3, Direction.EAST, PhasePort.LIQUID, outletFlow, outletFlow / waterWeight, 1, 0));
         var view = new FluidView(1, 0, 0, 0, "STEADY", state, flow, List.of(), null, 1.0,
-                List.of(), null, null, List.of(), tank, null, new FluidView.Tower(spec, rates));
+                List.of(), null, null, connections, tank, null, new FluidView.Tower(spec, rates));
         if (induced) view = view.withPower(new FluidView.Power(fan, fan / 20, .81, "POWERED"));
         var texts = GuiPrototypes.TEXTS;
         var level = new CoolingFigure.Instrument("LT", List.of(texts.get("body_level") + " LT-101", DeviceMeters.quantity(basinLevel, "m")));
@@ -249,7 +254,8 @@ final class CoolingOverviewRender {
         var catalog = MaterialCatalog.bundled();
         var cards = new ArrayList<CompositionCard<String, CompositionPhase>>();
         if (sample.tower()) cards.add(card(CoolingFigure.BASIN, texts.get("overview.basin_inventory"), true,
-                VesselComposition.inventory(sample.view().state(), sample.components(), sample.weights()), units, catalog, places.compact()));
+                VesselComposition.inventory(sample.view().state(), sample.components(), sample.weights()), units, catalog, places.compact())
+                .withoutPressure());
         cards.add(streamCard(sample, sample.inlet(), true, units, catalog, places.compact()));
         cards.add(streamCard(sample, sample.outlet(), false, units, catalog, places.compact()));
         var reading = CompositionCard.layout(cards, table.w(), d.m, places.compact() || CompositionCard.compactFor(table.w()));

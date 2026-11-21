@@ -4,6 +4,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
@@ -46,7 +47,12 @@ public final class CoolingOverview {
         boolean induced = kind == Kind.INDUCED_DRAFT_COOLING_TOWER;
         if (airCooler && air != null) rows.add(airControls(air, texts));
         if (induced && tower != null) rows.add(towerControls(tower, texts));
-        rows.add(keyData(airCooler, meters, texts));
+        if (airCooler) {
+            rows.add(airKeyData(meters, texts));
+        } else {
+            rows.add(thermal(meters, texts));
+            rows.add(basin(meters, texts));
+        }
 
         var readings = new ArrayList<Column.Row>();
         var accepted = meters.meters();
@@ -56,12 +62,10 @@ public final class CoolingOverview {
         } else {
             String flowUnit = meters.flowRateUnit().unit("kg");
             addReading(readings, accepted, "tower_cooling_duty", "tower_cooling_duty", "kW", texts);
-            addReading(readings, accepted, "tower_return", "tower_return", flowUnit, texts);
             addReading(readings, accepted, "tower_evaporation", "tower_evaporation", flowUnit, texts);
             if (accepted.stream().anyMatch(meter -> meter.key().equals("tower_other_losses"))) {
                 addReading(readings, accepted, "tower_other_losses", "tower_other_losses", flowUnit, texts);
             }
-            addReading(readings, accepted, "bottom_pressure", "overview.base_pressure_short", meters.pressureUnit().symbol(), texts);
         }
         rows.add(new Column.Group(texts.get("device_group.readings"), null, readings));
 
@@ -80,35 +84,67 @@ public final class CoolingOverview {
         return VesselOverview.alignedUnits(rows);
     }
 
-    private static Column.Group keyData(boolean airCooler, DeviceMeters meters, HeatControlColumn.Texts texts) {
+    private static Column.Group airKeyData(DeviceMeters meters, HeatControlColumn.Texts texts) {
         var view = meters.data().view();
         var unit = meters.temperatureUnit();
-        var inlet = airCooler ? airPort(view, Role.PROCESS_INLET) : towerPort(view, true);
-        var outlet = airCooler ? airPort(view, Role.PROCESS_OUTLET) : towerPort(view, false);
-        var rows = new ArrayList<Column.Row>();
-        rows.add(temperature("inlet_temperature", "inlet_temperature", flowingTemperature(inlet), unit, texts));
-        rows.add(temperature("outlet_temperature", "outlet_temperature", flowingTemperature(outlet), unit, texts));
+        var inlet = airPort(view, Role.PROCESS_INLET);
+        var outlet = airPort(view, Role.PROCESS_OUTLET);
         var pressureUnit = meters.pressureUnit();
         var inletPressure = inlet == null ? null : inlet.pressure();
-        rows.add(new Column.Reading("reading:inlet_pressure", texts.get(KEY + "inlet_pressure"),
-                inletPressure == null ? UNAVAILABLE : pressureUnit.number(inletPressure), pressureUnit.symbol(), null));
-        if (!airCooler) {
-            var rates = view.tower() == null ? null : view.tower().rates();
-            Double fillOutlet = rates == null || rates.inletFlow() == 0 ? null : rates.fill().outletTemperature();
-            rows.add(temperature("fill_outlet_temperature", "fill_outlet_temperature", fillOutlet, unit, texts));
-            rows.add(temperature("tower_basin_temperature", "basin_temperature",
-                    view.state() == null ? null : view.state().temperature(), unit, texts));
-        }
-        return new Column.Group(texts.get(KEY + "key_data"), null, rows);
+        return new Column.Group(texts.get(KEY + "key_data"), null, List.of(
+                temperature("inlet_temperature", KEY + "inlet_temperature", flowingTemperature(inlet), unit, texts),
+                temperature("outlet_temperature", KEY + "outlet_temperature", flowingTemperature(outlet), unit, texts),
+                new Column.Reading("reading:inlet_pressure", texts.get(KEY + "inlet_pressure"),
+                        inletPressure == null ? UNAVAILABLE : pressureUnit.number(inletPressure), pressureUnit.symbol(), null)));
     }
 
-    /** Each tower has one spray inlet and one liquid outlet, including a bank of induced-draft cells. */
-    private static @Nullable FluidView.Port towerPort(FluidView view, boolean inlet) {
+    private static Column.Group thermal(DeviceMeters meters, HeatControlColumn.Texts texts) {
+        var view = meters.data().view();
+        var unit = meters.temperatureUnit();
+        boolean sampled = view.intervalSeconds() > 0;
+        var rates = !sampled || view.tower() == null ? null : view.tower().rates();
+        Double cooled = rates == null || rates.inletFlow() == 0 ? null : rates.fill().outletTemperature();
+        var inventory = sampled ? view.state() : null;
+        var inlet = sampled ? towerInlet(view) : null;
+        return new Column.Group(texts.get(KEY + "thermal"), null, List.of(
+                temperature("inlet_temperature", "inlet_temperature", flowingTemperature(inlet), unit, texts),
+                temperature("fill_outlet_temperature", KEY + "fill_outlet_temperature", cooled, unit, texts),
+                temperature("tower_basin_temperature", "tower_basin_temperature",
+                        inventory == null ? null : inventory.temperature(), unit, texts)));
+    }
+
+    private static Column.Group basin(DeviceMeters meters, HeatControlColumn.Texts texts) {
+        var view = meters.data().view();
+        var unit = meters.flowRateUnit();
+        var basin = view.intervalSeconds() > 0 ? view.tank() : null;
+        String fill = basin == null ? UNAVAILABLE : DeviceMeters.value(100 * basin.level(view.state()) / basin.levelHeight());
+        return new Column.Group(texts.get(KEY + "basin"), null, List.of(
+                new Column.Reading("reading:basin_fill", texts.get(KEY + "basin_fill"), fill, "%", null),
+                basinFlow("inlet_flow", view, PhasePort.SPRAY, unit, texts),
+                basinFlow("outlet_flow", view, PhasePort.LIQUID, unit, texts)));
+    }
+
+    /** The signed connection rate is outward from the basin. The spray inlet reads positive into the tower. */
+    private static Column.Reading basinFlow(String key, FluidView view, PhasePort port, FlowRateUnit unit,
+                                           HeatControlColumn.Texts texts) {
+        String value = UNAVAILABLE;
+        if (view.intervalSeconds() > 0) {
+            var rate = view.outlets().stream().filter(outlet -> outlet.port() == port)
+                    .mapToDouble(FluidView.Outlet::massFlow).reduce(Double::sum);
+            if (rate.isPresent()) {
+                double outward = rate.getAsDouble();
+                double actual = port == PhasePort.SPRAY ? 0.0 - outward : outward;
+                value = DeviceMeters.value(unit.display(actual));
+            }
+        }
+        return new Column.Reading("reading:" + key, texts.get(KEY + key), value, unit.unit("kg"), null);
+    }
+
+    private static @Nullable FluidView.Port towerInlet(FluidView view) {
         if (view.tank() == null) return null;
-        String role = (inlet ? PhasePort.SPRAY : PhasePort.LIQUID).name();
         for (var nozzle : view.tank().nozzles()) {
-            var sample = inlet ? nozzle.entering() : nozzle.leaving();
-            if (sample != null && sample.role().equals(role)) return sample;
+            var sample = nozzle.entering();
+            if (sample != null && sample.role().equals(PhasePort.SPRAY.name())) return sample;
         }
         return null;
     }
@@ -119,7 +155,7 @@ public final class CoolingOverview {
 
     private static Column.Reading temperature(String key, String label, @Nullable Double kelvin, TemperatureUnit unit,
                                               HeatControlColumn.Texts texts) {
-        return new Column.Reading("reading:" + key, texts.get(KEY + label),
+        return new Column.Reading("reading:" + key, texts.get(label),
                 kelvin == null ? UNAVAILABLE : DeviceMeters.value(unit.display(kelvin)), unit.symbol(), null);
     }
 
@@ -178,8 +214,6 @@ public final class CoolingOverview {
         }
         readings.add(new Column.Reading("reading:fan_power", texts.get("fan_power"),
                 fanWatt == null ? UNAVAILABLE : DeviceMeters.value(fanWatt / 1000), "kW", fanPowerHint));
-        readings.add(new Column.Reading("power:store", texts.get("power_store"),
-                power == null || power.store() == null ? UNAVAILABLE : power.store(), "%", texts.get("power_store.hint")));
         return new Column.Group(texts.get("heat_acting.fans"), null, readings);
     }
 

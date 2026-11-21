@@ -12,6 +12,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.fluid.network.CoolingTower;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort;
 import com.wormzjl.icheme.science.fluid.network.TowerExchange;
 import com.wormzjl.icheme.science.fluid.network.TowerTransfer;
 import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
@@ -40,7 +41,7 @@ class CoolingOverviewTest {
                 "heat_acting.fans", "overview.cooling.fouling", "overview.corrosion"),
                 manual.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
         assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:inlet_pressure", "reading:duty",
-                        "reading:pressure_drop", "reading:fan_speed_actual", "reading:fan_power", "power:store",
+                        "reading:pressure_drop", "reading:fan_speed_actual", "reading:fan_power",
                         "fouling:rf", "wall:rate", "wall:used", "wall:life"),
                 readingKeys(manual));
         assertEquals("338.0", reading(manual, "reading:inlet_temperature").value());
@@ -91,42 +92,71 @@ class CoolingOverviewTest {
     }
 
     @Test
-    void onlyInducedDraftShowsFanControlsAndFillTemperaturesRequireSpray() {
+    void bothTowerTypesGroupTheThreeTemperaturesAndPhysicalBasinReadings() {
         var induced = Kind.INDUCED_DRAFT_COOLING_TOWER;
         var natural = Kind.NATURAL_DRAFT_COOLING_TOWER;
+        for (var kind : List.of(induced, natural)) {
+            var rows = towerRows(kind, tower(kind, 8), true, true, KEYS);
+            var thermal = group(rows, "overview.cooling.thermal");
+            assertEquals(List.of("inlet_temperature", "overview.cooling.fill_outlet_temperature", "tower_basin_temperature"),
+                    thermal.rows().stream().map(Column.Reading.class::cast).map(Column.Reading::label).toList());
+            assertEquals("309.0", reading(rows, "reading:inlet_temperature").value(), "accepted spray nozzle");
+            assertEquals("299.0", reading(rows, "reading:fill_outlet_temperature").value(), "water leaving the fill");
+            assertEquals("300.0", reading(rows, "reading:tower_basin_temperature").value(), "stored water in the basin");
+            var basin = group(rows, "overview.cooling.basin");
+            assertEquals(List.of("reading:basin_fill", "reading:inlet_flow", "reading:outlet_flow"),
+                    basin.rows().stream().map(Column.Reading.class::cast).map(Column.Reading::key).toList());
+            assertEquals("50.0", reading(rows, "reading:basin_fill").value());
+            assertEquals("%", reading(rows, "reading:basin_fill").unit());
+            assertEquals("480.0", reading(rows, "reading:inlet_flow").value());
+            assertEquals("375.0", reading(rows, "reading:outlet_flow").value(), "the external draw needn't match flow from the fill");
+            assertEquals("kg/min", reading(rows, "reading:inlet_flow").unit());
+            assertEquals("kg/min", reading(rows, "reading:outlet_flow").unit());
+            assertEquals("160.0", reading(rows, "reading:tower_cooling_duty").value());
+            assertTrue(readingKeys(rows).containsAll(List.of("reading:tower_evaporation", "reading:tower_other_losses")));
+            for (var key : List.of("reading:outlet_temperature", "reading:inlet_pressure", "reading:bottom_pressure",
+                    "reading:tower_return", "power:store")) assertFalse(readingKeys(rows).contains(key), key);
+        }
+
         var auto = towerRows(induced, tower(induced, 8), true, true, KEYS);
-        assertEquals("heat_group.control", assertInstanceOf(Column.Group.class, auto.getFirst()).title());
-        assertEquals("overview.cooling.key_data", assertInstanceOf(Column.Group.class, auto.get(1)).title());
+        assertEquals(List.of("heat_group.control", "overview.cooling.thermal", "overview.cooling.basin", "device_group.readings",
+                "heat_acting.fans"), auto.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
         assertEquals(List.of("towerTemperature"), fields(auto));
         assertEquals(List.of("tower:manual", "tower:auto"), choices(auto).stream().map(Column.Choice::action).toList());
         assertTrue(choices(auto).getLast().selected());
-        assertEquals("309.0", reading(auto, "reading:inlet_temperature").value());
-        assertEquals("301.0", reading(auto, "reading:outlet_temperature").value());
-        assertEquals("105.0000", reading(auto, "reading:inlet_pressure").value());
-        assertEquals("299.0", reading(auto, "reading:fill_outlet_temperature").value());
-        assertEquals("300.0", reading(auto, "reading:tower_basin_temperature").value());
         assertEquals("48.0", reading(auto, "reading:fan_speed_actual").value());
-        assertEquals("160.0", reading(auto, "reading:tower_cooling_duty").value());
-
-        var manual = towerRows(induced, tower(induced, 0), true, false, KEYS);
-        assertEquals(List.of("towerSpeed"), fields(manual));
-        assertEquals("—", reading(manual, "reading:inlet_temperature").value());
-        assertEquals("—", reading(manual, "reading:outlet_temperature").value());
-        assertEquals("—", reading(manual, "reading:fill_outlet_temperature").value());
-        assertEquals("—", reading(manual, "reading:inlet_pressure").value());
-        assertEquals("0.0", reading(manual, "reading:tower_return").value());
-        var waiting = towerRows(induced, WAITING, true, false, KEYS);
-        assertEquals("—", reading(waiting, "reading:tower_return").value());
-        assertEquals("—", reading(waiting, "reading:fan_speed_actual").value());
 
         var passive = towerRows(natural, tower(natural, 8), true, true, KEYS);
         assertTrue(choices(passive).isEmpty());
         assertTrue(fields(passive).isEmpty());
         assertTrue(flatten(passive).stream().noneMatch(Column.Selector.class::isInstance));
-        assertEquals("overview.cooling.key_data", assertInstanceOf(Column.Group.class, passive.getFirst()).title());
-        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:inlet_pressure",
-                "reading:fill_outlet_temperature", "reading:tower_basin_temperature", "reading:tower_cooling_duty", "reading:tower_return",
-                "reading:tower_evaporation", "reading:tower_other_losses", "reading:bottom_pressure"), readingKeys(passive));
+        assertEquals(List.of("overview.cooling.thermal", "overview.cooling.basin", "device_group.readings"),
+                passive.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
+    }
+
+    @Test
+    void towerReadingsDistinguishAcceptedZeroFromUnavailableSamples() {
+        var induced = Kind.INDUCED_DRAFT_COOLING_TOWER;
+        var stopped = tower(induced, 0);
+        var manual = towerRows(induced, stopped, true, false, KEYS);
+        assertEquals(List.of("towerSpeed"), fields(manual));
+        assertEquals("—", reading(manual, "reading:inlet_temperature").value());
+        assertEquals("—", reading(manual, "reading:fill_outlet_temperature").value());
+        assertEquals("300.0", reading(manual, "reading:tower_basin_temperature").value());
+        assertEquals("50.0", reading(manual, "reading:basin_fill").value());
+        assertEquals("0.0", reading(manual, "reading:inlet_flow").value());
+        assertEquals("0.0", reading(manual, "reading:outlet_flow").value());
+
+        var geometryOnly = WAITING.withTank(stopped.tank()).withOutlets(stopped.outlets());
+        var waiting = towerRows(induced, geometryOnly, true, false, KEYS);
+        for (var key : List.of("reading:inlet_temperature", "reading:fill_outlet_temperature", "reading:tower_basin_temperature",
+                "reading:basin_fill", "reading:inlet_flow", "reading:outlet_flow", "reading:fan_speed_actual")) {
+            assertEquals("—", reading(waiting, key).value(), key);
+        }
+        var empty = towerRows(induced, acceptedView().withTank(stopped.tank()), true, false, KEYS);
+        assertEquals("0.0", reading(empty, "reading:basin_fill").value());
+        assertEquals("—", reading(empty, "reading:tower_basin_temperature").value());
+        assertEquals("—", reading(empty, "reading:outlet_flow").value(), "no published outlet connection");
     }
 
     @Test
@@ -195,14 +225,20 @@ class CoolingOverviewTest {
                 induced ? .48 : 0, 300, .012);
         var inlet = new FluidView.VesselNozzle(new Position("world", 0, 4, 0), Direction.NORTH, true, true,
                 feed > 0 ? port("SPRAY", 309.0, feed) : null, null);
+        double outletFlow = feed > 0 ? 6.25 : 0;
         var outlet = new FluidView.VesselNozzle(new Position("world", 0, 0, 0), Direction.SOUTH, true, true,
-                null, feed > 0 ? port("LIQUID", 301.0, feed - .07) : null);
+                null, outletFlow > 0 ? port("LIQUID", 301.0, outletFlow) : null);
+        var connections = List.of(
+                new FluidView.Outlet(2, Direction.NORTH, PhasePort.SPRAY, 0.0 - feed, 0.0 - feed / .018, FluidView.Outlet.NONE, 0),
+                new FluidView.Outlet(3, Direction.SOUTH, PhasePort.LIQUID, outletFlow, outletFlow / .018,
+                        outletFlow > 0 ? 1 : FluidView.Outlet.NONE, 0));
         var tank = new FluidView.Tank(1, true, 0, 0, 2, 101_325.0, 105_000.0, VesselGeometry.prism(2, 1),
                 null, List.of(outlet, inlet));
         var state = new FluidView.State(101_325, 300, 1, 1000, new double[]{0, 1, 0},
                 new double[][]{{0, 0}, {0, 55_500}, {0, 0}}, SolidInventory.EMPTY, 2);
         return new FluidView(1, 1, 1, 1, "RUNNING", state, feed, List.of(), null, 5, List.of(), null)
-                .withTank(tank).withTower(new FluidView.Tower(tower, new TowerExchange.Rates(fill, 10_000, 308, feed, "RUNNING")));
+                .withTank(tank).withOutlets(connections)
+                .withTower(new FluidView.Tower(tower, new TowerExchange.Rates(fill, 10_000, 308, Math.max(0, feed - .25), "RUNNING")));
     }
 
     private static FluidView acceptedView() {
@@ -229,6 +265,10 @@ class CoolingOverviewTest {
 
     private static List<Column.Row> towerRows(Kind kind, FluidView view, boolean edit, boolean target, HeatControlColumn.Texts texts) {
         return CoolingOverview.rows(kind, meters(kind, view, texts), null, new CoolingOverview.TowerControls(edit, target, "K"), null, texts);
+    }
+
+    private static Column.Group group(List<Column.Row> rows, String title) {
+        return rows.stream().map(Column.Group.class::cast).filter(group -> group.title().equals(title)).findFirst().orElseThrow();
     }
 
     private static List<Column.Row> controls(List<Column.Row> rows) {

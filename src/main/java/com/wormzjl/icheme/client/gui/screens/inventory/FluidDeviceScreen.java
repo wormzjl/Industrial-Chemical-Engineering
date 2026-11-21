@@ -1159,10 +1159,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (overviewCards == null || overviewCardWidth != overviewTable.w()) {
             var units = new OperationColumn.Units(temperatureUnit, pressureUnit, flowRateUnit, mass);
             var order = CompositionTable.componentOrder(MaterialRuntime.active());
-            var cards = sources.stream().map(option ->
-                    OperationReadouts.vesselCard(option.key(), option.label(), option.inventory(), sample(option),
-                            overviewPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
-                            this::overviewComponentName, order, compact)).toList();
+            boolean coolingTower = coolingKind != null && coolingKind.coolingTower();
+            var cards = sources.stream().map(option -> {
+                var card = OperationReadouts.vesselCard(option.key(), option.label(), option.inventory(), sample(option),
+                        overviewPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
+                        this::overviewComponentName, order, compact);
+                return coolingTower && option.inventory() ? card.withoutPressure() : card;
+            }).toList();
             overviewCardWidth = overviewTable.w();
             overviewCards = CompositionCard.layout(cards, overviewCardWidth, measure, compact || CompositionCard.compactFor(overviewCardWidth));
         }

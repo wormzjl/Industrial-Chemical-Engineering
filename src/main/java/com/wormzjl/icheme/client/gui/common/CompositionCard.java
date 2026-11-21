@@ -27,6 +27,13 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
     public record Header(String name, String quantity, String temperature, String pressure, String reference, int rgb, String hint) {
     }
 
+    /** The same sample with its ambient inventory pressure omitted from the heading. */
+    public CompositionCard<K, P> withoutPressure() {
+        var state = new Header(header.name(), header.quantity(), header.temperature(), "", header.reference(),
+                header.rgb(), header.hint());
+        return new CompositionCard<>(key, state, phases, selectedPhase, phaseNotice, copy, table, extraTables);
+    }
+
     /** A null phase identifies the whole sample. The order of this list is the displayed order. */
     public record Phase<P>(@Nullable P phase, String name, String percentage, String hint, boolean available) {
         String inlineLabel() {
