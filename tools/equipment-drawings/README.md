@@ -41,6 +41,17 @@ python tools/equipment-drawings/update.py --only PUMP,EXCHANGER --sprites
 
 `-Only` / `--only` accepts scene IDs (such as `PUMP_OH2`, `PUMP_BB2`, `EXCHANGER_STANDARD`, `EXCHANGER_CROSSFLOW`, `LENGTHWISE_BOOT`, `MOTOR_SMALL`) or native equipment-kind names. Omit it for all references. Crosswise drums use the same native geometry turned to another heading. Scene sizes and variants are defined in `EngineeringExport.java`; add relevant min/max sizes or other variants there when a model change needs them. These references are not an exhaustive constructor-size sweep.
 
+## Exchanger connection proposal
+
+Draw the proposed two-valve station and its four labelled connection faces from a fresh export of the bare shells and native control valve. Use the same Python interpreter for both commands. The export directory must be new.
+
+```text
+python tools/equipment-drawings/update.py --only EXCHANGER_STANDARD,EXCHANGER_CROSSFLOW,CONTROL_VALVE --output-dir tmp/equipment-drawings/hx-port-plan-source
+python tools/equipment-drawings/exchanger_trim_proposal.py --geometry tmp/equipment-drawings/hx-port-plan-source/geometry --output-dir tmp/exchanger-trim-proposal
+```
+
+The three PNGs show Standard tube bypass, Standard shell bypass and Crossflow shell bypass. The output also includes `plant-connections.json` with the proposed north-facing face coordinates, outward vectors and adjacent pipe cells. The overlays are design geometry for review.
+
 ## Dependencies
 
 - Java 21 and this project's Gradle wrapper. The launcher uses `JAVA_HOME` or Java on `PATH` to invoke the project's wrapper JAR directly, avoiding Windows batch-shell quoting. It compiles current main sources and its own exporter through `export.init.gradle`; it starts no client or test suite. Respect the repository's concurrent Gradle limit. Gradle runs offline, so normal project dependencies must already be cached; bootstrap the project's ordinary build dependencies separately if needed.
