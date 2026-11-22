@@ -49,10 +49,12 @@ public enum ReflectionClass {
                 Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT,
                 Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL})
             CLASSES.put(m, PAINT);
-        for (var m : new Mesh.Material[]{Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS})
+        for (var m : new Mesh.Material[]{Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
+                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING})
             CLASSES.put(m, CAST);
         for (var m : new Mesh.Material[]{Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
-                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE})
+                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE,
+                Mesh.Material.TURBINE_END_COVER})
             CLASSES.put(m, STEEL);
         CLASSES.put(Mesh.Material.CLADDING, CLADDING);
         CLASSES.put(Mesh.Material.GRATING, GALVANISED);

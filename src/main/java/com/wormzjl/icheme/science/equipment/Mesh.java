@@ -84,7 +84,11 @@ public final class Mesh {
          */
         MOTOR_LOUVRE(1, Paint.BODY),
         /** Pleated aluminium fins and horizontal tubes in a combustion engine's end radiator. */
-        RADIATOR_CORE(1, -1);
+        RADIATOR_CORE(1, -1),
+        /** Painted gas turbine casing, with or without the heavy-frame relief atlas. */
+        TURBINE_CASING(1, Paint.BODY), TURBINE_CASTING(1, Paint.BODY),
+        /** The machined screw ring on a heavy-frame combustor end cover. */
+        TURBINE_END_COVER(1, -1);
 
         private final double period;
         private final int channel;
@@ -302,14 +306,33 @@ public final class Mesh {
 
     static final Shading FLAT = new Flat();
 
+    sealed interface TextureCoordinate permits Uv, CasingAngle {
+        double at(double[] point);
+        TextureCoordinate map(Transform transform);
+    }
+
     /** A texture coordinate, in sprite tiles: (offset + dot(p - origin, axis)) / period. */
-    record Uv(double[] origin, double[] axis, double offset, double period) {
-        double at(double[] p) {
+    record Uv(double[] origin, double[] axis, double offset, double period) implements TextureCoordinate {
+        @Override public double at(double[] p) {
             return (offset + (p[0] - origin[0]) * axis[0] + (p[1] - origin[1]) * axis[1] + (p[2] - origin[2]) * axis[2]) / period;
         }
 
-        Uv map(Transform t) {
+        @Override public Uv map(Transform t) {
             return new Uv(t.point(origin), t.direction(axis), offset, period);
+        }
+    }
+
+    /** The azimuth of a casing facet on the common atlas, measured from that facet's middle to unwrap the seam. */
+    private record CasingAngle(double[] origin, double[] radial, double[] tangent, double middleV) implements TextureCoordinate {
+        @Override public double at(double[] point) {
+            double x = point[0] - origin[0], y = point[1] - origin[1], z = point[2] - origin[2];
+            double alongRadial = x * radial[0] + y * radial[1] + z * radial[2];
+            double alongTangent = x * tangent[0] + y * tangent[1] + z * tangent[2];
+            return middleV - DeterministicMath.atan2(alongTangent, alongRadial) / (2 * Math.PI);
+        }
+
+        @Override public CasingAngle map(Transform transform) {
+            return new CasingAngle(transform.point(origin), transform.direction(radial), transform.direction(tangent), middleV);
         }
     }
 
@@ -352,11 +375,13 @@ public final class Mesh {
      * is the moving part it belongs to ({@link ProcessUnit.Motion}, by index), -1 for the still parts; {@code run} marks a
      * fixed pipe run or its fittings (such as a line, elbow or reducer of {@link ProcessUnit}).
      */
-    record Facet(List<double[]> positions, double[] normal, double[] min, double[] max, Shading shading, Material material, Uv u, Uv v, int part, boolean run) {
+    record Facet(List<double[]> positions, double[] normal, double[] min, double[] max, Shading shading, Material material,
+                 TextureCoordinate u, TextureCoordinate v, int part, boolean run) {
     }
 
     /** Whole facet for a large static mesh, with one sprite tile per facet and the same smooth normals. */
     static Polygon whole(Facet facet){
+        if (facet.v instanceof CasingAngle) return polygon(facet.positions(), facet, 0, 0, 0, 0, 0, false);
         int count=facet.positions().size();var positions=new double[3*count];var normals=new double[3*count];var uv=new double[2*count];
         var contact = facet.shading instanceof Contact light ? light : null;
         double[] contactLights = contact == null ? null : new double[count];
@@ -471,7 +496,7 @@ public final class Mesh {
      * Adds a convex polygon, oriented counter-clockwise seen from away from {@code inside}, with a texture frame (or null
      * for a projection along the facet's main box axis at the material's period).
      */
-    void add(List<double[]> polygon, double[] inside, Shading shading, Material material, Uv u, Uv v) {
+    void add(List<double[]> polygon, double[] inside, Shading shading, Material material, TextureCoordinate u, TextureCoordinate v) {
         var transform = drawing.transform;
         var normal = newell(polygon);
         double[] centroid = new double[3];
@@ -494,7 +519,7 @@ public final class Mesh {
             }
         }
         var facing = transform.direction(unit(normal));
-        Uv worldU, worldV;
+        TextureCoordinate worldU, worldV;
         if (u != null) {
             worldU = u.map(transform);
             worldV = v.map(transform);
@@ -513,7 +538,7 @@ public final class Mesh {
      */
     void include(Mesh source) {
         var transform = drawing.transform;
-        var uvs = new IdentityHashMap<Uv, Uv>();
+        var uvs = new IdentityHashMap<TextureCoordinate, TextureCoordinate>();
         var shadings = new IdentityHashMap<Shading, Shading>();
         for (var f : source.facets) {
             var positions = new ArrayList<double[]>(f.positions().size());
@@ -592,9 +617,19 @@ public final class Mesh {
 
     /** The side of a frustum from radius {@code r0} at {@code z0} to {@code r1} at {@code z1}, lit as a cone. */
     void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material) {
+        frustum(f, r0, r1, z0, z1, n, material, null);
+    }
+
+    /** One casing atlas spans the diffuser to the inlet collar. The even angular grid puts a facet edge at the seam. */
+    void casingFrustum(Frame f, double r0, double r1, double z0, double z1, int sides, double casingStart, double casingEnd) {
+        var axial = new Uv(f.along(casingStart), f.axis, 0, casingEnd - casingStart);
+        frustum(f, r0, r1, z0, z1, sides, Material.TURBINE_CASING, axial);
+    }
+
+    private void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material, Uv casingAxial) {
         n = detail.sides(n);
         if (z1 < z0) {
-            frustum(f, r1, r0, z1, z0, n, material);
+            frustum(f, r1, r0, z1, z0, n, material, casingAxial);
             return;
         }
         double chord = 2 * Math.max(r0, r1) * DeterministicMath.sin(Math.PI / n), slope = (r0 - r1) / Math.max(EPS, z1 - z0);
@@ -605,8 +640,6 @@ public final class Mesh {
             double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
             var p0 = f.at(a0, r0, z0);
             var p1 = f.at(a1, r0, z0);
-            var w0 = f.at(a0, rWide, zWide);
-            var around = new Uv(w0, neg(unit(sub(f.at(a1, rWide, zWide), w0))), -i * chord, material.period());
             var polygon = new ArrayList<double[]>(4);
             polygon.add(p0);
             polygon.add(p1);
@@ -616,7 +649,17 @@ public final class Mesh {
             } else polygon.add(f.along(z1));
             if (r0 <= EPS) polygon.remove(1);
             if (polygon.size() < 3) continue;
-            add(polygon, f.along((z0 + z1) / 2), shading, material, around, along);
+            if (casingAxial == null) {
+                var w0 = f.at(a0, rWide, zWide);
+                var around = new Uv(w0, neg(unit(sub(f.at(a1, rWide, zWide), w0))), -i * chord, material.period());
+                add(polygon, f.along((z0 + z1) / 2), shading, material, around, along);
+            } else {
+                double turn = (i + .5) / n, mid = 2 * Math.PI * turn;
+                double middleV = turn < .5 ? .5 - turn : 1.5 - turn;
+                var radial = sub(f.at(mid, 1, 0), f.origin);
+                var angular = new CasingAngle(f.origin, radial, cross(f.axis, radial), middleV);
+                add(polygon, f.along((z0 + z1) / 2), shading, material, casingAxial, angular);
+            }
         }
     }
 
@@ -1149,7 +1192,8 @@ public final class Mesh {
     }
 
     /** The polygon cut where a texture coordinate crosses whole tiles. */
-    private static List<Tile> tiles(List<double[]> polygon, Uv uv) {
+    private static List<Tile> tiles(List<double[]> polygon, TextureCoordinate coordinate) {
+        if (!(coordinate instanceof Uv uv)) return List.of(new Tile(polygon, 0));
         double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
         for (var p : polygon) {
             double t = uv.at(p);

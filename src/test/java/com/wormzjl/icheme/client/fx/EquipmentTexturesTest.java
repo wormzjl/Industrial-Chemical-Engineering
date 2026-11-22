@@ -115,7 +115,7 @@ class EquipmentTexturesTest {
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + ".png")), matcher.group(2) + " is missing");
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + "_n.png")), matcher.group(2) + " has no normal map");
         }
-        assertEquals(28, found, "three relief, 24 original plain finishes and the placed mill steel");
+        assertEquals(32, found, "six relief, 25 plain finish bindings and the placed mill steel");
     }
 
     @Test
