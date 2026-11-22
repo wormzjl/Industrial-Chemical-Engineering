@@ -133,7 +133,7 @@ class StillHeadTest {
             0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
             0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
             0.0, 0.0, 0.0, 0.0, 0.0,
-            0.0, 0.0, 0.0, 0.0, 0.0};
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
         assertEquals(model.hydrocarbon.componentCount() + 1, pot.length, "the network's basis, water last");
         double outlet = 303.15, diameter = BatchStill.columnDiameter(new BatchStill.Design(.5, BatchStill.Heater.SOLID, true, 4).rating());
         assertFalse(new StillColumn(new NetworkStageThermo(model), BatchStill.ATMOSPHERIC).solve(pot, 4, 1, outlet, null).converged(), "the trays do not solve here");

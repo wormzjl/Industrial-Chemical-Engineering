@@ -153,4 +153,6 @@ Batch still 2026-11-09 (batch `2026-11-09-batch-distiller`, W2): `EngineeringExp
 
 Gas blanketing 2026-11-11 (batch `2026-11-11-gas-blanketing`, `4c3130472`, `09e106041`): `EngineeringExport` emits `VERTICAL_BLANKET`, `LENGTHWISE_BLANKET`, `LENGTHWISE_BLANKET_SMALL` (a 1.5 m by 4 m lying drum) and the valve alone, `GAS_BLANKETING_VALVE`; with the pressure safety valve beside it, `VERTICAL_VALVES`, `LENGTHWISE_VALVES`, `LENGTHWISE_VALVES_SMALL`, `VERTICAL_VALVES_WIDE` (3 m by 6 m), and the valve alone and on a pipe, `PRESSURE_SAFETY_VALVE`, `PRESSURE_SAFETY_VALVE_ON_PIPE`. A scene id with `_BLANKET` or `_VALVES` adds the valves' meshes (`ShapeRasterizer.blanketValve`, `reliefValve`). The owner judges the drawings.
 
+Desalter 2026-11-18 (batch `2026-11-16-solute-reaction-system`, WP6 P1, `7324cc92c`): `EngineeringExport` emits the electric desalter at three sizes, `DESALTER_SMALLEST` (2 m by 6 m), `DESALTER_LONG` (3.5 m by 24 m, two transformers) and `DESALTER_LARGEST` (5 m by 32 m).
+
 The cabin and vertical heater selections include their smallest and largest sizes for inspecting the supports and burner piping. The cabin selection also includes the single-cell reference.

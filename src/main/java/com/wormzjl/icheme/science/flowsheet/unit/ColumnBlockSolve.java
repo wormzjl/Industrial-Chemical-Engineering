@@ -49,6 +49,8 @@ final class ColumnBlockSolve implements Calculation.Law {
     private final ColumnDoor door;
     private final int components;
     private @Nullable V3NeuralSeed warm;
+    /** What the last solve took in, fluid alone: the feed, then the steam rows (WP8a: their tags pool into the products). */
+    private List<FlowStream> inlets = List.of();
     private @Nullable V3ColumnDisplayResult display;
     /** The basis of the last input solved, on which its profile's fractions stand. */
     private @Nullable V3ComponentBasis basis;
@@ -113,6 +115,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         var thermo = u.thermo();
         var feed = board.stream(u.wire(FEED));
         if (feed.empty()) {
+            inlets = List.of();
             write(board, report, null, null, 0, 0, SolidInventory.EMPTY, 0);
             leave(report);
             return;
@@ -128,6 +131,10 @@ final class ColumnBlockSolve implements Calculation.Law {
             supplies.add(stream);
             heatIn += stream.enthalpy();
         }
+        var took = new ArrayList<FlowStream>();
+        took.add(feed);
+        took.addAll(supplies);
+        inlets = List.copyOf(took);
         if (Double.isNaN(feedTray)) feedTray = feed.pressure();
         report.start(warm == null ? Report.Start.LEARNED : Report.Start.LAST);
         FlowStream flashed;
@@ -383,15 +390,30 @@ final class ColumnBlockSolve implements Calculation.Law {
      */
     private void write(Board board, Report report, @Nullable V3ColumnResult result, @Nullable Ejected ejected, double condenser, double water,
                        SolidInventory solids, double sensible) {
-        u.write(board, report, OVERHEAD, product("overhead_vapor", result));
-        u.write(board, report, DISTILLATE, product("distillate_liquid", result));
-        u.write(board, report, WATER, ejected != null ? ejected.water() : product(FREE_WATER, result));
-        var bottoms = product("bottoms_liquid", result, solids);
-        u.write(board, report, BOTTOMS, bottoms);
+        var ports = new ArrayList<>(List.of(OVERHEAD, DISTILLATE, WATER, BOTTOMS));
+        var streams = new ArrayList<>(List.of(product("overhead_vapor", result), product("distillate_liquid", result),
+                ejected != null ? ejected.water() : product(FREE_WATER, result), product("bottoms_liquid", result, solids)));
+        for (var draw : door.draws()) {
+            ports.add(drawPort(draw));
+            streams.add(product(String.format(Locale.ROOT, "side_liquid_tray_%02d", draw.tray()), result));
+        }
+        // The tags: what the feed, the steam and an ejector's motive steam brought, in the world's order: the bottom's records
+        // in the sump (WP8c, BottomSite), the acid and base gases split on the sour water at the top (WP8b, TopSplit), the
+        // rest into the products by the running column's rule (TagSplit, WP8a), a dissolved tag to the bottoms.
+        var took = new ArrayList<>(inlets);
+        if (ejected != null) took.add(ejected.steam());
+        var bottom = com.wormzjl.icheme.science.flowsheet.SheetReactions.bottom(u.thermo(), com.wormzjl.icheme.science.flowsheet.SheetTags.mix(u.thermo(), took), streams, 3, door.diameter(), report);
+        if (bottom.bottoms() != streams.get(3)) {
+            report.leaves(0, streams.get(3).enthalpy() - bottom.bottoms().enthalpy());
+            streams.set(3, bottom.bottoms());
+        }
+        var tagged = com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report);
+        for (int k = 0; k < 4; k++) u.write(board, report, ports.get(k), tagged.get(k));
+        var bottoms = tagged.get(3);
         if (u.wire(REBOILER_IN) != null) board.link(reboilerHeat(), -(door.reboilerDuty() + sensible));
         if (u.utilities().feeds().containsKey(REBOILER_IN)) board.link(bottomsTemperature(), bottoms.empty() ? Double.NEGATIVE_INFINITY : bottoms.temperature());
         for (var row : door.steam()) if (u.wire(steamPort(row)) != null) board.link(steamStage(row), result == null ? Double.NEGATIVE_INFINITY : stages.getOrDefault(row.stage(), Double.NEGATIVE_INFINITY));
-        for (var draw : door.draws()) u.write(board, report, drawPort(draw), product(String.format(Locale.ROOT, "side_liquid_tray_%02d", draw.tray()), result));
+        for (int k = 4; k < ports.size(); k++) u.write(board, report, ports.get(k), tagged.get(k));
         var ledger = result == null ? null : result.dutyLedger().orElseThrow();
         if (u.wire(CONDENSER_IN) != null) {
             board.link(condenserHeat(), -water);
@@ -522,7 +544,7 @@ final class ColumnBlockSolve implements Calculation.Law {
                 offset += population.massKg() * crystal.energyOffset();
             }
             if (offset != 0) report.enters(0, offset);
-            return thermo.atEnthalpy(p, energy + offset, amounts, t, SolidInventory.EMPTY);
+            return thermo.atEnthalpy(p, energy + offset, amounts, t, SolidInventory.EMPTY, stream.tags());
         }
     }
 }

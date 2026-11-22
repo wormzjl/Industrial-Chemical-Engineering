@@ -39,20 +39,20 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`; the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `queueClean`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the constants `CYCLE_TICKS`, `FENCE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN`, `TRACE_KG`, `DIFFERENTIAL` | 1288 |
-| [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 210 |
-| [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity (schema 29 appends each unit's wear) | 88 |
+| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`; the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `queueClean`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the constants `CYCLE_TICKS`, `FENCE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN`, `TRACE_KG`, `DIFFERENTIAL` | 1960 |
+| [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 224 |
+| [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 91 |
 | [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 68 |
-| [`runtime/assembly/ColumnStarts`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/ColumnStarts.java) | From a complete assembly report to a start request (`build`, `port`): ports, the condenser's water sides, the air condenser's surface, the reboiler's and pumparound coolers' heat sides, the fan sides and the pumps' movers | 151 |
+| [`runtime/assembly/ColumnStarts`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/ColumnStarts.java) | From a complete assembly report to a start request (`build`, `port`): ports, the condenser's water sides, the air condenser's surface, the reboiler's and pumparound coolers' heat sides, the fan sides and the pumps' movers | 159 |
 | `runtime/fluid/FluidWorldAuthority` (`startColumn`, `stopColumn`, `editColumn`, `columnRemoved`, `columnView`, `columnCondenser`, `columnAlarms`, `columnLoop`, `columnInstrument`) | Start and Stop as one queued ledger event each; utility sides (`utilitySides`), held members; [runtime-registry.md](runtime-registry.md) | |
 | [`runtime/fluid/SavedEquipment`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/SavedEquipment.java) | Reads the built shape by origin for a solve and for assembly member inputs. Uses the registry's build facts and caches the saved-shell search for older worlds. | |
-| [`science/fluid/network/PortPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PortPlan.java), `PassiveStepSolver.ports` | One slice's mass target on a port's valve; an outlet's generator stated at its product | 32 |
-| [`science/equipment/ColumnOperatingPoint`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ColumnOperatingPoint.java) | The design's solved input, a shape field of `ColumnTrays` (`operating`): package, assay, components, feed, pressures, condenser, reflux, reboiler, steam, draws, pumparounds; `of(input)`, `fits`, `input(trays, diameter)` | 123 |
-| [`client/gui/common/OperationColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/OperationColumn.java) | The Operation page ([client-equipment-screens.md](client-equipment-screens.md)) | 493 |
+| [`science/fluid/network/PortPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PortPlan.java), `PassiveStepSolver.ports` | One slice's mass target on a port's valve; an outlet's generator stated at its product | 47 |
+| [`science/equipment/ColumnOperatingPoint`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ColumnOperatingPoint.java) | The design's solved input, a shape field of `ColumnTrays` (`operating`): package, assay, components, feed, pressures, condenser, reflux, reboiler, steam, draws, pumparounds; `of(input)`, `fits`, `input(trays, diameter)` | 167 |
+| [`client/gui/common/OperationColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/OperationColumn.java) | The Operation page ([client-equipment-screens.md](client-equipment-screens.md)) | 600 |
 
 ## Main flow
 
-1. **Start.** The Assembly tab queues `AssemblyNetwork.Action.START` through `AssemblyPresentation.act`. A linked DCS
+1. **Start.** The Assembly tab queues `AssemblyNetwork.Action.START` through `AssemblyNetwork.operate` (a `ColumnOperatorQueue` run switch). A linked DCS
    queues Start through `ControlService`. Both reach `AssemblyService.start` at the built column's origin.
    `ColumnStarts.build` reads the saved assembly report and operating point. It resolves ports, boundary valves,
    utilities and powered members from the saved shapes and fluid registrations. `FluidWorldAuthority.startColumn`
@@ -87,7 +87,9 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   parallel, at most `MAXIMUM_CONDENSERS`; `airSurface` is the bare tube of the air condenser's banks as Start found
   them (0: none).
 - `Station`: `port`, `index`, `device` (0 while stopped, and for a station its design lost), `valve`, `account` (moles
-  by component on the world axis, and energy) and `solids` (inert solids at that port; crystals melt on arrival).
+  by component on the world axis, and energy), `solids` (inert solids at that port; crystals melt on arrival) and
+  `tags` (`AccountTags`: kg per tag id on the world axis, immutable, null for none stated: the account's default
+  profile). An id the catalog lacks is kept and written back; `ColumnOperation` skips it and logs it once.
 - A port device is a VOID (inlet) or GENERATOR (outlet) in the cell on the valve's column side, on
   `PhysicalFluidTopology.PORT_LANE` (one past the rack places), facing the valve, with the valve's geometry and one BULK
   port; its spec's composition means nothing (`PortPlan` states an outlet's product each slice). A port stands in for
@@ -99,6 +101,11 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 - Plans and bookings map the accounts (world list) to each island's own list by id (`PortAccounts.onIsland`,
   `onWorld`); `compounds(device)` is what an outlet port may deliver, and `grow(submit)` queues one registration edit
   per port whose account holds a compound its island lacks, so the island recompiles with it on the engine's schedule.
+  Tags map the same way (`PortAccounts.tagsOnIsland`, `tagsOnWorld`); a station's record and the catalog's tag axis
+  meet in one pair, `AccountTags.onAxis` and `AccountTags.of`.
+- A null station becomes explicit (its moles' defaults, `ColumnOperation.explicit`) at the unit's first cycle and
+  before it is removed; `WorldTopologyLedger.removeColumn` refuses a null station that holds moles and books the
+  stations' tags by id as destroyed. `accountTags` is the live total, the defaults of null stations included.
 
 **The fence.** A column and its islands advance on the online clock but not together:
 
@@ -159,6 +166,55 @@ melts there (`melted`) with its stored energy made true by its offset; an inert 
 An outlet's account is debited exactly what the step gave (`PortAccounts.debit`); the difference between given and
 debited energy goes to the condenser's total, owed to the cooling water if the port offered its product below the
 table's `waterBelow` as of the fence, else to the air, in the totals alone. An overdraw logs `column status=OVERDRAWN`.
+Tags book with the moles: an inlet's account takes the tag pass's bookings at its port node, an outlet's is debited
+what its plan carried (`PortPlan.tags`, the account's tags per mole). An island whose pass did not run (no node held
+tags) books its moles' default tags. The cycle splits the feed's tags with `TagSplit`: a bound or acid-gas tag and
+every account follow their carrier's split (rule A, closed to the bit); a dissolved tag goes to the bottoms, on its cut
+where the bottoms hold it, else on the bottoms' heaviest cut that carries it (`TagModel.heaviestCut`). A dissolved tag
+spread `holdup` (salt, hydrolysable chloride) is pooled whole and placed on the bottoms' cuts that carry it by their mass
+times their holdup weight (`TagModel.cutWeights`, `TagModel.spread`), so each cut's kg per kg stands in the ratio of the
+weights. A credit carries
+the tags and solids it gave.
+
+Before `TagSplit`, on a world model whose tag axis has a speciation plan (`TagModel.speciation`), the acid and base gases
+take the top (`TopSplit`): inside the column there is no free water, so each entry's total `N` (the compound the
+cycle took plus its ion tag's kg over its molar mass, signed) leaves at the top, and in the receiver the speciation law
+(`Speciation.solve`, no caustic) splits it on the cycle's `SOUR_WATER` water at that product's temperature: the ions on
+the sour water's water carrier, the molecular part whole to `OFF_GAS`, else `DISTILLATE`, else the compound's own row.
+`F` is `SoluteExchange.fugacityPerMole` over the cycle's off gas (as a vapour), distillate and sour water (as liquids).
+`N ≤ 0` (a debt) leaves the compound at 0 and the debt at the feed. The entries' rows never reach `TagSplit`. The
+products are the step's with the compounds moved, priced at each product's own row of `r.enthalpy` (its enthalpy per mass
+times the molar mass); `step` is not run again (the move is parts per billion of a product in `ColumnTagsTest`). The
+conversion is booked in the ledger (`WorldTopologyLedger.converted`): the compound made on the constructed side
+(negative moles on the destroyed side), its energy signed on the constructed side, the tag consumed signed on the
+destroyed side; so the totals' `taken` and `produced` differ by it. `Run.sourPh` keeps the last cycle's pH (NaN where
+none was solved), memory only, for the Operation table.
+
+Before `TopSplit`, the column's bottom is a reaction site (`BottomSite`): what the cycle sends
+to the bottoms (the whole row of a dissolved tag that is no account, else each carrier's bottoms share of its pooled tag)
+stands in the sump for `τ = Sump.volume / (bottoms moles × Sump.molarVolume / cycle seconds)` at the bottoms product's
+temperature. `SplitTable.Sump` is built by the solve: the normal level (`ColumnTrays.sumpVolume`: the low level plus half
+the span, over the solve's cross-section) and the bottoms' liquid volume per mole from the solve's own flash of that
+product; `Sump.NONE` at a prescribed drop or a hand table (no site). The catalog's `column_bottom` records act in their
+order: the at-once ones on the starting amounts first (caustic takes its chloride before any of it hydrolyses), the
+first-order ones by the passage form on what is left, then the at-once ones again (the cores made coke); a record acting
+in both passes sums its `converted` and `share`; there is no free water in the sump. Of a made tag that becomes a solid (the coke) 60 %
+stays in the oil and 40 % is the tray deposit (`BottomSite.DEPOSIT_SHARE`), which joins the trays' solid share
+(`ColumnWear.share`). After those records the thermal cracking record acts where the sump lies in its window (613 K, oil;
+`SiteReaction.crack`): `X_c = 1 - exp(-k_c(T) τ)` of each cut's bottoms-bound reacting mass (its bottoms moles'
+mass less the sump's spent tags and its `cracked`; the `cracked` the asphaltenes' and resins' records leave stays for a
+vessel downstream), a cut whose products the list holds turning at once into them by `CrackingPlan.apply`, any other
+keeping it as `cracked`; `BottomSite.Result.moles` is the bottoms' change of moles. The result is applied in one place:
+the cracking's moles move as `TopSplit`'s do, the law's gases and hydrogen sulfide to `OFF_GAS` where the table has one
+(else, like the liquids, to the bottoms), each at its product's price (`ColumnOperation.crackingGases`); the tags' net
+consumption, the moles made and their energy less the heat through `WorldTopologyLedger.converted`; the heat off the
+bottoms product's energy before it is credited. The hydrolysis's acid then leaves at the top in the same cycle.
+`Run.residence` and `Run.conversions` keep the last cycle's, memory only.
+
+The column is one wall, read at its spots from the cycle's own feed, products and tags after the top's split
+(`ColumnParts`: the feed as it entered, the bottom, each side draw, the top at the probes' readings, the condenser at the
+sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; the trip and notices name no spot:
+[integrity.md](integrity.md#columns).
 
 **Solves** (`request`, `applied`, `done`):
 
@@ -268,10 +324,12 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
   running, set points, stations, totals, condenser water sides, leaving, `airSurface`, utilities, members). Append-only;
   a field's default is the behaviour before it (no utilities: the duties stay free until the next Start; no members:
   nothing draws). Corpora: `src/test/resources/compat/fluid/schema-6/`, `schema-8/`, `schema-9/`, `schema-21/`.
+  Facts schema 37: each station's tags after its solids, absent = null (`schema-37/`).
 - **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` after
   the queued events (table, enthalpies, `tableTick`, `applied`, `solvedCondenser`, levels and credits, the water and air
-  fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties). A state that does not validate is dropped and that unit
-  solves again. On a rebuild, accounts and totals map onto the current axis, a removed component or solid is booked
+  fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties; from format 54 each
+  credit's solids and tags after its product, and the table's sump after its pumparounds' draw temperatures). A state that does not validate is dropped and that unit
+  solves again. On a rebuild, accounts, their tags (`FluidFacts.Axis.tagsById`) and totals map onto the current axis, a removed component or solid is booked
   (`Restated`), `FluidFacts.settled` settles each unit on what stands, and `refresh` restores a run if the state's axis
   equals the current one and every product has a station.
 - Not saved: arrival spans, the utilities' debts, the fans, the conditions, the refused set points and state, the
@@ -292,6 +350,9 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 |---|---|---|
 | Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`) |
 | Held devices, ports | `startColumn`, `PhysicalFluidTopology` | `ColumnSuspensionTest` |
+| Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
+| The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the cracking, the sump's residence | `BottomSite`, `SiteReaction.crack`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, `withoutAnOffGasTheCrackedGasStaysInTheBottoms`) |
+| The acid and base gases at the top: the sour water's ions and pH, the off gas, a total condenser, the ledger's conversion | `ColumnOperation`, `TopSplit`, `WorldTopologyLedger.converted` | `TopSplitTest`, `ColumnTagsTest` (`aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons`, `withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas`, `withoutASourWaterAllTheAcidIsItsGasInTheDistillate`) |
 | Fresh solves with unloaded equipment | `SavedEquipment`, `ColumnOperation` | `ColumnRunTest` (`aColdReloadAsksForAFreshSolveFromTheRegistryOrAnOlderSavedShell`, `aLegacyShapeMissIsReadAgainWhenItsChunkLoads`) |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |
@@ -317,7 +378,7 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   timing.
 - A boundary valve's target changes each slice: identity comparisons that decide "same line" ignore a flow valve's
   target (`PassiveNetwork.Pipe.Identity.line`).
-- `ScheduledTransfer` is not a port; it has no runtime producer.
+- `ScheduledTransfer` is not a port; its one runtime producer is a desalter's field (`Separators`).
 - A vacuum column (one with an ejector) does not run: `ColumnStarts` and `AssemblyService.operation` refuse it.
 - A running column is mechanically still joined: read `suspendedBy` first when you walk the registry.
 - A refusal that never ends (a stopped service, or the world's lambda refusing because the feed port is in no island)
@@ -329,4 +390,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `6ecad1e2d`, 2026-11-21.
+**Snapshot:** `ed057125b`, 2026-11-22.

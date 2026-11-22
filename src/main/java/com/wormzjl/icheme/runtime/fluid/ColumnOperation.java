@@ -23,6 +23,12 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.plant.column.TagSplit;
+import com.wormzjl.icheme.science.plant.column.TopSplit;
+import com.wormzjl.icheme.science.plant.column.BottomSite;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
@@ -120,12 +126,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         final ArrayDeque<Owed> owed=new ArrayDeque<>();
         final ArrayDeque<Duty> rates=new ArrayDeque<>();
     }
-    /** Arrivals at an inlet over online ticks {@code start} to {@code end}, with their solids: already in the account, a cycle takes none of it before its time. */
-    record Span(long start,long end,Account arrived,SolidInventory solids) {}
+    /** Arrivals at an inlet over online ticks {@code start} to {@code end}, with their solids and tags (WP7a, world axis): already in the account, a cycle takes none of it before its time. */
+    record Span(long start,long end,Account arrived,SolidInventory solids,TagSet tags) {}
     /** What an outlet gave over online ticks {@code start} to {@code end}, mol: already off the account. */
     record Gift(long start,long end,double moles) {}
-    /** A cycle's product credited to an outlet at {@code tick}, and the solids it moved there. */
-    record Credit(long tick,Account product,SolidInventory solids) {}
+    /** A cycle's product credited to an outlet at {@code tick}, the solids it moved there and its tags (WP7a, world axis; null: the default profile on its moles). */
+    record Credit(long tick,Account product,SolidInventory solids,TagSet tags) {}
     /** An inlet account's level after the cycle at {@code tick}, mol, and the rate the column demanded there, mol/s (0: nothing). */
     record Level(long tick,double held,double rate,double molarMass) {}
     /** A running column's state (plan section 12: the split table, the cycle clock, the windows). */
@@ -173,6 +179,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         Debt debt(Utility utility){return debts.computeIfAbsent(utility,k->new Debt());}
         /** The air condenser's fans at the last cycle, a share of full speed, and their power, W (U2; NaN: no fans known). */
         double fans=Double.NaN,fanPower=Double.NaN;
+        /**
+         * The sour water's pH at the last cycle (WP7c, plan 7.4 at the receiver; NaN where none was solved). Memory only; read
+         * by the Operation page's Reactions table (WP9 P3, OperationView.sourPh).
+         */
+        double sourPh=Double.NaN;
+        /**
+         * The bottom's reaction site at the last cycle (WP7d): its residence time, s (0: no site ran), and each bottom record's
+         * share (BottomSite.Result.share, in the order of the catalog's bottom records; null: none). Memory only; the Operation page's Reactions table reads it (WP9 P3).
+         */
+        double residence;double[] conversions;
         /** The fan sides that had no power at the last cycle (W5): their fans stood. Memory only. */
         final Set<Long> unpoweredFans=new HashSet<>();
         final Map<Long,ArrayDeque<Span>> spans=new HashMap<>();
@@ -192,11 +208,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** The draw curves in force with the table at {@code tick}. */
         List<com.wormzjl.icheme.science.fluid.network.HeatCurve> curvesAt(long tick){return before!=null&&tick<applied?curvesBefore:curves;}
         /**
-         * The wall's corrosion on the bottoms liquid of {@link #corroded} (WP8, plan section 13.1): its rate on the unit's material,
-         * mm/y, and what governs it (null for none). State, computed once per installed table; a reload computes it again.
+         * The wall's attack as the last cycle that took feed rated it (WP7g, the column one wall): what governs its worst spot
+         * (null for none), whether that spot is wet and its pH (NaN for none). A cycle that takes no feed keeps them (the
+         * column stands full). Memory only: after a load none until feed comes.
          */
-        SplitTable corroded;double corrosion;com.wormzjl.icheme.science.integrity.Mechanism corroding;
-        /** The last cycle's solid mass share and the wall's whole rate there, mm/y (WP8). Memory only. */
+        com.wormzjl.icheme.science.integrity.Mechanism wallMechanism;
+        boolean wallWet;
+        double wallPh=Double.NaN;
+        /** The governing spot and every spot the last cycle that took feed read (WP7g), for the tests and the diagnostics; never shown or saved. */
+        com.wormzjl.icheme.science.integrity.ColumnParts.Part wallPart;
+        List<com.wormzjl.icheme.science.integrity.ColumnParts.Read> spots=List.of();
+        /** The feed spot the last flash of a taken feed gave (WP7g); a failed flash keeps it. Memory only. */
+        com.wormzjl.icheme.science.integrity.ColumnParts.Read feedSpot;
+        /** The last cycle's solid mass share and the wall's rate there, its worst spot's (its corrosion, and the solids' erosion at the bottom), mm/y (WP8; WP7g). Memory only. */
         double share,wallRate;
         Run(long unit,long nextCycle){this.unit=unit;this.nextCycle=nextCycle;}
         /** The table in force at {@code tick}. */
@@ -209,6 +233,27 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private final double[] weights;
     /** The network's component ids, water last. */
     private final List<String> axis;
+    /**
+     * The world list's tag axis (WP7a): the stations' tags are on it. An operation built on a bare list (no model) has an axis of
+     * no tags on that list, and its stations carry none.
+     */
+    private final TagModel tags;
+    /** The world model (WP7c): the receiver's fugacity coefficients; null on a bare list, where the acid and base gases split as tags. */
+    private final FluidThermodynamics thermo;
+    /** The catalog's records whose sites hold the column's bottom (WP7d), in the catalog's order; none on a bare list. */
+    private final List<com.wormzjl.icheme.science.reaction.Reaction> bottomRecords;
+    /** The tag amounts an outlet gave beyond what its account held, each logged {@code OVERDRAWN} (WP7a): a count the tests read. */
+    int overdrawnTags;
+    /** The largest relative change of a product's moles by the acid and base gases' split (WP7c), over every cycle: a figure the tests read. */
+    double largestMove;
+    /** Unit {@code unit}'s sour water pH at its last cycle (WP7c), NaN where none was solved or the unit has not run. */
+    double sourPh(long unit){var r=runs.get(unit);return r==null?Double.NaN:r.sourPh;}
+    /** Unit {@code unit}'s last cycle as {@code ColumnCycle.step} gave it (before the gases' split), or null. */
+    ColumnCycle.Step lastStep(long unit){var r=runs.get(unit);return r==null?null:r.last;}
+    /** Unit {@code unit}'s bottom site at its last cycle (WP7d): its residence time, s, 0 where none ran. */
+    double residence(long unit){var r=runs.get(unit);return r==null?0:r.residence;}
+    /** Unit {@code unit}'s trays' solid share at its last cycle (WP8; with WP7d's deposit). */
+    double solidShare(long unit){var r=runs.get(unit);return r==null?0:r.share;}
     private final Map<Long,Run> runs=new TreeMap<>();
     /** Each port device's unit and station, from the ledger's running units. */
     private final Map<Long,Long> portUnits=new HashMap<>();
@@ -265,9 +310,38 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     double condenserHoldSeconds(){return CONDENSER_HOLD_CYCLES*cycleSeconds();}
 
     public ColumnOperation(WorldTopologyLedger topology,PhysicalRegistry registry,IslandCoordinator coordinator,List<String> axis,double[] weights) {
+        this(topology,registry,coordinator,axis,weights,new TagModel(List.of(),new double[0][],weights,new boolean[0][],nan(weights.length)),null);
+    }
+    /** The running columns of the world model {@code world}: its list, its molar masses and its tag axis (WP7a). */
+    public ColumnOperation(WorldTopologyLedger topology,PhysicalRegistry registry,IslandCoordinator coordinator,FluidThermodynamics world) {
+        this(topology,registry,coordinator,world.components(),world.molecularWeights(),world.tagModel(),world);
+    }
+    private ColumnOperation(WorldTopologyLedger topology,PhysicalRegistry registry,IslandCoordinator coordinator,List<String> axis,double[] weights,TagModel tags,FluidThermodynamics thermo) {
+        this.thermo=thermo;
+        this.bottomRecords=thermo==null||thermo.catalog()==null?List.of():thermo.catalog().reactions().stream().filter(x->x.sites().contains(com.wormzjl.icheme.science.reaction.Reaction.Site.COLUMN_BOTTOM)).toList();
         this.topology=Objects.requireNonNull(topology);this.registry=Objects.requireNonNull(registry);this.coordinator=Objects.requireNonNull(coordinator);this.weights=weights.clone();this.axis=List.copyOf(axis);if(axis.size()!=weights.length)throw new IllegalArgumentException("One weight per component");
+        this.tags=Objects.requireNonNull(tags);if(tags.carrierCount()!=axis.size())throw new IllegalArgumentException("A tag axis on the column's list");
         refresh();
     }
+    private static double[] nan(int n){var out=new double[n];Arrays.fill(out,Double.NaN);return out;}
+    /**
+     * Per compound of the list whether the thermal cracking law's products leave a column's bottom with the off-gas (T3
+     * stage 3): the law's gas compounds and hydrogen sulfide; none without a cracking plan.
+     */
+    private boolean[] crackingGases() {
+        var out=new boolean[axis.size()];var plan=tags.cracking();if(plan==null)return out;
+        for(var g:plan.table().law().gas()){int i=axis.indexOf(g.compound());if(i>=0)out[i]=true;}
+        int h=axis.indexOf(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE);if(h>=0)out[h]=true;
+        return out;
+    }
+    /** Whether this operation carries tags (WP7a): its axis has tag records. */
+    private boolean tagged(){return tags.tagCount()>0;}
+    /** {@code a} less {@code b} on the world tag axis: an account's row keeps its sign, every other row is never below 0. */
+    private TagSet less(TagSet a,TagSet b){return tags.set(tags.less(a.kg(),b.kg()));}
+    /** {@code set} times {@code share} on the world tag axis. */
+    private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.set(kg);}
+    /** No tags on the world tag axis. */
+    private TagSet none(){return tags.set(new double[tags.tagCount()][axis.size()]);}
 
     /**
      * Stops unit {@code unit} (plan 4.1): one queued event ({@code submit}) releases what it holds and takes its ports out.
@@ -279,7 +353,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public void stop(long unit,boolean leaves,java.util.function.Consumer<List<WorldTopologyLedger.Edit>> submit) {
         var u=topology.column(unit);if(u==null)return;
         if(leaves&&!u.leaving())topology.column(u=u.leave());
-        if(!u.running()){if(leaves)topology.removeColumn(unit);return;}
+        if(!u.running()){if(leaves){topology.column(explicit(u,tags));topology.removeColumn(unit);}return;}
         var edits=new ArrayList<WorldTopologyLedger.Edit>();
         for(var s:u.stations())if(s.device()!=0&&registry.registrations().containsKey(s.device()))edits.add(new WorldTopologyLedger.Edit(s.device(),null));
         for(var r:registry.registrations().values())if(r.device().suspendedBy()==unit)
@@ -325,7 +399,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     private void stopped(ColumnUnit u) {
         topology.column(u.withStations(false,u.stations().stream().map(s->s.withDevice(0)).toList()));
-        if(u.leaving())topology.removeColumn(u.id());
+        if(u.leaving()){topology.column(explicit(topology.column(u.id()),tags));topology.removeColumn(u.id());}
         refresh();
         com.wormzjl.icheme.IChemE.LOGGER.info("column status=STOPPED master={},{},{} unit={}",u.master().x(),u.master().y(),u.master().z(),u.id());
     }
@@ -353,7 +427,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The draw curves are not saved (D6): a unit whose pumparounds have cooler sides solves once to sample them.
         for(var utility:utilities(u))if(utility.kind()==Utility.Kind.PUMPAROUND&&!sideList(u,utility).isEmpty())r.rebuildProbes=true;
         for(var l:s.levels())r.levels.computeIfAbsent(l.device(),d->new ArrayDeque<>()).addLast(new Level(l.tick(),l.held(),l.rate(),l.molarMass()));
-        for(var c:s.credits())r.credits.computeIfAbsent(c.device(),d->new ArrayDeque<>()).addLast(new Credit(c.tick(),c.product(),SolidInventory.EMPTY));
+        for(var c:s.credits())r.credits.computeIfAbsent(c.device(),d->new ArrayDeque<>()).addLast(new Credit(c.tick(),c.product(),c.solids(),AccountTags.onAxis(c.tags(),tags)));
         return r;
     }
     /** A unit's engine state into the ledger after each cycle, so a save carries it: the windows older than the plans can still read are dropped. */
@@ -364,7 +438,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var levels=new ArrayList<ColumnUnit.State.Level>();
         for(var e:new TreeMap<>(r.levels).entrySet()){asOf(e.getValue(),Level::tick,through);for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
         var credits=new ArrayList<ColumnUnit.State.Credit>();
-        for(var e:new TreeMap<>(r.credits).entrySet()){asOf(e.getValue(),Credit::tick,through);for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product()));}
+        for(var e:new TreeMap<>(r.credits).entrySet()){asOf(e.getValue(),Credit::tick,through);for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags)));}
         topology.column(u.withState(new ColumnUnit.State(r.table,r.enthalpy,r.tableTick,r.applied,r.solvedCondenser,levels,credits,r.probes)));
     }
     /** A unit's first cycle: the next multiple of the cycle after now, staggered by its identity. */
@@ -421,7 +495,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var r=u.running()?runs.get(unit):null;var set=u.setpoints();
         var trays=OperationView.Trays.design(design==null?null:design.hydraulicsAt(diameter));
         if(r==null)return new OperationView(OperationView.Phase.STOPPED,List.of(),0,null,
-                "STOPPED",false,true,set,null,List.of(),List.of(),null,trays,wear(u,0));
+                "STOPPED",false,true,set,null,List.of(),List.of(),null,trays,wear(u,(Run)null));
         var t=r.table;var step=r.last!=null&&!r.last.tripped()?r.last:null;
         var bookedTable=step==null?null:r.lastTable;
         double seconds=r.lastSeconds;
@@ -517,8 +591,56 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var air=u.airSurface()>0?new OperationView.AirCondenser(
                 bookedTable==null?Double.NaN:step.condenser()*(1-bookedTable.waterShare())/seconds):null;
         return new OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
-                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r.wallRate),
-                compositions,air,null);
+                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r),
+                compositions,air,null).withReactions(r.sourPh,bottom(r));
+    }
+
+    /**
+     * The contents of unit {@code unit}'s streams on {@code axis} (the owner's 2026-11-22 "show the whole stream content below
+     * the composition"): the feed's held stock where it states tags, and each product's last cycle (its newest credit: the
+     * product's moles and the tags the cycle gave them); the whole stream's readings ({@code StockContents.of}, salt in mg of
+     * sodium chloride per kg of oil) and each carrier's own tags. The sour water reads the column's sour pH. A read of cached
+     * cycle data on the presentation bucket: no flash, no solve. Empty where the column does not run or states no tags.
+     */
+    List<OperationView.Tagged> contents(long unit,com.wormzjl.icheme.science.solute.StockContents.Axis axis) {
+        var u=topology.column(unit);var r=u==null||!u.running()?null:runs.get(unit);
+        if(r==null||axis.tags().carrierCount()!=this.axis.size()||axis.tags().tagCount()!=tags.tagCount())return List.of();
+        var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
+        var out=new ArrayList<OperationView.Tagged>();
+        for(var s:stations) {
+            TagSet held;double[] moles;
+            if(s.port()==Port.FEED) {
+                if(s.tags()==null)continue;
+                held=tagsOf(s);moles=s.account().moles();
+            } else if(!s.port().inlet()) {
+                var log=r.credits.get(s.device());var last=log==null?null:log.peekLast();
+                if(last==null||last.tags()==null)continue;
+                held=last.tags();moles=last.product().moles();
+            } else continue;
+            var tagged=tagged(axis,OperationView.CompositionKind.of(s.port()),s.index(),held,moles,s.port()==Port.SOUR_WATER?r.sourPh:Double.NaN);
+            if(tagged!=null&&out.size()<OperationView.MAX_TAGGED)out.add(tagged);
+        }
+        return out;
+    }
+    /** A stream of {@code moles} holding {@code held} as a view's contents; {@code ph} its free water's (NaN: none); null where it reads nothing. */
+    private OperationView.@Nullable Tagged tagged(com.wormzjl.icheme.science.solute.StockContents.Axis axis,OperationView.CompositionKind kind,int index,TagSet held,double[] moles,double ph) {
+        int water=axis.tags().water();double oil=0;
+        for(int c=0;c<moles.length;c++)if(axis.oil()[c])oil+=Math.max(0,moles[c]);
+        double aqueous=Math.max(0,moles[water]);
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,aqueous,aqueous*axis.tags().molarMassAt(water),Double.NaN);
+        var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
+        if(reading==null)return null;
+        if(!Double.isNaN(ph))reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(reading.sulfur(),reading.nickel(),reading.vanadium(),reading.asphaltenes(),reading.resins(),
+                reading.cracked(),reading.hydrolysableChloride(),reading.cokeFines(),reading.acidNumber(),reading.salt(),ph,reading.stated());
+        var carriers=new ArrayList<OperationView.Carrier>();
+        for(var c:com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock)) {
+            var shares=new ArrayList<OperationView.Share>();
+            for(int t=0;t<axis.tags().tagCount()&&shares.size()<OperationView.MAX_TAGS;t++){double v=c.at(t);if(v>0&&Double.isFinite(v))shares.add(new OperationView.Share(axis.tags().tags().get(t).id(),v));}
+            if(shares.isEmpty()||carriers.size()>=OperationView.MAX_CARRIERS)continue;
+            int i=c.carrier();
+            carriers.add(new OperationView.Carrier(this.axis.get(i),shares,i==water));
+        }
+        return new OperationView.Tagged(kind,index,reading,carriers);
     }
 
     private @Nullable OperationView.Composition nozzleComposition(ColumnUnit.Station station) {
@@ -712,28 +834,39 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         return mass/design.feedRate();
     }
-    /** {@code u}'s trays and wall as its page shows them (WP8): its facts, the wall's rate {@code rate} mm/y. */
-    private static com.wormzjl.icheme.science.plant.column.OperationView.Wear wear(ColumnUnit u,double rate) {
-        double allowance=u.material().allowance(),left=allowance>0?Math.clamp(1-u.wallLoss()/allowance,0,1):0;
-        return new com.wormzjl.icheme.science.plant.column.OperationView.Wear(u.trayFouling(),left,Double.isFinite(rate)&&rate>0?rate:0,u.material());
+    /**
+     * The bottom's reaction site of {@code r}'s last cycle as the Operation page's Reactions table shows it (WP9 P3): its
+     * residence time and each bottom record's share by its id, from the cycle's cached result (no solve); null where none ran.
+     * A record that acts in both passes sums its shares (BottomSite.Result.share): the table shows at most all of it.
+     */
+    private com.wormzjl.icheme.science.plant.column.OperationView.Bottom bottom(Run r) {
+        if(!(r.residence>0)||r.conversions==null)return null;
+        var list=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Conversion>();
+        for(int i=0;i<Math.min(r.conversions.length,Math.min(bottomRecords.size(),com.wormzjl.icheme.science.plant.column.OperationView.Bottom.MAX_RECORDS));i++)
+            list.add(new com.wormzjl.icheme.science.plant.column.OperationView.Conversion(bottomRecords.get(i).id(),Double.isFinite(r.conversions[i])?Math.clamp(r.conversions[i],0,1):0));
+        return new com.wormzjl.icheme.science.plant.column.OperationView.Bottom(r.residence,list);
+    }
+    /**
+     * {@code u}'s trays and wall as its page shows them (WP8; WP7g, one wall): its facts, the wall left over its material's
+     * allowance, the rate of its worst spot as {@code r}'s last cycle that took feed rated it, and that spot's attack (its
+     * mechanism, wet and pH). A stopped column ({@code r} null) at no rate and no attack.
+     */
+    private com.wormzjl.icheme.science.plant.column.OperationView.Wear wear(ColumnUnit u,Run r) {
+        double allowance=u.material().allowance(),left=allowance>0?Math.clamp(1-u.wallLoss()/allowance,0,1):0,rate=r==null?0:r.wallRate;
+        boolean rated=r!=null&&Double.isFinite(rate)&&rate>0;
+        return new com.wormzjl.icheme.science.plant.column.OperationView.Wear(u.trayFouling(),left,rated?rate:0,u.material(),rated?r.wallMechanism:null,rated&&r.wallWet,rated?r.wallPh:Double.NaN);
     }
     /** The role of a column's pressure drop channel, {@code differential_pressure} (W3.3). */
     public static final String DIFFERENTIAL="COLUMN:differential";
     record InstrumentSample(double value,long tick) {}
     ColumnUnit.Probes probes(com.wormzjl.icheme.science.column.v3.V3ColumnInspection accepted,SplitTable table){
         if(accepted==null)return null;
-        var top=accepted.nodes().get(1);var bottom=accepted.nodes().getLast();var reflux=accepted.nodes().getFirst();
         // The cycle meters total feed, including feed water; V3's component vector is hydrocarbon-only.
-        double feed=table.reference().alpha()*table.reference().setpoints().designFeedRate(),refluxMass=0,vapourMass=0;
+        double feed=table.reference().alpha()*table.reference().setpoints().designFeedRate();
         if(!(feed>0))return null;
-        for(int c=0;c<accepted.input().componentBasis().componentCount();c++){
-            int k=axis.indexOf(accepted.input().componentBasis().componentId(c));
-            if(k<0)return null;
-            refluxMass+=reflux.liquidMolPerSecond()*reflux.liquidFractions().get(c)*weights[k];
-            vapourMass+=top.vaporMolPerSecond()*top.vaporFractions().get(c)*weights[k];
-        }
-        int water=axis.indexOf(SplitTable.WATER);if(water>=0)vapourMass+=top.waterVaporMolPerSecond()*weights[water];
-        return new ColumnUnit.Probes(top.pressurePascal(),top.temperatureKelvin(),bottom.pressurePascal(),bottom.temperatureKelvin(),reflux.pressurePascal(),reflux.temperatureKelvin(),refluxMass/feed,vapourMass/feed);
+        // The reader a sheet's column calls too (WP8d, science/plant/column).
+        var i=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.inspected(accepted,axis,weights,SplitTable.WATER);if(i==null)return null;
+        return new ColumnUnit.Probes(i.topPressure(),i.topTemperature(),i.bottomPressure(),i.bottomTemperature(),i.refluxPressure(),i.refluxTemperature(),i.refluxMass()/feed,i.vapourMass()/feed);
     }
     InstrumentSample instrument(long unit,String role,com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind){
         var u=topology.column(unit);var r=runs.get(unit);if(u==null||r==null||r.table==null||r.last==null)return null;
@@ -828,26 +961,55 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** The LEAKING trip (WP8): the wall is through; the column takes nothing until the constructor repairs it, stopped. */
     static final Condition.Active LEAKING=new Condition.Active(Condition.LEAKING,1,-1,"the wall is through: stop the column and repair it with the Equipment Constructor");
     /**
-     * The corrosion rate of {@code u}'s wall on the bottoms liquid of the table in force, mm/y (WP8, plan section 13.1): its
-     * composition (the bottoms' recoveries of the table's feed), its solved temperature and the column's bottom pressure,
-     * the matrix of plan section 6 on its material ({@code CorrosionLaw.inside}). The bottoms is a liquid: its water is its
-     * aqueous part, the rest its oil. Computed once per installed table; 0 where the table has no bottoms or the network's list
-     * has no standard. A column without solids corrodes as a vessel holding its bottoms would.
+     * The spots of {@code u}'s wall as the cycle reads them (WP7e; WP7g, {@link com.wormzjl.icheme.science.integrity.ColumnParts}): the feed as it entered, the
+     * table's feed temperature and pressure with the moles the cycle took ({@code feed}) and their tags ({@code feedKg}, kg
+     * {@code [tag][carrier]}; null: the static contents); each product of table {@code t} with its moles after the top's split
+     * ({@code products}), its solved temperature and pressure, and its tags ({@code shares}, kg {@code [product][tag][carrier]};
+     * null: the standard's static contents and no accounts) read as {@link Integrity} reads a stock's; the top at the probes'
+     * readings with the reflux, their kg per mol of feed over the distillate oil's molar mass; the bottom at the probes' bottom
+     * pressure. Null without the network's standard. A steam inlet is no spot.
      */
-    private double corrosion(Run r,ColumnUnit u) {
-        var t=r.table;if(t==null)return 0;
-        if(r.corroded==t)return r.corrosion;
-        r.corroded=t;r.corrosion=0;r.corroding=null;
-        int k=t.product(Port.BOTTOMS,0);var standard=standards.apply(axis);
-        if(k<0||standard==null||standard.size()!=axis.size())return 0;
-        var p=t.products().get(k);double[] moles=t.split(t.reference().feedFractions())[k];
-        int water=axis.indexOf(SplitTable.WATER);var oil=moles.clone();var aqueous=new double[moles.length];
-        if(water>=0){aqueous[water]=moles[water];oil[water]=0;}
-        double pressure=r.probes!=null?r.probes.bottomPressure():p.pressure();
-        var inside=com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(u.material(),standard.digest(moles,p.temperature(),pressure,oil,aqueous));
-        r.corrosion=Double.isFinite(inside.rate())&&inside.rate()>0?inside.rate():0;r.corroding=inside.mechanism();
-        return r.corrosion;
+    private List<com.wormzjl.icheme.science.integrity.ColumnParts.Read> spots(Run r,SplitTable t,Account feed,double feedPascal,double[][] feedKg,List<Account> products,double[][][] shares,double feedMoles) {
+        var standard=standards.apply(axis);
+        if(standard==null||standard.size()!=axis.size())return null;
+        // The builder a sheet's column calls too (WP8d, science/plant/column).
+        var at=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.Tags.of(tags);
+        var list=new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Product>();
+        // The feed as it entered (WP7g, B): the table's feed temperature at the taken feed's enthalpy and the feed device's
+        // pressure, as the page's feed row shows them (the table's products are its outlets alone), flashed there once: its
+        // liquid oil and free water wet the wall, its tags on their carriers. A flash that fails keeps the last feed spot.
+        boolean flashed=false;
+        if(feed.total()>0&&Double.isFinite(feedPascal)&&feedPascal>0&&thermo!=null) {
+            double kelvin=t.reference().feedTemperature(feed.energy()/feed.total());
+            try {
+                com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.count(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.columnFeedFlashes);
+                var state=thermo.flashTP(kelvin,feedPascal,feed.moles(),()->{});
+                list.add(com.wormzjl.icheme.science.plant.column.ColumnPartsInput.feed(tags,at,0,feed.moles(),kelvin,feedPascal,state.liquidAmountsView().clone(),state.aqueousAmountsView().clone(),feedKg));
+                flashed=true;
+            } catch(RuntimeException refused) {
+                com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.count(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.columnFeedFlashFailures);
+            }
+        }
+        for(int k=0;k<t.products().size();k++) {
+            var p=t.products().get(k);
+            if(p.port().inlet())continue;
+            var n=products.get(k).moles();var kg=shares==null?null:shares[k];
+            list.add(com.wormzjl.icheme.science.plant.column.ColumnPartsInput.product(tags,at,com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()),p.index(),n,p.temperature(),p.pressure(),kg));
+        }
+        com.wormzjl.icheme.science.integrity.ColumnParts.Top top=null;
+        if(r.probes!=null) {
+            int d=t.product(Port.DISTILLATE,0);
+            top=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.top(r.probes.topTemperature(),r.probes.topPressure(),r.probes.refluxPerFeed()*feedMoles,d>=0?products.get(d).moles():null,axis.indexOf(SplitTable.WATER),weights);
+        }
+        var kw=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.kw(tags);var dew=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.dew();
+        var read=com.wormzjl.icheme.science.integrity.ColumnParts.read(standard,list,weights,top,r.probes!=null?r.probes.bottomPressure():Double.NaN,kw,dew);
+        if(flashed){r.feedSpot=read.getFirst();return read;}
+        if(r.feedSpot==null)return read;
+        var kept=new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Read>();kept.add(r.feedSpot);kept.addAll(read);
+        return kept;
     }
+    /** The world tag axis' index of tag {@code id}, -1 for none. */
+    private int tag(String id){for(int q=0;q<tags.tagCount();q++)if(tags.tags().get(q).id().equals(id))return q;return -1;}
     /** The set points the cycle runs on: the accepted ones (W2) at the feed rate it takes, the set one or a control loop's plan below it (W6.3). */
     private Setpoints running(ColumnUnit u,SplitTable table){double rate=feedRate(u);return table==null?u.setpoints().withFeedRate(rate):table.reference().setpoints().withFeedRate(rate);}
     /** A control loop's planned feed rate for a unit, mol/s, NaN for none (W6.3). */
@@ -1133,17 +1295,23 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
 
     /** One cycle at online tick {@code tick} (plan section 5). */
     private void cycle(Run r,long tick) {
-        var u=topology.column(r.unit);var stations=new ArrayList<>(u.stations());
+        var u=topology.column(r.unit);
+        // WP7a: a station of none stated becomes explicit at its first cycle, its moles' default profile.
+        if(tagged()&&u.stations().stream().anyMatch(ColumnUnit.Station::implicitTags))topology.column(u=explicit(u,tags));
+        var stations=new ArrayList<>(u.stations());
         // What each inlet had by the tick: its account less what arrived after it, an interval across the tick shared by time.
-        var available=new HashMap<Long,Account>();var waiting=new HashMap<Long,SolidInventory>();
+        var available=new HashMap<Long,Account>();var waiting=new HashMap<Long,SolidInventory>();var availableTags=new HashMap<Long,TagSet>();
         for(var s:u.stations()) {
             if(!s.port().inlet()||s.device()==0)continue;
-            var later=Account.empty(weights.length);var laterSolids=SolidInventory.EMPTY;var queue=r.spans.get(s.device());
+            var later=Account.empty(weights.length);var laterSolids=SolidInventory.EMPTY;var laterTags=none();var queue=r.spans.get(s.device());
             if(queue!=null) {
                 while(!queue.isEmpty()&&queue.peekFirst().end()<=tick)queue.removeFirst();
-                for(var span:queue){double share=span.start()>=tick?1:(span.end()-tick)/(double)(span.end()-span.start());later=later.plus(span.arrived().part(share));laterSolids=laterSolids.plus(span.solids().scale(share));}
+                for(var span:queue){double share=span.start()>=tick?1:(span.end()-tick)/(double)(span.end()-span.start());later=later.plus(span.arrived().part(share));laterSolids=laterSolids.plus(span.solids().scale(share));laterTags=laterTags.plus(times(span.tags(),share));}
             }
-            available.put(s.device(),s.account().less(later));waiting.put(s.device(),laterSolids);
+            var held=s.account().less(later);available.put(s.device(),held);waiting.put(s.device(),laterSolids);
+            // WP7a: the tags as of the tick, as the moles: what the station holds less each later span's by the same share; a
+            // station of none stated, the default profile on its moles as of the tick.
+            availableTags.put(s.device(),s.tags()==null?tags.defaults(held.moles()):less(tagsOf(s),laterTags));
         }
         var totals=u.totals();
         if(leaking(u)) {
@@ -1221,6 +1389,82 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             }
             publish(r,step.conditions(),levels(r,u,set,available,tick,false));return;
         }
+        // WP7a: the tags the cycle took, by the same uniform share of each inlet as its moles (Account.part), split into the
+        // products by plan 5.4's rule (TagSplit); what has no product to go to stays at the feed.
+        TagSplit.Result tagShares=null;
+        var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;r.residence=0;r.conversions=null;double deposit=0;
+        if(tagged()) {
+            var pooled=new double[tags.tagCount()][axis.size()];var pooledMoles=new double[axis.size()];
+            for(int j=-1;j<steam.size();j++) {
+                var s=j<0?feedStation:station(stations,Port.STEAM,j);if(s==null||s.device()==0)continue;
+                var have=available.get(s.device());var took=j<0?step.feed():step.steam().get(j);
+                double share=have.total()>0?took.total()/have.total():0;if(!(share>0))continue;
+                var taken=times(availableTags.get(s.device()),share);var kg=taken.kg();
+                for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)pooled[q][c]+=kg[q][c];
+                var n=took.moles();for(int c=0;c<n.length;c++)pooledMoles[c]+=n[c];
+                int i=stations.indexOf(s);stations.set(i,s.withTags(AccountTags.of(less(tagsOf(s),taken),s.tags(),tags)));
+            }
+            var productMoles=new double[t.products().size()][];for(int k=0;k<productMoles.length;k++)productMoles[k]=step.products().get(k).moles();
+            // WP7d (plan 7.2, 8.2, 8.5): what the cycle sends to the bottoms stands in the sump for its residence time, the
+            // normal level's volume over the bottoms' volume flow, and the bottom's records act on it (BottomSite) before
+            // TopSplit reads the acid it made and TagSplit the cores and fines. The site's result is applied here, in one
+            // place: its tags' net consumption and its heat through the ledger (no moles), the heat off the bottoms' energy,
+            // the deposit into the trays' solid share below. T3 stage 3: the cracking's change of moles joins it here, as
+            // TopSplit's block moves its compounds: the law's gases (and hydrogen sulfide) to the off-gas where the table has
+            // one, the rest in the bottoms, each at its product's price; the ledger books the moles made and their energy less
+            // the heat the cracking took.
+            int bottom=t.product(Port.BOTTOMS,0);
+            if(bottom>=0&&!step.passing()&&t.sump().known()&&!bottomRecords.isEmpty()) {
+                var bm=productMoles[bottom];double n=0;for(double v:bm)n+=v;
+                double tau=t.sump().residence(n,cycleSeconds());
+                if(tau>0) {
+                    var site=BottomSite.apply(tags,bottomRecords,pooled,pooledMoles,bm,t.products().get(bottom).temperature(),tau);
+                    pooled=site.pooled();r.residence=tau;r.conversions=site.share();deposit=site.depositKg();
+                    var consumed=new TreeMap<String,Double>();
+                    for(int q=0;q<site.consumed().length;q++)if(site.consumed()[q]!=0)consumed.merge(tags.tags().get(q).id(),site.consumed()[q],Double::sum);
+                    var made=new double[axis.size()];double joule=-site.heat();
+                    int offGas=t.product(Port.OFF_GAS,0);var gases=crackingGases();
+                    for(int c=0;c<made.length;c++) {
+                        double d=site.moles()[c];if(d==0)continue;
+                        int k=offGas>=0&&gases[c]?offGas:bottom;var a=products.get(k);var m=a.moles();m[c]+=d;
+                        products.set(k,new Account(m,a.energy()+d*r.enthalpy[k][c]));joule+=d*r.enthalpy[k][c];made[c]+=d;productMoles[k][c]+=d;pooledMoles[c]+=d;
+                    }
+                    if(site.heat()!=0){var a=products.get(bottom);products.set(bottom,new Account(a.moles(),a.energy()-site.heat()));}
+                    topology.converted(made,joule,consumed);
+                }
+            }
+            // WP7c (plan 7.4, 8.3): the acid and base gases leave at the top and split on the sour water in the receiver; their
+            // rows do not reach TagSplit. The products below are the step's with the compounds moved (energy at each product's
+            // own price); the conversion is booked in the ledger.
+            var plan=tags.speciation();TopSplit.Result top=null;
+            if(plan!=null&&thermo!=null) {
+                int gas=t.product(Port.OFF_GAS,0),liquid=t.product(Port.DISTILLATE,0),sour=t.product(Port.SOUR_WATER,0);
+                double kelvin=sour<0?Double.NaN:t.products().get(sour).temperature(),pascal=sour<0?Double.NaN:t.products().get(sour).pressure();
+                var phases=new double[][]{gas<0?null:productMoles[gas],liquid<0?null:productMoles[liquid],sour<0?null:productMoles[sour]};var vapour=new boolean[]{true,false,false};
+                top=TopSplit.split(plan,pooled,pooledMoles,productMoles,t,gas,liquid,sour,kelvin,
+                        compound->com.wormzjl.icheme.science.fluid.network.SoluteExchange.fugacityPerMole(thermo,kelvin,pascal,compound,phases,vapour),weights[plan.waterComponent()]);
+                pooled=top.rest();r.sourPh=top.pH();
+                var made=new double[axis.size()];double joule=0;var consumed=new TreeMap<String,Double>();
+                for(int k=0;k<products.size();k++) {
+                    var a=products.get(k);var n=a.moles();double e=a.energy(),change=0;boolean moved=false;
+                    for(int q=0;q<plan.entries().size();q++) {
+                        int c=plan.entries().get(q).compound();double d=top.change()[k][q];if(d==0)continue;
+                        n[c]=top.after()[k][q];e+=d*r.enthalpy[k][c];joule+=d*r.enthalpy[k][c];made[c]+=d;change+=Math.abs(d);moved=true;
+                    }
+                    if(moved){products.set(k,new Account(n,e));if(a.total()>0)largestMove=Math.max(largestMove,change/a.total());}
+                }
+                for(int q=0;q<plan.entries().size();q++)consumed.merge(tags.tags().get(plan.entries().get(q).tag()).id(),top.consumed()[q],Double::sum);
+                topology.converted(made,joule,consumed);
+            }
+            tagShares=TagSplit.split(tags,pooled,pooledMoles,productMoles,t.product(Port.BOTTOMS,0));
+            if(top!=null) {
+                var shares=tagShares.products();var rows=top.tags();
+                for(int k=0;k<shares.length;k++)for(int q=0;q<shares[k].length;q++)for(int c=0;c<shares[k][q].length;c++)shares[k][q][c]+=rows[k][q][c];
+                var left=tagShares.kept();for(int q=0;q<left.length;q++)for(int c=0;c<left[q].length;c++)left[q][c]+=top.kept()[q][c];
+            }
+            var kept=tags.set(tagShares.kept());
+            if(feedStation!=null&&!kept.zero()){int i=stations.indexOf(station(stations,Port.FEED,0));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
+        }
         replace(stations,Port.FEED,0,a->a.less(step.feed()));
         for(int j=0;j<steam.size();j++){var taken=step.steam().get(j);replace(stations,Port.STEAM,j,a->a.less(taken));}
         for(var e:available.entrySet()){for(var s:stations)if(s.device()==e.getKey())available.put(e.getKey(),s.port()==Port.FEED?e.getValue().less(step.feed()):s.port()==Port.STEAM?e.getValue().less(step.steam().get(s.index())):e.getValue());}
@@ -1228,21 +1472,41 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var solids=SolidInventory.EMPTY;
         if(t.product(Port.BOTTOMS,0)>=0)for(int i=0;i<stations.size();i++){var s=stations.get(i);var later=waiting.get(s.device());if(later!=null&&!s.solids().empty()){solids=solids.plus(s.solids().less(later));stations.set(i,s.withSolids(later));}}
         for(int k=0;k<t.products().size();k++) {
-            var p=t.products().get(k);var product=step.products().get(k);var moved=p.port()==Port.BOTTOMS&&p.index()==0?solids:SolidInventory.EMPTY;
-            var s=station(stations,p.port(),p.index());replace(stations,p.port(),p.index(),a->a.plus(product));
+            var p=t.products().get(k);var product=products.get(k);var moved=p.port()==Port.BOTTOMS&&p.index()==0?solids:SolidInventory.EMPTY;
+            var s=station(stations,p.port(),p.index());
+            // The product's tags (WP7a) join its station's before its moles do: a station of none stated is its moles' default first.
+            var share=tagShares==null?null:tags.set(tagShares.products()[k]);
+            if(share!=null){int i=stations.indexOf(s);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(share),s.tags(),tags)));}
+            replace(stations,p.port(),p.index(),a->a.plus(product));
             if(!moved.empty())stations.set(stations.indexOf(station(stations,p.port(),p.index())),station(stations,p.port(),p.index()).withSolids(s.solids().plus(moved)));
-            if(product.total()>0||!moved.empty())r.credits.computeIfAbsent(s.device(),d->new ArrayDeque<>()).addLast(new Credit(tick,product,moved));
+            if(product.total()>0||!moved.empty()||share!=null&&!share.zero())r.credits.computeIfAbsent(s.device(),d->new ArrayDeque<>()).addLast(new Credit(tick,product,moved,share));
         }
         var in=step.feed();for(var a:step.steam())in=in.plus(a);
-        var out=Account.empty(weights.length);for(var a:step.products())out=out.plus(a);
+        var out=Account.empty(weights.length);for(var a:products)out=out.plus(a);
         double pumparounds=0;for(double q:step.pumparounds())pumparounds+=q;
         totals=new ColumnUnit.Totals(totals.taken().plus(in),totals.produced().plus(out),totals.reboiler()+step.reboiler(),totals.condenser()+step.condenser(),totals.pumparounds()+pumparounds);
         // The trays foul and the wall is lost with the solid share of what the cycle took (WP8, plan section 13.1), booked in
         // the same update as the totals.
         var settings=integrity.get();
-        r.share=com.wormzjl.icheme.science.integrity.ColumnWear.share(solids.massKg(),mass(step.feed().moles()));
+        // The bottom's tray deposit (WP7d, plan 8.5) counts as solid the cycle took.
+        r.share=com.wormzjl.icheme.science.integrity.ColumnWear.share(solids.massKg()+deposit,mass(step.feed().moles()));
         double fouling=settings.fouling()?com.wormzjl.icheme.science.integrity.ColumnWear.foul(u.trayFouling(),r.share,seconds,settings.asymptoteProcessHours()*3600):u.trayFouling();
-        r.wallRate=(settings.corrosion()?corrosion(r,u):0)+(settings.erosion()?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0);
+        // WP7g: the column is one wall, lost at its worst spot's rate (ColumnParts.rating): the feed as it entered, the bottom, the
+        // draws, the top and the condenser on the fluid each sees, read from this cycle's own feed, products and tags when it
+        // took feed; a cycle that took none keeps the last spots' corrosion. The solids erode the bottom spot alone, at this
+        // cycle's own share (none on a cycle that took no feed), added to it before the largest is taken, every cycle. Without
+        // the network's standard the bottom's erosion alone.
+        if(step.feedMoles()>0) {
+            double[][] feedKg=null;
+            if(tagged()&&feedStation!=null&&feedStation.device()!=0&&feedAvailable.total()>0)feedKg=times(availableTags.get(feedStation.device()),step.feed().total()/feedAvailable.total()).kg();
+            var feedDevice=feedStation==null||feedStation.device()==0?null:topology.active().get(feedStation.device());
+            var spots=spots(r,t,step.feed(),feedDevice==null?Double.NaN:feedDevice.spec().pressure(),feedKg,products,tagShares==null?null:tagShares.products(),step.feedMoles());
+            r.spots=spots==null?List.of():spots;
+        }
+        double eroded=settings.erosion()&&step.feedMoles()>0?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0;
+        var rating=r.spots.isEmpty()?new com.wormzjl.icheme.science.integrity.ColumnParts.Rating(null,eroded,eroded>0?com.wormzjl.icheme.science.integrity.Mechanism.EROSION:null,false,Double.NaN)
+                :com.wormzjl.icheme.science.integrity.ColumnParts.rating(r.spots,u.material(),settings.corrosion(),p->p.kind()==com.wormzjl.icheme.science.integrity.ColumnParts.Kind.BOTTOM?eroded:0);
+        r.wallRate=rating.rate();r.wallMechanism=rating.mechanism();r.wallWet=rating.wet();r.wallPh=rating.ph();r.wallPart=rating.part();
         double loss=com.wormzjl.icheme.science.integrity.ColumnWear.lose(u.wallLoss(),r.wallRate,seconds,settings.yearProcessHours(),WorldTopologyLedger.IntegrityFacts.MAX_LOSS);
         topology.column(u.withStations(true,stations).withTotals(totals).withWear(fouling,loss));
         // The totals book every duty whole; each utility is owed its duty (W4), the condenser's water its share, the air the rest
@@ -1355,7 +1619,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var available=s.account().moles();var solids=s.solids();var log=r==null?null:r.credits.get(s.device());
         double energy=s.account().energy();
         var made=r==null?null:asOf(log,Credit::tick,fence);
-        if(log!=null)for(var c:log)if(c.tick()>fence){PortAccounts.less(available,c.product().moles());solids=solids.less(c.solids());energy-=c.product().energy();}
+        // WP7a: the tags as of the fence, from the credits log as the moles (never today's contents on the fence's moles).
+        var held=tagged()?tagsOf(s):null;
+        if(log!=null)for(var c:log)if(c.tick()>fence){
+            if(held!=null)held=less(held,c.tags()!=null?c.tags():tags.defaults(c.product().moles()));
+            PortAccounts.less(available,c.product().moles());solids=solids.less(c.solids());energy-=c.product().energy();
+        }
         double total=0;for(double n:available)total+=n;
         if(!(mass(available)>TRACE_KG))total=0;
         double temperature=node.state().temperature();
@@ -1366,12 +1635,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var mine=total>0?onIsland(island,available):null;
         if(total>0&&mine==null)growth.add(s.device());
         if(!(total>0)||mine==null)return PortAccounts.idle(node,s.valve());
+        // The tags of the carriers it plans moles of (a carrier with none keeps its tags in the account), on the island's axis.
+        var model=coordinator.model(island);
+        var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=cap;
         if(made!=null) {
             double produced=mass(made.product().moles())/cycleSeconds(),aim=produced*bufferSeconds()/2;
             if(aim>0)rate=produced*Math.max(0,Math.min(2,mass/aim));
         }
-        return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN);
+        return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned);
     }
     /** The ports whose islands must grow before they give their accounts (V2): queued edits, applied on the engine's tick. */
     private final Set<Long> growth=new LinkedHashSet<>();
@@ -1415,7 +1687,22 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var sum=moles.computeIfAbsent(b.nodeId(),id->new double[weights.length]);var n=onWorld(island,b.moles());for(int i=0;i<n.length;i++)sum[i]+=n[i];
             energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
         }
-        if(moles!=null)credit(moles,energy,solids,start,end);
+        // WP7a: the tags each port took (an inlet's void, direction -1) or gave (an outlet's generator, +1), on the world axis.
+        Map<Long,TagSet> moved=new HashMap<>();
+        if(moles!=null&&tagged()) {
+            var own=coordinator.model(island).components();
+            for(var b:result.tagBoundaries()) {
+                if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||!moles.containsKey(b.nodeId()))continue;
+                var kg=PortAccounts.tagsOnWorld(island,own,axis,b.kg(),tags);
+                moved.merge(b.nodeId(),kg,TagSet::plus);
+            }
+            // An island whose every stock is at its defaults skips the tag pass (TagTransport.run): what crossed a port is
+            // its moles at the default profile.
+            boolean defaults=result.tagBoundaries().isEmpty();
+            if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
+            if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
+        }
+        if(moles!=null)credit(moles,energy,solids,moved,start,end);
         // A cycle waiting on this island's bookings may run, whether or not anything moved: at the decision point that follows,
         // never here, inside the island's materialisation (defect 5 of batch 2026-11-11-drum-operation-holds).
         for(var r:runs.values())bookedWhileDue|=r.nextCycle<=coordinator.now();
@@ -1430,7 +1717,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(!bookedWhileDue)return;bookedWhileDue=false;due();bookedWhileDue=false;
     }
     /** Books what the ports gave and took over {@code start} to {@code end}: an inlet's arrivals as a span, an outlet's gift as a debit. */
-    private void credit(Map<Long,double[]> moles,Map<Long,Double> energy,Map<Long,SolidInventory> solids,long start,long end) {
+    private void credit(Map<Long,double[]> moles,Map<Long,Double> energy,Map<Long,SolidInventory> solids,Map<Long,TagSet> moved,long start,long end) {
         for(var e:moles.entrySet()) {
             long device=e.getKey();long unit=portUnits.get(device);var u=topology.column(unit);var r=runs.get(unit);
             ColumnUnit.Station s=null;for(var st:u.stations())if(st.device()==device)s=st;
@@ -1440,15 +1727,34 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 // A void takes: its booking is what left the island, negative.
                 var arrived=new double[n.length];for(int i=0;i<n.length;i++)arrived[i]=Math.max(0,-n[i]);
                 var account=melted(arrived,-joule,solid);var inert=solid.withoutCrystals();
-                // In the account at once (a fact), and a span the cycles take it by (state).
-                topology.column(withPort(u,s,s.account().plus(account),s.solids().plus(inert)));
-                if(r!=null)r.spans.computeIfAbsent(device,d->new ArrayDeque<>()).addLast(new Span(start,end,account,inert));
+                // In the account at once (a fact), and a span the cycles take it by (state); its tags with them (WP7a): a station
+                // of none stated becomes explicit, its moles' default first.
+                var came=tagged()?moved.getOrDefault(device,none()):null;
+                var port=withPort(u,s,s.account().plus(account),s.solids().plus(inert));
+                if(came!=null)port=withTags(port,s,tagsOf(s).plus(came));
+                topology.column(port);
+                if(r!=null)r.spans.computeIfAbsent(device,d->new ArrayDeque<>()).addLast(new Span(start,end,account,inert,came==null?none():came));
             } else {
                 // A generator gives: debit exactly that, component by component; the energy by the same share of the account.
                 var port=s.port();
                 var debit=PortAccounts.debit(s.account(),n,(i,held,g)->com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} component={} held={} given={}",unit,port,i,held,g));
                 double given=debit.moles(),debited=debit.energy();var account=debit.account();
-                var t=u.totals();u=withPort(u,s,account,s.solids().less(solid)).withTotals(new ColumnUnit.Totals(t.taken(),t.produced(),t.reboiler(),t.condenser()+(joule-debited),t.pumparounds()));
+                var t=u.totals();
+                // WP7a: the tags the generator gave, as its moles: off the account, an account row signed, every other never
+                // below 0 (beyond what it held: OVERDRAWN, with the tag).
+                var gave=tagged()?moved.get(device):null;
+                TagSet left=null;
+                if(gave!=null) {
+                    var had=tagsOf(s);
+                    for(int q=0;q<tags.tagCount();q++)for(int c=0;c<axis.size();c++) {
+                        double h=had.get(q,c),g=gave.get(q,c);
+                        if(!tags.accountAt(q)&&g>h*(1+1e-9)+1e-12)overdrawnTags++;
+                        if(!tags.accountAt(q)&&g>h*(1+1e-9)+1e-12)com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} tag={} carrier={} held={} given={}",unit,port,tags.tags().get(q).id(),c,h,g);
+                    }
+                    left=less(had,gave);
+                }
+                u=withPort(u,s,account,s.solids().less(solid));if(left!=null)u=withTags(u,s,left);
+                u=u.withTotals(new ColumnUnit.Totals(t.taken(),t.produced(),t.reboiler(),t.condenser()+(joule-debited),t.pumparounds()));
                 topology.column(u);
                 if(r!=null)r.gifts.computeIfAbsent(device,d->new ArrayDeque<>()).addLast(new Gift(start,end,given));
                 if(r!=null&&water(r,s,start))owe(r,u,end,Utility.CONDENSER,-(joule-debited),true);
@@ -1620,6 +1926,32 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double drop=curve.enthalpyAt(draw)-curve.enthalpyAt(draw-fall),duty=j<asked.length?Math.abs(asked[j])*u.setpoints().designFeedRate():0;
         if(!(drop>0)||!(duty>0)||!(fall>0))return null;
         return new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.ColumnStream(curve,curve.enthalpyAt(draw),duty*fall/(drop*com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis.DEFAULT.paFall()));
+    }
+    /** {@code u} with station {@code s}'s tags (by its port and index) set to {@code set} on the world tag axis (WP7a). */
+    private ColumnUnit withTags(ColumnUnit u,ColumnUnit.Station s,TagSet set) {
+        var next=new ArrayList<ColumnUnit.Station>();for(var st:u.stations())next.add(st.port()==s.port()&&st.index()==s.index()?st.withTags(AccountTags.of(set,st.tags(),tags)):st);
+        return u.withStations(u.running(),next);
+    }
+
+    // ---------------- the stations' tags: the one conversion between the record (by id) and the world tag axis (WP7a) ----------------
+
+    /**
+     * The live total of the units' account tags by tag id, kg, for the world's closure ({@link WorldTopologyLedger#accountTags}):
+     * the column stations' (WP7a) and the batch stills' (WP7b), an account of none stated at its moles' default profile.
+     */
+    public Map<String,Double> accountTags(){return topology.accountTags(tags);}
+    /** Station {@code s}'s tags on the world tag axis: its stated ones; none stated, the default profile on its moles. */
+    private TagSet tagsOf(ColumnUnit.Station s){return s.tags()==null?tags.defaults(s.account().moles()):AccountTags.onAxis(s.tags(),tags);}
+    /**
+     * {@code u} with every station of none stated that holds moles made explicit, its moles' default profile on {@code axis}
+     * (WP7a): before its unit leaves ({@link WorldTopologyLedger#removeColumn} books by id and refuses one that is not) and at
+     * its first cycle. An axis of no tags states none.
+     */
+    static ColumnUnit explicit(ColumnUnit u,TagModel axis) {
+        if(u==null||axis.tagCount()==0||u.stations().stream().noneMatch(ColumnUnit.Station::implicitTags))return u;
+        var next=new ArrayList<ColumnUnit.Station>();
+        for(var s:u.stations())next.add(s.implicitTags()?s.withTags(AccountTags.of(axis.defaults(s.account().moles()),null,axis)):s);
+        return u.withStations(u.running(),next);
     }
     private static ColumnUnit withPort(ColumnUnit u,ColumnUnit.Station s,Account account,SolidInventory solids) {
         var next=new ArrayList<ColumnUnit.Station>();for(var st:u.stations())next.add(st==s||st.port()==s.port()&&st.index()==s.index()?st.withAccount(account).withSolids(solids):st);

@@ -8,6 +8,9 @@ import com.wormzjl.icheme.science.flowsheet.Wiring;
 import com.wormzjl.icheme.science.flowsheet.sizing.Lamp;
 import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
+import com.wormzjl.icheme.science.integrity.ColumnParts;
 import com.wormzjl.icheme.science.integrity.CorrosionDigest;
 import com.wormzjl.icheme.science.integrity.CorrosionLaw;
 import com.wormzjl.icheme.science.integrity.CorrosionStandard;
@@ -16,7 +19,9 @@ import com.wormzjl.icheme.science.integrity.ErosionLaw;
 import com.wormzjl.icheme.science.integrity.FoulingLaw;
 import com.wormzjl.icheme.science.integrity.Mechanism;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
+import com.wormzjl.icheme.science.integrity.StockDigest;
 import com.wormzjl.icheme.science.integrity.WallState;
+import com.wormzjl.icheme.science.plant.column.ColumnPartsInput;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -32,9 +37,15 @@ import java.util.Set;
  * material of construction, from the streams on its ports, by the world's own laws ({@link CorrosionLaw}, {@link ErosionLaw}). A
  * structure has one material, so its worst stream governs. A control valve has no wall: its row is its trim's life. Mixers,
  * splitters and filters are pipe fittings with no wall and get no row. The corrosive air (M9) is not rated: a sheet has no place in
- * the world. Lives run on the server's default corrosion year ({@link WallState#DEFAULT_YEAR_PROCESS_HOURS}, 200 process hours): the
+ * the world. Lives run on the server's default corrosion year ({@link WallState#DEFAULT_YEAR_PROCESS_HOURS}, 500 process hours): the
  * simulator is a client tool and reads no server setting. State, rebuilt with every rating, never saved: the player's choice is a sizing fact ({@code SizingFacts.UnitFacts#material}).
  * Pure; no Minecraft types.
+ *
+ * <p>A stream with tags (a sheet whose crude states its contents) is read as the world reads a stock ({@link StockDigest}, the
+ * function {@code Integrity} calls): its sulfur and acid per kg, its ions and caustic, water's product for its pH; without tags,
+ * the standard's static contents (batch 2026-11-16-solute-reaction-system, WP8d). A column is one wall (WP7g), rated as the
+ * world's running column is: at its worst spot ({@link ColumnParts#rating}: its feed as it enters, its products and the V3
+ * inspection's top through {@link ColumnPartsInput}), one row with that spot's mechanism, wet and pH.</p>
  */
 public final class SheetMetallurgy {
     private SheetMetallurgy() {
@@ -67,8 +78,14 @@ public final class SheetMetallurgy {
      * @param mechanism the governing mechanism, null where nothing acts
      * @param rate      mm/y
      * @param life      process hours until a new wall is through; infinite at rate 0
+     * @param wet       whether the governing stream or spot is wet (WP7g), false where nothing acts
+     * @param ph        its pH, NaN for none
      */
-    public record Rated(Metallurgy material, @Nullable Mechanism mechanism, double rate, double life, Lamp lamp) {
+    public record Rated(Metallurgy material, @Nullable Mechanism mechanism, double rate, double life, Lamp lamp, boolean wet, double ph) {
+        /** A rating with no attack's water named. */
+        public Rated(Metallurgy material, @Nullable Mechanism mechanism, double rate, double life, Lamp lamp) {
+            this(material, mechanism, rate, life, lamp, false, Double.NaN);
+        }
     }
 
     /**
@@ -85,7 +102,7 @@ public final class SheetMetallurgy {
      * One row of the tab.
      *
      * @param temperature the hottest stream's, K
-     * @param ratings     one per material, in {@link Metallurgy} order; empty for a valve
+     * @param ratings     one per material, in {@link Metallurgy} order; empty for a valve. A column's: its worst spot's (WP7g)
      * @param trim        a valve's trim, null for a wall
      */
     public record Row(String unit, String type, double temperature, List<Rated> ratings, @Nullable Trim trim) {
@@ -137,6 +154,7 @@ public final class SheetMetallurgy {
     public static Rated rate(Metallurgy material, List<StreamService> streams, boolean erodes) {
         Mechanism governing = null;
         double worst = 0;
+        CorrosionDigest at = null;
         for (var s : streams) {
             var inside = CorrosionLaw.inside(material, s.digest());
             double erosion = erodes ? ErosionLaw.wall(material, s.solidShare(), s.speed()) : 0;
@@ -144,10 +162,16 @@ public final class SheetMetallurgy {
             if (rate > worst) {
                 worst = rate;
                 governing = erosion > inside.rate() ? Mechanism.EROSION : inside.mechanism();
+                at = s.digest();
             }
         }
-        double life = WallState.lifeProcessSeconds(0, material.allowance(), worst, WallState.DEFAULT_YEAR_PROCESS_HOURS) / 3600;
-        return new Rated(material, governing, worst, life, lamp(worst));
+        return rated(material, governing, worst, at != null && at.wet(), at == null ? Double.NaN : at.ph());
+    }
+
+    /** A rating at {@code rate}, mm/y: its life and lamp. */
+    private static Rated rated(Metallurgy material, @Nullable Mechanism mechanism, double rate, boolean wet, double ph) {
+        double life = WallState.lifeProcessSeconds(0, material.allowance(), rate, WallState.DEFAULT_YEAR_PROCESS_HOURS) / 3600;
+        return new Rated(material, mechanism, rate, life, lamp(rate), wet, ph);
     }
 
     /** Every material on {@code streams}, in {@link Metallurgy} order. */
@@ -186,6 +210,7 @@ public final class SheetMetallurgy {
         // A passage's ends read as the roles they play, as the run and the sizing read them: a valve's in and out.
         var sheet = Wiring.roles(drawn);
         var standard = standard(thermo);
+        var contents = Contents.of(thermo);
         var rows = new LinkedHashMap<String, Row>();
         for (var unit : sheet.units()) {
             thermo.checkpoint().run();
@@ -206,13 +231,94 @@ public final class SheetMetallurgy {
                 if (s == null || s.empty() || s.state() == null) continue;
                 var state = s.state();
                 if (standard == null || standard.size() != state.componentCount()) continue;
-                streams.add(new StreamService(id, digest(standard, state), solidShare(state), speed(sized, id)));
+                streams.add(new StreamService(id, contents.digest(standard, s), solidShare(state), speed(sized, id)));
                 hottest = Math.max(hottest, state.temperature());
             }
             if (streams.isEmpty()) continue;
+            var spots = unit.type().equals("column") ? spots(sheet, run, unit, thermo, standard) : List.<ColumnParts.Read>of();
+            if (!spots.isEmpty()) {
+                // The column is one wall (WP7g, the owner's decision of 2026-11-18): each material at its worst spot's rate.
+                var worst = new ArrayList<Rated>();
+                for (var m : Metallurgy.values()) {
+                    var r = ColumnParts.rating(spots, m);
+                    worst.add(rated(m, r.mechanism(), Math.min(CorrosionLaw.MAX_RATE, r.rate()), r.part() != null && r.wet(), r.part() == null ? Double.NaN : r.ph()));
+                }
+                rows.put(unit.id(), new Row(unit.id(), unit.type(), hottest, worst, null));
+                continue;
+            }
             rows.put(unit.id(), new Row(unit.id(), unit.type(), hottest, ratings(streams, HEAT_SIDES.contains(unit.type())), null));
         }
         return new Rows(rows);
+    }
+
+    /**
+     * The spots of column {@code unit} (WP8d; WP7g) as the world's running column reads them ({@code ColumnOperation.spots}): the
+     * stream on its feed port as it enters (its own flash: the liquid oil and free water wet the wall), then its products by port (overhead the off gas, water the sour water, the draws in
+     * the door's order), each with its tags; the top at the V3 inspection's top tray with the reflux in moles over the
+     * distillate's oil; the bottom at its bottom pressure. Empty without a standard or products.
+     */
+    public static List<ColumnParts.Read> spots(Flowsheet sheet, FlowsheetRun run, Flowsheet.Unit unit, FlowThermo thermo, @Nullable CorrosionStandard standard) {
+        if (standard == null) return List.of();
+        int n = standard.size(), water = standard.water();
+        var tags = thermo.tagModel();
+        var at = ColumnPartsInput.Tags.of(tags);
+        var list = new ArrayList<ColumnParts.Product>();
+        double[] distillate = null;
+        var ports = new ArrayList<>(List.of(new Outlet(ColumnUnit.FEED, ColumnParts.Stream.FEED, 0), new Outlet(ColumnUnit.OVERHEAD, ColumnParts.Stream.OFF_GAS, 0), new Outlet(ColumnUnit.DISTILLATE, ColumnParts.Stream.DISTILLATE, 0),
+                new Outlet(ColumnUnit.WATER, ColumnParts.Stream.SOUR_WATER, 0), new Outlet(ColumnUnit.BOTTOMS, ColumnParts.Stream.BOTTOMS, 0)));
+        var draws = ColumnDoor.of(unit.params()).draws();
+        for (int j = 0; j < draws.size(); j++) ports.add(new Outlet(ColumnUnit.drawPort(draws.get(j)), ColumnParts.Stream.DRAW, j));
+        for (var port : ports) {
+            var s = stream(sheet, run, unit.id(), port.port());
+            if (s == null || s.empty() || s.amountsView().length != n) continue;
+            var moles = s.amounts();
+            if (port.stream() == ColumnParts.Stream.DISTILLATE) distillate = moles;
+            if (port.stream() == ColumnParts.Stream.FEED) {
+                // The feed as it enters (WP7g, B): the stream's own flash, its liquid oil and free water; all vapour without one.
+                var state = s.state();
+                list.add(ColumnPartsInput.feed(tags, at, 0, moles, s.temperature(), s.pressure(), state == null ? null : state.liquidAmountsView().clone(),
+                        state == null ? null : state.aqueousAmountsView().clone(), s.tags() == null ? null : s.tags().kg()));
+                continue;
+            }
+            list.add(ColumnPartsInput.product(tags, at, port.stream(), port.index(), moles, s.temperature(), s.pressure(), s.tags() == null ? null : s.tags().kg()));
+        }
+        if (list.stream().noneMatch(p -> p.port() != ColumnParts.Stream.FEED)) return List.of();
+        var report = run.reports().get(unit.id());
+        var display = report == null ? null : report.display();
+        var inspection = display == null ? null : display.inspection().orElse(null);
+        var weights = thermo.model().molecularWeights();
+        var read = inspection == null ? null : ColumnPartsInput.inspected(inspection, thermo.axis(), weights, water >= 0 ? thermo.axis().get(water) : "");
+        var top = read == null ? null : ColumnPartsInput.top(read.topTemperature(), read.topPressure(), read.refluxMass(), distillate, water, weights);
+        return ColumnParts.read(standard, list, weights, top, read == null ? Double.NaN : read.bottomPressure(), ColumnPartsInput.kw(tags), ColumnPartsInput.dew());
+    }
+
+    /** A column's port and the stream and index its spot reads it as. */
+    private record Outlet(String port, ColumnParts.Stream stream, int index) {}
+
+    /**
+     * What a sheet's streams are read on (WP8d): {@code thermo}'s tag axis, the indices {@link StockDigest} reads there and the
+     * catalog's ionisation records.
+     */
+    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, StockDigest.Indices indices, StockDigest.Ions ions) {
+        static Contents of(FlowThermo thermo) {
+            var catalog = thermo.catalog();
+            var ions = StockDigest.Ions.of(catalog == null ? List.of() : catalog.reactions());
+            return new Contents(thermo.tagModel(), StockDigest.Indices.of(thermo.tagModel(), ions.acidIon(), ions.baseIon()), ions);
+        }
+
+        CorrosionDigest digest(CorrosionStandard standard, FlowStream stream) {
+            var state = java.util.Objects.requireNonNull(stream.state());
+            if (stream.tags() == null) return SheetMetallurgy.digest(standard, state);
+            return StockDigest.of(standard, new StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure()), tags, stream.tags(), stream.amountsView(), indices, ions.kw(state.temperature()));
+        }
+    }
+
+    /**
+     * {@code stream}'s digest (WP8d): with tags, as the world reads a stock of them ({@link StockDigest}, its pH by
+     * {@code thermo}'s water record); with none, {@link #digest(CorrosionStandard, FluidThermodynamics.State)} of its state.
+     */
+    public static CorrosionDigest digest(CorrosionStandard standard, FlowStream stream, FlowThermo thermo) {
+        return Contents.of(thermo).digest(standard, stream);
     }
 
     /** The corrosion standard of {@code thermo}'s compound list, or null where it cannot be built. */
@@ -224,12 +330,38 @@ public final class SheetMetallurgy {
      * The design fouling deposit of a heat side whose stream enters as {@code in} and leaves as {@code out}, m²K/W (batch
      * 2026-11-16-fouling-corrosion, WP5, plan section 12): the deposit the walls grow towards on it,
      * {@link FoulingLaw#asymptote} of the hotter end's digest and solid share, as the walls read a side by the hotter end of
-     * its passage. 0 for a clean service (gas, steam, a light clean liquid), and where no standard can be built.
+     * its passage. 0 for a clean service (gas, steam, a light clean liquid), and where no standard can be built. An oil side
+     * the surface coking law fouls (WP4s, S5) is sized on {@link FoulingLaw#FOULED} plus its particulate part, capped: its
+     * hotter end at or above the record's window with an oil liquid whose factor {@code p} (from the cuts' default contents,
+     * the static path) is above 0; {@code model} is the stream's model (its tag axis), {@code records} the catalog's.
      */
-    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out) {
+    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FluidThermodynamics model,
+                                       java.util.List<com.wormzjl.icheme.science.reaction.Reaction> records) {
         var end = out == null || out.empty() || out.state() == null || in.state() != null && !in.empty() && in.temperature() >= out.temperature() ? in : out;
         if (standard == null || end.empty() || end.state() == null || standard.size() != end.state().componentCount()) return 0;
-        return FoulingLaw.asymptote(digest(standard, end.state()), solidShare(end.state()));
+        double asymptote = FoulingLaw.asymptote(digest(standard, end.state()), solidShare(end.state()));
+        return cokes(end.state(), model, records) ? Math.min(FoulingLaw.CAP, FoulingLaw.FOULED + asymptote) : asymptote;
+    }
+
+    /** {@link #designFouling(CorrosionStandard,FlowStream,FlowStream,FluidThermodynamics,java.util.List)} on {@code thermo}'s model and catalog. */
+    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FlowThermo thermo) {
+        return designFouling(standard, in, out, thermo.model(), thermo.catalog().reactions());
+    }
+
+    /** Whether the surface coking record fouls an oil side whose hotter end is {@code state} (S5): in its window, with a factor above 0. */
+    static boolean cokes(FluidThermodynamics.State state, FluidThermodynamics model, java.util.List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+        var record = com.wormzjl.icheme.science.fluid.network.SurfaceCoking.record(records);
+        if (record == null || !(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.ThresholdDeposit law)) return false;
+        if (state.temperature() < record.window().minimumKelvin() || !FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL)) return false;
+        var oil = FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL);
+        var mw = model.molecularWeights();
+        double mass = 0;
+        for (int c = 0; c < oil.length; c++) mass += oil[c] * mw[c];
+        var v = state.vaporAmountsView(); var l = state.liquidAmountsView(); var a = state.aqueousAmountsView();
+        var total = new double[v.length];
+        for (int c = 0; c < total.length; c++) total[c] = v[c] + l[c] + a[c];
+        var p = com.wormzjl.icheme.science.fluid.network.SurfaceCoking.precursors(model.tagModel(), null, total, state, mass);
+        return law.factor(p[0], p[1], p[2]) > 0;
     }
 
     /** {@code state}'s digest: its oil liquid and aqueous liquid as the walls read them (WP2). */

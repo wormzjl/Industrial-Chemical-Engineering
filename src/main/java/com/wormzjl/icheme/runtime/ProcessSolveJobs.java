@@ -27,12 +27,28 @@ public final class ProcessSolveJobs {
     public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,PollutionSolveResult {}
 
     /** Contains no live level, block entity, callback, or mutable server-owned collection. {@code reads}: each coupled
-     * exchanger side's read of its other side, by connection id, made on the server at the dispatch (plan section 5.2). */
+     * exchanger side's read of its other side, by connection id, made on the server at the dispatch (plan section 5.2).
+     * {@code plan}: the island's transformations over the slice (batch 2026-11-16-solute-reaction-system, WP4r), immutable,
+     * built on the server at the dispatch; the worker only reads it. */
     public record FluidIslandCommand(FluidThermodynamics model,PassiveNetwork snapshot,double durationSeconds,
                                      PassiveIntervalSolver.Settings settings,long wallBudgetNanos,
                                      com.wormzjl.icheme.runtime.fluid.RetainedSolver retained,
                                      Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
-                                     Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports) implements ProcessSolveCommand {
+                                     Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports,
+                                     com.wormzjl.icheme.science.reaction.TagPlan plan,
+                                     com.wormzjl.icheme.science.combustion.Decoke.Requests decokes) implements ProcessSolveCommand {
+        /** No burning heat side (CK-2b). */
+        public FluidIslandCommand(FluidThermodynamics model,PassiveNetwork snapshot,double durationSeconds,PassiveIntervalSolver.Settings settings,long wallBudgetNanos,
+                                  com.wormzjl.icheme.runtime.fluid.RetainedSolver retained,Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
+                                  Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports,com.wormzjl.icheme.science.reaction.TagPlan plan) {
+            this(model,snapshot,durationSeconds,settings,wallBudgetNanos,retained,reads,ports,plan,com.wormzjl.icheme.science.combustion.Decoke.Requests.NONE);
+        }
+        /** No transformation over the slice. */
+        public FluidIslandCommand(FluidThermodynamics model,PassiveNetwork snapshot,double durationSeconds,PassiveIntervalSolver.Settings settings,long wallBudgetNanos,
+                                  com.wormzjl.icheme.runtime.fluid.RetainedSolver retained,Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
+                                  Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports) {
+            this(model,snapshot,durationSeconds,settings,wallBudgetNanos,retained,reads,ports,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);
+        }
         /** No running column's port in the island. */
         public FluidIslandCommand(FluidThermodynamics model,PassiveNetwork snapshot,double durationSeconds,PassiveIntervalSolver.Settings settings,long wallBudgetNanos,
                                   com.wormzjl.icheme.runtime.fluid.RetainedSolver retained,Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads) {
@@ -47,7 +63,7 @@ public final class ProcessSolveJobs {
             this(model,snapshot,durationSeconds,settings,wallBudgetNanos,retained,Map.of());
         }
         public FluidIslandCommand {
-            Objects.requireNonNull(model);Objects.requireNonNull(snapshot);Objects.requireNonNull(settings);Objects.requireNonNull(retained);reads=Map.copyOf(reads);ports=Map.copyOf(ports);
+            Objects.requireNonNull(model);Objects.requireNonNull(snapshot);Objects.requireNonNull(settings);Objects.requireNonNull(retained);Objects.requireNonNull(plan);Objects.requireNonNull(decokes);reads=Map.copyOf(reads);ports=Map.copyOf(ports);
             if(!Double.isFinite(durationSeconds)||durationSeconds<=0||wallBudgetNanos<=0)throw new IllegalArgumentException("Invalid island solve budget");
         }
         @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
@@ -66,7 +82,7 @@ public final class ProcessSolveJobs {
             long[] elapsed={0};
             Runnable hard=()->{cancellationToken.throwIfCancellationRequested();elapsed[0]=nanoClock.getAsLong()-start;if(elapsed[0]>=wallBudgetNanos)throw new FluidWallDeadline();};
             try {
-                var candidate=retained.solve(model,snapshot,durationSeconds,settings,hard,reads,ports);hard.run();
+                var candidate=retained.solve(model,snapshot,durationSeconds,settings,hard,reads,ports,plan,decokes);hard.run();
                 return new FluidIslandSolveResult(Optional.of(candidate),"FULL",elapsed[0],-1,Optional.empty(),notices(model,candidate));
             }catch(FluidWallDeadline deadline){return new FluidIslandSolveResult(Optional.empty(),WALL_DEADLINE,elapsed[0]);}
             catch(com.wormzjl.icheme.science.fluid.solver.SparseNewton.Nonconvergence|IllegalArgumentException failed) {

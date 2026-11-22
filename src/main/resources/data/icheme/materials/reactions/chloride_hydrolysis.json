@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "chloride_hydrolysis",
+  "revision": "chloride_hydrolysis-r1",
+  "source": "Hydrolysis of the chlorides that can give hydrogen chloride (plan 8.2, batch 2026-11-16-solute-reaction-system, WP4a): k = 180 1/s * exp(-5190 K / T), a fit to 90 % in 60 s at 340 C and 5 % in 60 s at 150 C for magnesium chloride; written in the form k = rate * exp(-activation * (1/T - 1/reference)) with reference 613.15 K and rate = 180 * exp(-5190 / 613.15) 1/s. Both tags count kg of chlorine, so the ratio is 1 (chlorine mole for mole). The water it uses is not booked (below 1e-5 of the stream).",
+  "uses": [
+    {
+      "tag": "hydrolysable_chloride",
+      "ratio": 1
+    }
+  ],
+  "makes": [
+    {
+      "tag": "acid_chloride",
+      "ratio": 1,
+      "placement": "water_else_lightest_cut"
+    }
+  ],
+  "law": {
+    "type": "first_order",
+    "rate_per_second": 0.03794832867403807,
+    "reference_kelvin": 613.15,
+    "activation_kelvin": 5190
+  },
+  "window": {
+    "minimum_kelvin": 393,
+    "oil": "required"
+  },
+  "sites": [
+    "vessel",
+    "heat_side",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

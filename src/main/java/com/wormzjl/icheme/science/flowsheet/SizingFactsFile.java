@@ -112,6 +112,8 @@ final class SizingFactsFile {
                 case "VACUUM_PUMP" -> new com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size(fields.name("type", com.wormzjl.icheme.science.machine.VacuumPump.Type.class), fields.whole("model"));
                 case "PRIME_MOVER" -> new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(fields.name("family", com.wormzjl.icheme.science.machine.PrimeMover.Family.class), fields.whole("model"), fields.bool("coil"));
                 case "FLARE" -> new FlareSizing.Size(fields.number("tip"));
+                // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a).
+                case "DESALTER" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(fields.number("diameter"), fields.whole("length"));
                 case "CHIMNEY" -> new com.wormzjl.icheme.science.flowsheet.sizing.ChimneySizing.Size(fields.name("form", com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.class, com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.STEEL_STACK), fields.number("diameter"), fields.whole("height"));
                 case "BATCH_STILL" -> new StillSizing.Size(fields.number("pot"), new BatchStillOptions(fields.name("heater", BatchStillOptions.Heater.class),
                         fields.name("condenser", BatchStillOptions.Condenser.class), fields.whole("stages")));
@@ -231,6 +233,11 @@ final class SizingFactsFile {
             case EjectorSizing.Size ejector -> {
                 json.addProperty("kind", "EJECTOR");
                 json.addProperty("suction", ejector.suction());
+            }
+            case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size desalter -> {
+                json.addProperty("kind", "DESALTER");
+                json.addProperty("diameter", desalter.diameter());
+                json.addProperty("length", desalter.length());
             }
             case FlareSizing.Size flare -> {
                 json.addProperty("kind", "FLARE");

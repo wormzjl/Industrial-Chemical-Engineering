@@ -97,21 +97,30 @@ public final class FluidNetwork {
      * exchanger side's or an air cooler's mode, set point, low limit and manual share), null for any other device; {@code still} a batch still's settings (W6), null for any other device;
      * {@code sensor} a control valve's selected sensor (batch 2026-11-16-review-plant-sizing, VALVE_SENSOR_REVIEW.md), null for none or any other device.
      */
-    public record Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor) {
+    /**
+     * {@code contentsOf} (batch 2026-11-16-solute-reaction-system, WP3b): the preset whose contents a generator takes, by id
+     * from the server's own presets; null keeps the spec's contents, the empty string clears them. The client never sends the
+     * numbers; no other kind reads it.
+     */
+    public record Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf) {
+        /** Controls with a selected sensor that keep the spec's contents ({@code contentsOf} null). */
+        public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,null);}
         /** Controls with no selected sensor. */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,null);}
         /** These controls with control valve sensor {@code value} selected, null for none. */
-        public Controls withSensor(java.util.UUID value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,value);}
+        public Controls withSensor(java.util.UUID value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,value,contentsOf);}
+        /** These controls naming the preset {@code value} whose contents a generator takes (null keeps, empty clears). */
+        public Controls withContentsOf(String value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,value);}
         /** Controls of a device without a pressure safety valve ({@code relief} 0). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,0);}
         /** These controls with a pressure safety valve set to {@code value} Pa absolute (batch 2026-11-11-gas-blanketing); 0 without a valve. */
-        public Controls withRelief(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,value,sensor);}
+        public Controls withRelief(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,value,sensor,contentsOf);}
         /** Controls of a device without a gas blanketing valve ({@code blanket} 0). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,0);}
         /** These controls with a drum's gas blanketing valve set to {@code value} Pa absolute (batch 2026-11-11-gas-blanketing); 0 without a valve. */
-        public Controls withBlanket(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,value,relief,sensor);}
+        public Controls withBlanket(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,value,relief,sensor,contentsOf);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,null);}
-        public Controls withStill(StillControls value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,value,blanket,relief,sensor);}
+        public Controls withStill(StillControls value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,value,blanket,relief,sensor,contentsOf);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,false);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,null,null);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,FlowControl.ValveSource.NONE,1);}
@@ -119,6 +128,7 @@ public final class FluidNetwork {
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,DEFAULT_PRESSURE_RATIO);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,SlurryFeed.NONE);}
         public Controls {
+            if(contentsOf!=null&&contentsOf.length()>128)throw new IllegalArgumentException("Invalid preset id");
             Objects.requireNonNull(valveSource);if(!Double.isFinite(massFlow)||massFlow<0)throw new IllegalArgumentException("Invalid mass-flow target");Objects.requireNonNull(solids);if(power==null)throw new IllegalArgumentException("Missing or unknown power setting");composition=composition.clone();
             for(double value:new double[]{temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,maximumPressureRatio,blanket,relief})if(!Double.isFinite(value))throw new IllegalArgumentException("All controls must be finite numbers");
             if(!pressureRatioAllowed(maximumPressureRatio))throw new IllegalArgumentException("The pressure ratio must lie between "+MINIMUM_PRESSURE_RATIO+" and "+MAXIMUM_PRESSURE_RATIO);
@@ -131,7 +141,7 @@ public final class FluidNetwork {
         /** The furnace form edits only the shared burner enable and radiant setpoint. */
         public Controls withBurnerSettings(double target, Power enabled) {
             return new Controls(target, pressure, diameter, roughness, volumeFlow, maximumAddedPressure, composition,
-                    solids, maximumPressureRatio, enabled, valveSource, massFlow, heat, tower, fixedMover, still, blanket, relief, sensor);
+                    solids, maximumPressureRatio, enabled, valveSource, massFlow, heat, tower, fixedMover, still, blanket, relief, sensor, contentsOf);
         }
         public static Controls from(WorldTopologyLedger.Registration record) {
             var d=record.device();
@@ -612,6 +622,16 @@ public final class FluidNetwork {
                 shell.open(player,menu.debug());
         });
     }
+    /**
+     * A generator's contents after an edit naming preset {@code id} (WP3b): null keeps {@code kept}, the empty string clears
+     * them, an id takes that preset's from the server's own {@code presets}; an unknown id refuses the edit.
+     */
+    public static Map<String,Map<String,Double>> contentsOf(String id,Map<String,Map<String,Double>> kept,List<FluidPresetCatalog.Preset> presets) {
+        if(id==null)return kept;
+        if(id.isEmpty())return Map.of();
+        for(var preset:presets)if(preset.id().equals(id))return preset.contents();
+        throw new IllegalArgumentException("Unknown fluid preset "+id);
+    }
     public static void sendEdit(FluidDeviceMenu menu,long revision,long command,Controls controls){
         PacketDistributor.sendToServer(new EditPayload(menu.containerId,menu.position(),menu.identity(),revision,command,JSON.toJson(controls)));
     }
@@ -808,7 +828,8 @@ public final class FluidNetwork {
                 edited(current.massFlow, baseline.massFlow, asked.massFlow), mergeHeat(current.heat, baseline.heat, asked.heat),
                 mergeTower(current.tower, baseline.tower, asked.tower), current.fixedMover,
                 mergeStill(current.still, baseline.still, asked.still), edited(current.blanket, baseline.blanket, asked.blanket),
-                edited(current.relief, baseline.relief, asked.relief), edited(current.sensor, baseline.sensor, asked.sensor));
+                edited(current.relief, baseline.relief, asked.relief), edited(current.sensor, baseline.sensor, asked.sensor),
+                edited(current.contentsOf, baseline.contentsOf, asked.contentsOf));
     }
 
     private static HeatUnit.Control mergeHeat(HeatUnit.Control current, HeatUnit.Control baseline, HeatUnit.Control asked) {
@@ -896,9 +917,9 @@ public final class FluidNetwork {
                 }else control=new FlowControl.PressureValve(controls.pressure);
             }
             // A gas intake is the atmosphere (batch 2026-11-15-fluid-interfaces, W2): nothing on it is the player's to set.
-            case GENERATOR->{if(spec.ambient())throw new IllegalArgumentException(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.waterIntake(old)?"A water intake draws from the water body it touches; it has no settings.":"A gas intake draws the ambient air; it has no settings.");if(d.converterFill())throw new IllegalArgumentException("A liquid hopper gives what its rule makes of its fluid; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),controls.temperature,controls.pressure,controls.composition,controls.solids);}
+            case GENERATOR->{if(spec.ambient())throw new IllegalArgumentException(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.waterIntake(old)?"A water intake draws from the water body it touches; it has no settings.":"A gas intake draws the ambient air; it has no settings.");if(d.converterFill())throw new IllegalArgumentException("A liquid hopper gives what its rule makes of its fluid; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),controls.temperature,controls.pressure,controls.composition,controls.solids).withContents(contentsOf(controls.contentsOf,spec.contents(),world.presets()));}
             // A waste outfall is open to the air (batch 2026-11-18-water-intake-outfall): it discharges at the ambient pressure, nothing to set.
-            case VOID->{if(spec.ambient())throw new IllegalArgumentException("A waste outfall discharges to the open air; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),spec.temperature(),controls.pressure,spec.composition());}
+            case VOID->{if(spec.ambient())throw new IllegalArgumentException("A waste outfall discharges to the open air; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),spec.temperature(),controls.pressure,spec.composition()).withContents(spec.contents());}
             case RESERVOIR->{
                 // A batch still's pot (W6): its firing and reflux valve, a fact its islands read at their next slice.
                 // A drum's gas blanketing valve and pressure safety valve (batch 2026-11-11-gas-blanketing): their set

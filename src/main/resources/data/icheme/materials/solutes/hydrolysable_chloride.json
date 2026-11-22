@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "hydrolysable_chloride",
+  "revision": "hydrolysable_chloride-r3",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system; its amount counts kg of chlorine in chlorides that can hydrolyse to hydrogen chloride (magnesium chloride, part of calcium chloride). In a crude they are in the dispersed brine drops and crystals in the bulk oil, which belong to no boiling range: the amount belongs to the oil as a whole, and a crude's amount is spread over its cuts by mass times each cut's holdup weight (the cut's content block, holdup_weight; a construction from viscosity and oil-water tension, not a measurement).",
+  "carriers": [
+    "pseudocomponents",
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "heaviest_cut",
+  "molar_mass_kg_per_mol": 0.035453,
+  "distribution": "holdup",
+  "maximum_per_kg_carrier": 0.05
+}

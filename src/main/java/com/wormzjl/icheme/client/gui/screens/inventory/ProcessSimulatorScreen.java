@@ -1157,10 +1157,12 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
             var canvas = new GuiCanvas(g, font, left, top);
             g.pose().pushPose();
             g.pose().translate(left, top, 0);
-            DoorFrame.back(canvas, skin, shown, doorWidth(), doorHeight());
+            var glassBox = DoorFrame.back(canvas, skin, shown, doorWidth(), doorHeight());
             kit.placeAll(DoorFrame.columns(shown, doorWidth()), x.m());
             kit.place(left, top);
             hovered = kit.draw(canvas, skin, mouseX - left, mouseY - top);
+            // A glass row's hover (a component's own tags, a Contents row's meaning) where no widget has one.
+            if (hovered == null) hovered = shown.glass().hint(glassBox, mouseX - left, mouseY - top);
             g.pose().popPose();
         } else {
             var canvas = new GuiCanvas(g, font, 0, 0);

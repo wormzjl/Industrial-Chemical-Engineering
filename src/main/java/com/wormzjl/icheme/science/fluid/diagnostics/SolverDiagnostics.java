@@ -124,6 +124,44 @@ public final class SolverDiagnostics {
     /** Intervals the rest step answered at their start ({@code NetworkReduction.atRest}), and intervals it ended at an
      * accepted step because the gauge read the island at rest there (decision D42). */
     public static final LongAdder restIntervals=new LongAdder(),restStops=new LongAdder();
+    /** The tag pass ({@code TagTransport}, batch 2026-11-16-solute-reaction-system): intervals it ran on (not skipped), its
+     * factorizations (one per carrier and scope that holds a tag and moved), and the tags it back-substituted on them. */
+    public static final LongAdder tagPasses=new LongAdder(),tagFactorizations=new LongAdder(),tagSolves=new LongAdder();
+    /** The reactions at their sites (WP4r): site evaluations, rate constants evaluated (each an exp), island plans built. */
+    public static final LongAdder reactionEvaluations=new LongAdder(),reactionRates=new LongAdder(),reactionPlans=new LongAdder();
+    /** The salt's posting at a dry heat side (WP4d-2): the links of a tag pass that turned their two gases into salt. */
+    public static final LongAdder saltPostings=new LongAdder();
+    /** The wash of a wet heat side's wall (WP4d-3): the pipes of a tag pass whose wall gave salt back to the water. */
+    public static final LongAdder saltWashes=new LongAdder();
+    /** The decoking of a heat side's wall (CK-2): the pipes of a tag pass whose burn posted the six accounts. */
+    public static final LongAdder decokeBurns=new LongAdder();
+    /** The decoking screen (CK-2b): the coked heat sides read at the walls' cadence (one rates call each), and the plug's rate evaluations in the jobs. */
+    public static final LongAdder decokeScreens=new LongAdder(),decokeEvaluations=new LongAdder();
+    /** The particle factor on oil liquid viscosities (WP5v): factors applied outside the default band, each one exp. */
+    public static final LongAdder particleFactors=new LongAdder();
+    /** The speciation exchange at an interval's start (WP4b-2, {@code SoluteExchange}): the law's solves, and the vessels it set. */
+    public static final LongAdder speciations=new LongAdder(),speciationExchanges=new LongAdder();
+    /** The vessels whose tags became a solid at an interval's start (WP4c, {@code SoluteExchange}). */
+    public static final LongAdder solidExchanges=new LongAdder();
+    /**
+     * A vessel's salt at its equilibrium (WP4d-4, {@code SoluteExchange}): the vessels whose salt solid formed, gave gas back or
+     * dissolved at an interval's start; and the phases {@code pending()} evaluated again for a fugacity (a slot whose support
+     * does not carry the compound).
+     */
+    public static final LongAdder saltExchanges=new LongAdder(),saltPendingPhases=new LongAdder();
+    /** WPK-2: the vessels whose compounds' accounts settled at an interval's start (SoluteExchange.account). */
+    public static final LongAdder accountExchanges=new LongAdder();
+    /** T2: the vessels whose cracked mass became the cracking law's products at an interval's start (SoluteExchange.crack), and the
+     * island growths the reaction sites asked for so that an island lists every product of its cracking cuts (Reactions.cracks). */
+    public static final LongAdder crackingExchanges=new LongAdder(),crackingGrowths=new LongAdder();
+    /** T3: the passage cracking terms a tag pass applied, one per pipe and carrier. */
+    public static final LongAdder crackingPassageTerms=new LongAdder();
+    /** T3 stage 2: hot coils' plug passes in a job (each secant round one), and the steps their marches tried. */
+    public static final LongAdder crackingPlugs=new LongAdder(),crackingPlugSteps=new LongAdder();
+    /** WP6 P3b: the links into a vessel on which the salt law at entry moved a tag from the oil to the water, per tag. */
+    public static final LongAdder saltEntryTerms=new LongAdder();
+    /** WP7g: the flashes of a column's taken feed for its wall's feed spot, one per cycle that took feed; and those that failed. */
+    public static final LongAdder columnFeedFlashes=new LongAdder(),columnFeedFlashFailures=new LongAdder();
     /** States whose trace phases were folded ({@code FluidThermodynamics.folded}, decision D34), and the active-set passes
      * solved again because the reconstruction folded a phase the pass had solved. */
     public static final LongAdder traceFolds=new LongAdder();
@@ -264,6 +302,9 @@ public final class SolverDiagnostics {
         map.put("solidTransitionRejections",solidTransitionRejections);
         map.put("workspaceReuses",workspaceReuses);map.put("workspaceBuilds",workspaceBuilds);
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
+        map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
+        map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
+        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
         return Collections.unmodifiableMap(map);
     }
 

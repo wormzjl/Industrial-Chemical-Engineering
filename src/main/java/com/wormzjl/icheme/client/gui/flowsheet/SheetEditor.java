@@ -246,6 +246,15 @@ public final class SheetEditor {
                 p.addProperty("drop", 0);
                 heat(p);
             }
+            // The electric desalter (WP6 P5a): the constructor's 3.5 by 16 m, its field on.
+            case "desalter" -> {
+                p.addProperty("diameter", com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.DIAMETER);
+                p.addProperty("length", com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.LENGTH);
+                p.addProperty("field", "on");
+                p.addProperty("pressure_mode", "inlet");
+                p.addProperty("pressure", 10e5);
+                p.addProperty("drop", 0);
+            }
             case "storage_tank" -> {
                 p.addProperty("ambient", 101325);
                 heat(p);

@@ -32,6 +32,8 @@ public final class UnitTypes {
             Map.entry("filter", new FilterUnit()),
             Map.entry("drum", new VesselUnit(false)),
             Map.entry("storage_tank", new VesselUnit(true)),
+            // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a).
+            Map.entry("desalter", new com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit()),
             Map.entry("exchanger", new ExchangerUnit(false)),
             Map.entry("kettle", new ExchangerUnit(true)),
             Map.entry("cooler", new CoolerUnit()),

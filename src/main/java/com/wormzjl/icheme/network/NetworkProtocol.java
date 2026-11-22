@@ -36,11 +36,14 @@ package com.wormzjl.icheme.network;
  * {@code icheme-22} carries paired exchanger bypass choices and the accepted through-leg valve position.
  * {@code icheme-23} added terminal markers to the original single-valve bypass stations.
  * {@code icheme-24} carried the separate turbine exhaust form. {@code icheme-25} folded the exhaust into the turbine.
- * {@code icheme-26} removes obsolete exchanger bypass choices and requires explicit column design fields.</p>
+ * {@code icheme-26} removes obsolete exchanger bypass choices and requires explicit column design fields.
+ * {@code icheme-27} (batch 2026-11-16-solute-reaction-system; it wrote {@code icheme-8} and then its own {@code icheme-10}
+ * on its branch): a fluid edit's controls carry {@code contentsOf}, the preset whose contents a generator takes, a fluid
+ * menu's presets carry their {@code contents}, and the views carry the solute readings, with {@code icheme-26}'s payloads.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-26";
+    public static final String VERSION = "icheme-27";
 
     private NetworkProtocol() {
     }

@@ -210,6 +210,9 @@ public final class ColumnDoors {
                 var feed = x.props(x.into(id, "feed"));
                 left.add(Door.group(x.text("door.group.feed"), Door.meter(c(x, "field.flow"), feed == null ? "" : x.units().moles(feed.moles()), x.units().molesUnit()),
                         Door.meter(c(x, "field.temperature"), feed == null ? "" : x.units().t(feed.temperature()), symbol), new Column.Field("s3", c(x, "field.tray"), "", null)));
+                // What the sump's records did on the last run (WP8e, 4A).
+                var reactions = ReactionRows.group(x, id, true);
+                if (reactions != null) left.add(reactions);
                 columns = List.of(left, wired(x, unit, door, rows.right(), view));
                 glass = ColumnGlass.drawing(x, id, door, view);
             }

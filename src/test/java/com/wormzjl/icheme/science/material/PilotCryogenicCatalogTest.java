@@ -40,12 +40,13 @@ class PilotCryogenicCatalogTest {
      * compared directly ({@link #TJL20_PHYSICS}). The refinery record is r3 since O11 of batch 2026-11-04-open-thermo-data
      * (decisions E25, E27): it holds CO2 on its ChemSep dataset and admits the CO2-I crystal, the only column or network
      * package with a crystal. It is r4 since W6 of batch 2026-11-11-aqueous-solvents (ethanol joins icheme:refinery), r5
-     * since W1 of batch 2026-11-15-fluid-interfaces (the rare gases join it).
+     * since W1 of batch 2026-11-15-fluid-interfaces (the rare gases join it), r6 since WP4b-1 of batch
+     * 2026-11-16-solute-reaction-system (hydrogen chloride joins it).
      */
     private static final String[][] BUNDLED_PINS = {
         {"icheme:tjl20_methane", "icheme:tjl20_methane@crude-regrouped-r3"},
         {"icheme:tjl20_methane_nitrogen", "icheme:tjl20_methane_nitrogen@crude-regrouped-r3"},
-        {"icheme:refinery", "icheme:refinery@refinery-tier1-r5"},
+        {"icheme:refinery", "icheme:refinery@refinery-tier1-r6"},
     };
     private static final String TJL20 = "icheme:tjl20_methane";
     /**

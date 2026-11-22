@@ -38,7 +38,9 @@ public final class Tiles {
     public static final List<Category> CATEGORIES = List.of(
             new Category("streams", List.of(new Tile(FEED, Symbol.FEED, true), new Tile(PRODUCT, Symbol.PRODUCT, true))),
             new Category("piping", List.of(new Tile("valve", Symbol.VALVE, true), new Tile("mixer", Symbol.MIXER, true), new Tile("splitter", Symbol.SPLITTER, true), new Tile("filter", Symbol.FILTER, true))),
-            new Category("vessels", List.of(new Tile("column", Symbol.COLUMN_TOP, true), new Tile("drum", Symbol.DRUM, true), new Tile("storage_tank", Symbol.TANK, true), new Tile("adsorber", Symbol.ADSORBER, false), new Tile("cyclone", Symbol.CYCLONE, false),
+            new Category("vessels", List.of(new Tile("column", Symbol.COLUMN_TOP, true), new Tile("drum", Symbol.DRUM, true),
+                    // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a): on the lying drum's symbol until its own is baked.
+                    new Tile("desalter", Symbol.LYING, true), new Tile("storage_tank", Symbol.TANK, true), new Tile("adsorber", Symbol.ADSORBER, false), new Tile("cyclone", Symbol.CYCLONE, false),
                     // The batch still (batch 2026-11-09-batch-distiller): lit since W7, on its own symbol (owner O4).
                     new Tile("batch_still", Symbol.STILL, true))),
             new Category("heat", List.of(new Tile("exchanger", Symbol.EXCHANGER, true), new Tile("kettle", Symbol.KETTLE, true), new Tile("cooler", Symbol.AIR_COOLER, true), new Tile("fired_heater", Symbol.HEATER, true), new Tile("cooling_tower", Symbol.COOLING_TOWER, false), new Tile("flare", Symbol.FLARE, true),
@@ -139,6 +141,7 @@ public final class Tiles {
             case "filter" -> "F";
             case "column" -> "T";
             case "drum" -> "D";
+            case "desalter" -> "V";
             case "storage_tank" -> "TK";
             case "exchanger", "kettle", "cooler" -> "E";
             case "fired_heater" -> "H";

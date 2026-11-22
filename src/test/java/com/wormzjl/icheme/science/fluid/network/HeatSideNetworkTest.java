@@ -38,7 +38,7 @@ class HeatSideNetworkTest {
         var result=new PassiveStepSolver(model).solve(line(source,water(300,101_325),side),dt,()->{});
         double flow=result.massFlows()[0];
         assertTrue(flow>0);
-        var curve=HeatCurve.sample(model,PhaseLayout.totalAmounts(source),source.pressure(),290,360,HeatCurve.Films.DEFAULT,()->{});
+        var curve=HeatCurve.sample(model,PhaseLayout.totalAmounts(source),source.pressure(),290,360,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});
         double expected=dt*side.heat(curve,source.enthalpy()/source.mass(),flow);
         assertTrue(expected<0,"cooled");
         assertEquals(expected,heat(result),1e-9*Math.abs(expected));
@@ -64,7 +64,7 @@ class HeatSideNetworkTest {
         var junction=result.states().get(1);
         assertTrue(model.vaporMass(junction)>0,"the junction boils");
         double[] water=new double[model.componentCount()];water[water.length-1]=1;
-        var saturation=HeatCurve.sample(model,water,junction.pressure(),junction.temperature()-5,junction.temperature()+5,HeatCurve.Films.DEFAULT,()->{});
+        var saturation=HeatCurve.sample(model,water,junction.pressure(),junction.temperature()-5,junction.temperature()+5,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});
         double middle=Double.NaN;
         for(int k=0;k<saturation.knots()-1;k++)if(saturation.film(k)==5000&&saturation.film(k+1)==5000)middle=(saturation.enthalpy(k)+saturation.enthalpy(k+1))/2;
         assertEquals(saturation.temperatureAt(middle),junction.temperature(),.05);

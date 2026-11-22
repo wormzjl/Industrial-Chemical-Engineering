@@ -10,20 +10,28 @@ import com.wormzjl.icheme.science.fluid.network.InlineFilter;
 public record FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,
                         double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
                         double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,
-                        List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief,Converter converter,Integrity integrity,Trim trim,List<VesselNozzle> boundaryNozzles) {
+                        List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief,Converter converter,Integrity integrity,Trim trim,List<VesselNozzle> boundaryNozzles,@org.jetbrains.annotations.Nullable Contents contents) {
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,
                      Flare flare,Still still,Chimney chimney,Relief relief,Converter converter,Integrity integrity,Trim trim) {
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,
-                pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,List.of());
+                pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,List.of(),null);
+    }
+    /** Every field but the contents (batch 2026-11-16-solute-reaction-system, WP9 P4). */
+    public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
+                     double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,
+                     Flare flare,Still still,Chimney chimney,Relief relief,Converter converter,Integrity integrity,Trim trim,List<VesselNozzle> boundaryNozzles) {
+        this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,
+                pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,null);
     }
 
     /** Physical process contacts of a standalone source or sink, including the inlet of a flare or chimney. */
     public FluidView withBoundaryNozzles(List<VesselNozzle> nozzles) {
         return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,
-                pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,nozzles);
+                pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,nozzles,contents);
     }
-
+    /** This view with {@code value} as what its stock holds: a vessel's or a generator's ({@link Contents}; null: none). */
+    public FluidView withContents(@org.jetbrains.annotations.Nullable Contents value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,value);}
     /** Every field but a fluid converter's. */
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief) {
@@ -34,7 +42,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief,Converter converter) {
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,null,null);
     }
-    public FluidView withIntegrity(Integrity wall,Trim valve){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,wall,valve,boundaryNozzles);}
+    public FluidView withIntegrity(Integrity wall,Trim valve){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,wall,valve,boundaryNozzles,contents);}
     /**
      * A constructed device's wall (batch 2026-11-16-fouling-corrosion, WP4), as its Integrity group shows it: the used
      * corrosion allowance, 0 to 1 (1 is through), the rate, mm per corrosion year, the governing mechanism by name (empty
@@ -43,7 +51,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     public record Integrity(double usedShare,double rate,String mechanism,Double lifePlaySeconds,String material) {}
     /** A control valve's trim (WP4): its health, 0 to 1, and its life left in seconds of play (null while it does not wear). */
     public record Trim(double health,Double lifePlaySeconds) {}
-    public FluidView withConverter(Converter value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,value,integrity,trim,boundaryNozzles);}
+    public FluidView withConverter(Converter value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,value,integrity,trim,boundaryNozzles,contents);}
     /**
      * A fluid converter (batch 2026-11-12-fluid-conversion, W5), as its page shows it, from its facts and the engine's state:
      * whether it is the closed variant; its next settings (those queued, else its facts: the mode by name, the rate and its
@@ -97,13 +105,13 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     public record Relief(double massFlow,boolean open) {
         public Relief{if(!Double.isFinite(massFlow))throw new IllegalArgumentException("Invalid relief reading");}
     }
-    public FluidView withRelief(Relief value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,value,converter,integrity,trim,boundaryNozzles);}
+    public FluidView withRelief(Relief value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,value,converter,integrity,trim,boundaryNozzles,contents);}
     /** Every field but a chimney's. */
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still) {
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,null);
     }
-    public FluidView withChimney(Chimney value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,value,relief,converter,integrity,trim,boundaryNozzles);}
+    public FluidView withChimney(Chimney value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,value,relief,converter,integrity,trim,boundaryNozzles,contents);}
     /**
      * A chimney (batch 2026-11-10-chimney): the mean mass flow it released (kg/s), the solids it carried (kg/s), the gas's
      * temperature (K), its exit velocity (m/s), the smoke's opacity (0 to 1), the draft of its stack (Pa), its exit diameter
@@ -187,11 +195,11 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower) {
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,null,null,null,null,null);
     }
-    public FluidView withDrive(Drive value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,value,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);}
-    public FluidView withPower(Power value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,value,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);}
-    public FluidView withTower(Tower value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,value,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);}
-    public FluidView withPump(Pump value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,value,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);}
-    public FluidView withStatus(String value){return new FluidView(identity,inputRevision,committedTick,onlineTick,value,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);}
+    public FluidView withDrive(Drive value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,value,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);}
+    public FluidView withPower(Power value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,value,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);}
+    public FluidView withTower(Tower value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,value,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);}
+    public FluidView withPump(Pump value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,value,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);}
+    public FluidView withStatus(String value){return new FluidView(identity,inputRevision,committedTick,onlineTick,value,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);}
     /** Every field but a flare's. */
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump) {
@@ -202,7 +210,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare) {
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,null);
     }
-    public FluidView withStill(Still value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,value,chimney,relief,converter,integrity,trim,boundaryNozzles);}
+    public FluidView withStill(Still value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,value,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);}
     /**
      * A batch still's pot (batch 2026-11-09-batch-distiller, W6), as its page shows it, from the engine's cached view
      * ({@code Stills.view}) and the still's facts: its heater by name ({@code SOLID}, {@code LIQUID}, {@code ELECTRIC}), its
@@ -232,7 +240,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         /** Whether a data-network controller holds the firing or the reflux valve. */
         public boolean held(){return heldFiring!=null||heldReflux!=null||heldClosed;}
     }
-    public FluidView withFlare(Flare value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,value,still,chimney,relief,converter,integrity,trim,boundaryNozzles);}
+    public FluidView withFlare(Flare value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,value,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);}
     /**
      * A flare stack (batch 2026-11-09-flare-stack): the mean mass flow it took (kg/s), the heat it released (W), the gas's
      * net heating value (J per standard m³) and stoichiometric flame temperature (K), the most it passes of that gas now
@@ -257,13 +265,13 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         return withPipeInfo(info,intervalSeconds);
     }
     public FluidView withPipeInfo(PipeInfo info,double seconds){
-        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,seconds,pipeRoutes,filter,info,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);
+        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,seconds,pipeRoutes,filter,info,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);
     }
     public FluidView withOutlets(List<Outlet> list){
-        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,list,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);
+        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,list,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);
     }
     public FluidView withTank(Tank value){
-        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,value,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);
+        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,value,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);
     }
     /**
      * A vessel's own geometry and what it gave the atmosphere over the last completed interval (batch
@@ -272,16 +280,23 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * transfers). fluid-14 adds capacity and top/bottom absolute pressure. Both pressures are null only while empty;
      * capacity/geometry are still known. Null Tank for a node that is not a vessel. {@code carried} (batch
      * 2026-11-17-three-phase-separator) is what the vessel's outlets carried beside their own phase over the last slice,
-     * null where no carry-over law acts on it.
+     * null where no carry-over law acts on it. What its stock holds is the view's {@code contents}
+     * (WP9 P4).
      */
     public record Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,
                        double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,
-                       @org.jetbrains.annotations.Nullable CarryOver carried,List<VesselNozzle> nozzles) {
+                       @org.jetbrains.annotations.Nullable CarryOver carried,List<VesselNozzle> nozzles,@org.jetbrains.annotations.Nullable Desalter desalter) {
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,
                     com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,CarryOver carried) {
-            this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,List.of());
+            this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,List.of(),null);
+        }
+        public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,
+                    com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,CarryOver carried,List<VesselNozzle> nozzles) {
+            this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,nozzles,null);
         }
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,null);}
+        /** This vessel with desalter readings {@code value} (WP6 P4). */
+        public Tank withDesalter(@org.jetbrains.annotations.Nullable Desalter value){return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,nozzles,value);}
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(capacity,levelHeight));}
         public Tank {
             nozzles=List.copyOf(nozzles);
@@ -294,7 +309,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                 throw new IllegalArgumentException("Invalid tank pressures");
         }
         Tank withNozzles(List<VesselNozzle> readings) {
-            return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,readings);
+            return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,readings,desalter);
         }
         /** The liquid's height over the bottom, m: its condensed volume (both liquids and the solids) over the footprint
          * {@code capacity / levelHeight}. */
@@ -324,12 +339,94 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * oil and oil per water (m³/m³), and the liquid share of the gas outlet's volume. Null where that law does not act on
      * the vessel; at least one acts.
      */
+    /**
+     * A desalter's readings (batch 2026-11-16-solute-reaction-system, WP6 P4; the owner's pick A): whether its field's store
+     * is powered, whether gas stands between its grids (the field shorts), and over the last slice the wash water's share of
+     * the oil that entered by mass (kg/kg, above 1 where more water than oil came), the salt that entered and left with the oil (mg of sodium chloride per kg of oil) and the share removed, each null where
+     * not known (no salt law yet, or nothing entered). Display data: no protocol number.
+     */
+    public record Desalter(boolean powered,boolean gas,Double wash,Double saltIn,Double saltOut,Double removed) {
+        public Desalter {
+            if(wash!=null&&!(wash>=0&&Double.isFinite(wash))||!share(removed)||saltIn!=null&&!(saltIn>=0&&Double.isFinite(saltIn))||saltOut!=null&&!(saltOut>=0&&Double.isFinite(saltOut)))
+                throw new IllegalArgumentException("Invalid desalter presentation");
+        }
+        /** Whether its field holds: its store powered and no gas between its grids. */
+        public boolean field(){return powered&&!gas;}
+        private static boolean share(Double value){return value==null||value>=0&&value<=1;}
+    }
     public record CarryOver(Double waterInOil,Double oilInWater,Double liquidInGas) {
         public CarryOver {
             if(waterInOil==null&&oilInWater==null&&liquidInGas==null||!share(waterInOil)||!share(oilInWater)||!share(liquidInGas))
                 throw new IllegalArgumentException("Invalid carry-over presentation");
         }
         private static boolean share(Double value){return value==null||value>=0&&value<=1;}
+    }
+    /**
+     * What a vessel or a generator holds (batch 2026-11-16-solute-reaction-system, WP9 P1; a generator's, P4), as {@code StockContents.Reading} gives it from the
+     * committed stock at the island's bucket: sulfur, asphaltenes, resins and {@code cracked}, wt% of the oil; nickel, vanadium,
+     * hydrolysable chloride (as Cl) and coke fines, mg/kg of oil; the acid number, mg KOH/g; salt, mg of sodium chloride per kg
+     * of oil; {@code ph}, the free water's pH on the law's acid side (the wall's pH). Each is null where it has no value: Gson leaves a null field out, so no NaN reaches the
+     * wire. {@code stated} is false where the stock had no tags and its default contents were read. {@code carriers}: each
+     * carrier's own tags (the composition rows' hover and the copy), in the stock's component order; empty where none was read
+     * (a missing field on the wire reads empty). Display data only.
+     */
+    public record Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
+                           Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated,List<Carrier> carriers) {
+        /** At most this many carriers, each with at most {@link #MAX_TAGS} tags: a stock's components and the model's tags. */
+        public static final int MAX_CARRIERS=512,MAX_TAGS=64;
+        public Contents {
+            for(var v:new Double[]{sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph})
+                if(v!=null&&!Double.isFinite(v))throw new IllegalArgumentException("Invalid contents presentation");
+            carriers=carriers==null?List.of():List.copyOf(carriers);
+            if(carriers.size()>MAX_CARRIERS)throw new IllegalArgumentException("Too many contents carriers");
+        }
+        public Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
+                        Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated) {
+            this(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,stated,List.of());
+        }
+        /** These contents with {@code value} as their carriers. */
+        public Contents withCarriers(List<Carrier> value){return new Contents(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,stated,value);}
+        /** {@code component}'s own tags, or null where it carries none. */
+        public @org.jetbrains.annotations.Nullable Carrier carrier(String component){for(var c:carriers)if(c.component().equals(component))return c;return null;}
+        /** The view of {@code r}: each NaN becomes null; null for none. */
+        public static Contents of(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Reading r) {
+            if(r==null)return null;
+            return new Contents(value(r.sulfur()),value(r.nickel()),value(r.vanadium()),value(r.asphaltenes()),value(r.resins()),value(r.cracked()),
+                    value(r.hydrolysableChloride()),value(r.cokeFines()),value(r.acidNumber()),value(r.salt()),value(r.ph()),r.stated());
+        }
+        /**
+         * The carriers of {@code carried} on {@code axis}: each carrier's component id from {@code components} (the stock's
+         * order) and its tags by id, kg per kg of the carrier.
+         */
+        public static List<Carrier> carriers(com.wormzjl.icheme.science.solute.StockContents.Axis axis,List<com.wormzjl.icheme.science.solute.StockContents.Carried> carried,List<String> components) {
+            var model=axis.tags();var out=new java.util.ArrayList<Carrier>();
+            for(var c:carried) {
+                if(c.carrier()>=components.size())continue;
+                var tags=new java.util.ArrayList<Tag>();
+                for(int t=0;t<model.tagCount();t++)if(c.at(t)>0)tags.add(new Tag(model.tags().get(t).id(),c.at(t)));
+                if(!tags.isEmpty()&&out.size()<MAX_CARRIERS)out.add(new Carrier(components.get(c.carrier()),tags.size()>MAX_TAGS?tags.subList(0,MAX_TAGS):tags,c.carrier()==model.water()));
+            }
+            return List.copyOf(out);
+        }
+        private static Double value(double v){return Double.isFinite(v)?v:null;}
+        /** One carrier's own tags: its component id; per tag, kg of tag per kg of the carrier; whether it is the water. */
+        public record Carrier(String component,List<Tag> tags,boolean water) {
+            public Carrier {
+                Objects.requireNonNull(component,"Contents carrier without its component");
+                tags=tags==null?List.of():List.copyOf(tags);
+                if(tags.size()>MAX_TAGS)throw new IllegalArgumentException("Too many tags on a contents carrier");
+            }
+            public Carrier(String component,List<Tag> tags){this(component,tags,false);}
+            /** Tag {@code id}'s kg per kg of the carrier; 0 where it carries none. */
+            public double kgPerKg(String id){for(var t:tags)if(t.id().equals(id))return t.kgPerKg();return 0;}
+        }
+        /** One tag on a carrier: its id and kg of it per kg of the carrier (positive and finite). */
+        public record Tag(String id,double kgPerKg) {
+            public Tag {
+                Objects.requireNonNull(id,"Contents tag without its id");
+                if(!(kgPerKg>0)||!Double.isFinite(kgPerKg))throw new IllegalArgumentException("Invalid contents tag");
+            }
+        }
     }
     /**
      * One connection of a tank, as its page lists it (plan 4.3 under decision D11): the port the connection's end at the
@@ -534,11 +631,22 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * nothing, its mass flow (kg/s, negative against the nozzle's direction), and what it carries per second by phase:
      * mol/s on the menu's axis and m³/s, in the order of {@link PipeTransfer.Stream} (hydrocarbon liquid, water, vapour).
      */
+    /**
+     * A nozzle's accepted stream: rows {@code [oil, aqueous, gas][component]} in mol/s and their volumes in m³/s. {@code contents}
+     * (the contents display of batch 2026-11-16-solute-reaction-system): what a vessel's leaving stream carries of the stock's
+     * tags by the engine's donor rule ({@link TankOutlets#leaving}); null where none was read (an entering stream, a stock of none).
+     */
     public record Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes,
-                       @org.jetbrains.annotations.Nullable SolidInventory solids) {
+                       @org.jetbrains.annotations.Nullable SolidInventory solids,@org.jetbrains.annotations.Nullable Contents contents) {
         public Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes) {
             this(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,null);
         }
+        public Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes,
+                    @org.jetbrains.annotations.Nullable SolidInventory solids) {
+            this(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,solids,null);
+        }
+        /** This stream with {@code value} as its contents (null: none). */
+        public Port withContents(@org.jetbrains.annotations.Nullable Contents value){return new Port(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,solids,value);}
         public Port {
             if(solids!=null&&solids.empty())solids=null;
             Objects.requireNonNull(role);Objects.requireNonNull(phaseMoles);Objects.requireNonNull(phaseVolumes);
@@ -583,7 +691,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,null,null,null,null,null,null,null);
     }
     public FluidView withHeat(Heat value){
-        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,value,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles);
+        return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,value,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents);
     }
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory) {
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,null,0,List.of(),null);

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "propane_to_ethylene",
+  "revision": "propane_to_ethylene-r1",
+  "source": "A primary step of the light compounds' thermal cracking (batch 2026-11-16-solute-reaction-system, T4, THERMAL_CRACKING_PLAN.md section 5.4): propane to ethylene and methane, first order in the reactant, A 46920000000 1/s and E 50.6 kcal/mol from K. M. Sundaram, G. F. Froment, \"Modeling of thermal cracking kinetics. I. Thermal cracking of ethane, propane and their mixtures\", Chem. Eng. Sci. 32 (1977) 601, doi 10.1016/0009-2509(77)80225-X, its Tables 3, 6 and 7 (read 2026-11-18, the owner fetched it; THERMAL_CRACKING_PLAN.md section 5.4); the data: 775 to 850 C, 1.2 to 2.3 atm. E/R with R 1.98720 cal/(mol K), the paper's. A first-order A needs no unit change (mol, m3, s). It runs one way, as in the paper; of the nine primary steps only the four dehydrogenations run back, at the forward constant over the equilibrium constant from the records' thermochemistry (the mod's own, not the paper's: at 800 C n-butane's K_c 32 % above the paper's, isobutane's 23 % below; the conversion at 0.3 s moves under 0.03 %). Secondary steps (olefins, second-order steps) are not in the mod. A hot coil's process side marches it with the cuts' cracking (mechanism cracking); the heat by Hess from the records' formation enthalpies.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "mechanism": "cracking",
+    "phase": "gas",
+    "species": [
+      {
+        "compound": "Propane",
+        "coefficient": -1
+      },
+      {
+        "compound": "Ethylene",
+        "coefficient": 1
+      },
+      {
+        "compound": "Methane",
+        "coefficient": 1
+      }
+    ],
+    "pre_exponential": 46920000000,
+    "temperature_exponent": 0,
+    "activation_kelvin": 25462.96296,
+    "orders": [
+      {
+        "compound": "Propane",
+        "order": 1
+      }
+    ],
+    "reversible": false,
+    "fitted_from_kelvin": 1048.15
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

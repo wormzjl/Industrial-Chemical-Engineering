@@ -122,7 +122,19 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
             if(nodes==null)nodes=new ArrayList<>(graph.reservoirs);
             nodes.set(i,new Reservoir(node.id(),node.elevation(),old.state(),node.kind()));
         }
-        return nodes==null?graph:sizeJunctionHoldups(new PassiveNetwork(nodes,graph.pipes,graph.scheduledTransfers),model);
+        if(nodes==null)return graph;
+        var sized=sizeJunctionHoldups(new PassiveNetwork(nodes,graph.pipes,graph.scheduledTransfers),model);
+        // A carried junction keeps its contents per kg of each carrier (WP2 decision D-d): its tags rescaled from the old
+        // buffer's moles to the new one's. A junction without tags stays without; nothing is booked at a sizing.
+        List<Reservoir> tagged=null;
+        for(int i=0;i<sized.reservoirs.size();i++) {
+            var node=sized.reservoirs.get(i);if(!node.junction())continue;var old=from.reservoirs.get(i).inventory();
+            if(old.tags()==null)continue;
+            if(tagged==null)tagged=new ArrayList<>(sized.reservoirs);
+            var inventory=node.inventory();
+            tagged.set(i,new Reservoir(node.id(),node.elevation(),node.state(),node.kind(),inventory.withTags(old.tags().rescaled(old.moles(),inventory.moles()))));
+        }
+        return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
     private static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model,List<FluidThermodynamics.State> starts) {
         List<Reservoir> sized=null;
@@ -198,26 +210,35 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      *
      * <p>{@code blanket} (batch 2026-11-11-gas-blanketing): the set pressure of the vessel's gas blanketing valve, Pa
      * absolute; 0 for a vessel without one. It is the valve's, so {@link #with} keeps it ({@link GasBlanket}).</p>
+     *
+     * <p>{@code tags} (batch 2026-11-16-solute-reaction-system, plan 5.3, WP2 decisions D-a and D-b): the stock's solute
+     * amounts, kg per (tag, conserved compound) on the model's tag axis ({@code FluidThermodynamics.tagModel}), or null for
+     * its default contents (D8). A fixed node's are its contents relative to its moles. A stock may hold tags with no moles
+     * (dry residue, plan 5.4). Every {@code with...} keeps them; only {@link #withTags} changes them.</p>
      */
-    public record Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool, @org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,Separation.Carried carried) {
+    public record Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool, @org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,Separation.Carried carried,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags) {
         /** A vessel that keeps its phases apart ({@code carried} {@link Separation.Carried#NONE}): what its outlets carry
          * beside their own phase is a slice input, set at dispatch ({@link Separation#plan}) and never saved. */
-        public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,Separation.Carried.NONE);}
+        public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,Separation.Carried.NONE,tags);}
+        /** A stock of default contents ({@code tags} null). */
+        public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,Separation.Carried carried){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,null);}
+        /** A vessel that keeps its phases apart, holding its default contents. */
+        public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,(com.wormzjl.icheme.science.solute.TagSet)null);}
         /** The same vessel and contents carrying {@code value} for a slice ({@link Separation}). */
-        public Inventory withCarried(Separation.Carried value){return value.equals(carried)?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,value);}
+        public Inventory withCarried(Separation.Carried value){return value.equals(carried)?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,value,tags);}
         /** A vessel without a gas blanketing valve ({@code blanket} 0). */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,0);}
         /** A vessel whose wall the game's ambient works on ({@code ambient} {@link PhaseLayout#AMBIENT_PRESSURE}); its node restates an open vessel's ({@link Reservoir}). */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE);}
         /** A bag (decision D54): {@code rigid} false. */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,false);}
-        public Inventory withTower(CoolingTower value) {return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,value,rigid,ambient,blanket,carried);}
+        public Inventory withTower(CoolingTower value) {return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,value,rigid,ambient,blanket,carried,tags);}
         /**
          * The same vessel, rigid from now on when {@code value} (batch 2026-11-10-rigid-reservoir, owner: "Resevoir should be
          * rigid when it's filled once (except the floating roof tank)"): a closed vessel whose wall has once carried its
          * contents keeps its volume. Never cleared; an open vessel never becomes rigid.
          */
-        public Inventory withRigid(boolean value){return value==rigid||open&&value?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,value,ambient,blanket,carried);}
+        public Inventory withRigid(boolean value){return value==rigid||open&&value?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,value,ambient,blanket,carried,tags);}
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,null,null);}
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open){this(volume,moles,internalEnergy,solids,levelHeight,open,VesselGeometry.prism(volume,levelHeight));}
         public Inventory(double volume,double[] moles,double internalEnergy){this(volume,moles,internalEnergy,SolidInventory.EMPTY);}
@@ -232,19 +253,22 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
             moles=moles.clone();if(!Double.isFinite(volume)||volume<=0||!Double.isFinite(internalEnergy)||!Double.isFinite(levelHeight)||levelHeight<=0)throw new IllegalArgumentException("Invalid inventory volume/energy/level height");
             double total=0;for(double n:moles){if(!Double.isFinite(n)||n<0)throw new IllegalArgumentException("Negative/nonfinite inventory");total+=n;}
             if(moles.length==0||!Double.isFinite(total)||(total==0&&solids.empty()&&internalEnergy!=0))throw new IllegalArgumentException("Invalid empty/overflowed inventory");
+            if(tags!=null&&tags.carriers()!=moles.length)throw new IllegalArgumentException("Inventory tags on "+tags.carriers()+" carriers, moles on "+moles.length);
         }
         /** The same vessel (volume, level height, opening and pool) holding these contents. */
-        public Inventory with(double[] moles,double internalEnergy,SolidInventory solids){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried);}
+        public Inventory with(double[] moles,double internalEnergy,SolidInventory solids){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,tags);}
         /** The same vessel and contents with {@code value} as its pool (W7: a kettle's, planned or compiled). */
-        public Inventory withPool(@org.jetbrains.annotations.Nullable Pool value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,value,tower,rigid,ambient,blanket,carried);}
+        public Inventory withPool(@org.jetbrains.annotations.Nullable Pool value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,value,tower,rigid,ambient,blanket,carried,tags);}
         /** The same vessel and contents under {@code value}, the pressure outside its wall (batch 2026-11-10-chimney, C1 B). */
-        public Inventory withAmbient(double value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,value,blanket,carried);}
+        public Inventory withAmbient(double value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,value,blanket,carried,tags);}
         /** The same vessel and contents with a gas blanketing valve set to {@code value} Pa absolute, or without one (0): {@link GasBlanket}. */
-        public Inventory withBlanket(double value){return value==blanket?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,value,carried);}
+        public Inventory withBlanket(double value){return value==blanket?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,value,carried,tags);}
+        /** The same vessel and contents holding {@code value} as its solute amounts, null for its default contents; itself where they are equal. */
+        public Inventory withTags(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet value){return Objects.equals(value,tags)?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,value);}
         /** Whether {@code other} holds the same contents, bit for bit: its moles, energy and solids, whatever the vessel's
          * geometry. A topology event conserves these; a layout refresh may rebuild the vessel around them (batch
-         * 2026-10-26-backward-compat). */
-        public boolean sameContents(Inventory other){return Double.doubleToLongBits(internalEnergy)==Double.doubleToLongBits(other.internalEnergy)&&Arrays.equals(moles,other.moles)&&solids.equals(other.solids);}
+         * 2026-10-26-backward-compat). The solute amounts are contents too. */
+        public boolean sameContents(Inventory other){return Double.doubleToLongBits(internalEnergy)==Double.doubleToLongBits(other.internalEnergy)&&Arrays.equals(moles,other.moles)&&solids.equals(other.solids)&&Objects.equals(tags,other.tags);}
         /**
          * The capacity the wall law reads (decision D54, {@code PhaseLayout.wallRow}): the volume of a closed vessel, and
          * infinity for an open one, whose wall is never taut, so its rows keep the slack branch ({@code P = P_ambient}) and
@@ -261,8 +285,8 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         @Override public double[] moles(){return moles.clone();}
         /** Whether every amount is zero, read on the field without the copy {@link #moles()} makes (finding P-12, batch 2026-11-13-codebase-review). */
         public boolean holdsNoAmounts(){for(double n:moles)if(n!=0)return false;return true;}
-        @Override public boolean equals(Object other){return other instanceof Inventory value&&geometry.equals(value.geometry)&&open==value.open&&rigid==value.rigid&&Objects.equals(pool,value.pool)&&Objects.equals(tower,value.tower)&&Double.doubleToLongBits(volume)==Double.doubleToLongBits(value.volume)&&Double.doubleToLongBits(levelHeight)==Double.doubleToLongBits(value.levelHeight)&&Double.doubleToLongBits(ambient)==Double.doubleToLongBits(value.ambient)&&blanket==value.blanket&&Double.doubleToLongBits(internalEnergy)==Double.doubleToLongBits(value.internalEnergy)&&Arrays.equals(moles,value.moles)&&solids.equals(value.solids)&&carried.equals(value.carried);}
-        @Override public int hashCode(){return 31*Objects.hash(volume,levelHeight,internalEnergy,solids,open,rigid,geometry,pool,tower,ambient,blanket,carried)+Arrays.hashCode(moles);}
+        @Override public boolean equals(Object other){return other instanceof Inventory value&&geometry.equals(value.geometry)&&open==value.open&&rigid==value.rigid&&Objects.equals(pool,value.pool)&&Objects.equals(tower,value.tower)&&Double.doubleToLongBits(volume)==Double.doubleToLongBits(value.volume)&&Double.doubleToLongBits(levelHeight)==Double.doubleToLongBits(value.levelHeight)&&Double.doubleToLongBits(ambient)==Double.doubleToLongBits(value.ambient)&&blanket==value.blanket&&Double.doubleToLongBits(internalEnergy)==Double.doubleToLongBits(value.internalEnergy)&&Arrays.equals(moles,value.moles)&&solids.equals(value.solids)&&carried.equals(value.carried)&&Objects.equals(tags,value.tags);}
+        @Override public int hashCode(){return 31*Objects.hash(volume,levelHeight,internalEnergy,solids,open,rigid,geometry,pool,tower,ambient,blanket,carried,tags)+Arrays.hashCode(moles);}
     }
     /**
      * {@code blockedDirections} is a two-bit mask (1 forbids flow from {@link #first} to {@link #second}, 2 the reverse),
@@ -275,8 +299,10 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * clears only {@code blockedDirections}. Both masks participate in the physical direction rule and solver identity.
      */
     public record Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,
-                       PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> observationPoints,double actuatorArea,HeatLaw heat) {
+                       PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> observationPoints,double actuatorArea,HeatLaw heat,double reactionHeat) {
         public record ObservationPoint(long host,double fraction,double elevation,boolean reversed){public ObservationPoint{if(host<=0||!Double.isFinite(fraction)||fraction<0||fraction>1||!Double.isFinite(elevation))throw new IllegalArgumentException("Invalid observation point");}}
+        /** Without a reaction heat (before WPK-3 of batch 2026-11-16-solute-reaction-system): 0. */
+        public Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> points,double actuatorArea,HeatLaw heat){this(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,heat,0);}
         public Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> points){this(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,0,null);}
         public Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> points,double actuatorArea){this(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,null);}
         public Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,PhasePort firstPort,PhasePort secondPort,int forbiddenDirections){this(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,List.of());}
@@ -321,11 +347,11 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
                     filter==null?null:new FilterSettings(filter.capacity(),filter.cleanResistance()),firstPort,secondPort,forbiddenDirections,actuatorArea,
                     heat==null?null:heat.shape());
         }
-        public Pipe withBlockedDirections(int directions){return new Pipe(id,first,second,sections,control,directions,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat);}
-        public Pipe withForbiddenDirections(int directions){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,directions,observationPoints,actuatorArea,heat);}
-        public Pipe withFilter(InlineFilter value){return new Pipe(id,first,second,sections,control,blockedDirections,value,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat);}
+        public Pipe withBlockedDirections(int directions){return new Pipe(id,first,second,sections,control,directions,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
+        public Pipe withForbiddenDirections(int directions){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,directions,observationPoints,actuatorArea,heat,reactionHeat);}
+        public Pipe withFilter(InlineFilter value){return new Pipe(id,first,second,sections,control,blockedDirections,value,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
         /** This connection with the given ports at its first and second end. */
-        public Pipe withPorts(PhasePort atFirst,PhasePort atSecond){return new Pipe(id,first,second,sections,control,blockedDirections,filter,atFirst,atSecond,forbiddenDirections,observationPoints,actuatorArea,heat);}
+        public Pipe withPorts(PhasePort atFirst,PhasePort atSecond){return new Pipe(id,first,second,sections,control,blockedDirections,filter,atFirst,atSecond,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
         /** The port of the end at {@code node}, which must be one of this connection's two nodes. */
         public PhasePort portAt(int node) {
             if(node==first)return firstPort;
@@ -341,15 +367,27 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         public boolean blocked(double flow){return (effectiveBlockedDirections()&(flow>=0?1:2))!=0;}
         public Pipe(long id,int first,int second,PipeResistance.Geometry geometry){this(id,first,second,List.of(geometry),new FlowControl.Passive());}
         public Pipe(long id,int first,int second,PipeResistance.Geometry geometry,FlowControl control){this(id,first,second,List.of(geometry),control);}
-        public Pipe withObservationPoints(List<ObservationPoint> points){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,heat);}
+        public Pipe withObservationPoints(List<ObservationPoint> points){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,heat,reactionHeat);}
         /** Registered actuator bore area, independent of narrower sections elsewhere in this hydraulic run. */
-        public Pipe withActuatorArea(double area){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,area,heat);}
+        public Pipe withActuatorArea(double area){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,area,heat,reactionHeat);}
         /** This connection with heat law {@code side} (a wall side or a fired coil, {@link HeatLaw}), or as a plain run with null. */
         /** The same connection driven by {@code value}: an exchanger's real valve as its control plans it for a slice (W8). */
-        public Pipe withControl(FlowControl value){return new Pipe(id,first,second,sections,value,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat);}
-        public Pipe withHeat(HeatLaw side){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,side);}
+        public Pipe withControl(FlowControl value){return new Pipe(id,first,second,sections,value,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
+        public Pipe withHeat(HeatLaw side){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,side,reactionHeat);}
+        /**
+         * This connection with reaction heat {@code value}, J per kg of what passes it, either sign (WPK-3 of batch
+         * 2026-11-16-solute-reaction-system): a slice input, never a fact, set by a {@link ShaftPlan.Kind#REACTION} plan.
+         */
+        public Pipe withReactionHeat(double value){return value==reactionHeat?this:new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,value);}
+        /**
+         * The power (W) this connection's reaction heat gives what passes it at {@code flow} kg/s, into the receiver in either
+         * direction: {@code reactionHeat |flow|}, exactly 0 without one or at no flow. The Newton's energy rows
+         * ({@code StepEquations.nodeAccumulate}) and the transport's {@code REACTION} booking both read this one product, times
+         * the step.
+         */
+        public double reactionPower(double flow){return reactionHeat==0?0:reactionHeat*Math.abs(flow);}
         public double controlArea(){return actuatorArea>0?actuatorArea:minimumArea();}
-        public Pipe {if(!Double.isFinite(actuatorArea)||actuatorArea<0)throw new IllegalArgumentException("Invalid actuator area");observationPoints=List.copyOf(observationPoints);Objects.requireNonNull(firstPort);Objects.requireNonNull(secondPort);if(filter!=null&&!(control instanceof FlowControl.Passive))throw new IllegalArgumentException("Filter must be passive");if(heat!=null&&(filter!=null||!(control instanceof FlowControl.Passive)))throw new IllegalArgumentException("A heat-exchanging side is a passive run without a filter");if(blockedDirections<0||blockedDirections>3)throw new IllegalArgumentException("Invalid pipe closure");if(forbiddenDirections<0||forbiddenDirections>3)throw new IllegalArgumentException("Invalid permanent pipe direction restriction");sections=coalesce(sections);Objects.requireNonNull(control);if(sections.isEmpty())throw new IllegalArgumentException("Empty hydraulic run");}
+        public Pipe {if(!Double.isFinite(actuatorArea)||actuatorArea<0)throw new IllegalArgumentException("Invalid actuator area");if(!Double.isFinite(reactionHeat))throw new IllegalArgumentException("Invalid reaction heat");observationPoints=List.copyOf(observationPoints);Objects.requireNonNull(firstPort);Objects.requireNonNull(secondPort);if(filter!=null&&!(control instanceof FlowControl.Passive))throw new IllegalArgumentException("Filter must be passive");if(heat!=null&&(filter!=null||!(control instanceof FlowControl.Passive)))throw new IllegalArgumentException("A heat-exchanging side is a passive run without a filter");if(blockedDirections<0||blockedDirections>3)throw new IllegalArgumentException("Invalid pipe closure");if(forbiddenDirections<0||forbiddenDirections>3)throw new IllegalArgumentException("Invalid permanent pipe direction restriction");sections=coalesce(sections);Objects.requireNonNull(control);if(sections.isEmpty())throw new IllegalArgumentException("Empty hydraulic run");}
         private record SectionShape(double diameter,double roughness,int channels) {}
         private static List<PipeResistance.Geometry> coalesce(List<PipeResistance.Geometry> sections) {
             sections=List.copyOf(sections);if(sections.size()<2)return sections;

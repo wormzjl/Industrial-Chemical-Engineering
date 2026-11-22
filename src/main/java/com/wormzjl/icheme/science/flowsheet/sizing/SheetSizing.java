@@ -404,6 +404,7 @@ public final class SheetSizing {
                 case "compressor" -> compressor(id, entry);
                 case "drum" -> drum(id, entry);
                 case "storage_tank" -> tank(id, entry);
+                case "desalter" -> desalter(id, entry, unit.params());
                 case "ejector" -> ejector(id, entry, unit.params().number("motive", EjectorUnit.MOTIVE_PRESSURE));
                 case "vacuum_pump" -> vacuumPump(id, entry, unit.params());
                 case "combustion_engine" -> primeMover(id, entry, com.wormzjl.icheme.science.machine.PrimeMover.Family.ENGINE);
@@ -509,6 +510,23 @@ public final class SheetSizing {
         static SizedUnit drum(UnitEntry entry, DrumSizing.Load load) {
             var type = entry.type();
             return sized(entry, DrumSizing.Size.class, size -> DrumSizing.rate(load, size), () -> DrumSizing.auto(load, type));
+        }
+
+        /** A desalter on what its run held and gave, its door's field (batch 2026-11-16-solute-reaction-system, WP6 P5a). A door the run refused sizes nothing. */
+        @Nullable SizedUnit desalter(String id, UnitEntry entry, com.wormzjl.icheme.science.flowsheet.Params params) {
+            boolean on;
+            double pressure;
+            try {
+                on = com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.field(params);
+                pressure = com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.pressure(params, stream(id, "in"));
+            } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+                return null;
+            }
+            var in = stream(id, "in");
+            var r = readings(id);
+            var held = in.empty() || !(pressure > 0) ? in : thermo.heated(in, r.getOrDefault("power", 0.), pressure);
+            var load = DesalterSizing.Load.of(held, stream(id, OIL), stream(id, "brine"), on, r.getOrDefault("wash", 0.), basis, thermo);
+            return sized(entry, DesalterSizing.Size.class, size -> DesalterSizing.rate(load, size), () -> DesalterSizing.auto(load));
         }
 
         SizedUnit tank(String id, UnitEntry entry) {

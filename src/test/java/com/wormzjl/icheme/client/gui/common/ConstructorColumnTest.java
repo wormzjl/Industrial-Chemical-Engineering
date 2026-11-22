@@ -377,7 +377,7 @@ class ConstructorColumnTest {
         var saved = (Column.Group) page.rows().getFirst();
         assertEquals(List.of("import"), ConstructorColumn.buttons(saved.rows()).stream().map(Column.Button::key).toList());
         assertEquals(List.of("import", "category:vessels", "category:separation", "category:heat", "category:reactors", "category:solid_fuel",
-                "category:utilities", "category:rotating", "kind:column", "kind:batch_still", "kind:adsorber", "kind:cyclone"), List.copyOf(choose.keySet()));
+                "category:utilities", "category:rotating", "kind:column", "kind:batch_still", "kind:adsorber", "kind:cyclone", "kind:desalter"), List.copyOf(choose.keySet()));
         assertTrue(choose.get("category:separation").latched() && !choose.get("category:separation").active() && choose.get("category:heat").active());
         assertTrue(choose.get("kind:column").latched() && choose.get("kind:column").active());
         assertEquals("Distillation column", choose.get("kind:column").text());

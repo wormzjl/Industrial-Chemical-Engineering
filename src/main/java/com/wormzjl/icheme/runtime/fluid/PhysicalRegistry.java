@@ -143,8 +143,11 @@ public final class PhysicalRegistry {
         var levels=new HashMap<Long,Integer>();
         for(var r:records) {
             var f=facts.get(r.device().id());
-            if(f==null||f.fouling()==0||Integrity.kind(r)!=Integrity.Kind.HEAT_SIDE)continue;
-            int level=com.wormzjl.icheme.science.integrity.FoulingLaw.level(f.fouling());
+            if(f==null||f.fouling()==0&&f.saltLoad()==0&&f.cokeLoad()==0||Integrity.kind(r)!=Integrity.Kind.HEAT_SIDE)continue;
+            // WP4d-3: the wall's salt joins its deposit, at the catalog's salt density.
+            double salt=f.saltLoad()>0?com.wormzjl.icheme.science.integrity.FoulingLaw.saltResistance(f.saltLoad(),Integrity.saltDensity(MaterialRuntime.active().reactions())):0;
+            // WPK-1: and its coke's.
+            int level=com.wormzjl.icheme.science.integrity.FoulingLaw.level(f.fouling()+com.wormzjl.icheme.science.integrity.FoulingLaw.cokeResistance(f.cokeLoad())+salt);
             if(level>0)levels.put(r.device().id(),level);
         }
         return levels;
@@ -524,8 +527,8 @@ public final class PhysicalRegistry {
                     if(moved||respecified) {
                         var spec=replacement.spec();var held=node.inventory();
                         // A breach or its repair (batch 2026-11-15-pollution-system, WP6b) is such an edit: the vessel stands open while
-                        // its spec is vented (FluidDeviceSpec.vented), never rigid and with no gas blanket, and keeps what it holds.
-                        var inventory=respecified?new PassiveNetwork.Inventory(spec.volume(),held.moles(),held.internalEnergy(),held.solids(),spec.levelHeight(),spec.vented(),spec.geometry(),null,spec.tower(),held.rigid()&&!spec.vented()).withBlanket(spec.ventedBlanket()):held;
+                        // its spec is vented (FluidDeviceSpec.vented), never rigid and with no gas blanket, and keeps what it holds, its tags too.
+                        var inventory=respecified?new PassiveNetwork.Inventory(spec.volume(),held.moles(),held.internalEnergy(),held.solids(),spec.levelHeight(),spec.vented(),spec.geometry(),null,spec.tower(),held.rigid()&&!spec.vented()).withBlanket(spec.ventedBlanket()).withTags(held.tags()):held;
                         var rebuilt=new PassiveNetwork.Reservoir(node.id(),replacement.device().position().y(),node.state(),node.kind(),inventory);
                         stock.put(edit.id(),rebuilt);if(additions.containsKey(edit.id()))additions.put(edit.id(),rebuilt);
                     }
@@ -615,7 +618,7 @@ public final class PhysicalRegistry {
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
         }
         var eventIds=new LinkedHashSet<UUID>();for(var event:events)eventIds.add(event.id());
-        var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,nextId);
+        var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,model.tagModel(),nextId);
         var prepared=recovered==null?preparation:topology.withRecovery(preparation,recovered);
         var removedDevices=new HashSet<Long>();var removedRecords=new ArrayList<WorldTopologyLedger.Registration>();var addedRecords=new ArrayList<WorldTopologyLedger.Registration>();
         // The chunk index follows a moved device (a layout refresh, decision D7): out of its old chunk, into its new one.

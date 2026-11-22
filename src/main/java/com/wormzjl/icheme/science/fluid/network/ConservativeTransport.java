@@ -73,7 +73,12 @@ public final class ConservativeTransport {
          * ({@link Pool}), booked at its key (W7). {@code SHAFT}: the work a steam turbine ({@link FlowControl.Turbine}) took out of
          * its stream over the step, energy alone and negative, booked at the connection's id: what its shaft delivers (batch
          * 2026-11-03-rotating-machinery, plan section 3.4). */
-        public enum Kind { EXCHANGE, FLUSH, VENT, SPILL, HEAT, ATMOSPHERE, SHAFT }
+        /** {@code DEPOSIT} (WP4s): tags a heat side's wall takes out of the fluid, booked at the side's pipe; no moles cross with it. */
+        /** {@code SOLUTE} (WP4b-2): the speciation exchange of a vessel at the interval's start ({@link SoluteExchange}), the
+         * fluid's change (negative where a compound was ionised) and its internal energy's; the moles are the ion tags', not
+         * the island's: the tag pass books them on the tags ({@code TagTransport}). */
+        /** {@code REACTION} (WPK-3, appended): a connection's reaction heat given to what passes it ({@link PassiveNetwork.Pipe#reactionPower}). */
+        public enum Kind { EXCHANGE, FLUSH, VENT, SPILL, HEAT, ATMOSPHERE, SHAFT, DEPOSIT, SOLUTE, REACTION }
         public BoundaryTransfer(long nodeId,double[] moles,double totalEnergyJoule){this(nodeId,moles,totalEnergyJoule,SolidInventory.EMPTY,0);}
         public BoundaryTransfer(long nodeId,double[] moles,double totalEnergyJoule,SolidInventory solids,int solidDirection){this(nodeId,moles,totalEnergyJoule,solids,solidDirection,Kind.EXCHANGE);}
         public BoundaryTransfer{moles=moles.clone();Objects.requireNonNull(solids);Objects.requireNonNull(kind);if(solidDirection < -1||solidDirection > 1||!solids.empty()&&solidDirection==0)throw new IllegalArgumentException("Invalid solid boundary direction");}
@@ -615,6 +620,14 @@ public final class ConservativeTransport {
                 energy[receiver]+=heated;externalEnergy+=heated;
                 boundaries.add(new BoundaryTransfer(pipe.id(),new double[components],heated,SolidInventory.EMPTY,0,BoundaryTransfer.Kind.HEAT));
             }
+            // A connection's reaction heat (WPK-3): dt q |flow| into the receiver, out of the island at the connection, the
+            // Newton's energy rows' own number (dt times PassiveNetwork.Pipe#reactionPower of the same flow); on the mass
+            // moved, whatever its phases and whatever a filter captured.
+            double reacted=dt*pipe.reactionPower(flows[edge]);
+            if(reacted!=0) {
+                energy[receiver]+=reacted;externalEnergy+=reacted;
+                boundaries.add(new BoundaryTransfer(pipe.id(),new double[components],reacted,SolidInventory.EMPTY,0,BoundaryTransfer.Kind.REACTION));
+            }
             if(frozen) {
                 var species=new double[components];for(int c=0;c<components;c++)species[c]=moved*w[c]/molecularWeight[c];
                 var delivered=pipe.filter()==null?movedSolids:SolidInventory.EMPTY;
@@ -624,7 +637,7 @@ public final class ConservativeTransport {
             if(graph.reservoirs().get(donor).fixed()||graph.reservoirs().get(receiver).fixed()) {
                 var transferred=new double[components];for(int c=0;c<components;c++)transferred[c]=moved*w[c]/molecularWeight[c];
                 if(graph.reservoirs().get(donor).fixed()){boundaries.add(new BoundaryTransfer(graph.reservoirs().get(donor).id(),transferred,movedEnergy,drawn[edge]==null?upstream.solids().scale(moved/upstream.mass()):movedSolids,1));for(int c=0;c<components;c++)external[c]+=transferred[c];externalEnergy+=movedEnergy;}
-                if(graph.reservoirs().get(receiver).fixed()){var removed=transferred.clone();for(int c=0;c<components;c++){removed[c]=-removed[c];external[c]+=removed[c];}boundaries.add(new BoundaryTransfer(graph.reservoirs().get(receiver).id(),removed,-deliveredEnergy-work-heated,pipe.filter()==null?movedSolids:SolidInventory.EMPTY,-1));externalEnergy-=deliveredEnergy+work+heated;}
+                if(graph.reservoirs().get(receiver).fixed()){var removed=transferred.clone();for(int c=0;c<components;c++){removed[c]=-removed[c];external[c]+=removed[c];}boundaries.add(new BoundaryTransfer(graph.reservoirs().get(receiver).id(),removed,-deliveredEnergy-work-heated-reacted,pipe.filter()==null?movedSolids:SolidInventory.EMPTY,-1));externalEnergy-=deliveredEnergy+work+heated+reacted;}
             }
         }
         // An emptying vessel (decision D54) held its stock and the ambient's work on its bag, W = P_ambient V_bag (its energy

@@ -189,6 +189,14 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         return Math.max(diameter / 2, Math.ceil(stack - 1e-9));
     }
 
+    /**
+     * The sump's liquid at its normal level, m³ (WP7d, the bottom's reaction site): the low level plus half the span between
+     * the low and the high level, over the cross-section of a column of {@code diameter} m.
+     */
+    public static double sumpVolume(double diameter) {
+        return (LOW_LEVEL + LEVEL_SPAN / 2) * Math.PI * diameter * diameter / 4;
+    }
+
     /** Tangent-to-tangent length, whole metres: the trays, the space above them and the sump. */
     public int tangentLength(double diameter) {
         return (int) Math.ceil(TOP_SPACE + (trays - 1) * SPACING + bottomSpace(diameter) - 1e-9);

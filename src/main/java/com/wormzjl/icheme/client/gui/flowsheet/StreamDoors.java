@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.ContentsTable;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
@@ -45,24 +46,39 @@ public final class StreamDoors {
     /**
      * The phase keys, then the phase's table: its components, or on the Solid key the solids the run carries (the owner,
      * 2026-11-04, "Fill Solid key, drop tab"). Until the player picks a key, the door shows the phase that holds the most (the
-     * owner: OFFGAS, 99.6 % gas, opened on a trace liquid's composition; "The largest phase").
+     * owner: OFFGAS, 99.6 % gas, opened on a trace liquid's composition; "The largest phase"). A stream that states its contents
+     * (tags) has the whole stream's Contents under the table (the owner, 2026-11-22: "show the whole stream content below the
+     * composition"), and a component row's hover names that carrier's own tags ({@link ContentsTable}). Where the rows are
+     * taller than the glass, they scroll in the view's own bar.
      */
     static Door.Glass contents(SheetContext x, Flowsheet.Stream stream, Door.View view) {
         var keys = phaseKeys(x, stream);
-        if (!view.phasePicked) view.phase = largest(x, stream);
+        if (!view.phasePicked || view.phase >= keys.size()) view.phase = largest(x, stream);
         return new Door.Glass() {
             @Override public void draw(Canvas c, Skin skin, Rect box) {
-                var u = x.units();
-                var solved = x.solved(stream);
-                var below = new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20);
-                if (view.phase == 3) {
-                    Door.table(c, below, new int[]{box.w() - 120, 60, 60}, solidRows(x, solved));
-                    return;
-                }
-                var table = new ArrayList<String[]>();
-                table.add(new String[]{x.text("label.component"), x.text("label.mole_percent"), u.molesUnit()});
-                for (var part : StreamProps.parts(solved, x.fluids(), view.phase)) if (part.percent() >= .005) table.add(new String[]{part.name(), SheetUnits.number(2, part.percent()), u.moles(part.moles())});
-                Door.table(c, below, new int[]{box.w() - 120, 60, 60}, table);
+                var below = below(box);
+                var rows = rows(x, stream, view.phase);
+                var scroll = view.glass;
+                scroll.layout(below, below.right() - ScrollView.BAR, rows.height());
+                int w = rows.height() > below.h() ? below.w() - ScrollView.BAR - 2 : below.w();
+                c.clip(below);
+                rows.draw(c, new Rect(below.x(), below.y(), w, below.h()), scroll.offset());
+                c.unclip();
+                scroll.drawBar(c, skin);
+            }
+
+            @Override public @Nullable String hint(Rect box, double hx, double hy) {
+                var below = below(box);
+                if (!below.contains(hx, hy)) return null;
+                return rows(x, stream, view.phase).hintAt((int) Math.floor(hy - below.y()) + view.glass.offset());
+            }
+
+            private Rect below(Rect box) {
+                return new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20);
+            }
+
+            @Override public @Nullable ScrollView scroll() {
+                return view.glass;
             }
 
             @Override public List<Door.Slot> slots(Rect box) {
@@ -84,6 +100,87 @@ public final class StreamDoors {
                 return slots;
             }
         };
+    }
+
+    /** The glass's rows: the phase's (or the solids') table, then the whole stream's Contents, each row with its hover. */
+    static Rows rows(SheetContext x, Flowsheet.Stream stream, int phase) {
+        var u = x.units();
+        var solved = x.solved(stream);
+        var contents = StreamContents.contents(x.fluids().model(), solved);
+        java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> x.t().get("fluid." + key, args);
+        var cells = new ArrayList<String[]>();
+        var hints = new ArrayList<String>();
+        var headings = new java.util.HashSet<Integer>();
+        headings.add(0);
+        if (phase == 3) {
+            for (var row : solidRows(x, solved)) {
+                cells.add(row);
+                hints.add("");
+            }
+        } else {
+            cells.add(new String[]{x.text("label.component"), x.text("label.mole_percent"), u.molesUnit()});
+            hints.add("");
+            for (var part : StreamProps.parts(solved, x.fluids(), phase)) {
+                if (part.percent() < .005) continue;
+                cells.add(new String[]{part.name(), SheetUnits.number(2, part.percent()), u.moles(part.moles())});
+                var hint = ContentsTable.carrierHint(contents, part.id(), part.name(), tr);
+                hints.add(hint == null ? "" : hint);
+            }
+        }
+        var rows = ContentsTable.rows(contents);
+        if (!rows.isEmpty()) {
+            headings.add(cells.size());
+            cells.add(new String[]{tr.apply("contents_heading", new Object[0]), tr.apply("contents_value", new Object[0]), tr.apply("contents_unit", new Object[0])});
+            hints.add(tr.apply(contents.stated() ? "contents.hint" : "contents.default_hint", new Object[0]));
+            for (var row : rows) {
+                cells.add(new String[]{tr.apply("contents_" + row.key(), new Object[0]), row.value(), row.unit()});
+                hints.add(tr.apply("contents_" + row.key() + ".hint", new Object[0]));
+            }
+        }
+        return new Rows(cells, hints, headings);
+    }
+
+    /** Rows of three cells on 12 px; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP} above it. */
+    record Rows(List<String[]> cells, List<String> hints, java.util.Set<Integer> headings) {
+        static final int PITCH = 12, HEADING_GAP = 6;
+
+        /** Row {@code row}'s text top from the table's top. */
+        int top(int row) {
+            int y = 2;
+            for (int r = 1; r <= row; r++) y += PITCH + (headings.contains(r) ? HEADING_GAP : 0);
+            return y;
+        }
+
+        int height() {
+            return top(cells.size()) + 2;
+        }
+
+        @Nullable String hintAt(int y) {
+            for (int r = 0; r < cells.size(); r++) {
+                int top = top(r) - 1;
+                if (y >= top && y < top + PITCH) return hints.get(r).isEmpty() ? null : hints.get(r);
+            }
+            return null;
+        }
+
+        void draw(Canvas c, Rect box, int offset) {
+            var m = c.measure();
+            int[] widths = {box.w() - 120, 60, 60};
+            for (int r = 0; r < cells.size(); r++) {
+                int y = box.y() + top(r) - offset;
+                if (y + 10 < box.y()) continue;
+                if (y >= box.bottom()) break;
+                boolean heading = headings.contains(r);
+                int x = box.x() + 3;
+                for (int i = 0; i < widths.length; i++) {
+                    String cell = m.cut(cells.get(r)[i], widths[i] - 4);
+                    int colour = heading ? Palette.MUTED : i == 0 ? Palette.TEXT : Palette.ACCENT;
+                    c.text(cell, i == 0 ? x : x + widths[i] - 4 - m.width(cell), y, colour);
+                    x += widths[i];
+                }
+                if (heading) c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
+            }
+        }
     }
 
     /** The phase with the most moles: organic, aqueous or gas; Solid where the stream carries solids and no fluid; organic before a run. */
@@ -143,6 +240,8 @@ public final class StreamDoors {
             if (setBy != null) flow.add(new Column.Line(setBy, Palette.ACCENT));
             rows.add(Door.group(x.text("door.group.flow"), flow.toArray(Column.Row[]::new)));
             values.put("flow", x.feedFlow(stream));
+            var crude = crude(x, stream, values);
+            if (crude != null) rows.add(crude);
             rows.add(Door.phases(x.text("door.group.phases"), props == null ? StreamProps.Phases.NONE : props.phases(), x.t()));
             rows.add(Door.group(x.text("door.group.readings"), Door.meter(x.text("door.mass_flow"), props == null ? "" : u.tonnes(props.mass()), u.tonnesUnit()), Door.meter(x.text("door.density"), props == null ? "" : SheetUnits.number(1, props.density()), "kg/m³"),
                     Door.meter(x.text("door.mean_weight"), props == null ? "" : SheetUnits.number(1, props.weight()), "kg/kmol")));
@@ -171,6 +270,10 @@ public final class StreamDoors {
                 else if (key.equals("copy")) view.said = copy(x, stream);
                 else if (key.equals("paste")) view.said = paste(x, stream.id(), false);
                 else if (key.equals("paste_state")) view.said = paste(x, stream.id(), true);
+                else if (key.equals("crude/state")) {
+                    var f = x.editor().stream(stream.id()).feed();
+                    x.editor().setFeed(stream.id(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), new Flowsheet.Crude(stream.name(), Map.of(), new com.google.gson.JsonObject())), "crude " + stream.id());
+                }
             }
         });
     }
@@ -213,20 +316,24 @@ public final class StreamDoors {
             add(x, id, text);
             return;
         }
+        if (key.startsWith("crude/")) {
+            writeCrude(x, id, key.substring(6), text);
+            return;
+        }
         var value = SheetContext.number(text);
         if (value == null) return;
         var u = x.units();
         Flowsheet.Feed next;
         switch (key) {
-            case "pressure" -> next = new Flowsheet.Feed(feed.temperature(), u.pressure().si(value), feed.amounts(), feed.solids(), feed.unknown());
-            case "temperature" -> next = new Flowsheet.Feed(u.temperature().si(value), feed.pressure(), feed.amounts(), feed.solids(), feed.unknown());
+            case "pressure" -> next = new Flowsheet.Feed(feed.temperature(), u.pressure().si(value), feed.amounts(), feed.solids(), feed.unknown(), feed.crude());
+            case "temperature" -> next = new Flowsheet.Feed(u.temperature().si(value), feed.pressure(), feed.amounts(), feed.solids(), feed.unknown(), feed.crude());
             case "flow" -> {
                 double wanted = x.feedMoles(stream, value);
                 if (!(wanted >= 0)) return;
                 double scale = wanted / total(feed);
                 var amounts = new LinkedHashMap<String, Double>();
                 for (var e : feed.amounts().entrySet()) amounts.put(e.getKey(), e.getValue() * scale);
-                next = new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown());
+                next = new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude());
             }
             default -> {
                 if (!key.startsWith("part/") || value < 0) return;
@@ -247,7 +354,81 @@ public final class StreamDoors {
             for (var e : feed.amounts().entrySet()) amounts.put(e.getKey(), e.getValue() * scale);
             amounts.put(component, share * total);
         }
-        return new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown());
+        return new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude());
+    }
+
+    /**
+     * The feed's Crude group (WP8e, the owner's pick 1A): its label, then an LCD entry per whole-crude value an assay sheet
+     * states ({@link CrudeEntries}), shown on the feed's present cuts; a feed that states no crude has a key that states one
+     * (factors 1, no targets). None where the network's stock axis cannot be had.
+     */
+    private static Column.@Nullable Row crude(SheetContext x, Flowsheet.Stream stream, Map<String, String> values) {
+        var axis = StreamContents.axis(x.fluids().model());
+        if (axis == null) return null;
+        var feed = stream.feed();
+        if (feed.crude() == null)
+            return Door.group(x.text("door.group.crude"), new Column.Line(x.text("door.crude.none"), Palette.MUTED),
+                    new Column.Buttons(List.of(Door.key("crude/state", x.text("door.crude.state"), !x.editor().locked(), x.text("hint.crude_state")))));
+        var moles = moles(x, feed);
+        var reading = CrudeEntries.reading(axis, x.fluids().axis(), feed.crude(), moles);
+        var rows = new ArrayList<Column.Row>(List.of(new Column.Paragraph(feed.crude().label(), Palette.TEXT)));
+        rows.addAll(statedLines(x, feed.crude(), moles));
+        for (var e : CrudeEntries.entries(axis)) {
+            String key = "crude/" + e.tag();
+            var entry = Door.entry(key, x.t().get("fluid.contents_" + e.name()), e.unit());
+            rows.add(new Column.Field(entry.key(), entry.label(), entry.unit(), x.t().get("fluid.contents_" + e.name() + ".hint")));
+            double v = CrudeEntries.value(reading, e);
+            values.put(key, Double.isFinite(v) ? SheetUnits.number(e.digits(), v) : "");
+        }
+        return Door.group(x.text("door.group.crude"), rows.toArray(Column.Row[]::new));
+    }
+
+    /**
+     * The lines under a crude's label for the tags it states per carrier (a pasted stream's own): how many it states, and how
+     * many stated carriers the feed holds none of, which add nothing; short on the door, the sentence in each line's hover
+     * (the latter names them). None where it states none.
+     */
+    static List<Column.Paragraph> statedLines(SheetContext x, Flowsheet.Crude crude, double[] moles) {
+        if (crude.carriers().isEmpty()) return List.of();
+        var axis = x.fluids().axis();
+        var absent = new java.util.TreeSet<String>();
+        for (var row : crude.carriers().values())
+            for (var on : row.entrySet()) {
+                int c = axis.indexOf(on.getKey());
+                if (on.getValue() > 0 && (c < 0 || !(moles[c] > 0))) absent.add(on.getKey());
+            }
+        var lines = new ArrayList<Column.Paragraph>();
+        lines.add(new Column.Paragraph(x.text("door.crude.carriers", crude.carriers().size()), Palette.MUTED, x.text("door.crude.carriers.hint")));
+        if (!absent.isEmpty()) {
+            var named = absent.stream().map(id -> x.fluids().names().apply(id)).toList();
+            lines.add(new Column.Paragraph(x.text("door.crude.carriers_absent", absent.size()), Palette.MUTED, x.text("door.crude.carriers_absent.hint", String.join(", ", named))));
+        }
+        return lines;
+    }
+
+    /** A feed's moles on the axis, mol/s. */
+    private static double[] moles(SheetContext x, Flowsheet.Feed feed) {
+        var axis = x.fluids().axis();
+        var out = new double[axis.size()];
+        for (var e : feed.amounts().entrySet()) {
+            int i = axis.indexOf(e.getKey());
+            if (i >= 0) out[i] = e.getValue();
+        }
+        return out;
+    }
+
+    /** A whole-crude value typed on the feed's Crude group: its factor or target solved on the feed's present cuts ({@link CrudeEntries#typed}). */
+    private static void writeCrude(SheetContext x, String id, String tag, String text) {
+        var feed = x.editor().stream(id).feed();
+        var value = SheetContext.number(text);
+        var axis = StreamContents.axis(x.fluids().model());
+        if (value == null || feed.crude() == null || axis == null) return;
+        for (var e : CrudeEntries.entries(axis)) {
+            if (!e.tag().equals(tag)) continue;
+            var next = CrudeEntries.typed(axis, x.fluids().axis(), feed.crude(), moles(x, feed), e, value);
+            if (!next.equals(feed.crude())) x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), feed.amounts(), feed.solids(), feed.unknown(), next), "entry " + id + " crude/" + tag);
+            return;
+        }
     }
 
     /** Adds the one component the text names, as the player types it. */
@@ -264,14 +445,14 @@ public final class StreamDoors {
         if (found == null) return;
         var amounts = new LinkedHashMap<>(feed.amounts());
         amounts.put(found, 0.0);
-        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown()), null);
+        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude()), null);
     }
 
     private static void removePart(SheetContext x, String id, String component) {
         var feed = x.editor().stream(id).feed();
         var amounts = new LinkedHashMap<>(feed.amounts());
         amounts.remove(component);
-        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown()), null);
+        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude()), null);
     }
 
     /**
@@ -290,7 +471,8 @@ public final class StreamDoors {
         var solved = x.solved(stream);
         boolean set = stream.feed() != null && stream.from() == null;
         if (!set && solved == null) return null;
-        var held = set ? SheetClipboard.feed(x.text("door.clipboard_stream", stream.name()), stream.feed()) : SheetClipboard.stream(x.text("door.clipboard_stream", stream.name()), solved, x.fluids().axis());
+        var held = set ? SheetClipboard.feed(x.text("door.clipboard_stream", stream.name()), stream.feed()) : SheetClipboard.stream(x.text("door.clipboard_stream", stream.name()), solved, x.fluids().axis())
+                .withTags(SheetClipboard.tags(StreamContents.contents(x.fluids().model(), solved)));
         SheetClipboard.copy(held);
         return x.text("door.copied", held.amounts().size(), u.t(held.temperature()), u.temperature().symbol(), u.p(held.pressure()), u.pressure().symbol());
     }

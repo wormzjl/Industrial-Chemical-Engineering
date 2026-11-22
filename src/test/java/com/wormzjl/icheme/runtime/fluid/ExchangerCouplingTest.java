@@ -171,7 +171,7 @@ class ExchangerCouplingTest {
     private static double duty(Seen s){return Math.abs(s.flow*(s.out.enthalpy()/s.out.mass()-s.in.enthalpy()/s.in.mass()));}
     /** Decision D4's bound: a settled transit below a thousandth of a 5 s slice's heat wakes nothing. */
     private static void assertSettled(Rig rig,Seen side,String label){assertEquals(0,rig.transit(),1e-3*duty(side)*5,label+": the heat in transit returns to 0");}
-    private HeatCurve curve(FluidThermodynamics.State s,double low,double high){return HeatCurve.sample(model,PhaseLayout.totalAmounts(s),s.pressure(),low,high,HeatCurve.Films.DEFAULT,()->{});}
+    private HeatCurve curve(FluidThermodynamics.State s,double low,double high){return HeatCurve.sample(model,PhaseLayout.totalAmounts(s),s.pressure(),low,high,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});}
 
     /** Hot water at 90 °C from 2 bar and cold water at 20 °C from 1.5 bar, each through its side into a 1 atm void. */
     private Rig waterPair(int hotCadence,int coldCadence,CertificatePolicy policy){return waterPair(hotCadence,coldCadence,policy,HeatUnit.Control.OFF);}

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_chloride_ionisation",
+  "revision": "hydrogen_chloride_ionisation-r1",
+  "source": "Hydrogen chloride in free water, a strong acid (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-1): K = gamma^2 h m / f = 2.03e6 mol2 kg-2 atm-1 at 298.15 K with the slope 9000 K, read from R. Sander's compilation of Henry's law constants (after Clegg and Brimblecombe); Bromley's B = 0.1433 for the activity coefficient of a 1-1 electrolyte, recalled (L. A. Bromley, AIChE J. 19 (1973) 313) and kept so by the owner (O5). The acid's own pressure it gives over 0.003, 0.1, 1 and 6 mol/kg: 3.94e-12, 3.15e-9, 3.27e-7 and 1.82e-4 atm (real 4.0e-12, 3.2e-9, 3.3e-7, 1.9e-4).",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "ionisation",
+    "kind": "acid",
+    "volatile": "HydrogenChloride",
+    "ion": "acid_chloride",
+    "constant_at_reference": 2030000.0,
+    "reference_kelvin": 298.15,
+    "slope_kelvin": 9000,
+    "strong": true,
+    "bromley": 0.1433
+  },
+  "window": {
+    "free_water": "required"
+  },
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

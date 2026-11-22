@@ -40,6 +40,7 @@ public final class SizedPassages {
     /** {@code unit}'s passages by {@code facts}: none for a unit with no size of its class, or one the constructor refuses. */
     public static Passages of(SizingFacts facts, Flowsheet.Unit unit, FlowThermo thermo) {
         var laws = new HashMap<String, Passages.Law>();
+        var volumes = new HashMap<String, Double>();
         String id = unit.id();
         switch (unit.type()) {
             case "pump" -> {
@@ -58,19 +59,31 @@ public final class SizedPassages {
             case "exchanger", "kettle" -> {
                 if (exchanger(facts.unit(id).size(), unit.type().equals("kettle")) instanceof ExchangerSizing.Size size) {
                     laws.put("tube_drop", (in, out) -> tube(size, in, 1, thermo));
+                    volumes.put("tube_drop", tubeVolume(size));
                     // A kettle's shell is its pool, with no law: its door's drop stands.
-                    if (!size.kettle()) laws.put("shell_drop", (in, out) -> shell(size, in, 1, thermo));
+                    if (!size.kettle()) {
+                        laws.put("shell_drop", (in, out) -> shell(size, in, 1, thermo));
+                        volumes.put("shell_drop", shellVolume(size));
+                    }
                 }
             }
             case "cooler" -> {
                 // Air: its banks at the stream's mean; Water: its shell, where the process passes (C2).
-                if (facts.unit(id).size() instanceof AirCoolerSizing.Size size && UnitSize.built(size) != null) laws.put(CoolerUnit.DROP, outlet((in, out) -> bank(size, in, out, 1, thermo)));
-                if (exchanger(facts.unit(id).size(), false) instanceof ExchangerSizing.Size size) laws.put(CoolerUnit.DROP, (in, out) -> shell(size, in, 1, thermo));
+                if (facts.unit(id).size() instanceof AirCoolerSizing.Size size && UnitSize.built(size) != null) {
+                    laws.put(CoolerUnit.DROP, outlet((in, out) -> bank(size, in, out, 1, thermo)));
+                    volumes.put(CoolerUnit.DROP, size.banks() * volume(HeatSides.airCoolerPassage(size.width(), size.length(), size.bank())));
+                }
+                if (exchanger(facts.unit(id).size(), false) instanceof ExchangerSizing.Size size) {
+                    laws.put(CoolerUnit.DROP, (in, out) -> shell(size, in, 1, thermo));
+                    volumes.put(CoolerUnit.DROP, shellVolume(size));
+                }
             }
             case "fired_heater" -> {
                 if (facts.unit(id).size() instanceof HeaterSizing.Size size && UnitSize.built(size) != null)
-                    for (var coil : new String[]{FiredHeaterUnit.COILS, FiredHeaterUnit.CONVECTION_DROP, FiredHeaterUnit.RADIANT_DROP})
+                    for (var coil : new String[]{FiredHeaterUnit.COILS, FiredHeaterUnit.CONVECTION_DROP, FiredHeaterUnit.RADIANT_DROP}) {
                         laws.put(coil, outlet((in, out) -> coils(size, coil, in, out, 1, thermo)));
+                        volumes.put(coil, coilVolume(size, coil));
+                    }
             }
             case "column" -> {
                 // A member stands as many times as its door counts (S3b), each unit at the size its facts hold.
@@ -93,13 +106,46 @@ public final class SizedPassages {
             default -> {
             }
         }
-        if (laws.isEmpty()) return Passages.TYPED;
+        double designFlow = facts.basis().designFlow();
+        if (laws.isEmpty() && designFlow == DesignBasis.DEFAULT.designFlow()) return Passages.TYPED;
         Map<String, Passages.Law> held = Map.copyOf(laws);
+        Map<String, Double> sized = Map.copyOf(volumes);
         var type=facts.unit(unit.id()).size() instanceof ExchangerSizing.Size e?e.type():com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD;
         return new Passages() {
             @Override public Law passage(String name){return held.get(name);}
             @Override public com.wormzjl.icheme.science.equipment.ExchangerType exchangerType(){return type;}
+            @Override public double volume(String name){return sized.getOrDefault(name, Double.NaN);}
+            @Override public double designFlow(){return designFlow;}
         };
+    }
+
+    /** A passage's volume, m³: its channels' bore times its length (WP8c). */
+    public static double volume(PipeResistance.Geometry g) {
+        return g.channels() * g.length() * Math.PI * g.diameter() * g.diameter() / 4;
+    }
+
+    /**
+     * The volume of {@code size}'s coils that {@code passage} names, m³, its heaters in parallel (WP8c): both coils for
+     * {@code coils}, one set apart for its drop. Each coil holds its bare tube's bore over its outside: 0.634 m³ per MW of the
+     * heater's rated duty, 1.269 m³ for the pair ({@link HeatSides#of}).
+     */
+    public static double coilVolume(HeaterSizing.Size size, String passage) {
+        double v = 0;
+        for (var side : HeatSides.of(size.shape())) {
+            boolean convection = side.side() == HeatSides.Side.CONVECTION, radiant = side.side() == HeatSides.Side.RADIANT;
+            if (passage.equals(FiredHeaterUnit.COILS) ? convection || radiant : passage.equals(FiredHeaterUnit.CONVECTION_DROP) ? convection : radiant) v += volume(side.passage());
+        }
+        return size.count() * v;
+    }
+
+    /** An exchanger's tubes' volume, m³, its shells in parallel (WP8c). */
+    public static double tubeVolume(ExchangerSizing.Size size) {
+        return size.shells() * volume(size.type().tubePassage(size.shell(), size.tubes()));
+    }
+
+    /** An exchanger's shell side's volume, m³: its equivalent passage's, its shells in parallel (WP8c). */
+    public static double shellVolume(ExchangerSizing.Size size) {
+        return size.shells() * volume(size.type().shellPassage(size.shell(), size.tubes()));
     }
 
     /** A Pump tile's type as {@code facts} hold it: the player's, else its kept size's (as {@code SheetSizing} reads it); null for
@@ -116,7 +162,9 @@ public final class SizedPassages {
             // Its run reads only whether it is a plunger pump: a pump with no type runs as a centrifugal one, so a first centrifugal
             // size moves no run.
             case "pump" -> List.of(pumpType(facts, id) == UnitType.PLUNGER);
-            case "exchanger", "kettle", "cooler", "fired_heater" -> Arrays.asList(facts.unit(id).size());
+            // A heater's and an exchanger's Auto size at solve time reads the design flow (WP8c).
+            case "exchanger", "kettle", "fired_heater" -> Arrays.asList(facts.unit(id).size(), facts.basis().designFlow());
+            case "cooler" -> Arrays.asList(facts.unit(id).size());
             case "column" -> {
                 var door = ColumnDoor.of(unit.params());
                 var read = new ArrayList<Object>(Arrays.asList(facts.unit(SheetSizing.member(id, "condenser")).size(), facts.unit(SheetSizing.member(id, SheetSizing.TRIM)).size(), facts.unit(SheetSizing.member(id, "reboiler")).size(), door.units(), door.condenser()));

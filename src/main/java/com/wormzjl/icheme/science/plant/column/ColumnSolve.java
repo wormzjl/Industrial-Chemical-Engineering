@@ -498,6 +498,8 @@ public final class ColumnSolve {
         double[][] split = solved.split(pooled);
         double[][] enthalpy = new double[split.length][];
         double out = 0, tested = Double.POSITIVE_INFINITY;
+        var sump = SplitTable.Sump.NONE;
+        int bottoms = solved.product(Port.BOTTOMS, 0);
         for (int k = 0; k < split.length; k++) {
             var product = solved.products().get(k);
             double n = Arrays.stream(split[k]).sum();
@@ -510,7 +512,14 @@ public final class ColumnSolve {
                 held += own[i];
                 mass += own[i] * model.molecularWeight(i);
             }
-            double whole = model.flashTP(product.temperature(), product.pressure(), own.clone(), checkpoint).enthalpy();
+            var flashed = model.flashTP(product.temperature(), product.pressure(), own.clone(), checkpoint);
+            double whole = flashed.enthalpy();
+            // The sump (WP7d): the normal level's volume over the solve's cross-section, and the bottoms' liquid volume per
+            // mole from this flash. None at a prescribed drop (no diameter) or with no liquid.
+            if (k == bottoms && n > 0 && input.columnDiameterMetres() > 0) {
+                double liquid = FluidThermodynamics.liquidStreamVolume(flashed);
+                if (liquid > 0) sump = new SplitTable.Sump(com.wormzjl.icheme.science.equipment.ColumnTrays.sumpVolume(input.columnDiameterMetres()), liquid / held);
+            }
             // A product that holds a crystal at its solved state: a compound solidifies in the column (owner D6), no table.
             if (n > 0) tested = Math.min(tested, product.temperature());
             var solid = n > 0 ? frozen(model, product.temperature(), product.pressure(), own, whole, checkpoint) : null;
@@ -549,7 +558,7 @@ public final class ColumnSolve {
         var inspection = success.result().inspection().orElse(null);
         double[] drawTemperatures = new double[inspection == null ? 0 : input.pumparounds().size()];
         for (int j = 0; j < drawTemperatures.length; j++) drawTemperatures[j] = inspection.nodes().get(input.pumparounds().get(j).drawTray()).temperatureKelvin();
-        var table = new SplitTable(solved.axis(), solved.products(), solved.reboilerPerFeed(), pa, condenser, reference, solved.held(), cooled, waterBelow, air, flood, drawTemperatures);
+        var table = new SplitTable(solved.axis(), solved.products(), solved.reboilerPerFeed(), pa, condenser, reference, solved.held(), cooled, waterBelow, air, flood, drawTemperatures, sump);
         var curves = new ArrayList<HeatCurve>();
         for (int j = 0; j < drawTemperatures.length; j++) curves.add(drawCurve(model, inspection.nodes().get(input.pumparounds().get(j).drawTray()), basis, axis, checkpoint));
         return new Solved(table, enthalpy, success.result().warmSeed().orElse(null), solved.condenserPerFeed() * rate,
@@ -595,7 +604,7 @@ public final class ColumnSolve {
         double top = tray.temperatureKelvin();
         if (!(total > 0) || !(top > 0)) return null;
         try {
-            return HeatCurve.sample(model, liquid, tray.pressurePascal(), Math.min(DRAW_CURVE_LOW, top - 10), top, HeatCurve.Films.DEFAULT, checkpoint);
+            return HeatCurve.sample(model, liquid, tray.pressurePascal(), Math.min(DRAW_CURVE_LOW, top - 10), top, HeatCurve.Films.DEFAULT, model.defaultParticles(), checkpoint);
         } catch (IllegalArgumentException | IllegalStateException none) {
             return null;
         }
@@ -634,7 +643,7 @@ public final class ColumnSolve {
         double[] weights = model.molecularWeights();
         double mass = 0;
         for (int i = 0; i < overhead.length; i++) mass += overhead[i] * weights[i];
-        var curve = HeatCurve.sample(model, overhead, inspection.nodes().getFirst().pressurePascal(), outlet, top, HeatSides.airFilms(1), checkpoint);
+        var curve = HeatCurve.sample(model, overhead, inspection.nodes().getFirst().pressurePascal(), outlet, top, HeatSides.airFilms(1), model.defaultParticles(), checkpoint);
         double in = curve.enthalpy(curve.knots() - 1), out = curve.enthalpy(0);
         for (int k = 0; k <= SplitTable.FAN_STEPS; k++)
             area[k] = exposure(curve.withFilms(HeatSides.airFilms(k / (double) SplitTable.FAN_STEPS)), in, out) * mass / rate;

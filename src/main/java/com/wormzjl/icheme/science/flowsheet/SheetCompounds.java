@@ -80,6 +80,12 @@ public final class SheetCompounds {
         for (var stream : sheet.streams()) {
             var feed = stream.feed();
             if (feed == null) continue;
+            // A feed whose crude states its contents brings the acids and bases its tags turn into on the way (WP8c): the
+            // speciation law's volatiles, so a crude's hydrolysable chloride can leave as hydrogen chloride at the top.
+            if (feed.crude() != null)
+                for (var record : catalog.reactions())
+                    if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law && law.kind() != com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
+                        held.add(pack.canonicalId(law.volatileId()));
             feed.amounts().forEach((id, amount) -> {
                 if (amount > 0) held.add(pack.canonicalId(id));
             });
@@ -111,14 +117,16 @@ public final class SheetCompounds {
         int n = network.componentCount();
         double[] placed = new double[n];
         for (int i = 0; i < amounts.length; i++) placed[up[i]] = amounts[i];
-        if (state == null) return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), null);
+        // The tags (WP8a) move with the moles, carrier by carrier.
+        var tags = stream.tags() == null ? null : stream.tags().mapped(up, n);
+        if (state == null) return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), null, tags);
         double[][] slots = new double[3][n];
         for (int slot = 0; slot < 3; slot++) {
             var held = state.amountsView(slot);
             for (int i = 0; i < held.length; i++) slots[slot][up[i]] = held[i];
         }
         var on = network.adoptingState(state.temperature(), state.pressure(), slots[0], slots[1], slots[2], null).withSolids(state.solids());
-        return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), on);
+        return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), on, tags);
     }
 
     /** {@code run}'s streams on the view's axis, without those that hold a compound it lacks; null stays null. */
@@ -141,10 +149,16 @@ public final class SheetCompounds {
         if (amounts.length != down.length) return null;
         if (network == null) return stream;
         for (int j = 0; j < amounts.length; j++) if (amounts[j] != 0 && down[j] < 0) return null;
+        var tags = stream.tags();
+        if (tags != null) {
+            // A tag on a compound the view lacks drops the stream, as its moles would.
+            for (int t = 0; t < tags.tags(); t++) for (int j = 0; j < down.length; j++) if (down[j] < 0 && tags.get(t, j) != 0) return null;
+            tags = tags.mapped(down, up.length);
+        }
         double[] mine = new double[up.length];
         for (int i = 0; i < up.length; i++) mine[i] = amounts[up[i]];
         var state = stream.state();
-        if (state == null) return new FlowStream(stream.temperature(), stream.pressure(), mine, stream.enthalpy(), stream.mass(), null);
+        if (state == null) return new FlowStream(stream.temperature(), stream.pressure(), mine, stream.enthalpy(), stream.mass(), null, tags);
         double[][] slots = new double[3][up.length];
         for (int slot = 0; slot < 3; slot++) {
             var held = state.amountsView(slot);
@@ -152,7 +166,7 @@ public final class SheetCompounds {
         }
         try {
             var on = thermo.model().adoptingState(state.temperature(), state.pressure(), slots[0], slots[1], slots[2], null).withSolids(state.solids());
-            return new FlowStream(stream.temperature(), stream.pressure(), mine, stream.enthalpy(), stream.mass(), on);
+            return new FlowStream(stream.temperature(), stream.pressure(), mine, stream.enthalpy(), stream.mass(), on, tags);
         } catch (CancellationException stop) {
             throw stop;
         } catch (RuntimeException noState) {

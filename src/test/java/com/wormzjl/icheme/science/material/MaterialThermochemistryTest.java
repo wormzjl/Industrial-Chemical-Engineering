@@ -17,12 +17,13 @@ class MaterialThermochemistryTest {
     private static final String WORLD="icheme:refinery";
     private static final String METHANE="properties/tjl20_methane.json";
     private static final String WATER="water/water.json";
-    private static final Set<String> NOT_COMBUSTIBLE=Set.of("Oxygen","SulfurDioxide","Nitrogen","CarbonDioxide");
+    /** What gives no heat; hydrogen chloride burns as an inert (WP4b-1 of batch 2026-11-16-solute-reaction-system). */
+    private static final Set<String> NOT_COMBUSTIBLE=Set.of("Oxygen","SulfurDioxide","Nitrogen","CarbonDioxide","HydrogenChloride");
     /** Batch 2026-11-15-fluid-interfaces, W1: the rare gases of the world list, without thermochemistry. */
     private static final Set<String> RARE_GASES=Set.of("Argon","Neon","Helium","Krypton","Xenon");
     /**
      * Every compound of the world list and the water: its ChemSep v8.3 ideal-gas heat of formation at 298.15 K (J/mol;
-     * O2 and N2 are 0 by definition) and its atoms of C, H, N, O and S.
+     * O2 and N2 are 0 by definition) and its atoms of C, H, N, O, S and, where it has any, Cl.
      */
     private static final Map<String,double[]> FORMULA=Map.ofEntries(
             Map.entry("Methane",new double[]{-74520,1,4,0,0,0}),Map.entry("Ethane",new double[]{-83820,2,6,0,0,0}),
@@ -42,8 +43,9 @@ class MaterialThermochemistryTest {
             Map.entry("EthylMercaptan",new double[]{-46300,2,6,0,0,1}),Map.entry("Ethanol",new double[]{-234950,2,6,0,1,0}),
             Map.entry("Oxygen",new double[]{0,0,0,0,2,0}),Map.entry("Nitrogen",new double[]{0,0,0,2,0,0}),
             Map.entry("CarbonDioxide",new double[]{-393510,1,0,0,2,0}),Map.entry("SulfurDioxide",new double[]{-296840,0,0,0,2,1}),
+            Map.entry("HydrogenChloride",new double[]{-92310,0,1,0,0,0,1}),
             Map.entry("Water",new double[]{-241814,0,2,0,1,0}));
-    private static final String[] ELEMENTS={"C","H","N","O","S"};
+    private static final String[] ELEMENTS={"C","H","N","O","S","Cl"};
     /** The largest relative gap between a shipped formula's molar mass and its record's (the import tools check 0.02 g/mol). */
     private static final double MOLAR_MASS_TOLERANCE=1e-3;
     /** Net heats of combustion by Hess on these values, J/mol (as form S1 stored them). */
@@ -58,7 +60,7 @@ class MaterialThermochemistryTest {
 
     private static Map<String,String> changed(String path,Consumer<JsonObject> edit) { return MaterialCatalogTest.changed(path,edit); }
     private static Map<String,Double> formula(double[] row) {
-        var map=new HashMap<String,Double>();for(int i=0;i<ELEMENTS.length;i++)if(row[i+1]>0)map.put(ELEMENTS[i],row[i+1]);return map;
+        var map=new HashMap<String,Double>();for(int i=0;i<ELEMENTS.length&&i+1<row.length;i++)if(row[i+1]>0)map.put(ELEMENTS[i],row[i+1]);return map;
     }
     private static double atoms(MaterialCatalog.Thermochemistry t,String element) { return t.elements().getOrDefault(element,0.0); }
     /** Hess's law: the net heat of combustion to CO2, H2O (gas), SO2 and N2 on the package's own product records, J/mol. */
@@ -66,7 +68,9 @@ class MaterialThermochemistryTest {
         double co2=SubRecords.thermochemistry(catalog,WORLD,"CarbonDioxide").orElseThrow().formationEnthalpy();
         double h2o=SubRecords.thermochemistry(catalog,WORLD,"Water").orElseThrow().formationEnthalpy();
         double so2=SubRecords.thermochemistry(catalog,WORLD,"SulfurDioxide").orElseThrow().formationEnthalpy();
-        return fuel.formationEnthalpy()-atoms(fuel,"C")*co2-atoms(fuel,"H")/2*h2o-atoms(fuel,"S")*so2;
+        // Chlorine leaves as hydrogen chloride, each atom with one hydrogen (WP4b-1): hydrogen chloride itself gives 0.
+        double cl=atoms(fuel,"Cl"),hcl=cl>0?SubRecords.thermochemistry(catalog,WORLD,"HydrogenChloride").orElseThrow().formationEnthalpy():0;
+        return fuel.formationEnthalpy()-atoms(fuel,"C")*co2-(atoms(fuel,"H")-cl)/2*h2o-atoms(fuel,"S")*so2-cl*hcl;
     }
 
     /** The sub-records read back what the records hold; a dataset without them parses as before. */
@@ -88,11 +92,12 @@ class MaterialThermochemistryTest {
         // The water model carries its own; the water has no flammability.
         assertEquals(-241814,SubRecords.thermochemistry(bundled,WORLD,"Water").orElseThrow().formationEnthalpy());
         assertTrue(SubRecords.flammability(bundled,WORLD,"Water").isEmpty());
-        // Without the sub-records, the records parse as they did before O9.
-        var without=MaterialCatalog.parse(changed(METHANE,o->{o.remove("thermochemistry");o.remove("flammability");}));
+        // Without the sub-records, the records parse as they did before O9 (CK-0's block rests on the thermochemistry and leaves with it).
+        // The mechanism's steps (CK-1) rest on the thermochemistry: they leave with it.
+        var without=MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(changed(METHANE,o->{o.remove("thermochemistry");o.remove("flammability");o.remove("ideal_gas_thermochemistry");})));
         assertTrue(SubRecords.thermochemistry(without,WORLD,"Methane").isEmpty());assertTrue(SubRecords.flammability(without,WORLD,"Methane").isEmpty());
         assertEquals(bundled.requirePackage(WORLD).properties(),without.requirePackage(WORLD).properties());
-        var dryWater=MaterialCatalog.parse(changed(WATER,o->o.remove("thermochemistry")));
+        var dryWater=MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(changed(WATER,o->{o.remove("thermochemistry");o.remove("ideal_gas_thermochemistry");})));
         assertTrue(SubRecords.thermochemistry(dryWater,WORLD,"Water").isEmpty());
         var lowerOnly=MaterialCatalog.parse(changed(METHANE,o->o.getAsJsonObject("flammability").remove("ufl_volume_fraction")));
         assertNull(SubRecords.flammability(lowerOnly,WORLD,"Methane").orElseThrow().upperLimit());
@@ -138,7 +143,7 @@ class MaterialThermochemistryTest {
      */
     @Test void theWorldListCarriesThermochemistryAndTheLimitsOfWhatBurns() {
         var catalog=MaterialCatalog.bundled();var world=catalog.requirePackage(WORLD);
-        assertEquals(51,world.components().size(),"7 light ends, 12 cuts, N2, the 24 Tier 1 compounds, CO2, ethanol (W6: ethanol joins icheme:refinery) and the five rare gases (batch 2026-11-15-fluid-interfaces, W1)");
+        assertEquals(52,world.components().size(),"7 light ends, 12 cuts, N2, the 24 Tier 1 compounds, CO2, ethanol (W6: ethanol joins icheme:refinery), the five rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1)");
         var water=SubRecords.thermochemistry(catalog,WORLD,"Water").orElseThrow();
         assertEquals(formula(FORMULA.get("Water")),water.elements());assertEquals(-241814,water.formationEnthalpy());
         assertEquals(.01801528,SubRecords.molarMass(water),.01801528*MOLAR_MASS_TOLERANCE,"the water's formula");
@@ -184,7 +189,8 @@ class MaterialThermochemistryTest {
             }
         }
         // W6: ethanol joins icheme:refinery (one more compound with a formula and a NIOSH limit).
-        assertEquals(34,compounds);assertEquals(12,cuts);assertEquals(41,limits);
+        // WP4b-1: hydrogen chloride (a formula, no limit: NIOSH calls it a nonflammable gas).
+        assertEquals(35,compounds);assertEquals(12,cuts);assertEquals(41,limits);
         // What the formula adds: oxygen demand and flue gas per mole of fuel (ammonia: 0.75 O2, 1.5 H2O, 0.5 N2).
         var ammonia=SubRecords.thermochemistry(catalog,WORLD,"Ammonia").orElseThrow();
         assertEquals(.75,atoms(ammonia,"C")+atoms(ammonia,"H")/4+atoms(ammonia,"S")-atoms(ammonia,"O")/2);
@@ -200,12 +206,13 @@ class MaterialThermochemistryTest {
         var bundled=MaterialCatalog.bundled();var resources=new HashMap<>(bundled.resources());int thermo=0,limits=0;
         for(var entry:resources.entrySet())if(entry.getKey().startsWith(ROOT+"properties/")||entry.getKey().startsWith(ROOT+"water/")) {
             var o=JsonParser.parseString(entry.getValue()).getAsJsonObject();
-            boolean t=o.remove("thermochemistry")!=null,f=o.remove("flammability")!=null,c=o.remove("combustion")!=null;
+            // CK-0's block rests on the thermochemistry and leaves with it (its own identity test: MaterialIdealGasThermochemistryTest).
+            boolean t=o.remove("thermochemistry")!=null,f=o.remove("flammability")!=null,c=o.remove("combustion")!=null;o.remove("ideal_gas_thermochemistry");
             if(t)thermo++;if(f)limits++;if(t||f||c)entry.setValue(o.toString());
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) has thermochemistry and flammability: 46 and 40 before it.
-        assertEquals(47,thermo,"the 45 compounds of the world list, ethanol and the water");assertEquals(41,limits,"29 compounds and 12 cuts");
-        var without=MaterialCatalog.parse(resources);
+        assertEquals(48,thermo,"the 45 compounds of the world list, ethanol, hydrogen chloride (WP4b-1) and the water");assertEquals(41,limits,"29 compounds and 12 cuts");
+        var without=MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(resources));
         var edited=MaterialCatalog.parse(changed(METHANE,o->{var t=o.getAsJsonObject("thermochemistry");
             t.addProperty("formation_enthalpy_j_per_mol",-75000);t.addProperty("revision",t.get("revision").getAsString()+"-edited");
             var f=o.getAsJsonObject("flammability");f.addProperty("lfl_volume_fraction",.044);f.addProperty("revision",f.get("revision").getAsString()+"-edited");}));

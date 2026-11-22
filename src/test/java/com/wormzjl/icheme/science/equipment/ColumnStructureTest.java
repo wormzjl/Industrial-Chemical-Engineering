@@ -444,11 +444,16 @@ class ColumnStructureTest {
     /** A design imported from a column calculator keeps its numbers; cutting trays drops what no longer fits; the layout round-trips. */
     @Test
     void traysComeFromACalculatorAndRefitWhenCut() {
-        var input = com.wormzjl.icheme.science.column.v3.V3HollandExample32.input();
+        // The methane-enriched Tia Juana CDU preset: its draws, steam stages and pumparounds all come across.
+        var input = com.wormzjl.icheme.science.column.v3.V3TestInputs.methaneCduInput();
         var imported = ColumnTrays.of(input);
         assertEquals(input.stageCount(), imported.trays());
         assertEquals(input.feedStageNumber(), imported.feed());
-        assertEquals(List.of(input.sideDraws().getFirst().trayNumber()), imported.draws());
+        assertEquals(input.sideDraws().stream().map(com.wormzjl.icheme.science.column.v3.V3SideDrawSpec::trayNumber).toList(), imported.draws());
+        assertEquals(input.steamFeeds().stream().map(com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec::stageNumber).toList(), imported.steam());
+        assertEquals(input.pumparounds().size(), imported.pumparounds().size());
+        // 40 trays, feed 37; draws 10, 18, 28; steam at 41; pumparounds 10 to 8, 18 to 16, 28 to 26.
+        assertArrayEquals(new int[]{40, 37, 3, 10, 18, 28, 1, 41, 3, 10, 8, 18, 16, 28, 26}, imported.encode());
         var crude = COLUMNS.get(1).trays();
         assertEquals(crude, ColumnTrays.decode(crude.encode()));
         assertEquals(new ColumnTrays(20, 20, List.of(10), List.of(), List.of(new ColumnTrays.Pumparound(12, 10))), crude.withTrays(20));

@@ -33,6 +33,13 @@ class RefineryImportTest {
             if(path.equals(ROOT+"properties/chemsep_ethanol.json"))return false;
             // The rare gases (W1 of batch 2026-11-15-fluid-interfaces) are a later import whose pairs name Tier 1 compounds: before the import they did not exist.
             if(path.equals(ROOT+"interactions/dwsim_refinery_pr78_rare_gases.json")||path.equals(ROOT+"transport/chemsep_rare_gas_liquid_reference.json"))return true;
+            // Batch 2026-11-16-solute-reaction-system: every transformation record whose law names a compound (the speciation
+            // records, the salts' equilibria, the compounds' accounts, the mechanism's steps, the cracking law) is later than the import and names
+            // its compounds: before the import it did not exist. Decided by the law's type, not by a list of files.
+            if(path.startsWith(ROOT+"reactions/")) {
+                var law=JsonParser.parseString(e.getValue()).getAsJsonObject().getAsJsonObject("law");
+                if(java.util.Set.of("ionisation","equilibrium","account","kinetic","cracking").contains(law.get("type").getAsString()))return true;
+            }
             if(path.startsWith(ROOT+"properties/chemsep_"))return true;
             if(!path.startsWith(ROOT+"components/"))return false;
             var o=JsonParser.parseString(e.getValue()).getAsJsonObject();
@@ -78,7 +85,7 @@ class RefineryImportTest {
         var axis=before.requirePackage(NETWORK).components();var refinery=after.requirePackage(REFINERY);
         assertEquals(axis,refinery.components().subList(0,axis.size()));
         assertEquals(before.physicsContent(NETWORK,axis),after.physicsContent(REFINERY,axis),"the refinery package on the old network's axis");
-        assertEquals(axis.size()+31,refinery.components().size(),"the 24 Tier 1 compounds, CO2 (O11 of batch 2026-11-04-open-thermo-data), ethanol (W6: ethanol joins icheme:refinery) and the five rare gases (batch 2026-11-15-fluid-interfaces, W1)");
+        assertEquals(axis.size()+32,refinery.components().size(),"the 24 Tier 1 compounds, CO2 (O11 of batch 2026-11-04-open-thermo-data), ethanol (W6: ethanol joins icheme:refinery), the five rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system)");
         assertTrue(refinery.components().size()+1<=MaterialAxis.MAX_CONSERVED_COMPONENTS,"the world list stays under the cap");
     }
 
@@ -104,7 +111,7 @@ class RefineryImportTest {
     @Test void thePairLibraryAddsOnlyPairsWithANewCompound() {
         var after=after();var before=before();
         var added=new HashSet<>(after.requirePackage(REFINERY).components());added.removeAll(before.requirePackage(NETWORK).components());
-        assertEquals(31,added.size(),"the 24 Tier 1 compounds, CO2 (O11), ethanol (W6: ethanol joins icheme:refinery; its pairs are derived, none in the library) and the five rare gases (their pairs in their own library)");
+        assertEquals(32,added.size(),"the 24 Tier 1 compounds, CO2 (O11), ethanol (W6: ethanol joins icheme:refinery; its pairs are derived, none in the library), the five rare gases (their pairs in their own library) and hydrogen chloride (WP4b-1; no pair in either DWSIM file)");
         var library=JsonParser.parseString(after.resources().get(ROOT+"interactions/dwsim_refinery_pr78.json")).getAsJsonObject();
         assertEquals(LIBRARY,library.get("id").getAsString());
         double methaneSulfide=Double.NaN;

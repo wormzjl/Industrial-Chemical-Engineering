@@ -58,11 +58,19 @@ public final class PassiveIntervalSolver {
     }
     public record Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,
                          double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,
-                         List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers) {
+                         List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers,
+                         List<TagTransport.Boundary> tagBoundaries) {
+        /** An interval whose tags crossed no boundary ({@link TagTransport}): the record's parameter list before {@code tagBoundaries}. */
+        public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,List.of());}
         public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,List.of(),Map.of());}
-        public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);averageMassFlows=averageMassFlows.clone();boundaries=List.copyOf(boundaries);rejectionReasons=Collections.unmodifiableMap(new LinkedHashMap<>(rejectionReasons));endpointModes=List.copyOf(endpointModes);endpointHeads=endpointHeads.clone();endpointFlows=endpointFlows.clone();pipeTransfers=List.copyOf(pipeTransfers);}
+        public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);averageMassFlows=averageMassFlows.clone();boundaries=List.copyOf(boundaries);rejectionReasons=Collections.unmodifiableMap(new LinkedHashMap<>(rejectionReasons));endpointModes=List.copyOf(endpointModes);endpointHeads=endpointHeads.clone();endpointFlows=endpointFlows.clone();pipeTransfers=List.copyOf(pipeTransfers);tagBoundaries=List.copyOf(tagBoundaries);}
         @Override public double[] averageMassFlows(){return averageMassFlows.clone();}
         @Override public double[] endpointHeads(){return endpointHeads.clone();}
+        /** This interval with its request-scoped transfers resolved: its graph without them, what they moved kept in its boundaries. */
+        public Result resolved() {
+            if(graph.scheduledTransfers().isEmpty())return this;
+            return new Result(new PassiveNetwork(graph.reservoirs(),graph.pipes(),List.of()),advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries);
+        }
         /** The mass flows (kg/s) of the interval's last accepted step: the flows at its end state, which the next job's first
          * step starts from ({@link #replayStart}). The mass the interval transported is {@link #averageMassFlows}. */
         @Override public double[] endpointFlows(){return endpointFlows.clone();}
@@ -89,11 +97,47 @@ public final class PassiveIntervalSolver {
     public Result solve(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads) {
         return solve(initial,duration,settings,checkpoint,startingStep,reads,Map.of());
     }
-    /** That solve with each running column's port planned for the interval first ({@link PassiveStepSolver#ports}, batch 2026-10-28-column-operation). */
+    /**
+     * That solve with each running column's port planned for the interval first ({@link PassiveStepSolver#ports}, batch
+     * 2026-10-28-column-operation). The one exit every overload reaches: its result's tags are moved by the interval's
+     * transfers ({@link TagTransport#apply}, batch 2026-11-16-solute-reaction-system), read from {@code initial}; an island
+     * without tags gets the solve's result itself.
+     */
     public Result solve(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
-        return kept.around(()->solveKept(initial,duration,settings,checkpoint,startingStep,reads,ports));
+        return solve(initial,duration,settings,checkpoint,startingStep,reads,ports,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);
+    }
+    /**
+     * That solve with the island's transformations ({@code plan}, batch 2026-11-16-solute-reaction-system, WP4r): the one exit
+     * every overload reaches, where the tag pass applies the plan over the interval ({@link TagTransport#apply}).
+     */
+    public Result solve(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports,
+                        com.wormzjl.icheme.science.reaction.TagPlan plan) {
+        Objects.requireNonNull(plan);
+        var result=kept.around(()->solveKept(initial,duration,settings,checkpoint,startingStep,reads,ports));
+        return TagTransport.apply(model.tagModel(),planned(initial,result.graph(),ports),result,plan);
+    }
+    /**
+     * {@code initial} with each planned outlet's generator holding the tags its plan gave it ({@link PassiveStepSolver#ports},
+     * WP7a of batch 2026-11-16-solute-reaction-system): the moles it gives over the interval are the planned ones, so what it
+     * supplies of each tag is the plan's contents on them, never the last interval's. A generator is a fixed node, so the
+     * result holds it as the plan left it. Without an outlet whose tags changed, {@code initial} itself.
+     */
+    private static PassiveNetwork planned(PassiveNetwork initial,PassiveNetwork result,Map<Long,PortPlan> ports) {
+        if(ports.isEmpty())return initial;
+        List<PassiveNetwork.Reservoir> nodes=null;
+        for(int i=0;i<initial.reservoirs().size();i++) {
+            var n=initial.reservoirs().get(i);var plan=ports.get(n.id());
+            if(plan==null||plan.moles()==null||!n.fixed())continue;
+            PassiveNetwork.Reservoir after=null;for(var m:result.reservoirs())if(m.id()==n.id()){after=m;break;}
+            if(after==null||Objects.equals(after.inventory().tags(),n.inventory().tags()))continue;
+            if(nodes==null)nodes=new ArrayList<>(initial.reservoirs());
+            nodes.set(i,new PassiveNetwork.Reservoir(n.id(),n.elevation(),after.state(),n.kind(),after.inventory()));
+        }
+        return nodes==null?initial:new PassiveNetwork(nodes,initial.pipes(),initial.scheduledTransfers());
     }
     private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
+        // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.
+        implicit.particles(NetworkReduction.particles(model,initial));
         var committed=PassiveNetwork.sizeJunctionHoldups(initial,model);
         committed=implicit.ports(committed,ports,checkpoint);
         committed=implicit.couple(committed,reads,carriedFlows(committed),duration,checkpoint);
@@ -103,6 +147,10 @@ public final class PassiveIntervalSolver {
         // one again (a gas carries no solid). The solid events decide the closures again at t0 on the committed ones: a closure
         // nothing moves keeps (SolidEventIntegrator.carried). A rest interval changes nothing: it keeps the committed graph.
         initial=NetworkReduction.reopened(committed);
+        // Plan 7.4 (WP4b-2): each vessel's acids and bases split between the compound and its ion tag, once, at the start; the
+        // exchanged graph is what the inlet decision, the conversions, the rest test and the steps see, its boundaries first.
+        var exchange=SoluteExchange.exchange(initial,model,checkpoint);
+        if(exchange.converted()){initial=exchange.graph();implicit.particles(NetworkReduction.particles(model,initial));}
         // Owner decisions D19, D42 and D58: an island nothing can drive by more than the gauge reads is at rest and is not
         // solved (NetworkReduction step 6); a mover refused for the slice moves nothing.
         boolean[] refused=decideInlets(initial,duration);
@@ -112,12 +160,13 @@ public final class PassiveIntervalSolver {
         // are refreshed here: an island where none may (no solids, no crystal able to form) reaches its rest test with no
         // closure and no checkpoint, as on a package without crystals before the ice.
         var conversions=InventoryEquilibrium.conversions(initial,model,checkpoint);
-        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&NetworkReduction.atRest(initial,model,null,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
+        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&NetworkReduction.atRest(initial,model,null,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
         // Owner decision D37 (S3): the interval's one refresh completes the rest test's (InventoryEquilibrium.completed), and
         // the steps or the solid events start from it, its boundaries first. Whether the solid events run is read where the
         // rest test's refresh left the island when a stock converted, and on the island as it came otherwise.
         var monitored=conversions.converted()?conversions.graph():initial;
         var start=InventoryEquilibrium.completed(initial,conversions,model,checkpoint);
+        if(exchange.converted()){var led=new ArrayList<>(exchange.boundaries());led.addAll(start.boundaries());start=new InventoryEquilibrium.Refreshed(start.graph(),led,true);}
         Result result;
         if(com.wormzjl.icheme.science.fluid.transport.SolidMobility.monitored(monitored)||model.solidSettings.immobileViscosity()<.002&&monitored.reservoirs().stream().anyMatch(n->FluidThermodynamics.holdsPhase(n.state(),FluidThermodynamics.AQUEOUS)))result=new SolidEventIntegrator(model,this).solve(start,committed,duration,settings,checkpoint,startingStep);
         else result=integrate(start,duration,settings,checkpoint,StageGuard.NONE,startingStep);

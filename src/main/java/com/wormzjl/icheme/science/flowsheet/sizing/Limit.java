@@ -214,6 +214,20 @@ public enum Limit {
     /** The boot's settling number, on the water flow: under 1 the water leaves with oil in it. */
     DRUM_SETTLE_OIL(SHOULD, least(1), "", "World: `Separation`"),
 
+    // ---- Electric desalters (batch 2026-11-16-solute-reaction-system, WP6 P5a: the WP6 survey's rows) ----
+    /** The oil layer's settling number with the field's drops at design flow: 15 settles 94 % of the water (the field's 2.2 mm drop, medium crude at 120 °C; 9 and 1.3 mm before 2026-11-22). A Should: the world settles at any number (D14). */
+    DESALTER_SETTLE(SHOULD, least(15), "", "World: `Separation`; target: WP6 survey"),
+    /** The vessel's temperature: colder, the oil is too viscous for the drops to settle. */
+    DESALTER_COLD(SHOULD, least(110), "°C", "This plan: WP6 survey"),
+    /** The vessel's temperature: hotter, the oil conducts and the field's power runs past the transformer's rating. */
+    DESALTER_HOT(SHOULD, most(150), "°C", "This plan: WP6 survey"),
+    /** The feed's free water over its oil, by mass: less, the brine drops meet too little wash water. */
+    DESALTER_WASH_LOW(SHOULD, least(3), "%", "This plan: WP6 survey"),
+    /** The feed's free water over its oil, by mass: more, the field shorts through the water. */
+    DESALTER_WASH_HIGH(SHOULD, most(8), "%", "This plan: WP6 survey"),
+    /** The field's power at the vessel's temperature against the transformer's rating (the field at 150 °C). */
+    DESALTER_POWER(SHOULD, given(Sense.MOST), "kW", "World: `DesalterField.rated`"),
+
     // ---- Tanks and spheres ----
     TANK_VOLUME(MUST, most(EquipmentShape.MAX_VOLUME), "m³", "World", QUIET),
     TANK_DIAMETER(MUST, size(EquipmentShape.Kind.TANK), "m", "World", QUIET),

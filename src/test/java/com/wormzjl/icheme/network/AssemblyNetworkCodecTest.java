@@ -94,6 +94,24 @@ class AssemblyNetworkCodecTest {
         var loaded = com.wormzjl.icheme.client.gui.common.OperationColumnTest.loaded(s);
         assertEquals(loaded, roundTrip(complete.withOperation(loaded)).operation());
         assertEquals(loaded, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(loaded)));
+        // The reactions cross after the wear (WP9 P3 of batch 2026-11-16-solute-reaction-system): the sour water's pH and the
+        // bottom's site; a view without them crosses with NaN and none.
+        var reacting = com.wormzjl.icheme.client.gui.common.OperationColumnTest.stopped(s).withReactions(1.94, new com.wormzjl.icheme.science.plant.column.OperationView.Bottom(453,
+                List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Conversion("chloride_hydrolysis", 1), new com.wormzjl.icheme.science.plant.column.OperationView.Conversion("core_coking", 0))));
+        assertEquals(reacting, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)));
+        // The streams' contents cross after the reactions (the contents display): each stream's readings and carriers; a view
+        // without them crosses with none.
+        var tagged = reacting.withContents(List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Tagged(
+                com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS, 0,
+                new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, .5, 98.2, Double.NaN, true),
+                List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("crude_pc11", List.of(
+                        new com.wormzjl.icheme.science.plant.column.OperationView.Share("sulfur", .031), new com.wormzjl.icheme.science.plant.column.OperationView.Share("nickel", 7e-5)), false),
+                        new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("Water", List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Share("salt", 8e-5)), true)))));
+        assertEquals(tagged, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(tagged)));
+        assertEquals(List.of(), AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)).contents());
+        var plain = AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(loaded));
+        assertTrue(Double.isNaN(plain.sourPh()));
+        assertNull(plain.bottom());
         var bytes = AssemblyNetwork.encodeOperation(loaded);
         assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length / 2)), "a cut view reads as none");
         assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length + 1)), "trailing bytes read as none");
@@ -117,6 +135,30 @@ class AssemblyNetworkCodecTest {
         } finally {
             buffer.release();
         }
+    }
+
+    /**
+     * WP7g (batch 2026-11-16-solute-reaction-system): the wall's attack crosses whole after the material, its mechanism, wet
+     * flag and pH, a null mechanism and a NaN pH among them; a view without wear crosses with none.
+     */
+    @Test
+    void theWallsAttackCrossesWithTheWear() {
+        var report = new AssemblyReport(List.of(new SlotReport(ColumnBlueprint.COLUMN, State.OK, COLUMN, AssemblyReport.NONE, "")), List.of(), Set.of(), List.of(COLUMN));
+        var complete = new AssemblyView(AssemblyView.Status.COMPLETE, report, AssemblyReport.NONE);
+        var loaded = com.wormzjl.icheme.client.gui.common.OperationColumnTest.loaded(com.wormzjl.icheme.client.gui.common.OperationColumnTest.setpoints(2, 4, 4, true));
+        var steel = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
+        for (var wear : java.util.Arrays.asList(new com.wormzjl.icheme.science.plant.column.OperationView.Wear(.175, .38, 14.36, steel, com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE, true, .94),
+                new com.wormzjl.icheme.science.plant.column.OperationView.Wear(.1, .9, .4, steel, com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION, false, Double.NaN),
+                new com.wormzjl.icheme.science.plant.column.OperationView.Wear(0, 1, 0, steel), null)) {
+            var view = new com.wormzjl.icheme.science.plant.column.OperationView(loaded.phase(), loaded.conditions(), loaded.alpha(), loaded.resolving(), loaded.engine(), loaded.running(),
+                    loaded.editable(), loaded.setpoints(), loaded.accepted(), loaded.streams(), loaded.duties(), loaded.solve(), loaded.trays(), wear);
+            var back = roundTrip(complete.withOperation(view)).operation();
+            assertEquals(view, back, "wear " + wear);
+            assertEquals(wear, back.wear());
+            assertEquals(view, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(view)));
+        }
+        assertNull(roundTrip(complete.withOperation(new com.wormzjl.icheme.science.plant.column.OperationView(loaded.phase(), loaded.conditions(), loaded.alpha(), loaded.resolving(), loaded.engine(),
+                loaded.running(), loaded.editable(), loaded.setpoints(), loaded.accepted(), loaded.streams(), loaded.duties(), loaded.solve(), loaded.trays(), null))).operation().wear(), "no wear");
     }
 
     @Test void compositionsAndAuxiliaryReadingsCrossWithOrWithoutAnAcceptedSolve() {

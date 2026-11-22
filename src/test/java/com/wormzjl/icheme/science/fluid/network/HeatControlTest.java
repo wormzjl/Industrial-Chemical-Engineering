@@ -77,8 +77,8 @@ class HeatControlTest {
         var model=FluidTestSupport.networkModel();
         double[] water=new double[model.componentCount()];water[water.length-1]=1;
         var films=new HeatCurve.Films(430,487,85);
-        var direct=HeatCurve.sample(model,water,101_325,355,390,films,()->{});
-        var refilmed=HeatCurve.sample(model,water,101_325,355,390,HeatCurve.Films.DEFAULT,()->{}).withFilms(films);
+        var direct=HeatCurve.sample(model,water,101_325,355,390,films,model.defaultParticles(),()->{});
+        var refilmed=HeatCurve.sample(model,water,101_325,355,390,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{}).withFilms(films);
         assertEquals(direct.knots(),refilmed.knots());
         for(int k=0;k<direct.knots();k++){assertEquals(direct.enthalpy(k),refilmed.enthalpy(k));assertEquals(direct.temperature(k),refilmed.temperature(k));assertEquals(direct.film(k),refilmed.film(k));}
         assertThrows(IllegalStateException.class,()->liquid().withFilms(films),"a curve given its films has no vapour fractions");

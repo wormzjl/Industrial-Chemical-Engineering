@@ -474,7 +474,15 @@ public final class Converters implements IslandCoordinator.Ports {
             if(p.second()==vessel&&graph.reservoirs().get(p.first()).id()==valve){port=p.secondPort();break;}
         }
         if(port==PassiveNetwork.PhasePort.VAPOR||!FluidThermodynamics.holdsLiquid(state))return FluidThermodynamics.GAS;
-        return model.heavierLiquid(state);
+        return bottomLiquid(state,model);
+    }
+    /**
+     * The liquid at a vessel's bottom: the heavier of its two, or the one it holds (WP7b: an oil-only tank's empty aqueous slot
+     * read as the heavier one, and its reverse conversion stood at SOURCE_EMPTY).
+     */
+    static int bottomLiquid(FluidThermodynamics.State state,FluidThermodynamics model) {
+        int heavy=model.heavierLiquid(state),light=heavy==FluidThermodynamics.OIL?FluidThermodynamics.AQUEOUS:FluidThermodynamics.OIL;
+        return model.phaseMass(state,heavy)>0?heavy:light;
     }
     /** A vessel node's fill fraction ({@link #fill(boolean,double,double,double,double,double)}). */
     private static double fill(PassiveNetwork.Reservoir tank,boolean closed) {

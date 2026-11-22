@@ -150,7 +150,7 @@ public final class ExchangerSizing {
             Curves curves=null;
             // Each side rated dirty at its service's design deposit (WP5), so the unit sent to the block meets its duty fouled.
             var standard = SheetMetallurgy.standard(thermo);
-            double tubeFouling = SheetMetallurgy.designFouling(standard, tubeIn, tubeOut), shellFouling = kettle ? 0 : SheetMetallurgy.designFouling(standard, shellIn, shellOut);
+            double tubeFouling = SheetMetallurgy.designFouling(standard, tubeIn, tubeOut, thermo), shellFouling = kettle ? 0 : SheetMetallurgy.designFouling(standard, shellIn, shellOut, thermo);
             if (hotIn.temperature() > coldIn.temperature()) {
                 var hot = ExchangerRating.side(thermo, hotIn, coldIn.temperature(), hotIn.temperature()).at(flow).fouled(tubeHot ? tubeFouling : shellFouling);
                 var cold = ExchangerRating.side(thermo, coldIn, coldIn.temperature(), hotIn.temperature()).at(flow).fouled(tubeHot ? shellFouling : tubeFouling);

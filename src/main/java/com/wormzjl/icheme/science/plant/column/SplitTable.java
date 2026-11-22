@@ -44,10 +44,12 @@ import java.util.Objects;
  *                          {@link Flood#NONE} where the solve had none (a prescribed drop)
  * @param pumparoundDraw    K, each pumparound's draw tray as solved (W4: its cooler's utility leaves at least the approach below
  *                          it); empty where the table has none known (a table built without the inspection)
+ * @param sump              the sump's volume and the bottoms' molar volume (WP7d), {@link Sump#NONE} where the table has no
+ *                          bottoms or was built without a diameter
  */
 public record SplitTable(List<String> axis, List<Product> products, double reboilerPerFeed, double[] pumparoundPerFeed, double condenserPerFeed,
                          Reference reference, boolean[] held, double condenserWaterPerFeed, double waterBelow, double[] airArea, Flood flood,
-                         double[] pumparoundDraw) {
+                         double[] pumparoundDraw, Sump sump) {
     /** The fan speeds {@link #airArea} is given at: natural draught, then each eighth of full speed. */
     public static final int FAN_STEPS = 8;
     /** The water's id on the network axis. */
@@ -164,8 +166,35 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         }
     }
 
+    /**
+     * The column's sump as the bottom's reaction site sees it (WP7d, plan 7.2; the owner's "Level and diameter"):
+     * {@code volume} the normal level's liquid, m³ ({@code ColumnTrays}' low level plus half its span, times the solve's
+     * cross-section), and {@code molarVolume} the bottoms' liquid volume per mole at the bottoms product's temperature and
+     * pressure, m³/mol, from the solve's own flash of that product. {@link #NONE}: no site.
+     */
+    public record Sump(double volume, double molarVolume) {
+        public static final Sump NONE = new Sump(0, 0);
+        public Sump {
+            if (!(volume >= 0) || !Double.isFinite(volume) || !(molarVolume >= 0) || !Double.isFinite(molarVolume)) throw new IllegalArgumentException("Invalid sump " + volume + " m3, " + molarVolume + " m3/mol");
+        }
+        /** Whether the sump is a site: a volume and a molar volume above 0. */
+        public boolean known() { return volume > 0 && molarVolume > 0; }
+        /** The residence time of {@code moles} bottoms over {@code seconds}, s; 0 where unknown or no bottoms. */
+        public double residence(double moles, double seconds) {
+            return known() && moles > 0 && seconds > 0 ? volume / (moles * molarVolume / seconds) : 0;
+        }
+    }
+
+    /** A table without a sump ({@link Sump#NONE}). */
+    public SplitTable(List<String> axis, List<Product> products, double reboilerPerFeed, double[] pumparoundPerFeed, double condenserPerFeed,
+                      Reference reference, boolean[] held, double condenserWaterPerFeed, double waterBelow, double[] airArea, Flood flood,
+                      double[] pumparoundDraw) {
+        this(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, pumparoundDraw, Sump.NONE);
+    }
+
     public SplitTable {
         Objects.requireNonNull(flood, "flood");
+        Objects.requireNonNull(sump, "sump");
         axis = List.copyOf(axis);
         products = List.copyOf(products);
         pumparoundPerFeed = pumparoundPerFeed.clone();
@@ -207,12 +236,17 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
 
     /** This table with {@code value} as its hydraulics. */
     public SplitTable withFlood(Flood value) {
-        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, value, pumparoundDraw);
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, value, pumparoundDraw, sump);
     }
 
     /** This table with {@code value} as its pumparounds' draw temperatures, K. */
     public SplitTable withPumparoundDraw(double[] value) {
-        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, value);
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, value, sump);
+    }
+
+    /** This table with {@code value} as its sump (WP7d). */
+    public SplitTable withSump(Sump value) {
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, pumparoundDraw, value);
     }
 
     @Override

@@ -13,6 +13,9 @@ import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.plant.still.StillHead;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
+import com.wormzjl.icheme.science.plant.column.TagSplit;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
 import java.util.function.LongFunction;
 
@@ -116,7 +119,8 @@ public final class Stills implements IslandCoordinator.Ports {
     public record View(double potTemperature,double level,double filled,double headTemperature,double heat,double distillateFlow,double ventFlow,
                        double condensed,double reflux,BatchStill.Status status,List<EquipmentAlarm> alarms) {}
 
-    private record Arrival(long tick,double[] distillate,double[] vent) {}
+    /** What reached the head at a commit, divided: the moles and (WP7b) the tags of each account, on the world axes (tags null on an axis of none). */
+    private record Arrival(long tick,double[] distillate,double[] vent,TagSet distillateTags,TagSet ventTags) {}
     /**
      * A pot slice's heat, W, the pot's temperature at its dispatch, K, and the cut alarms its dispatch set ({@link #CUT}),
      * booked at its commit: the slice from {@code start}.
@@ -171,6 +175,8 @@ public final class Stills implements IslandCoordinator.Ports {
     private final LongFunction<com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics> models;
     private final ElectricStores electric;
     private final List<String> axis;
+    /** The world's tag axis (WP7b): the accounts' tags lie on it. */
+    private final TagModel tags;
     private final double[] weights,heatingValues;
     private Fuel fuel=pot->0;
     private Solves solves=(pot,island,job,done)->false;
@@ -184,10 +190,10 @@ public final class Stills implements IslandCoordinator.Ports {
     private final Set<Long> held=new TreeSet<>();
     private long synced=-1;
 
-    public Stills(WorldTopologyLedger topology,LongFunction<Long> owner,IslandCoordinator coordinator,LongFunction<com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics> models,ElectricStores electric,List<String> axis,double[] weights,double[] heatingValues) {
+    public Stills(WorldTopologyLedger topology,LongFunction<Long> owner,IslandCoordinator coordinator,LongFunction<com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics> models,ElectricStores electric,List<String> axis,TagModel tags,double[] weights,double[] heatingValues) {
         this.topology=Objects.requireNonNull(topology);this.owner=Objects.requireNonNull(owner);this.coordinator=Objects.requireNonNull(coordinator);this.models=Objects.requireNonNull(models);
-        this.electric=Objects.requireNonNull(electric);this.axis=List.copyOf(axis);this.weights=weights.clone();this.heatingValues=heatingValues.clone();
-        if(weights.length!=axis.size()||heatingValues.length!=axis.size())throw new IllegalArgumentException("Still basis mismatch");
+        this.electric=Objects.requireNonNull(electric);this.axis=List.copyOf(axis);this.tags=Objects.requireNonNull(tags);this.weights=weights.clone();this.heatingValues=heatingValues.clone();
+        if(weights.length!=axis.size()||heatingValues.length!=axis.size()||tags.carrierCount()!=axis.size())throw new IllegalArgumentException("Still basis mismatch");
     }
     public void fuel(Fuel value){fuel=Objects.requireNonNull(value);}
     public void solves(Solves value){solves=Objects.requireNonNull(value);}
@@ -383,7 +389,12 @@ public final class Stills implements IslandCoordinator.Ports {
     private PortPlan outletPlan(long island,StillUnit u,Run r,PassiveNetwork.Reservoir node,IslandClock.Slice slice,boolean distillate) {
         long fence=slice.startTick()-FENCE_TICKS;
         var available=(distillate?u.head():u.venting()).moles();
-        for(var a:r.arrivals)if(a.tick()>fence)PortAccounts.less(available,distillate?a.distillate():a.vent());
+        // WP7b: the account's tags as of the fence, from the arrivals log as the moles.
+        var held=tagged()?tagsOf(u,distillate):null;
+        for(var a:r.arrivals)if(a.tick()>fence){
+            PortAccounts.less(available,distillate?a.distillate():a.vent());
+            if(held!=null)held=less(held,distillate?a.distillateTags():a.ventTags());
+        }
         double total=0;for(double n:available)total+=n;
         var mine=total>0?onIsland(island,available):null;
         if(!(total>0)||mine==null)return PortAccounts.idle(node,node.id());
@@ -393,7 +404,10 @@ public final class Stills implements IslandCoordinator.Ports {
         double temperature=solved==null?heatAt(r,fence).temperature():distillate||condensedAt(r,fence)>=1?solved.condensateTemperature():solved.headTemperature();
         if(!(temperature>0))temperature=node.state().temperature();
         double mass=mass(available),target=mass/Math.max(slice.seconds(coordinator.time()),holdSeconds());
-        return new PortPlan(node.id(),node.id(),target,temperature,mine);
+        // The tags of the carriers it plans moles of (a carrier with none keeps its tags in the account), on the island's axis.
+        var model=models.apply(island);
+        var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
+        return new PortPlan(node.id(),node.id(),target,temperature,mine,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,Double.NaN,planned);
     }
     /** The compounds outlet {@code device} may deliver, for its island's list: those its account holds, and Water whatever it
      * holds now (W3b option A: a still's outlet can deliver water, so its island is wet from the start). */
@@ -427,6 +441,26 @@ public final class Stills implements IslandCoordinator.Ports {
                 given.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);
             }
         }
+        // WP7b: the tags the pot's vent and spill gave the head (direction -1 at the pot) and those each outlet gave (+1), on
+        // the world axis. An island whose every stock is at its defaults skips the tag pass (TagTransport.run): what crossed is
+        // its moles at the default profile. Where the pass ran, a pot with no booking gave no tags (TagTransport leaves out a
+        // boundary of 0 kg): zeros, as the column's credit.
+        Map<Long,TagSet> potTags=new HashMap<>(),giftTags=new HashMap<>();
+        if(tagged()&&(arrived!=null||gifts!=null)) {
+            var own=models.apply(island).components();
+            for(var b:result.tagBoundaries()) {
+                var kind=b.kind();
+                boolean pot=(kind==ConservativeTransport.BoundaryTransfer.Kind.VENT||kind==ConservativeTransport.BoundaryTransfer.Kind.SPILL)&&b.direction()<0&&arrived!=null&&arrived.containsKey(b.nodeId());
+                boolean outlet=kind==ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE&&b.direction()>0&&gifts!=null&&gifts.containsKey(b.nodeId());
+                if(pot||outlet)(pot?potTags:giftTags).merge(b.nodeId(),PortAccounts.tagsOnWorld(island,own,axis,b.kg(),tags),TagSet::plus);
+            }
+            boolean defaults=result.tagBoundaries().isEmpty();
+            if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
+            if(defaults) {
+                if(arrived!=null)for(var e:arrived.entrySet())potTags.put(e.getKey(),tags.defaults(e.getValue()));
+                if(gifts!=null)for(var e:gifts.entrySet())giftTags.put(e.getKey(),tags.defaults(e.getValue()));
+            } else if(arrived!=null)for(var id:arrived.keySet())potTags.putIfAbsent(id,tags.set(new double[tags.tagCount()][axis.size()]));
+        }
         // The pots: their heat (the fire, the burners or the power) and what reached their heads.
         var flows=result.averageMassFlows();
         for(int k=0;k<result.graph().reservoirs().size();k++) {
@@ -437,7 +471,7 @@ public final class Stills implements IslandCoordinator.Ports {
             u=burn(u,joule,seconds,end);
             var n=arrived==null?null:arrived.get(node.id());double e=arrivedEnergy==null?0:arrivedEnergy.getOrDefault(node.id(),0.);
             r.spout=0;
-            if(n!=null||e!=0)u=arrive(u,r,n==null?new double[axis.size()]:n,e,end);
+            if(n!=null||e!=0)u=arrive(u,r,n==null?new double[axis.size()]:n,e,potTags.get(node.id()),end);
             if(joule!=0)u=u.withTotals(u.heated()+joule,u.condensed());
             if(u!=original)topology.still(u);
             // A closed pot's vapour leaves by its VAPOUR nozzle: what its lines carry out, kg/s.
@@ -455,7 +489,7 @@ public final class Stills implements IslandCoordinator.Ports {
         // The water sides: what each took, for the next read's heat due and the condenser's share.
         if(took!=null)for(var t:took.entrySet()){var r=runs.get(t.getKey());if(r!=null){r.taken+=t.getValue();r.since+=t.getValue();}}
         // The outlets: what each gave, and the condenser's duty it leaves.
-        if(gifts!=null)for(var g:gifts.entrySet())give(g.getKey(),g.getValue(),given.get(g.getKey()),seconds,end);
+        if(gifts!=null)for(var g:gifts.entrySet())give(g.getKey(),g.getValue(),given.get(g.getKey()),giftTags.get(g.getKey()),seconds,end);
         // The burners: the fuel's heat fired, dated by the end of the span that fired it (R-ST2). The pot reads it as of its
         // slice start less the fence, so a fire lit or put out wakes the pot's island at that tick, not when this commit landed.
         var average=flows;
@@ -490,8 +524,13 @@ public final class Stills implements IslandCoordinator.Ports {
         }
         return u;
     }
-    /** What reached the head over a committed span: into the accounts, divided by the condenser; energy alone is the condenser's. */
-    private StillUnit arrive(StillUnit u,Run r,double[] moles,double energy,long end) {
+    /**
+     * What reached the head over a committed span: into the accounts, divided by the condenser; energy alone is the condenser's.
+     * Its tags ({@code came}, WP7b; zeros where none crossed, null only on an axis of none) divide as the moles by plan 5.4's rule ({@link TagSplit}): the
+     * distillate is the liquid product, so a bound tag, an acid gas and an account follow their carrier's moles into each and a
+     * dissolved tag (a spill's) goes to the distillate; what has no product to go to stays in the vent account.
+     */
+    private StillUnit arrive(StillUnit u,Run r,double[] moles,double energy,TagSet came,long end) {
         double liquid=StillHead.liquidShare(reflux(u),r.condensed);
         // Each component's liquid share at the condenser's outlet, the column's answer; before its first one none condenses.
         var division=StillHead.divide(moles,energy,shares(r),liquid,u.condenser());
@@ -501,22 +540,42 @@ public final class Stills implements IslandCoordinator.Ports {
             // Energy with no moles: a closed column's reflux, condensed and returned; owed now (the water reads it a fence later), or the air's.
             return owe(u,r,energy,end,FROM_POT);
         }
-        r.arrivals.addLast(new Arrival(end,division.distillate(),division.vent()));
+        TagSet toHead=null,toVent=null;
+        if(tagged()) {
+            u=explicit(u,tags);
+            var split=TagSplit.split(tags,came.kg(),moles,new double[][]{division.distillate(),division.vent()},0);
+            toHead=tags.set(split.products()[0]);toVent=tags.set(split.products()[1]).plus(tags.set(split.kept()));
+        }
+        r.arrivals.addLast(new Arrival(end,division.distillate(),division.vent(),toHead,toVent));
         // Kept for a fence and the keep window, as the column's (F6): an outlet's read lagging the pot keeps what it subtracts.
         PortAccounts.keep(r.arrivals,Arrival::tick,end-FENCE_TICKS-KEEP_TICKS);
         // The outlets' slices from the fence after it give it: a certified outlet's island (an empty account rests) wakes there (R-ST3).
         wakeOutlets(u,end+FENCE_TICKS);
         var head=new Account(plus(u.head().moles(),division.distillate()),u.head().energy()+division.distillateEnergy());
         var vent=new Account(plus(u.venting().moles(),division.vent()),u.venting().energy()+division.ventEnergy());
+        if(toHead!=null)u=u.withTags(AccountTags.of(tagsOf(u,true).plus(toHead),u.headTags(),tags),AccountTags.of(tagsOf(u,false).plus(toVent),u.ventingTags(),tags));
         return u.withAccounts(head,vent);
     }
     /** What outlet {@code device} gave over a span: debited from its account, the energy short of the account's share owed. */
-    private void give(long device,double[] moles,double joule,double seconds,long end) {
+    private void give(long device,double[] moles,double joule,TagSet gave,double seconds,long end) {
         Long pot=outlets.get(device);var u=pot==null?null:topology.still(pot);var r=pot==null?null:runs.get(pot);if(u==null||r==null)return;
         boolean distillate=device==u.distillate();var account=distillate?u.head():u.venting();
         // The gifts were summed of non-negative entries (booked), so the debit's clamp at 0 leaves them as they are.
         var debit=PortAccounts.debit(account,moles,(i,held,given)->com.wormzjl.icheme.IChemE.LOGGER.error("still status=OVERDRAWN pot={} outlet={} component={} held={} given={}",pot,device,i,held,given));
         double debited=debit.energy();var next=debit.account();
+        // WP7b: the tags the generator gave, off the account: an account row signed, every other never below 0 (beyond what it
+        // held: OVERDRAWN, with the tag).
+        if(gave!=null&&tagged()) {
+            u=explicit(u,tags);var had=tagsOf(u,distillate);
+            for(int q=0;q<tags.tagCount();q++)for(int c=0;c<axis.size();c++) {
+                double h=had.get(q,c),g=gave.get(q,c);
+                // What a gift takes beyond what the account held is made here (the account row clamps at 0): recorded by tag id.
+                if(!tags.accountAt(q)&&g>h)overdrawn.merge(tags.tags().get(q).id(),g-h,Double::sum);
+                if(!tags.accountAt(q)&&g>h*(1+1e-9)+1e-12){overdrawnTags++;com.wormzjl.icheme.IChemE.LOGGER.error("still status=OVERDRAWN pot={} outlet={} tag={} carrier={} held={} given={}",pot,device,tags.tags().get(q).id(),c,h,g);}
+            }
+            var left=AccountTags.of(less(had,gave),distillate?u.headTags():u.ventingTags(),tags);
+            u=distillate?u.withTags(left,u.ventingTags()):u.withTags(u.headTags(),left);
+        }
         u=distillate?u.withAccounts(next,u.venting()):u.withAccounts(u.head(),next);
         if(distillate)r.distillateFlow=mass(moles)/seconds;else r.ventFlow=mass(moles)/seconds;
         topology.still(owe(u,r,debited-joule,end,distillate?FROM_DISTILLATE:FROM_VENT));
@@ -809,5 +868,28 @@ public final class Stills implements IslandCoordinator.Ports {
         return result;
     }
     private double mass(double[] moles){return PortAccounts.mass(weights,moles);}
+    /** Tags beyond what an account held, given at an outlet (WP7b): logged each, counted here. */
+    int overdrawnTags;
+    /** By tag id: what the outlets' gifts took beyond their accounts' tags, kg (the excess the clamp at 0 makes; WP7b). */
+    final Map<String,Double> overdrawn=new TreeMap<>();
+    private boolean tagged(){return tags.tagCount()>0;}
+    /** The head's ({@code head}) or the vent's account tags on the world tag axis: its stated ones; none stated, its moles' default profile. */
+    private TagSet tagsOf(StillUnit u,boolean head) {
+        var t=head?u.headTags():u.ventingTags();var a=head?u.head():u.venting();
+        return t==null?tags.defaults(a.moles()):AccountTags.onAxis(t,tags);
+    }
+    private TagSet less(TagSet a,TagSet b){return b==null?a:tags.set(tags.less(a.kg(),b.kg()));}
+    /**
+     * {@code u} with each account of none stated that holds moles made explicit, its moles' default profile on {@code axis}
+     * (WP7b): at its first arrival or gift, and as the facts a still leaves with ({@link WorldTopologyLedger#removeStill}
+     * books them by id and refuses an account of none stated). Only the tags change, never the moles or the energy. An axis
+     * of no tags states none.
+     */
+    static StillUnit explicit(StillUnit u,TagModel axis) {
+        if(u==null||axis.tagCount()==0||!u.implicitTags())return u;
+        var head=u.headTags()!=null?u.headTags():AccountTags.of(axis.defaults(u.head().moles()),null,axis);
+        var vent=u.ventingTags()!=null?u.ventingTags():AccountTags.of(axis.defaults(u.venting().moles()),null,axis);
+        return u.withTags(head,vent);
+    }
     private static double[] plus(double[] a,double[] b){var c=a.clone();for(int i=0;i<c.length;i++)c[i]+=b[i];return c;}
 }

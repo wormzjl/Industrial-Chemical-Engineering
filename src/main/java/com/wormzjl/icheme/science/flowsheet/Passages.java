@@ -18,6 +18,10 @@ public interface Passages {
      * reads (its work and efficiency, batch 2026-11-16-supercritical-followups, P1); null for any other pump (its run is a
      * centrifugal pump's) and every other tile. */
     default com.wormzjl.icheme.science.flowsheet.sizing.@Nullable UnitType pumpType(){return null;}
+    /** The volume of the passage named, m³, its units in parallel (WP8c: a heat side's residence time); NaN where the unit has no size for it. */
+    default double volume(String name){return Double.NaN;}
+    /** The sheet's design flow over the steady flow ({@code DesignBasis}), which an Auto size at solve time reads (WP8c). */
+    default double designFlow(){return com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis.DEFAULT.designFlow();}
 
     /** One passage's law. */
     interface Law {

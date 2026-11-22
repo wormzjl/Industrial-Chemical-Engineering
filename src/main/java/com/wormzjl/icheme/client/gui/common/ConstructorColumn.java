@@ -96,6 +96,8 @@ public final class ConstructorColumn {
         FLOATING_ROOF_TANK(Category.VESSELS), SPHERE(Category.VESSELS),
 
         COLUMN(Category.SEPARATION), BATCH_STILL(Category.SEPARATION), ADSORBER(Category.SEPARATION), CYCLONE(Category.SEPARATION),
+        // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): it parts the brine from the crude.
+        DESALTER(Category.SEPARATION),
 
         EXCHANGER(Category.HEAT), KETTLE(Category.HEAT), AIR_COOLER(Category.HEAT),
         VERTICAL_HEATER(Category.HEAT), CABIN_HEATER(Category.HEAT),

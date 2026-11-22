@@ -22,7 +22,7 @@ class MaterialHazardTest {
             Map.entry("O-xylene",900.),Map.entry("M-xylene",900.),Map.entry("P-xylene",900.),Map.entry("N-hexane",2500.),
             Map.entry("Cyclohexane",3000.),Map.entry("N-pentane",200000.),Map.entry("N-butane",53000.),Map.entry("Butadiene",22000.),
             Map.entry("Propane",33000.),Map.entry("Ethanol",10000.),Map.entry("CarbonDioxide",40000.),
-            Map.entry("CarbonylSulfide",150.));
+            Map.entry("CarbonylSulfide",150.),Map.entry("HydrogenChloride",50.));
     private static final Set<String> FINAL_AEGL=Set.of("Propane","N-butane");
     private static final Set<String> INTERIM_AEGL=Set.of("Butadiene","Ethylbenzene");
     private static final Set<String> HEALTH_ESTIMATES=Set.of("Cyclohexane","N-hexane","Ethanol");

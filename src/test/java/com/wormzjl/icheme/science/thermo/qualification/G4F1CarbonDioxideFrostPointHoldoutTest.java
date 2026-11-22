@@ -29,32 +29,61 @@ import org.junit.jupiter.api.Test;
  * vapour-solid physics), against {@link FluidTpEquilibrium#depositionTemperature} on the pilot package: Le and Trebble
  * 2007 (CH4 + CO2, and the C2H6 and N2 ternaries), Zhang et al. 2011 (CH4 + CO2), Xiong et al. 2015 (CH4 + CO2 and the
  * N2 and C2H6 ternaries, frost pressures at given T, scored as the frost temperature at the measured pressure). Rows from
- * {@code src/test/resources/science/thermo/solid-co2-holdouts/} (NIST TRC ThermoML transcriptions with their citation
- * headers). Every point is scored; a point whose onset on this family lies where the fluid holds a liquid (the gas
+ * {@code src/test/resources/science/thermo/solid-co2-holdouts/} (the papers' tables, with their citation headers). Every point is scored; a point whose onset on this family lies where the fluid holds a liquid (the gas
  * condenses before the crystal forms: P4's typed hold, answered beside the liquid since P5) is reported apart with its
  * deviation, not a failure: the measured state is a frost point in the gas, so the pilot's dew point, not its frost-point
  * function, is what disagrees there. The CO2 + N2 three-phase points of Fandino et al. 2015 are reported as the engine
  * answers them.
  *
- * <p>P0 target: frost point within 1.5 K (Le and Trebble's own uncertainty, TRC U95, is 1.2 to 1.6 K). The bounds
+ * <p>P0 target: frost point within 1.5 K, the owner's P0 target (Le and Trebble state 0.1 K on their temperatures, Zhang et
+ * al. 0.32 K expanded; an earlier transcription's compiler figure of 1.2 to 1.6 K no longer stands behind it). The bounds
  * below are what this pilot family measures with a margin; the stage document quotes the tables.</p>
  */
 class G4F1CarbonDioxideFrostPointHoldoutTest {
     static final String PILOT = "icheme:pilot_cryogenic";
     static final String RESOURCES = "science/thermo/solid-co2-holdouts/";
+    /** Fandino et al. 2015, Int. J. Greenh. Gas Control 36, 78, table 8: in the research folder only ({@link #researchRows}). */
+    static final String FANDINO = "fandino-2015-ijggc-36-78-table8.tsv";
     static final FluidTpEquilibrium SERVICE = PackageBinding.equilibrium(com.wormzjl.icheme.science.material.PilotCryogenicTestCatalog.withPilot(), PILOT);
     static final List<String> BASIS = SERVICE.contract().components();
 
-    /** One frost point: the measured temperature and pressure, the gas composition [N2, CH4, C2H6, CO2], U95 of T in K (NaN if the data give U95 in pressure). */
-    record Point(String dataset, int set, double temperature, double pressure, double[] z, double u95) {
+    /** One frost point: the measured temperature and pressure, the gas composition [N2, CH4, C2H6, CO2], the paper's stated uncertainty of T in K (NaN if the paper's is on the pressure). */
+    record Point(String dataset, int set, double temperature, double pressure, double[] z, double uncertainty) {
         double co2() { return z[3]; }
     }
 
     static List<String[]> rows(String file) {
-        List<String[]> rows = new ArrayList<>();
         var stream = G4F1CarbonDioxideFrostPointHoldoutTest.class.getClassLoader().getResourceAsStream(RESOURCES + file);
         assertNotNull(stream, file);
-        try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+        return rows(new InputStreamReader(stream, StandardCharsets.UTF_8));
+    }
+
+    /** The research folder's holdouts, below the main checkout's git-ignored {@code research/}. */
+    static final String RESEARCH = "research/2026-09-24-coolprop-low-temperature/sources/solid-co2-holdouts/";
+
+    /**
+     * The rows of a holdout table that is not published with the mod (its terms do not allow it; batch
+     * 2026-11-16-solute-reaction-system, WPL-1): read from the main checkout's git-ignored research folder, {@link #RESEARCH}
+     * + {@code name}, found by walking up from the working directory to the directory that holds {@code research/INDEX.md}
+     * (a worktree lies below the main checkout). Null where that folder or the file is absent: the tests that read it skip.
+     */
+    static List<String[]> researchRows(String name) {
+        for (var dir = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            if (!java.nio.file.Files.isRegularFile(dir.resolve("research/INDEX.md"))) continue;
+            var file = dir.resolve(RESEARCH + name);
+            if (!java.nio.file.Files.isRegularFile(file)) return null;
+            try {
+                return rows(java.nio.file.Files.newBufferedReader(file, StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return null;
+    }
+
+    private static List<String[]> rows(java.io.Reader source) {
+        List<String[]> rows = new ArrayList<>();
+        try (var reader = new BufferedReader(source)) {
             boolean header = true;
             for (String line; (line = reader.readLine()) != null; ) {
                 if (line.startsWith("#") || line.isBlank()) continue;
@@ -75,7 +104,7 @@ class G4F1CarbonDioxideFrostPointHoldoutTest {
 
     /**
      * Le and Trebble 2007: set 1 CH4 + CO2 (x_CO2, P kPa, T); set 2 with C2H6, whose file column labelled C2H6 holds the
-     * CH4 fraction (the survey's TRC label defect: C2H6 = 1 - x_CO2 - that value); set 3 with N2, x_CO2 = 0.0194 as the
+     * CH4 fraction (the paper's x3 is the methane share: C2H6 = 1 - x_CO2 - that value); set 3 with N2, x_CO2 = 0.0194 as the
      * constraint and the column labelled N2 holding the CH4 fraction (N2 = 1 - 0.0194 - that value).
      */
     static List<Point> leTrebble() {
@@ -316,13 +345,19 @@ class G4F1CarbonDioxideFrostPointHoldoutTest {
         assertTrue(holds == 0 && beyond <= 14, "holds " + holds + ", beyond " + beyond);
     }
 
-    /** Fandino 2015: the CO2 + N2 three-phase points near the CO2 triple point, as the engine answers them. */
+    /**
+     * Fandino 2015: the CO2 + N2 three-phase points near the CO2 triple point, as the engine answers them. The table (an
+     * accepted manuscript under a no-derivatives licence) is not published: it is read from the research folder
+     * ({@link #researchRows}) and the test is skipped without it.
+     */
     @Test
     void fandinoThreePhasePointsAreNotAnsweredAsVapourSolid() {
+        var fandino = researchRows(FANDINO);
+        org.junit.jupiter.api.Assumptions.assumeTrue(fandino != null, FANDINO + ": not published (its terms); present only with the research folder");
         var ws = SERVICE.newWorkspace();
         int answered = 0;
         System.out.println("T K | P MPa | x_CO2 | TP answer | onset at P");
-        for (String[] c : rows("fandino-2015-ijggc-36-78-table8.tsv")) {
+        for (String[] c : fandino) {
             double t = number(c[1]), p = number(c[2]) * 1e6;
             for (double x : new double[] {0.99, 0.9, 0.5}) {
                 double[] z = {1 - x, 0, 0, x};

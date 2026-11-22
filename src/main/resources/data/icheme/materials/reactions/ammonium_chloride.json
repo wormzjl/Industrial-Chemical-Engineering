@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "ammonium_chloride",
+  "revision": "ammonium_chloride-r2",
+  "source": "Ammonium chloride in equilibrium with its gases, NH3 + HCl = NH4Cl(s) (batch 2026-11-16-solute-reaction-system, plan 7.5, WP4d-1): ln K = 34.29 - 21193 K / T, K in bar^2, the product of the two partial pressures over the solid; the slope is the salt's heat of formation from its gases, 176 kJ/mol, and the intercept its entropy of formation, 285 J/(mol K), from the formation data, recalled and kept so by the owner (O5), within 8 K of the published chart fit of the deposition temperature. Its two used tags are the accounts of the base's and the acid's ions; a reader takes each tag's kg to moles by that tag's molar mass (ammonium in kg of nitrogen, 0.014007 kg/mol; acid_chloride in kg of chlorine, 0.035453 kg/mol), one mole of each per mole of salt. The salt's solubility, 0.3 kg per kg of water, and its density, 1530 kg/m3, are game values.",
+  "uses": [
+    {
+      "tag": "ammonium",
+      "ratio": 1
+    },
+    {
+      "tag": "acid_chloride",
+      "ratio": 1
+    }
+  ],
+  "makes": [],
+  "law": {
+    "type": "equilibrium",
+    "intercept": 34.29,
+    "slope_kelvin": 21193,
+    "salt_molar_mass_kg_per_mol": 0.05349,
+    "salt_density_kg_per_m3": 1530,
+    "solubility_kg_per_kg_water": 0.3,
+    "solid": {
+      "material": "icheme:ammonium_chloride",
+      "size_micrometres": "50"
+    }
+  },
+  "window": {
+    "free_water": "forbidden"
+  },
+  "sites": [
+    "heat_side",
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

@@ -22,17 +22,17 @@ The lane's tool, [`tools/merge-lane/`](../../../tools/merge-lane/). Lines at the
 
 | File | Role | Lines |
 |---|---|---|
-| `lane.sh` | The lane: `lane.sh <base or head> [--all] [steps]`, steps `test regression gametest campaign`; output in `tmp/merge-lane/<side>/` (or `$LANE_OUT`); `$LANE_RUN` a fresh GameTest run id; `LANE_FORKS`, `LANE_WORKERS`, `LANE_GROUP`, `LANE_SEEDS`, `LANE_SINCE`; `--all` and `base` need `LANE_FULL=owner`; no time printed | 104 |
+| `lane.sh` | The lane: `lane.sh <base or head> [--all] [steps]`, steps `test regression gametest campaign`; output in `tmp/merge-lane/<side>/` (or `$LANE_OUT`); `$LANE_RUN` a fresh GameTest run id; `LANE_FORKS`, `LANE_WORKERS`, `LANE_GROUP`, `LANE_SEEDS`, `LANE_SINCE`; `--all` and `base` need `LANE_FULL=owner`; no time printed | 102 |
 | `affected.mjs` | `select [--explain <class>] [--since A..B]` prints the selection (`TASK`, `PICK`, `STEP`, `WHY`, `NOTE` lines); `save <load logs> <results>` updates the load map; `stamp <gametest or campaign>` records a step's run | 429 |
 | `record.init.gradle` | `--init-script … -PlaneTests=<file> -PlaneRecord=<folder>`: each test task's filters from a file; 8 test classes to a JVM with `-Xlog:class+load,class+init`, so each class's load set is recorded | 35 |
-| `campaign-seeds.txt` | The campaign's watch seeds: the 27 seeds that have held at the game's time factor | 12 |
-| `left-out.txt` | The test methods the lane never runs: 1 s or more, never failed in the archived lanes | 374 |
+| `campaign-seeds.txt` | The campaign's watch seeds: the 29 seeds that have held at the game's time factor, one line per run (cold random, bundled random, coking random) | 15 |
+| `left-out.txt` | The test methods the lane never runs: 1 s or more, never failed in the archived lanes | 373 |
 | `printed.mjs` | `node tools/merge-lane/printed.mjs <results> <out>`: the printed lines of every test, the class name in front | 14 |
 | `readers.txt` | Readers no string constant shows: a path pattern and the reading source file | 4 |
 | `campaign-inputs.txt` | The campaign's inputs as path patterns; a change to one since the campaign's last run runs the campaign | 12 |
 | `compare.mjs` | `node tools/merge-lane/compare.mjs <base> <head> [<campaign base>]`: campaign holds by class on the head's seeds, counters, refusals, new budget-class holds, the classes whose printed lines differ, the junction lines' counters and `MIXED_GAS_COST` | 128 |
-| `main-reach.pl` | `perl tools/merge-lane/main-reach.pl .`: the classes of `src/main` the game cannot reach from the mod's entry points | 46 |
-| `README.md` | How to run, what each step runs, the watch seeds, the tests left out, why the selection is safe | 86 |
+| `main-reach.pl` | `perl tools/merge-lane/main-reach.pl .`: the classes of `src/main` the game cannot reach from the mod's entry points, keyed by path (a simple name two classes share resolves by the file's imports and package) | 65 |
+| `README.md` | How to run, what each step runs, the watch seeds, the tests left out, why the selection is safe | 90 |
 
 The load map is `tools/merge-lane/logs/load-map.json.gz` in the main checkout (git-ignored, shared by every worktree; `$LANE_MAP` overrides it); it keeps the three newest load sets per test class. The tools the lane calls: the hold-fuzz harnesses in `tools/unified-thermo-port-forms/`, the classifier `tools/phase-ports-probes/hold-fuzz/classify.sh`, the printed-line extractor `tools/floating-roof-tanks/final-lane/printed.sh` ([verification-campaigns.md](verification-campaigns.md)).
 
@@ -40,10 +40,10 @@ The load map is `tools/merge-lane/logs/load-map.json.gz` in the main checkout (g
 
 `bash tools/merge-lane/lane.sh head`, from the branch's worktree, no dev client running:
 
-1. **test**: compiles (`testClasses compileFluidGameTestJava`), asks `affected.mjs select` which classes can be affected, and runs them (`test`, `holdGates`, `columnGates`, `equipmentGates`) from a filter file (`picks.txt`, `-PlaneTests`) that also leaves out the tests of `left-out.txt` (361 test methods of 1 s or more that never failed in 19 archived lanes), side by side with `-PtestForks` and `--max-workers` (8), recording load sets with 8 test classes to a JVM; copies the JUnit XML to `results/`, sums the counts, writes `printed.txt` and, when the junction tests ran, `junction.txt`; saves the load sets of the classes that passed.
+1. **test**: compiles (`testClasses compileFluidGameTestJava`), asks `affected.mjs select` which classes can be affected, and runs them (`test`, `holdGates`, `columnGates`, `equipmentGates`) from a filter file (`picks.txt`, `-PlaneTests`) that also leaves out the tests of `left-out.txt` (360 test methods of 1 s or more that never failed in 19 archived lanes), side by side with `-PtestForks` and `--max-workers` (8), recording load sets with 8 test classes to a JVM; copies the JUnit XML to `results/`, sums the counts, writes `printed.txt` and, when the junction tests ran, `junction.txt`; saves the load sets of the classes that passed.
 2. **regression**: `fluidSolverRegression -PfluidRegressionMode=exact` when `FluidSolverRegressionTest` is selected.
 3. **gametest**: `runFluidGameTestServer` on a fresh run id when a non-client main source, a GameTest source, `data/`, `META-INF/` or the templates changed since the GameTests' last run on the branch's line of commits (`affected.mjs stamp`), or since `main` (by path: the server loads the whole server side).
-4. **campaign**: cold random, then bundled random, on the watch seeds of `campaign-seeds.txt` (the seeds that have held at the game's time factor: 14 cold, 13 bundled random, no bundled defaults) on 8 threads with counters, each classified, when a path of `campaign-inputs.txt` changed since the campaign's last run on the branch's line of commits, or since the merge base. All 3 x 1000 seeds run only on the owner's word (`LANE_FULL=owner`, with `--all` or `LANE_SEEDS=1-1000`).
+4. **campaign**: cold random, bundled random, then coking random (the bundled harness hot and coking, `-PholdFuzzHot=true -PholdFuzzCoking=true -PholdFuzzSlices=240`), on the watch seeds of `campaign-seeds.txt` (the seeds that have held at the game's time factor: 14 cold, 13 bundled random, 2 coking random, no bundled defaults) on 8 threads with counters, each classified, when a path of `campaign-inputs.txt` changed since the campaign's last run on the branch's line of commits, or since the merge base. All 3 x 1000 seeds run only on the owner's word (`LANE_FULL=owner`, with `--all` or `LANE_SEEDS=1-1000`).
 5. Read it: `selection.txt` says why each class ran; `compare.mjs` against the baseline lane (an archived lane of the same code on `main` serves; `lane.sh base` makes one in a scratch worktree).
 
 `--all` runs every step whole; a step list runs only those steps.
@@ -67,7 +67,6 @@ The load map is `tools/merge-lane/logs/load-map.json.gz` in the main checkout (g
 | `slowGates` | `holdGates`, `columnGates`, `equipmentGates` side by side; `check` depends on it | The lane, or `LANE_FULL=owner lane.sh head --all` on the owner's word; `tools/agent-guard` blocks it elsewhere |
 | `fluidScienceTest`, `fluidRuntimeTest` | `science.fluid.*`; `runtime.fluid.*` and `runtime.Fluid*Test`; fail when nothing matches | A focused fluid run |
 | `fluidSolverRegression` | `FluidSolverRegressionTest` (chain-100), one fork, never up to date; `-PfluidRegressionMode=declared\|relative\|exact`, `-PfluidRegressionCapture`, `-PfluidRegressionReferences`, `-PfluidRegressionTraceCutoff` | Any solver change ([verification-campaigns.md](verification-campaigns.md)) |
-| `v3HollandBenchmark` | `HollandExample32BenchmarkTest`, report `build/reports/benchmarks/v3-holland-example-3-2.json` (`-Pv3HollandReport`) | Column accuracy claims |
 | `runFluidGameTestServer` | Namespaces `icheme_fluid_test` and `icheme_dense_test` in `run/fluid-gametest[-<fluidGameTestRunId>]`; `-PfluidGameTestNamespaces=icheme_dense_test` runs one namespace alone (a test belongs to its template's namespace); `-PfluidGameTestDeliberateFailure` proves a failure is reported | A runtime, block, equipment-load or GUI-server change; a fresh run id |
 | `runColumnGameTestServer` | Namespace `icheme_column_test` (`ProcessSimulatorGameTests`) in `run/column-gametest-<columnGameTestRunId>` | The simulator's block |
 | `runReviewWorldServer` | Namespace `icheme_review` in `run/review-world`: review plants left standing; `-PreviewBatch` runs one batch (`ReviewBatch`); `review-column-test-world` (`ColumnTestWorldReviewWorld`) runs only when named | A hand review; not a gate |
@@ -112,4 +111,4 @@ Which check decides what, in the least measurement (AGENTS.md):
 - Under memory load the GameTest server can fail to start; rerun on a new run id. GameTest worlds persist between runs of one id: use a fresh id.
 - `lane.sh` warns, and does not stop, when other test or client JVMs run.
 
-**Snapshot:** `b88a52c20`, 2026-11-19.
+**Snapshot:** `b55488e9f`, 2026-11-22.

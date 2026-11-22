@@ -35,7 +35,7 @@ class SimulatorColumnsTest {
 
     /** One of every lit type a door draws, in a line that runs. */
     private static Flowsheet sheet() {
-        var names = List.of("pump", "valve", "exchanger", "fired_heater", "cooler", "drum", "mixer", "splitter", "filter", "storage_tank", "kettle", "compressor", "steam_turbine");
+        var names = List.of("pump", "valve", "exchanger", "fired_heater", "cooler", "drum", "mixer", "splitter", "filter", "storage_tank", "kettle", "compressor", "steam_turbine", "desalter");
         var units = new ArrayList<Flowsheet.Unit>();
         int x = 40;
         for (var type : names) {
@@ -131,6 +131,50 @@ class SimulatorColumnsTest {
                 assertFits(m, Column.place(columns.get(i), area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT), area, what + " at " + width);
             }
         }
+    }
+
+    /**
+     * A unit's Design glass at the least window (464 by 254, the screen's door {@code imageHeight(254)} = 238 high) and on a
+     * 254-high door: the sketch, and no stream table under it, where there is no room for one (the glass threw a negative
+     * Rect there, batch 2026-11-16-solute-reaction-system, WP6 P5a). The door the screen opens at 790 by 524 still shows its table.
+     */
+    @Test
+    void aUnitsDesignGlassAtTheLeastWindowDrawsTheSketchWithoutItsTable() {
+        var texts = new SheetFixture.Texts();
+        var x = context(texts, true);
+        String label = x.text("label.temperature", x.units().temperature().symbol());
+        for (var id : List.of("u-drum", "u-desalter"))
+            for (int h : new int[]{com.wormzjl.icheme.client.gui.common.FluidGuiLayout.imageHeight(SimulatorFrame.LEAST_H), SimulatorFrame.LEAST_H, SimulatorFrame.DOOR_H}) {
+                int w = h == SimulatorFrame.DOOR_H ? SimulatorFrame.DOOR_W : com.wormzjl.icheme.client.gui.common.FluidGuiLayout.imageWidth(SimulatorFrame.LEAST_W);
+                var door = UnitDoors.door(x, id, new Door.View());
+                var drawn = new ArrayList<String>();
+                var canvas = new com.wormzjl.icheme.client.gui.common.kit.Canvas() {
+                    @Override public Measure measure() {
+                        return texts.measure;
+                    }
+
+                    @Override public void fill(int x0, int y0, int x1, int y1, int argb) {
+                    }
+
+                    @Override public void text(String text, int tx, int ty, int argb) {
+                        drawn.add(text);
+                    }
+
+                    @Override public void text(String text, float tx, float ty, float scale, int argb) {
+                        drawn.add(text);
+                    }
+
+                    @Override public void clip(Rect area) {
+                    }
+
+                    @Override public void unclip() {
+                    }
+                };
+                var box = com.wormzjl.icheme.client.gui.common.kit.PanelSkin.LIGHT.well(canvas, DoorFrame.glass(door, w, h));
+                door.glass().draw(canvas, com.wormzjl.icheme.client.gui.common.kit.PanelSkin.LIGHT, box);
+                assertEquals(h == SimulatorFrame.DOOR_H, drawn.contains(label), id + " at " + w + " by " + h + ": the stream table under the sketch only where it has room");
+                assertTrue(drawn.contains(x.editor().unit(id).name()), id + " at " + w + " by " + h + ": the sketch drew its tag");
+            }
     }
 
     @Test

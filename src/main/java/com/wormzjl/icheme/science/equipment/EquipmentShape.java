@@ -227,7 +227,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         FLUID_CONVERTER, GAS_CONVERTER,
         // A triplex plunger pump casing on the shaft trains (batch 2026-11-15-supercritical-fluids, S8): a liquid mover on a
         // PlungerPump law, its displacement at any density, for one dense fluid and small flows to high pressures.
-        PLUNGER_PUMP;
+        PLUNGER_PUMP,
+        // An electric desalter (batch 2026-11-16-solute-reaction-system, WP6): a lying vessel full of liquid on saddles, a
+        // transformer on its crown; a fluid reservoir with an oil and a brine outlet, drawn by its design.
+        DESALTER;
 
         /** A fluid converter (batch 2026-11-12-fluid-conversion): the liquid one or the gas one. */
         public boolean converter() { return this == FLUID_CONVERTER || this == GAS_CONVERTER; }
@@ -260,7 +263,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
         /** A fluid reservoir: one node, a port per nozzle, its design volume and level height. */
         public boolean reservoir() {
-            return this == DRUM || storage() || coolingTower();
+            return this == DRUM || storage() || coolingTower() || this == DESALTER;
         }
 
         /** A self-powered fluid mover, with one suction and one discharge nozzle. */
@@ -917,6 +920,11 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /** A fluid reservoir: a drum or a storage vessel. */
     public boolean reservoir() {
         return kind.reservoir();
+    }
+
+    /** A desalter's grid plan area, m² (WP6 P2): its diameter times its tangent length; 0 for every other kind. */
+    public double gridArea() {
+        return kind == Kind.DESALTER ? diameter * tangentLength : 0;
     }
 
     /** Registers with the fluid engine when the whole structure has been built: a steam turbine too (W3, reading A37), a batch still (batch 2026-11-09-batch-distiller, W3), a steam ejector (batch 2026-11-10-steam-ejector-flow). */

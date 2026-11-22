@@ -45,7 +45,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `SkinField` | The game's `EditBox` drawn by a skin (box and resting value; the game's text and cursor while focused): `onEnter`, `onCommit`, static `clickOutside` | 107 |
 | `FlowsheetPainter` | Flowsheet drawing on a design grid (the assembly block, the heat Control tab, the simulator's sheet): `fit`, lines with arrows, `head`, vessels, shells, valves, labels in a scaled font (`MIN_FONT`) drawn only where they fit (`tag`, `place`); `Look` | 365 |
 | **Shared frame and widgets (`gui/common`; `DisplayUnit` in `science/display`)** | | |
-| `CompositionCard`, `CompositionTable` | Composition headers, phase controls, banded component rows and their click and scroll positions. Supply the sample title, conditions, quantities and fractions from the screen's published data. The same layout serves column streams and vessel inventory and nozzle samples. | |
+| `CompositionCard`, `CompositionTable` | Composition headers, phase controls, banded component rows and their click and scroll positions. Supply the sample title, conditions, quantities and fractions from the screen's published data. The same layout serves column streams and vessel inventory and nozzle samples. A stock's contents table stands under a card's rows (`withContents`), and `Layout.rowHint` gives a component row's or a contents row's hover. | |
 | `FluidGuiLayout` | The device and machine pages' frame, Minecraft-free: `imageWidth`, `imageHeight`, `titleKeys`, `DOOR_TOP`, `DOOR_FOOT`, `doorView`, `fits`, `footer`, `softKeys`, `side`, `tabs`, `control` (`ControlSlots`, `SPLIT_MIN`) | 78 |
 | `TitleStrip` | A screen's title row, Minecraft-free: the kind's plate, the name's place (`NAME`, `NAME_MIN`), `text`, `textAt`, the theme and help keys (`keys`, `keysWidth`, `placeKeys`) | 78 |
 | `NameEntry` | The name's entry of the device, assembly and datasheet screens: `seed`, `follow`, `renames`, `box` (Enter saves), `forget`, `draw` | 107 |
@@ -131,4 +131,4 @@ The look is judged on renders of `tools/heat-gui-renders/` (`GuiPrototypes`, `He
 - `GuiCanvas.release` must run before anything draws past the canvas (as `SkinField` does before the game draws its focused text), or held texts land under it.
 - Translations: only `lang/en_us.json` changes during a batch; the other four files follow in the translation commit (AGENTS.md, `translation-commit` skill). A missing key shows the raw key; the builders' `everyText…HasItsEnglishLine` gates catch it for builder texts, nothing for a screen's own `tr` calls. Status words the server builds (`LIMITED`, `LOW LIMIT`, `DUTY INSUFFICIENT`), data-range notices and hold reasons arrive as English text with no lang key.
 
-**Snapshot:** `db929bfeb`, 2026-11-22.
+**Snapshot:** `82b57ebd8`, 2026-11-22.

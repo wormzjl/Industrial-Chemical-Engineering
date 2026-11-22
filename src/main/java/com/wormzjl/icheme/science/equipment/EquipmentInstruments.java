@@ -157,7 +157,7 @@ public final class EquipmentInstruments {
         double d = shape.diameter();
         var kind = shape.kind();
         switch (kind) {
-            case DRUM -> {
+            case DRUM, DESALTER -> {
                 var b = surface.bounds(BODY);
                 double cx = (b[0] + b[3]) / 2, cz = (b[2] + b[5]) / 2;
                 if (!shape.orientation().horizontal()) {
@@ -243,11 +243,17 @@ public final class EquipmentInstruments {
                 } else {
                     double length = shape.tangentLength();
                     boolean boot = shape.boot();
+                    boolean desalter = kind == EquipmentShape.Kind.DESALTER;
                     double[] positions = {
                         cz + (boot ? .03 : -.2) * length,
                         cz + (boot ? .16 : 0) * length,
                         cz + (boot ? .28 : .2) * length
                     };
+                    // A desalter's probes stand clear of its transformers (batch 2026-11-16-solute-reaction-system, WP6).
+                    if (desalter) {
+                        var shares = DesalterDesign.probeStations(length);
+                        for (int k = 0; k < 3; k++) positions[k] = cz + shares[k] * length;
+                    }
                     // The two top flanges on the crown line, one at each end of the drum, outside its nozzles and the probe row
                     // between them (owner, 2026-11-11: "these 2 should be placed on top of drums"; of the first place, beside a
                     // probe at mid-drum, "this location is not good"): the gas blanketing valve's at the rear, the safety valve's
@@ -260,7 +266,8 @@ public final class EquipmentInstruments {
                         var at = north.transform().point(nozzle.base());
                         if (at[1] > (b[1] + b[4]) / 2) busy.add(at[2]);
                     }
-                    for (int i = 0; i < 2; i++) {
+                    // A desalter runs full of liquid: no gas blanketing valve, its safety valve's flange alone.
+                    for (int i = desalter ? 1 : 0; i < 2; i++) {
                         int inward = i == 0 ? -1 : 1;
                         double end = cz - inward * .5 * length, station = Double.NaN;
                         double z = i == 0 ? Math.floor(end + .1 * d - .5) + .5 : Math.ceil(end - .1 * d - .5) + .5;

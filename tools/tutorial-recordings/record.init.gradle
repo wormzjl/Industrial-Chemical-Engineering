@@ -4,6 +4,7 @@
 //   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordStillRun
 //   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordStillTrays [-Pwrite]
 //   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordSmallUnit [-Pwrite] [-Ptries=643.15,653.15] [-Psecond=K]
+//   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordCrudeContents [-Pwrite]
 // recordCrudeBarrel writes src/main/resources/assets/icheme/tutorial/recordings/crude_barrel.json from the material data.
 // recordStillRun writes src/main/resources/assets/icheme/tutorial/recordings/still_run.json from the still law
 // (StillRunRecorder lives in the test sources, so StillRunRecordingTest reruns the same code).
@@ -42,6 +43,16 @@ gradle.projectsEvaluated {
         dependsOn p.tasks.named(sources.classesTaskName)
         classpath = sources.runtimeClasspath
         mainClass = 'StillTrays'
+        workingDir = p.projectDir
+        args(p.projectDir.absolutePath)
+        if (p.hasProperty('write')) args('-write')
+    }
+    p.tasks.register('recordCrudeContents', JavaExec) {
+        group = 'documentation'
+        description = 'Prints and (with -Pwrite) records the crude contents card of the tutorial: the medium crude and the sample column (CrudeContents).'
+        dependsOn p.tasks.named(sources.classesTaskName)
+        classpath = sources.runtimeClasspath
+        mainClass = 'CrudeContents'
         workingDir = p.projectDir
         args(p.projectDir.absolutePath)
         if (p.hasProperty('write')) args('-write')

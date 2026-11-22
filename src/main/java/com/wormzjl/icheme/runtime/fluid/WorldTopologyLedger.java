@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialAxis;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.*;
 
 /** Persistent physical identities and timestamped edits, separate from loaded block-entity bindings. Owned by the server thread. */
@@ -23,11 +24,18 @@ public final class WorldTopologyLedger {
         public Event(UUID id,long tick,List<Edit> edits,Set<Long> touched){this(id,tick,edits,touched,null);}
         public Event {Objects.requireNonNull(id);edits=List.copyOf(edits);touched=Set.copyOf(touched);if(tick<0||edits.isEmpty())throw new IllegalArgumentException("Invalid topology event");}
     }
-    /** Cumulative explicit construction/destruction, in the common network basis; these are not live stock. */
-    public record MaterialTotal(double[] moles,double totalEnergy,Map<String,Double> solidMasses) {
+    /**
+     * Cumulative explicit construction/destruction, in the common network basis; these are not live stock. {@code tagMasses}
+     * (batch 2026-11-16-solute-reaction-system, WP2b): kg of each tag by tag id, a stock without tags at its default
+     * contents; a tag with a zero total is not in the map. Not saved yet (WP2c): a loaded total has none. A total may be
+     * below 0 (WP4d-1): an account's debt, booked with its sign.
+     */
+    public record MaterialTotal(double[] moles,double totalEnergy,Map<String,Double> solidMasses,Map<String,Double> tagMasses) {
         public MaterialTotal(double[] moles,double totalEnergy){this(moles,totalEnergy,Map.of());}
+        public MaterialTotal(double[] moles,double totalEnergy,Map<String,Double> solidMasses){this(moles,totalEnergy,solidMasses,Map.of());}
         public MaterialTotal {
             solidMasses=Map.copyOf(solidMasses);for(var entry:solidMasses.entrySet())if(entry.getKey().isBlank()||entry.getKey().length()>256||!Double.isFinite(entry.getValue())||entry.getValue()<0)throw new IllegalArgumentException("Invalid external solid total");
+            tagMasses=Map.copyOf(tagMasses);for(var entry:tagMasses.entrySet())if(entry.getKey().isBlank()||entry.getKey().length()>256||!Double.isFinite(entry.getValue()))throw new IllegalArgumentException("Invalid external tag total");
             moles=moles.clone();if((moles.length<1||moles.length>com.wormzjl.icheme.science.material.MaterialAxis.MAX_CONSERVED_COMPONENTS)||!Double.isFinite(totalEnergy))throw new IllegalArgumentException("Invalid external material total");
             for(double n:moles)if(!Double.isFinite(n)||n<0)throw new IllegalArgumentException("Invalid external component total");
         }
@@ -41,8 +49,15 @@ public final class WorldTopologyLedger {
          * component's moles with its true energy, its stored sensible part plus its energy offset times its mass: the
          * totals do not depend on the phase the material was in when it was placed or removed.
          */
-        public MaterialTotal plus(Collection<PassiveNetwork.Reservoir> reservoirs,List<String> components,double[] weights) {
-            var total=moles.clone();double energy=totalEnergy;var solids=new TreeMap<>(solidMasses);
+        public MaterialTotal plus(Collection<PassiveNetwork.Reservoir> reservoirs,List<String> components,double[] weights){return plus(reservoirs,components,weights,null);}
+        /**
+         * {@link #plus(Collection,List,double[])} with the tags {@code reservoirs} hold on the world model's tag axis
+         * {@code tags} (WP2b), by tag id, summed over the carriers in index order; a stock without tags at its default
+         * contents ({@link TagModel#defaults}, WP2 decision D-k). Without {@code tags} no tag is booked, and a stock that holds
+         * tags is refused rather than dropped.
+         */
+        public MaterialTotal plus(Collection<PassiveNetwork.Reservoir> reservoirs,List<String> components,double[] weights,TagModel tags) {
+            var total=moles.clone();double energy=totalEnergy;var solids=new TreeMap<>(solidMasses);var tagged=new TreeMap<>(tagMasses);
             if(components.size()!=total.length||weights.length!=total.length)throw new IllegalArgumentException("External ledger basis mismatch");
             for(var node:reservoirs) {
                 var n=node.inventory().moles();if(n.length!=total.length)throw new IllegalArgumentException("External ledger basis mismatch");
@@ -56,8 +71,13 @@ public final class WorldTopologyLedger {
                 }
                 for(int c=0;c<n.length;c++)total[c]+=n[c];
                 energy+=internal;
+                var held=node.inventory().tags();
+                if(tags==null){if(held!=null)throw new IllegalArgumentException("A stock with tags booked without a tag axis");continue;}
+                var amounts=held!=null?held:tags.defaults(n);
+                if(amounts.tags()!=tags.tagCount())throw new IllegalArgumentException("External ledger tag axis mismatch");
+                for(int t=0;t<amounts.tags();t++){double kg=amounts.total(t);if(kg!=0)tagged.merge(tags.tags().get(t).id(),kg,Double::sum);}
             }
-            return new MaterialTotal(total,energy,solids);
+            return new MaterialTotal(total,energy,solids,tagged);
         }
     }
     /**
@@ -66,18 +86,22 @@ public final class WorldTopologyLedger {
      * and the moles of each component and the kilograms of each solid (by id, a custom solid by id and size) that the
      * new data no longer has and so left the world. Not live stock.
      */
-    public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids) {
+    public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids,Map<String,Double> removedTags) {
         public static final Restated NONE=new Restated(0,Map.of(),Map.of());
+        /** No tag removed (before facts schema 37). */
+        public Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids){this(energy,removedMoles,removedSolids,Map.of());}
         public Restated {
             if(!Double.isFinite(energy))throw new IllegalArgumentException("Invalid restated energy");
-            removedMoles=Map.copyOf(removedMoles);removedSolids=Map.copyOf(removedSolids);
-            for(var amounts:List.of(removedMoles,removedSolids))for(var e:amounts.entrySet())
-                if(e.getKey().isBlank()||e.getKey().length()>256||!Double.isFinite(e.getValue())||e.getValue()<0)throw new IllegalArgumentException("Invalid removed amount "+e.getKey());
+            removedMoles=Map.copyOf(removedMoles);removedSolids=Map.copyOf(removedSolids);removedTags=Map.copyOf(removedTags);
+            // A removed tag may be below 0 (WP4d-1): an account's debt, with its sign.
+            for(var amounts:List.of(removedMoles,removedSolids,removedTags))for(var e:amounts.entrySet())
+                if(e.getKey().isBlank()||e.getKey().length()>256||!Double.isFinite(e.getValue())||e.getValue()<0&&amounts!=removedTags)throw new IllegalArgumentException("Invalid removed amount "+e.getKey());
         }
         public Restated plus(Restated other) {
             var moles=new HashMap<>(removedMoles);other.removedMoles.forEach((k,v)->moles.merge(k,v,Double::sum));
             var solids=new HashMap<>(removedSolids);other.removedSolids.forEach((k,v)->solids.merge(k,v,Double::sum));
-            return new Restated(energy+other.energy,moles,solids);
+            var tags=new HashMap<>(removedTags);other.removedTags.forEach((k,v)->tags.merge(k,v,Double::sum));
+            return new Restated(energy+other.energy,moles,solids,tags);
         }
     }
     /**
@@ -155,14 +179,29 @@ public final class WorldTopologyLedger {
      * loss, mm (0 or more, finite), its fouling deposit, m²K/W (0 to {@code FoulingLaw.CAP}), and whether a blast wrecked it
      * (owner: final, deconstruct and rebuild). {@link #NEW} for a device without an entry; only one away from it is saved.
      */
-    public record IntegrityFacts(double wallLoss,double fouling,boolean wrecked) {
+    /**
+     * A wall's facts: its loss (mm), its fouling deposit (m²K/W, at most the cap), whether a blast wrecked it, and (WP4d-2 of
+     * batch 2026-11-16-solute-reaction-system, appended) {@code saltLoad}: kg of the salt of record {@code ammonium_chloride}
+     * per m² of the side's wetted wall, finite and not negative, 0 before the field existed. A later salt gets its own field.
+     * Appended after it (WPK-1): {@code cokeLoad}, kg of coke per m² of the side's clean wall, 0 to {@link #MAX_COKE}
+     * (2.4), 0 before the field existed; {@code fouling} is then the scale alone.
+     */
+    public record IntegrityFacts(double wallLoss,double fouling,boolean wrecked,double saltLoad,double cokeLoad) {
         public static final IntegrityFacts NEW=new IntegrityFacts(0,0,false);
         /** The largest wall loss read, mm: far above any allowance, keeps every number finite. */
         public static final double MAX_LOSS=1e3;
         public IntegrityFacts{
             if(!(wallLoss>=0&&wallLoss<=MAX_LOSS)||!(fouling>=0&&fouling<=com.wormzjl.icheme.science.integrity.FoulingLaw.CAP))throw new IllegalArgumentException("Invalid wall facts "+wallLoss+" mm, "+fouling+" m2K/W");
+            if(!(saltLoad>=0)||Double.isInfinite(saltLoad))throw new IllegalArgumentException("Invalid wall salt "+saltLoad+" kg/m2");
+            if(!(cokeLoad>=0&&cokeLoad<=MAX_COKE))throw new IllegalArgumentException("Invalid wall coke "+cokeLoad+" kg/m2");
         }
-        public boolean isNew(){return wallLoss==0&&fouling==0&&!wrecked;}
+        /** The largest coke load, kg/m² of the clean wall: the cap's resistance (WPK-1). */
+        public static final double MAX_COKE=com.wormzjl.icheme.science.integrity.FoulingLaw.cokeLoad(com.wormzjl.icheme.science.integrity.FoulingLaw.CAP);
+        /** Facts without coke on the wall (before WPK-1). */
+        public IntegrityFacts(double wallLoss,double fouling,boolean wrecked,double saltLoad){this(wallLoss,fouling,wrecked,saltLoad,0);}
+        /** Facts without salt on the wall. */
+        public IntegrityFacts(double wallLoss,double fouling,boolean wrecked){this(wallLoss,fouling,wrecked,0,0);}
+        public boolean isNew(){return wallLoss==0&&fouling==0&&!wrecked&&saltLoad==0&&cokeLoad==0;}
     }
     public record Structure(com.wormzjl.icheme.science.equipment.EquipmentShape shape,com.wormzjl.icheme.science.equipment.Paint paint,String text,String name,
                             List<Long> bypassPipes, UUID bypassMeter, List<Long> bypassSupports) {
@@ -273,7 +312,7 @@ public final class WorldTopologyLedger {
             for(var entry:columns.entrySet()) {
                 var unit=entry.getValue();
                 if(entry.getKey()!=unit.id()||unit.id()>=nextIdentity||active.containsKey(unit.id())||unit.totals().taken().moles().length!=count)throw new IllegalArgumentException("Invalid column unit identity");
-                for(var s:unit.stations())if(s.account().moles().length!=count)throw new IllegalArgumentException("Column account axis mismatch");
+                for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
             }
             for(var r:active.values())if(r.device.suspended()&&!columns.containsKey(r.device.suspendedBy()))throw new IllegalArgumentException("Device "+r.device.id()+" is held by no column");
             // A shaft unit (W3): an identity of its own, beside the devices and the column units; one part per cell.
@@ -504,6 +543,11 @@ public final class WorldTopologyLedger {
      * aligns their owners and applies them at one tick.
      */
     public Prepared applyBatch(List<UUID> eventIds,Collection<PassiveNetwork.Reservoir> additions,Collection<PassiveNetwork.Reservoir> removals,double[] weights,long nextIdentity) {
+        return applyBatch(eventIds,additions,removals,weights,null,nextIdentity);
+    }
+    /** {@link #applyBatch(List,Collection,Collection,double[],long)}, booking the placed and removed stocks' tags on the world
+     * model's tag axis {@code tags} ({@link MaterialTotal#plus(Collection,List,double[],TagModel)}). */
+    public Prepared applyBatch(List<UUID> eventIds,Collection<PassiveNetwork.Reservoir> additions,Collection<PassiveNetwork.Reservoir> removals,double[] weights,TagModel tags,long nextIdentity) {
         owned();if(nextIdentity<this.nextIdentity)throw new IllegalStateException("Identity sequence moved backwards");
         var wanted=new HashSet<>(eventIds);if(wanted.isEmpty()||wanted.size()!=eventIds.size())throw new IllegalArgumentException("Empty or repeated topology batch");
         var batch=new ArrayList<Event>();var blockedIds=new HashSet<Long>();var blockedPositions=new HashSet<PhysicalFluidTopology.Position>();
@@ -515,7 +559,7 @@ public final class WorldTopologyLedger {
         if(batch.size()!=wanted.size())throw new IllegalStateException("Topology event has unresolved earlier dependencies");
         // The batch is validated against the applied registry, each event after the ones before it.
         var overlay=new Overlay(active,activeAt);for(var event:batch)overlay.check(event.edits);
-        return new Prepared(version,onlineTick,nextIdentity,batch.getFirst(),batch,constructed.plus(additions,basis.components(),weights),destroyed.plus(removals,basis.components(),weights),Map.of());
+        return new Prepared(version,onlineTick,nextIdentity,batch.getFirst(),batch,constructed.plus(additions,basis.components(),weights,tags),destroyed.plus(removals,basis.components(),weights,tags),Map.of());
     }
     public Prepared withRecovery(Prepared prepared,RecoveredSolid recovery){
         validate(prepared);if(prepared.applied.isEmpty())throw new IllegalArgumentException("Only an application can queue a recovery");
@@ -528,7 +572,24 @@ public final class WorldTopologyLedger {
      * energy, as a removed vessel's contents are. */
     public void removedHeat(double joule) {
         owned();if(!Double.isFinite(joule))throw new IllegalArgumentException("Invalid removed heat");if(joule==0)return;
-        destroyed=new MaterialTotal(destroyed.moles(),destroyed.totalEnergy()+joule,destroyed.solidMasses());version++;
+        destroyed=new MaterialTotal(destroyed.moles(),destroyed.totalEnergy()+joule,destroyed.solidMasses(),destroyed.tagMasses());version++;
+    }
+    /**
+     * A unit's conversion between a tag and a compound (WP7c: a column's receiver turns an ion tag into its gas or back):
+     * {@code made} the compound made per world component, mol, signed; {@code joule} the energy it brought, signed; and
+     * {@code consumed} the tag consumed, kg by id, signed. Positive moles add to the constructed totals, negative ones to the
+     * destroyed (a total holds no negative moles); the energy is signed on the constructed side and the tag kilograms on the
+     * destroyed side, so a closure of stock, accounts and destroyed less constructed holds for moles, energy and each tag.
+     */
+    public void converted(double[] made,double joule,Map<String,Double> consumed) {
+        owned();if(made.length!=constructed.moles().length||!Double.isFinite(joule))throw new IllegalArgumentException("Invalid conversion");
+        var plus=constructed.moles();var minus=destroyed.moles();boolean any=joule!=0;
+        for(int c=0;c<made.length;c++){double n=made[c];if(!Double.isFinite(n))throw new IllegalArgumentException("Invalid conversion");if(n>0)plus[c]+=n;else if(n<0)minus[c]-=n;any|=n!=0;}
+        var tags=new TreeMap<>(destroyed.tagMasses());
+        for(var e:consumed.entrySet()){if(!Double.isFinite(e.getValue()))throw new IllegalArgumentException("Invalid conversion");if(e.getValue()!=0){tags.merge(e.getKey(),e.getValue(),Double::sum);any=true;}}
+        if(!any)return;
+        constructed=new MaterialTotal(plus,constructed.totalEnergy()+joule,constructed.solidMasses(),constructed.tagMasses());
+        destroyed=new MaterialTotal(minus,destroyed.totalEnergy(),destroyed.solidMasses(),tags);version++;
     }
     /** The column units (batch 2026-10-28-column-operation): a copy, by identity. */
     public Map<Long,ColumnUnit> columns(){owned();return Map.copyOf(columns);}
@@ -537,21 +598,47 @@ public final class WorldTopologyLedger {
     /** Installs or replaces a column unit's facts. A new one takes an identity reserved below {@link #nextIdentity()}. */
     public void column(ColumnUnit unit) {
         owned();if(unit.id()>=nextIdentity||active.containsKey(unit.id())||latest.containsKey(unit.id()))throw new IllegalArgumentException("Invalid column unit identity");
-        for(var s:unit.stations())if(s.account().moles().length!=basis.components().size())throw new IllegalArgumentException("Column account axis mismatch");
+        int count=basis.components().size();
+        for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
         columns.put(unit.id(),unit);version++;
     }
     /**
      * A column unit dismantled with its column: its accounts leave the world, booked as destroyed material (plan section 12),
-     * as a removed vessel's contents are. Its totals go with it.
+     * as a removed vessel's contents are, their tags by tag id (WP7a; an account's debt with its sign). Its totals go with it.
+     * A station that holds moles with no tags stated is refused: its owner states them first ({@code ColumnOperation.explicit}),
+     * so no default profile is dropped.
      */
     public void removeColumn(long id) {
-        owned();var unit=columns.remove(id);if(unit==null)return;
-        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());
+        owned();var unit=columns.get(id);if(unit==null)return;
+        for(var s:unit.stations())if(s.implicitTags())throw new IllegalStateException("Column unit "+id+" leaves with a station of no tags stated on moles held");
+        columns.remove(id);
+        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());var tags=new TreeMap<>(destroyed.tagMasses());
         for(var s:unit.stations()) {
             var n=s.account().moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=s.account().energy();
             for(var p:s.solids().populations())solids.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);
+            bookTags(tags,s.tags());
         }
-        destroyed=new MaterialTotal(moles,energy,solids);version++;
+        destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
+    }
+    /**
+     * The live total of the units' account tags by tag id, kg, for the world's closure: the column stations' (WP7a) and the
+     * batch stills' head and vent accounts (WP7b); an account of none stated counts its moles' default profile on {@code axis}.
+     */
+    public Map<String,Double> accountTags(com.wormzjl.icheme.science.solute.TagModel axis) {
+        owned();var out=new TreeMap<String,Double>();
+        for(var u:columns.values())for(var s:u.stations())account(out,s.tags(),s.account(),axis);
+        for(var u:stills.values()){account(out,u.headTags(),u.head(),axis);account(out,u.ventingTags(),u.venting(),axis);}
+        return out;
+    }
+    private static void account(Map<String,Double> into,AccountTags tags,com.wormzjl.icheme.science.plant.column.ColumnCycle.Account account,com.wormzjl.icheme.science.solute.TagModel axis) {
+        if(tags!=null){bookTags(into,tags);return;}
+        if(axis.tagCount()==0)return;
+        var kg=axis.defaults(account.moles()).kg();
+        for(int q=0;q<kg.length;q++){double sum=0;for(double x:kg[q])sum+=x;if(sum!=0)into.merge(axis.tags().get(q).id(),sum,Double::sum);}
+    }
+    private static void bookTags(Map<String,Double> into,AccountTags tags) {
+        if(tags==null)return;
+        for(var e:tags.byId().entrySet()){double kg=0;for(double x:e.getValue())kg+=x;if(kg!=0)into.merge(e.getKey(),kg,Double::sum);}
     }
     /**
      * The shaft units (W3), by identity: a read-only live view (M-09), so a caller that keeps it sees later writes, and a
@@ -597,18 +684,35 @@ public final class WorldTopologyLedger {
     /** Installs or replaces a batch still's facts; its pot is a registered device. */
     public void still(StillUnit unit) {
         owned();if(!latest.containsKey(unit.id())&&!active.containsKey(unit.id()))throw new IllegalArgumentException("A batch still's pot is a registered device");
-        if(unit.head().moles().length!=basis.components().size()||unit.venting().moles().length!=basis.components().size())throw new IllegalArgumentException("Batch still account axis mismatch");
+        int count=basis.components().size();
+        if(unit.head().moles().length!=count||unit.venting().moles().length!=count
+                ||unit.headTags()!=null&&!unit.headTags().on(count)||unit.ventingTags()!=null&&!unit.ventingTags().on(count))throw new IllegalArgumentException("Batch still account axis mismatch");
         var old=stills.put(unit.id(),unit);if(!unit.equals(old))version++;
     }
     /**
      * A batch still dismantled: what its head held leaves the world, booked as destroyed material, as a removed vessel's
-     * contents are; the heat left in its burning item goes with it, booked nowhere (it never entered the fluid world).
+     * contents are, the accounts' tags by tag id (WP7b); the heat left in its burning item goes with it, booked nowhere (it
+     * never entered the fluid world). {@code leaving} is the stored still with every account's tags stated
+     * ({@code Stills.explicit}); it is booked, and the stored unit is only removed. Its pot has already left the registry,
+     * so no registration is asked for. A {@code leaving} that is null, of another id, or of other head or vent moles or
+     * energy than the stored unit's is refused (IllegalArgumentException); one with an account that holds moles with no
+     * tags stated is refused too (IllegalStateException), so no default profile is dropped. Returns the booked unit, or
+     * null when no still is stored at {@code id}.
      */
-    public StillUnit removeStill(long id) {
-        owned();var unit=stills.remove(id);if(unit==null)return null;
-        var moles=destroyed.moles();double energy=destroyed.totalEnergy();
+    public StillUnit removeStill(long id,StillUnit leaving) {
+        owned();var stored=stills.get(id);if(stored==null)return null;
+        if(leaving==null||leaving.id()!=id||!sameAccount(stored.head(),leaving.head())||!sameAccount(stored.venting(),leaving.venting()))
+            throw new IllegalArgumentException("Batch still "+id+" leaves with other facts than its stored ones");
+        if(leaving.implicitTags())throw new IllegalStateException("Batch still "+id+" leaves with an account of no tags stated on moles held");
+        stills.remove(id);var unit=leaving;
+        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var tags=new TreeMap<>(destroyed.tagMasses());
         for(var a:new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account[]{unit.head(),unit.venting()}){var n=a.moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=a.energy();}
-        destroyed=new MaterialTotal(moles,energy,destroyed.solidMasses());version++;return unit;
+        bookTags(tags,unit.headTags());bookTags(tags,unit.ventingTags());
+        destroyed=new MaterialTotal(moles,energy,destroyed.solidMasses(),tags);version++;return unit;
+    }
+    /** The same moles, bit for bit, and the same energy: an account's tags may differ, its material may not. */
+    private static boolean sameAccount(com.wormzjl.icheme.science.plant.column.ColumnCycle.Account a,com.wormzjl.icheme.science.plant.column.ColumnCycle.Account b) {
+        return Arrays.equals(a.moles(),b.moles())&&Double.compare(a.energy(),b.energy())==0;
     }
     /** The fluid converters (batch 2026-11-12-fluid-conversion): a copy, by their vessels' identities. */
     public Map<Long,ConverterUnit> converters(){owned();return Map.copyOf(converters);}

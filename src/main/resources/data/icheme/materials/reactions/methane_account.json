@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "methane_account",
+  "revision": "methane_account-r1",
+  "source": "The account of methane (batch 2026-11-16-solute-reaction-system, WPK-2): what its tag methane_account holds, kg at the compound's molar mass, a vessel settles into Methane at an interval's start; a debt larger than the compound held stays the account's. No heat: the settlement keeps the stock's internal energy.",
+  "uses": [
+    {
+      "tag": "methane_account",
+      "ratio": 1
+    }
+  ],
+  "makes": [],
+  "law": {
+    "type": "account",
+    "compound": "Methane"
+  },
+  "window": {},
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

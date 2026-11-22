@@ -2,7 +2,8 @@
 
 **Written:** 2026-09-01; **implemented:** 2026-09-01
 **Purpose:** a benchmark case that is *fully inside* V3's dry contract (condenser + partial reboiler + liquid side draw; no steam, no side strippers, no pumparounds) with a complete published solution, so both **convergence** and **accuracy** can be checked number-for-number. This complements `V3_SIDE_DRAW_LITERATURE_CASE.md` (Sotelo 2019), which is a geometry/flow-fraction analog with no accuracy comparison possible.
-**Local source excerpts:** `documentation/archives/holland-example-3-2-ocr-excerpts.txt` (OCR from the archive.org full text; verify digits against page scans before use)
+**Removed 2026-11-17 (owner):** the benchmark, its fixture `holland-example-3-2.json`, its thermodynamics and its independent oracle left the tree with the book's transcribed tables; this document keeps the project's own work.
+**Local source excerpts:** none. The file of text excerpts read from the book was removed on 2026-11-17 (owner: copied text of the book is not kept in the repository).
 
 **Measured verdict:** the V3 residual/solver/audit path agrees with an independently implemented dense-Newton MESH oracle to numerical precision, but the printed source tables are internally inconsistent and do **not** pass the proposed strict published-number gate. The benchmark records this as `strictPublishedAccuracyAccepted=false`; it does not turn contradictory source values into a solver failure or weaken the proposed tolerances.
 
@@ -22,26 +23,13 @@ It is the canonical algorithm-validation column for exactly V3's configuration:
 
 ## 2. Case statement (original units)
 
-Feed, 100.0 lb·mol/h total, enters plate 6 (Holland numbering: 1 = condenser, 2–12 = plates, 13 = reboiler) as bubble-point liquid at column pressure:
-
-| Component | FXᵢ (lb·mol/h) | Component | FXᵢ (lb·mol/h) |
-| --- | ---: | --- | ---: |
-| CH₄ | 2.0 | n-C₅H₁₂ | 15.2 |
-| C₂H₆ | 10.0 | n-C₆H₁₄ | 11.3 |
-| C₃H₆ | 6.0 | n-C₇H₁₆ | 9.0 |
-| C₃H₈ | 12.5 | n-C₈H₁₈ | 8.5 |
-| i-C₄H₁₀ | 3.5 | "400" (heavy lump, MW 400) | 7.0 |
-| n-C₄H₁₀ | 15.0 | **Total** | **100.0** |
-
-Specifications as authored by Holland: P = 300 psia everywhere (zero tray pressure drop); vapor distillate D = 32.298 lb·mol/h from the partial condenser; **liquid sidestream W₁ = 25.0 lb·mol/h from plate 10**; reflux ratio L₁/D = 2.25.
-
-Published solution highlights (Table 3-3): condenser T₁ = 114.13 °F, reflux L₁ = 72.671, plate-10 liquid L₁₀ = 196.97 (withdrawal fraction w = 25/196.97 ≈ 0.1269 — comfortably feasible), bottoms B = 42.702 lb·mol/h, **Q_C = 0.47243×10⁶ Btu/h, Q_R = 1.5519×10⁶ Btu/h**, full T/L/V profiles and dᵢ/w₁ᵢ/bᵢ splits (see §5).
+The example's statement (feed, specifications) and its published solution were transcribed from the book; they are not kept in the repository (removed 2026-11-17).
 
 ## 3. Thermodynamic data (Tables B-1/B-2)
 
 - **K-values** (P = 300 psia base): `(Kᵢ/T)^(1/3) = a₁ᵢ + a₂ᵢT + a₃ᵢT² + a₄ᵢT³`, T in °R. Off-base pressures use the book's own rule `Kᵢ(P) = (300/P)·Kᵢ(300 psia)` — irrelevant here (uniform 300 psia) but needed by the model interface.
 - **Enthalpies** (Btu/lb·mol, ideal solution): `hᵢ^(1/2) = c₁ᵢ + c₂ᵢT + c₃ᵢT²` (liquid), `Hᵢ^(1/2) = e₁ᵢ + e₂ᵢT + e₃ᵢT²` (vapor), T in °R. Mixture enthalpy = mole-fraction-weighted sum.
-- Coefficient tables cover every component in the example (through n-C₈H₁₈, "400", and "500"). OCR of all coefficients is in the archived excerpt file; **digits must be verified against the page scans** before implementation (see §6 risk R1).
+- Coefficient tables cover every component in the example (through n-C₈H₁₈, "400", and "500"). The excerpt file that held a text copy of all coefficients is removed (2026-11-17); **digits must be verified against the page scans** before implementation (see §6 risk R1).
 
 ## 4. Mapping onto the V3 contract
 
@@ -67,27 +55,7 @@ The feed mapping differs from the research draft. Holland's Fig. 3-4 indexes the
 
 ## 5. Published targets (accuracy comparison)
 
-Temperatures (Holland → SI): condenser 114.13 °F/318.78 K; plates 145.45/336.18, 165.40/347.26, 183.47/357.30, 217.13/376.00, 239.30/388.32, 253.55/396.23, 264.68/402.42, 276.18/408.81, 292.27/417.74, 319.29/432.76, 363.18/457.14 K; reboiler 446.41 °F/503.38 K. The page scan confirms that Table 3-3 prints `456.41`, while Table 3-2 prints `446.41`; the B-1 bubble equation and independent re-solve support `446.41`.
-
-Total flows (lb·mol/h): V₁=D=32.298; L₁=72.671; V₂..V₁₃ = 104.97, 103.60, 100.38, 91.291, 127.25, 144.65, 154.75, 159.66, 159.67, 154.27, 143.39, 122.01; L₂..L₁₂ = 61.302, 68.080, 58.993, 194.95, 212.35, 222.45, 227.36, 227.38, 196.97, 186.10, 164.71; B = 42.702. The scan confirms `L2 = 61.302`, but adjacent total balances require `71.302`; the fixture preserves both the printed and reconciled values. For V3 comparison, the tray-9 pre-withdrawal liquid target is 221.97 as explained above.
-
-Product component flows (lb·mol/h) — distillate dᵢ / sidestream w₁ᵢ / bottoms bᵢ:
-
-| Component | dᵢ | w₁ᵢ | bᵢ |
-| --- | ---: | ---: | ---: |
-| CH₄ | 2.0000 | 3.2125e-7 | 3.0273e-10 |
-| C₂H₆ | 9.9985 | 1.5077e-3 | 1.9926e-5 |
-| C₃H₆ | 5.9356 | 6.1044e-2 | 3.3848e-3 |
-| C₃H₈ | 12.224 | 0.24742 | 1.8230e-2 |
-| i-C₄H₁₀ | 1.1119 | 1.9577 | 0.43043 |
-| n-C₄H₁₀ | 1.0242 | 10.428 | 3.5483 |
-| n-C₅H₁₂ | 3.6429e-3 | 6.4835 | 8.7129 |
-| n-C₆H₁₄ | 1.8929e-5 | 2.5252 | 8.7747 |
-| n-C₇H₁₆ | 1.5019e-7 | 1.3819 | 7.6181 |
-| n-C₈H₁₈ | 1.2374e-9 | 1.0969 | 7.4031 |
-| 400 | 1.4162e-12 | 0.80727 | 6.1927 |
-
-Duties: Q_C = 0.47243×10⁶ Btu/h (138.46 kW, internal check — V3 does not publish condenser duty), Q_R = 1.5519×10⁶ Btu/h (454.85 kW, spec input).
+The published temperature, flow, product and duty tables were transcribed from the book and are not kept in the repository (removed 2026-11-17).
 
 **Acceptance tolerances** (Holland's own convergence left D within ±0.001 lb·mol/h; his tables carry 5 significant figures):
 
@@ -121,7 +89,7 @@ At R = 10^4:
 | V3 vs independent temperature difference | 1.71e-13 K maximum |
 | V3 vs independent flow difference | 1.94e-14 relative maximum |
 | Published temperature comparison | 0.118 K maximum — passes |
-| Published condenser duty comparison | 473,211 vs 472,430 Btu/h; 0.165% — passes |
+| Published condenser duty comparison | 473,211 Btu/h, 0.165% from the published value — passes |
 | Published liquid totals | 1.98% maximum — fails 0.5% |
 | Published vapor totals | 2.63% maximum — fails 0.5% |
 | Published major product components | 5.18% maximum — fails 1% |

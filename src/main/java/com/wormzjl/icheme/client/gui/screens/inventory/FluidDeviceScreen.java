@@ -115,6 +115,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private String search="",message="",hovered;
     private V3ClientPresets library;
     private V3ClientPresets.Snapshot mixtureSnapshot;
+    /** The preset whose contents the next apply asks a generator to take (WP3b): null keeps them, the empty string clears them. */
+    private String contentsOf;
     private record Choice(String label,Runnable select){}
     private List<Choice> choices=List.of();
     /** Equipment datasheet (page 5), from the client's synced cells (VesselScreen.sheet); null for one-block devices. */
@@ -833,7 +835,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();var list=new ArrayList<Choice>();
         for(var preset:data.presets())list.add(new Choice(preset.name(),()->{
             var replacement=new RelativeComposition(data.components(),data.molecularWeights(),preset.moleFractions());
-            if(mass)replacement.toggleBasis();loadMixture(replacement,preset.solids());
+            if(mass)replacement.toggleBasis();loadMixture(replacement,preset.solids());contentsOf=preset.id();
         }));
         if(mixtureSnapshot!=null)for(var entry:mixtureSnapshot.entries()){
             var mixture=(V3ClientPresets.Mixture)entry.preset();
@@ -845,7 +847,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 // A template's conditions are the set point's draft, as its parts are; the flow here is by volume, which a mixture's kmol/h does not fix.
                 mixture.temperature().ifPresent(k->fields.put("temperature",new NumericDraft(k,temperatureUnit)));
                 mixture.pressure().ifPresent(bar->fields.put("pressure",new NumericDraft(bar*1e5,pressureUnit)));
-                loadMixture(replacement,mixture.solids());
+                loadMixture(replacement,mixture.solids());contentsOf="";
             }));
         }
         return List.copyOf(list);
@@ -855,7 +857,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();var state=data==null?null:data.view().state();
         if(state==null)return;
         var pos=menu.position();
-        var held=com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.vessel(trFlowsheet("clipboard.tank",pos.getX(),pos.getY(),pos.getZ()),data.components(),state.phaseMoles(),state.temperature(),state.pressure());
+        var held=com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.vessel(trFlowsheet("clipboard.tank",pos.getX(),pos.getY(),pos.getZ()),data.components(),state.phaseMoles(),state.temperature(),state.pressure())
+                .withTags(com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.tags(data.view().contents()));
         com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.copy(held);
         message=trFlowsheet("door.copied",held.amounts().size(),temperatureValue(state.temperature()),temperatureUnit.symbol(),pressureValue(state.pressure()),pressureUnit.symbol());
     }
@@ -943,7 +946,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var controls=new FluidNetwork.Controls(fields.get("temperature").si(),fields.get("pressure").si(),
                 fields.get("diameter").value(),PipeResistance.DEFAULT_ROUGHNESS_METRES,fields.get("volumeFlow").si(),
                 fields.get("maximumAddedPressure").si(),composition.moleFractions(),solids(),fields.get("maximumPressureRatio").value(),powerOn?FluidNetwork.Power.ON:FluidNetwork.Power.OFF,valveSource,fields.get("massFlow").si(),
-                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor);
+                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor).withContentsOf(contentsOf);
             var form=still()!=null?controls.withStill(stillDrafts.controls(fields)):controls;
             submit("apply",generalDraft,command->FluidNetwork.sendEdit(menu,revision,command,form));
             saveName();
@@ -1384,6 +1387,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var card = OperationReadouts.vesselCard(option.key(), option.label(), option.inventory(), sample(option),
                         overviewPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
                         this::overviewComponentName, order, compact);
+                var contents = overviewContents(option);
+                card = card.withContents(ContentsTable.table(contents, FluidDeviceScreen::tr),
+                        id -> ContentsTable.carrierHint(contents, id, overviewComponentName(id), FluidDeviceScreen::tr));
                 if (exchanger()) return card.withHeaderColour(ExchangerFigure.colour(ExchangerOverviewData.side(option.key())));
                 if (processOverview != null && option.sampled() && option.key().equals(ProcessOverviewData.THROUGHFLOW))
                     return card.withHeaderHint(tr("throughput.hint"));
@@ -1407,8 +1413,23 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (hit != null && !hit.hint().isBlank()) hovered = hit.hint();
         else if (bounds.contains(hoverX, hoverY)) {
             String hint = overviewCards.headerHint((int)overviewScroll.contentY(hoverY) - overviewTable.y());
+            if (hint == null) hint = overviewCards.rowHint(overviewTable, overviewScroll.offset(), hoverX, hoverY);
             if (hint != null) hovered = hint;
         }
+    }
+
+    /**
+     * The contents of what {@code option} shows, where they are the stock's own: a vessel's inventory, a line's stream (its
+     * junction's stock), a generator's feed. Null for a port's sample and the captured solids: the view states no tags for them.
+     */
+    private FluidView.@Nullable Contents overviewContents(OverviewSample option) {
+        var data = menu.clientData();
+        var contents = data == null ? null : data.view().contents();
+        // A vessel's leaving nozzle: what its stream carries by the engine's donor rule, published with it.
+        if (option.port() != null && option.port().contents() != null) return option.port().contents();
+        if (contents == null || option.key().equals(ProcessOverviewData.CAPTURED)) return null;
+        if (option.inventory() || option.key().equals(ProcessOverviewData.THROUGHFLOW)) return contents;
+        return boundaryKind == BoundaryFigure.Kind.GENERATOR && !option.key().endsWith("/in") ? contents : null;
     }
 
     private void renderBoundaryFigure(GuiCanvas canvas, @Nullable OverviewSample source,
@@ -1557,9 +1578,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         String name = currentName();
         if (name.isBlank()) name = title.getString();
         name += " · " + source.label();
+        var contents = overviewContents(source);
         minecraft.keyboardHandler.setClipboard(SheetClipboard.vesselCompositionJson(name, sample,
-                OperationReadouts.componentOrder(MaterialRuntime.active())));
-        var held = SheetClipboard.vesselComposition(name, sample);
+                OperationReadouts.componentOrder(MaterialRuntime.active()), contents));
+        var held = SheetClipboard.vesselComposition(name, sample, contents);
         if (held != null) SheetClipboard.copy(held);
         message = tr("overview.copied");
     }
@@ -1618,7 +1640,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var m=deviceMeters();var input=new DeviceColumn.Input(data.kind(),canEdit()&&!fixed(),switchable(),powerOn,pressureUnit.symbol(),temperatureUnit.symbol(),flowRateUnit.suffix(),valve,opening,
             view.filter()!=null&&!view.filter().captured().empty(),m.level(),junction,lead,boundaryKind==null&&processOverview==null?m.phases():null,m.meters(),m.drive(),m.power(),m.suction())
             // The wall and the trim (batch 2026-11-16-fouling-corrosion, WP4); the names are lines under gui.icheme.
-            .withIntegrity(m.wall((key,args)->Component.translatable("gui.icheme."+key,args).getString()),m.trim()).withCarried(m.carried());
+            .withIntegrity(m.wall((key,args)->Component.translatable("gui.icheme."+key,args).getString()),m.trim()).withCarried(m.carried()).withDesalting(m.desalting());
         return data.controls().fixedMover()?input.withFixedDuty(tr(data.kind()==TopologyCompiler.Kind.PUMP?"inline.pump_rating":"inline.compressor_rating",value(data.controls().volumeFlow()*3600))):input;
     }
     /** The selected sensor among the valve's published choices (the draft), or null: a law whose sensor is not linked shows none selected. */
@@ -1775,6 +1797,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(clause.equals("FULL")||clause.equals("READY"))return tr("ready");
         // A water intake whose strainer touches no water body (batch 2026-11-18-water-intake-outfall): closed until it does.
         if(clause.startsWith(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.NO_WATER_BODY))return tr("status.no_water_body");
+        // A desalter's word (WP6 P4): its reason and remedy stay in the clause, which the status line's hover reads.
+        String desalter=com.wormzjl.icheme.runtime.fluid.DesalterStatus.word(clause);if(desalter!=null)return tr("status."+desalter.toLowerCase(Locale.ROOT).replace(' ','_'));
         // Its column's ground water (batch 2026-11-18-ground-pollution, G5): compounds and mole fractions, display only.
         if(clause.startsWith(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.GROUND_WATER))return groundWaterText(clause.substring(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.GROUND_WATER.length()));
         // A unit a running column holds (C7): the column runs it.

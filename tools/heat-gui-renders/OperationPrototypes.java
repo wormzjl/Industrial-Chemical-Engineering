@@ -62,6 +62,8 @@ final class OperationPrototypes {
                         new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true)),
                 composition("operation-compositions-stream-sections-minimum", 304, 224, Group.OUTPUT, UNITS),
                 composition("operation-compositions-pa", 464, 254, Group.PA, UNITS),
+                contents("operation-compositions-contents", 464, 254),
+                contents("operation-compositions-contents-320x240", 320, 240),
                 new GuiPrototypes.Prototype("operation-compositions-pa-pair", 624, 344,
                         (d, s) -> door(d, pairedPumparound(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.PA), true),
                 composition("operation-compositions-utilities-minimum", 304, 224, Group.UTILITIES, UNITS),
@@ -83,6 +85,60 @@ final class OperationPrototypes {
     private static GuiPrototypes.Prototype composition(String name, int width, int height, Group group, OperationColumn.Units units) {
         return new GuiPrototypes.Prototype(name, width, height,
                 (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, units, InformationDetail.NORMAL, group), true);
+    }
+
+    /**
+     * The products' Contents under their compositions (CONTENTS_DISPLAY_REVIEW.md, the owner's 2026-11-22 "show the whole
+     * stream content below the composition"): the distillate (crude_pc01 and pc02) and a bottoms of the residue cuts
+     * (crude_pc10 to pc12), each read as the engine reads a product's last cycle; at the end the glass scrolled to the bottoms.
+     */
+    private static GuiPrototypes.Prototype contents(String name, int width, int height) {
+        return new GuiPrototypes.Prototype(name, width, height,
+                (d, s) -> door(d, withContents(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.OUTPUT), true);
+    }
+
+    /** {@link #withReadings} with a bottoms, and the distillate's and the bottoms' contents from the catalog. */
+    private static OperationView withContents() {
+        var view = withReadings();
+        var bottoms = List.of(new Fraction("crude_pc10", .42, .36), new Fraction("crude_pc11", .33, .33), new Fraction("crude_pc12", .25, .31));
+        var compositions = new ArrayList<>(view.compositions());
+        compositions.add(new Composition(CompositionKind.BOTTOMS, 0, bottoms, state(618.15, 265_000, FluidPhase.ORGANIC, 95, 52.1)));
+        var distillate = compositions.stream().filter(c -> c.kind() == CompositionKind.DISTILLATE).findFirst().orElseThrow();
+        return view.withReadings(compositions, view.airCondenser(), view.ejector())
+                .withContents(List.of(tagged(CompositionKind.DISTILLATE, distillate.fractions(), false), tagged(CompositionKind.BOTTOMS, bottoms, true)));
+    }
+
+    /**
+     * A product of {@code fractions} as the engine publishes it: the network's default profile on its cuts and, where
+     * {@code salted}, the medium crude's chloride (91 mg/kg as Cl, 0.1667 hydrolysable) on them, as a bottoms takes every
+     * dissolved tag; the whole stream's readings and each carrier's own tags.
+     */
+    private static OperationView.Tagged tagged(CompositionKind kind, List<Fraction> fractions, boolean salted) {
+        var catalog = MaterialCatalog.bundled();
+        var model = com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, catalog.presets().network().packageId());
+        var axis = com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(catalog, model);
+        var tags = axis.tags();
+        var names = model.components();
+        var moles = new double[names.size()];
+        double oil = 0;
+        for (var f : fractions) {
+            int c = names.indexOf(f.component());
+            moles[c] = 1000 * f.moleFraction();
+            if (c != tags.water()) oil += moles[c];
+        }
+        var crude = new com.wormzjl.icheme.science.flowsheet.Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(),
+                salted ? Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667) : Map.of());
+        var set = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(tags, names, crude, moles);
+        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, oil, 0, 0, Double.NaN);
+        var reading = com.wormzjl.icheme.science.solute.StockContents.of(axis, stock);
+        var carriers = new ArrayList<OperationView.Carrier>();
+        for (var c : com.wormzjl.icheme.science.solute.StockContents.carriers(axis, stock)) {
+            var shares = new ArrayList<OperationView.Share>();
+            for (int t = 0; t < tags.tagCount(); t++) if (c.at(t) > 0) shares.add(new OperationView.Share(tags.tags().get(t).id(), c.at(t)));
+            if (shares.isEmpty()) continue;
+            carriers.add(new OperationView.Carrier(names.get(c.carrier()), shares, c.carrier() == tags.water()));
+        }
+        return new OperationView.Tagged(kind, 0, reading, carriers);
     }
 
     private static GuiPrototypes.Prototype phaseInspection(String name, int width, int height) {
@@ -331,5 +387,54 @@ final class OperationPrototypes {
         }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
+    }
+
+    // ---- batch 2026-11-16-solute-reaction-system: the column one wall, its attack named (WP7g, -Donly=operation-wall),
+    // and the column's Reactions table (WP9 P3, option A, -Donly=operation-reactions), both on the Integrity page ----
+
+    /** The running and the stopped sample at the design size and the smallest window, on the Integrity page. */
+    static List<GuiPrototypes.Prototype> wall() {
+        var out = new ArrayList<GuiPrototypes.Prototype>();
+        for (int[] size : new int[][]{{464, 254}, {320, 240}})
+            for (boolean running : new boolean[]{true, false}) {
+                boolean r = running;
+                out.add(new GuiPrototypes.Prototype("operation-wall-" + (r ? "running" : "stopped") + "-" + size[0] + "x" + size[1], size[0], size[1],
+                        (d, s) -> door(d, r ? wallRunning() : wallStopped(), Page.INTEGRITY, false, false, UNITS)));
+            }
+        return out;
+    }
+
+    /** Sample 1: the medium crude preset new on carbon steel: its worst spot the wet top, 14.36 mm/y by acid chloride at pH 0.94 (WP7g). */
+    static OperationView wallRunning() {
+        var base = crude(1, 3, 2);
+        return new OperationView(base.phase(), base.conditions(), base.alpha(), null, base.engine(), true, true, base.setpoints(), null, base.streams(), base.duties(),
+                base.solve(), base.trays(), new OperationView.Wear(0, 1, 14.36, Metallurgy.CARBON_STEEL, com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE, true, .941),
+                base.compositions(), base.airCondenser(), base.ejector());
+    }
+
+    /** Sample 2: the same column worn and stopped: no rate, no attack. */
+    static OperationView wallStopped() {
+        var base = crude(1, 3, 2);
+        return new OperationView(OperationView.Phase.STOPPED, List.of(), 0, null, "STOPPED", false, true, base.setpoints(), null, List.of(), List.of(), null,
+                OperationView.Trays.NONE, new OperationView.Wear(.175, .38, 0, Metallurgy.CARBON_STEEL));
+    }
+
+    /**
+     * The shipped Reactions table on the Integrity page: the medium crude preset (sour water pH 1.94 from WP7c's test, a 453 s
+     * sump, hydrolysis complete, no cores), the column without sour water, and the bottom whose site did not run ("none active").
+     */
+    static List<GuiPrototypes.Prototype> reactions() {
+        var preset = new OperationView.Bottom(453, List.of(new OperationView.Conversion("chloride_hydrolysis", 1), new OperationView.Conversion("asphaltene_reaction", .021),
+                new OperationView.Conversion("resin_reaction", .01), new OperationView.Conversion("thermal_cracking", .003), new OperationView.Conversion("core_coking", 0)));
+        record Sample(String name, double sourPh, OperationView.Bottom bottom) {
+        }
+        var out = new ArrayList<GuiPrototypes.Prototype>();
+        for (var s : List.of(new Sample("preset", 1.94, preset), new Sample("no-sour-water", Double.NaN, preset), new Sample("none-active", 1.94, null)))
+            for (int[] size : new int[][]{{464, 254}, {320, 240}}) {
+                if (!s.name().equals("preset") && size[0] == 320) continue;
+                out.add(new GuiPrototypes.Prototype("operation-reactions-" + s.name() + "-" + size[0] + "x" + size[1], size[0], size[1],
+                        (d, k) -> door(d, wallRunning().withReactions(s.sourPh(), s.bottom()), Page.INTEGRITY, false, false, UNITS), true));
+            }
+        return out;
     }
 }

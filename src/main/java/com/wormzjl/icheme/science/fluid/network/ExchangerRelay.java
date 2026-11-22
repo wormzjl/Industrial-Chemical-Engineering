@@ -32,17 +32,31 @@ public final class ExchangerRelay {
      * contents alone ({@link #pool(PassiveNetwork.Reservoir)}): no stream, no heat side.
      */
     public record Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,
-                          @Nullable Bath bath,@Nullable FluidThermodynamics model,double feedMassFlow) {
+                          @Nullable Bath bath,@Nullable FluidThermodynamics model,double feedMassFlow,@Nullable double[] particles) {
+        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,
+                       @Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model,double feedMassFlow) {
+            this(donor,port,volume,massFlow,law,bath,model,feedMassFlow,null);
+        }
+        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,
+                       @Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model,@Nullable double[] particles) {
+            this(donor,port,volume,massFlow,law,bath,model,massFlow,particles);
+        }
         public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,
                        @Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model) {
-            this(donor,port,volume,massFlow,law,bath,model,massFlow);
+            this(donor,port,volume,massFlow,law,bath,model,massFlow,null);
         }
-        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,@Nullable Bath bath){this(donor,port,volume,massFlow,law,bath,null);}
+        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,@Nullable Bath bath){this(donor,port,volume,massFlow,law,bath,(FluidThermodynamics)null);}
         /** This read with the model of the island it was taken from (batch 2026-11-04-refinery-compounds, V2: an island carries its own
          * compound list, so the reading side evaluates its partner's stream on the partner's model); null reads it on the reader's own. */
-        public Partner withModel(@Nullable FluidThermodynamics value){return new Partner(donor,port,volume,massFlow,law,bath,value,feedMassFlow);}
+        public Partner withModel(@Nullable FluidThermodynamics value){return new Partner(donor,port,volume,massFlow,law,bath,value,feedMassFlow,particles);}
         /** The reference feed includes the bypass; the thermal balance still uses the body flow. */
-        public Partner withFeedMassFlow(double feed) {return new Partner(donor,port,volume,massFlow,law,bath,model,feed);}
+        public Partner withFeedMassFlow(double feed) {return new Partner(donor,port,volume,massFlow,law,bath,model,feed,particles);}
+        /** This read with its donor node's particle vector on the partner's model (WP5v-2: the stream's liquid viscosity reads
+         * its own contents, {@link com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics#particles}); null reads that
+         * model's default vector. Memory only. */
+        public Partner withParticles(@Nullable double[] value){return new Partner(donor,port,volume,massFlow,law,bath,model,feedMassFlow,value);}
+        /** The particle vector this stream is read on: its donor's, or {@code on}'s default where none is carried. */
+        public double[] particlesOn(FluidThermodynamics on){return particles!=null?particles:on.defaultParticles();}
         public Partner {Objects.requireNonNull(donor);Objects.requireNonNull(port);if(!Double.isFinite(massFlow)||!Double.isFinite(feedMassFlow)||!(volume>=0)||(law==null)==(bath==null)||bath!=null&&massFlow!=0)throw new IllegalArgumentException("Invalid partner read");}
         public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,HeatSide law){this(donor,port,volume,massFlow,law,null);}
         /** A kettle's pool as its tube side reads it: vessel {@code node}'s contents at its temperature and film ({@link Pool#film}),

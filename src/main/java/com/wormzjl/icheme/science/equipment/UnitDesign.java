@@ -290,6 +290,7 @@ public abstract class UnitDesign {
     static {
         DESIGNS.put(Kind.TANK, new TankDesign());
         DESIGNS.put(Kind.SPHERE, new SphereDesign());
+        DESIGNS.put(Kind.DESALTER, new DesalterDesign());
         DESIGNS.put(Kind.EXCHANGER, new ExchangerDesign());
         DESIGNS.put(Kind.KETTLE, new KettleDesign());
         DESIGNS.put(Kind.AIR_COOLER, new AirCoolerDesign());

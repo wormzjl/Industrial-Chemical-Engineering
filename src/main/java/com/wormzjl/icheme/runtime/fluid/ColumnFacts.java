@@ -30,15 +30,18 @@ final class ColumnFacts implements FactsSection {
     }
     /**
      * A column unit (schema 6, batch 2026-10-28-column-operation): its identity, origin, run switch, setpoints, stations
-     * (each a port by name, which one, its port device, its valve, its account and its solids) and totals; its further
+     * (each a port by name, which one, its port device, its valve, its account and its solids; its tags by id, schema 37) and totals; its further
      * condenser water sides (schema 8), its air condenser surface (schema 9), its utility sides and members (schema 21), its
-     * tray fouling, wall loss and material of construction (schema 29, WP8).
+     * tray fouling, wall loss and material of construction (schema 29, WP8). The column is one wall (WP7g of batch
+     * 2026-11-16-solute-reaction-system: the list of its parts WP7e added inside schema 31 is gone; no save outside this
+     * unreleased batch held it).
      */
     private static void column(Fields f,ColumnUnit u) {
         var s=u.setpoints();var t=u.totals();
         f.count(u.id());position(f,u.master());f.bool(u.running())
                 .record(q->setpoints(q,s))
-                .list(u.stations(),(q,st)->{q.name(st.port()).count(st.index()).count(st.device()).count(st.valve()).record(a->account(a,st.account()));solids(q,Solid.of(st.solids()));})
+                // Schema 37 (WP7a): a station's tags by id after its solids, as a vessel's (absent: none stated).
+                .list(u.stations(),(q,st)->{q.name(st.port()).count(st.index()).count(st.device()).count(st.valve()).record(a->account(a,st.account()));solids(q,Solid.of(st.solids()));FluidFacts.tags(q,st.tags()==null?null:st.tags().byId());})
                 .record(q->q.record(a->account(a,t.taken())).record(a->account(a,t.produced())).f64(t.reboiler()).f64(t.condenser()).f64(t.pumparounds()))
                 .count(u.condenser()).bool(u.leaving())
                 // Schema 8 (S3b): the condenser's further water sides, one a shell in parallel.
@@ -56,10 +59,10 @@ final class ColumnFacts implements FactsSection {
         long id=f.count(0);var master=position(f);boolean running=f.bool(false);
         var setpoints=f.record(null,FluidFacts::setpoints);
         var stations=f.list(List.of(),q->{var port=q.name(com.wormzjl.icheme.science.plant.column.Port.class,null);long index=q.count(0),device=q.count(0),valve=q.count(0);
-            var account=q.record(null,FluidFacts::account);required(port,q,"station port");required(account,q,"station account");var held=solids(q);
+            var account=q.record(null,FluidFacts::account);required(port,q,"station port");required(account,q,"station account");var held=solids(q);var tags=FluidFacts.tags(q);
             if(index>=ColumnUnit.MAXIMUM_STATIONS)throw q.invalid("station index "+index);
             // Crystals melt where they arrive, so what an account holds is inert: its saved record is the whole material.
-            return valid(q,"column station",()->new ColumnUnit.Station(port,(int)index,device,valve,account,inventory(held,s->new SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null))));});
+            return valid(q,"column station",()->new ColumnUnit.Station(port,(int)index,device,valve,account,inventory(held,s->new SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null)),tags==null?null:new AccountTags(new TreeMap<>(tags))));});
         var totals=f.record(null,q->{var taken=q.record(null,FluidFacts::account);var produced=q.record(null,FluidFacts::account);double reboiler=q.f64(0),condenser=q.f64(0),pumparounds=q.f64(0);
             required(taken,q,"taken total");required(produced,q,"produced total");
             return valid(q,"column totals",()->new ColumnUnit.Totals(taken,produced,reboiler,condenser,pumparounds));});

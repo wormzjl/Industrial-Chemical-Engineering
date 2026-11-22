@@ -208,7 +208,7 @@ The ranges the laws are checked for (typical crudes, recalled; game values for t
 At the extremes:
 
 - Wall fouling: `p` runs from its floor 0.2 to its cap 3 (8.4), so the time to the fouling limit differs 15 times between the cleanest and the dirtiest crude.
-- Bulk coking: a crude with more asphaltenes than 0.4 of its resins cokes at once above 340 °C (8.5). The draw must keep the ratio below 0.3, or name such a crude unstable on purpose.
+- Bulk coking (8.5, revised): every crude cokes after an induction period that depends on temperature far more than on the crude (38 to 89 min at 400 °C for the bundled residues). No draw is unstable from the start.
 - Acid: the chloride that reaches the overhead scales with salt × hydrolysable share. The worst crude gives 12.6 times the default's (300 PTB × 0.35 against 50 PTB × 1/6): the overhead water's pH is 1.1 lower and M12's rate 2.4 times higher without a desalter. Two desalting stages (97 %) bring it below the default's.
 - A blend adds asphaltenes and resins. Two stable crudes always give a stable blend: the incompatibility of real blends is not modelled.
 
@@ -226,8 +226,7 @@ The reactor units (section 14) must answer to the crude as well. Review 7.6 list
 Cost and bounds:
 
 - No tags on the island: the pass is skipped by one test.
-- An island without a phase draw: every carrier has the same `f_i`, so one factorization serves all.
-- Otherwise one factorization of the island's node count per carrier and class that holds a tag (at most 38 with these records, about 15 for a salted crude), and one back-substitution per tag held. The cost is judged by these counts in the campaign's counters.
+- One factorization of the island's node count per carrier and class that holds a tag (at most 38 with these records, about 15 for a salted crude), and one back-substitution per tag held. The cost is judged by these counts in the campaign's counters.
 - Per interval, not per step.
 
 Certified islands: a replay advances the flows linearly; at a materialisation the tag pass takes the whole replayed span as one implicit step, which lands on the steady tag field. Tags are not part of the certificate's stationarity test, so a tag front does not keep a steady island solving.
@@ -454,6 +453,10 @@ Heat and vacuum do not strip dilute acid water, in the model as in a plant; acid
 
 It replaces the Kern–Seaton placeholder of the fouling-corrosion batch for oil sides (owner decision O1 there: "until the reaction module"). Water sides keep Kern–Seaton.
 
+**Revised 2026-11-17** (owner; `LAWS_AUDIT_REVIEW.md` F2, F2b, F3). Three changes to what follows, which keeps the first form's numbers for the record: (1) the Reynolds number is taken on a reference bore of 20 mm, so the law depends on speed and fluid and not on the tube's size (the fired heater's coil is 146 mm); (2) the law runs on `fouling.asymptoteProcessHours` (default 500 process hours): the medium crude at a film temperature of 350 °C and 1 m/s reaches `FOULED` (0.0005 m²K/W) in that time, which at the default divides both constants by about 40 (the final values are fixed on the game's own film numbers in the WP4c brief); (3) `p = clamp((asphaltenes + asphaltene_cores) / 0.04, 0.2, 4)`. The table below is superseded by F2b's.
+
+**Revised again 2026-11-17** (owner, before the package WP4s started). (4) The law reads the bulk state at the side's hotter end, as every wall law does, not a film temperature ("Hotter end, bulk"): against a film law a fired heater fouls about 1.35 times slower relative to an exchanger, an exchanger 1.1 times; the calibration of (2) is on a 350 °C hotter end. The wall shear is on the reference bore too (Fanning, smooth tube). (5) The deposit has no end value: it grows in a straight line to the cap 0.002 m²K/W (medium crude at 350 °C and 1 m/s: `FOULED` at 500 process hours, the cap at 2 000; heavy 167 and 667); the simulator sizes an oil side the law fouls on `FOULED`, 0.0005 m²K/W, and on 0 where it does not ("FOULED, 0.0005"). (6) The mass stays exact as stated below ("Exact mass, as the plan"): the deposit is a boundary of the tag ledger; cleaning moves no tag. Main thread: an oil liquid that holds no resins, asphaltenes or cores has `p = 0` (a clean distillate does not coke, as today); the deposit never shrinks on an oil side; its particulate part keeps Kern–Seaton. Below the window (473 K) an oil side no longer fouls from the oil (today: crude 0.00025 m²K/W).
+
 `dRf/dt = p · [0.0575 · Re^(−0.66) · Pr^(−0.33) · exp(−4811 K / T_f) − 1.59e-10 · τ_w]`, in m²K/W per process second (`τ_w` in Pa), not below 0.
 
 - The form is Panchal's 1999 reading of Ebert and Panchal's threshold model: deposition falls with the Reynolds number, removal rises with the wall shear. The side's law already has `Re`, `Pr` and the friction factor (`τ_w = f ρ v² / 2`), so cold, viscous crude fouls more, as it does.
@@ -475,23 +478,26 @@ On the benchmark oil:
 
 Mass: the formation term × deposit conductivity (1 W/mK) × density (1 200 kg/m³) × area is the coke formed. The net part leaves the oil's `asphaltenes` and becomes the side's deposit (the `Rf` fact that exists). The part the flow removes becomes `coke_fines` on the same carriers.
 
-### 8.5 Bulk coking (`first_order`, vessels and a column's bottom)
+### 8.5 Bulk coking (`first_order` and `transfer`, vessels and a column's bottom)
 
-Two records, both with `k = 3e-5 s⁻¹ · exp(−25 258 K · (1/T − 1/673.15 K))` (210 kJ/mol, the usual value for residue cracking), window 613 K and above:
+Revised 2026-11-17 (owner: "Adopt cores form"; the batch README has the comparison). Three records and the tag `asphaltene_cores`, window 613 K and above, each rate with `exp(−25 258 K · (1/T − 1/673.15 K))` (210 kJ/mol):
 
-- `resins` crack at `2k` (to the oil: the tag only falls).
-- `asphaltenes` above the solubility limit `0.4 × resins` → `coke_fines` at `k`; in a column's bottom 60 % `coke_fines` and 40 % deposit. Below the limit nothing cokes. The `first_order` law gains an optional `limit` (a factor on another tag) for this.
+- `asphaltenes` → 0.825 `asphaltene_cores`, first order, 4.333e-4 s⁻¹ at 400 °C (0.026 per minute).
+- `resins` → 0.55 `asphaltene_cores`, first order, 2.167e-4 s⁻¹ at 400 °C (0.013 per minute).
+- `asphaltene_cores` above `1.3 × resins` in a node leave solution at once: 0.7 of the excess is `coke_fines`, the rest returns to the oil. In a column's bottom 60 % `coke_fines` and 40 % deposit.
 
-This is Wiehe's phase-separation picture on the two tags the cuts carry: the resins keep the asphaltenes in solution, heat destroys the resins, and coke appears after an induction period (review 7.3). The limit 0.4 and the factor 2 are fits to an induction of tens of minutes at 400 °C (recalled). They stay as game constants (owner, O5).
+This is Wiehe's phase-separation model (1993) on tags: the oil and its asphaltenes react to asphaltene cores, the unreacted oil keeps the cores in solution, and coke appears when the cores pass that solubility, after an induction period. The resins stand for the unreacted heptane-soluble oil (about a third of it in the bundled residues), which sets 0.55 and 1.3 from Wiehe's 0.221 and 0.49. Wiehe's constants are recalled, not read (O5); they give the paper's two induction periods, 45 min for Cold Lake residue and 90 min for its deasphalted oil. The first form of this section (asphaltenes above 0.4 × resins coke at 3e-5 s⁻¹) had no induction on the measured crudes and a rate 14 times lower.
 
-| Temperature | Induction, asphaltenes to resins 1 to 3 | 1 to 2.6 | Asphaltenes coked per hour after it |
-|---|---|---|---|
-| 340 °C | 33 h | 7 h | 0.3 % |
-| 370 °C | 4.9 h | 1.0 h | 1.9 % |
-| 400 °C | 50 min | 11 min | 10 % |
-| 430 °C | 10 min | 2 min | 42 % |
+A closed batch of each bundled crude's residue above 550 °C: first coke, and coke after 4 h at 400 °C.
 
-A residue with more asphaltenes than 0.4 of its resins cokes at once above 340 °C; a usual one passes a column's bottom, where it stays minutes, without coke. The 60 to 40 split of a column's bottom is a game rule. Past the induction, a residue with 10 % asphaltenes held 10 minutes at 400 °C in a vessel makes up to 1 700 mg of coke per kg: a bed of up to 17 kg per 10 t that passed.
+| Residue (resins, asphaltenes, kg/kg) | 340 °C | 370 °C | 400 °C | 430 °C | Coke after 4 h at 400 °C |
+|---|---|---|---|---|---|
+| Light (0.397, 0.020) | 58 h | 8.5 h | 89 min | 18 min | 14 wt% |
+| Medium (0.249, 0.198) | 31 h | 4.5 h | 47 min | 9.5 min | 20 wt% |
+| Heavy (0.221, 0.255) | 25 h | 3.6 h | 38 min | 7.7 min | 22 wt% |
+| Dilbit (0.300, 0.322) | 26 h | 3.8 h | 40 min | 8.1 min | 28 wt% |
+
+The reference model gives 85, 51, 43 and 35 min and 12, 19, 21 and 24 wt% at 400 °C. A column's bottom and a heater pass hold the oil for minutes, far below these times: bulk coke forms only in a long hot holdup. The 60 to 40 split of a column's bottom is a game rule.
 
 In a column the deposit raises the tray fouling that the fouling-corrosion batch's WP8 already keeps (`trayFouling`), by the deposit's share of 2 % of the bottoms. In a vessel there is no deposit share: all its coke is fines, and the fines become a solid population there (owner, O3; section 5.5). `coke_fines` still on their way count as solid share in `ErosionLaw` and in the column's tray fouling, as the population does once it exists.
 
@@ -510,7 +516,7 @@ Changes to `science/integrity`:
 
 - `CorrosionStandard.digest` takes `S` and `A` from the tags `sulfur` and `acid` of the oil it reads, no longer from the static sub-record. With default contents the numbers are those of today.
 - **M12, acid chloride** (`Mechanism.ACID_CHLORIDE`, appended): acts where free water holds chloride acid. Its pH is the speciation law's (7.4). In a holdup the ions are already split, so the charge balance alone gives it: `h − Kw/h = (acid_chloride − ammonium − caustic) / kg of free water`, in mol, `pH = −log10 h`. At a heat side's wet end and in a column's top zone no solve has run; there the law's acid side is used: all the hydrogen chloride counts as ions, and the ammonia as ions up to the acid. That is exact below pH 7, and M12 does not act above pH 5.5.
-- The acid dew point: refiners find the first acid drop above pure water's dew point (17 K in the OGJ example). Hydrogen chloride and water alone give about 0.5 K (review 4.3); salts and cold surfaces make the rest, and the cubic knows neither. A column's top zone and its condenser therefore count as wet for M12 up to 15 K above the table's `waterBelow`. A heat side of the network has only its state's wet flag: a known miss.
+- The acid dew point: refiners find the first acid drop above pure water's dew point (17 K in the OGJ example). Hydrogen chloride and water alone give about 0.5 K (review 4.3); salts and cold surfaces make the rest, and the cubic knows neither. A column's top zone and its condenser therefore count as wet for M12 up to 15 K above the water dew point of the top's vapour: pure water's saturation temperature at the water's partial pressure there (products plus reflux). The table's `waterBelow` is the condenser's split between water and air, not a dew point. A heat side of the network has only its state's wet flag: a known miss.
 - A heat side reads both its ends: the hotter end for the dry mechanisms, as today, and the colder end for the wet ones. A condenser's acid attack is at its cold end, which the hotter-end digest of the fouling-corrosion batch does not see. Carbon steel: `min(25, 2.5 · 10^(−0.35 (pH − 2.25))) · 2^((min(T, 366 K) − 311 K)/55 K)` mm/y, none above pH 5.5. The slope 0.35 is what the two anchors ask for (100 mils a year at pH 2.25, 20 at pH 4.25); revision 3's 0.5 missed the second by half (review 7.3).
 
 | pH | 38 °C | 93 °C |
@@ -528,7 +534,7 @@ Material factors: chrome steel 1, stainless steel 0.3 (it pits and cracks in chl
 | Part | Fluid read | Material |
 |---|---|---|
 | Shell zone per product (top, each side draw, bottom) | That product of the installed split table: its recoveries of the feed, temperature, pressure; the tags by the same recoveries | The column's |
-| Top zone, wet | Wet when the top temperature is below the table's `waterBelow`; then the liquid water is one tenth of the overhead's water (the first condensate) | The column's |
+| Top zone, wet | Wet when the top temperature is less than 15 K above the water dew point of its vapour; then the liquid water is one tenth of the overhead's water (the first condensate) | The column's |
 | Condenser process side | The overhead at the condenser outlet; wet as the product is | The condenser's own |
 | Reboiler process side | The bottoms | The reboiler's own |
 | Pumparound cooler process side | Its draw | The cooler's own |
@@ -552,7 +558,7 @@ A sheet stream carries a `TagSet`; a feed states its crude by value (cut amounts
 
 | Item | Where | Bound |
 |---|---|---|
-| Tag transport | The island's worker, once per interval | The usual case with randomized crudes: every oil island carries tags. One factorization without a phase draw; else one per carrier and class that holds a tag (at most 38). Each is one scalar per node, against the step's Newton with a block per node and several factorizations per step. Skipped without tags |
+| Tag transport | The island's worker, once per interval | The usual case with randomized crudes: every oil island carries tags. One factorization per carrier and class that holds a tag (at most 38; over several substeps the carriers' shares differ, so one does not serve all). Each is one scalar per node, against the step's Newton with a block per node and several factorizations per step. Skipped without tags |
 | Coke fines to a solid | The island's worker, at an interval's start, flagged vessels only | One bit test per vessel; a flagged vessel: one subtraction per carrier and the refresh's restate, which the interval's start runs for a stock that may convert anyway |
 | Transformation coefficients | Server thread, at the 5 s cadence | 256 sites a pass; a site outside its window costs one comparison |
 | Hydrogen chloride | Islands that carry it | One compound more in their flash (about 1 in 30 for an overhead system) |
@@ -645,7 +651,7 @@ Results that move: none in stage A (default contents give today's digest). Stage
 - Accounts with a sign (D15, 7.5). A debt rides its tag's carrier: `acid_chloride` goes with the vapour, as the gas it stands for; `ammonium` strands on the heaviest cut's liquid, while ammonia goes with the vapour. Where liquid and gas part before a holdup, the ammonia's debt reaches a vessel that holds little ammonia and waits there. The totals stay exact; the place is wrong by parts per million of the gas. Every reader of an account must take a negative value: WP4d lists them.
 - The salt's equilibrium is taken as reached at one colder end per side: no rate, no place along a tube bank, no crystals carried on.
 - One material per column (O2): the player cannot clad a top. The only answers to an acid overhead are upstream (desalter, caustic, ammonia) or a whole column of nickel alloy.
-- Randomized crudes (5.6): the tag pass is paid on every oil island, where this plan first counted on islands without tags. Its bound is unchanged, its use is not; the campaign's counters on a salted crude are the measure. A drawn crude outside the table's ranges, or with asphaltenes above 0.4 of its resins, meets laws at their clamps.
+- Randomized crudes (5.6): the tag pass is paid on every oil island, where this plan first counted on islands without tags. Its bound is unchanged, its use is not; the campaign's counters on a salted crude are the measure. A drawn crude outside the table's ranges, meets laws at their clamps.
 - A column product's wetness is read from `waterBelow` only; a tray below the dew point inside the top zone is not seen.
 - The desalter's numbers rest on typical viscosities; the mod's own viscosity model for the heavy cuts decides the real table, and the drop size is then fitted once.
 - M12's anchors are recalled, not read (section 9); the owner keeps them (O5), so the rates are game values, not API RP 581's.

@@ -19,7 +19,8 @@ import java.util.Map;
  * Shared data and scoring of the G5 families (P5, batch 2026-09-24-coolprop-low-temperature,
  * {@code P5_SOLID_LIQUID_EQUILIBRIUM.md}): the CO2-I crystal of the pilot package beside a liquid. The holdouts are the
  * owner-provided and open transcriptions of {@code P4_P5_HOLDOUT_DATA_SURVEY.md}, copied to
- * {@code src/test/resources/science/thermo/solid-co2-holdouts/} with their citation headers. Every point is scored as a
+ * {@code src/test/resources/science/thermo/solid-co2-holdouts/} with their citation headers; Davis 1962, whose terms do not
+ * allow it to be published, stays in the main checkout's research folder ({@link #DAVIS}). Every point is scored as a
  * temperature at its printed composition and pressure: a liquid's by {@link FluidTpEquilibrium#freezingTemperature} (its
  * liquidus), a vapour's by {@link FluidTpEquilibrium#depositionTemperature} (its frost point). D17's rule: a dataset's MAD
  * against the P0 target (2 K for the liquidus), per-dataset MAD and per-point caps at what is measured with a margin, holds
@@ -57,7 +58,7 @@ final class G5Support {
     // Data.
 
     /**
-     * Shen et al. 2012 (NIST TRC ThermoML): the liquid's CO2 mole fraction and pressure on the solid-liquid-vapour locus,
+     * Shen et al. 2012 (their tables 1 to 3): the liquid's CO2 mole fraction and pressure on the solid-liquid-vapour locus,
      * paired by temperature and solvent. Sets 1/2 CH4 + CO2; 3/4 with a CH4 + N2 solvent; 5/6 with a CH4 + C2H6 solvent
      * (the solvent's CH4 fraction on a CO2-free basis).
      */
@@ -84,10 +85,24 @@ final class G5Support {
         return points;
     }
 
-    /** Davis, Rodewald, Kurata 1962 Table 1: the CH4 + CO2 solid-liquid-vapour locus (T K, P Pa), 31 points. */
+    /**
+     * Davis, Rodewald and Kurata 1962 (AIChE J. 8, 537): the owner-provided transcription, not published with the mod (its
+     * terms do not allow it). It is read from the main checkout's research folder
+     * ({@link G4F1CarbonDioxideFrostPointHoldoutTest#researchRows}); every Davis reader returns null without it, and the tests
+     * on it skip.
+     */
+    static final String DAVIS = "owner-provided/davis-rodewald-kurata-1962-aiche-8-537.tsv";
+    static final String DAVIS_SKIP = "davis-rodewald-kurata-1962-aiche-8-537.tsv: not published (its terms); present only with the research folder";
+
+    /** Whether the Davis table is present (the research folder). */
+    static boolean davisPresent() { return G4F1CarbonDioxideFrostPointHoldoutTest.researchRows(DAVIS) != null; }
+
+    /** Davis, Rodewald, Kurata 1962 Table 1: the CH4 + CO2 solid-liquid-vapour locus (T K, P Pa), 31 points; null without the research folder. */
     static double[][] davisLine() {
+        var davis = G4F1CarbonDioxideFrostPointHoldoutTest.researchRows(DAVIS);
+        if (davis == null) return null;
         List<double[]> line = new ArrayList<>();
-        for (String[] c : G4F1CarbonDioxideFrostPointHoldoutTest.rows("davis-rodewald-kurata-1962-aiche-8-537.tsv")) {
+        for (String[] c : davis) {
             if (c[0].equals("SLV_PT")) line.add(new double[] {number(c[2]), number(c[7]) * 1e6});
         }
         line.sort((a, b) -> Double.compare(a[0], b[0]));
@@ -106,25 +121,29 @@ final class G5Support {
         throw new IllegalStateException();
     }
 
-    /** Davis Table 3 (the vapour's CO2 fraction on the locus, T K and y) or Table 4 (the crystal points of liquids, T K and x). */
+    /** Davis Table 3 (the vapour's CO2 fraction on the locus, T K and y) or Table 4 (the crystal points of liquids, T K and x); null without the research folder. */
     static double[][] davisCompositions(boolean vapour) {
+        var davis = G4F1CarbonDioxideFrostPointHoldoutTest.researchRows(DAVIS);
+        if (davis == null) return null;
         List<double[]> rows = new ArrayList<>();
-        for (String[] c : G4F1CarbonDioxideFrostPointHoldoutTest.rows("davis-rodewald-kurata-1962-aiche-8-537.tsv")) {
+        for (String[] c : davis) {
             if (c[0].equals(vapour ? "SLV_Y" : "SLV_X")) rows.add(new double[] {number(c[2]), number(c[3]) / 100});
         }
         return rows.toArray(double[][]::new);
     }
 
-    /** Davis Table 4 as liquidus points: a liquid of the printed composition at the locus pressure of its crystal point. */
+    /** Davis Table 4 as liquidus points: a liquid of the printed composition at the locus pressure of its crystal point; null without the research folder. */
     static List<Point> davisCrystalPoints() {
+        var compositions = davisCompositions(false);
+        if (compositions == null) return null;
         List<Point> points = new ArrayList<>();
-        for (double[] r : davisCompositions(false)) {
+        for (double[] r : compositions) {
             points.add(new Point("Davis 1962", "CH4 (Table 4)", r[0], davisPressure(r[0]), z(0, 1 - r[1], 0, r[1]), false, "x_CO2 " + r[1]));
         }
         return points;
     }
 
-    /** Souza et al. 2020 (ThermoML set 4): the CO2 + CH4 three-phase line near the CO2 triple point (T K, P Pa). */
+    /** Souza et al. 2020 (their table 5, set 4 of the file): the CO2 + CH4 three-phase line near the CO2 triple point (T K, P Pa). */
     static double[][] souzaLine() { return G4F1CarbonDioxideFrostPointHoldoutTest.souzaLine(); }
 
     /**

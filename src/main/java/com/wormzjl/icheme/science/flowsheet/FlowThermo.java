@@ -6,12 +6,15 @@ import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.machine.GasEntrainment;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
 import com.wormzjl.icheme.science.thermo.NumericalBox;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.DoubleUnaryOperator;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The stream thermo of a run (batch 2026-11-02-process-simulator, plan section 3.2): the world's own flash, on the network's
@@ -78,6 +81,10 @@ public final class FlowThermo implements StreamThermo {
         return axis().indexOf(catalog.requirePackage(packageId).canonicalId(component));
     }
 
+    @Override public double molarMass(int c) {
+        return model.molecularWeight(c);
+    }
+
     /** Where water stands on the axis: last, after the package's components. */
     public int water() {
         return model.componentCount() - 1;
@@ -95,8 +102,22 @@ public final class FlowThermo implements StreamThermo {
         return amounts;
     }
 
-    private FlowStream stream(FluidThermodynamics.State state, double[] amounts) {
-        return new FlowStream(state.temperature(), state.pressure(), amounts, state.enthalpy(), state.mass(), state);
+    private FlowStream stream(FluidThermodynamics.State state, double[] amounts, @Nullable TagSet tags) {
+        return new FlowStream(state.temperature(), state.pressure(), amounts, state.enthalpy(), state.mass(), state, tags);
+    }
+
+    /**
+     * The sheet's tag model (batch 2026-11-16-solute-reaction-system, WP8a): its model's, on the sheet's own compound list, built
+     * once with the run's thermo ({@link FluidThermodynamics#tagModel}). A sheet whose feeds state no crude builds no tag set on it.
+     */
+    public TagModel tagModel() {
+        return model.tagModel();
+    }
+
+    /** {@code stream}'s tags, or the default contents of its moles where it states none ({@link TagModel#defaults}); null for an empty stream. */
+    public @Nullable TagSet tagsOrDefault(FlowStream stream) {
+        if (stream.tags() != null) return stream.tags();
+        return stream.empty() ? null : tagModel().defaults(stream.amountsView());
     }
 
     private static double total(double[] amounts) {
@@ -104,8 +125,13 @@ public final class FlowThermo implements StreamThermo {
     }
 
     public FlowStream atTemperature(double temperature, double pressure, double[] amounts, SolidInventory solids) {
+        return atTemperature(temperature, pressure, amounts, solids, null);
+    }
+
+    /** {@link #atTemperature(double, double, double[], SolidInventory)} carrying {@code tags} (WP8a), which ride as the solids do. */
+    public FlowStream atTemperature(double temperature, double pressure, double[] amounts, SolidInventory solids, @Nullable TagSet tags) {
         if (total(amounts) == 0) return FlowStream.empty(amounts.length);
-        return stream(flash(temperature, pressure, amounts, solids), amounts);
+        return stream(flash(temperature, pressure, amounts, solids), amounts, tags);
     }
 
     private FluidThermodynamics.State flash(double temperature, double pressure, double[] amounts, SolidInventory solids) {
@@ -124,14 +150,19 @@ public final class FlowThermo implements StreamThermo {
     }
 
     @Override public FlowStream atEnthalpy(double pressure, double enthalpy, double[] amounts, double temperatureGuess, SolidInventory solids) {
+        return atEnthalpy(pressure, enthalpy, amounts, temperatureGuess, solids, null);
+    }
+
+    /** {@link #atEnthalpy(double, double, double[], double, SolidInventory)} carrying {@code tags} (WP8a), which ride as the solids do. */
+    public FlowStream atEnthalpy(double pressure, double enthalpy, double[] amounts, double temperatureGuess, SolidInventory solids, @Nullable TagSet tags) {
         if (total(amounts) == 0) return FlowStream.empty(amounts.length);
         var search = new Search(pressure, enthalpy, amounts, solids, ENTHALPY_SHARE * total(amounts) * GAS_CONSTANT * temperatureGuess);
         try {
-            return stream(found(search, flash(temperatureGuess, pressure, amounts, solids)), amounts);
+            return stream(found(search, flash(temperatureGuess, pressure, amounts, solids)), amounts, tags);
         } catch (CancellationException | FlowsheetFailure ended) {
             throw ended;
         } catch (RuntimeException noAnswer) {
-            return stream(engine(search, temperatureGuess), amounts);
+            return stream(engine(search, temperatureGuess), amounts, tags);
         }
     }
 
@@ -181,9 +212,14 @@ public final class FlowThermo implements StreamThermo {
         return answer;
     }
 
-    /** {@code stream} with {@code watts} more heat, at {@code pressure}. */
+    /** {@code stream} with {@code watts} more heat, at {@code pressure}; its moles, solids and tags unchanged. */
     public FlowStream heated(FlowStream stream, double watts, double pressure) {
-        return atEnthalpy(pressure, stream.enthalpy() + watts, stream.amountsView(), stream.temperature(), stream.solids());
+        return atEnthalpy(pressure, stream.enthalpy() + watts, stream.amountsView(), stream.temperature(), stream.solids(), stream.tags());
+    }
+
+    /** {@code stream}'s moles, solids and tags at {@code temperature} and {@code pressure}. */
+    public FlowStream atTemperature(FlowStream stream, double temperature, double pressure) {
+        return atTemperature(temperature, pressure, stream.amountsView(), stream.solids(), stream.tags());
     }
 
     /** The pressure at which {@code amounts} at {@code temperature} starts to boil (Pa): a bisection on the world's flash. */
@@ -284,7 +320,8 @@ public final class FlowThermo implements StreamThermo {
 
     /** The curve of a stream's amounts at {@code pressure}, across {@code low} to {@code high} K, with the world's films. */
     public HeatCurve curve(FlowStream stream, double pressure, double low, double high) {
-        return HeatCurve.sample(model, stream.amountsView(), pressure, low, high, HeatCurve.Films.DEFAULT, checkpoint);
+        // The sheet's streams carry no contents: the default particle vector (WP5v).
+        return HeatCurve.sample(model, stream.amountsView(), pressure, low, high, HeatCurve.Films.DEFAULT, model.defaultParticles(), checkpoint);
     }
 
     /**

@@ -44,6 +44,23 @@ public final class FluidTestSupport {
         return FluidThermodynamics.forNetwork(MaterialCatalog.bundled(), NETWORK_PACKAGE);
     }
 
+    /**
+     * The bundled data as before T4 (batch 2026-11-16-solute-reaction-system): without the light compounds' accounts (their
+     * tags and records) and their nine cracking steps. The compounds' thermochemistry stays.
+     */
+    public static MaterialCatalog withoutLightCracking() {
+        var resources = new java.util.HashMap<>(MaterialCatalog.bundled().resources());
+        var species = java.util.List.of("ethane", "ethylene", "propane", "propylene", "n_butane", "isobutane", "butene_1", "isobutene");
+        for (String s : species) {
+            resources.remove("data/icheme/materials/solutes/" + s + "_account.json");
+            resources.remove("data/icheme/materials/reactions/" + s + "_account.json");
+        }
+        for (String step : java.util.List.of("ethane_dehydrogenation", "propane_to_ethylene", "propane_dehydrogenation", "n_butane_to_propylene", "n_butane_to_ethylene",
+                "n_butane_to_ethylene_hydrogen", "n_butane_dehydrogenation", "isobutane_dehydrogenation", "isobutane_to_propylene"))
+            if (resources.remove("data/icheme/materials/reactions/" + step + ".json") == null) throw new IllegalStateException(step);
+        return MaterialCatalog.parse(resources);
+    }
+
     /** A model of any bundled or test package: the default velocity cap, no trace truncation and the default solid
      * settings. Not the network model ({@link #networkModel}), whose trace cutoff and package resolution are the
      * configured ones. */

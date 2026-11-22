@@ -253,7 +253,7 @@ final class ServiceTest {
             var line = LineSizing.Line.of(mud, Service.WATER, DesignBasis.DEFAULT, THERMO, PipeSizes.MAX_BORE, null, scratch);
             assertEquals(1.10 * (water.mass() + 5), line.mass(), 1e-9);
             assertTrue(line.density() > clean.density() && line.viscosity() > clean.viscosity(), "the world's slurry");
-            assertEquals(NetworkReduction.viscosity(MODEL, mud.state(), scratch), line.viscosity(), 0);
+            assertEquals(NetworkReduction.viscosity(MODEL, mud.state(), scratch,MODEL.defaultParticles()), line.viscosity(), 0);
             return null;
         });
     }

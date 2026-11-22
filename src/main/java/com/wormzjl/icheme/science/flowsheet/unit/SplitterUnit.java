@@ -73,7 +73,8 @@ public final class SplitterUnit implements UnitModel {
                 double share = shares[i];
                 double[] amounts = in.amounts();
                 for (int k = 0; k < amounts.length; k++) amounts[k] *= share;
-                u.write(board, report, port(rows.get(i)), share == 0 ? FlowStream.empty(amounts.length) : u.thermo().atEnthalpy(in.pressure(), in.enthalpy() * share, amounts, in.temperature(), in.solids().scale(share)));
+                u.write(board, report, port(rows.get(i)), share == 0 ? FlowStream.empty(amounts.length) : u.thermo().atEnthalpy(in.pressure(), in.enthalpy() * share, amounts, in.temperature(), in.solids().scale(share),
+                        com.wormzjl.icheme.science.flowsheet.SheetTags.share(u.thermo(), in.tags(), share)));
             }
             report.reading("sum", sum);
             report.reading("rest", shares[rest]);

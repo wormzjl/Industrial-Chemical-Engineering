@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "resin_reaction",
+  "revision": "resin_reaction-r2",
+  "source": "Resins react to asphaltene cores (plan 8.5, the owner's cores form D-r9 of batch 2026-11-16-solute-reaction-system, WP4a, after Wiehe's phase-separation model): k = rate * exp(-25258 K * (1/T - 1/673.15 K)) (210 kJ/mol, the usual value for residue cracking) with rate 2.167e-4 1/s (0.013 per minute at 400 C); 0.55 kg of cores per kg of resins, the rest (0.45 kg) cracked mass of its cut that the thermal cracking law turns into its products (THERMAL_CRACKING_PLAN.md 5.2, T2).",
+  "uses": [
+    {
+      "tag": "resins",
+      "ratio": 1
+    }
+  ],
+  "makes": [
+    {
+      "tag": "asphaltene_cores",
+      "ratio": 0.55,
+      "placement": "same"
+    },
+    {
+      "tag": "cracked",
+      "ratio": 0.45,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "first_order",
+    "rate_per_second": 0.0002167,
+    "reference_kelvin": 673.15,
+    "activation_kelvin": 25258
+  },
+  "window": {
+    "minimum_kelvin": 613,
+    "oil": "required"
+  },
+  "sites": [
+    "vessel",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

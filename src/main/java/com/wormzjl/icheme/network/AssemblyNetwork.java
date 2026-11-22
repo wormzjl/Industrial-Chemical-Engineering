@@ -202,6 +202,12 @@ public final class AssemblyNetwork {
             b.writeDouble(o.wear().wallLeft());
             b.writeDouble(o.wear().rate());
             b.writeEnum(o.wear().material());
+            // The wall's attack (WP7g of batch 2026-11-16-solute-reaction-system, one wall): its worst spot's mechanism (a flag,
+            // then the enum), wet flag and pH.
+            b.writeBoolean(o.wear().mechanism() != null);
+            if (o.wear().mechanism() != null) b.writeEnum(o.wear().mechanism());
+            b.writeBoolean(o.wear().wet());
+            b.writeDouble(o.wear().ph());
         }
         var solve = o.solve();
         b.writeBoolean(solve != null);
@@ -244,6 +250,40 @@ public final class AssemblyNetwork {
             b.writeDouble(ejector.motiveMassRate());
             b.writeDouble(ejector.motiveMolarRate());
         }
+        // The reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system), display only, after main's fields: the sour water's pH, then the
+        // bottom's site (a flag, its residence time, a count, each record's id and share).
+        b.writeDouble(o.sourPh());
+        b.writeBoolean(o.bottom() != null);
+        if (o.bottom() != null) {
+            b.writeDouble(o.bottom().residence());
+            b.writeVarInt(o.bottom().conversions().size());
+            for (var c : o.bottom().conversions()) {
+                b.writeUtf(c.id(), MAX_TEXT);
+                b.writeDouble(c.share());
+            }
+        }
+        // The streams' contents (the contents display of batch 2026-11-16-solute-reaction-system), display only, after the
+        // reactions: a count, then per stream its kind, index, the eleven readings and the stated flag, and its carriers (a
+        // count; each its id, density, water flag and a count of tag ids and kg per kg).
+        b.writeVarInt(o.contents().size());
+        for (var c : o.contents()) {
+            b.writeEnum(c.kind());
+            b.writeVarInt(c.index());
+            var r = c.reading();
+            for (double v : new double[]{r.sulfur(), r.nickel(), r.vanadium(), r.asphaltenes(), r.resins(), r.cracked(), r.hydrolysableChloride(),
+                    r.cokeFines(), r.acidNumber(), r.salt(), r.ph()}) b.writeDouble(v);
+            b.writeBoolean(r.stated());
+            b.writeVarInt(c.carriers().size());
+            for (var carrier : c.carriers()) {
+                b.writeUtf(carrier.component(), MAX_TEXT);
+                b.writeBoolean(carrier.water());
+                b.writeVarInt(carrier.tags().size());
+                for (var tag : carrier.tags()) {
+                    b.writeUtf(tag.id(), MAX_TEXT);
+                    b.writeDouble(tag.kgPerKg());
+                }
+            }
+        }
     }
 
     private static @Nullable OperationView readOperation(RegistryFriendlyByteBuf b) {
@@ -277,7 +317,15 @@ public final class AssemblyNetwork {
             for (int i = 0, n = Wire.count(b, MAX_STREAMS, 18, "assembly duty"); i < n; i++)
                 duties.add(new OperationView.Duty(b.readEnum(OperationView.DutyKind.class), b.readVarInt(), b.readDouble(), b.readDouble()));
             var trays = new OperationView.Trays(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readVarInt(), b.readVarInt());
-            var wear = b.readBoolean() ? new OperationView.Wear(b.readDouble(), b.readDouble(), b.readDouble(), b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class)) : null;
+            OperationView.Wear wear = null;
+            if (b.readBoolean()) {
+                double fouling = b.readDouble(), left = b.readDouble(), rate = b.readDouble();
+                var material = b.readEnum(com.wormzjl.icheme.science.integrity.Metallurgy.class);
+                var mechanism = b.readBoolean() ? b.readEnum(com.wormzjl.icheme.science.integrity.Mechanism.class) : null;
+                boolean wet = b.readBoolean();
+                double ph = b.readDouble();
+                wear = new OperationView.Wear(fouling, left, rate, material, mechanism, wet, ph);
+            }
             OperationView.Solve solve = null;
             if (b.readBoolean()) {
                 var trigger = b.readBoolean() ? b.readEnum(DriftBands.Trigger.class) : null;
@@ -303,8 +351,35 @@ public final class AssemblyNetwork {
             }
             var air = b.readBoolean() ? new OperationView.AirCondenser(b.readDouble()) : null;
             var ejector = b.readBoolean() ? new OperationView.Ejector(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
+            // The reactions (batch 2026-11-16-solute-reaction-system), after main's fields.
+            double sourPh = b.readDouble();
+            OperationView.Bottom bottom = null;
+            if (b.readBoolean()) {
+                double residence = b.readDouble();
+                var conversions = new ArrayList<OperationView.Conversion>();
+                for (int i = 0, n = Wire.count(b, OperationView.Bottom.MAX_RECORDS, 9, "bottom record"); i < n; i++)
+                    conversions.add(new OperationView.Conversion(b.readUtf(MAX_TEXT), b.readDouble()));
+                bottom = new OperationView.Bottom(residence, conversions);
+            }
+            var contents = new ArrayList<OperationView.Tagged>();
+            for (int i = 0, n = Wire.count(b, OperationView.MAX_TAGGED, 2 + 11 * Double.BYTES + 2, "stream contents"); i < n; i++) {
+                var kind = b.readEnum(OperationView.CompositionKind.class);
+                int index = b.readVarInt();
+                var reading = new com.wormzjl.icheme.science.solute.StockContents.Reading(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
+                        b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readBoolean());
+                var carriers = new ArrayList<OperationView.Carrier>();
+                for (int j = 0, m = Wire.count(b, OperationView.MAX_CARRIERS, 2 + 2, "contents carrier"); j < m; j++) {
+                    String component = b.readUtf(MAX_TEXT);
+                    boolean water = b.readBoolean();
+                    var shares = new ArrayList<OperationView.Share>();
+                    for (int k = 0, q = Wire.count(b, OperationView.MAX_TAGS, 1 + Double.BYTES, "contents tag"); k < q; k++)
+                        shares.add(new OperationView.Share(b.readUtf(MAX_TEXT), b.readDouble()));
+                    carriers.add(new OperationView.Carrier(component, shares, water));
+                }
+                contents.add(new OperationView.Tagged(kind, index, reading, carriers));
+            }
             return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear,
-                    compositions, air, ejector);
+                    compositions, air, ejector, sourPh, bottom, contents);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }

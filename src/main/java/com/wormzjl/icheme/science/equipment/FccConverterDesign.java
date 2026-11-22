@@ -15,10 +15,10 @@ import java.util.List;
  * line's elbow under it (from 8 m at 4 m to 11 m at 17 m).
  *
  * <p>The feed it takes follows the regenerator's dense bed: air at 0.6 to 1 m/s burns the coke the feed lays down, so the
- * bed's area, D², follows the feed rate; about 50,000 barrels a day at 9.6 m (survey).
+ * bed's area, D², follows the feed rate; about 331 m³/h at 9.6 m (survey: 50,000 barrels a day).
  */
 final class FccConverterDesign extends UnitDesign {
-    /** Fresh feed at a 9.6 m regenerator, m³/h: 50,000 barrels a day of 0.159 m³ (survey). */
+    /** Fresh feed at a 9.6 m regenerator, m³/h: 331 (survey: 50,000 barrels a day of 0.159 m³). */
     static final double FEED_AT_9_6 = 50_000 * .159 / 24;
 
     FccConverterDesign() {
@@ -54,7 +54,7 @@ final class FccConverterDesign extends UnitDesign {
     @Override
     public Line held(EquipmentShape shape) {
         double feed = feed(shape.diameter());
-        return new Line("fcc_converter.feed", whole(feed), whole(feed * 24 / .159 / 1000));
+        return new Line("fcc_converter.feed", whole(feed));
     }
 
     @Override
@@ -64,7 +64,7 @@ final class FccConverterDesign extends UnitDesign {
         return List.of(new Line("fcc_converter.regenerator", size(d), number(l.straight)),
                 new Line("fcc_converter.reactor", number(2 * l.rr), number(2 * l.rs)),
                 new Line("fcc_converter.riser", size(PipeSizes.od(.15 * d + .1, .1, 3)), (int) shape.tangentLength()),
-                new Line("fcc_converter.feed", whole(feed), whole(feed * 24 / .159 / 1000)));
+                new Line("fcc_converter.feed", whole(feed)));
     }
 
     @Override

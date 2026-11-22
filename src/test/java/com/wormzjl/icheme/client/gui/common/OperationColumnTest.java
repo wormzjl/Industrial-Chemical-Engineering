@@ -473,6 +473,42 @@ public class OperationColumnTest {
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
+    /**
+     * The owner's 2026-11-22 "show the whole stream content below the composition": a column stream's published contents
+     * stand under its composition card, the Contents heading below its last component row, and a cut's row hovers its own
+     * tags; a stream with none shows no Contents.
+     */
+    @Test
+    void aColumnStreamsContentsStandUnderItsComposition() {
+        var catalog = MaterialCatalog.bundled();
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var bottoms = new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, List.of(
+                new OperationView.Fraction("crude_pc11", .6, .55), new OperationView.Fraction("crude_pc12", .4, .45)),
+                new StreamState(618.15, 265_000, ReadingSource.NOZZLE, List.of(), 95, 52));
+        var distillate = new OperationView.Composition(OperationView.CompositionKind.DISTILLATE, 0, List.of(new OperationView.Fraction("crude_pc01", 1, 1)),
+                new StreamState(332.15, 250_000, ReadingSource.NOZZLE, List.of(), 105, 8.6));
+        var tagged = new OperationView.Tagged(OperationView.CompositionKind.BOTTOMS, 0,
+                new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, Double.NaN, 98.2, Double.NaN, true),
+                List.of(new OperationView.Carrier("crude_pc11", List.of(new OperationView.Share("sulfur", .031), new OperationView.Share("nickel", 7e-5)), false)));
+        var view = loaded(designs().getLast()).withReadings(List.of(distillate, bottoms), null, null).withContents(List.of(tagged));
+        int width = 420;
+        var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getFirst(), t, width, M,
+                InformationDetail.NORMAL, Group.OUTPUT, id -> ProcessUi.materialName(catalog.name(id), InformationDetail.NORMAL));
+        var box = new Rect(0, 0, width, reading.height());
+        var painted = new Painted(box);
+        reading.draw(painted, box, 0, M);
+        assertEquals(1, painted.words.stream().filter(word -> word.text().equals("Contents")).count(), "one Contents table: the bottoms'");
+        assertTrue(painted.y("Contents") > painted.y("Crude oil, NBP above 750.0°C"), "under the bottoms' last component");
+        assertEquals(painted.y("Sulfur"), painted.y("2.90"), "the whole stream's sulfur");
+        String hover = null;
+        for (int y = 0; y < reading.height() && hover == null; y++) {
+            var hint = reading.rowHint(box, 0, 20, y);
+            if (hint != null && hint.contains("Sulfur") && hint.contains("3.10")) hover = hint;
+        }
+        assertNotNull(hover, "the residue cut's row hovers its own sulfur, 3.10 wt%");
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
     @Test
     void crudeCompositionShowsEachCutRangeBesideItsShareInBothDetailModes() {
         var catalog = MaterialCatalog.bundled();
@@ -1097,6 +1133,70 @@ public class OperationColumnTest {
         assertFalse(OperationColumn.clean(new OperationColumn.Input(running, false, u), t).active());
         assertTrue(OperationColumn.clean(new OperationColumn.Input(running, true, u), false, t).active(), "Stop then Clean can be queued");
         assertFalse(OperationColumn.clean(new OperationColumn.Input(idle, false, u), t).active());
+    }
+
+    /**
+     * Batch 2026-11-16-solute-reaction-system on the Integrity page: the corrosion table's last row names the wall's attack
+     * (WP7g, one wall: the mechanism, with the pH where its worst spot is wet and has one; None where nothing attacks it; a
+     * dash without a unit), and the column's Reactions table (WP9 P3, option A) follows the corrosion: the sour water's pH
+     * where one was solved, the sump's residence time and each bottom record's share converted where the bottom's site ran,
+     * "none active" where neither, no table where the column has no unit. Every bottom record, a two-digit pH and a sump of
+     * hours draw inside the glass at the narrowest readout.
+     */
+    @Test
+    void theIntegrityPageNamesTheWallsAttackAndShowsTheReactions() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var u = UNITS.getFirst();
+        var s = designs().get(1);
+        var steel = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
+        var acid = com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE;
+        assertArrayEquals(new String[]{"Wall attack", "Acid chloride, pH 0.9"},
+                OperationColumn.corrosion(stopped(s, new OperationView.Wear(0, .82, 14.36, steel, acid, true, .94)), t).getLast());
+        assertArrayEquals(new String[]{"Wall attack", "Sulfidation"}, OperationColumn.corrosion(stopped(s, new OperationView.Wear(0, 1, .40, steel,
+                com.wormzjl.icheme.science.integrity.Mechanism.SULFIDATION, false, Double.NaN)), t).getLast(), "dry: the mechanism alone");
+        assertArrayEquals(new String[]{"Wall attack", "Acid chloride"},
+                OperationColumn.corrosion(stopped(s, new OperationView.Wear(0, 1, 4.2, steel, acid, true, Double.NaN)), t).getLast(), "wet with no pH");
+        assertArrayEquals(new String[]{"Wall attack", "None"}, OperationColumn.corrosion(stopped(s, new OperationView.Wear(.175, .38, 0, steel)), t).getLast());
+        var idle = OperationView.idle(Phase.STOPPED, "STOPPED", s, true);
+        assertArrayEquals(new String[]{"Wall attack", "—"}, OperationColumn.corrosion(idle, t).getLast());
+
+        var preset = new OperationView.Bottom(453, List.of(new OperationView.Conversion("chloride_hydrolysis", 1), new OperationView.Conversion("asphaltene_reaction", .021),
+                new OperationView.Conversion("core_coking", 0)));
+        var view = stopped(s).withReactions(1.94, preset);
+        assertEquals(List.of(List.of("Reactions", ""), List.of("Sour water pH", "1.9"), List.of("Sump residence", "7 min"), List.of("Chloride hydrolysis", "100.0 %"),
+                List.of("Asphaltene cracking", "2.1 %"), List.of("Core coking", "0.0 %")), OperationColumn.reactions(view, t).stream().map(List::of).toList());
+        assertEquals(List.of(List.of("Reactions", ""), List.of("Sump residence", "7 min"), List.of("Chloride hydrolysis", "100.0 %"), List.of("Asphaltene cracking", "2.1 %"),
+                List.of("Core coking", "0.0 %")), OperationColumn.reactions(stopped(s).withReactions(Double.NaN, preset), t).stream().map(List::of).toList(), "no sour water: no pH row");
+        assertEquals(List.of(List.of("Reactions", ""), List.of("Sour water pH", "1.9")), OperationColumn.reactions(stopped(s).withReactions(1.94, null), t).stream().map(List::of).toList());
+        assertEquals(List.of(List.of("Reactions", ""), List.of("none active", "")), OperationColumn.reactions(stopped(s), t).stream().map(List::of).toList());
+        assertEquals(List.of(), OperationColumn.reactions(idle, t), "a column with no unit: no table");
+        assertEquals(view.sourPh(), view.withReadings(List.of(), null, null).sourPh(), "the readings keep the reactions");
+        assertEquals(view.bottom(), view.withReadings(List.of(), null, null).bottom());
+
+        var drawn = draw(Page.INTEGRITY, view, u, t);
+        assertTrue(drawn.y("Wall attack") < drawn.y("Reactions"), "the reactions after the corrosion");
+        assertTrue(drawn.has("Chloride hydrolysis") && drawn.has("Sump residence"));
+        assertFalse(draw(Page.INTEGRITY, idle, u, t).has("Reactions"), "no Reactions table without a unit");
+        for (var page : Page.values()) if (page != Page.INTEGRITY) assertFalse(draw(page, view, u, t).has("Reactions"), page + " holds no Reactions table");
+        var longest = stopped(s, new OperationView.Wear(0, .82, 14.36, com.wormzjl.icheme.science.integrity.Metallurgy.STAINLESS_STEEL,
+                com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE, true, 12.25)).withReactions(12.25, longestBottom());
+        for (var size : List.of(new Rect(0, 0, 304, 224), new Rect(0, 0, 464, 254))) {
+            int width = OperationColumn.layout(size.w(), size.h()).glass().w() - 12 - ScrollView.BAR - 2;
+            paint(OperationReadouts.layout(Page.INTEGRITY, longest, u, t, width, M), width);
+        }
+        assertEquals(Set.of(), t.missing);
+    }
+
+    /** Every record that acts at a column's bottom (the catalog's files with the COLUMN_BOTTOM site), each wholly converted, in a sump of 2 hours. */
+    static OperationView.Bottom longestBottom() {
+        try (var files = java.nio.file.Files.list(java.nio.file.Path.of("src/main/resources/data/icheme/materials/reactions"))) {
+            var ids = files.filter(f -> { try { return java.nio.file.Files.readString(f).contains("\"column_bottom\""); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); } })
+                    .map(f -> f.getFileName().toString().replace(".json", "")).sorted().toList();
+            assertTrue(ids.size() >= 7, "the bottom records: " + ids);
+            return new OperationView.Bottom(7200, ids.stream().map(id -> new OperationView.Conversion(id, 1)).toList());
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     @Test

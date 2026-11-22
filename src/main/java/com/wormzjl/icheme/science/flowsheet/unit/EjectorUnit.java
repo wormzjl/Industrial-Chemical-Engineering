@@ -58,7 +58,8 @@ public final class EjectorUnit implements UnitModel {
             double[] amounts = load.amounts();
             for (int i = 0; i < amounts.length; i++) amounts[i] += steam.amountsView()[i];
             double guess = (load.temperature() * load.total() + steam.temperature() * steam.total()) / (load.total() + steam.total());
-            u.write(board, report, DISCHARGE, thermo.atEnthalpy(discharge, load.enthalpy() + steam.enthalpy(), amounts, guess, load.solids().plus(steam.solids())));
+            u.write(board, report, DISCHARGE, thermo.atEnthalpy(discharge, load.enthalpy() + steam.enthalpy(), amounts, guess, load.solids().plus(steam.solids()),
+                    com.wormzjl.icheme.science.flowsheet.SheetTags.mix(thermo, List.of(load, steam))));
         }));
     }
 

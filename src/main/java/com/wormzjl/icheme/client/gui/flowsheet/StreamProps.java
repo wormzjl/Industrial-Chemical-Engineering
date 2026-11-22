@@ -58,8 +58,8 @@ public record StreamProps(double temperature, double pressure, double vapour, do
         }
     }
 
-    /** A component's share of a stream. */
-    public record Part(String name, double percent, double moles, double mass) {
+    /** A component's share of a stream, with its component id. */
+    public record Part(String name, double percent, double moles, double mass, String id) {
     }
 
     private static final double WATER_WEIGHT = .018015, WATER_DENSITY = 998;
@@ -80,8 +80,10 @@ public record StreamProps(double temperature, double pressure, double vapour, do
         // The liquid's viscosity: the oil's where it holds one, else the aqueous liquid's; each slot by the network's one rule
         // (FluidThermodynamics.slotViscosity: a dense fluid's follows its density).
         var model = fluids.model();
-        double mu = oil > 0 ? model.slotViscosity(s, s.slot(FluidThermodynamics.OIL), null, null) : aqueous > 0 ? model.slotViscosity(s, s.slot(FluidThermodynamics.AQUEOUS), null, null) : Double.NaN;
-        double gas = vapour > 0 ? model.slotViscosity(s, FluidThermodynamics.State.VAPOR, null, null) : Double.NaN;
+        // A sheet stream carries no contents: the default particle vector (WP5v).
+        var particles = model.defaultParticles();
+        double mu = oil > 0 ? model.slotViscosity(s, s.slot(FluidThermodynamics.OIL), null, null, particles) : aqueous > 0 ? model.slotViscosity(s, s.slot(FluidThermodynamics.AQUEOUS), null, null, particles) : Double.NaN;
+        double gas = vapour > 0 ? model.slotViscosity(s, FluidThermodynamics.State.VAPOR, null, null, particles) : Double.NaN;
         double total = Math.max(all, Double.MIN_NORMAL);
         // One dense fluid (S5): its share reads "Dense", and it has no vapour share: the slot it sits in is the network's slot
         // rule, which moves it at reduced density 1.
@@ -100,7 +102,7 @@ public record StreamProps(double temperature, double pressure, double vapour, do
         for (int i = 0; i < amounts.length && i < axis.size(); i++) {
             if (amounts[i] <= 0) continue;
             double weight = fluids.weight(i);
-            parts.add(new Part(fluids.names().apply(axis.get(i)), 100 * amounts[i] / total, amounts[i], amounts[i] * weight));
+            parts.add(new Part(fluids.names().apply(axis.get(i)), 100 * amounts[i] / total, amounts[i], amounts[i] * weight, axis.get(i)));
         }
         return parts;
     }

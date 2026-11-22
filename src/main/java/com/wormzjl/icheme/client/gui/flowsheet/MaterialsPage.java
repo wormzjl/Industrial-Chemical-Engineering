@@ -74,6 +74,15 @@ public final class MaterialsPage {
         return m == null ? x.text("materials.no_mechanism") : x.t().get("mechanism." + m.name().toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * What attacks a rated wall (WP8e, the owner's pick 3A): its mechanism's name, with the pH (one decimal) where its governing
+     * stream or spot is wet and has one (a column's worst spot, WP7g); a dash where nothing acts.
+     */
+    public static String attack(SheetContext x, SheetMetallurgy.Rated r) {
+        String name = mechanism(x, r.mechanism());
+        return r.mechanism() != null && r.wet() && Double.isFinite(r.ph()) ? x.text("materials.mechanism_ph", name, SheetUnits.number(1, r.ph())) : name;
+    }
+
     /** A rate, mm/y: three decimals below 1, never in powers of ten; a trace under 0.001 as "<0.001". */
     public static String rate(double rate) {
         if (rate > 0 && rate < .001) return "<0.001";
@@ -125,7 +134,7 @@ public final class MaterialsPage {
                 Door.meter("temperature", x.text("materials.temperature"), x.units().t(row.temperature()), x.units().temperature().symbol()),
                 Door.meter("rate", x.text("materials.rate"), rate(rated.rate()), "mm/y"),
                 Door.meter("life", x.text("materials.life"), life(x, rated.life()), "h"),
-                new Column.Line(mechanism(x, rated.mechanism()), SizingPage.colour(rated.lamp())))));
+                new Column.Line(attack(x, rated), SizingPage.colour(rated.lamp())))));
         return out;
     }
 

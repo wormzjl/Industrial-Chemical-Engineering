@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.fluid.network.Chimney;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.solute.TagUnits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -324,12 +325,29 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         if(water!=null)rows.add(new DeviceColumn.Phase("separation_water",water,value(100*water),tr("separation_water.hint")));
         return List.copyOf(rows);
     }
+    /**
+     * A desalter's Desalting meters (batch 2026-11-16-solute-reaction-system, WP6 P4) from {@link FluidView.Tank#desalter()}:
+     * the wash water (% of the oil), the salt in and out (mg of sodium chloride per kg of oil, {@link TagUnits#SALT}), the share
+     * removed (%); a reading not known is empty. None for
+     * a device that is no desalter.
+     */
+    public List<DeviceColumn.Meter> desalting(){
+        var tank=data.view().tank();
+        if(tank==null||tank.desalter()==null)return List.of();
+        var d=tank.desalter();
+        return List.of(desaltMeter("desalt_wash",d.wash()==null?null:100*d.wash(),"%"),desaltMeter("desalt_salt_in",d.saltIn(),TagUnits.SALT.unit()),
+                desaltMeter("desalt_salt_out",d.saltOut(),TagUnits.SALT.unit()),desaltMeter("desalt_removed",d.removed()==null?null:100*d.removed(),"%"));
+    }
+    private DeviceColumn.Meter desaltMeter(String key,@Nullable Double value,String unit){
+        return new DeviceColumn.Meter(key,value==null?"—":String.format(Locale.ROOT,"%.1f",value),unit,tr(key+".hint"));
+    }
     /** Outlet carry-over from the cached vessel view ({@link FluidView.Tank#carried()}). */
     public List<DeviceColumn.Meter> carried(){
         var tank=data.view().tank();
         if(tank==null||tank.carried()==null)return List.of();
         var c=tank.carried();return carried(c.waterInOil(),c.oilInWater(),c.liquidInGas());
     }
+
     /** A tank's Level group: its fill (NaN while unknown), and its contents of its capacity in litres. */
     public DeviceColumn.Level level(){
         if(!tank()||converter()!=null)return null;

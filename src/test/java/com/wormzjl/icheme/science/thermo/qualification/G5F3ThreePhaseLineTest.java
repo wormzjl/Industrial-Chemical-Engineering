@@ -55,24 +55,36 @@ class G5F3ThreePhaseLineTest {
     static double mad(List<Double> v) { return v.stream().mapToDouble(Math::abs).average().orElse(Double.NaN); }
     static double max(List<Double> v) { return v.stream().mapToDouble(Math::abs).max().orElse(Double.NaN); }
 
+    /** Souza 2020: published with the mod, scored on every clone. */
     @Test
-    void theThreePhaseLineAgainstDavisAndSouza() {
-        var davis = score("Davis 1962", G5Support.davisLine());
+    void theThreePhaseLineAgainstSouza() {
         var souza = score("Souza 2020", G5Support.souzaLine());
-        assertEquals(31, davis.pressure().size());
         assertEquals(7, souza.pressure().size());
-        System.out.printf(Locale.ROOT, "G5F3 Davis: |dP/P| MAD %.2f %%, max %.2f %%; T-equivalent MAD %.3f K (%d points), max %.3f K (target %.1f K)%n",
-                mad(davis.pressure()), max(davis.pressure()), mad(davis.equivalent()), davis.equivalent().size(), max(davis.equivalent()), TARGET);
         System.out.printf(Locale.ROOT, "G5F3 Souza: |dP/P| MAD %.2f %%, max %.2f %%; T-equivalent MAD %.3f K (%d points), max %.3f K (target %.1f K)%n",
                 mad(souza.pressure()), max(souza.pressure()), mad(souza.equivalent()), souza.equivalent().size(), max(souza.equivalent()), TARGET);
-        assertTrue(mad(davis.pressure()) <= DAVIS_PRESSURE_MAD && max(davis.pressure()) <= DAVIS_PRESSURE_MAX, "Davis pressure");
         assertTrue(mad(souza.pressure()) <= SOUZA_PRESSURE_MAD && max(souza.pressure()) <= SOUZA_PRESSURE_MAX, "Souza pressure");
-        assertTrue(mad(davis.equivalent()) <= TARGET && mad(souza.equivalent()) <= TARGET, "the 2 K target in the equivalent temperature");
-        assertTrue(max(davis.equivalent()) <= EQUIVALENT_MAX && max(souza.equivalent()) <= EQUIVALENT_MAX, "equivalent temperature per point");
+        assertTrue(mad(souza.equivalent()) <= TARGET, "the 2 K target in the equivalent temperature");
+        assertTrue(max(souza.equivalent()) <= EQUIVALENT_MAX, "equivalent temperature per point");
     }
 
+    /** Davis 1962: read from the research folder (WPL-1), skipped without it. */
+    @Test
+    void theThreePhaseLineAgainstDavis() {
+        var line = G5Support.davisLine();
+        org.junit.jupiter.api.Assumptions.assumeTrue(line != null, G5Support.DAVIS_SKIP);
+        var davis = score("Davis 1962", line);
+        assertEquals(31, davis.pressure().size());
+        System.out.printf(Locale.ROOT, "G5F3 Davis: |dP/P| MAD %.2f %%, max %.2f %%; T-equivalent MAD %.3f K (%d points), max %.3f K (target %.1f K)%n",
+                mad(davis.pressure()), max(davis.pressure()), mad(davis.equivalent()), davis.equivalent().size(), max(davis.equivalent()), TARGET);
+        assertTrue(mad(davis.pressure()) <= DAVIS_PRESSURE_MAD && max(davis.pressure()) <= DAVIS_PRESSURE_MAX, "Davis pressure");
+        assertTrue(mad(davis.equivalent()) <= TARGET, "the 2 K target in the equivalent temperature");
+        assertTrue(max(davis.equivalent()) <= EQUIVALENT_MAX, "equivalent temperature per point");
+    }
+
+    /** Davis 1962 Tables 3 and 4: read from the research folder (WPL-1), skipped without it. */
     @Test
     void theVapourAndLiquidCompositionsOnTheLineAgainstDavis() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(G5Support.davisPresent(), G5Support.DAVIS_SKIP);
         var ws = G5Support.SERVICE.newWorkspace();
         for (boolean vapour : new boolean[] {true, false}) {
             List<Double> dev = new ArrayList<>();

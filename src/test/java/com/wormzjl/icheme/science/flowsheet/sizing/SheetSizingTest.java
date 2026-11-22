@@ -194,12 +194,13 @@ final class SheetSizingTest {
     /** An air cooler's surface against the world's own march: exact, for both stand on one curve against a flat air. */
     @Test void theCoolersSurfaceIsWhatTheWorldsMarchPasses() {
         on(() -> {
-            var in = at(470, 8e5, scaled(DRY_CRUDE, 300));
+            // From 500 K, above surface coking's window (473 K, WP4s; 470 K before): the crude is rated on FOULED.
+            var in = at(500, 8e5, scaled(DRY_CRUDE, 300));
             var out = at(345, 8e5, scaled(DRY_CRUDE, 300));
             var load = AirCoolerSizing.Load.of(in, out, DesignBasis.DEFAULT, THERMO, new MixtureViscosity.Workspace());
             var side = ExchangerRating.side(THERMO, in, Math.min(out.temperature(), HeatSides.AIR_TEMPERATURE), in.temperature());
             // Crude is rated dirty at its design deposit (batch 2026-11-16-fouling-corrosion, WP5): the world's march behind the same deposit.
-            assertTrue(load.fouling() > 0);
+            assertEquals(com.wormzjl.icheme.science.integrity.FoulingLaw.FOULED, load.fouling(), 1e-15, "a coking crude: FOULED (S5)");
             var fans = side.curve().withFilms(HeatSides.airFilms(1, load.fouling()));
             var world = new AirCooled(load.needed(), HeatSides.AIR.fouled(load.fouling()), 1, null, HeatControl.Limit.NONE);
             double passed = -world.heat(fans, side.inlet(), 1.1 * side.massFlow()), duty = 1.1 * (in.enthalpy() - out.enthalpy());
@@ -221,7 +222,8 @@ final class SheetSizingTest {
     @Test void aDirtyServiceSizesOnItsDesignDepositAndACleanOneStaysExact() {
         on(() -> {
             double flow = DesignBasis.DEFAULT.designFlow();
-            var crudeIn = at(450, 8e5, scaled(DRY_CRUDE, 300));
+            // From 500 K, in surface coking's window (WP4s; 450 K before, when the crude's own row fouled it).
+            var crudeIn = at(500, 8e5, scaled(DRY_CRUDE, 300));
             var crudeOut = at(360, 8e5, scaled(DRY_CRUDE, 300));
             var waterIn = at(300, 8e5, pure(WATER, 20000));
             // The water's outlet takes the crude's heat.
@@ -236,14 +238,20 @@ final class SheetSizingTest {
             var dirty = load(false, waterIn, waterOut, crudeIn, crudeOut);
             assertTrue(Double.isFinite(dirty.needed()));
             assertEquals(com.wormzjl.icheme.science.integrity.FoulingLaw.PLACEHOLDER_SHARE * com.wormzjl.icheme.science.integrity.FoulingLaw.WATER, dirty.tubeFouling(), 1e-15, "0.000175, half the anchor 0.00035 (D14)");
-            assertTrue(dirty.shellFouling() > 0 && dirty.shellFouling() <= .0009, "crude, at most half the residue's 0.0018 (D14): " + dirty.shellFouling());
+            assertEquals(com.wormzjl.icheme.science.integrity.FoulingLaw.FOULED, dirty.shellFouling(), 1e-15, "a coking crude is designed on FOULED (S5; at most 0.0009 before WP4s)");
             var hot = ExchangerRating.side(THERMO, crudeIn, waterIn.temperature(), crudeIn.temperature()).at(flow);
             var cold = ExchangerRating.side(THERMO, waterIn, waterIn.temperature(), crudeIn.temperature()).at(flow);
             double duty = dirty.duty();
             double clean = ExchangerRating.rate(hot, cold, duty).area();
             assertEquals(ExchangerRating.rate(hot.fouled(dirty.shellFouling()), cold.fouled(dirty.tubeFouling()), duty).area(), dirty.needed(), 1e-9 * dirty.needed());
             double sum = dirty.tubeFouling() + dirty.shellFouling(), ratio = dirty.needed() / clean;
-            assertEquals(1 + 1000 * sum, ratio, .05 * (1 + 1000 * sum), "1 + U ΣRf: clean " + clean + " m², dirty " + dirty.needed() + " m²");
+            // The unit's own clean U (the WP4s review): the duty-weighted 1 / (1/h_hot + 1/h_cold) of the clean rating,
+            // (∫dQ/ΔT) / A_clean, ∫dQ/ΔT read as the area a small uniform deposit adds per m²K/W. A fixed 1000 W/m²K held to 5 %
+            // from 450 K; the crude from 500 K (WP4s) is thinner and its U about 1170.
+            double probe = 1e-5, integral = (ExchangerRating.rate(hot.fouled(probe), cold, duty).area() - clean) / probe, u = integral / clean;
+            assertTrue(u > 500 && u < 2000, "two liquid films of a few thousand W/m²K: U " + u);
+            // The rated area grows a little less than linearly in the deposit: 1.79 against 1.82 at U 1211, within 2 %.
+            assertEquals(1 + u * sum, ratio, .02 * (1 + u * sum), "1 + U ΣRf on the unit's own clean U " + u + " W/m²K: clean " + clean + " m², dirty " + dirty.needed() + " m²");
             var size = ExchangerSizing.auto(dirty).size();
             assertNotNull(size);
             assertTrue(ExchangerSizing.shellDrop(dirty, size) > SizedPassages.shell(size, dirty.shell()), "the shell's drop reads the narrowed passage");

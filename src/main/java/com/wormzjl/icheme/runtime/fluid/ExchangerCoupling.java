@@ -137,7 +137,10 @@ final class ExchangerCoupling {
         for(int e=0;e<pipes.size();e++) {
             var p=pipes.get(e);if(p.id()!=pipe||!(p.heat() instanceof HeatSide law))continue;
             double flow=flows!=null&&flows.length==pipes.size()?flows[e]:0;int donor=flow>=0?p.first():p.second();
-            return new ExchangerRelay.Partner(graph.reservoirs().get(donor).state(),p.portAt(donor),p.volume(),flow,law).withModel(model);
+            var node=graph.reservoirs().get(donor);
+            // The stream reads its donor's own contents (WP5v-2), as every stream on its own island does.
+            return new ExchangerRelay.Partner(node.state(),p.portAt(donor),p.volume(),flow,law).withModel(model)
+                    .withParticles(com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(model,node));
         }
         return null;
     }
@@ -319,6 +322,9 @@ final class ExchangerCoupling {
                 ||Math.abs(offered.massFlow()-used.massFlow())>WAKE_FLOW*Math.abs(used.massFlow())
                 ||Math.abs(offered.feedMassFlow()-used.feedMassFlow())>WAKE_FLOW*Math.abs(used.feedMassFlow())
                 ||offered.law()!=null&&used.law()!=null&&Math.abs(offered.law().bypass()-used.law().bypass())>WAKE_FLOW
+                // Its donor's contents moved its liquid's viscosity, so its film (WP5v-2): a component of the particle vector by
+                // more than 1 %, as an island's own nodes wake it (IslandCoordinator#particlesMoved).
+                ||!offered.pool()&&!used.pool()&&offered.model()!=null&&offered.model().particlesMoved(used.particlesOn(offered.model()),offered.particlesOn(offered.model()))
                 ||offered.pool()!=used.pool()||offered.pool()&&Math.abs(offered.bath().film()-used.bath().film())>WAKE_FLOW*used.bath().film();
     }
 

@@ -59,13 +59,47 @@ public final class RetainedSolver {
                                               PassiveIntervalSolver.Settings settings,Runnable checkpoint,
                                               java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
                                               java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports) {
+        return solve(model,snapshot,duration,settings,checkpoint,reads,ports,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY);
+    }
+    /** {@code plan}: the island's transformations over the slice, applied by the tag pass (batch 2026-11-16-solute-reaction-system, WP4r). */
+    public PassiveIntervalSolver.Result solve(FluidThermodynamics model,PassiveNetwork snapshot,double duration,
+                                              PassiveIntervalSolver.Settings settings,Runnable checkpoint,
+                                              java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
+                                              java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports,
+                                              com.wormzjl.icheme.science.reaction.TagPlan plan) {
+        return solve(model,snapshot,duration,settings,checkpoint,reads,ports,plan,com.wormzjl.icheme.science.combustion.Decoke.Requests.NONE);
+    }
+    /**
+     * {@code decokes}: the island's burning heat sides at the dispatch (CK-2b). Before the solve, on the committed interval,
+     * each takes its term ({@link com.wormzjl.icheme.science.combustion.Decoke#apply}): its pipe's reaction heat on the
+     * snapshot and its burn in the plan; the terms are kept for the server ({@link #decokeTerms}). Then each hot passage of
+     * the plan takes its plug's pass on the same committed interval (batch 2026-11-16-solute-reaction-system, T3 stage 2,
+     * {@link com.wormzjl.icheme.science.fluid.network.CrackingCoil#apply}): its pipe's reaction heat, a fired coil's demand,
+     * and the paid cracking in the plan.
+     */
+    public PassiveIntervalSolver.Result solve(FluidThermodynamics model,PassiveNetwork snapshot,double duration,
+                                              PassiveIntervalSolver.Settings settings,Runnable checkpoint,
+                                              java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
+                                              java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports,
+                                              com.wormzjl.icheme.science.reaction.TagPlan plan,
+                                              com.wormzjl.icheme.science.combustion.Decoke.Requests decokes) {
         var solver=acquire(model);
         try {
-            solver.replayStart(snapshot,committed);
-            return solver.solve(snapshot,duration,settings,checkpoint,Math.min(settings.initialStep(),duration),reads,ports);
+            var applied=com.wormzjl.icheme.science.combustion.Decoke.apply(model,committed,snapshot,plan,decokes);
+            decokeTerms=applied.terms();
+            var coils=com.wormzjl.icheme.science.fluid.network.CrackingCoil.apply(model,committed,applied.snapshot(),applied.plan(),checkpoint);
+            crackingTerms=coils.terms();
+            solver.replayStart(coils.snapshot(),committed);
+            return solver.solve(coils.snapshot(),duration,settings,checkpoint,Math.min(settings.initialStep(),duration),reads,ports,coils.plan());
         }
         finally{ownership.release();}
     }
+    /** The terms the last job set, by pipe id (CK-2b): read by the server once the job's result is routed. */
+    private volatile java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms=java.util.Map.of();
+    public java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms(){return decokeTerms;}
+    /** The hot passages' passes the last job ran, by pipe id (T3 stage 2). */
+    private volatile java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.CrackingCoil.Term> crackingTerms=java.util.Map.of();
+    public java.util.Map<Long,com.wormzjl.icheme.science.fluid.network.CrackingCoil.Term> crackingTerms(){return crackingTerms;}
     private PassiveIntervalSolver acquire(FluidThermodynamics model) {
         Objects.requireNonNull(model);ownership.acquire();
         try {

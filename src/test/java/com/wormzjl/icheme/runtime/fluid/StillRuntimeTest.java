@@ -128,6 +128,8 @@ class StillRuntimeTest {
         final Map<Long, double[]> given = new HashMap<>();
         /** By node: the moles its EXCHANGE boundaries moved over every committed span, signed (a void's intake, a burner's fuel, negative). */
         final Map<Long, double[]> exchanged = new TreeMap<>();
+        /** By node: the tags its boundaries moved over every committed span, per tag {@code direction * kg} (into the island positive; WP7b). */
+        final Map<Long, double[]> tagged = new TreeMap<>();
         /** By node and boundary kind: the energy booked (J) over every committed span. */
         final Map<String, Double> energies = new TreeMap<>();
         final IslandCoordinator coordinator;
@@ -205,7 +207,7 @@ class StillRuntimeTest {
             ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), WorldTopologyLedger.MaterialTotal.empty(m), WorldTopologyLedger.MaterialTotal.empty(m), basis));
             ledger.still(unit);
             stores = new ElectricStores(ledger, owners::get, coordinator, () -> ElectricStores.Settings.DEFAULT);
-            stills = new Stills(ledger, owners::get, coordinator, island -> model, stores, model.components(), model.molecularWeights(), heatingValues);
+            stills = new Stills(ledger, owners::get, coordinator, island -> model, stores, model.components(), model.tagModel(), model.molecularWeights(), heatingValues);
             stills.fuel(pot -> {
                 if (taken >= items) return 0;
                 taken++;
@@ -256,6 +258,11 @@ class StillRuntimeTest {
                 var result = s.lastResult().orElseThrow();
                 double scale = result.advancedSeconds() > 0 ? model.time().seconds(to - from) / result.advancedSeconds() : 0;
                 if (Math.abs(scale - 1) < 1e-12) scale = 1;
+                var axis = model.tagModel();
+                for (var b : result.tagBoundaries()) {
+                    var sum = tagged.computeIfAbsent(b.nodeId(), id -> new double[axis.tagCount()]);
+                    for (int t = 0; t < sum.length; t++) sum[t] += b.direction() * b.kg().total(t) * scale;
+                }
                 for (var b : result.boundaries()) {
                     if (b.kind() == ConservativeTransport.BoundaryTransfer.Kind.HEAT) heat.merge(b.nodeId(), b.totalEnergyJoule() * scale, Double::sum);
                     energies.merge(b.nodeId() + " " + b.kind(), b.totalEnergyJoule() * scale, Double::sum);
@@ -371,6 +378,317 @@ class StillRuntimeTest {
             var graph = coordinator.observe(owners.get(POT)).graph();
             return graph.reservoirs().stream().filter(r -> r.id() == POT).findFirst().orElseThrow();
         }
+    }
+
+    // ---------------- WP7b: the accounts' tags ----------------
+
+    /** The bundled medium crude: its mole fractions on the network list and its stated contents. */
+    private static FluidPresetCatalog.Preset mediumCrude() {
+        return FluidPresetCatalog.resolve(CATALOG).stream().filter(p -> p.id().equals("icheme:medium_crude")).findFirst().orElseThrow();
+    }
+
+    /**
+     * A pot still (no column; its condenser, distillate and vent) on the network package's list, its open pot filled to
+     * {@code fill} with the medium crude at {@code temperature} and 150 kPa, its contents stated where {@code stated} (else
+     * the default profile on its moles).
+     */
+    private static Rig crudeStill(boolean stated, double fill, double temperature) {
+        return crudeStill(stated, false, fill, temperature);
+    }
+
+    /** As {@link #crudeStill(boolean, double, double)}; {@code zero}: the pot's tags stated, every one 0 kg. */
+    private static Rig crudeStill(boolean stated, boolean zero, double fill, double temperature) {
+        var model = FluidTestSupport.networkModel();
+        var preset = mediumCrude();
+        var x = preset.moleFractions();
+        var design = new BatchStill.Design(VOLUME, BatchStill.Heater.SOLID, true, 0);
+        var devices = List.of(pot(design),
+                plain(1, 0, 10, Kind.GENERATOR), plain(101, 1, 10, Kind.PIPE), water(design), plain(201, 5, 10, Kind.PIPE), plain(2, 6, 10, Kind.VOID),
+                outlet(DISTILLATE, 20), plain(301, 1, 20, Kind.PIPE), plain(3, 2, 20, Kind.VOID),
+                outlet(VENT, 30), plain(302, 1, 30, Kind.PIPE), plain(4, 2, 30, Kind.VOID));
+        var states = new HashMap<Long, PassiveNetwork.Reservoir>();
+        var pot = contents(model, per(model, x, temperature, 150_000), fill, true);
+        if (zero) {
+            var axis = model.tagModel();
+            pot = new PassiveNetwork.Reservoir(POT, 0, pot.state(), PassiveNetwork.NodeKind.RESERVOIR, pot.inventory().withTags(axis.set(new double[axis.tagCount()][model.componentCount()])));
+        } else if (stated) {
+            var spec = new FluidDeviceSpec(1, temperature, 150_000, x).withContents(preset.contents());
+            pot = new PassiveNetwork.Reservoir(POT, 0, pot.state(), PassiveNetwork.NodeKind.RESERVOIR, pot.inventory().withTags(spec.stated(model, pot.inventory().moles())));
+        }
+        states.put(POT, pot);
+        states.put(1L, new PassiveNetwork.Reservoir(1, 0, water(model, 288.15, 300_000), PassiveNetwork.NodeKind.GENERATOR));
+        states.put(2L, new PassiveNetwork.Reservoir(2, 0, water(model, 300, 101_325), PassiveNetwork.NodeKind.VOID));
+        for (long d : new long[]{DISTILLATE, VENT})
+            states.put(d, new PassiveNetwork.Reservoir(d, 0, per(model, x, 298.15, 150_000), PassiveNetwork.NodeKind.GENERATOR));
+        for (long d : new long[]{3, 4})
+            states.put(d, new PassiveNetwork.Reservoir(d, 0, per(model, x, 300, 101_325), PassiveNetwork.NodeKind.VOID));
+        var basis = new WorldTopologyLedger.FluidBasis(FluidPresetCatalog.NETWORK_PACKAGE, model.components(), "still-test");
+        var unit = StillUnit.built(POT, WATER, DISTILLATE, VENT, 0, design, model.componentCount()).withFiring(1);
+        var rig = new Rig(model, basis, devices, states, unit);
+        rig.items = Integer.MAX_VALUE;
+        return rig;
+    }
+
+    /** The world's boundary in these rigs: the water's generator and void, the product voids. */
+    private static final long[] WORLD_BOUNDARY = {1, 2, 3, 4};
+
+    /**
+     * Each tag over the world, kg: the islands' stock (a stock of none stated at its defaults), the stills' accounts, destroyed
+     * less constructed, less what crossed the world's boundary into it.
+     */
+    private static double[] worldTags(Rig rig) {
+        var axis = rig.model.tagModel();
+        var out = new double[axis.tagCount()];
+        for (var s : rig.coordinator.snapshots())
+            for (var node : s.graph().reservoirs()) {
+                if (node.fixed()) continue;
+                var held = node.inventory().tags() != null ? node.inventory().tags() : axis.defaults(node.inventory().moles());
+                for (int t = 0; t < out.length; t++) out[t] += held.total(t);
+            }
+        var accounts = rig.ledger.accountTags(axis);
+        var snap = rig.ledger.snapshot();
+        for (int t = 0; t < out.length; t++) {
+            var id = axis.tags().get(t).id();
+            out[t] += accounts.getOrDefault(id, 0.) + snap.destroyed().tagMasses().getOrDefault(id, 0.) - snap.constructed().tagMasses().getOrDefault(id, 0.);
+            for (long n : WORLD_BOUNDARY) out[t] -= rig.tagged.getOrDefault(n, new double[out.length])[t];
+        }
+        return out;
+    }
+
+    private static int tag(Rig rig, String id) {
+        var axis = rig.model.tagModel();
+        for (int t = 0; t < axis.tagCount(); t++) if (axis.tags().get(t).id().equals(id)) return t;
+        throw new AssertionError(id);
+    }
+
+    /** An account's tags on the world axis: its stated ones, else its moles' defaults. */
+    private static com.wormzjl.icheme.science.solute.TagSet account(Rig rig, AccountTags tags, Account account) {
+        var axis = rig.model.tagModel();
+        return tags == null ? axis.defaults(account.moles()) : AccountTags.onAxis(tags, axis);
+    }
+
+    private static double kg(Rig rig, double[] moles) {
+        double kg = 0;
+        var mw = rig.model.molecularWeights();
+        for (int c = 0; c < moles.length; c++) kg += moles[c] * mw[c];
+        return kg;
+    }
+
+    /**
+     * WP7b: a pot of the medium crude with its contents stated (sulfur, asphaltenes, metals, salt) distils. What boils off is
+     * vapour: a bound tag leaves with its carrier's vapour, in the pot's own amount per mole of that carrier, and divides
+     * between the distillate and the vent as its carrier does; a dissolved tag stays in the pot, whose residue grows richer in
+     * it. Every tag closes over the world; no account is overdrawn.
+     */
+    @Test
+    void aStatedCrudesBoundTagsDistilWithTheirCarriersAndItsDissolvedOnesStayInThePot() {
+        var rig = crudeStill(true, .6, 300);
+        var axis = rig.model.tagModel();
+        var before = worldTags(rig);
+        var pot0 = rig.potNode().inventory();
+        var tags0 = pot0.tags();
+        double liquid0 = rig.model.phaseMass(rig.potNode().state(), FluidThermodynamics.OIL);
+        int asph = tag(rig, "asphaltenes"), sulfur = tag(rig, "sulfur");
+        rig.run(3000);
+        var after = worldTags(rig);
+        double worst = 0;
+        for (int t = 0; t < before.length; t++) {
+            double scale = Math.max(Math.abs(before[t]), 1e-300);
+            worst = Math.max(worst, Math.abs(after[t] - before[t]) / scale);
+            assertEquals(before[t], after[t], 1e-12 * scale, axis.tags().get(t).id() + " closes over the world");
+        }
+        var u = rig.unit();
+        var head = account(rig, u.headTags(), u.head());
+        var vent = account(rig, u.ventingTags(), u.venting());
+        var dGave = rig.tagged.getOrDefault(DISTILLATE, new double[axis.tagCount()]);
+        var vGave = rig.tagged.getOrDefault(VENT, new double[axis.tagCount()]);
+        var dMoles = rig.given.getOrDefault(DISTILLATE, new double[rig.model.componentCount()]);
+        var vMoles = rig.given.getOrDefault(VENT, new double[rig.model.componentCount()]);
+        double distilled = 0;
+        for (int c = 0; c < dMoles.length; c++) distilled += dMoles[c] + vMoles[c] + u.head().moles()[c] + u.venting().moles()[c];
+        assertTrue(distilled > 0, "the pot boiled");
+        // A bound tag per mole of its carrier: in the pot's own amount, what reached the head (accounts and gifts) per carrier.
+        double worstBound = 0;
+        var m0 = pot0.moles();
+        for (int c = 0; c < m0.length; c++) {
+            double arrived = dMoles[c] + vMoles[c] + u.head().moles()[c] + u.venting().moles()[c];
+            if (!(arrived > 1e-9) || !(m0[c] > 0) || tags0.get(sulfur, c) == 0) continue;
+            double perMole = tags0.get(sulfur, c) / m0[c];
+            worstBound = Math.max(worstBound, Math.abs(head.get(sulfur, c) + vent.get(sulfur, c) - perMole * (u.head().moles()[c] + u.venting().moles()[c])) / Math.max(perMole * arrived, 1e-300));
+        }
+        // The distillate's sulfur (account and gifts) against its mass; the pot's residue's.
+        double dKg = kg(rig, dMoles) + kg(rig, u.head().moles()), dS = dGave[sulfur] + head.total(sulfur);
+        var potNow = rig.potNode();
+        var potTags = potNow.inventory().tags();
+        double potKg = kg(rig, potNow.inventory().moles()), potS = potTags.total(sulfur);
+        double liquid = rig.model.phaseMass(potNow.state(), FluidThermodynamics.OIL);
+        // The dissolved tags: none at the head.
+        double atHead = 0, inPot = 0;
+        for (int t = 0; t < axis.tagCount(); t++) {
+            var kind = axis.tags().get(t);
+            if (kind.tagClass() != com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED || axis.accountAt(t)) continue;
+            double here = Math.abs(head.total(t)) + Math.abs(vent.total(t)) + Math.abs(dGave[t]) + Math.abs(vGave[t]);
+            atHead += here;
+            inPot += potTags.total(t);
+            assertEquals(0, here, 1e-15 * Math.max(tags0.total(t), 1e-300), kind.id() + ": a dissolved tag stays in the pot");
+        }
+        System.out.printf(Locale.ROOT, "WP7B_STILL closure worst %.3e; distilled %.4f mol (%.4f kg distillate); sulfur distillate %.4f wt%%, pot residue %.4f wt%% (charge %.4f wt%%); bound per mole worst %.2e; asphaltenes %.6f -> %.6f kg/kg liquid; dissolved at the head %.3e kg of %.3e; overdrawn %d; pot %.4f -> %.4f kg%n",
+                worst, distilled, dKg, 100 * dS / dKg, 100 * potS / potKg, 100 * tags0.total(sulfur) / kg(rig, m0), worstBound, tags0.total(asph) / liquid0, potTags.total(asph) / liquid, atHead, inPot, rig.stills.overdrawnTags, kg(rig, m0), potKg);
+        assertTrue(worstBound < 1e-9, "a bound tag leaves with its carrier, in the pot's amount per mole: " + worstBound);
+        assertTrue(potTags.total(asph) / liquid > tags0.total(asph) / liquid0, "the residue grows richer in asphaltenes");
+        assertEquals(0, rig.stills.overdrawnTags, "no account overdrawn");
+    }
+
+    /**
+     * WP7b: a pot charged above its shell top spills: the liquid it spills reaches the head with its dissolved tags, and
+     * those go to the distillate (the liquid product), none to the vent.
+     */
+    @Test
+    void aSpillCarriesItsDissolvedTagsToTheDistillate() {
+        // Above its shell top (OpenVessel.topVolume: the fill height plus 1 m of freeboard, 2.8 times the pot's volume here).
+        var rig = crudeStill(true, 2.79, 300);
+        var axis = rig.model.tagModel();
+        var before = worldTags(rig);
+        rig.run(1500);
+        double spilled = Math.abs(rig.energies.getOrDefault(POT + " SPILL", 0.));
+        var u = rig.unit();
+        var head = account(rig, u.headTags(), u.head());
+        var vent = account(rig, u.ventingTags(), u.venting());
+        var dGave = rig.tagged.getOrDefault(DISTILLATE, new double[axis.tagCount()]);
+        var vGave = rig.tagged.getOrDefault(VENT, new double[axis.tagCount()]);
+        double toDistillate = 0, toVent = 0;
+        for (int t = 0; t < axis.tagCount(); t++) {
+            if (axis.tags().get(t).tagClass() != com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED || axis.accountAt(t)) continue;
+            toDistillate += head.total(t) + dGave[t];
+            toVent += Math.abs(vent.total(t)) + Math.abs(vGave[t]);
+        }
+        var after = worldTags(rig);
+        double worst = 0;
+        // An outlet that gives beyond its account (OVERDRAWN, logged with its moles) makes that excess: the world gains it, by tag.
+        double overdrawn = 0;
+        for (int t = 0; t < before.length; t++) {
+            double made = rig.stills.overdrawn.getOrDefault(axis.tags().get(t).id(), 0.);
+            overdrawn += made;
+            worst = Math.max(worst, Math.abs(after[t] - before[t] - made) / Math.max(Math.abs(before[t]), 1e-300));
+        }
+        System.out.printf(Locale.ROOT, "WP7B_SPILL spill energy %.4e J; dissolved tags to the distillate %.6e kg, to the vent %.3e kg; closure %.3e net of %.3e kg overdrawn (%d tags beyond tolerance)%n", spilled, toDistillate, toVent, worst, overdrawn, rig.stills.overdrawnTags);
+        assertTrue(spilled > 0, "the brimful pot spilled");
+        assertTrue(toDistillate > 0, "the spill's dissolved tags reach the distillate");
+        assertEquals(0, toVent, 1e-15 * toDistillate, "none to the vent");
+        assertTrue(worst < 1e-12, "every tag closes: " + worst);
+    }
+
+    /**
+     * WP7b: a still dismantled books its accounts' tags as destroyed by id (an account of none stated made explicit first),
+     * and the world's tags close across it.
+     */
+    @Test
+    void aDismantledStillBooksItsAccountsTagsAsDestroyed() {
+        var rig = crudeStill(true, .6, 300);
+        var axis = rig.model.tagModel();
+        rig.run(1500);
+        var before = worldTags(rig);
+        var accounts = rig.ledger.accountTags(axis);
+        var destroyed0 = rig.ledger.snapshot().destroyed().tagMasses();
+        assertTrue(accounts.getOrDefault("sulfur", 0.) > 0, "the accounts hold sulfur: " + accounts);
+        rig.ledger.removeStill(POT, Stills.explicit(rig.ledger.still(POT), axis));
+        var destroyed = rig.ledger.snapshot().destroyed().tagMasses();
+        for (var e : accounts.entrySet())
+            assertEquals(e.getValue(), destroyed.getOrDefault(e.getKey(), 0.) - destroyed0.getOrDefault(e.getKey(), 0.), 1e-12 * Math.abs(e.getValue()), e.getKey() + " booked destroyed");
+        var after = worldTags(rig);
+        for (int t = 0; t < before.length; t++)
+            assertEquals(before[t], after[t], 1e-12 * Math.max(Math.abs(before[t]), 1e-300), axis.tags().get(t).id() + " closes across the removal");
+        System.out.printf(Locale.ROOT, "WP7B_REMOVED sulfur in the accounts %.6e kg, booked %.6e kg%n", accounts.get("sulfur"), destroyed.getOrDefault("sulfur", 0.) - destroyed0.getOrDefault("sulfur", 0.));
+        // A still whose account holds moles with no tags stated is refused: its owner states them first.
+        int m = rig.model.componentCount();
+        var held = new double[m];
+        held[0] = 1;
+        rig.ledger.still(StillUnit.built(POT, WATER, DISTILLATE, VENT, 0, new BatchStill.Design(VOLUME, BatchStill.Heater.SOLID, true, 0), m).withAccounts(new Account(held, 0), Account.empty(m)));
+        assertThrows(IllegalStateException.class, () -> rig.ledger.removeStill(POT, rig.ledger.still(POT)));
+    }
+
+    /**
+     * A still whose pot has left the registry the way the world removes it (in neither the latest nor the active registry)
+     * leaves with its accounts' tags stated: the destroyed total gains exactly the head's and the vent's moles, energy and
+     * tag masses by id, and nothing throws. Facts of other material than the stored ones are refused.
+     */
+    @Test
+    void aStillWhosePotLeftTheRegistryIsBookedDestroyed() {
+        var rig = crudeStill(true, .6, 300);
+        var axis = rig.model.tagModel();
+        rig.run(1500);
+        var leaving = Stills.explicit(rig.ledger.still(POT), axis);
+        long next = rig.ledger.nextIdentity();
+        var queued = rig.ledger.queue(List.of(new WorldTopologyLedger.Edit(POT, null)), Set.of(POT), next);
+        rig.ledger.commit(queued);
+        rig.ledger.commit(rig.ledger.applyBatch(List.of(queued.event().id()), List.of(), List.of(), rig.model.molecularWeights(), axis, next));
+        assertFalse(rig.ledger.latest().containsKey(POT), "the pot left the latest registry");
+        assertFalse(rig.ledger.active().containsKey(POT), "the pot left the active registry");
+        assertThrows(IllegalArgumentException.class, () -> rig.ledger.still(leaving), "an install still asks for a registered pot");
+        int m = rig.model.componentCount();
+        var other = new double[m];
+        other[0] = 1;
+        assertThrows(IllegalArgumentException.class, () -> rig.ledger.removeStill(POT, leaving.withAccounts(new Account(other, 0), leaving.venting())), "other material is refused");
+        assertThrows(IllegalArgumentException.class, () -> rig.ledger.removeStill(POT, null), "no facts are refused");
+        var before = rig.ledger.snapshot().destroyed();
+        assertSame(leaving, assertDoesNotThrow(() -> rig.ledger.removeStill(POT, leaving)));
+        assertNull(rig.ledger.still(POT), "the still is gone");
+        var after = rig.ledger.snapshot().destroyed();
+        var head = leaving.head().moles();
+        var vent = leaving.venting().moles();
+        for (int c = 0; c < m; c++) assertEquals(before.moles()[c] + head[c] + vent[c], after.moles()[c], 0, "component " + c);
+        assertEquals(before.totalEnergy() + leaving.head().energy() + leaving.venting().energy(), after.totalEnergy(), 0, "energy");
+        var expected = new TreeMap<>(before.tagMasses());
+        assertNotNull(leaving.headTags(), "the head's tags are stated");
+        assertNotNull(leaving.ventingTags(), "the vent's tags are stated");
+        for (var tags : new AccountTags[]{leaving.headTags(), leaving.ventingTags()})
+            for (var e : tags.byId().entrySet()) {
+                double kg = 0;
+                for (double x : e.getValue()) kg += x;
+                if (kg != 0) expected.merge(e.getKey(), kg, Double::sum);
+            }
+        assertEquals(expected, after.tagMasses(), "tag masses by id");
+        assertTrue(expected.getOrDefault("sulfur", 0.) > before.tagMasses().getOrDefault("sulfur", 0.), "the accounts carried sulfur");
+        assertNull(rig.ledger.removeStill(POT, leaving), "a still not stored returns null");
+    }
+
+    /**
+     * WP7b-1: a pot of the medium crude's cuts whose tags are stated, every one 0 kg (so the tag pass runs), distils: the vent
+     * carries no tag, so no booking crosses, and the head and vent accounts hold 0 kg of every tag; each tag over the world
+     * stays constant. Before, a missing booking read as a skipped pass and the arrival took its moles' default profile.
+     */
+    @Test
+    void aPotStatedWithNoTagsGivesAHeadWithNoTags() {
+        var rig = crudeStill(false, true, .6, 300);
+        var axis = rig.model.tagModel();
+        var charge = axis.defaults(rig.potNode().inventory().moles());
+        var before = worldTags(rig);
+        rig.run(3000);
+        var after = worldTags(rig);
+        var u = rig.unit();
+        assertNotNull(u.headTags(), "the head's account is explicit");
+        var head = account(rig, u.headTags(), u.head());
+        var vent = account(rig, u.ventingTags(), u.venting());
+        var dGave = rig.tagged.getOrDefault(DISTILLATE, new double[axis.tagCount()]);
+        var vGave = rig.tagged.getOrDefault(VENT, new double[axis.tagCount()]);
+        var dMoles = rig.given.getOrDefault(DISTILLATE, new double[rig.model.componentCount()]);
+        var vMoles = rig.given.getOrDefault(VENT, new double[rig.model.componentCount()]);
+        var arrived = new double[dMoles.length];
+        for (int c = 0; c < arrived.length; c++) arrived[c] = dMoles[c] + vMoles[c] + u.head().moles()[c] + u.venting().moles()[c];
+        double arrivedKg = kg(rig, arrived);
+        assertTrue(arrivedKg > 1, "the pot boiled: " + arrivedKg + " kg");
+        double worst = 0, held = 0;
+        for (int t = 0; t < axis.tagCount(); t++) {
+            double scale = Math.max(charge.total(t), 1e-300);
+            worst = Math.max(worst, Math.abs(after[t] - before[t]) / scale);
+            assertEquals(before[t], after[t], 1e-12 * scale, axis.tags().get(t).id() + " is constant over the world");
+            held += Math.abs(head.total(t)) + Math.abs(vent.total(t)) + Math.abs(dGave[t]) + Math.abs(vGave[t]);
+        }
+        int sulfur = tag(rig, "sulfur");
+        double wouldBe = axis.defaults(arrived).total(sulfur);
+        System.out.printf(Locale.ROOT, "WP7B1_ZERO arrived %.4f kg; tags at the head (accounts and gifts) %.3e kg; world drift worst %.3e of the charge's default profile; the default profile's sulfur on what arrived %.6e kg (%.4f wt%%)%n",
+                arrivedKg, held, worst, wouldBe, 100 * wouldBe / arrivedKg);
+        assertEquals(0, held, 0, "no tag reaches the head");
     }
 
     private static void print(String what, Rig rig) {

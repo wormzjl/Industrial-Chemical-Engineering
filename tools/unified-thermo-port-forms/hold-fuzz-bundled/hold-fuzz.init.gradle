@@ -18,6 +18,11 @@ gradle.projectsEvaluated {
         systemProperty 'holdFuzz.strict', root.findProperty('holdFuzzStrict') ?: 'false'
         systemProperty 'holdFuzz.defaults', root.findProperty('holdFuzzDefaults') ?: 'false'
         systemProperty 'holdFuzz.counters', root.findProperty('holdFuzzCounters') ?: 'false'
+        // -PholdFuzzHot=true: crude generators at 703 to 753 K from the same draw; -PholdFuzzCoking=true: the walls and the
+        // reactions wired as FluidWorldAuthority does, the crude's contents stated (batch 2026-11-16-solute-reaction-system, WPC-1).
+        systemProperty 'holdFuzz.hot', root.findProperty('holdFuzzHot') ?: 'false'
+        systemProperty 'holdFuzz.coking', root.findProperty('holdFuzzCoking') ?: 'false'
+        systemProperty 'holdFuzz.materialise', root.findProperty('holdFuzzMaterialise') ?: 'false'
         // -PholdFuzzTimeScale=<1..72>: the time factor; unset, HoldFuzzTest takes the game's default (SimulationTime.DEFAULT_FACTOR, 4).
         if (root.findProperty('holdFuzzTimeScale')) systemProperty 'holdFuzz.timeScale', root.findProperty('holdFuzzTimeScale')
         systemProperty 'holdFuzz.pipeBetween', root.findProperty('holdFuzzPipeBetween') ?: 'true'

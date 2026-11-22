@@ -322,20 +322,28 @@ class FluidPacketCodecTest {
         var state=new FluidView.State(200000,298.15,1,10,new double[]{1,0,0},amounts,SolidInventory.EMPTY,10);
         var tank=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(10,5),new FluidView.CarryOver(0.0,.395,null));
         var gson=new Gson();
-        java.util.function.Function<FluidView.Tank,String> json=t->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(t),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
+        var plain=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325);
+        java.util.function.Function<FluidView.Contents,String> json=c->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(plain).withContents(c),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
+        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,true);
+        var reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,2.56,false);
+        var waterOnly=FluidView.Contents.of(reading);
+        assertNull(waterOnly.sulfur());assertEquals(2.56,waterOnly.ph());
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try {
-            FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,new FluidNetwork.LivePayload(3,9,json.apply(tank)));
-            var decoded=FluidNetwork.decodeLive(FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer).json());
-            assertEquals(tank,decoded.view().tank());
+            FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,new FluidNetwork.LivePayload(3,9,json.apply(full)));
+            var view=FluidNetwork.decodeLive(FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer).json()).view();
+            assertEquals(full,view.contents());assertEquals(plain,view.tank());
         }finally{buffer.release();}
-        var plain=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325);
-        var without=FluidNetwork.decodeLive(json.apply(plain)).view().tank();
-        assertEquals(plain,without);assertNull(without.carried());
-        var above=com.google.gson.JsonParser.parseString(json.apply(tank)).getAsJsonObject();
-        above.getAsJsonObject("view").getAsJsonObject("tank").getAsJsonObject("carried").addProperty("oilInWater",1.5);
-        var rejected=assertThrows(RuntimeException.class,()->FluidNetwork.decodeLive(above.toString()));
-        assertTrue(FluidNetwork.reason(rejected).contains("Invalid carry-over presentation"));
+        String missing=json.apply(waterOnly);
+        assertFalse(missing.contains("NaN"),"no NaN literal on the wire");assertFalse(missing.contains("\"sulfur\""),"a missing row is left out");
+        assertEquals(waterOnly,FluidNetwork.decodeLive(missing).view().contents());
+        assertNull(FluidNetwork.decodeLive(json.apply(null)).view().contents());
+        // A generator's view (WP9 P4) carries its contents the same way, with no tank.
+        String generator=gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.GENERATOR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withContents(full),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
+        var back=FluidNetwork.decodeLive(generator).view();
+        assertEquals(full,back.contents());assertNull(back.tank());
+        assertNull(FluidView.Contents.of(null));
+        assertThrows(IllegalArgumentException.class,()->new FluidView.Contents(Double.POSITIVE_INFINITY,null,null,null,null,null,null,null,null,null,null,true));
     }
 
     // ---------------- distinct static and live payloads ----------------
@@ -358,7 +366,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-26",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-27",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -447,8 +455,8 @@ class FluidPacketCodecTest {
     }
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
-        // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion).
-        assertEquals("icheme-26",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion), icheme-27 since the solute readings (batch 2026-11-16-solute-reaction-system).
+        assertEquals("icheme-27",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);
@@ -728,7 +736,7 @@ class FluidPacketCodecTest {
      */
     @Test void theNoiseAnswerRoundTripsAndHoldsAtMostSixteenSources() {
         var sources=new java.util.ArrayList<Noise.Source>();
-        for(var kind:Noise.Kind.values())sources.add(new Noise.Source(new BlockPos(kind.ordinal(),70,-9),kind,70+kind.ordinal()*4.5f,.5f+kind.ordinal()*.1f));
+        for(var kind:Noise.Kind.values())sources.add(new Noise.Source(new BlockPos(kind.ordinal(),70,-9),kind,70+kind.ordinal()*4f,.5f+kind.ordinal()*.1f));
         var answer=new FluidNetwork.NoiseSources(sources);
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try{

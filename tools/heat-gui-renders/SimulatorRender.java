@@ -393,12 +393,21 @@ public final class SimulatorRender {
     private static FlowsheetRun tourRun;
 
     private static void door(GuiPrototypes.Door d, Door door) {
+        door(d, door, false);
+    }
+
+    /** {@link #door(GuiPrototypes.Door, Door)}; with {@code scrolls} its columns scroll in their view as the screen's do ({@code GuiPrototypes.doorColumn}), at the end where the page asks. */
+    private static void door(GuiPrototypes.Door d, Door door, boolean scrolls) {
         var box = DoorFrame.back(d.c, d.skin, door, d.w, d.h);
         d.skin.iconKey(d.c, com.wormzjl.icheme.client.gui.common.CalculatorColumn.theme(d.w), Skin.Icon.THEME, false);
         var tabs = DoorFrame.tabs(door, d.w);
         for (int i = 0; i < door.tabs().size(); i++) d.skin.button(d.c, tabs.get(i), door.tabs().get(i).text(), SimulatorPage.press(door.tabs().get(i)), false);
         var areas = DoorFrame.areas(door, d.w, d.h);
         for (int i = 0; i < areas.size(); i++) {
+            if (scrolls) {
+                GuiPrototypes.doorColumn(d, DoorFrame.columns(door, d.w).get(i), areas.get(i), door.values(), "door " + d.w + " by " + d.h);
+                continue;
+            }
             d.c.clip(areas.get(i));
             rows(d, DoorFrame.columns(door, d.w).get(i), areas.get(i).x(), areas.get(i).y(), areas.get(i).w(), door.values());
             d.c.unclip();
@@ -1028,6 +1037,42 @@ public final class SimulatorRender {
      * reduced density 0.7, sized by Size all (Auto proposes a plunger pump: its suction is lighter than the centrifugal pump's
      * density row), and the same pump kept a centrifugal pump (its Suction density row yellow); the pump's door.
      */
+    /** The electric desalter (WP6 P5a): the medium crude with 5 % wash water at 120 °C and 10 bar, its door's tabs and its Sizing tab after Size all. */
+    private static void desalter(Path out) throws Exception {
+        var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
+        var thermo = new FlowThermo(model, CATALOG, NETWORK, () -> {
+        });
+        var feed = crude(393.15, 10e5);
+        double oil = 0;
+        for (var e : feed.amounts().entrySet()) oil += e.getValue() * thermo.molarMass(model.components().indexOf(e.getKey()));
+        var amounts = new LinkedHashMap<>(feed.amounts());
+        amounts.merge("Water", .05 * oil / thermo.waterMass(), Double::sum);
+        var sheet = new Sheet().unit("V-101", "desalter", 220, 90, SheetEditor.defaults("desalter", () -> null))
+                .feed("CRUDE", "V-101", "in", new Flowsheet.Feed(393.15, 10e5, amounts, List.of(), new com.google.gson.JsonObject(),
+                        // WP6 P5b: the medium crude's assay, 91 mg/kg of chloride, 0.1667 of it hydrolysable, so the door's Removed reads.
+                        new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667))), 100, 100).product("OIL", "V-101", "oil", 360, 60).product("BRINE", "V-101", "brine", 360, 140).build();
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
+        var unit = all.sized().units().get("V-101");
+        System.out.printf("desalter: run %s, readings %s, size %s, %s%n", run.status(), run.reports().get("V-101").readings(), unit == null ? "unsized" : unit.size(), unit == null ? "" : unit.rating().readings());
+        var finished = new SimulatorHost.Finished(all.sheet(), all.run(), 1);
+        var host = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true), null);
+        // The least window, 464 by 254: the door column scrolls in its view, opened and at its end (references/fit-and-scale.md).
+        for (var skin : SKINS) {
+            var pages = new ArrayList<BufferedImage>();
+            var names = new ArrayList<String>();
+            for (int tab = 0; tab < 2; tab++)
+                for (boolean end : new boolean[]{false, true}) {
+                    var door = unitDoor(new Scene(sheet, run, 3.6, new Host(false, null)), "V-101", tab);
+                    pages.add(GuiPrototypes.render(new GuiPrototypes.Prototype("desalter-door", SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H, (d, s) -> d.c.batch(() -> door(d, door, true)), true), skin, end));
+                    names.add((tab == 0 ? "The desalter's Design tab" : "Its Streams tab") + (end ? ", scrolled to its end" : ", opened") + (skin == PanelSkin.LIGHT ? " (light door)" : " (dark door)"));
+                }
+            SimulatorPrototypes.stack(out.resolve("desalter-door" + (skin == PanelSkin.LIGHT ? "" : "-dark") + ".png"), names, pages, List.of());
+        }
+        sheet(out, "desalter-sizing", W, H, List.of("Size all: Auto proposes the desalter"), List.of(sized(host, s -> s.sizing.unit = "V-101")));
+    }
+
     private static void plunger(Path out) throws Exception {
         var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
         var thermo = new FlowThermo(model, CATALOG, NETWORK, () -> {
@@ -1295,7 +1340,11 @@ public final class SimulatorRender {
         if (scroll != null) {
             if (!d.end && d.skin == PanelSkin.LIGHT) System.out.printf(java.util.Locale.ROOT, "column door %d by %d: glass content %d px in a %d px view (%d wide)%n", d.w, d.h, scroll.content(), box.h(), box.w());
             if (d.end && scroll.max() > 0) {
-                while (scroll.offset() < scroll.max()) scroll.wheel(box.x() + 2, box.y() + 2, -1);
+                // At the glass's foot, inside a view that leaves key rows above it (a stream's Contents table); stops where the view does not move.
+                for (int was = -1; scroll.offset() < scroll.max() && scroll.offset() != was; ) {
+                    was = scroll.offset();
+                    scroll.wheel(box.x() + 2, box.bottom() - 2, -1);
+                }
                 box = DoorFrame.back(d.c, d.skin, door, d.w, d.h);
             }
         }
@@ -1376,6 +1425,177 @@ public final class SimulatorRender {
                 List.of(sized(sized, s -> s.sizing.unit = "B-101"), sized(sized, s -> s.sizing.unit = "B-102")));
     }
 
+    /**
+     * WP8e (batch 2026-11-16-solute-reaction-system, the owner's picks A for all four): on the sample whose CRUDE feed states the
+     * medium crude, the feed's Crude group, RESIDUE's and WATER's Contents key, H-101's and T-101's Reactions group, and the Materials
+     * tab on a real Size all; at the least window (464 by 254) and the smallest GUI window (320 by 240), each opened and scrolled to its end.
+     */
+    private static void wp8e(Path out) throws Exception {
+        var plain = sample();
+        var streams = new ArrayList<Flowsheet.Stream>();
+        for (var s : plain.streams()) {
+            if (s.id().equals("CRUDE")) {
+                var f = s.feed();
+                var crude = new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667));
+                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), crude), s.route(), s.unknown());
+            }
+            streams.add(s);
+        }
+        var sheet = new Flowsheet(plain.basis(), plain.units(), streams, plain.settings(), plain.sizing(), plain.unknown());
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        System.out.printf("wp8e sample: %s, log %s%n", run.status(), run.log());
+        wp8eCrude(sheet);
+        var thermo = new FlowThermo(FluidThermodynamics.forNetwork(CATALOG, NETWORK), CATALOG, NETWORK, () -> {
+        });
+        var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
+        var rows = MaterialRuntime.with(CATALOG, NETWORK, () -> com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.rate(all.sheet(), all.run(), thermo, all.sized()));
+        var finished = new SimulatorHost.Finished(all.sheet(), all.run(), 3.6);
+        var host = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true, rows), null);
+        // The whole stream's Contents under its composition (CONTENTS_DISPLAY_REVIEW.md): opened on its phase, at the end its glass scrolled to the Contents.
+        java.util.function.BiFunction<String, Integer, BiConsumer<GuiPrototypes.Door, Skin>> contents = (id, phase) -> (d, skin) -> {
+            var view = new Door.View();
+            view.phase = phase;
+            view.phasePicked = true;
+            var door = StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), id, view);
+            if (d.end) {
+                slottedDoor(d, door);
+                view.glass.scrollTo(Integer.MAX_VALUE);
+            }
+            slottedDoor(d, door);
+        };
+        // Paste A: the RESIDUE's copy (its carriers' own tags) pasted into the CRUDE feed; the Crude group reads the stated contents.
+        var residue = run.streams().get("RESIDUE");
+        var residueAmounts = new java.util.LinkedHashMap<String, Double>();
+        for (int c = 0; c < residue.amounts().length; c++) if (residue.amounts()[c] > 0) residueAmounts.put(FLUIDS.axis().get(c), residue.amounts()[c]);
+        var copy = new com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.Held("RESIDUE", residueAmounts, residue.temperature(), residue.pressure(), null)
+                .withTags(com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.tags(com.wormzjl.icheme.client.gui.flowsheet.StreamContents.contents(FLUIDS.model(), residue)));
+        var pastedStreams = new ArrayList<Flowsheet.Stream>();
+        for (var s : sheet.streams()) {
+            if (s.id().equals("CRUDE"))
+                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.paste(copy, s.feed(), FLUIDS.axis(), false).feed(), s.route(), s.unknown());
+            pastedStreams.add(s);
+        }
+        var pasted = new Flowsheet(sheet.basis(), sheet.units(), pastedStreams, sheet.settings(), sheet.sizing(), sheet.unknown());
+        System.out.printf("wp8e pasted CRUDE crude: %s%n", pasted.streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed().crude().carriers().keySet());
+        // The sheet runs again on the pasted feed, so its door's composition and Contents are the pasted feed's, as in game.
+        var pastedRun = FlowsheetEngine.run(pasted, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        System.out.printf("wp8e pasted run: %s, log %s%n", pastedRun.status(), pastedRun.log());
+        var titles = List.of("CRUDE: the Crude group", "RESIDUE: its Contents under the composition", "WATER: its Contents under the composition", "H-101: the Reactions group", "T-101: the Reactions group",
+                "CRUDE pasted from RESIDUE: the stated contents");
+        List<BiConsumer<GuiPrototypes.Door, Skin>> doors = List.of(
+                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "CRUDE", new Door.View())),
+                contents.apply("RESIDUE", 0),
+                contents.apply("WATER", 1),
+                (d, skin) -> scrolledDoor(d, UnitDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "H-101", new Door.View())),
+                (d, skin) -> scrolledDoor(d, ColumnDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "T-101", new Door.View())),
+                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(pasted, pastedRun, 3.6, new Host(false, null)).context(), "CRUDE", new Door.View())));
+        BiConsumer<GuiPrototypes.Door, Skin> materials = scene(host.rated().sheet(), host.finished().run(), host.finished().seconds(), host, s -> {
+            s.tab = SimulatorFrame.Tab.METALLURGY;
+            s.materials.unit = "T-101";
+        });
+        for (int[] size : new int[][]{{464, 254}, {320, 240}})
+            for (var skin : SKINS) {
+                var pages = new ArrayList<BufferedImage>();
+                var names = new ArrayList<String>();
+                for (int i = 0; i < doors.size(); i++)
+                    for (boolean end : new boolean[]{false, true}) {
+                        var body = doors.get(i);
+                        pages.add(GuiPrototypes.render(new GuiPrototypes.Prototype("wp8e " + size[0] + " | " + titles.get(i), size[0], size[1], (d, s) -> d.c.batch(() -> body.accept(d, s)), true), skin, end));
+                        names.add(titles.get(i) + (end ? ", scrolled to its end" : ", opened") + (skin == PanelSkin.LIGHT ? " (light door)" : " (dark door)"));
+                    }
+                pages.add(page("wp8e " + size[0] + " | materials", size[0], size[1], skin, materials));
+                names.add("The Materials tab, T-101 picked" + (skin == PanelSkin.LIGHT ? " (light)" : " (dark)"));
+                SimulatorPrototypes.stack(out.resolve("wp8e-" + size[0] + (skin == PanelSkin.LIGHT ? "" : "-dark") + ".png"), names, pages, List.of());
+            }
+        // The doors at the simulator's door size, where each column shows whole (the Crude group stands mid-column at the least windows).
+        sheet(out, "wp8e-door", DW, DH, titles, doors);
+    }
+
+    /**
+     * The even re-spread (CONTENTS_DISPLAY_REVIEW.md): the RESIDUE's stream door on WP8e's sample (the CRUDE feed states the
+     * medium crude) at the least window, its lightest cut row hovered, so the hover shows the cut's own salt; prints each
+     * cut's salt per kg. {@code -Donly=even}.
+     */
+    private static void evenRespread(Path out) throws Exception {
+        var plain = sample();
+        var streams = new ArrayList<Flowsheet.Stream>();
+        for (var s : plain.streams()) {
+            if (s.id().equals("CRUDE")) {
+                var f = s.feed();
+                var crude = new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667));
+                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), crude), s.route(), s.unknown());
+            }
+            streams.add(s);
+        }
+        var sheet = new Flowsheet(plain.basis(), plain.units(), streams, plain.settings(), plain.sizing(), plain.unknown());
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        var contents = com.wormzjl.icheme.client.gui.flowsheet.StreamContents.contents(FLUIDS.model(), run.streams().get("RESIDUE"));
+        var line = new StringBuilder("even RESIDUE salt kg/kg:");
+        for (var carrier : contents.carriers()) if (carrier.kgPerKg("salt") > 0) line.append(String.format(java.util.Locale.ROOT, " %s=%.6g", carrier.component(), carrier.kgPerKg("salt")));
+        System.out.println(line);
+        BiConsumer<GuiPrototypes.Door, Skin> hovered = (d, skin) -> {
+            var view = new Door.View();
+            view.phase = 0;
+            view.phasePicked = true;
+            var door = StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "RESIDUE", view);
+            slottedDoor(d, door);
+            var box = DoorFrame.back(d.c, d.skin, door, d.w, d.h);
+            var g = DoorFrame.glass(door, d.w, d.h);
+            var slots = new com.wormzjl.icheme.client.gui.common.kit.Rect(g.x() + 3, g.y() + 3, g.w() - 6, g.h() - 7);
+            for (var slot : door.glass().slots(slots)) {
+                if (slot.button()) d.skin.button(d.c, slot.rect(), slot.text(), slot.latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+                else d.skin.field(d.c, slot.rect(), slot.text(), slot.hint() == null ? "" : slot.hint(), false);
+            }
+            int hx = box.x() + 20;
+            for (int y = box.y(); y < box.bottom(); y++) {
+                var hint = door.glass().hint(box, hx, y);
+                if (hint == null || hint.isBlank()) continue;
+                if (d.skin == PanelSkin.LIGHT) System.out.println("even hover at y " + y + ": " + hint.replace('\n', '|'));
+                tooltip(d, hint, d.w - 4, y + 12);
+                break;
+            }
+        };
+        sheet(out, "even-respread-residue-light-cut", 464, 254, List.of("RESIDUE: its lightest cut's row hovered"), List.of(hovered));
+    }
+
+    /** Prints the CRUDE feed's salt and hydrolysable chloride per kg of oil, the Crude group's Salt (the Contents' mg of sodium chloride per kg), and what typing 150.0 writes. */
+    private static void wp8eCrude(Flowsheet sheet) {
+        var axis = com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(CATALOG, FLUIDS.model());
+        var feed = sheet.streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
+        var moles = new double[FLUIDS.axis().size()];
+        for (var e : feed.amounts().entrySet()) moles[FLUIDS.axis().indexOf(e.getKey())] = e.getValue();
+        var salt = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
+        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, FLUIDS.axis(), feed.crude(), moles, salt, 150.0))) {
+            var model = axis.tags();
+            var tags = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(model, FLUIDS.axis(), crude, moles);
+            double oil = 0, s = 0, h = 0;
+            int ts = model.indexOf("salt"), th = model.indexOf("hydrolysable_chloride");
+            for (int c = 0; c < moles.length; c++) {
+                if (c == model.water()) continue;
+                oil += moles[c] * model.molarMassAt(c);
+                s += tags.get(ts, c);
+                h += tags.get(th, c);
+            }
+            var r = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.reading(axis, FLUIDS.axis(), crude, moles);
+            System.out.printf(java.util.Locale.ROOT, "wp8e CRUDE targets %s factors %s: salt %.4g kg/kg oil (%.1f mg/kg), hydrolysable_chloride %.4g kg/kg (%.1f mg/kg); Contents salt %.2f mg NaCl/kg, hydrolysable %.1f mg/kg%n",
+                    crude.targets(), crude.factors(), s / oil, 1e6 * s / oil, h / oil, 1e6 * h / oil, r.salt(), r.hydrolysableChloride());
+        }
+    }
+
+    /** {@link #scrolledDoor}, then the glass's own keys (a stream's phase keys) as the screen places them on the panel skin's glass. */
+    private static void slottedDoor(GuiPrototypes.Door d, Door door) {
+        scrolledDoor(d, door);
+        var g = DoorFrame.glass(door, d.w, d.h);
+        var box = new com.wormzjl.icheme.client.gui.common.kit.Rect(g.x() + 3, g.y() + 3, g.w() - 6, g.h() - 7);
+        for (var slot : door.glass().slots(box)) {
+            if (slot.button()) d.skin.button(d.c, slot.rect(), slot.text(), slot.latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+            else d.skin.field(d.c, slot.rect(), slot.text(), slot.hint() == null ? "" : slot.hint(), false);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         HeatDiagramRender.lang = HeatDiagramRender.lang(Path.of(args[0]));
         FLUIDS = fluids(InformationDetail.NORMAL);
@@ -1415,6 +1635,15 @@ public final class SimulatorRender {
             tours(out);
             return;
         }
+        // -Donly=wp8e: the simulator's pages of batch 2026-11-16-solute-reaction-system, WP8e, on the sample with a crude feed.
+        if ("even".equals(System.getProperty("only"))) {
+            evenRespread(out);
+            return;
+        }
+        if ("wp8e".equals(System.getProperty("only"))) {
+            wp8e(out);
+            return;
+        }
         var sheet = sample();
         long start = System.nanoTime();
         var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
@@ -1434,6 +1663,11 @@ public final class SimulatorRender {
         // -Donly=dense: a pump on dense carbon dioxide (batch 2026-11-15-supercritical-fluids, S5).
         if ("dense".equals(System.getProperty("only"))) {
             dense(out);
+            return;
+        }
+        // -Donly=desalter: the electric desalter's door and sizing (batch 2026-11-16-solute-reaction-system, WP6 P5a).
+        if ("desalter".equals(System.getProperty("only"))) {
+            desalter(out);
             return;
         }
         // -Donly=plunger: the Pump tile's plunger pump on dense carbon dioxide (batch 2026-11-15-supercritical-fluids, S8).

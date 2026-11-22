@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_oxidation",
+  "revision": "hydrogen_oxidation-r1",
+  "source": "A step of the combustion and gasification mechanism (batch 2026-11-16-solute-reaction-system, CK-1, COMBUSTION_PLAN.md section 3): H2 + 1/2 O2 -> H2O, the third step of W. P. Jones, R. P. Lindstedt, \"Global reaction schemes for hydrocarbon combustion\", Combust. Flame 73 (1988) 233, as tabulated in ACS Omega 6 (2021) 23643, table 3 (an open-access paper): A 6.8e15 (kmol, m3, s) times T^-1, E 40 kcal/mol, orders H2 0.25 and O2 1.5 (the table’s hydrogen order 0.5 does not fit its own constant’s units; 0.25 does). Converted to mol, m3, s: A_SI = A x 1000^(1 - sum of orders) from kmol, m3, s; E/R from kcal/mol with R 1.98720425864e-3 kcal/(mol K). K1: one global mechanism for every fuel, its four gas steps for game-level burn-out and emissions, no flame speed. K2: the gas steps were fitted on flames above 1 000 K and are used from 500 °C, with a notice.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "phase": "gas",
+    "species": [
+      {
+        "compound": "Hydrogen",
+        "coefficient": -1
+      },
+      {
+        "compound": "Oxygen",
+        "coefficient": -0.5
+      },
+      {
+        "compound": "Water",
+        "coefficient": 1
+      }
+    ],
+    "pre_exponential": 38239210112900.0,
+    "temperature_exponent": -1,
+    "activation_kelvin": 20128.78134,
+    "orders": [
+      {
+        "compound": "Hydrogen",
+        "order": 0.25
+      },
+      {
+        "compound": "Oxygen",
+        "order": 1.5
+      }
+    ],
+    "reversible": false,
+    "fitted_from_kelvin": 1000
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

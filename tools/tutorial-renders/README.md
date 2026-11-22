@@ -68,7 +68,7 @@ owner's choice and the default), `-DiconCases=true` (only `icons-cases.png`, the
 ## Entry points
 
 - `render.init.gradle`: tasks `renderTutorial` (`TutorialRender`), `renderTutorialGuide` (`GuideRender`, and with
-  `-PtutorialGuideOnly=p5|p5b|p6` `PageRender`, `StageBRender`, `CoverageRender`), `renderTutorialIcons` (`IconRender`).
+  `-PtutorialGuideOnly=p5|p5b|p6|solute` `PageRender`, `StageBRender`, `CoverageRender`, `SoluteRender`), `renderTutorialIcons` (`IconRender`).
   The source set compiles this folder and `tools/heat-gui-renders` (less `FieldGuideIcon.java`) against the main and
   test outputs; the cards are `client/gui/tutorial/cards` since e6fe48dc8.
 - `FieldGuideIcon.java`: a single-file program (`java tools/tutorial-renders/FieldGuideIcon.java <png>`).
@@ -121,3 +121,4 @@ a look in the game, from the worktree root: `git apply tools/tutorial-renders/fi
   source path, `src/main/resources` on the class path): every chapter's list at 464 by 254 light and dark and at 312 by
   232, every photo in the viewer, three at 312 by 232. `HeatDiagramRender.Java2dCanvas` draws a `textures/tutorial/`
   sprite in its own colours.
+- 2026-11-22, batch `2026-11-16-solute-reaction-system` (merge preparation): `SoluteRender.java`, run as `renderTutorialGuide -PtutorialGuideOnly=solute`. It renders the batch's changed steps with each one current, the contents card (every row pressed), the glossary hovers of its seven terms (the box is the render's, not the game's tooltip), the desalter's page, the Operation tour and the vessel Overview tour, at 464 by 254 and 312 by 232, light and dark. `CoverageRender.device` is package-private for it.

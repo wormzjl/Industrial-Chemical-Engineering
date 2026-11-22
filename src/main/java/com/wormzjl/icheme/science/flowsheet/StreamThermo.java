@@ -10,4 +10,9 @@ public interface StreamThermo {
      * follows. {@code temperatureGuess} (K) starts the search. A failure throws, and the step falls back to a plain pass.
      */
     FlowStream atEnthalpy(double pressure, double enthalpy, double[] amounts, double temperatureGuess, SolidInventory solids);
+
+    /** Compound {@code c}'s molar mass, kg/mol, for a tear's tag floor (WP8a); NaN where the thermo does not say: every tag is judged. */
+    default double molarMass(int c) {
+        return Double.NaN;
+    }
 }

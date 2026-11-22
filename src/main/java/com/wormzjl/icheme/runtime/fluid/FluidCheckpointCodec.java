@@ -123,10 +123,21 @@ import java.util.function.Function;
  * island's heat page still reads it after a load.</p>
  * <p>53 (batch 2026-11-17-three-phase-separator): a node's vessel geometry carries its {@code demister} after its boot
  * length.</p>
+ * <p>54 (batch 2026-11-16-solute-reaction-system, WP2c): every graph node's state (vessels, junctions, fixed nodes; the
+ * awake graph, a certificate's base and its interval's starting graph) ends with its optional tags: a flag, then the tag
+ * count and per tag its sparse amounts on the island's basis; a count other than the island model's tag axis fails the
+ * state. The last solved interval ends with its tag bookings: per booking its node, its boundary kind's ordinal, its
+ * direction (+1 or -1, as {@code u8} plus one) and its amounts as a node's tags. WPK-3, under the same number: a
+ * connection's filter flag byte carries two bits, bit 0 a filter follows (as before), bit 1 its reaction heat follows (J/kg,
+ * f64, a slice input, after the filter's fields; written only for a heat other than 0); a flag above 3 is refused, and a
+ * byte written before (0 or 1) reads as it did, with no reaction heat. A boundary may be of kind {@code REACTION} (its
+ * ordinal, appended). T3 stage 2, the same number: heat law tag 6, a fired coil with a reaction heat (its five fields as
+ * tag 2, then its reaction heat, J/kg, f64, a slice input), written only for a heat other than 0; a coil without one is
+ * tag 2 as before.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
-    public static final int VERSION=53;
+    public static final int VERSION=54;
     /** The most wall cells a saved heat side holds (crossflow 64, Standard 8, an air cooler's flat wall 1). */
     private static final int MAXIMUM_WALL_CELLS=64;
     /** The envelope: the core record's frame, the unit header and the section layout. Frozen. */
@@ -338,9 +349,11 @@ public final class FluidCheckpointCodec {
      * itself and the graph it started from), not its materialised state. The certificate's starting graph is written as
      * "the same graph" or as a state over the same topology whenever it is.
      */
-    static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components) {
+    static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components){return islandUnit(entry,generation,strings,components,null);}
+    /** {@link #islandUnit(IslandEntry,long,Strings,List)} with the tag ids of the island model's tag axis, which a vessel's tags are saved by (facts schema 37). */
+    static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components,List<String> tagIds) {
         var s=entry.snapshot;var w=new Writer();header(w,ISLAND,s.id(),s.revision(),generation);
-        w.raw(sections(FluidFacts.island(entry,components),islandState(entry,strings)));return w.toByteArray();
+        w.raw(sections(FluidFacts.island(entry,components,tagIds),islandState(entry,strings)));return w.toByteArray();
     }
     private static byte[] islandState(IslandEntry entry,Strings strings) {
         var s=entry.snapshot;var persisted=s.certificate().flatMap(IslandCoordinator.Certified::saved);
@@ -372,14 +385,81 @@ public final class FluidCheckpointCodec {
                 w.varint(count);stream(w,p.forward());stream(w,p.reverse());
             }
             w.varint(r.towers().size());for(var towerEntry:new TreeMap<>(r.towers()).entrySet()){w.i64(towerEntry.getKey());towerRates(w,towerEntry.getValue());}
+            // Format 53: the interval's tag bookings.
+            w.varint(r.tagBoundaries().size());
+            for(var b:r.tagBoundaries()){w.i64(b.nodeId());w.u8(b.kind().ordinal());w.u8(b.direction()+1);tags(w,b.kg());}
         }
         if(persisted.isEmpty())w.u8(0);
         else {
             var saved=persisted.orElseThrow();var signature=saved.signature();w.u8(1);
             w.varint(strings.ref(signature.propertyRevision()));w.varint(strings.ref(signature.policy()));w.raw(replayField(signature.replay()));
             related(w,saved.interval().before(),graph,main);
+            // Appended in WP4r-2: the plan its span applies, absent for none (an older save reads as the empty plan).
+            // WP4d-3: a wash is read from a wall at a dispatch and never saved.
+            if(!saved.plan().steady().empty())plan(w,saved.plan().steady(),strings);
         }
         return w.toByteArray();
+    }
+    /**
+     * A saved plan's entry kinds: a node's first-order term, a pipe's, a node's at-once record, and (WP4s) a pipe's term
+     * with a deposit part, written after its coefficient; a save of WP4r-2 has no entry of that kind, so its terms read 0.
+     * WP4d-2: a heat side's salt term, its constant (bar²) and its pressure (bar) after its record (state format 54, the
+     * batch's own: no older save holds one). T2: a node's cracking term, its coefficient (f64, 1/s) after its record and then
+     * its carrier's index on the island's list (varint), in the same format (54, unreleased: no older save holds one). T3: a
+     * passage's cracking term (kind 6), its share X (f64) after its record and then its carrier (varint), the same format.
+     * WP6 P3b: a vessel's salt law at entry (kind 7), no record: its site id, its two shares (f64), a flag (u8: 1, its settling
+     * number follows as f64; 0, the number is infinite) and its wash ratio (f64), the same format.
+     */
+    private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5,PLAN_PASSAGE=6,PLAN_ENTRY=7;
+    /**
+     * A certificate's plan (WP4r-2): its entry count, then per entry its kind, its site (a node id or a heat side's
+     * identity), its record's id and revision (never its index in the catalog) and, for a term, its coefficient.
+     */
+    private static void plan(Writer w,com.wormzjl.icheme.science.reaction.TagPlan plan,Strings strings) {
+        var records=plan.reactions();int count=0;
+        for(long id:plan.nodeIds())count+=plan.node(id).size();
+        for(long id:plan.pipeIds())count+=plan.pipe(id).size();
+        for(long id:plan.atOnceIds())count+=plan.atOnce(id).size();
+        for(long id:plan.saltIds())count+=plan.salts(id).size();
+        for(long id:plan.crackIds())count+=plan.cracks(id).size();
+        count+=plan.entryIds().size();
+        w.varint(count);
+        for(int kind:new int[]{PLAN_NODE,PLAN_PIPE})for(long id:kind==PLAN_NODE?plan.nodeIds():plan.pipeIds())
+            for(var term:kind==PLAN_NODE?plan.node(id):plan.pipe(id)){var record=records.get(term.reaction());boolean deposit=term.deposit()>0;w.u8(deposit?PLAN_PIPE_DEPOSIT:kind);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(term.coefficient());if(deposit)w.f64(term.deposit());}
+        for(long id:plan.atOnceIds())for(int r:plan.atOnce(id)){var record=records.get(r);w.u8(PLAN_AT_ONCE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));}
+        for(long id:plan.saltIds())for(var salt:plan.salts(id)){var record=records.get(salt.reaction());w.u8(PLAN_SALT);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(salt.constant());w.f64(salt.pressureBar());}
+        for(long id:plan.crackIds())for(var crack:plan.cracks(id)){var record=records.get(crack.reaction());w.u8(PLAN_CRACK);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
+        // T3: a passage's cracking term, as a node's (kind 6): its pipe id, its record, its share X and its carrier.
+        for(long id:plan.passageIds())for(var crack:plan.passages(id)){var record=records.get(crack.reaction());w.u8(PLAN_PASSAGE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
+        // WP6 P3b: a vessel's salt law at entry (kind 7): its id, its two shares, a flag (1: its settling number follows; 0: it is
+        // infinite, no oil flow) and its wash ratio; no record.
+        for(long id:plan.entryIds()){var e=plan.entry(id);w.u8(PLAN_ENTRY);w.i64(id);w.f64(e.salt());w.f64(e.hydrolysable());boolean finite=Double.isFinite(e.number());w.u8(finite?1:0);if(finite)w.f64(e.number());w.f64(e.wash());}
+    }
+    /** A saved plan read against {@code records}: the plan, or null with {@code dropped[0]} naming the record that no longer holds. */
+    private static com.wormzjl.icheme.science.reaction.TagPlan plan(Reader r,Strings strings,List<com.wormzjl.icheme.science.reaction.Reaction> records,String[] dropped,long island) {
+        int count=r.varint(MAXIMUM_BOUNDARIES);if(count==0)throw r.invalid("an empty saved plan");
+        var nodes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var pipes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var atOnce=new TreeMap<Long,List<Integer>>();
+        var salts=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Salt>>();
+        var cracks=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();var passages=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();
+        var entries=new TreeMap<Long,com.wormzjl.icheme.science.reaction.TagPlan.Entry>();
+        for(int k=0;k<count;k++) {
+            int kind=r.u8();if(kind>PLAN_ENTRY)throw r.invalid("unknown plan entry kind "+kind);
+            if(kind==PLAN_ENTRY){long site=r.i64();try{double salt=r.f64(),hydrolysable=r.f64();int finite=r.u8();if(finite>1)throw r.invalid("salt entry number flag "+finite);double number=finite==1?r.f64():Double.POSITIVE_INFINITY;entries.put(site,new com.wormzjl.icheme.science.reaction.TagPlan.Entry(salt,hydrolysable,number,r.f64()));}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}continue;}
+            long site=r.i64();String id=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island),revision=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island);
+            double coefficient=kind==PLAN_AT_ONCE?0:r.f64(),deposit=kind==PLAN_PIPE_DEPOSIT||kind==PLAN_SALT?r.f64():0;
+            int carrier=kind==PLAN_CRACK||kind==PLAN_PASSAGE?r.varint(Integer.MAX_VALUE):-1;
+            if(kind==PLAN_PIPE_DEPOSIT)kind=PLAN_PIPE;
+            int index=-1;for(int i=0;i<records.size();i++)if(records.get(i).id().equals(id)){index=i;break;}
+            if(index<0){if(dropped[0]==null)dropped[0]="names "+id+", which the catalog no longer holds";continue;}
+            if(!records.get(index).revision().equals(revision)){if(dropped[0]==null)dropped[0]="names "+id+" at revision "+revision+", now "+records.get(index).revision();continue;}
+            if(kind==PLAN_PASSAGE)passages.computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Crack(index,carrier,coefficient));
+            else if(kind==PLAN_CRACK)cracks.computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Crack(index,carrier,coefficient));
+            else if(kind==PLAN_SALT)salts.computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Salt(index,coefficient,deposit));
+            else if(kind==PLAN_AT_ONCE)atOnce.computeIfAbsent(site,x->new ArrayList<>()).add(index);
+            else (kind==PLAN_NODE?nodes:pipes).computeIfAbsent(site,x->new ArrayList<>()).add(new com.wormzjl.icheme.science.reaction.TagPlan.Term(index,coefficient,deposit));
+        }
+        if(dropped[0]!=null)return null;
+        try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce,salts,Map.of(),Map.of(),cracks,passages,Set.of(),Map.of(),entries);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}
     }
     /** The length of a certificate's replay field, the 32 bytes an older save filled with its graph digest. */
     static final int REPLAY_FIELD=32;
@@ -490,7 +570,7 @@ public final class FluidCheckpointCodec {
                     w.f64(air.temperature());w.f64(air.barePerFace());w.f64(air.film());w.f64(air.capacity());w.f64(air.natural());
                     var process=air.process();w.f64(process.liquid());w.f64(process.twoPhase());w.f64(process.gas());w.f64(process.deposit());
                     w.f64(cooled.draught());control(w,cooled.control());w.u8(cooled.limit().ordinal());conductance(w,cooled.conductance());}
-                case com.wormzjl.icheme.science.fluid.network.FiredCoil coil->{w.u8(2);w.f64(coil.setTemperature());w.f64(coil.duty());w.f64(coil.firing());w.i64(coil.partner());w.f64(coil.limit());}
+                case com.wormzjl.icheme.science.fluid.network.FiredCoil coil->{w.u8(coil.reaction()==0?2:6);w.f64(coil.setTemperature());w.f64(coil.duty());w.f64(coil.firing());w.i64(coil.partner());w.f64(coil.limit());if(coil.reaction()!=0)w.f64(coil.reaction());}
                 case com.wormzjl.icheme.science.fluid.network.ConvectionCoil coil->{w.u8(4);w.f64(coil.conductance());w.i64(coil.radiant());w.f64(coil.flue());}
                 case com.wormzjl.icheme.science.fluid.network.ExhaustCoil coil->{w.u8(5);w.f64(coil.directional()?0:coil.gasInlet());w.f64(coil.directional()?0:coil.flue());}
             }
@@ -520,12 +600,32 @@ public final class FluidCheckpointCodec {
             var inventory=n.inventory();var s=n.state();
             w.sparse(inventory.moles());w.f64(inventory.internalEnergy());solids(w,inventory.solids());w.bool(inventory.rigid());
             w.f64(s.temperature());w.f64(s.pressure());w.sparse(s.vaporAmountsView());w.sparse(s.liquidAmountsView());w.sparse(s.aqueousAmountsView());
+            // Format 53: the node's tags, a flag for none (its default contents).
+            w.bool(inventory.tags()!=null);if(inventory.tags()!=null)tags(w,inventory.tags());
         }
         for(var p:graph.pipes()) {
             w.varint(p.blockedDirections());var filter=p.filter();
             // The clean resistance is the configured one at load (as in format 3), so it is not stored.
-            if(filter==null)w.u8(0);else{w.u8(1);w.f64(filter.capacity());solids(w,filter.captured());w.f64(filter.energyJoule());w.bool(filter.stoppedAtCapacity());}
+            // Format 53, WPK-3: the flag byte's bit 0 says a filter follows (as before), bit 1 that the connection's reaction heat
+            // (J/kg, a slice input) follows after the filter's fields; written only for a heat other than 0, so every byte written
+            // before it (0 or 1) reads as it did, with none.
+            int flags=(filter==null?0:1)|(p.reactionHeat()!=0?2:0);w.u8(flags);
+            if(filter!=null){w.f64(filter.capacity());solids(w,filter.captured());w.f64(filter.energyJoule());w.bool(filter.stoppedAtCapacity());}
+            if(p.reactionHeat()!=0)w.f64(p.reactionHeat());
         }
+    }
+    /** A tag set: its tag count, then per tag its sparse amounts (format 54). */
+    private static void tags(Writer w,com.wormzjl.icheme.science.solute.TagSet tags) {
+        var kg=tags.kg();w.varint(kg.length);for(var row:kg)w.sparse(row);
+    }
+    /** A tag set on {@code model}'s tag axis and {@code carriers} carriers; another tag count fails the state. */
+    private static com.wormzjl.icheme.science.solute.TagSet tags(Reader r,FluidThermodynamics model,int carriers) {
+        int count=r.varint(MAXIMUM_ARRAY);int expected=model.tagModel().tagCount();
+        if(count!=expected)throw new IllegalArgumentException("Saved tags on an axis of "+count+" tags, the island model's of "+expected);
+        var kg=new double[count][];
+        for(int t=0;t<count;t++){kg[t]=r.sparse(MAXIMUM_ARRAY);if(kg[t].length!=carriers)throw r.invalid("tag amounts off the island's basis");}
+        // WP4d-1: a negative amount is accepted on an account of the island model's axis only.
+        try{return model.tagModel().set(kg);}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}
     }
     private static void solids(Writer w,SolidInventory solids) {
         w.varint(solids.populations().size());
@@ -553,6 +653,11 @@ public final class FluidCheckpointCodec {
         int tag=r.u8();
         if(tag==0)return null;
         if(tag==2)return new com.wormzjl.icheme.science.fluid.network.FiredCoil(r.f64(),r.f64(),r.f64(),r.i64(),r.f64());
+        if(tag==6) {
+            double set=r.f64(),duty=r.f64(),firing=r.f64();long partner=r.i64();double limit=r.f64(),reaction=r.f64();
+            if(!(reaction<0))throw r.invalid("a fired coil's reaction heat "+reaction+", not below 0");
+            return new com.wormzjl.icheme.science.fluid.network.FiredCoil(set,duty,firing,partner,limit,reaction);
+        }
         if(tag==4)return new com.wormzjl.icheme.science.fluid.network.ConvectionCoil(r.f64(),r.i64(),r.f64());
         if(tag==5)return new com.wormzjl.icheme.science.fluid.network.ExhaustCoil(r.f64(),r.f64());
         if(tag==3) {
@@ -606,7 +711,7 @@ public final class FluidCheckpointCodec {
         if(s.stateFormat()!=VERSION)throw new IllegalArgumentException("The state of island "+row.id+" is of format "+s.stateFormat()+"; this build reads "+VERSION);
         var entry=islandState(data,s,row,epoch,strings,models);
         String difference=!facts.dimension().equals(entry.dimension)||!facts.packageId().equals(entry.packageId)?"its dimension or package"
-                :!facts.components().equals(models.get(entry.key()).components())?"its component axis":FluidFacts.disagreement(facts,entry.snapshot.graph(),row.committed);
+                :!facts.components().equals(models.get(entry.key()).components())?"its component axis":FluidFacts.disagreement(facts,entry.snapshot.graph(),row.committed,FluidFacts.tagIds(models.get(entry.key())),reacted(entry,row));
         if(difference!=null) {
             if(VERIFY)throw new IllegalStateException("Island "+row.id+": its facts and its state disagree: "+difference);
             com.wormzjl.icheme.IChemE.LOGGER.error("fluid_checkpoint status=FACTS_DISAGREE island={} detail={}; the state is kept",row.id,difference);
@@ -646,14 +751,20 @@ public final class FluidCheckpointCodec {
                 throw new IllegalArgumentException("Invalid saved interval history: a closed connection with an end flow");
             var towers=new TreeMap<Long,com.wormzjl.icheme.science.fluid.network.TowerExchange.Rates>();
             int towerCount=r.varint(MAXIMUM_NODES);for(int k=0;k<towerCount;k++){long towerId=r.i64();if(towers.put(towerId,towerRates(r))!=null)throw r.invalid("Duplicate tower reading");}
-            result=Optional.of(new PassiveIntervalSolver.Result(graph,seconds,flows,accepted,rejected,pumpWork,boundaries,reasons,endpointModes,heads,endFlows,transfers,List.of(),towers));
+            int tagCount=r.varint(MAXIMUM_BOUNDARIES);var tagBoundaries=new ArrayList<TagTransport.Boundary>(tagCount);int carriers=model.componentCount();
+            for(int i=0;i<tagCount;i++){long node=r.i64();int kind=r.u8();if(kind>=BOUNDARY_KINDS.length)throw r.invalid("unknown boundary kind "+kind);int direction=r.u8()-1;
+                var kg=tags(r,model,carriers);try{tagBoundaries.add(new TagTransport.Boundary(node,BOUNDARY_KINDS[kind],kg,direction));}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}}
+            result=Optional.of(new PassiveIntervalSolver.Result(graph,seconds,flows,accepted,rejected,pumpWork,boundaries,reasons,endpointModes,heads,endFlows,transfers,List.of(),towers,tagBoundaries));
         }
         IslandCertificate.Signature signature=null;PassiveNetwork certifiedFrom=null;
+        var plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;String[] dropped={null};
         if(r.bool()) {
             String revision=strings.get(r.varint(Integer.MAX_VALUE),"certificate of island "+id),policy=strings.get(r.varint(Integer.MAX_VALUE),"certificate of island "+id);
             String replay=replayRevision(r.raw(REPLAY_FIELD));
             try{signature=new IslandCertificate.Signature(revision,policy,replay);}catch(IllegalArgumentException invalid){throw new IllegalArgumentException("Island "+id+": "+invalid.getMessage());}
             certifiedFrom=related(r,r.u8(),graph,topology,model);
+            // WP4r-2: the span's plan, read against the active catalog's records; a record gone or at another revision drops it whole.
+            if(!r.atEnd()){var read=plan(r,strings,com.wormzjl.icheme.science.material.MaterialRuntime.current().reactions(),dropped,id);if(read!=null)plan=read;}
         }
         r.end();
         if(row.online>epoch)throw new IllegalArgumentException("Island "+id+" at online tick "+row.online+" is ahead of the checkpoint's world epoch "+epoch);
@@ -668,11 +779,16 @@ public final class FluidCheckpointCodec {
         if(row.base>row.committed)throw new IllegalArgumentException("Certified island "+id+": base tick "+row.base+" is later than its committed tick "+row.committed);
         if(row.horizon<row.committed)throw new IllegalArgumentException("Certified island "+id+": horizon "+row.horizon+" is earlier than its committed tick "+row.committed);
         if(row.start<0||row.start>=row.base)throw new IllegalArgumentException("Certified island "+id+": interval ["+row.start+", "+row.base+"] is empty or negative");
-        var persisted=new IslandCertificate.Saved(row.since,row.horizon,new IslandCertificate.Interval(row.start,row.base,certifiedFrom,result.orElseThrow()),signature);
+        var persisted=new IslandCertificate.Saved(row.since,row.horizon,new IslandCertificate.Interval(row.start,row.base,certifiedFrom,result.orElseThrow()),signature,plan,dropped[0]);
         // The island at its saved committed tick: its base inventory plus the replayed fraction, never a solve.
-        var rebuilt=IslandCertificate.rebuild(persisted,model.molecularWeights(),model.time());
+        // On the island's model, so a restored certificate replays its base's tags (WP2c).
+        var rebuilt=IslandCertificate.rebuild(persisted,model);
         var certified=new IslandCoordinator.Certified(rebuilt.drift(),row.since,row.base,row.horizon,rebuilt.largestFlow(),Optional.of(persisted));
         return new IslandEntry(dimension,packageId,compounds,wet,new IslandCoordinator.Snapshot(id,row.revision,rebuilt.graphAt(row.committed),clock,result,status,fences,Optional.of(certified),generation));
+    }
+    /** Whether a certified island's state was materialised with a plan past its base (WP4r-2): its tags then moved since the facts' base. */
+    private static boolean reacted(IslandEntry entry,IndexRow row) {
+        return row.committed!=row.base&&entry.snapshot.certificate().flatMap(IslandCoordinator.Certified::saved).map(saved->!saved.plan().empty()).orElse(false);
     }
     private static PassiveNetwork related(Reader r,int flag,PassiveNetwork main,Topology topology,FluidThermodynamics model) {
         return switch(flag) {
@@ -709,15 +825,19 @@ public final class FluidCheckpointCodec {
         for(int n=0;n<t.ids.length;n++) {
             var moles=r.sparse(MAXIMUM_ARRAY);double energy=r.f64();var solids=solids(r,model);boolean rigid=r.bool();
             double temperature=r.f64(),pressure=r.f64();var vapor=r.sparse(MAXIMUM_ARRAY);var liquid=r.sparse(MAXIMUM_ARRAY);var aqueous=r.sparse(MAXIMUM_ARRAY);
-            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]);
+            var tags=r.bool()?tags(r,model,moles.length):null;
+            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]).withTags(tags);
             var state=Arrays.stream(moles).sum()==0&&!solids.empty()?model.solidState(temperature,pressure,solids):model.state(temperature,pressure,vapor,liquid,aqueous).withSolids(solids);
             nodes.add(new PassiveNetwork.Reservoir(t.ids[n],t.elevations[n],state,t.kinds[n],inventory));
         }
         var pipes=new ArrayList<PassiveNetwork.Pipe>(t.pipeIds.length);
         for(int p=0;p<t.pipeIds.length;p++) {
             int blocked=r.varint(3);InlineFilter filter=null;
-            if(r.bool()){double capacity=r.f64();var captured=solids(r,model);double energy=r.f64();boolean stopped=r.bool();filter=currentFilter(capacity,captured,energy,stopped,model);}
-            pipes.add(new PassiveNetwork.Pipe(t.pipeIds[p],t.first[p],t.second[p],t.sections.get(p),t.controls.get(p),blocked,filter,t.firstPorts[p],t.secondPorts[p],t.forbiddenDirections[p]).withActuatorArea(t.actuatorAreas[p]).withHeat(t.heats[p]));
+            int flags=r.u8();if(flags>3)throw r.invalid("invalid connection flags "+flags);
+            if((flags&1)!=0){double capacity=r.f64();var captured=solids(r,model);double energy=r.f64();boolean stopped=r.bool();filter=currentFilter(capacity,captured,energy,stopped,model);}
+            double reaction=0;
+            if((flags&2)!=0){reaction=r.f64();if(!Double.isFinite(reaction)||reaction==0)throw r.invalid("invalid reaction heat "+reaction);}
+            pipes.add(new PassiveNetwork.Pipe(t.pipeIds[p],t.first[p],t.second[p],t.sections.get(p),t.controls.get(p),blocked,filter,t.firstPorts[p],t.secondPorts[p],t.forbiddenDirections[p]).withActuatorArea(t.actuatorAreas[p]).withHeat(t.heats[p]).withReactionHeat(reaction));
         }
         return new PassiveNetwork(nodes,pipes);
     }
@@ -1086,5 +1206,7 @@ public final class FluidCheckpointCodec {
         }
         /** Refuses anything left after the last field. */
         void end(){if(position!=end)throw invalid((end-position)+" trailing bytes");}
+        /** Whether everything was read: an appended field a save written before it lacks. */
+        boolean atEnd(){return position==end;}
     }
 }

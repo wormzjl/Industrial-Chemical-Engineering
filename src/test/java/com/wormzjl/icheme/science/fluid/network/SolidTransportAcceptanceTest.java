@@ -13,7 +13,7 @@ import com.wormzjl.icheme.science.fluid.thermo.TestPhases;
 class SolidTransportAcceptanceTest {
     private final FluidThermodynamics model=FluidTestSupport.networkModel();
     /** The mobility check of a bulk withdrawal from {@code donor}, as the solid event integrator makes it. */
-    private SolidMobility.Check check(FluidThermodynamics.State donor,PassiveNetwork.Pipe pipe,double massFlow,SolidMobility.Outlet outlet){return SolidMobility.check(SolidMobility.donor(model,donor),donor,pipe,massFlow,outlet,donor.mass());}
+    private SolidMobility.Check check(FluidThermodynamics.State donor,PassiveNetwork.Pipe pipe,double massFlow,SolidMobility.Outlet outlet){return SolidMobility.check(SolidMobility.donor(model,donor,model.defaultParticles()),donor,pipe,massFlow,outlet,donor.mass());}
     private SolidInventory stock(int count,double total) {
         var entries=new ArrayList<SolidInventory.Population>();
         for(int i=0;i<count;i++)entries.add(new SolidInventory.Population(model.solids.require("icheme:demo_particle"),ParticleSize.micrometres(Integer.toString(i+1)),total/count));

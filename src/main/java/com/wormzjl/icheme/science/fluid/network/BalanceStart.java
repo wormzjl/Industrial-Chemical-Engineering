@@ -176,7 +176,7 @@ final class BalanceStart {
         var s=graph.reservoirs().get(supplier);var port=pipe.portAt(supplier);
         if(pipe.control() instanceof FlowControl.Mover pump)
             return first?Math.min(PortStreams.suctionMassFlow(model,pump.targetVolumeFlow(),s.state(),port,pipe.volume()),solver.massFlowLimit(pipe,s.state(),port)):0;
-        double rho=PortStreams.endDensity(model,s.state(),port,pipe.volume()),mu=solver.endViscosity(s.state(),port,pipe.volume());
+        double rho=PortStreams.endDensity(model,s.state(),port,pipe.volume()),mu=solver.endViscosity(supplier,s.state(),port,pipe.volume());
         double drive=PortStreams.endPressure(model,s,port,s.state())-PhaseLayout.AMBIENT_PRESSURE
                 -PortStreams.columnDensity(model,s.state(),port,pipe.volume())*GRAVITY*(graph.reservoirs().get(first?pipe.second():pipe.first()).elevation()-s.elevation());
         if(!(drive>0))return 0;
@@ -329,10 +329,10 @@ final class BalanceStart {
             var pipe=graph.pipes().get(e);var mode=modes.get(e);
             for(int dir=0;dir<2;dir++) {
                 int donor=dir==0?pipe.first():pipe.second();var node=graph.reservoirs().get(donor);var port=pipe.portAt(donor);var s=node.state();
-                rho[e][dir]=PortStreams.endDensity(model,s,port,pipe.volume());mu[e][dir]=solver.endViscosity(s,port,pipe.volume());cap[e][dir]=solver.massFlowLimit(pipe,s,port);
+                rho[e][dir]=PortStreams.endDensity(model,s,port,pipe.volume());mu[e][dir]=solver.endViscosity(donor,s,port,pipe.volume());cap[e][dir]=solver.massFlowLimit(pipe,s,port);
                 column[e][dir]=PortStreams.columnDensity(model,s,port,pipe.volume());allowed[e][dir]=boundaryAllowed(graph,pipe,dir==0?1:-1);
                 endP[e][dir]=PortStreams.endPressure(model,graph,pipe,donor);
-                if(pipe.filter()!=null){double loading=pipe.filter().loading();filterR[e][dir]=cakeResistance(pipe.filter(),solver.carrierViscosity(s),loading)/rho[e][dir];}
+                if(pipe.filter()!=null){double loading=pipe.filter().loading();filterR[e][dir]=cakeResistance(pipe.filter(),solver.carrierViscosity(s,solver.particles(donor)),loading)/rho[e][dir];}
                 rhoMax=Math.max(rhoMax,column[e][dir]);scale=Math.max(scale,cap[e][dir]);
                 if(!node.junction()){low=Math.min(low,endP[e][dir]);high=Math.max(high,endP[e][dir]);}
             }

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "cracked_paid",
+  "revision": "cracked_paid-r1",
+  "source": "A solute tag of batch 2026-11-16-solute-reaction-system (T3 stage 2): its amount counts kg of its carrier cut that has cracked in a hot coil, whose heat the coil's pipe already took, and is not yet its products; a vessel's exchange turns it into the products by the law's yields, as it does cracked, and takes no heat for it. Bound: it moves with its cut's molecules in every phase. No default profile and no assay target. Its molar mass is nominal (a heavy cut's order); no law reads it.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "bound",
+  "molar_mass_kg_per_mol": 0.5,
+  "maximum_per_kg_carrier": 1
+}

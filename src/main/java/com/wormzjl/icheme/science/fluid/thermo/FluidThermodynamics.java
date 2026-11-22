@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.SolidMaterialCatalog;
+import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.thermo.NumericalBox;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
@@ -163,6 +164,19 @@ public final class FluidThermodynamics {
         }
         else pumpReferenceDensity=water.molarMass()/(reference.specificVolume()*water.molarMass());
         this.catalog=catalog;
+        tagModel=tagModel(whole==null?catalog:whole.catalog,packageId,components(),molecularWeights());
+        // WP5v: the particle factor of the package's method, the default vector from the cuts' contents, its carriers.
+        var particleLaw=(whole==null?catalog:whole.catalog).liquidParticles(packageId);
+        particleFactor=particleLaw==null?null:new com.wormzjl.icheme.science.fluid.transport.ParticleViscosity(particleLaw);
+        particleMolarMass=molecularWeights();
+        {
+            int count=componentCount();var tagIndices=new java.util.ArrayList<Integer>();
+            if(particleLaw!=null)for(int t=0;t<tagModel.tagCount();t++)if(particleLaw.tags().contains(tagModel.tags().get(t).id()))tagIndices.add(t);
+            particleTags=tagIndices.stream().mapToInt(Integer::intValue).toArray();
+            defaultParticles=new double[count];var carriers=new java.util.ArrayList<Integer>();
+            for(int c=0;c<count;c++){boolean carries=false;for(int t:particleTags){defaultParticles[c]+=tagModel.profileAt(t,c);carries|=tagModel.carriesAt(t,c);}if(carries||defaultParticles[c]>0)carriers.add(c);}
+            particleCarriers=particleFactor==null?new int[0]:carriers.stream().mapToInt(Integer::intValue).toArray();
+        }
         thermodynamicRevision="fluid-trbdf2-r1:"+hydrocarbon.revision()+":"+viscosity.revision();
         // The fluid checkpoint writes it as an NBT string (FluidCheckpointCodec, the core record's PropertyRevision), at most
         // 65,535 UTF-8 bytes: refused here, at the model, rather than at the first save (MaterialCatalog.MAX_IDENTITY).
@@ -417,6 +431,95 @@ public final class FluidThermodynamics {
      */
     public double pumpReferenceDensity(){return pumpReferenceDensity;}
     private final double pumpReferenceDensity;
+    /**
+     * The model's solute tag axis (batch 2026-11-16-solute-reaction-system, WP2 decision D-g): the catalog's tags, their
+     * default contents mapped by compound id onto this model's conserved order, the molar masses, which compound may carry
+     * which tag and each cut's lower bound ({@link TagModel}). Built once, in the constructor: a final field, safe to read
+     * from the island workers. A model whose catalog has no tag records has a {@link TagModel} of no tags.
+     */
+    public TagModel tagModel(){return tagModel;}
+    private final TagModel tagModel;
+    /** The particle factor on an oil liquid's viscosity (WP5v, the method's {@code liquid_particles}), or null for none. */
+    final com.wormzjl.icheme.science.fluid.transport.ParticleViscosity particleFactor;
+    /** The factor's tags on the tag axis, the conserved components that hold or may carry them, the molar masses, kg/mol. */
+    final int[] particleTags,particleCarriers;
+    final double[] particleMolarMass;
+    private final double[] defaultParticles;
+    /**
+     * The default particle vector (batch 2026-11-16-solute-reaction-system, WP5v): per conserved component, kg of the
+     * factor's tags per kg of it at the cuts' default contents ({@link TagModel#profileAt}), 0 elsewhere. One shared instance
+     * for the model's life: a caller never writes it. A stream with no node of its own (a sheet, a display, a test's own
+     * state) reads it.
+     */
+    public double[] defaultParticles(){return defaultParticles;}
+    /**
+     * A vessel's particle vector from its own contents {@code held} (kg per tag and carrier) on its whole amounts
+     * {@code moles}: per carrier, the factor's tags it holds over its mass; a carrier it holds none of, and every other
+     * component, the default. Null contents, a model without the factor or contents on another axis read
+     * {@link #defaultParticles} itself.
+     */
+    public double[] particles(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet held,double[] moles) {
+        if(held==null||particleFactor==null||particleTags.length==0||moles.length!=defaultParticles.length||held.tags()!=tagModel.tagCount()||held.carriers()!=moles.length)return defaultParticles;
+        double[] out=defaultParticles.clone();
+        for(int c:particleCarriers) {
+            double mass=moles[c]*particleMolarMass[c];
+            if(!(mass>0))continue;
+            double kg=0;for(int t:particleTags)kg+=held.get(t,c);
+            out[c]=kg/mass;
+        }
+        return out;
+    }
+    /**
+     * Whether particle vector {@code now} moved from {@code before} for the certificate (WP5v): a component by more than
+     * 1 % of the larger of the two. The same instance, or two vectors without a factor, never moved.
+     */
+    public boolean particlesMoved(double[] before,double[] now) {
+        if(before==now||particleFactor==null)return false;
+        if(before==null||now==null||before.length!=now.length)return true;
+        for(int c:particleCarriers){double a=before[c],b=now[c],larger=Math.max(Math.abs(a),Math.abs(b));if(Math.abs(a-b)>.01*larger)return true;}
+        return false;
+    }
+    /**
+     * The tag axis of a model on {@code components} (its compounds, then the water) of package {@code packageId}: the profile
+     * columns of the whole package's {@link MaterialCatalog#contentProfile} taken by compound id ({@code whole} is the whole
+     * model's catalog, whose conserved axis holds every compound of the package). {@link #molecularWeight} is already kg/mol
+     * (the records' {@code molecular_weight_kg_per_mol}; {@code State.mass()} sums moles times it), so the molar masses pass
+     * unconverted.
+     */
+    private static TagModel tagModel(MaterialCatalog whole,String packageId,List<String> components,double[] molarMass) {
+        var tags=whole.tags();var axis=whole.conservedComponents(packageId);var full=whole.contentProfile(packageId);
+        int n=components.size();var profile=new double[tags.size()][n];
+        var fraction=new boolean[n];var lower=new Double[n];
+        // The holdup weights a holdup tag is spread by (the holdup weight): 1 for a compound the package has no record of.
+        var wholeHoldup=whole.holdupWeights(packageId);var holdup=new double[n];
+        for(int c=0;c<n;c++) {
+            int k=axis.indexOf(components.get(c));
+            holdup[c]=k>=0?wholeHoldup[k]:1;
+            if(k>=0)for(int t=0;t<tags.size();t++)profile[t][c]=full[t][k];
+            if(c<n-1){var name=whole.name(components.get(c));fraction[c]=name.kind().equals("petroleum_fraction");lower[c]=name.lowerKelvin();}
+        }
+        // WP4b-2: the acids and bases of the whole catalog whose ion tags the axis holds, their volatiles on this model's list.
+        return TagModel.of(tags,profile,molarMass,fraction,lower).withHoldup(holdup).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags))
+                // WP4c: the tags that become a solid in a vessel, with the heat of the record that makes them.
+                .withSolids(com.wormzjl.icheme.science.solute.SolidPlan.of(tags,whole.reactions()))
+                // WP4d-1: the ion tags of the catalog's acids and bases are accounts, which may hold a debt; WPK-2: so are the
+                // account records' tags.
+                .withAccounts(TagModel.accountsOf(whole.reactions(),tags))
+                // WPK-2: the compounds' accounts a vessel settles, their compounds on this model's list.
+                .withAccountPlan(com.wormzjl.icheme.science.solute.AccountPlan.of(whole.reactions(),components,tags))
+                // WP4d-4: the salts that are a solid in a vessel, their two compounds on this model's list.
+                .withSalts(com.wormzjl.icheme.science.solute.SaltPlan.of(whole.reactions(),components,tags))
+                // T2: the thermal cracking law's table of the whole package, on this model's list by compound id.
+                .withCracking(com.wormzjl.icheme.science.solute.CrackingPlan.withLight(com.wormzjl.icheme.science.solute.CrackingPlan.of(whole.crackingTable(packageId).orElse(null),components,tags),
+                        // T4: the light compounds' cracking steps (the kinetic records of the set cracking), on this model's list.
+                        com.wormzjl.icheme.science.solute.LightCrackingPlan.of(lightMechanism(whole),components,tags,whole.reactions())));
+    }
+    /** The catalog's cracking set of kinetic steps (T4), null without one. */
+    private static com.wormzjl.icheme.science.combustion.Mechanism lightMechanism(MaterialCatalog catalog) {
+        for(var r:catalog.reactions())if(r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Kinetic k&&k.mechanism()==com.wormzjl.icheme.science.reaction.Reaction.Kinetic.Mechanism.CRACKING)
+            return com.wormzjl.icheme.science.combustion.Mechanism.of(catalog,com.wormzjl.icheme.science.reaction.Reaction.Kinetic.Mechanism.CRACKING);
+        return null;
+    }
     /** Conserved component basis: the compounds, followed by water. */
     public int componentCount() { return hydrocarbon.componentCount()+1; }
 
@@ -520,10 +623,16 @@ public final class FluidThermodynamics {
     public static SolidInventory.Moments phaseSolidMoments(State state,int phase){return NetworkStreams.phaseSolidMoments(state,phase);}
     public double phaseSpecificEnthalpy(State state,int phase,Prepared prepared){return streams.phaseSpecificEnthalpy(state,phase,prepared);}
     public double phaseVelocityLimit(State state,int phase){return streams.phaseVelocityLimit(state,phase);}
-    public double phaseViscosity(State state,int phase,MixtureViscosity.Workspace scratch,Prepared prepared){return streams.phaseViscosity(state,phase,scratch,prepared);}
-    public double phaseCarrierViscosity(State state,int phase,MixtureViscosity.Workspace scratch){return streams.phaseCarrierViscosity(state,phase,scratch);}
-    public double slotViscosity(State state,int slot,MixtureViscosity.Workspace scratch,MixtureViscosity.Prepared terms){return streams.slotViscosity(state,slot,scratch,terms);}
-    public PhaseStream phaseStream(State state,int phase,Prepared prepared,MixtureViscosity.Workspace scratch){return streams.phaseStream(state,phase,prepared,scratch);}
+    /*
+     * The viscosity calls (WP5v): each takes the particle vector of the node the stream leaves ({@link #particles}), or
+     * {@link #defaultParticles} where it has none; an oil liquid's viscosity reads its own content through it.
+     */
+    public double phaseViscosity(State state,int phase,MixtureViscosity.Workspace scratch,Prepared prepared,double[] particles){return streams.phaseViscosity(state,phase,scratch,prepared,particles);}
+    public double phaseCarrierViscosity(State state,int phase,MixtureViscosity.Workspace scratch,double[] particles){return streams.phaseCarrierViscosity(state,phase,scratch,particles);}
+    public double slotViscosity(State state,int slot,MixtureViscosity.Workspace scratch,MixtureViscosity.Prepared terms,double[] particles){return streams.slotViscosity(state,slot,scratch,terms,particles);}
+    public PhaseStream phaseStream(State state,int phase,Prepared prepared,MixtureViscosity.Workspace scratch,double[] particles){return streams.phaseStream(state,phase,prepared,scratch,particles);}
+    /** The ln of the particle factor of {@code state}'s slot {@code slot} on {@code particles} (0 for the vapour, the aqueous liquid, a default content); {@link NetworkStreams#particleLnFactor}. */
+    public double particleLnFactor(State state,int slot,double[] particles){return streams.particleLnFactor(state,slot,particles);}
     /** The amount sum {@link #state} forms ({@code sum}), without its validation: a state's own amounts are valid. */
     static double total(double[] values){double total=0;for(double value:values)total+=value;return total;}
     /**
@@ -737,9 +846,11 @@ public final class FluidThermodynamics {
      * The share under which a phase that is shrinking is vanishing ({@link #vanishing}), in any node: a phase holding
      * less than this share of its node's fluid, and a smaller share than where the solve that judges it started, leaves,
      * at a converged point as at a failed iterate (owner decision D38 C). A closure's 30 iterations end at a residual near
-     * 1e-6 of the node's amount. A phase that does not shrink keeps the trace share ({@link #PHASE_TRACE_FRACTION})
-     * alone; a proposal the next pass drives under this share is refused (owner decision D39 B). The share is taken by
-     * volume, and for the gas by moles too ({@link #belowShare}).
+     * 1e-6 of the node's amount. Outside a closure's start, a phase that does not shrink keeps the trace share
+     * ({@link #PHASE_TRACE_FRACTION}) alone; a vessel's closure folds every phase of its start under this share before
+     * its Newton ({@code InventoryEquilibrium.close}, WPD-2). A proposal the next pass drives under this share is refused
+     * (owner decision D39 B). The share is taken by volume, and for the gas by moles too; an open vessel's gas by moles
+     * alone ({@link #belowShare}).
      */
     public static final double VANISHING_SHARE=1e-6;
     /**
@@ -811,7 +922,9 @@ public final class FluidThermodynamics {
      */
     public State folded(State state,boolean junction,State from){return folded(state,junction,false,from);}
     /** {@link #folded(State,boolean,State)} for a vessel whose wall is rigid ({@code rigid}, {@link #rigidGas}). */
-    public State folded(State state,boolean junction,boolean rigid,State from){return folded(state,rigid&&!junction,from==null?0:collapsing(from,state,rigid));}
+    public State folded(State state,boolean junction,boolean rigid,State from){return folded(state,junction,rigid,false,from);}
+    /** {@link #folded(State,boolean,boolean,State)} for a vessel that may be open ({@code open}): its gas judged by moles alone ({@link #belowShare}). */
+    public State folded(State state,boolean junction,boolean rigid,boolean open,State from){return folded(state,rigid&&!junction,from==null?0:collapsing(from,state,rigid,open&&!junction));}
     /** {@link #folded(State)} with the phases {@code vanishing} ({@link #phaseBits}) folded as traces too, a rigid vessel's gas
      * judged by its volume where {@code rigid} ({@link #rigidGas}): the outer phase check's fold ({@code StepPhaseRules.phaseCheck}). */
     public State folded(State state,boolean rigid,int vanishing) {
@@ -852,16 +965,20 @@ public final class FluidThermodynamics {
      */
     public static int vanishing(State start,State end){return vanishing(start,end,false);}
     /** {@link #vanishing(State,State)} in a vessel whose wall is rigid ({@code rigid}): its gas judged by volume ({@link #belowShare}). */
-    public static int vanishing(State start,State end,boolean rigid) {
+    public static int vanishing(State start,State end,boolean rigid){return vanishing(start,end,rigid,false);}
+    /** {@link #vanishing(State,State,boolean)} in a vessel that may be open ({@code open}): its gas judged by moles alone ({@link #belowShare}). */
+    public static int vanishing(State start,State end,boolean rigid,boolean open) {
         double[] s=phaseAmounts(start),e=phaseAmounts(end),ev=phaseVolumes(end);double ts=sum(s),te=sum(e),tv=sum(ev);int bits=0;
-        for(int k=0;k<3;k++)if(belowShare(k,e,te,ev,tv,rigid)&&e[k]*ts<s[k]*te)bits|=1<<k;
+        for(int k=0;k<3;k++)if(belowShare(k,e,te,ev,tv,rigid,open)&&e[k]*ts<s[k]*te)bits|=1<<k;
         return bits;
     }
     /** The phases ({@link #phaseBits}) {@code state} holds below the vanishing share of its fluid ({@link #belowShare}),
      * whatever their direction (owner decision of 2026-10-19). */
-    public static int nothing(State state,boolean rigid) {
+    public static int nothing(State state,boolean rigid){return nothing(state,rigid,false);}
+    /** {@link #nothing(State,boolean)} in a vessel that may be open ({@code open}): its gas judged by moles alone ({@link #belowShare}). */
+    public static int nothing(State state,boolean rigid,boolean open) {
         double[] e=phaseAmounts(state),ev=phaseVolumes(state);double te=sum(e),tv=sum(ev);int bits=0;
-        for(int k=0;k<3;k++)if(e[k]>0&&belowShare(k,e,te,ev,tv,rigid))bits|=1<<k;
+        for(int k=0;k<3;k++)if(e[k]>0&&belowShare(k,e,te,ev,tv,rigid,open))bits|=1<<k;
         return bits;
     }
     /**
@@ -874,8 +991,16 @@ public final class FluidThermodynamics {
      * (owner decision of 2026-11-10). Judged by volume alone, the condensate of a cooling humid headspace and a slow water
      * feed into a gas tank stood as supersaturated vapour until they filled a millionth of the vessel, then condensed at once
      * (1.2 g in a 1 m3 tank at 1.5 bar, 2 K warmer in one 0.1 s slice; W3b stage A).
+     *
+     * <p>In an open vessel ({@code open}: a wall with no capacity limit, at its ambient) the gas is judged by its moles alone
+     * (batch 2026-11-16-solute-reaction-system, WPD-2). The volume test exists because folding a gas moves a liquid
+     * node's pressure (D38 C: a 21 mL bubble, 2.6e-7 of a closed tank's moles, moved it by 16 %); an open wall fixes the
+     * pressure, so a fold cannot move it, and the bubble's volume constrains nothing. Live crude at its bubble point in an
+     * open tank held 8.4e-5 mol of gas over 1 905 mol (2 mL, 4.2e-6 of the volume): its size, decided only by the energy
+     * row at rounding, left the closure's Newton without descent below 1e-10.</p>
      */
-    private static boolean belowShare(int k,double[] e,double te,double[] ev,double tv,boolean rigid) {
+    private static boolean belowShare(int k,double[] e,double te,double[] ev,double tv,boolean rigid,boolean open) {
+        if(k==1&&open)return e[k]<VANISHING_SHARE*te;
         return ev[k]<VANISHING_SHARE*tv&&(k==0||k==1&&rigid||e[k]<VANISHING_SHARE*te);
     }
     /** A state's fluid volume by phase, in {@link #phaseBits} order. */
@@ -887,8 +1012,10 @@ public final class FluidThermodynamics {
      */
     public static int collapsing(State start,State end){return collapsing(start,end,false);}
     /** {@link #collapsing(State,State)} in a vessel whose wall is rigid ({@code rigid}, {@link #vanishing(State,State,boolean)}). */
-    public static int collapsing(State start,State end,boolean rigid) {
-        double[] s=phaseAmounts(start),e=phaseAmounts(end);double ts=sum(s),te=sum(e);int bits=vanishing(start,end,rigid);
+    public static int collapsing(State start,State end,boolean rigid){return collapsing(start,end,rigid,false);}
+    /** {@link #collapsing(State,State,boolean)} in a vessel that may be open ({@code open}, {@link #vanishing(State,State,boolean,boolean)}). */
+    public static int collapsing(State start,State end,boolean rigid,boolean open) {
+        double[] s=phaseAmounts(start),e=phaseAmounts(end);double ts=sum(s),te=sum(e);int bits=vanishing(start,end,rigid,open);
         for(int k=0;k<3;k++)if(e[k]*ts<VANISHING_COLLAPSE*s[k]*te)bits|=1<<k;
         return bits;
     }

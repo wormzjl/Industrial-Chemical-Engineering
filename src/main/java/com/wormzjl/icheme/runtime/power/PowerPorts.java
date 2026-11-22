@@ -34,9 +34,8 @@ public final class PowerPorts {
             return FluidDeviceBlock.hasPump(pipe.getBlockState())
                     || FluidDeviceBlock.hasCompressor(pipe.getBlockState());
         if (be instanceof EquipmentShellBlockEntity shell && shell.shape() != null) {
-            var terminal = ShapeRasterizer.terminal(shell.shape());
-            return terminal != null
-                    && terminal.equals(shell.cell())
+            // Every terminal cell is a port of its unit's one store (a desalter's two transformers, WP6 P2).
+            return ShapeRasterizer.terminals(shell.shape()).contains(shell.cell())
                     && eligible(shell.shape());
         }
         return false;
@@ -44,7 +43,7 @@ public final class PowerPorts {
 
     static boolean eligible(EquipmentShape shape) {
         return switch (shape.kind()) {
-            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER -> true;
+            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER -> true;
             case BATCH_STILL -> EquipmentServices.electricStill(shape);
             default -> false;
         };

@@ -70,7 +70,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 ## Main flow
 
-1. **Release.** `Releases` reads an island's booked boundary transfers, maps its compound list onto the world's by name and calls `PollutionService.release(dimension, position, channel, amount)`. The release waits in the engine's pending list. A release outside the dimension's height is dropped.
+1. **Release.** `Releases` reads an island's booked boundary transfers and its tag boundaries (a tag is a share of its carrier's mass: a booking only, no stream changes), maps its compound list onto the world's by name and calls `PollutionService.release(dimension, position, channel, amount)`. The release waits in the engine's pending list. A release outside the dimension's height is dropped.
 2. **Pass.** Every 100 ticks `begin` hands the installed field, pending releases and terrain of the active cubes to a worker (`PollutionField.step`). The server thread reads at most 256 sections (the core first) and 256 ground columns, sharing each saved chunk read across both snapshots. The caches retain readings for 60 s and refresh when a source changes between live and saved. Positions over budget use their last reading. Terrain that has never been generated or cannot be read remains unavailable. Process time per pass is 5 s × `fluid.timeScale`.
 3. **Step.** Releases are added. Each face exchanges `k × min(φa, φb) × (index difference)` with k = min(1/7, 0.12 × dt/20) and φ the air share. An open cube with known terrain drifts `r × min(φa, φb) / φa` of its amounts to the cube above if the destination terrain is available and permits flow. Here r = min(1/7, `riseShare` × dt/20), and `pollution.riseShare` defaults to 0.12. Drift above the world's height books `DISSIPATED`. Particulate settles 0.05 downward and to `GROUND` at a floor. Each amount decays by its half-life (rain ×4 for corrosive and particulate). An amount below the cutoff with no neighbour above it is dropped and booked `DISSIPATED`. Above 8192 cubes the smallest are dropped.
 4. **Install.** `complete` replaces the field and the ledger. Burns made while the pass was in flight are applied again to its result.
@@ -80,16 +80,16 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 | Source | Where | Released |
 |---|---|---|
-| Open vessel vent and spill | `Releases`, at the roof and the foot | The gas; a liquid's volatile share |
-| Chimney | `Releases`, above the stack top | Gas and solids |
-| Flare | `Releases` | Burning: SO2 and soot (yield 0.01). Flame out: the gas |
+| Open vessel vent and spill | `Releases`, at the roof and the foot | The gas, and a particulate tag at the vent; a liquid's volatile share (its ion tags stay with its water) |
+| Chimney | `Releases`, above the stack top | Gas and solids; a particulate tag (coke fines) by its mass |
+| Flare | `Releases` | Burning: SO2 (formula sulfur and a tag that `burns_to` SO2) and soot (yield 0.01). Flame out: the gas; a tag, nothing |
 | Flush, cooling tower air | `Releases` | As booked |
-| Burner and engine fuel | `Releases` | The SO2 of the fuel's sulfur |
+| Burner, a liquid-fired still's burners and engine fuel | `Releases` | The SO2 of the fuel's sulfur, formula and tag (1.998 kg per kg of the sulfur tag) |
 | Waste outfall | `Releases` (`outfall`), at its own cube | The spill law (`Releases.spill`, also used by an open spill and a destroyed device) on all it discharges (a gas at 25 °C whole): the vapour to the air; the rest (toxic, corrosive) and its solids (particulate) to the ground of its chunk column (`Sink.deposit`, `PollutionService.deposit`; the air ledger books it `RELEASED` and `GROUND` together), never the air field |
 | A pipe, valve or one-block tank a blast destroys | `FluidDeviceBlock` / `PlantExplosion` → queued rupture → `PhysicalRegistry` at the removal fence | A vessel node's inventory; a line block's holdup, estimated from its last interval. One dense fluid splits by its liquid-like weight `w` instead of its slot (`DenseReadings.release`, `moved`: a line's side by the node it left), and the volatile share of its liquid-like part counts as the gas heard (`DenseReadings.heard`): dense carbon dioxide reads gas, a dense heavy cut liquid |
 | A breached vessel | It stands open, so the first row applies | |
 
-Not sources: the blanketing vent, a still pot, a relief run, a device a player breaks, a plain fluid void (only a void whose spec is `ambient`, the waste outfall, books), clean water at an outfall (water has no reference).
+Not sources: the blanketing vent, a still pot and a still's outlet, a relief run, a device a player breaks, a plain fluid void (only a void whose spec is `ambient`, the waste outfall, books), clean water at an outfall (water has no reference).
 
 ## The respirator
 
@@ -106,7 +106,7 @@ Not sources: the blanketing vent, a still pot, a relief run, a device a player b
 - `GroundSnapshot` is installed with the field; the map, the meter, `GroundGrowth` and `PollutionEffects.water` read only it.
 - `clear` books the cleared ground as capped.
 - Block changes (`pollution.groundBlocks`): each world pass a column at or above 0.3 gets random picks; a pick removes `icheme:pollution_kills` blocks with no drops and turns the first `icheme:pollution_spoils` block into polluted soil; polluted soil turns back to dirt on a random tick below 0.1. Nothing is taken from the ground.
-- The dirty water intake's draw law (`GroundField.draw`) is built; nothing calls it yet (batch 2026-11-18-ground-pollution, G5, after the solute batch's WP2). A water intake's status names its column's compounds as x = moles / 5.68e7 (`FluidWorldAuthority.groundWater`), display only.
+- The dirty water intake's draw law (`GroundField.draw`) is built; nothing calls it. A water intake's status names its column's compounds as x = moles / 5.68e7 (`FluidWorldAuthority.groundWater`), display only.
 
 ## Ignition, blasts and breaches
 
@@ -133,7 +133,7 @@ Not sources: the blanketing vent, a still pot, a relief run, a device a player b
 - `FluidDeviceSpec.breached` is a fluid fact (schema 26, [runtime-saves.md](runtime-saves.md)); `wrecked` is one of the integrity facts (schema 29).
 - The monitor adds no control fact: its socket is an ordinary sensor port; `Sensor.Kind.ANALYSER` and `Sensor.Unit.INDEX` are appended and saved by name.
 - The map answer's ground bytes are display only: no protocol number.
-- The map payloads moved the wire protocol to `icheme-2` (`NetworkProtocol#VERSION`); they add no saved format.
+- The map payloads ride `NetworkProtocol#VERSION`; they add no saved format.
 - Rows: [FORMATS.md](../FORMATS.md).
 
 ## Config (`pollution`)
@@ -171,4 +171,4 @@ Not sources: the blanketing vent, a still pot, a relief run, a device a player b
 - No class outside `compat/curios/` may name a Curios type (`RespiratorDataTest`). Curios is compile-only; no test loads it, and only a dev client with Curios proves the Curios slot and its look.
 - `LargeMapScreen` and `refreshIconsIfOpen` are FTB internals, not its API. A new FTB version that moves them turns the overlay off, not the game.
 
-**Snapshot:** `ee392f794`, 2026-11-20.
+**Snapshot:** `7a623345f`, 2026-11-22.

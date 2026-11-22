@@ -75,8 +75,9 @@ function seedCount(spec) {
 function testRule(segment, whole) {
   if (GRADLE.test(segment)) {
     const words = segment.slice(segment.search(GRADLE)).split(/\s+/);
-    // -PlaneTests=<file> is the lane's filter file (tools/merge-lane/record.init.gradle): the task runs only its lines.
-    const laneFiltered = /\s-PlaneTests=\S/.test(segment);
+    // -PlaneTests=<file> is the lane's filter file: the task runs only its lines, and only when the init script that reads
+    // the file is on the command (tools/merge-lane/record.init.gradle). Without the script the property filters nothing.
+    const laneFiltered = /\s-PlaneTests=\S/.test(segment) && /--init-script[=\s]+\S*record\.init\.gradle/.test(segment);
     for (let i = 1; i < words.length; i++) {
       const w = words[i].replace(/^:/, ''), before = words[i - 1];
       if (before === '-x' || before === '--exclude-task') continue;

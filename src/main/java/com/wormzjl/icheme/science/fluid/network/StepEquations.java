@@ -116,7 +116,8 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /**
      * Takes over the bundles of the solver's previous pass (P-18): a bundle holds one temperature's terms and no node's
-     * state, so any slot serves any node, refilled at its first decode. The previous pass drops its decode cache and
+     * state, so any slot serves any laid-out node, refilled at its first decode; a node without a layout reads none (WPV-1).
+     * The previous pass drops its decode cache and
      * its probe bundles, so it decodes anew with bundles of its own if it is evaluated again (the accepted point's
      * equations, read after the solve). Each solver runs one pass at a time on one thread. The accepted pass of the
      * solver's last step holds its bundles retired ({@link #releaseDecodeCache}), so the step's first pass refills each
@@ -316,7 +317,9 @@ final class StepEquations implements SparseNewton.Equations {
             if(amountVariables[column])seedDifferenceScales[column]=layout[node].seedDifferenceScale(local);
             solidVariables[column]=layout[node].solidVariable(local);
             if(solidVariables[column])clampFloors[column]=SOLID_CLAMP_FRACTION*differenceFloors[column];
-            else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*differenceFloors[column];
+            // On the node's scale in every layout: a layout that resolves traces differences a trace against its own value,
+            // and a floor read from that would let a 1e-24 trace bound the step (WPD-2).
+            else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*Math.max(PhaseLayout.BULK_DIFFERENCE_FLOOR,differenceFloors[column]);
         }
         int components=oldAmounts[0].length;
         targets=new double[count][components];incoming=new double[count][components];fractions=new double[components];
@@ -815,7 +818,9 @@ final class StepEquations implements SparseNewton.Equations {
     /** {@link #cap} under {@code segment} at the end {@code end} the flow leaves, on that end's node transport {@code donor}. */
     private double cap(PhaseDraw.Segment segment,int edge,int end,Transport donor,double y) {
         double limit=baseCap(segment,edge,end,donor,y);
-        if(weirOffsets[edge][end]>=0&&donor.phases!=null&&donor.phases[FluidThermodynamics.GAS]==null){
+        // No segment yet (a pass's first round, under the bulk caps): no weir limit, which reads the segment's phases. A
+        // liquid-full vessel's oil port reaches here (batch 2026-11-16-solute-reaction-system, WP6: the desalter).
+        if(segment!=null&&weirOffsets[edge][end]>=0&&donor.phases!=null&&donor.phases[FluidThermodynamics.GAS]==null){
             boolean hc=donor.phases[FluidThermodynamics.OIL]!=null&&Arrays.stream(segment.pinned()).noneMatch(p->p==FluidThermodynamics.OIL);
             if(!hc){double oil=Arrays.stream(segment.pinned()).anyMatch(p->p==FluidThermodynamics.OIL)?segment.capacity()[FluidThermodynamics.OIL]:0;
                 limit=Math.min(limit,oil+Math.max(0,weirValues[edge][end]));}
@@ -850,18 +855,19 @@ final class StepEquations implements SparseNewton.Equations {
      * volume-flow average for a priority mixture (the pinned ones' on the start state). */
     double drawnCarrierViscosity(int edge,int end,FluidThermodynamics.State state,Transport node,double q) {
         var segment=segments[edge][end];
-        if(segment==null||node.phases==null)return solver.carrierViscosity(state);
+        var pipe=graph.pipes().get(edge);int n=end==0?pipe.first():pipe.second();var particles=solver.particles(n);
+        if(segment==null||node.phases==null)return solver.carrierViscosity(state,particles);
         int marginal=segment.marginalAt(held(node));var pinned=segment.pinned();
-        if(segment.mixed())return (model.phaseCarrierViscosity(state,FluidThermodynamics.OIL,solver.viscosities)+model.phaseCarrierViscosity(state,FluidThermodynamics.AQUEOUS,solver.viscosities))/2;
-        if(pinned.length==0)return marginal<0?solver.carrierViscosity(state):model.phaseCarrierViscosity(state,marginal,solver.viscosities);
-        var pipe=graph.pipes().get(edge);int n=end==0?pipe.first():pipe.second();var startState=graph.reservoirs().get(n).state();var start=startPhases[n];
+        if(segment.mixed())return (model.phaseCarrierViscosity(state,FluidThermodynamics.OIL,solver.viscosities,particles)+model.phaseCarrierViscosity(state,FluidThermodynamics.AQUEOUS,solver.viscosities,particles))/2;
+        if(pinned.length==0)return marginal<0?solver.carrierViscosity(state,particles):model.phaseCarrierViscosity(state,marginal,solver.viscosities,particles);
+        var startState=graph.reservoirs().get(n).state();var start=startPhases[n];
         double total=segment.pinnedTotal();var rates=segment.rates(marginal,marginal<0?total:Math.max(Math.abs(q),total));double volume=0,value=0;
         for(int k=0;k<6;k++) {
             if(!(rates[k]>0))continue;
             var stream=k<3?node.phases[k]:start[k-3];double flowVolume=rates[k]/stream.density;volume+=flowVolume;
-            value+=flowVolume*model.phaseCarrierViscosity(k<3?state:startState,k%3,solver.viscosities);
+            value+=flowVolume*model.phaseCarrierViscosity(k<3?state:startState,k%3,solver.viscosities,particles);
         }
-        return volume>0?value/volume:model.phaseCarrierViscosity(startState,pinned[0],solver.viscosities);
+        return volume>0?value/volume:model.phaseCarrierViscosity(startState,pinned[0],solver.viscosities,particles);
     }
     /** The mass flow each phase supplies on every connection whose outflow end drew phases at the flows {@code flows} on
      * {@code states} (the converged candidate), as {@link PhaseDraw.Segment#rates}' six entries (end-state rates by phase
@@ -1078,10 +1084,9 @@ final class StepEquations implements SparseNewton.Equations {
             // A trial a typed thermodynamic hold refused names the node it was refused at; see ThermoHold.
             try{state=layout[i]==null?graph.reservoirs().get(i).state():layout[i].decode(x,offsets[i],cachedPrepared[i]);}
             catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold hold){throw hold.at(graph.reservoirs().get(i).id());}
-            // A node this pass does not lay out keeps any bundle its slot was handed, unrefilled; one a past step retired is
-            // not handed on (S2): its transport reads no bundle, as when the accepted pass dropped them.
-            var bundle=cachedPrepared[i];
-            var transport=transport(i,state,layout[i]==null&&bundle!=null&&bundle.retired()?null:bundle);
+            // A node this pass does not lay out (fixed, or dry, D54) reads no bundle: only a laid-out node refills its slot at
+            // its own temperature, and a slot taken over from another pass holds that pass's trial temperature (WPV-1).
+            var transport=transport(i,state,layout[i]==null?null:cachedPrepared[i]);
             cachedStates[i]=state;cachedTransport[i]=transport;
             if(layout[i]!=null)System.arraycopy(x,offsets[i],cachedVariables[i],0,layout[i].size());
         }
@@ -1108,12 +1113,13 @@ final class StepEquations implements SparseNewton.Equations {
      * whole-island decode and the block Jacobian sweep. The gas stream's amounts per kilogram are the fluid's totals over
      * its mass, so the structural zeros of a BULK end's columns ({@link #buildSparsity}) hold for it as well. */
     private Transport transport(int node,FluidThermodynamics.State state,FluidThermodynamics.Prepared prepared) {
-        var bulk=FluidThermodynamics.bulkDrawsGas(state)?phase(model.phaseStream(state,FluidThermodynamics.GAS,prepared,solver.viscosities))
-                :new Transport(PhaseLayout.totalAmounts(state),state.mass(),state.volume(),state.mass()/state.volume(),solver.viscosity(state,prepared),
+        var particles=solver.particles(node);
+        var bulk=FluidThermodynamics.bulkDrawsGas(state)?phase(model.phaseStream(state,FluidThermodynamics.GAS,prepared,solver.viscosities,particles))
+                :new Transport(PhaseLayout.totalAmounts(state),state.mass(),state.volume(),state.mass()/state.volume(),solver.viscosity(state,prepared,particles),
                 state.enthalpy()/state.mass(),model.velocityLimit(state),state.solidMoments(),null);
         if(!drawsPhase[node])return bulk;
         var phases=new Transport[3];
-        for(int phase=0;phase<3;phase++){var stream=model.phaseStream(state,phase,prepared,solver.viscosities);if(stream!=null)phases[phase]=phase(stream);}
+        for(int phase=0;phase<3;phase++){var stream=model.phaseStream(state,phase,prepared,solver.viscosities,particles);if(stream!=null)phases[phase]=phase(stream);}
         return new Transport(bulk.moles,bulk.mass,bulk.volume,bulk.density,bulk.viscosity,bulk.specificEnthalpy,bulk.velocityLimit,bulk.solids,phases);
     }
     private static Transport phase(FluidThermodynamics.PhaseStream stream) {
@@ -1323,6 +1329,9 @@ final class StepEquations implements SparseNewton.Equations {
             // A heat-exchanging side delivers its donor's stream with the heat it took up crossing the wall, booked like
             // a mover's work into the receiver's energy and its inflow (batch 2026-10-27-heat-exchanger-design).
             if(receiver&&pipe.heat()!=null){double taken=sideHeat(edge,transport.specificEnthalpy,flow);stored+=dt*taken;heat+=taken;}
+            // A connection's reaction heat (WPK-3): q |flow| into the receiver, beside the side's own heat law, read from the
+            // one product the transport books as its REACTION boundary (PassiveNetwork.Pipe#reactionPower).
+            if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
         }
         // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives.
         energy[node]=stored;incomingMass[node]=mass;incomingEnergy[node]=heat;netMass[node]=solver.emptyings!=null&&solver.emptyings[node]!=null?net+solver.emptyings[node].drain():net;

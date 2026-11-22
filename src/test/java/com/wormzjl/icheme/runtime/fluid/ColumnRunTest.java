@@ -115,7 +115,7 @@ class ColumnRunTest {
             world.place(end,64,20,Kind.VOID,Direction.EAST,new FluidDeviceSpec(1,300,200000,water),.05);}
         // The steam line is sized for its 0.1 mol/s (1 cm): a 5 cm valve regulating 6 g/s from 3 to 1.5 bar holds its island (README, open items).
         if(steam){steamSource=world.place(0,64,2,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,450,300000,water),.05);world.place(1,64,2,Kind.PIPE,Direction.EAST,.01);steamValve=world.place(2,64,2,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),.01);}
-        var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model.components(),model.molecularWeights());var counting=new Counting(ops,world);world.coordinator.ports(counting);
+        var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model);var counting=new Counting(ops,world);world.coordinator.ports(counting);
         world.runTo(40);
         // Start: a feed port inside the feed valve, a distillate port inside the product valve.
         long unit=world.ledger.reserve(1);long feed=world.ledger.nextIdentity(),product=feed+1,steamPort=feed+2,tube=condenser?feed+3:0,shell=condenser?feed+4:0;
@@ -447,7 +447,7 @@ class ColumnRunTest {
         long feedValve=world.place(2,64,0,Kind.VALVE,Direction.EAST),outletValve=world.place(11,64,0,Kind.VALVE,Direction.EAST),inletValve=outletValve;int inletAt=12;
         if(!shared){world.place(12,64,0,Kind.PIPE,Direction.EAST,.05);inletValve=world.place(13,64,0,Kind.VALVE,Direction.EAST);inletAt=14;}
         long productValve=world.place(inletAt+7,64,0,Kind.VALVE,Direction.EAST);world.place(inletAt+8,64,0,Kind.PIPE,Direction.EAST,.05);world.place(inletAt+9,64,0,Kind.RESERVOIR,Direction.EAST);
-        var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model.components(),model.molecularWeights());var counting=new Counting(ops,world);world.coordinator.ports(counting);
+        var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model);var counting=new Counting(ops,world);world.coordinator.ports(counting);
         world.runTo(40);
         long first=world.ledger.reserve(2),second=first+1,feed=world.ledger.nextIdentity(),outlet=feed+1,inlet=feed+2,product=feed+3;
         var g=new PipeResistanceGeometry(world.registry.registrations().get(feedValve).device().geometry());var none=new double[0];
@@ -1005,7 +1005,7 @@ class ColumnRunTest {
         assertFalse(state.levels().isEmpty(),"the inlet's levels through the fence");
         var again=new EventPathWorld(1,saved,world.entries());
         var g=new Fake(0);g.world=again;g.model=again.model;
-        var ops=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model.components(),again.model.molecularWeights());
+        var ops=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model);
         ops.solves(g);again.coordinator.ports(ops);ops.refresh();
         var restored=ops.view(r.unit(),again.ledger.onlineTick());
         assertEquals(OperationView.Solve.Route.RESTORED,restored.solve().route());
@@ -1207,7 +1207,7 @@ class ColumnRunTest {
         assertEquals(f.flood.apply(null),saved.columns().get(r.unit()).state().table().flood(),"the hydraulics round trip");
         var again=new EventPathWorld(1,saved,world.entries());
         var g=new Fake(0);g.world=again;g.model=again.model;
-        var ops=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model.components(),again.model.molecularWeights());
+        var ops=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model);
         ops.solves(g);again.coordinator.ports(ops);ops.refresh();
         g.runTo(again.ledger.onlineTick()+1000);
         assertTrue(g.jobs.isEmpty(),"no solve: "+g.jobs);
@@ -1227,7 +1227,7 @@ class ColumnRunTest {
         assertNull(FluidFacts.topologyState(older,0,older.length).columns().get(u.id()),"a state without its hydraulics is dropped");
         var bare=new EventPathWorld(1,saved,world.entries());bare.ledger.column(bare.ledger.column(r.unit()).withState(null));
         var h=new Fake(0);h.world=bare;h.model=bare.model;h.flood=f.flood;
-        var fresh=new ColumnOperation(bare.ledger,bare.registry,bare.coordinator,bare.model.components(),bare.model.molecularWeights());
+        var fresh=new ColumnOperation(bare.ledger,bare.registry,bare.coordinator,bare.model);
         fresh.solves(h);bare.coordinator.ports(fresh);fresh.refresh();
         h.runTo(bare.ledger.onlineTick()+1000);
         assertEquals(1,h.asked(DriftBands.Trigger.START).size(),"one start solve");
@@ -1845,6 +1845,28 @@ class ColumnRunTest {
     }
 
     /**
+     * WP7g follow-up: erosion is each cycle's own. A column that eroded while fed (the solids' rate at the bottom, no corrosion
+     * part) and then takes no feed (its reflux pump without power) loses no wall: its rate is 0 and its loss stays.
+     */
+    @Test void aColumnThatErodedWhileFedLosesNoWallOnACycleWithoutFeed() {
+        feedSolids=new SlurryFeed(4e-3,List.of(new SlurryFeed.Grade("icheme:demo_particle",com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres("10"),1)));productPort=Port.BOTTOMS;lineBore=productBore=.005;pumpMember=true;
+        var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
+        ops.wear(()->new Integrity.Settings(true,20,true,true,true,.05),list->null);
+        powered(r,3000,true);
+        assertTrue(ops.last(unit).feedMoles()>0,ops.status(unit));
+        assertTrue(ops.run(unit).wallRate>0,"fed: the solids erode the bottom");
+        assertTrue(world.ledger.column(unit).wallLoss()>0,"fed: the wall is lost");
+        powered(r,4500,false);
+        assertEquals(0,ops.last(unit).feedMoles(),"no power: no feed taken");
+        double before=world.ledger.column(unit).wallLoss();
+        powered(r,6000,false);
+        assertEquals(0,ops.last(unit).feedMoles(),"still no feed taken");
+        assertEquals(0,ops.run(unit).wallRate,0,"no feed: no erosion");
+        assertNull(ops.run(unit).wallMechanism);
+        assertEquals(before,world.ledger.column(unit).wallLoss(),0,"no wall lost on cycles without feed");
+    }
+
+    /**
      * WP8: without solids the trays stay clean and only the corrosion part books, at the rate of the matrix on the bottoms
      * of the installed table (here a standard that reads the feed's gas as oxygen: an oxygen fire on carbon steel).
      */
@@ -1867,7 +1889,7 @@ class ColumnRunTest {
         double perCycle=expected.rate()*5/(Integrity.Settings.DEFAULT.yearProcessHours()*3600);double cycles=u.wallLoss()/perCycle;
         assertTrue(cycles>=1,"the wall thins: "+u.wallLoss());
         assertEquals(Math.rint(cycles),cycles,1e-6,"booked a whole number of cycles");
-        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.OXYGEN_FIRE,run.corroding);
+        assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.OXYGEN_FIRE,run.wallMechanism,"the bottom's (WP7g: the worst spot)");
     }
 
     /**

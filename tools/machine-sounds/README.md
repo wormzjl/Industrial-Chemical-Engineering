@@ -15,6 +15,7 @@ The same route as `tools/pump-compressor-controls/make_loops.py`, which made the
 - Pump gas churn (W10c, D35): low irregular surges, a noise band about 110 Hz (50 to 200 Hz, with a little at 60 Hz) under a smooth random envelope swelling one to four times a second. In game its volume is `GasEntrainment.churn(α/α_T)` times the casing's gain.
 - Steam turbine: steam hiss through nozzles and blading (broad, about 3 kHz, with a lower band about 800 Hz), a blade-passing tone at 2,400 Hz with harmonics, a low rotor rumble at 50 and 150 Hz, a slow two-per-second steam surge.
 - Plunger pump (`plunger_candidates.py`, batch 2026-11-16-supercritical-followups P4): a triplex at its rated 300 rpm, 48 kHz, 4 s (20 crank turns). Clean modal valve knocks (30 seatings a second, the discharge valves harder, each valve its own modes), soft crosshead clacks, the delivery ripple at 15 Hz and its harmonics, a faint 575 Hz gear mesh with sidebands, a low crank and gearbox rumble and a faint valve wash, the noise floor 13 dB under the pulses. Three candidates (A valve_knock, B crank_heavy, C clean); A is `plunger_pump_running.ogg`. The script rolls each loop so its seam falls between knocks.
+- Desalter transformer (`transformer_candidates.py`, batch 2026-11-16-solute-reaction-system WP6 P2): an oil-natural transformer's magnetostriction hum, 100 Hz and its harmonics, 48 kHz, 3 s, the pump loop's RMS. Three candidates (A core_hum, B grid_buzz, C clean); C is `transformer_hum.ogg`, installed by the owner's pick (2026-11-18).
 
 Each casing loop keeps the 2026-10-23 loop's RMS (pump 0.0926, compressor 0.1109); the drivers take the pump's. In game the volume law `UnitDesign.soundGain(shape, speed)` sets the loudness and `UnitDesign.soundPitch(speed)` the pitch.
 
@@ -30,7 +31,7 @@ Then copy the `.ogg` files into `src/main/resources/assets/icheme/sounds/`. The 
 
 ## Entry points
 
-`make_loops.py <output folder>`; `plunger_candidates.py <output folder>`.
+`make_loops.py <output folder>`; `plunger_candidates.py <output folder>`; `transformer_candidates.py <output folder>`.
 
 ## History
 

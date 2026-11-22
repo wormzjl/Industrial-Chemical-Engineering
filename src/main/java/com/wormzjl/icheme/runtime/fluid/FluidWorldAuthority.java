@@ -86,8 +86,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final MachineHealth health;
     /** The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2). */
     final Integrity integrity;
+    /** The reactions at their sites (batch 2026-11-16-solute-reaction-system, WP4r): each island's plan for its tag pass. */
+    final Reactions reactions;
     /** The pollution releases (batch 2026-11-15-pollution-system, WP4); null when their hazard standard could not be built. */
     private Releases releases;
+    /** The stock readings' axis on the world list (batch 2026-11-16-solute-reaction-system, WP9 P1): a vessel's view reads its contents with it; null when it could not be built. */
+    final com.wormzjl.icheme.science.solute.StockContents.Axis contentsAxis;
     /** How long an undeliverable recovery (offline player, full inventory, unloaded chunk) waits for its next attempt. */
     private static final int RECOVERY_RETRY_TICKS=20;
     final Set<Long> unboundBindings=new HashSet<>();
@@ -154,7 +158,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         logLoad();
         registry.flowmeters(accessories.allSensors().stream().filter(s->s.kind()==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.FLOW).map(s->s.key().host()).toList());
         registry.load();data.bindCapture(this::capture);
-        columns=new ColumnOperation(topology,registry,runtime.coordinator(),model.components(),model.molecularWeights());runtime.coordinator().ports(columns);
+        columns=new ColumnOperation(topology,registry,runtime.coordinator(),model);runtime.coordinator().ports(columns);
         columns.solves(new ColumnOperation.Solves() {
             @Override public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return columnDesign(unit.master());}
             @Override public com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser condenser(ColumnUnit unit){return columnCondenser(unit.master());}
@@ -182,12 +186,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         burners=new FiredHeaters(topology,runtime.coordinator(),electric,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model),model.components());shafts.burners(burners);burners.islands(id->registry.islands(id));electric.moved(burners::powerMoved);
         flares=new Flares(topology,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.flares(flares);
         chimneys=new Chimneys(topology,model.molecularWeights());shafts.chimneys(chimneys);
+        contentsAxis=contentsAxis(catalog,model);
         // The pollution releases (batch 2026-11-15-pollution-system, WP4): the hazard standard in the network's conserved order;
         // each island's transfers on its own list are mapped onto it by name. A standard that cannot be built leaves them off.
         try {
             var hazards=hazardColumns(catalog,model);var atoms=formulas(catalog,model);
             releases=new Releases(topology,model.components(),new com.wormzjl.icheme.science.pollution.HazardStandard(hazards[0],hazards[1],hazards[2],hazards[3],hazards[4],hazards[5]),
-                    atoms,Releases.so2Reference(hazards[1],atoms),flares,id->runtime.coordinator().model(id).components(),runtime.coordinator()::time,new Releases.Sink(){
+                    atoms,Releases.so2Reference(hazards[1],atoms),flares,id->runtime.coordinator().model(id).components(),id->runtime.coordinator().model(id).tagModel(),runtime.coordinator()::time,new Releases.Sink(){
                         @Override public void release(PhysicalFluidTopology.Position at,com.wormzjl.icheme.science.pollution.Channel channel,double amount){releasePollution(at,channel,amount);}
                         @Override public void deposit(PhysicalFluidTopology.Position at,double[] amounts,List<com.wormzjl.icheme.science.pollution.GroundField.Compound> compounds){depositPollution(at,amounts,compounds);}});
             shafts.releases(releases);
@@ -199,13 +204,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         primeMovers.localHeating(local -> heatingValues(this.catalog, local));
         shafts.primeMovers(primeMovers, this::exhaustRoute);
         // The batch stills (batch 2026-11-09-batch-distiller): their pots, heads and outlets share the port hooks with the columns.
-        stills=new Stills(topology,registry::owner,runtime.coordinator(),runtime.coordinator()::model,electric,model.components(),model.molecularWeights(),heatingValues(catalog,model));
+        stills=new Stills(topology,registry::owner,runtime.coordinator(),runtime.coordinator()::model,electric,model.components(),model.tagModel(),model.molecularWeights(),heatingValues(catalog,model));
         ejectors=new Ejectors(runtime.coordinator()::model);
         converters=new Converters(topology,runtime.coordinator()::model,model.time(),topology::onlineTick,
                 id->{var island=registry.owner(id);if(island!=null)runtime.coordinator().portsMoved(island);},com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime::active);
         // A tag rule names the fluid registry's tags (W3), read without the hash.
         converters.tags(FluidWorldAuthority::fluidTags);
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,new Separators(runtime.coordinator()))))));
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,new Separators(runtime.coordinator(),electric,topology))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -225,6 +230,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
+        // The reactions at their sites (WP4r): their coefficients at the walls' cadence, each island's plan read at its dispatch.
+        reactions=new Reactions(topology,registry::owner,runtime.coordinator(),catalog.reactions(),IChemE::integritySettings);integrity.deposits(reactions::depositRate);integrity.booksCoke(reactions::booksCoke);integrity.salts(catalog.reactions());reactions.saltLoads(integrity::saltLoad);reactions.powered(id->electric==null||electric.powered(id));shafts.reactions(reactions);runtime.coordinator().tagPlans(reactions::plan);
+        // CK-2b: a coked side burns by the combustion mechanism; its island's job computes the term.
+        reactions.combustion(catalog);reactions.cokeLoads(integrity::cokeLoad);runtime.coordinator().decokes(reactions::decokes);
         // A running column's trays foul and its wall is lost with the solids it carries (WP8 of batch 2026-11-16-fouling-corrosion).
         columns.wear(IChemE::integritySettings,corrosionStandards(catalog,model));
         // Block entities whose chunks loaded before this authority existed never reported themselves: every device
@@ -544,6 +553,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
             if(heat!=null&&heat.pool()) {
                 double q=Math.max(heats.getOrDefault(PhysicalFluidTopology.sideIdentity(id),0.0),heat.partner()==0?0:heats.getOrDefault(PhysicalFluidTopology.sideIdentity(heat.partner()),0.0));
                 Noise.add(out,pos,Noise.Kind.KETTLE,Noise.kettle(q),.8);
+            }
+            // A desalter's transformer on its crown, by the power its field last drew from its store (silent with no field).
+            if(r.spec().gridArea()>0) {
+                var store=electric.view(id);
+                Noise.add(out,pos.above((int)Math.ceil(r.spec().levelHeight())+1),Noise.Kind.TRANSFORMER,Noise.transformer(store==null?0:store.power()),1);
             }
         }
         return out;
@@ -932,7 +946,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var edits=new ArrayList<WorldTopologyLedger.Edit>();var placed=new ArrayList<WorldTopologyLedger.Registration>();
             var s=formerVessel.spec();long next=topology.nextIdentity();
             var vessel=new WorldTopologyLedger.Registration(formerVessel.device().withPlacement(d.node(),d.all()),
-                    new FluidDeviceSpec(d.volume(),s.temperature(),s.pressure(),s.composition(),s.solids(),d.levelHeight(),!d.closed(),d.geometry(),null,d.blanket(),d.relief(),d.reliefFace(),s.breached(),s.ambient(),s.metallurgy()),Math.addExact(formerVessel.revision(),1));
+                    new FluidDeviceSpec(d.volume(),s.temperature(),s.pressure(),s.composition(),s.solids(),d.levelHeight(),!d.closed(),d.geometry(),null,d.blanket(),d.relief(),d.reliefFace(),s.breached(),s.ambient(),s.metallurgy(),s.contents()),Math.addExact(formerVessel.revision(),1));
             placed.add(vessel);edits.add(new WorldTopologyLedger.Edit(former,vessel));
             long[] ids={u==null?0:u.drain(),u==null?0:u.fill()};
             for(int k=0;k<2;k++) {
@@ -1053,7 +1067,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         long pot=u.id(),next=topology.nextIdentity();var edits=new ArrayList<WorldTopologyLedger.Edit>();var placed=new ArrayList<WorldTopologyLedger.Registration>();
         var old=potRecord.spec();var vessel=d.pot();
         var potDevice=potRecord.device().withPlacement(vessel.node(),vessel.ports()).withHeat(potRecord.device().heat().withArea(vessel.heat().area()));
-        var potSpec=new FluidDeviceSpec(vessel.volume(),old.temperature(),old.pressure(),old.composition(),old.solids(),vessel.levelHeight(),design.condenser(),vessel.geometry(),old.tower()).withBreached(old.breached()).withMetallurgy(old.metallurgy());
+        var potSpec=new FluidDeviceSpec(vessel.volume(),old.temperature(),old.pressure(),old.composition(),old.solids(),vessel.levelHeight(),design.condenser(),vessel.geometry(),old.tower()).withBreached(old.breached()).withMetallurgy(old.metallurgy()).withContents(old.contents());
         // A side, outlet or burner the still has moves; one the layout adds registers; one it no longer has leaves.
         long water=0;WorldTopologyLedger.Registration waterRecord=null;
         var held=u.water()>0?registrations().get(u.water()):null;
@@ -1095,12 +1109,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** A solid still's slot changed: its pot's island reads the fire again at its next slice (a wake, no solve). */
     void stillFuelChanged(long pot){owned();data.setDirty();Long island=registry.owner(pot);if(island!=null)runtime.coordinator().controlsMoved(List.of(island));}
     /** The network package's formulas (atoms of C, H, N, O, S) in {@code model}'s conserved order, by component name. */
-    static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model) {
-        String id=com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog);
-        var values=catalog.formulas(id);var names=catalog.conservedComponents(id);
-        var out=new double[model.componentCount()][];var components=model.components();
-        for(int c=0;c<out.length;c++){int i=names.indexOf(components.get(c));out[c]=i<0?new double[MaterialCatalog.FORMULA_ELEMENTS.size()]:values[i];}
-        return out;
+    static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.formulas(catalog,model);}
+    /** The stock readings' axis of {@code model} ({@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#contents}); null where the catalog cannot give them. */
+    static com.wormzjl.icheme.science.solute.StockContents.Axis contentsAxis(MaterialCatalog catalog,FluidThermodynamics model) {
+        try {
+            return com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(catalog,model);
+        } catch(RuntimeException failure) {
+            IChemE.LOGGER.error("contents status=AXIS_OFF detail={}",String.valueOf(failure));
+            return null;
+        }
     }
     /** The network package's lower heating values (J/mol) in {@code model}'s conserved order, by component name. */
     static double[] heatingValues(MaterialCatalog catalog,FluidThermodynamics model) {
@@ -1373,7 +1390,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry) {
         return placeVessel(node,ports,volume,levelHeight,open,geometry,null);
     }
-    public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower);}
+    public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower){return placeVessel(node,ports,volume,levelHeight,open,geometry,tower,0);}
+    /** {@link #placeVessel} with a desalter's grid plan area {@code gridArea}, m² (WP6 P2; 0: none). */
+    public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea);}
     /**
      * Queues a configuration change as a ledger event and returns it, or null when nothing would change. A fired heater's
      * coils share their burners and set point (batch 2026-10-27-heat-exchanger-design): a coil's new control moves its
@@ -1534,7 +1553,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var running=new ColumnUnit(unit,request.master(),true,setpoints,stations,existing!=null?existing.totals():ColumnUnit.Totals.empty(m),water,null,false,request.airSurface(),utilities,members,
                 existing!=null?existing.trayFouling():0,existing!=null?existing.wallLoss():0,request.material());
         var was=existing;topology.column(running);
-        try{submit(edits,id);}catch(IllegalArgumentException|IllegalStateException refused){if(was!=null)topology.column(was);else topology.removeColumn(unit);return com.wormzjl.icheme.science.plant.column.Refusal.PORTS_DO_NOT_FIT.text(refused.getMessage());}
+        try{submit(edits,id);}catch(IllegalArgumentException|IllegalStateException refused){if(was!=null)topology.column(was);else{topology.column(ColumnOperation.explicit(topology.column(unit),model.tagModel()));topology.removeColumn(unit);}return com.wormzjl.icheme.science.plant.column.Refusal.PORTS_DO_NOT_FIT.text(refused.getMessage());}
         columns.refresh();
         IChemE.LOGGER.info("column status=STARTED master={},{},{} unit={} held={} ports={}",request.master().x(),request.master().y(),request.master().z(),unit,inside.size(),stations.size());
         return null;
@@ -1596,7 +1615,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var shape=SavedEquipment.at(this,master);
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
-        return columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }
 
     /** The accepted transport across each end of the condenser utility, with parallel flow rates pooled. */
@@ -1990,6 +2010,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         columns.grow(edits->submit(edits,topology.nextIdentity()));
         // So does a converter's fill whose forward rule names a compound its island lacks (W3).
         converters.grow(edits->submit(edits,topology.nextIdentity()));
+        // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
+        reactions.grow(edits->submit(edits,topology.nextIdentity()));
         // A converter's queued settings (W4), each a fact its island reads at its next slice.
         converters.applyQueued();
         runtime.tick();
@@ -2032,7 +2054,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         long displayTick=topology.onlineTick();displays.publishDue(displayTick);
         // The far silhouettes and the noise levels (batch 2026-11-10-custom-shader-system), by watcher: reads only.
         if(topology.onlineTick()%100==0){publishSilhouettes();publishNoise();}
-        if(topology.onlineTick()%ElectricStores.CADENCE==0&&propertyHold==null){health.cadence();integrity.cadence();}
+        if(topology.onlineTick()%ElectricStores.CADENCE==0&&propertyHold==null){health.cadence();integrity.cadence();reactions.cadence();}
         com.wormzjl.icheme.network.AssemblyNetwork.presentationTick(server, topology.onlineTick());
         // The machine pages' views (W7, reading A85): on the same 100-tick buckets, only to the open pages.
         com.wormzjl.icheme.network.MachineNetwork.presentationTick(server, topology.onlineTick());
@@ -2681,7 +2703,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             unboundBindings.removeAll(removed);publishedMenuData.keySet().removeAll(removed);for(long device:removed)displays.removed(device);
             columns.committed();
             // A batch still whose pot left takes its head's accounts along, booked as destroyed (batch 2026-11-09-batch-distiller).
-            for(long device:removed)if(topology.still(device)!=null){topology.removeStill(device);stills.removed(device);stillFuel.removed(device);}
+            // Its accounts' tags by id (WP7b): an account of none stated is made explicit in the facts it leaves with.
+            for(long device:removed){var s=topology.still(device);if(s!=null){topology.removeStill(device,Stills.explicit(s,model.tagModel()));stills.removed(device);stillFuel.removed(device);}}
             // A converter whose vessel left leaves with it (W3); its Forge tank goes with the block. Swept against the registry,
             // not the batch's removals: a converter placed and broken before its registration applied never had an active vessel.
             if(!topology.converters().isEmpty())for(long id:List.copyOf(topology.converters().keySet()))if(!registrations().containsKey(id))converters.remove(id);

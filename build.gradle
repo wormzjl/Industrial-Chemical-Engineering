@@ -497,7 +497,7 @@ def gateGroup = { String name, String tests, List<String> main, List<String> hel
     }
 }
 def columnGates = gateGroup('column', 'science/column/v3',
-        ['science/material', 'science/math', 'science/equipment/ColumnDesign*', 'science/fluid/transport/MixtureViscosity*',
+        ['science/material', 'science/solute', 'science/reaction', 'science/math', 'science/equipment/ColumnDesign*', 'science/fluid/transport/MixtureViscosity*',
          'science/fluid/thermo/WaterRegion1*', 'science/thermo/water',
          'science/thermo/IdealGasFunction*', 'science/thermo/PairInteractions*', 'science/thermo/PengRobinsonKernel*', 'science/thermo/ThermoRefusal*', 'science/thermo/HuronVidalExcess*',
          'science/thermo/PhaseTraits*', 'science/thermo/PhaseIdentification*',
@@ -516,7 +516,7 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
         ['science/assembly/Blueprint*', 'science/assembly/ColumnBlueprint*', 'science/assembly/PortGraph$Fitting*',
          'client/gui/common/ConstructorColumn$Category*', 'client/gui/common/ConstructorColumn$Equipment*', 'science/tutorial/equipment/EquipmentInfo*',
          'client/model/ReflectionClass*', 'client/model/ReflectionMesh*',
-         'science/material', 'science/math', 'science/machine', 'science/integrity/Metallurgy*', 'science/integrity/Mechanism*', 'science/fluid/topology/TopologyCompiler*', 'science/thermo/IdealGasFunction*',
+         'science/material', 'science/solute', 'science/reaction', 'science/math', 'science/machine', 'science/integrity/Metallurgy*', 'science/integrity/Mechanism*', 'science/fluid/topology/TopologyCompiler*', 'science/thermo/IdealGasFunction*',
          'science/thermo/PengRobinsonKernel*', 'science/thermo/ThermoRefusal*', 'runtime/fluid/FluidView*', 'runtime/instrument/Instrument*', 'runtime/control/DataPort*',
          'science/column/v3/V3ColumnInput*',
          'science/column/v3/V3ColumnPresets*',
@@ -530,7 +530,7 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
          'science/fluid/network/HeatSide*', 'science/fluid/network/HeatRouting*', 'science/fluid/network/PipeResistance*', 'science/fluid/network/VesselGeometry*',
          'world/level/block/entity/ColumnDesignTags*', 'world/level/block/entity/EquipmentConstructorBlockEntity*',
          'world/level/block/entity/EquipmentShellBlockEntity*', 'world/level/block/entity/ModelledBlockEntity*', 'world/level/block/entity/DeviceNames*'],
-        ['science/column/v3/V3TestInputs*', 'science/column/v3/HollandB12Thermo*', 'science/column/v3/HollandExample32Data*', 'science/column/v3/V3HollandExample32*',
+        ['science/column/v3/V3TestInputs*',
          'science/material/TiaJuanaTestCatalog*', 'science/material/TiaJuanaExtension*', 'science/material/CatalogScopedExtension*'],
         ['column/**', 'compat/**', 'materials/**'], ['assets/icheme/parts/**', 'assets/icheme/lang/**',
          'assets/icheme/models/block/dcs*.json', 'assets/icheme/models/item/dcs.json', 'assets/icheme/blockstates/dcs.json',
@@ -574,21 +574,6 @@ def slowGates = tasks.register('slowGates') {
     dependsOn holdGates, columnGates, equipmentGates
 }
 tasks.named('check') { dependsOn slowGates }
-
-tasks.register('v3HollandBenchmark', Test) {
-    group = 'verification'
-    description = 'Runs the scan-verified Holland Example 3-2 independent-oracle and V3 accuracy benchmark.'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    filter {
-        includeTestsMatching 'com.wormzjl.icheme.science.column.v3.HollandExample32BenchmarkTest'
-    }
-    def hollandReport = providers.gradleProperty('v3HollandReport').getOrElse(
-            layout.buildDirectory.file('reports/benchmarks/v3-holland-example-3-2.json').get().asFile.absolutePath)
-    systemProperty 'v3HollandReport', hollandReport
-    outputs.file(hollandReport)
-    outputs.upToDateWhen { false }
-}
 
 tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN

@@ -34,10 +34,12 @@ public final class Flare {
     /** Nitrogen per oxygen in air. */
     public static final double AIR_NITROGEN = 3.76;
     /**
-     * The products' enthalpy rise from 298.15 to 1700 K, J/mol (JANAF tables, rounded): CO2, H2O (gas), N2, O2, SO2. Over
-     * 1401.85 K they are the mean heat capacities the flame temperature takes.
+     * The products' enthalpy rise from 298.15 to 1700 K, J/mol, rounded to 1 J/mol: CO2, H2O (gas), N2, O2, SO2, from the
+     * records' {@code ideal_gas_thermochemistry} (NASA Glenn coefficients, NASA/TP-2002-211556; FlareTest holds them to
+     * {@code IdealGasThermo.sensibleEnthalpy(1700)}). Over 1401.85 K they are the mean heat capacities the flame
+     * temperature takes.
      */
-    static final double CO2 = 73.5e3, H2O = 57.8e3, N2 = 45.4e3, O2 = 48.0e3, SO2 = 72.5e3;
+    static final double CO2 = 73481, H2O = 57872, N2 = 45429, O2 = 47974, SO2 = 73611;
     /** Exit velocities of 40 CFR 60.18, m/s: always stable below, never above. */
     public static final double LOW_VELOCITY = 18.3, HIGH_VELOCITY = 122;
     /** The flame's radiated share of its heat release, and the flux allowed at the stack's base, W/m² (continuous exposure). */
@@ -56,6 +58,15 @@ public final class Flare {
             total += n;
         }
         return total > 0 ? heat / total : 0;
+    }
+
+    /**
+     * The hydrogen atoms per molecule of formula {@code f} (C, H, N, O, S and, where given, Cl, {@code MaterialCatalog.FORMULA_ELEMENTS})
+     * that a flame burns: those not bound to chlorine, which leaves as hydrogen chloride (WP4b-1 of batch
+     * 2026-11-16-solute-reaction-system). Hydrogen chloride burns as an inert: 0.
+     */
+    public static double burntHydrogen(double[] f) {
+        return f.length > 5 ? Math.max(0, f[1] - f[5]) : f[1];
     }
 
     /** The vent gas's net heating value, J per standard m³. */
@@ -77,7 +88,7 @@ public final class Flare {
             heat += m * heatingValues[k];
             var f = formulas[k];
             c += m * f[0];
-            h += m * f[1];
+            h += m * burntHydrogen(f);
             n += m * f[2];
             o += m * f[3];
             s += m * f[4];
@@ -125,7 +136,7 @@ public final class Flare {
             if (m == 0) continue;
             var f = formulas[k];
             carbon += m * Math.max(0, f[0] - f[3]);
-            hydrogen += m * f[1];
+            hydrogen += m * burntHydrogen(f);
         }
         if (!(carbon > 0)) return 0;
         return hydrogen > 0 ? carbon * CARBON / (hydrogen * HYDROGEN) : Double.POSITIVE_INFINITY;

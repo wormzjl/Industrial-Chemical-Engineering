@@ -138,6 +138,67 @@ class DeviceMetersTest {
     }
 
     /**
+     * WP6 P4b: the four readings from the salt law's reading of a slice, on the Contents' own salt (the chlorine of {@code salt}
+     * and {@code hydrolysable_chloride} on the oil's kg, as sodium chloride). The design point: the medium crude, 91 mg/kg of
+     * chloride with 0.1667 of it hydrolysable, through {@code Desalting.removal} at N 17.60 and W 4.96 %: in 150.0, out 14.9 mg
+     * of sodium chloride per kg (45.7 and 4.5 PTB before the owner's metric units), 90.1 % removed (the sheet's desalter,
+     * DesalterUnitTest). Nothing entered: empty meters, no NO WASH WATER. W 0.2 %: NO WASH WATER.
+     */
+    @Test
+    void aDesaltersSaltReadingsComeFromTheSaltLawOnTheContentsSalt() {
+        var axis = com.wormzjl.icheme.runtime.fluid.PresetContents.axis();
+        var moles = com.wormzjl.icheme.runtime.fluid.PresetContents.moles("icheme:medium_crude");
+        double oil = 0;
+        for (int c = 0; c < moles.length; c++) if (axis.oil()[c]) oil += moles[c] * axis.tags().molarMassAt(c);
+        double salt = oil * 91e-6 * (1 - .1667), hydrolysable = oil * 91e-6 * .1667;
+        java.util.function.DoubleFunction<FluidView.Desalter> at = wash -> {
+            var law = com.wormzjl.icheme.science.solute.Desalting.removal(17.60, 1, 1, wash);
+            var reading = new com.wormzjl.icheme.science.fluid.network.SaltEntry.Reading(salt, law.salt() * salt, hydrolysable, law.hydrolysable() * hydrolysable, wash, moles);
+            return com.wormzjl.icheme.runtime.fluid.DesalterStatus.readings(true, false, reading, axis);
+        };
+        var design = at.apply(.0496);
+        System.out.printf(java.util.Locale.ROOT, "WP6 P4b design point: wash %.4f, salt in %.3f mg/kg, out %.3f mg/kg, removed %.3f %%%n", design.wash(), design.saltIn(), design.saltOut(), 100 * design.removed());
+        assertEquals(91 * 58.443 / 35.453, design.saltIn(), 1e-9, "the Contents' salt of 91 mg/kg of Cl on the medium crude, as sodium chloride");
+        assertEquals(14.9, design.saltOut(), .07, "the sheet's 14.9 at its unrounded N and W; here N 17.60 and W 4.96 % as printed");
+        assertEquals(.901, design.removed(), .001);
+        assertEquals(design.saltIn() * (1 - design.removed()), design.saltOut(), 1e-12, "out is in less the share removed");
+        java.util.function.Function<FluidView.Desalter, DeviceMeters> meters = d -> new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR,
+                new FluidView(2, 1, 0, 0, "RUNNING", null, 0, List.of(), null, 1, List.of(), null, null, List.of(), new FluidView.Tank(2, false, 0, 0, 4.0, 101325.0, 120000.0).withDesalter(d)), AXIS, WEIGHTS, true, null, false, List.of()),
+                null, PhaseRatioBasis.MOLAR, TemperatureUnit.KELVIN, PressureUnit.KILOPASCAL, FlowRateUnit.PER_HOUR, true, T);
+        assertEquals(List.of(meter("desalt_wash", "5.0", "%", "desalt_wash.hint"), meter("desalt_salt_in", "150.0", "mg/kg", "desalt_salt_in.hint"),
+                meter("desalt_salt_out", String.format(java.util.Locale.ROOT, "%.1f", design.saltOut()), "mg/kg", "desalt_salt_out.hint"),
+                meter("desalt_removed", "90.1", "%", "desalt_removed.hint")), meters.apply(design).desalting());
+        assertEquals("", com.wormzjl.icheme.runtime.fluid.DesalterStatus.clause(design), "it runs");
+        // Nothing entered (the plan holds no entry here, or no oil moved in): four empty meters, and no NO WASH WATER.
+        var none = com.wormzjl.icheme.runtime.fluid.DesalterStatus.readings(true, false, com.wormzjl.icheme.science.fluid.network.SaltEntry.Reading.NONE, axis);
+        assertEquals(new FluidView.Desalter(true, false, null, null, null, null), none);
+        assertTrue(meters.apply(none).desalting().stream().allMatch(m -> m.value().equals("—")));
+        assertEquals("", com.wormzjl.icheme.runtime.fluid.DesalterStatus.clause(none));
+        // 0.2 % wash water: said.
+        assertEquals(com.wormzjl.icheme.runtime.fluid.DesalterStatus.NO_WASH_WATER, com.wormzjl.icheme.runtime.fluid.DesalterStatus.word(com.wormzjl.icheme.runtime.fluid.DesalterStatus.clause(at.apply(.002))));
+    }
+
+    /**
+     * A desalter's Desalting meters (batch 2026-11-16-solute-reaction-system, WP6 P4) off the view's tank: the brief's running
+     * desalter (5 % wash, 150.0 to 24.9 mg/kg, 83.4 % removed); a reading not known is empty (before the salt law, or nothing
+     * entered); a vessel that is no desalter has none.
+     */
+    @Test
+    void aDesaltersMetersReadTheViewsTankAndAreEmptyWhereNotKnown() {
+        java.util.function.Function<FluidView.Tank, DeviceMeters> meters = tank -> new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR,
+                new FluidView(2, 1, 0, 0, "RUNNING", null, 0, List.of(), null, 1, List.of(), null, null, List.of(), tank), AXIS, WEIGHTS, true, null, false, List.of()),
+                null, PhaseRatioBasis.MOLAR, TemperatureUnit.KELVIN, PressureUnit.KILOPASCAL, FlowRateUnit.PER_HOUR, true, T);
+        var tank = new FluidView.Tank(2, false, 0, 0, 4.0, 101325.0, 120000.0);
+        assertEquals(List.of(meter("desalt_wash", "5.0", "%", "desalt_wash.hint"), meter("desalt_salt_in", "150.0", "mg/kg", "desalt_salt_in.hint"),
+                meter("desalt_salt_out", "24.9", "mg/kg", "desalt_salt_out.hint"), meter("desalt_removed", "83.4", "%", "desalt_removed.hint")),
+                meters.apply(tank.withDesalter(new FluidView.Desalter(true, false, .05, 150.0, 24.9, .834))).desalting());
+        assertEquals(List.of(meter("desalt_wash", "—", "%", "desalt_wash.hint"), meter("desalt_salt_in", "—", "mg/kg", "desalt_salt_in.hint"),
+                meter("desalt_salt_out", "—", "mg/kg", "desalt_salt_out.hint"), meter("desalt_removed", "—", "%", "desalt_removed.hint")),
+                meters.apply(tank.withDesalter(new FluidView.Desalter(false, false, null, null, null, null))).desalting());
+        assertEquals(List.of(), meters.apply(tank).desalting());
+    }
+
+    /**
      * S5 of batch 2026-11-15-supercritical-fluids: contents that hold one dense fluid ({@link DeviceMeters#withDense}) name
      * its row in the phases, read "No interface" on a tank's level, and a pump's gas meter reads the head share M(α, p) on
      * the server's α at the suction pressure (carbon dioxide at 310 K, reduced density 0.6: α 0.896 at 74.05 bar, head share

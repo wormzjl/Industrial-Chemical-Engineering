@@ -118,7 +118,14 @@ final class Certificates {
             island.refusal="dependencies changed during the interval";
             return;
         }
-        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model.molecularWeights(),island.model.time());
+        var summary=new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(),attempt.slice().endTick(),before,accepted.candidate().orElseThrow()),island.model,island.plan.steady());
+        // One span is computed with one plan (WP4r): an interval solved with a plan the island no longer has neither certifies
+        // nor renews; the streak starts again from the next interval, solved with the new plan. A slice dispatched with a wash
+        // (WP4d-3) left the wall offering less: the plan read now differs, so an island that is washing is not certified.
+        if(!island.plan.equals(coordinator.tagPlans.plan(island.id))) {
+            if(revalidation!=null)island.certifiedSince=-1;
+            island.lastInterval=null;island.streak=0;island.evidence=null;island.refusal="the reactions' plan changed";return;
+        }
         if(revalidation!=null) {
             var measured=IslandCertificate.stationarity(revalidation.summary(),summary);
             island.evidence=new Evidence(summary.endTick,measured,summary.drift());
@@ -159,6 +166,8 @@ final class Certificates {
         var restored=IslandCertificate.restore(saved,island.model,coordinator.settings.certificates());
         if(restored.certificate()!=null) {
             island.certificate=restored.certificate();island.certifiedSince=saved.sinceTick();island.signature=saved.signature();island.retained=null;
+            // The plan its span applies (WP4r-2): the reactions' first pass after the load gives it again, and an equal one wakes nothing.
+            island.plan=saved.plan();
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.certificatesRestored);
         } else {
             // Awake now, with a new status: its unit records neither the certificate nor that status, so it is written afresh.

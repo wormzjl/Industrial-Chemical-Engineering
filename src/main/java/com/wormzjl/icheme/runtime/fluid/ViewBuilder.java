@@ -48,6 +48,10 @@ final class ViewBuilder {
         return new FluidView.Pump(finite(s.available()),finite(s.required()),finite(s.gas()),Math.clamp(h,0,1),curve,finite(life));
     }
     private static Double finite(double value){return Double.isFinite(value)?value:null;}
+    /** Whether a device's node shows its stock's contents: a vessel, a generator, and a junction (a pipe's, a filter's, a heat side's). */
+    static boolean contentsNode(TopologyCompiler.Kind kind,PassiveNetwork.Reservoir node){
+        return kind==TopologyCompiler.Kind.RESERVOIR||kind==TopologyCompiler.Kind.GENERATOR||node.junction();
+    }
     /**
      * Batch still {@code pot}'s page (W6), a read: the engine's cached view, the player's settings, what a data-network
      * controller holds instead (where {@code Stills.firing} or {@code Stills.reflux} differs from the setting), and a solid
@@ -343,7 +347,20 @@ final class ViewBuilder {
         if(registration.spec().breached()&&!heatSide)status="BREACHED: open to the air, repair with the Equipment Constructor / "+status;
         else if(registration.spec().breached()&&wall.isEmpty())status="LEAKING: tube leak / "+status;
         if(authority.integrity.fouled(id))status="FOULED / "+status;
+        // A desalter (WP6 P4): its field's store, the gas between its grids, and the salt law's reading of the last slice on the
+        // plan that slice ran on (P4b). Its clause is said once: NO FIELD replaces the store's NO POWER below.
+        FluidView.Desalter desalter=null;
+        if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0&&registration.spec().gridArea()>0){
+            var committed=snapshot.graph().reservoirs().get(nodeIndex).state();
+            boolean gas=committed!=null&&committed.volume()>0&&com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.holdsPhase(committed,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.GAS);
+            var salt=com.wormzjl.icheme.science.fluid.network.SaltEntry.reading(authority.model,snapshot.lastResult().orElse(null),authority.runtime.coordinator().ranPlan(owner),snapshot.graph().reservoirs().get(nodeIndex).id());
+            desalter=DesalterStatus.readings(authority.electric.powered(id),gas,salt,authority.contentsAxis);
+            String clause=DesalterStatus.clause(desalter);if(!clause.isEmpty())status=clause+" / "+status;
+        }
         if(!wall.isEmpty())status=wall+" / "+status;
+        // CK-2b: a coked side that burns says so, with the coke left and the burn's notices.
+        String decoking=authority.reactions.decokeStatus(id);
+        if(!decoking.isEmpty())status=decoking+" / "+status;
         if(authority.registry.diagnostic(id)!=null)status=authority.registry.diagnostic(id)+" / "+status;
         var active=authority.topology.active().get(id);if(active==null||active.revision()!=registration.revision())status="WAITING: configuration event / "+status;
         if(authority.unboundBindings.contains(id))status="UNBOUND: saved inventory retained / "+status;
@@ -361,11 +378,20 @@ final class ViewBuilder {
             var tank=TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,result);
             if(active!=null) {
                 var device=active.device();
-                tank=tank.withNozzles(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.nozzleAttached(device,contact)));
+                // Each leaving stream's contents by the engine's donor rule (the contents display): the committed stock and the accepted stream, no flash.
+                tank=tank.withNozzles(TankOutlets.withContents(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.nozzleAttached(device,contact)),
+                        authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex),authority.componentNames));
             }
             view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts)))
                     .withTank(tank).withStatus(withVesselReleases(status,tank));
         }
+        if(desalter!=null&&view.tank()!=null)view=view.withTank(view.tank().withDesalter(desalter));
+        // What the stock holds (WP9 P1, P4): a vessel's committed stock; a generator's fixed node, its contents per mole on the
+        // state its spec was flashed to at its set temperature and pressure (what it sends out). The node's own state: no flash here.
+        // A pipe's, a filter's or a heat side's junction too: the tags pass a junction at its own stock's share per carrier, so its
+        // stock's are what it passes. Each with its carriers' own tags (the composition's hover and copy). A sink or a port has none.
+        if(nodeIndex>=0&&contentsNode(registration.device().kind(),snapshot.graph().reservoirs().get(nodeIndex)))
+            view=view.withContents(TankOutlets.contents(authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex),authority.componentNames));
         if(registration.device().kind()==TopologyCompiler.Kind.PIPE||registration.device().filter()||registration.device().actuator()||registration.device().kind()==TopologyCompiler.Kind.HEAT_SIDE)
             view=view.withPipeInfo(PipePresentation.withBulkSpeed(
                 PipePresentation.inspect(registration.device(),snapshot.graph(),mappings,history,seconds,authority.componentNames.size()),
@@ -377,7 +403,7 @@ final class ViewBuilder {
         }
         // A fan unit's power (W5, reading A68): NO POWER, the notice UNMETERED, or its electric draw and store.
         // W7 (reading A86): the draw and the store go to the Power group; NO POWER or UNMETERED stay on the display.
-        var power=authority.electric.power(id);if(power!=null){view=view.withPower(power);if(!power.status().isEmpty())view=view.withStatus(view.status()+" / "+power.status());}
+        var power=authority.electric.power(id);if(power!=null){view=view.withPower(power);if(!power.status().isEmpty()&&!(desalter!=null&&power.status().equals("NO POWER")))view=view.withStatus(view.status()+" / "+power.status());}
         // A casing's or turbine's driver (W7, option A's Drive group; it replaces W3's SHAFT clause, reading A43).
         var drive=drive(id);if(drive!=null)view=view.withDrive(drive);
         var pump=pump(id,registration);if(pump!=null)view=view.withPump(pump);

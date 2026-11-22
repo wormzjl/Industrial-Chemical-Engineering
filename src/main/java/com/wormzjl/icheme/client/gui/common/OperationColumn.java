@@ -473,6 +473,32 @@ public final class OperationColumn {
         return rows;
     }
 
+    /** A time span, s: whole seconds below 2 minutes, else whole minutes. */
+    static String duration(double seconds, HeatControlColumn.Texts t) {
+        long r = Math.round(seconds);
+        return r < 120 ? t.get(KEY + "seconds", r) : t.get(KEY + "minutes", r / 60);
+    }
+
+    /**
+     * The column's reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system, option A, the owner's pick of 2026-11-18):
+     * the sour water's pH where the last cycle solved one; the bottoms' residence time in the sump, then each bottom record
+     * by its English line with its share converted, %, where the bottom's site ran; "none active" where neither. The heading's
+     * value cell is empty: the pH and the time are no conversions. Two cells a row. Empty where the column has no unit.
+     */
+    public static List<String[]> reactions(OperationView v, HeatControlColumn.Texts t) {
+        if (v.wear() == null) return List.of();
+        var rows = new ArrayList<String[]>();
+        rows.add(new String[]{t.get(KEY + "group.reactions"), ""});
+        if (Double.isFinite(v.sourPh())) rows.add(new String[]{t.get(KEY + "reactions.sour_ph"), fixed(v.sourPh(), 1)});
+        var b = v.bottom();
+        if (b != null) {
+            rows.add(new String[]{t.get(KEY + "reactions.residence"), duration(b.residence(), t)});
+            for (var c : b.conversions()) rows.add(new String[]{t.get(KEY + "reaction." + c.id()), fixed(100 * c.share(), 1) + " %"});
+        }
+        if (rows.size() == 1) rows.add(new String[]{t.get(KEY + "reactions.none"), ""});
+        return rows;
+    }
+
     public static List<String[]> fouling(OperationView v, HeatControlColumn.Texts t) {
         var w = v.wear();
         return List.of(new String[]{t.get(KEY + "group.fouling"), ""},
@@ -484,7 +510,9 @@ public final class OperationColumn {
         return List.of(new String[]{t.get(KEY + "group.integrity"), ""},
                 new String[]{t.get(KEY + "shell.material"), w == null ? "—" : t.get("metallurgy." + w.material().name().toLowerCase(Locale.ROOT))},
                 new String[]{t.get(KEY + "shell.allowance"), w == null ? "—" : quantity(fixed(100 * w.wallLeft(), 0), "%")},
-                new String[]{t.get(KEY + "shell.loss_rate"), w == null ? "—" : quantity(fixed(w.rate(), 2), "mm/y")});
+                new String[]{t.get(KEY + "shell.loss_rate"), w == null ? "—" : quantity(fixed(w.rate(), 2), "mm/y")},
+                // The wall's attack (WP7g of batch 2026-11-16-solute-reaction-system, one wall): its mechanism, with its pH where wet.
+                new String[]{t.get(KEY + "shell.attack"), w == null ? "—" : w.mechanism() == null ? t.get(KEY + "shell.attack.none") : cause(w, t)});
     }
 
     static List<String[]> differences(OperationView v, Units u, HeatControlColumn.Texts t) {
@@ -500,6 +528,13 @@ public final class OperationColumn {
         }
         if (!rows.isEmpty()) rows.addFirst(new String[]{t.get(KEY + "column.setpoint"), t.get(KEY + "column.requested"), t.get(KEY + "column.accepted")});
         return rows;
+    }
+
+    /** What thins the wall: its mechanism's name, with its pH (one decimal) where its worst spot is wet and has one; empty for none. */
+    static String cause(OperationView.Wear w, HeatControlColumn.Texts t) {
+        if (w.mechanism() == null) return "";
+        String name = t.get("mechanism." + w.mechanism().name().toLowerCase(Locale.ROOT));
+        return w.wet() && Double.isFinite(w.ph()) ? t.get(KEY + "cause_ph", name, fixed(w.ph(), 1)) : name;
     }
 
     /** A table's cell pad (the text's room in its cell is its width less this), and the widest a number cell grows. */
@@ -525,14 +560,20 @@ public final class OperationColumn {
      * the line after its last.
      */
     public static int table(Canvas c, Rect box, int[] widths, List<String[]> rows, Measure m, int @Nullable [] names) {
+        return table(c, box, widths, rows, m, names, false);
+    }
+
+    /** {@link #table(Canvas, Rect, int[], List, Measure, int[])} with its last cell a text, left in its cell, where {@code text}. */
+    public static int table(Canvas c, Rect box, int[] widths, List<String[]> rows, Measure m, int @Nullable [] names, boolean textCell) {
         int y = box.y() + 2;
         for (int r = 0; r < rows.size() && y + 10 <= box.bottom(); r++, y += PITCH) {
             if (r > 0 && r % 2 == 0) c.fill(box.x(), y - 2, box.right(), y + PITCH - 2, DialogColumns.BAND);
             int x = box.x() + 3;
             for (int i = 0; i < widths.length; i++) {
                 String text = rows.get(r)[i];
-                int colour = r == 0 ? Palette.MUTED : i == 0 ? names != null && r < names.length ? names[r] : Palette.TEXT : Palette.ACCENT;
-                c.text(text, i == 0 ? x : x + widths[i] - PAD - m.width(text), y, colour);
+                boolean left = i == 0 || textCell && i == widths.length - 1 && r > 0;
+                int colour = r == 0 ? Palette.MUTED : i == 0 ? names != null && r < names.length ? names[r] : Palette.TEXT : left ? Palette.TEXT : Palette.ACCENT;
+                c.text(text, left ? x : x + widths[i] - PAD - m.width(text), y, colour);
                 x += widths[i];
             }
             if (r == 0) c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);

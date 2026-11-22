@@ -129,6 +129,7 @@ public final class GuiPrototypes {
         out.addAll(CoolingOverviewRender.sheets());
         out.addAll(FurnaceOverviewRender.sheets());
         out.addAll(ExchangerOverviewPrototypes.sheets());
+        out.addAll(OperationPrototypes.wall());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
@@ -147,6 +148,8 @@ public final class GuiPrototypes {
         out.addAll(blanketValve());
         out.addAll(reliefValve());
         out.addAll(integrity());
+        out.addAll(DesalterPrototypes.all());
+        out.addAll(OperationPrototypes.reactions());
         out.addAll(pollutionMap());
         return out;
     }

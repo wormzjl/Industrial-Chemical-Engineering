@@ -21,7 +21,14 @@
     "heat_duty": "simulator/heat",
     "convection_coil": "start/fuel",
     "radiant_coil": "start/fuel",
-    "pumparound": "unit/tower"
+    "pumparound": "unit/tower",
+    "contents": "crude/contents",
+    "salt": "crude/contents",
+    "hydrolysable_chloride": "crude/contents",
+    "acid_number": "simulator/materials",
+    "wash_water": "unit/desalter",
+    "sour_water_ph": "unit/wear",
+    "coke_fines": "unit/wear"
   },
   "chapters": [
     {
@@ -39,6 +46,7 @@
       "steps": [
         { "id": "what", "media": "card:chain" },
         { "id": "barrel", "media": "card:barrel" },
+        { "id": "contents", "media": "card:contents" },
         { "id": "why", "media": "card:products" },
         { "id": "road", "media": "card:road" },
         { "id": "parts", "media": "card:three_parts" },
@@ -92,6 +100,8 @@
         { "id": "whole", "media": "film:crude_unit" },
         { "id": "map", "media": "card:unit_map" },
         { "id": "tower", "media": "page:equipment_column" },
+        { "id": "desalter", "media": "page:equipment_desalter" },
+        { "id": "wear", "media": "read" },
         { "id": "next", "media": "read" }
       ]
     },

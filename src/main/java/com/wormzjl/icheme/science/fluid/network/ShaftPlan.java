@@ -34,9 +34,16 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
     /**
      * {@code TRIM} (batch 2026-11-16-fouling-corrosion, WP2, owner decision D5): a control valve whose trim failed stands
      * open, as an unconfigured valve does ({@link FlowControl.ControlValve#unconfigured}), its registered settings kept; a
-     * trim repaired since takes its registered control {@code valve} back. Keyed by the valve's device.
+     * trim repaired since takes its registered control {@code valve} back. Keyed by the valve's device. {@code REACTION}
+     * (batch 2026-11-16-solute-reaction-system, WPK-3): a connection's reaction heat, J per kg of what passes it, either
+     * sign ({@link PassiveNetwork.Pipe#withReactionHeat}), keyed by the connection's id; a slice without one sets 0.
      */
-    public enum Kind { SPEED, DISPLACEMENT, GOVERNOR, FANS, FAILED, BURNERS, FUEL, FLARE, EXHAUST, TRIM }
+    public enum Kind { SPEED, DISPLACEMENT, GOVERNOR, FANS, FAILED, BURNERS, FUEL, FLARE, EXHAUST, TRIM, REACTION }
+
+    /** A connection's reaction heat for one slice, J/kg (WPK-3), keyed by the connection's id. */
+    public static ShaftPlan reaction(double joulePerKg) {
+        return new ShaftPlan(Kind.REACTION, joulePerKg);
+    }
 
     /** A plan of one value. */
     public ShaftPlan(Kind kind, double value) {
@@ -56,7 +63,7 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
     public ShaftPlan {
         java.util.Objects.requireNonNull(kind);
         if ((valve != null) != (kind == Kind.TRIM && value > 0) || kind == Kind.TRIM && value > 1) throw new IllegalArgumentException("Invalid trim plan");
-        if (!(second >= 0) || !Double.isFinite(second) || !(value >= 0) || !Double.isFinite(value) || (kind == Kind.FANS || kind == Kind.FAILED || kind == Kind.BURNERS) && value > 1) throw new IllegalArgumentException("Invalid shaft plan " + value);
+        if (!(second >= 0) || !Double.isFinite(second) || !(value >= 0 || kind == Kind.REACTION) || !Double.isFinite(value) || (kind == Kind.FANS || kind == Kind.FAILED || kind == Kind.BURNERS) && value > 1) throw new IllegalArgumentException("Invalid shaft plan " + value);
     }
 
     /** A furnace valve leaves its receiver for a synthetic firebox. Legacy burner, engine and flare valves use their sink. */
@@ -77,7 +84,7 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
      * solve, no state.
      */
     public static PassiveNetwork apply(PassiveNetwork graph, Map<Long, ShaftPlan> plans) {
-        if (plans.isEmpty()) return graph;
+        if (plans.isEmpty() && !reacting(graph)) return graph;
         List<PassiveNetwork.Pipe> pipes = null;
         List<PassiveNetwork.Reservoir> nodes = null;
         for (int n = 0; n < graph.reservoirs().size(); n++) {
@@ -90,6 +97,14 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
         }
         for (int e = 0; e < graph.pipes().size(); e++) {
             var pipe = graph.pipes().get(e);
+            // WPK-3: a connection's reaction heat, keyed by its id; a slice without a plan sets 0.
+            var reaction = plans.get(pipe.id());
+            double q = reaction != null && reaction.kind == Kind.REACTION ? reaction.value : 0;
+            if (q != pipe.reactionHeat()) {
+                if (pipes == null) pipes = new ArrayList<>(graph.pipes());
+                pipe = pipe.withReactionHeat(q);
+                pipes.set(e, pipe);
+            }
             // A furnace valve belongs to its fuel receiver, a flare's tip limit to the flare.
             if (pipe.control() instanceof FlowControl.ControlValve fuel && fuel.source().sink()) {
                 var plan = plans.get(sinkActuator(graph, pipe, fuel));
@@ -174,6 +189,12 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
         }
         if (pipes == null && nodes == null) return graph;
         return new PassiveNetwork(nodes == null ? graph.reservoirs() : nodes, pipes == null ? graph.pipes() : pipes, graph.scheduledTransfers());
+    }
+
+    /** Whether a connection of {@code graph} holds a reaction heat (WPK-3), which a slice without its plan clears. */
+    private static boolean reacting(PassiveNetwork graph) {
+        for (var pipe : graph.pipes()) if (pipe.reactionHeat() != 0) return true;
+        return false;
     }
 
     /** Whether {@code solved} is {@code dispatched} with only a shaft plan changed: a machine's speed, a frame's displacement, a

@@ -100,7 +100,7 @@ public final class MaterialsGlass {
             var built = row.chosen(manual(x, row.unit()));
             var rated = row.rated(built);
             String name = material(x, built) + (manual(x, row.unit()) == null ? " " + x.text("materials.auto_mark") : "");
-            items.add(new Item(row.unit(), rated.lamp(), List.of(tag, name, cost(built), x.units().t(row.temperature()), mechanism(x, rated.mechanism()),
+            items.add(new Item(row.unit(), rated.lamp(), List.of(tag, name, cost(built), x.units().t(row.temperature()), attack(x, rated),
                     rate(rated.rate()), life(x, rated.life())), at));
         }
         return items;
@@ -118,7 +118,7 @@ public final class MaterialsGlass {
         for (var rated : row.ratings()) {
             var m = rated.material();
             String name = material(x, m) + (m == auto ? " " + x.text("materials.auto_mark") : "");
-            items.add(new Item(null, rated.lamp(), List.of(name, cost(m), mechanism(x, rated.mechanism()), rate(rated.rate()), life(x, rated.life())), m == built));
+            items.add(new Item(null, rated.lamp(), List.of(name, cost(m), attack(x, rated), rate(rated.rate()), life(x, rated.life())), m == built));
         }
         return items;
     }

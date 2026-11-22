@@ -139,7 +139,7 @@ final class ColumnSides {
         if (share == 0) return FlowStream.empty(typed.amountsView().length);
         double[] amounts = typed.amounts();
         for (int i = 0; i < amounts.length; i++) amounts[i] *= share;
-        return thermo.atTemperature(typed.temperature(), typed.pressure(), amounts, typed.solids());
+        return thermo.atTemperature(typed.temperature(), typed.pressure(), amounts, typed.solids(), com.wormzjl.icheme.science.flowsheet.SheetTags.share(thermo, typed.tags(), share));
     }
 
     static Calculation check(WiredUnit u, String name, String read, @Nullable String other, Calculation.Law law) {

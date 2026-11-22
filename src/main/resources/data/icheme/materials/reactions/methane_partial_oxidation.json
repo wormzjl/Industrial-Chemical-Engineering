@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "methane_partial_oxidation",
+  "revision": "methane_partial_oxidation-r1",
+  "source": "A step of the combustion and gasification mechanism (batch 2026-11-16-solute-reaction-system, CK-1, COMBUSTION_PLAN.md section 3): CH4 + 1/2 O2 -> CO + 2 H2, the first step of W. P. Jones, R. P. Lindstedt, \"Global reaction schemes for hydrocarbon combustion\", Combust. Flame 73 (1988) 233, as tabulated in ACS Omega 6 (2021) 23643, table 3 (an open-access paper): A 4.4e11 (kmol, m3, s), E 30 kcal/mol, orders CH4 0.5 and O2 1.25. Converted to mol, m3, s: A_SI = A x 1000^(1 - sum of orders) from kmol, m3, s; E/R from kcal/mol with R 1.98720425864e-3 kcal/(mol K). K1: one global mechanism for every fuel, its four gas steps for game-level burn-out and emissions, no flame speed. K2: the gas steps were fitted on flames above 1 000 K and are used from 500 °C, with a notice.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "phase": "gas",
+    "species": [
+      {
+        "compound": "Methane",
+        "coefficient": -1
+      },
+      {
+        "compound": "Oxygen",
+        "coefficient": -0.5
+      },
+      {
+        "compound": "CarbonMonoxide",
+        "coefficient": 1
+      },
+      {
+        "compound": "Hydrogen",
+        "coefficient": 2
+      }
+    ],
+    "pre_exponential": 2474301830.84,
+    "temperature_exponent": 0,
+    "activation_kelvin": 15096.586005,
+    "orders": [
+      {
+        "compound": "Methane",
+        "order": 0.5
+      },
+      {
+        "compound": "Oxygen",
+        "order": 1.25
+      }
+    ],
+    "reversible": false,
+    "fitted_from_kelvin": 1000
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

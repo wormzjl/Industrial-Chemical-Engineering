@@ -26,8 +26,8 @@ and `critical_volume` sub-records), pair libraries (`interactions`, with an opti
 *method* (`methods`: the model, the ideal-gas source, the pair libraries in priority order, the missing-pair policy, the
 water model, the column's pressure range, the liquid-mixture term), and a *package*: a method plus an ordered compound
 list, each compound on its default dataset unless the package names another, and the crystals it admits. Assays are
-compositions by compound; presets give operating starting points; `transport`, `solids`, `fuels` and `networks` complete
-the 15 kinds. `MaterialReloadListener` reads the winning resource set, `MaterialCatalog.parse` validates it as one
+compositions by compound; presets give operating starting points; `transport`, `solids`, `fuels`, `networks`, the solute
+tags (`solutes`) and the transformations (`reactions`) complete the 17 kinds. `MaterialReloadListener` reads the winning resource set, `MaterialCatalog.parse` validates it as one
 transaction into an immutable SI catalog whose identities are composed from each record's declared revision (nothing is
 hashed), and `MaterialRuntime` publishes it atomically and pins it per calculation. A package may be viewed on a subset
 of its compounds (`restrict`), and the fluid network takes its package with water as a compound of the cubic
@@ -40,7 +40,8 @@ model continues, value and slope continuous.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`MaterialCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/MaterialCatalog.java) | Parser, validator and immutable store of the 15 kinds. Records `Property` (`criticalMolarVolume`), `CriticalVolume` (`CUBIC_RATIO`), `Pr78` (with `MathiasCopeman`), `Validity`, `Freezing` (`CRYSTAL_ANCHOR_TOLERANCE`), `Thermochemistry` (`ELEMENTS`), `Flammability`, `Combustion`, `Water` (with `Ice`), `Corrosion`, `Assay`, `Package`, `NrtlPair`, `GroupCounts`, `Homomorph`, `FluidAppearance`, nested `FluidData`; private `Method`, `Entry`, `Records`, `Definition`, `build`. Views and lenses: `restrict`, `withWater` (`CUBIC_WATER`), `inferenceView`, `lens`. Identities: `fluidRevision`, `spineRevision`, `propertyRevision` (`MAX_IDENTITY`). Data reads: `requireSpine`, `volumeTranslation`, `viscosity`, `liquidMixture`, `fluidValidity`, `groupCounts`, `henryInWater`, `homomorph`, `modifiedUnifacTables`, `heatingValues`, `formulas`, `conservedComponents`; `bundled()` | 1637 |
+| [`MaterialCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/MaterialCatalog.java) | Parser, validator and immutable store of the 17 kinds. Records `Property` (`criticalMolarVolume`), `CriticalVolume` (`CUBIC_RATIO`), `Pr78` (with `MathiasCopeman`), `Validity`, `Freezing` (`CRYSTAL_ANCHOR_TOLERANCE`), `Thermochemistry` (`ELEMENTS`), `Flammability`, `Combustion`, `Water` (with `Ice`), `Corrosion`, `Content` (`holdupWeight`), `Hazard`, `Assay`, `AssayContent`, `Package`, `NrtlPair`, `GroupCounts`, `Homomorph`, `FluidAppearance`, nested `FluidData`; private `Method`, `Entry`, `Records`, `Definition`, `build`. Views and lenses: `restrict`, `withWater` (`CUBIC_WATER`), `inferenceView`, `lens`. Identities: `fluidRevision`, `spineRevision`, `propertyRevision` (`MAX_IDENTITY`). Data reads: `requireSpine`, `volumeTranslation`, `viscosity`, `liquidMixture`, `fluidValidity`, `groupCounts`, `henryInWater`, `homomorph`, `modifiedUnifacTables`, `heatingValues`, `formulas`, `conservedComponents`, `idealGasThermo`; the solute and reaction reads `tags`, `contentProfile`, `holdupWeights`, `assayContent`, `ionisations`, `equilibria`, `crackingSpecies`, `crackingTable` ([solutes-reactions.md](solutes-reactions.md)); `bundled()` | 2441 |
+| [`IdealGasThermo`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasThermo.java), [`IdealGasThermochemistry`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasThermochemistry.java), [`ReactionEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/material/ReactionEquilibrium.java) | A species' NASA Glenn nine-coefficient thermochemistry (cp, H, S, G) on its formation enthalpy; the record's block and its checks (`LATEST_START_KELVIN`); `lnK` of a reaction, a solid at unit activity | 103, 47, 22 |
 | [`DerivedPairs`](../../../src/main/java/com/wormzjl/icheme/science/material/DerivedPairs.java) | The PR78 kernel of a compound list with every pair derived from the compounds' data: one source per unordered pair, the first that applies (`LIBRARY`, `HYDROGEN`, `HENRY`, `ACTIVITY`, then the others of its class comment), the Huron-Vidal excess and the Mathias-Copeman coefficients; `derive`, `Result` (with `identity`); the activity fits on a parallel first pass | 822 |
 | [`ModifiedUnifac`](../../../src/main/java/com/wormzjl/icheme/science/material/ModifiedUnifac.java) | The modified UNIFAC (Dortmund) table and the activity coefficients it gives from `group_counts`; its water-hydrocarbon block | 337 |
 | [`HenryConstant`](../../../src/main/java/com/wormzjl/icheme/science/material/HenryConstant.java) | A gas's `henry_in_water` sub-record, the IAPWS G7-04 form on the water's Wagner-Pruss line | 55 |
@@ -65,6 +66,7 @@ model continues, value and slope continuous.
 | [`MaterialName`](../../../src/main/java/com/wormzjl/icheme/science/material/MaterialName.java) | Label descriptor: id, translation key, fallback, kind, NBP cut bounds | 44 |
 | [`ViscosityCorrelation`](../../../src/main/java/com/wormzjl/icheme/science/material/ViscosityCorrelation.java) | Pure-phase mu(T) (`ANDRADE`, `SUTHERLAND`, `POWER_SUM`, `LOG_TABLE`), continued past its range, capped at `MAXIMUM_VISCOSITY` | 127 |
 | [`LiquidMixtureCorrection`](../../../src/main/java/com/wormzjl/icheme/science/material/LiquidMixtureCorrection.java) | A method's `cut_pair_v1` term (`Rule`): delta = G((Σ_C x)² − Σ_C x²) added to Σ x ln mu | 74 |
+| [`LiquidParticles`](../../../src/main/java/com/wormzjl/icheme/science/material/LiquidParticles.java) | A method's `liquid_particles` block (`mooney_excess_v1`): the particle factor's tags and constants, its default band and revision, which the method's identity names; `MaterialCatalog.liquidParticles` | 51 |
 | [`SolidMaterialCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/SolidMaterialCatalog.java) | `solids` records, apart from the fluid axis: `SolidMaterial` (U = cp(T − 298.15 K)) and `Crystal` (a crystal formed from the fluid, u = c(T − 298.15) + u0) | 67 |
 | [`SolidFuelCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/SolidFuelCatalog.java) | Kind `fuels`: an item's or tag's fuel, its heat in a firebox = mass × lower heating value, mass = bulk density over the 9 items of a cubic metre; `energy` for an item without a record | 104 |
 
@@ -79,16 +81,16 @@ model continues, value and slope continuous.
 
 1. **Datapack JSON.** Minecraft's resource manager picks the highest-priority file at each path; a replacement is a
    whole record. Bundled files are in [`src/main/resources/data/icheme/materials/`](../../../src/main/resources/data/icheme/materials/);
-   [`materials-index.json`](../../../src/main/resources/materials-index.json) lists all 130 and serves `bundled()` only.
+   [`materials-index.json`](../../../src/main/resources/materials-index.json) lists all 220 and serves `bundled()` only.
 2. **`MaterialReloadListener.prepare`** keys every file as `data/<ns>/<path>`, calls `MaterialCatalog.parse`, then
    `V3ColumnPresets.validate` (each column preset's input and the column's problem check inside
    `MaterialRuntime.with`, a refusal named `<file>: <reason>`). A throw aborts the reload before `apply`. The parser
    imports no solver type.
 3. **`MaterialCatalog.parse`** groups records by kind, refuses duplicate ids per kind and an unknown kind (`bases` with a
-   hint), then validates in order: components (default datasets, catalog-wide aliases), spines, crystals,
+   hint), then validates in order: solids, solute tags and reactions, components (default datasets, catalog-wide aliases), spines, crystals,
    group-interaction tables, properties with their sub-records, water, interactions, methods, transport, assays,
    packages (compound lists after `extends`, then `build`: datasets, pairs, spines, crystals, assays, envelope,
-   identities), presets, solids, fuels and the network record. It returns only a fully valid catalog.
+   identities), presets, fuels and the network record. It returns only a fully valid catalog.
 4. **`apply`** calls `MaterialRuntime.publish` (a volatile write). `IChemE.onServerStopped` calls `reset()`.
 5. **Consumers.**
    - Column: `V3CatalogPropertyPackage` copies a `Package` into its components; it refuses a non-`pr78` package and a
@@ -129,7 +131,27 @@ model continues, value and slope continuous.
 with it. Neither a package record's nor a method record's own `revision` is in any identity: the identity lists the
 method's physics fields, the datasets and the libraries, so a package edit alone, a compound added to a package, or a
 library added for other compounds moves no identity of a view without them. Assays and the `freezing`,
-`thermochemistry`, `flammability`, `combustion`, `hazard` and `corrosion` sub-records are in no identity. `hazard` (`MaterialCatalog.Hazard`: channel TOXIC or CORROSIVE, a reference in ppm, its source and its own revision) and `flammability` feed the pollution standard ([pollution.md](pollution.md)). `corrosion` (`MaterialCatalog.Corrosion`: a crude cut's sulfur, acid number and fouling number, its own revision) feeds the integrity laws' standard ([integrity.md](integrity.md)).
+`thermochemistry`, `flammability`, `combustion`, `hazard`, `corrosion` and `content` sub-records are in no identity. `hazard` (`MaterialCatalog.Hazard`: channel TOXIC or CORROSIVE, a reference in ppm, its source and its own revision) and `flammability` feed the pollution standard ([pollution.md](pollution.md)). `corrosion` (`MaterialCatalog.Corrosion`: a crude cut's sulfur, acid number and fouling number, its own revision) feeds the integrity laws' standard ([integrity.md](integrity.md)).
+
+**Thermochemistry to flame temperatures.**
+- What carries it: 17 gases have an `ideal_gas_thermochemistry` sub-record: methane, oxygen, nitrogen, carbon
+  monoxide, carbon dioxide, hydrogen, the water model, sulfur dioxide, hydrogen chloride, ethane, propane, n-butane,
+  isobutane, ethylene, propylene, butene-1 and isobutene. Graphite has
+  `carbon_thermochemistry` on `solids/coke.json`.
+- What the block holds: the NASA Glenn nine-coefficient ranges, to 6 000 K, from `tools/thermo-glenn/`, and the
+  standard entropy at 298.15 K and 1 bar. It is in no identity and carries its own revision.
+- What the reader refuses: a gap, an overlap, a non-finite number, a first range that starts above 300 K, and a stored
+  entropy that the coefficients do not give. Each refusal names the field.
+- Access: `MaterialCatalog.idealGasThermo(id)` (a component id, `Water`, or `icheme:coke`). It returns an
+  `IdealGasThermo`, which has cp, H, S at 1 bar and G.
+- What H is: the record's own formation enthalpy plus the source's H(T) − H(298.15). Graphite's formation enthalpy is 0.
+- The reference point at 298.15 K (the source's H(298.15) and the stored entropy) is the first range's polynomial,
+  also where that range starts at 300 K.
+- A property request outside the data range holds cp at the value at the end of the range. The caller gives the
+  notice, through `minimumKelvin`/`maximumKelvin`/`outside`.
+- `ReactionEquilibrium.lnK` gives −Σν G/(RT).
+- Readers: the kinetic mechanism ([combustion.md](combustion.md)), `Flare`, `Reactions` and `LightCrackingPlan`. The
+  network's ideal gas stays `ideal_gas_cp` or the spine.
 
 | Identity | Composed of, in order | Used for |
 |---|---|---|
@@ -176,7 +198,12 @@ library added for other compounds moves no identity of a view without them. Assa
   `volume_scale / amount_total` × rho / M; then normalised. `V3CatalogPropertyPackage.crudeFeed` has its own copy.
 - Heating values: `Combustion` is the lower heating value (J/mol; products CO2, water vapour, SO2, N2) built offline by
   `tools/heating-values/`; `heatingValues(packageId)` in the network's conserved order (0: burns as an inert);
-  `formulas` the atoms of `FORMULA_ELEMENTS`.
+  `formulas` the atoms of `FORMULA_ELEMENTS` (C, H, N, O, S, then Cl). Chlorine leaves a flame as hydrogen chloride, each
+  atom with one hydrogen (`Flare.burntHydrogen`, the tool's Hess sum), so hydrogen chloride burns as an inert.
+- Solute tags and transformations (`solutes` and `reactions` records, a property record's `content` block with its
+  `holdup_weight`, and its `corrosion` block as the `sulfur` and `acid` profile): the records, the crude's contents, the
+  readings and units, speciation, accounts, salts, cracking and the salt at entry are in
+  [solutes-reactions.md](solutes-reactions.md). Solute and reaction revisions are in no identity.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 
@@ -196,16 +223,16 @@ library added for other compounds moves no identity of a view without them. Assa
 
 **Bundled data** (all `icheme:`). Packages, all on the method `crude_pr78` (`crude-pr78-r4`): `tjl20_methane` (methane,
 six light ends, the 12 cuts; the column presets' package), `tjl20_methane_nitrogen` (with Nitrogen) and the network
-package `refinery` (`refinery-tier1-r5`: the 24 Tier 1 compounds, CarbonDioxide, Ethanol, the rare gases Argon, Neon,
-Helium, Krypton and Xenon, the CO2-I crystal; 51 compounds, the world list with water 52; the rare gases' pairs in
+package `refinery` (`refinery-tier1-r6`: the 24 Tier 1 compounds, CarbonDioxide, Ethanol, the rare gases Argon, Neon,
+Helium, Krypton and Xenon, HydrogenChloride, the CO2-I crystal; 52 compounds, the world list with water 53; the rare gases' pairs in
 `dwsim_refinery_pr78_rare_gases`). `FluidMaterialCatalog.NETWORK_PACKAGE` is `icheme:refinery`; the runtime
 reads the network record (`networkPackage(catalog)`). The column runs on `refinery` and its views, CO2 among its
-components. Record counts: components 52, properties 52 (`cubic_water` among them: water's record for the
+components. Record counts: components 53, properties 53 (`cubic_water` among them: water's record for the
 cubic, critical constants, a Mathias-Copeman alpha, group counts), interactions 4, methods 1, group_interactions 2
 (`eppr78_2022`, `modified_unifac_dortmund`), crystals 2 (`crystal_carbon_dioxide_i`, `crystal_ice_ih`), water 1
 (`water-iapws95-shomate-r4`, with `datum_vaporization_enthalpy`), packages 3, assays 4 (the generated grades of
 `tools/crude-grades/`), presets 9 (one column preset, `medium_crude`, and eight fluid ones), networks 1, transport 5,
-solids 1, fuels 5. The game ships no spine, no E-PPR78 package; the kinds and their code stay. Field reference:
+solids 3, fuels 5, solutes 31, reactions 43. The game ships no spine, no E-PPR78 package; the kinds and their code stay. Field reference:
 [MATERIALS.md](../../../MATERIALS.md) (this chapter and the code win where they differ).
 
 **Test overlays** (outside `data/` on the test classpath): `src/test/resources/materials/tia-juana/`
@@ -270,4 +297,4 @@ Helpers: `MaterialTestBasis`, `SubRecords`, and the catalog extensions `TjlRefer
 - Ethanol's activity fits cost about four times water's, because a pair the group model gives one liquid also scans
   `SCAN_POINTS` points per trial (`DerivedPairs.Context.shape`, `oneLiquid`); a list without ethanol pays nothing.
 
-**Snapshot:** `c004a4c57`, 2026-11-16.
+**Snapshot:** `b4f0e1ce4`, 2026-11-22.

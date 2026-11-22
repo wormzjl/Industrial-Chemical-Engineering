@@ -57,6 +57,8 @@ public final class SizingCoverage {
             case BATCH_STILL -> sized(StillSizing.Size.class);
             // The chimneys' mouth and height (batch 2026-11-10-chimney).
             case STEEL_STACK, BRICK_CHIMNEY -> sized(ChimneySizing.Size.class);
+            // The electric desalter's diameter and length (batch 2026-11-16-solute-reaction-system, WP6 P5a).
+            case DESALTER -> sized(DesalterSizing.Size.class);
             // The vacuum pumps by type and model (batch 2026-11-10-vacuum-pump).
             case LIQUID_RING_PUMP, DRY_SCREW_PUMP -> sized(VacuumPumpSizing.Size.class);
             // The prime movers by family and model (batch 2026-11-10-prime-movers).

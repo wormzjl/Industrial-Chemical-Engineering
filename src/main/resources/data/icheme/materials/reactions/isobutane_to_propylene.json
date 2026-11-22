@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "isobutane_to_propylene",
+  "revision": "isobutane_to_propylene-r1",
+  "source": "A primary step of the light compounds' thermal cracking (batch 2026-11-16-solute-reaction-system, T4, THERMAL_CRACKING_PLAN.md section 5.4): isobutane to propylene and methane, first order in the reactant, A 424500000000 1/s and E 54.43 kcal/mol from K. M. Sundaram, G. F. Froment, \"Modeling of thermal cracking kinetics. II. Cracking of iso-butane, of n-butane and of mixtures ethane-propane-n-butane\", Chem. Eng. Sci. 32 (1977) 609, its Tables 3 and 5, model II of each feed, the single-feed frequency factors (read 2026-11-18, the owner fetched it; THERMAL_CRACKING_PLAN.md section 5.4); the data: 575 to 850 C, 1.2 to 2.3 atm. E/R with R 1.98720 cal/(mol K), the paper's. A first-order A needs no unit change (mol, m3, s). It runs one way, as in the paper; of the nine primary steps only the four dehydrogenations run back, at the forward constant over the equilibrium constant from the records' thermochemistry (the mod's own, not the paper's: at 800 C n-butane's K_c 32 % above the paper's, isobutane's 23 % below; the conversion at 0.3 s moves under 0.03 %). Secondary steps (olefins, second-order steps) are not in the mod. A hot coil's process side marches it with the cuts' cracking (mechanism cracking); the heat by Hess from the records' formation enthalpies.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "mechanism": "cracking",
+    "phase": "gas",
+    "species": [
+      {
+        "compound": "Isobutane",
+        "coefficient": -1
+      },
+      {
+        "compound": "Propylene",
+        "coefficient": 1
+      },
+      {
+        "compound": "Methane",
+        "coefficient": 1
+      }
+    ],
+    "pre_exponential": 424500000000,
+    "temperature_exponent": 0,
+    "activation_kelvin": 27390.29791,
+    "orders": [
+      {
+        "compound": "Isobutane",
+        "order": 1
+      }
+    ],
+    "reversible": false,
+    "fitted_from_kelvin": 848.15
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

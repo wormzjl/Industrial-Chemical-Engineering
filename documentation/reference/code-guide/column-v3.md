@@ -82,9 +82,9 @@ snapshot. The solver core's classes are mapped in [column-v3-solver.md](column-v
 | [`V3ColumnLabels`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnLabels.java) | `FORMULATION_REVISION`, `ASSUMPTIONS_REVISION`, `WET_ASSUMPTIONS_REVISION`, `HEAT_ASSUMPTIONS_REVISION`, `DERIVED_PAIRS_SUFFIX`; `formulationRevision`, `assumptionsRevision`, `closureSuffix`, `seedFormulationRevision`, `initializationFormulationRevision` | 127 |
 | `V3SolveReport`, `SolveTelemetry` (pp) | What a solve publishes about itself: bounded events (`boundedEvent`, `mergedEvents`, `stageTraceEvent`, `flashTraceEvent`), failure details (`sideDrawDiagnostic`, `waterDiagnostic`), `boundedSolvePath`, `terminalFailure`, `failedAudit`, `failureCode`; one attempt's direction counters | 175, 98 |
 
-Test tree: `V3HollandExample32` with `IndependentHollandMeshOracle`, `HollandB12Thermo`, `HollandExample32Data` (Holland
-1981 Example 3-2, a benchmark only, package `icheme:holland_b12`); `V3TestInputs`, `V3JacobianOracle`,
-`V3ManufacturedFlash`, `V3WaterPhaseQualification`.
+Test tree: `V3TestInputs`, `V3JacobianOracle`, `V3ManufacturedFlash`, `V3WaterPhaseQualification`. The solver has no
+textbook accuracy benchmark: the Holland 1981 Example 3-2 benchmark and its independent MESH oracle are gone with the
+book's transcribed tables.
 
 ## Main flow
 
@@ -247,9 +247,7 @@ All under `src/test/java/com/wormzjl/icheme/`, `science/column/v3/` unless named
 | Worker admission, deadline, shutdown | `ProcessSolveServices`, `BoundedCpuSolveService` | `BoundedCpuSolveServiceTest`, `ProcessSolveServicesRequestTest` |
 
 End to end: `V3ColumnCalculatorTest`, `V3SideDrawCalculatorTest`, `V3PumparoundCalculatorTest`. Independent
-references: `IndependentIdealMeshOracleTest`, `V3StructuralMatchingOracleTest`, `HollandExample32BenchmarkTest` (also
-the task `v3HollandBenchmark`, which writes `build/reports/benchmarks/v3-holland-example-3-2.json`),
-`V3Sotelo2019SideDrawCaseTest`. Slow sweeps: `V3ColdStartTest`, `V3ExactWarmStartSweepTest`.
+references: `IndependentIdealMeshOracleTest`, `V3StructuralMatchingOracleTest`, `V3Sotelo2019SideDrawCaseTest`. Slow sweeps: `V3ColdStartTest`, `V3ExactWarmStartSweepTest`.
 
 ## Traps
 
@@ -260,13 +258,12 @@ the task `v3HollandBenchmark`, which writes `build/reports/benchmarks/v3-holland
 - There is one bubble-point projection, `V3ContinuationLadder.projectedSeedOrPrevious`; no preconditioner framework.
 - `V3InitializationOptions.Mode` (the route) and `V3ColumnInitializer.Mode` (the classical seed's kind) are different
   enums; the calculator picks the classical mode per call site.
-- `V3ColumnInput` keeps one shorthand constructor (side draws only; `V3HollandExample32.input` uses it); tests build
+- `V3ColumnInput` keeps one shorthand constructor (side draws only; `V3TestInputs.mediumCrudeDry` uses it); tests build
   inputs with `V3TestInputs.dry(...)`.
 - The selected attempt's Newton count in the diagnostics is not the total work over all rungs and refreshes.
 - `MAX_SIDE_DRAWS` is above what the bundled model was trained on (3 slots): a fourth draw always takes the classical
   route.
 - Save design checks structure only (`ColumnDesign.of`); it never runs the solver. Import reads the saved design, not
   the input.
-- The Holland facade is a benchmark only: no preset, template or simulator door builds its input.
 
 **Snapshot:** `9195b5161`, 2026-11-16.

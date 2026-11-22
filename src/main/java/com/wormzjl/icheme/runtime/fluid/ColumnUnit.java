@@ -32,7 +32,8 @@ import java.util.Objects;
  * {@code trayFouling}, {@code wallLoss} and {@code material} (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1,
  * facts schema 29): the trays' fouling by the particles the column carried, 0 to 1; the wall lost, mm; the material of
  * construction, its structure's as its Start found it. A save before the fields reads a clean, new carbon steel column, which
- * keeps carbon steel until its next Start. All three survive a Stop.</p>
+ * keeps carbon steel until its next Start. All three survive a Stop. The column is one wall (WP7g of batch
+ * 2026-11-16-solute-reaction-system): {@code wallLoss} grows at the rate of its worst spot.</p>
  */
 public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members,
                          double trayFouling,double wallLoss,Metallurgy material) {
@@ -132,17 +133,23 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
 
     /**
      * One port of the column: its kind, which one of that kind (from 0), its registered port device (0 while stopped), the
-     * boundary valve it stands inside, and its account.
+     * boundary valve it stands inside, and its account. {@code tags} (WP7a, a fact): the account's tags by tag id, kg per
+     * compound of the world list; null for none stated, the account's moles at the default profile, as a vessel's inventory.
+     * Only {@code ColumnOperation} reads its arrays (its one conversion to and from the world tag axis).
      */
-    public record Station(Port port,int index,long device,long valve,Account account,SolidInventory solids) {
+    public record Station(Port port,int index,long device,long valve,Account account,SolidInventory solids,AccountTags tags) {
         public Station(Port port,int index,long device,long valve,Account account){this(port,index,device,valve,account,SolidInventory.EMPTY);}
+        public Station(Port port,int index,long device,long valve,Account account,SolidInventory solids){this(port,index,device,valve,account,solids,null);}
         public Station {
             Objects.requireNonNull(port);Objects.requireNonNull(account);Objects.requireNonNull(solids);
             if(index<0||index>=MAXIMUM_STATIONS||device<0||valve<=0)throw new IllegalArgumentException("Invalid column station");
         }
-        public Station withDevice(long value){return new Station(port,index,value,valve,account,solids);}
-        public Station withAccount(Account value){return new Station(port,index,device,valve,value,solids);}
-        public Station withSolids(SolidInventory value){return new Station(port,index,device,valve,account,value);}
+        public Station withDevice(long value){return new Station(port,index,value,valve,account,solids,tags);}
+        public Station withAccount(Account value){return new Station(port,index,device,valve,value,solids,tags);}
+        public Station withSolids(SolidInventory value){return new Station(port,index,device,valve,account,value,tags);}
+        public Station withTags(AccountTags value){return new Station(port,index,device,valve,account,solids,value);}
+        /** Whether this station's tags must be stated before its unit leaves (WP7a): none stated on moles held. */
+        public boolean implicitTags(){if(tags!=null)return false;for(double n:account.moles())if(n!=0)return true;return false;}
     }
 
     /**
@@ -196,7 +203,14 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
         /** An inlet's level after the cycle at {@code tick}, mol, the rate the column demanded there, mol/s, and the account's molar mass, kg/mol. */
         public record Level(long device,long tick,double held,double rate,double molarMass) {}
         /** A cycle's product credited to an outlet at {@code tick}. */
-        public record Credit(long device,long tick,Account product) {public Credit{Objects.requireNonNull(product);}}
+        /**
+         * A cycle's product credited to an outlet at {@code tick}, with the solids it moved there and its tags (WP7a, state format
+         * 54; null: the default profile on its moles): a plan after a load reads the account as of the fence from them.
+         */
+        public record Credit(long device,long tick,Account product,SolidInventory solids,AccountTags tags) {
+            public Credit(long device,long tick,Account product){this(device,tick,product,SolidInventory.EMPTY,null);}
+            public Credit{Objects.requireNonNull(product);Objects.requireNonNull(solids);}
+        }
     }
     /** Accepted solve readings: Pa, K, and kg of internal stream per mol of total feed. Rebuildable state. */
     public record Probes(double topPressure,double topTemperature,double bottomPressure,double bottomTemperature,

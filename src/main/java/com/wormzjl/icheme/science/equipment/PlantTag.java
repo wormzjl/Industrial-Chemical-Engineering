@@ -19,7 +19,7 @@ public final class PlantTag {
     public static String prefix(EquipmentShape.Kind kind) {
         return switch (kind) {
             case COLUMN, BATCH_STILL -> "C";
-            case DRUM, ADSORBER, CYCLONE, GAS_CONVERTER -> "V";
+            case DRUM, DESALTER, ADSORBER, CYCLONE, GAS_CONVERTER -> "V";
             case TANK, SPHERE, FLUID_CONVERTER -> "TK";
             case EXCHANGER, KETTLE, AIR_COOLER -> "E";
             case PUMP, PLUNGER_PUMP -> "P";

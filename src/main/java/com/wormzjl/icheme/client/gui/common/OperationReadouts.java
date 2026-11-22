@@ -212,6 +212,11 @@ public final class OperationReadouts {
             return composition == null ? null : composition.headerHint(contentY);
         }
 
+        /** The hover of a composition or Contents row at a pointer on the glass: a carrier's own tags, a Contents row's meaning. */
+        public @Nullable String rowHint(Rect viewport, int offset, double x, double y) {
+            return composition == null ? null : composition.rowHint(viewport, offset, x, y);
+        }
+
         /** The control at a pointer on the glass, including disabled controls with contextual hints. */
         public @Nullable StreamAction actionAt(Rect viewport, int offset, double x, double y) {
             return composition == null ? null : StreamAction.from(composition.actionAt(viewport, offset, x, y));
@@ -309,8 +314,13 @@ public final class OperationReadouts {
                 var streams = v.compositions().stream().filter(stream -> Group.of(stream.kind()) == group);
                 if (group == Group.PA) streams = streams.sorted(Comparator.comparingInt(Composition::index)
                         .thenComparing(stream -> stream.kind() == CompositionKind.PUMPAROUND_RETURN));
-                var cards = streams.map(samples).map(sample ->
-                        composition(sample, u, t, componentName, componentOrder, diagram, selections)).toList();
+                java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> t.get("fluid." + key, args);
+                // The whole stream's Contents under each stream's composition, a carrier's own tags on its row's hover (the owner, 2026-11-22).
+                var cards = streams.map(samples).map(sample -> {
+                    var contents = ContentsTable.of(v.contents(sample.stream().kind(), sample.stream().index()));
+                    return composition(sample, u, t, componentName, componentOrder, diagram, selections)
+                            .withContents(ContentsTable.table(contents, tr), id -> ContentsTable.carrierHint(contents, id, componentName.apply(id), tr));
+                }).toList();
                 if (!cards.isEmpty()) return new Reading(CompositionCard.layout(cards, width, m, compact), hint);
                 tables.add(new Table(List.<String[]>of(new String[]{t.get(KEY + "composition.no_streams")})));
             }
@@ -326,6 +336,9 @@ public final class OperationReadouts {
                 tables.add(new Table(OperationColumn.corrosion(v, t)));
                 addConditionTable(tables, v.conditions().stream()
                         .filter(a -> a.condition() != Condition.TRAYS_FOULED && page(a.condition()) == page).toList(), t);
+                // The column's reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system): the sour water's pH, the bottom's site.
+                var reactions = OperationColumn.reactions(v, t);
+                if (!reactions.isEmpty()) tables.add(new Table(reactions));
             }
             case SOLVER -> {
                 hint = t.get(KEY + "readout.solver.hint");
