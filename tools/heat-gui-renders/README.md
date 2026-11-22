@@ -5,6 +5,8 @@ Run `GuiPrototypes` with `-Donly=operation` and the class path `build/classes/ja
 Use `-Donly=exchanger-overview-built` with the same class path for the shared shell-and-tube Overview at standard, minimum and tall sizes, in both themes and at the scroll ends. The fixtures cover both paired bypass installations with T1/T2/S1/S2 and two valve readings, a saved single-valve station, Manual and Auto, a read-only operator, reverse flow, and the difference between zero flow and a sample awaiting publication. Save to `tmp/exchanger-overview-built`. Use `-Donly=exchanger-overview-design` for the two original conceptual constructor layouts.
 Use `-Donly=operation-outlet-limit` for a distillate outlet limit at standard and minimum panel sizes. The sheets show both themes and the Ports tab scrolled to its `Outlet full` row.
 
+Use `-Donly=process-equipment-overview-remaining-` to render the kettle pool and tubes, still pot and condenser, steam ejector, one-block reservoir, inline filter, control valve, diverter, instrumented pipe and pipe safety valve. Each sheet shows the shared Overview components with illustrative data in both themes. The compact sheets show both Diagram and Readings. Use `tmp/remaining-overview/renders` for output.
+
 The 0.22.0 equipment-protection follow-up (`efa22cfe`, 2026-11-07) adds `equipment-constructor-removal` to `GuiPrototypes.java`: the shared constructor builder with its physical target and Deconstruct action, in both themes and at both scroll positions. Use `-Donly=equipment-constructor-removal` with the existing prototype recipe; output belongs in an indexed worktree `tmp/` folder.
 
 Purpose: software renders of IChemE screens so their layout can be judged offline.

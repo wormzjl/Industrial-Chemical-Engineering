@@ -8,8 +8,10 @@ import com.wormzjl.icheme.client.gui.common.MachineOverview;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure;
 import com.wormzjl.icheme.client.gui.common.RotatingOverview;
+import com.wormzjl.icheme.client.gui.common.StillDoor;
 import com.wormzjl.icheme.client.gui.common.VesselComposition;
 import com.wormzjl.icheme.client.gui.common.VesselOverview;
+import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
@@ -19,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Software previews of the converter and rotating equipment Overviews. */
+/** Software previews of the process equipment and shaft Overviews. */
 final class ProcessEquipmentOverviewRender {
     private static final String PREFIX = "process-equipment-overview-";
 
@@ -34,8 +36,153 @@ final class ProcessEquipmentOverviewRender {
             out.add(new GuiPrototypes.Prototype(PREFIX + "converter" + suffix, w, h, (d, s) -> device(d, true), true));
             out.add(new GuiPrototypes.Prototype(PREFIX + "pump" + suffix, w, h, (d, s) -> device(d, false), true));
             out.add(new GuiPrototypes.Prototype(PREFIX + "shaft" + suffix, w, h, (d, s) -> machine(d), true));
+            for (var example : remaining()) {
+                out.add(new GuiPrototypes.Prototype(PREFIX + "remaining-" + example.id() + suffix, w, h,
+                        (d, s) -> equipment(d, example), true));
+            }
         }
         return out;
+    }
+
+    private record Example(String id, String title, ProcessEquipmentFigure.Kind kind, List<String> tabs,
+                           String[] inlets, String[] outlets, boolean inventory) {}
+
+    private static List<Example> remaining() {
+        return List.of(
+                new Example("kettle-pool", "Kettle reboiler · Shell pool", ProcessEquipmentFigure.Kind.KETTLE,
+                        List.of("Overview", "Control", "Datasheet"), new String[]{"Feed"}, new String[]{"Vapour", "Liquid"}, true),
+                new Example("kettle-tubes", "Kettle reboiler · Tubes", ProcessEquipmentFigure.Kind.KETTLE,
+                        List.of("Overview", "Control", "Datasheet"), new String[]{"In"}, new String[]{"Out"}, false),
+                new Example("still-pot", "Batch still · Pot", ProcessEquipmentFigure.Kind.STILL,
+                        List.of("Overview", "Control", "Datasheet"), new String[]{"Feed", "Fuel"},
+                        new String[]{"Gas", "Drain", "Prod."}, true),
+                new Example("still-water", "Batch still · Condenser", ProcessEquipmentFigure.Kind.STILL,
+                        List.of("Overview", "Control", "Datasheet"), new String[]{"Water"}, new String[]{"Water out"}, false),
+                new Example("ejector", "Steam ejector", ProcessEquipmentFigure.Kind.EJECTOR,
+                        List.of("Overview", "Datasheet"), new String[]{"Suction", "Steam"}, new String[]{"Out"}, false),
+                new Example("reservoir", "Fluid Reservoir", ProcessEquipmentFigure.Kind.RESERVOIR,
+                        List.of("Overview", "Outlets"), new String[]{"West"}, new String[]{"East", "Bottom"}, true),
+                new Example("filter", "Inline filter", ProcessEquipmentFigure.Kind.FILTER,
+                        List.of("Overview"), new String[]{}, new String[]{}, false),
+                new Example("valve", "Control valve", ProcessEquipmentFigure.Kind.VALVE,
+                        List.of("Overview"), new String[]{}, new String[]{}, false),
+                new Example("diverter", "Diverter valve", ProcessEquipmentFigure.Kind.DIVERTER,
+                        List.of("Overview"), new String[]{}, new String[]{}, false),
+                new Example("pipe", "Instrumented pipe", ProcessEquipmentFigure.Kind.PIPE,
+                        List.of("Overview", "Connections"), new String[]{}, new String[]{}, false),
+                new Example("psv", "Pressure safety valve", ProcessEquipmentFigure.Kind.SAFETY_VALVE,
+                        List.of("Safety valve"), new String[]{}, new String[]{}, false));
+    }
+
+    private static void equipment(GuiPrototypes.Door d, Example example) {
+        var t = GuiPrototypes.TEXTS;
+        var layout = VesselOverview.layout(d.w, d.h);
+        boolean readings = layout.compact() && d.end;
+        d.title(example.title());
+        d.tabs(0, example.tabs().toArray(String[]::new));
+        d.status(t.get("flowing"), Palette.MUTED);
+        if (layout.compact()) {
+            EquipmentOverviewPrototypes.tab(d, layout.vesselTab(), t.get("overview.diagram"), !readings);
+            EquipmentOverviewPrototypes.tab(d, layout.readingsTab(), t.get("device_group.readings"), readings);
+        }
+        var ports = new ArrayList<ProcessEquipmentFigure.Port>();
+        for (boolean inlet : new boolean[]{true, false}) {
+            for (String name : inlet ? example.inlets() : example.outlets()) {
+                boolean flowing = !example.id().equals("ejector") || name.equals("Suction");
+                ports.add(new ProcessEquipmentFigure.Port(name, name, name, inlet, flowing,
+                        t.get(flowing ? "flowing" : "overview.waiting")));
+            }
+        }
+        String running = switch (example.kind()) {
+            case FILTER -> "31%";
+            case VALVE -> "67%";
+            case DIVERTER -> "East";
+            case SAFETY_VALVE -> "Piped";
+            default -> null;
+        };
+        var vessel = example.inventory() ? new ProcessEquipmentFigure.Tank(t.get(switch (example.kind()) {
+            case KETTLE -> "overview.kettle_pool";
+            case STILL -> "overview.still_pot";
+            default -> "overview.inventory";
+        }), .64, "64%", List.of("Fill level 64%"), .6, .4) : null;
+        if (!readings) {
+            var figure = new ProcessEquipmentFigure.Input(example.kind(), ports, null, vessel, 0, running);
+            ProcessEquipmentFigure.draw(d.c, ProcessEquipmentFigure.layout(d.well(layout.figure()), figure), null);
+        }
+        if (!layout.compact() || readings) {
+            GuiPrototypes.doorColumn(d, VesselOverview.alignedUnits(equipmentRows(example)), layout.readings(),
+                    Map.of("relief", "320.0", "pressure", "220.0", "diameter", "0.10", "stillFiring", "55"), example.id());
+        }
+
+        var glass = d.well(layout.composition());
+        String title = t.get("overview.composition");
+        d.c.text(title, glass.x() + (glass.w() - d.m.width(title)) / 2, glass.y() + 5, Palette.MUTED);
+        var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, glass.h() - 21);
+        var table = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
+        var cards = equipmentCards(example, ports, layout.compact());
+        var placed = CompositionCard.layout(cards, table.w(), d.m, layout.compact() || CompositionCard.compactFor(table.w()));
+        var scroll = new ScrollView();
+        scroll.layout(bounds, bounds.right() - ScrollView.BAR, placed.height());
+        if (d.end) scroll.scrollTo(scroll.max());
+        d.c.clip(bounds);
+        placed.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
+        d.c.unclip();
+        scroll.drawBar(d.c, d.skin);
+        d.footer(2, t.get("close"), t.get("apply"), "Mass", "°C", "kPa", "/min");
+    }
+
+    private static List<Column.Row> equipmentRows(Example example) {
+        var t = GuiPrototypes.TEXTS;
+        if (example.kind() == ProcessEquipmentFigure.Kind.SAFETY_VALVE)
+            return DeviceColumn.reliefValve(true, "kPa", "320.0", "238.0", "0.00", "kg/min", false, t);
+        var kind = com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.valueOf(switch (example.kind()) {
+            case RESERVOIR -> "RESERVOIR";
+            case KETTLE, STILL -> example.inventory() ? "RESERVOIR" : "HEAT_SIDE";
+            case FILTER -> "FILTER";
+            case VALVE -> "VALVE";
+            case EJECTOR -> "EJECTOR";
+            default -> "PIPE";
+        });
+        var lead = example.id().equals("still-pot")
+                ? StillDoor.rows(new StillDoor.Input(StillDoor.Heater.ELECTRIC, true, true, true, true, null, null, null), t)
+                : List.<Column.Row>of();
+        var valve = example.kind() == ProcessEquipmentFigure.Kind.VALVE;
+        var input = new DeviceColumn.Input(kind, true, false, true, "kPa", "°C", "/min",
+                valve ? DeviceColumn.Valve.PRESSURE : DeviceColumn.Valve.NONE,
+                valve ? new DeviceColumn.Opening(.67, "") : null,
+                example.kind() == ProcessEquipmentFigure.Kind.FILTER, null, null, lead, null,
+                List.of(GuiPrototypes.meter("temperature", "35.0", "°C"), GuiPrototypes.meter("pressure", "238.0", "kPa"),
+                        GuiPrototypes.meter("throughput", "64.8", "kg/min")));
+        return DeviceColumn.rows(input, t);
+    }
+
+    private static List<CompositionCard<String, com.wormzjl.icheme.client.gui.common.CompositionPhase>> equipmentCards(
+            Example example, List<ProcessEquipmentFigure.Port> ports, boolean compact) {
+        var names = List.of("Methane", "Water", "N-heptane");
+        var weights = List.of(.01604, .018015, .100205);
+        var rates = new double[][]{{0, 0, 6}, {0, 18, 0}, {10, 2, 0}};
+        var stream = VesselComposition.stream(rates, 308.15, 238000.0, names, weights);
+        var state = new FluidView.State(238000, 308.15, .64, 1.042, new double[]{.3, .2, .14}, rates, SolidInventory.EMPTY, 1);
+        var inventory = VesselComposition.inventory(state, names, weights);
+        var units = OperationPrototypes.UNITS;
+        var t = GuiPrototypes.TEXTS;
+        units = new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(units.temperature(), units.pressure(), units.time(), true);
+        var cards = new ArrayList<CompositionCard<String, com.wormzjl.icheme.client.gui.common.CompositionPhase>>();
+        if (example.inventory()) {
+            cards.add(OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true, inventory, null,
+                    units, GuiPrototypes.DIALOG, x -> x, String::compareTo, compact));
+        }
+        if (example.kind() == ProcessEquipmentFigure.Kind.FILTER)
+            cards.add(OperationReadouts.vesselCard("captured", t.get("overview.captured_solids"), true,
+                    VesselComposition.captured(SolidInventory.EMPTY), null, units, GuiPrototypes.DIALOG, x -> x, String::compareTo, compact));
+        if (ports.isEmpty()) {
+            cards.add(OperationReadouts.vesselCard("line", t.get("overview.line_stream"), false, stream, null,
+                    units, GuiPrototypes.DIALOG, x -> x, String::compareTo, compact).withHeaderHint(t.get("throughput.hint")));
+        } else for (var port : ports) {
+            cards.add(OperationReadouts.vesselCard(port.key(), port.label(), false, port.flowing() ? stream : null, null,
+                    units, GuiPrototypes.DIALOG, x -> x, String::compareTo, compact));
+        }
+        return cards;
     }
 
     private static void device(GuiPrototypes.Door d, boolean converter) {

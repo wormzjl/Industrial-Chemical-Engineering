@@ -1,19 +1,20 @@
 # Equipment Overview coverage — 2026-11-22
 
-The audit follows the current branch's registered menus and the blocks that open them. An equipment Overview uses the new operating layout. Shared kit changes, such as the rotary selector or phase labels, count as partial coverage.
+The audit follows the current branch's registered menus and the blocks that open them. An equipment Overview uses the shared operating layout with a readings pane, schematic and phase-aware composition cards.
 
-## Operating screens still on the older layout
+## Operating screens ported after the audit
 
-| Equipment | Current screen |
+| Equipment | Overview |
 | --- | --- |
-| Kettle reboiler | The older heat screen selects the tube bundle or shell pool. The dedicated Control tab and older stream table remain. The tube-side switch uses the shared rotary. |
-| Batch still | The pot and condenser use the existing still controls and older stream table. Firing and reflux use the shared rotary. |
-| Standalone steam ejector | The registered three-port ejector opens the common fluid-device screen without an ejector-specific Overview. The column's integrated ejector has readouts in Basic info. |
-| One-block Fluid Reservoir | The generic reservoir has its older inventory and Outlets pages. The drum and storage-vessel layouts require a matching constructed shape. |
-| In-line filters and control valves | The common device pages still provide the filter's captured solids and recovery action, and the control valve's opening and sensor settings. |
-| Diverter valve, instrumented pipe, pipe-mounted safety valve | The diverter opens its generic page on sneak-use. An instrumented pipe uses the generic readout or Connections page. A pipe safety valve uses its single accessory page. Plain pipes have no normal-use menu. |
+| Kettle reboiler | Tubes and shell pool show their accepted streams. The pool adds an inventory card and a level schematic. The side selector and Control tab are retained. |
+| Batch still | The pot shows its level, inventory and published nozzle streams. The condenser shows its cooling-water streams. Firing, reflux and the fuel slot keep their existing commands. |
+| Standalone steam ejector | The schematic identifies suction, motive steam and discharge. Suction uses accepted transfer through the ejector body. Motive and discharge are unavailable in the current publication. |
+| One-block Fluid Reservoir | The schematic shows the liquid level and published face connections. The composition pane shows inventory and accepted face streams. The Outlets tab continues to show outlet diagnostics. |
+| Inline filters and control valves | The line stream uses aggregate transport. The filter shows captured solids, mean particle size and recovery. The control valve keeps its opening, linked sensor and setpoint. |
+| Diverter valve and instrumented pipe | The diverter shows its connected outlet and line transport. The pipe keeps its instrument readings and Connections diagnostics. Plain pipes still have no normal-use menu. |
+| Pipe-mounted pressure safety valve | The standalone Overview keeps the set pressure, protected-line pressure, relief rate and discharge destination. Its composition is labeled as the line stream. |
 
-Sources: `FluidDeviceScreen.identifyEquipment`, `hasEquipmentOverview`, `renderContents`, `rebuild` and `deviceInput`; `FluidDeviceBlock.useWithoutItem`; `HeatControlColumn`; `StillDoor`; `OperationReadouts`.
+The screens open from placed equipment metadata and use the cached publication as it arrives. An unsampled port remains unavailable. The revamp uses the existing command and publication routes.
 
 ## Coverage already in use
 
@@ -31,4 +32,4 @@ Local controllers, the DCS and alarm beacons picked up shared switches and comma
 
 The constructor's WIP reactors, adsorber, cyclone, FCC converter, delayed coker, boilers and gasifiers are buildable models with datasheets. `EquipmentInfo.SHAPE_ONLY` and `EquipmentShape.fluidDevice` exclude them from the operating-screen backlog. The pollution monitor reports in chat and has no screen to port.
 
-This audit compares live code paths and revision history. No GUI code or visual assets were changed.
+Software previews cover 11 equipment configurations at standard and compact sizes in both themes. The check uses the shared GUI components with illustrative readings. Production compiles. The isolated GUI tests bypass a pre-existing compilation error in the texture-coordinate assertions of `ProcessUnitTest`.

@@ -2,13 +2,13 @@
 
 Purpose: establish the shared equipment Overview layout using the column's composition view and the drum as the pilot.
 
-Status: In progress since 2026-11-20. The drum, floating-roof tank and storage sphere are implemented on the batch branch. The mixed-band display awaits the committed dynamic-settling publication.
+Status: In progress since 2026-11-20. The remaining operating layouts from the coverage audit are implemented on the batch branch.
 
 Lanes: client and runtime presentation, with render tools and documentation. Class: GUI and presentation, with solver references intact.
 
 ## Documents and tools
 
-- [Equipment Overview coverage audit](EQUIPMENT_OVERVIEW_COVERAGE_REVIEW.md) lists the remaining older operating pages and the scope of the shared upgrades.
+- [Equipment Overview coverage audit](EQUIPMENT_OVERVIEW_COVERAGE_REVIEW.md) records the ported operating pages and the data available on each.
 
 - [EQUIPMENT_OVERVIEW_REVIEW.md](EQUIPMENT_OVERVIEW_REVIEW.md) records the production scope, presentation protocol, verification, and settling-data dependency.
 
@@ -42,3 +42,5 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 - 2026-11-20. Scoped device status to local releases and attached pipes (`e41730efd`). Added Gas–liquid separation warnings and a single scrollable list of vessel inventory and all inlet and outlet samples (`4ffa0eae0`). The 195 focused tests and all 141 required fluid GameTests passed. Checked 13 vessel sheets in both themes and matched all 12 column sheets to their baselines.
 
 - 2026-11-20. Centered the shared vessel drawing in tall panes and labeled the fill height, liquid interface and datum (`57b08e79e`). Centered the summary measurements in the shared composition header (`bacdf1cf4`). The 65 focused tests passed. Rendered 14 vessel sheets and 12 column sheets in both themes.
+
+- 2026-11-22. Ported the kettle reboiler, batch still, steam ejector, one-block reservoir, inline filter, control valve, diverter valve, instrumented pipe and pipe-mounted safety valve to the shared Overview (`db929bfeb`). Retained existing controls and diagnostics. Production compiled, 88 isolated GUI tests passed, and the software tool rendered 22 standard and compact sheets in both themes.
