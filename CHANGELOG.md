@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-11-23
+
 ### Added
 
 - Crude cuts and water carry solute contents: sulfur, nitrogen, nickel, vanadium, asphaltenes, resins, salt, hydrolysable chloride, acid number and coke fines. They move with their carrier through pipes, vessels, columns and stills with exact conservation, and each bundled crude states its own (`935d5f5ee`, `cdcff26c9`, `d221a38de`, `35088e153`, `0700cd05b`, `d5f278fcb`, `2026-11-16-solute-reaction-system`).
@@ -29,6 +31,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 - Sulfur and acid number per cut follow forms of the boiling point, with sulfur fitted to public assay sheets; salt and hydrolysable chloride are spread over a crude's cuts by mass and a holdup weight from each cut's viscosity and oil-water tension, and are spread again over the liquid that keeps them after a column or in a vessel (`0700cd05b`, `d5f278fcb`, `cc4877606`, `2026-11-16-solute-reaction-system`).
 - Contents use one metric unit per tag on every screen: wt% for sulfur, nitrogen, asphaltenes and resins, mg/kg for the rest, salt in mg of sodium chloride per kg of oil. No imperial unit remains in the game's texts (`cc4877606`, `2026-11-16-solute-reaction-system`).
+- A desalter's water and brine drops follow the oil's viscosity: they grow by coalescence from the mixing valve's 50 µm, so a cold or heavy oil desalts poorly. The medium crude removes 14.7 % of its salt at 60 °C, 80.2 % at 100 °C and 90.1 % at 120 °C (`21fad9a23`, `2026-11-16-solute-reaction-system`).
 - The Field Guide gains a desalter step, an Integrity step and seven glossary terms for contents (`6e6d0943d`, `753c61d87`, `2026-11-16-solute-reaction-system`).
 - Tooling cleanup: the stirred-zone model `Stirred`, which the game never reaches, leaves `src/main` for the tests with the two methods only tests called; the coil and bottom plug script joins `tools/cracking-law/`; `main-reach.pl` resolves classes by path (`e93e91394`, `507f7813c`, `b55488e9f`, `2026-11-16-solute-reaction-system`).
 - The fluid save's facts schema is 37 and the network protocol `icheme-27` (`56562cdc0`, `cc4877606`, `2026-11-16-solute-reaction-system`).

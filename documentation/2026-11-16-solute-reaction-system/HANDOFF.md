@@ -134,4 +134,15 @@ State on 2026-11-22, late (the README's lines of that day hold the numbers; this
 - Checked 2026-11-22 against the Kearl sheet the owner downloaded (main thread's `tmp/kearl-assay/`): every form holds on a bitumen blend, nothing changed; the generated dilbit has too little vacuum gas oil (19 % against 31 %), which lifts its acid number on `crude_pc09` to 8.1 against the sheet's 5.2.
 - Retired: thread `solute-tag-spread` (final report given, merged at d5f278fcb). Its downloaded sheets stay in its worktree, `autocompact-700k-410f12/tmp/tag-spread/assays/`.
 - Known failing: the two Chinese-language `SimulatorColumnsTest` tests (until the translation commit); two `ProcessUnitTest` tests read as `main`'s own (candidate, not run on `main`). No pinned class of the tag spread was rerun on `main`'s merged code.
+- Superseded by section 11 where they differ.
 - Open for the owner: the reservation of schema 37 and `icheme-27`; the 700 K rig's alternating draw (cause a candidate); the layout items of section 9.
+
+## 11. Merged into `main` as 0.37.0 (2026-11-23)
+
+- The batch is on `main` as 0.37.0, not pushed. The README's line of 2026-11-23 holds the merge preparation, the final lane and the two late changes; `FINAL_LANE_REVIEW.md` holds the lane and both reviews.
+- Formats on `main`: facts schema 37, protocol `icheme-27`, state format 54. Next free 38 and `icheme-28`.
+- The desalter's drop follows the oil's carrier viscosity (`DesalterField.field`): 50 µm mixed drop, exponent 0.968, full 2.2 mm at 1.47 mPa s and below, floor 0.1 mm. The mixed drop is the owner's choice; measured tables of removal against temperature would let it be fitted (three papers named to the owner, not fetched).
+- Open holds from the one lane, not replayed: cold seed 6 (wall deadline, new), coking seed 77 (singular Jacobian at tick 5228). The regression step was not rerun after the coalescence law (`Separation.java` changed in javadoc only).
+- Open, unchanged: the recording pin of 1e-9 against the loop's closure; the sizing limits' source texts; no tutorial step for the simulator's crude page; two `ProcessUnitTest` tests in `left-out.txt` unconfirmed; the holdup idea for a crude's default salt; no upper-temperature law for desalting.
+- Not started: cracking on a sheet, T5, the catalytic units' inputs.
+- Threads: `solute-cleanup` (branch `claude/solute-cleanup-94baf0`), `solute-tutorial`, `solute-main-0360` are done; their branches are merged.
