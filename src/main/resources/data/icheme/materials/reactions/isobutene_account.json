@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "isobutene_account",
+  "revision": "isobutene_account-r1",
+  "source": "The account of isobutene (batch 2026-11-16-solute-reaction-system, T4): what its tag isobutene_account holds, kg at the compound's molar mass, a vessel settles into Isobutene at an interval's start; a debt larger than the compound held stays the account's. No heat: the settlement keeps the stock's internal energy (a hot coil's cracking books its standard heat on the coil).",
+  "uses": [
+    {
+      "tag": "isobutene_account",
+      "ratio": 1
+    }
+  ],
+  "makes": [],
+  "law": {
+    "type": "account",
+    "compound": "Isobutene"
+  },
+  "window": {},
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

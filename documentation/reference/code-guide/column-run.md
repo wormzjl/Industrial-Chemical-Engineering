@@ -356,7 +356,7 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   timing.
 - A boundary valve's target changes each slice: identity comparisons that decide "same line" ignore a flow valve's
   target (`PassiveNetwork.Pipe.Identity.line`).
-- `ScheduledTransfer` is not a port; it has no runtime producer.
+- `ScheduledTransfer` is not a port; its one runtime producer is a desalter's field (`Separators`).
 - A vacuum column (one with an ejector) does not run: `ColumnStarts` and `AssemblyService.operation` refuse it.
 - A running column is mechanically still joined: read `suspendedBy` first when you walk the registry.
 - A refusal that never ends (a stopped service, or the world's lambda refusing because the feed port is in no island)

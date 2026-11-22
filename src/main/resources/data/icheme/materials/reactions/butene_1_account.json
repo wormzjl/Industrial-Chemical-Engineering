@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "butene_1_account",
+  "revision": "butene_1_account-r1",
+  "source": "The account of butene-1 (batch 2026-11-16-solute-reaction-system, T4): what its tag butene_1_account holds, kg at the compound's molar mass, a vessel settles into Butene-1 at an interval's start; a debt larger than the compound held stays the account's. No heat: the settlement keeps the stock's internal energy (a hot coil's cracking books its standard heat on the coil).",
+  "uses": [
+    {
+      "tag": "butene_1_account",
+      "ratio": 1
+    }
+  ],
+  "makes": [],
+  "law": {
+    "type": "account",
+    "compound": "Butene-1"
+  },
+  "window": {},
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

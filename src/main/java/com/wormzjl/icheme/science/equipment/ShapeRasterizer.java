@@ -567,6 +567,11 @@ public final class ShapeRasterizer {
         return geometry(shape).terminal;
     }
 
+    /** Every terminal cell of {@code shape}, its {@link #terminal} first: each an FE port of its unit's one store (WP6 P2). */
+    public static List<Cell> terminals(EquipmentShape shape) {
+        return List.copyOf(geometry(shape).terminals);
+    }
+
     /**
      * A design's named parts, for their animation (batch 2026-11-09-batch-distiller, phase 3): each part's box in the box's
      * coordinates, low corner then high corner; empty for a shape that names none.
@@ -791,6 +796,8 @@ public final class ShapeRasterizer {
         private final List<Shaft> shafts = new ArrayList<>();
         /** An electric machine's terminal box cell, its RF port; null without one. */
         private final Cell terminal;
+        /** Every terminal cell, the first {@link #terminal}: each a port of the unit's one store; empty without one. */
+        private final List<Cell> terminals = new ArrayList<>();
         /** A fluid converter's Forge fluid port; null without one. */
         private final ForgePort forgePort;
         private final Layout layout;
@@ -911,6 +918,7 @@ public final class ShapeRasterizer {
                 ports.addAll(physical.ports);
                 shafts.addAll(physical.shafts);
                 terminal = physical.terminal;
+                terminals.addAll(physical.terminals);
                 forgePort = physical.forgePort;
                 layout = physical.layout;
                 fluidCell = physical.fluidCell;
@@ -957,6 +965,14 @@ public final class ShapeRasterizer {
                 box = new Cell(floor(p.x() - .1 * n[0]), floor(p.y() - .1 * n[1]), floor(p.z() - .1 * n[2]));
             }
             terminal = box;
+            if (box != null) {
+                terminals.add(box);
+                if (unit != null) for (var centre : unit.moreTerminals) {
+                    var at = transform.point(centre);
+                    var cell = new Cell(floor(at[0]), floor(at[1]), floor(at[2]));
+                    if (!terminals.contains(cell)) terminals.add(cell);
+                }
+            }
             ForgePort forge = null;
             if (unit != null && unit.forgePort != null) {
                 var p = unit.forgePort;

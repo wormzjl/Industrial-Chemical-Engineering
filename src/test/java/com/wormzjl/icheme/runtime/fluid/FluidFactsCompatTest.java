@@ -323,6 +323,24 @@ class FluidFactsCompatTest {
      * of another material round-trips the facts record; an older image reads every wall new and clean and every spec carbon
      * steel; a damaged entry (a negative loss, a deposit above the cap, a duplicate device) refuses the section.
      */
+    /**
+     * A desalter's grid plan area (batch 2026-11-16-solute-reaction-system, WP6 P2), appended inside facts schema 31: a spec
+     * with grids round-trips the facts record and differs from one without; the schema-31 image, written before the field,
+     * reads every spec without grids.
+     */
+    @Test void aDesaltersGridAreaRoundTripsAndAnEarlierSchema31ImageReadsNone() throws IOException {
+        var world=corpusWorld();
+        var vessel=world.ledger.active().values().stream().filter(r->r.device().kind()==Kind.RESERVOIR).findFirst().orElseThrow();
+        var desalter=new WorldTopologyLedger.Registration(vessel.device(),vessel.spec().withGridArea(56),vessel.revision());
+        var section=FluidFacts.section(f->FluidFacts.registration(f,desalter));
+        var read=FluidFacts.read(section,0,section.length,"a desalter's registration",r->FluidFacts.registration(r,null));
+        assertEquals(desalter.spec(),read.spec());assertEquals(56,read.spec().gridArea());
+        assertNotEquals(vessel.spec(),desalter.spec(),"the grids are part of the spec's identity");
+        assertThrows(IllegalArgumentException.class,()->vessel.spec().withGridArea(-1));
+        var earlier=load(read(CORPUS.resolve("schema-31")),key->key.on(model),CATALOG).world().orElseThrow();
+        assertFalse(earlier.active().isEmpty());
+        assertTrue(earlier.active().values().stream().allMatch(r->r.spec().gridArea()==0),"a spec written before the field has no grids");
+    }
     @Test void wallFactsAndMaterialsSurviveBothLoadsAndAnOlderImageReadsNewWalls() throws IOException {
         var world=corpusWorld();var saved=image(world);var expected=walls(world.ledger.snapshot());
         assertFalse(expected.isEmpty());

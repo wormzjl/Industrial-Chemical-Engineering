@@ -24,11 +24,9 @@ public final class PowerPorts {
             return FluidDeviceBlock.hasPump(pipe.getBlockState())
                     || FluidDeviceBlock.hasCompressor(pipe.getBlockState());
         if (be instanceof EquipmentShellBlockEntity shell && shell.shape() != null) {
-            var terminal = ShapeRasterizer.terminal(shell.shape());
-            return terminal != null
-                    && terminal.equals(shell.cell())
+            return ShapeRasterizer.terminals(shell.shape()).contains(shell.cell())
                     && switch (shell.shape().kind()) {
-                        case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER -> true;
+                        case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER -> true;
                         // An electric batch still's terminal box (batch 2026-11-09-batch-distiller, W6).
                         case BATCH_STILL -> com.wormzjl.icheme.science.equipment.EquipmentServices.electricStill(shell.shape());
                         default -> false;

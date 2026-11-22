@@ -6,8 +6,10 @@ and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_P
 
 ## The mechanism
 
-`Mechanism.of(catalog)` reads the catalog's `kinetic` reaction records (`Reaction.Kinetic`, sorted by id) and the species'
-`idealGasThermo` (see [materials.md](materials.md), the thermochemistry section).
+`Mechanism.of(catalog)` reads the catalog's `kinetic` reaction records of the set `combustion` (`Reaction.Kinetic`, sorted by
+id) and the species' `idealGasThermo` (see [materials.md](materials.md), the thermochemistry section). `Mechanism.of(catalog,
+CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug, materials.md); `Integrity` and
+`Reactions` read only the combustion set.
 
 - **Species:** the gas compounds the steps name, in the sorted order of their component ids: CarbonDioxide,
   CarbonMonoxide, Hydrogen, Methane, Oxygen, Water. Nitrogen and every other gas are inert.

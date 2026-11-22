@@ -194,7 +194,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 id->{var island=registry.owner(id);if(island!=null)runtime.coordinator().portsMoved(island);},com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime::active);
         // A tag rule names the fluid registry's tags (W3), read without the hash.
         converters.tags(FluidWorldAuthority::fluidTags);
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,new Separators(runtime.coordinator()))))));
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,new Separators(runtime.coordinator(),electric,topology))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -515,6 +515,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
             if(heat!=null&&heat.pool()) {
                 double q=Math.max(heats.getOrDefault(PhysicalFluidTopology.sideIdentity(id),0.0),heat.partner()==0?0:heats.getOrDefault(PhysicalFluidTopology.sideIdentity(heat.partner()),0.0));
                 Noise.add(out,pos,Noise.Kind.KETTLE,Noise.kettle(q),.8);
+            }
+            // A desalter's transformer on its crown, by the power its field last drew from its store (silent with no field).
+            if(r.spec().gridArea()>0) {
+                var store=electric.view(id);
+                Noise.add(out,pos.above((int)Math.ceil(r.spec().levelHeight())+1),Noise.Kind.TRANSFORMER,Noise.transformer(store==null?0:store.power()),1);
             }
         }
         return out;
@@ -1283,7 +1288,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry) {
         return placeVessel(node,ports,volume,levelHeight,open,geometry,null);
     }
-    public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower);}
+    public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower){return placeVessel(node,ports,volume,levelHeight,open,geometry,tower,0);}
+    /** {@link #placeVessel} with a desalter's grid plan area {@code gridArea}, m² (WP6 P2; 0: none). */
+    public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea);}
     /**
      * Queues a configuration change as a ledger event and returns it, or null when nothing would change. A fired heater's
      * coils share their burners and set point (batch 2026-10-27-heat-exchanger-design): a coil's new control moves its

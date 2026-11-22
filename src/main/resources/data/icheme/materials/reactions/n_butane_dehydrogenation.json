@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "n_butane_dehydrogenation",
+  "revision": "n_butane_dehydrogenation-r1",
+  "source": "A primary step of the light compounds' thermal cracking (batch 2026-11-16-solute-reaction-system, T4, THERMAL_CRACKING_PLAN.md section 5.4): n-butane to 1-butene and hydrogen, first order in the reactant, A 1637000000000 1/s and E 62.36 kcal/mol from K. M. Sundaram, G. F. Froment, \"Modeling of thermal cracking kinetics. II. Cracking of iso-butane, of n-butane and of mixtures ethane-propane-n-butane\", Chem. Eng. Sci. 32 (1977) 609, its Tables 3 and 5, model II of each feed, the single-feed frequency factors (read 2026-11-18, the owner fetched it; THERMAL_CRACKING_PLAN.md section 5.4); the data: 650 to 850 C, 1.2 to 2.3 atm. E/R with R 1.98720 cal/(mol K), the paper's. A first-order A needs no unit change (mol, m3, s). The reverse runs at the forward constant over the equilibrium constant from the records' thermochemistry (the mod's own, not the paper's). Secondary steps (olefins, second-order steps) are not in the mod. A hot coil's process side marches it with the cuts' cracking (mechanism cracking); the heat by Hess from the records' formation enthalpies.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "kinetic",
+    "mechanism": "cracking",
+    "phase": "gas",
+    "species": [
+      {
+        "compound": "N-butane",
+        "coefficient": -1
+      },
+      {
+        "compound": "Butene-1",
+        "coefficient": 1
+      },
+      {
+        "compound": "Hydrogen",
+        "coefficient": 1
+      }
+    ],
+    "pre_exponential": 1637000000000,
+    "temperature_exponent": 0,
+    "activation_kelvin": 31380.83736,
+    "orders": [
+      {
+        "compound": "N-butane",
+        "order": 1
+      }
+    ],
+    "reversible": true,
+    "fitted_from_kelvin": 923.15
+  },
+  "window": {},
+  "sites": [
+    "heat_side"
+  ],
+  "enthalpy": "none"
+}

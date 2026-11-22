@@ -55,7 +55,7 @@ class MaterialIdealGasThermochemistryTest {
             boolean removed = o.remove("ideal_gas_thermochemistry") != null | o.remove("carbon_thermochemistry") != null;
             if (removed) { blocks++; entry.setValue(o.toString()); }
         }
-        assertEquals(10, blocks, "the nine gases and graphite");
+        assertEquals(18, blocks, "the seventeen gases and graphite (T4: eight light compounds)");
         // The mechanism's steps (CK-1) rest on the blocks: they leave with them.
         var without = MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(resources));
         assertTrue(without.idealGasThermo("Methane").isEmpty());

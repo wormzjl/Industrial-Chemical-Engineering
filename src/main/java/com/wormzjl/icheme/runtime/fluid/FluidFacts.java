@@ -100,7 +100,8 @@ final class FluidFacts {
      *  after its {@code aqueous} slot, an optional value: per tag id its kg on the island's component axis, a tag of all
      *  zeros left out (absent: none, the vessel's default contents; present and empty: explicitly none), a certified
      *  island's its base's; each of the two ledger totals' tag masses, after its solid masses, kg by tag id (absent: none);
-     *  the restated totals' removed tags, after their removed solids, kg by tag id (absent: none). The accounts' tags, a
+     *  the restated totals' removed tags, after their removed solids, kg by tag id (absent: none); a device spec's
+     *  {@code gridArea}, a desalter's grid plan area in m², after its contents (WP6 P2; absent: 0, no grids). The accounts' tags, a
      *  column unit's parts and a wall's salt join inside the same schema in later packages of the batch. */
     static final int SCHEMA=31;
     /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 31. */
@@ -325,7 +326,7 @@ final class FluidFacts {
                 .record(q->q.f64(s.volume()).f64(s.temperature()).f64(s.pressure()).doubles(s.composition())
                         .record(feed->feed.f64(s.solids().volumeFraction()).list(s.solids().grades(),(e,grade)->e.text(grade.material()).text(grade.size().metres()).f64(grade.massShare())))
                         .f64(s.levelHeight()).bool(s.open()).record(shape->geometry(shape,s.geometry())).list(s.tower()==null?List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of():List.of(s.tower()),FluidFacts::tower).f64(s.blanket()).f64(s.relief()).list(s.reliefFace()==null?List.<PhysicalFluidTopology.Direction>of():List.of(s.reliefFace()),(e,face)->e.name(face)).bool(s.breached()).bool(s.ambient()).name(s.metallurgy())
-                        .list(s.contents().entrySet(),(e,tag)->e.text(tag.getKey()).list(tag.getValue().entrySet(),(row,c)->row.text(c.getKey()).f64(c.getValue()))))
+                        .list(s.contents().entrySet(),(e,tag)->e.text(tag.getKey()).list(tag.getValue().entrySet(),(row,c)->row.text(c.getKey()).f64(c.getValue()))).f64(s.gridArea()))
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
@@ -370,7 +371,9 @@ final class FluidFacts {
                 for(var c:e.list(List.<Map.Entry<String,Double>>of(),g->Map.entry(required(g.text(null),g,"stated compound"),g.f64(0))))if(row.put(c.getKey(),c.getValue())!=null)throw e.invalid("duplicate stated compound "+c.getKey());
                 return Map.entry(stated,(Map<String,Double>)row);}))
                 if(contents.put(tag.getKey(),tag.getValue())!=null)throw q.invalid("duplicate stated tag "+tag.getKey());
-            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents));});
+            // Schema 31 (WP6 P2): a spec written before a desalter's grids existed has none.
+            double gridArea=q.f64(0);
+            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea));});
         long revision=f.count(0);
         // Schema 2: a record written before joints existed connects through every face, as every pipe did then.
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);

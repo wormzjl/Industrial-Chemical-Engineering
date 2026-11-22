@@ -239,6 +239,14 @@ final class ViewBuilder {
         if(registration.spec().breached()&&!heatSide)status="BREACHED: open to the air, repair with the Equipment Constructor / "+status;
         else if(registration.spec().breached()&&wall.isEmpty())status="LEAKING: tube leak / "+status;
         if(authority.integrity.fouled(id))status="FOULED / "+status;
+        // A desalter (WP6 P4): its field's store, the gas between its grids; the salt readings wait for the salt law (null).
+        // Its clause is said once: NO FIELD replaces the store's NO POWER below.
+        FluidView.Desalter desalter=null;
+        if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0&&registration.spec().gridArea()>0){
+            var committed=snapshot.graph().reservoirs().get(nodeIndex).state();
+            desalter=new FluidView.Desalter(authority.electric.powered(id),committed!=null&&committed.volume()>0&&com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.holdsPhase(committed,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.GAS),null,null,null,null);
+            String clause=DesalterStatus.clause(desalter);if(!clause.isEmpty())status=clause+" / "+status;
+        }
         if(!wall.isEmpty())status=wall+" / "+status;
         // CK-2b: a coked side that burns says so, with the coke left and the burn's notices.
         String decoking=authority.reactions.decokeStatus(id);
@@ -256,6 +264,7 @@ final class ViewBuilder {
                 seconds,routes,filter);
         if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0)view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,snapshot.lastResult().orElse(null),authority.registry.tankFaces(id)))
                 .withTank(TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,snapshot.lastResult().orElse(null)));
+        if(desalter!=null&&view.tank()!=null)view=view.withTank(view.tank().withDesalter(desalter));
         // What the stock holds (WP9 P1, P4): a vessel's committed stock; a generator's fixed node, its contents per mole on the
         // state its spec was flashed to at its set temperature and pressure (what it sends out). The node's own state: no flash here.
         if((registration.device().kind()==TopologyCompiler.Kind.RESERVOIR||registration.device().kind()==TopologyCompiler.Kind.GENERATOR)&&nodeIndex>=0)
@@ -271,7 +280,7 @@ final class ViewBuilder {
         }
         // A fan unit's power (W5, reading A68): NO POWER, the notice UNMETERED, or its electric draw and store.
         // W7 (reading A86): the draw and the store go to the Power group; NO POWER or UNMETERED stay on the display.
-        var power=authority.electric.power(id);if(power!=null){view=view.withPower(power);if(!power.status().isEmpty())view=view.withStatus(view.status()+" / "+power.status());}
+        var power=authority.electric.power(id);if(power!=null){view=view.withPower(power);if(!power.status().isEmpty()&&!(desalter!=null&&power.status().equals("NO POWER")))view=view.withStatus(view.status()+" / "+power.status());}
         // A casing's or turbine's driver (W7, option A's Drive group; it replaces W3's SHAFT clause, reading A43).
         var drive=drive(id);if(drive!=null)view=view.withDrive(drive);
         var pump=pump(id,registration);if(pump!=null)view=view.withPump(pump);

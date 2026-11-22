@@ -191,4 +191,40 @@ class SeparationTest {
         assertEquals(Math.PI,standing.vapourSection(5),1e-12);
         assertTrue(lying.lying()&&!standing.lying());
     }
+
+    /**
+     * The desalter's drops (batch 2026-11-16-solute-reaction-system, WP6 P2) on the survey's medium crude at 120 °C (oil
+     * 818.1 kg/m³ and 1.39 mPa s, water 943.4 kg/m³), 0.184 m³/s of crude with 5 % wash through the default 3.5 by 16 m
+     * vessel. The survey's N is {@code v_s A / Q} on A = 54 m² (the vessel's D L is 56 m²: N 10.35): 9.96 with the field's
+     * 1.3 mm drop, 0.14 with the fine 0.1 mm one; its
+     * settled share N/(1+N) (91 and 12 %) is the salt law's rate form (P3). The separator reads the oil layer's own plan
+     * area at its mid-height and carries 1 − N: nothing with the field, 1 − N of the entered water without it.
+     */
+    @Test void aDesaltersFieldSettlesItsWaterAndTheFineDropsDoNot() {
+        double oil=818.1,water=943.4,viscosity=1.39e-3,crude=.184,area=54;
+        double field=Separation.settling(Separation.FIELD.water(),water-oil,viscosity,oil),fine=Separation.settling(Separation.NO_FIELD.water(),water-oil,viscosity,oil);
+        assertEquals(34.0e-3,field,.34e-3);
+        assertEquals(9.96,Separation.number(field,area,crude),.0996);
+        assertEquals(.91,9.96/(1+9.96),.005);
+        double n=Separation.number(fine,area,crude);
+        assertEquals(.14,n,.005);
+        assertEquals(.12,n/(1+n),.005);
+        // The vessel: water in its lower quarter, oil above to the top, the wash's water entering with the crude.
+        var desalter=VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM,3.5,16,0,0);
+        double split=desalter.volumeAt(3.5/4),wash=.05*crude*oil/water;
+        var oilLayer=new Separation.Layer(desalter.capacity()-split,oil,viscosity,crude,crude);
+        var waterLayer=new Separation.Layer(split,water,2.3e-4,wash,wash);
+        double[] withField=Separation.numbers(desalter,Separation.FIELD,oilLayer,waterLayer),without=Separation.numbers(desalter,Separation.NO_FIELD,oilLayer,waterLayer);
+        System.out.printf("desalter N with field %.4f, without %.4f, oil-layer area %.3f m2%n",withField[0],without[0],withField[0]*crude/field);
+        assertEquals(0,Separation.of(desalter,Separation.FIELD,oilLayer,waterLayer,true,0,0).waterInOil());
+        var poor=Separation.of(desalter,Separation.NO_FIELD,oilLayer,waterLayer,true,0,0);
+        assertEquals(Separation.carried(without[0],wash,crude),poor.waterInOil(),0);
+        assertTrue(poor.waterInOil()>0);
+        // The brine drop is the salt law's alone: no carried number moves with it.
+        for(var drops:List.of(Separation.DROPS,Separation.FIELD,Separation.NO_FIELD)) {
+            var other=new Separation.Drops(drops.water(),drops.oil(),5e-3);
+            assertEquals(Separation.of(desalter,drops,oilLayer,waterLayer,true,0,0),Separation.of(desalter,other,oilLayer,waterLayer,true,0,0));
+        }
+        assertEquals(1e-4,new Separation.Drops(5e-4,2e-4).brine());
+    }
 }

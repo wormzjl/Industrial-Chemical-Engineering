@@ -30,18 +30,20 @@ final class DesalterDesign extends UnitDesign {
     static final int SECOND_TRANSFORMER = 20;
     /** The saddles' width along the vessel, m: the data socket's case needs 0.28 m of web. */
     static final double SADDLE_WIDTH = .3;
-    /** The transformer's tank: half its width across the vessel, half its length along it, its height, m. */
+    /** The default desalter's transformer tank: half its width across the vessel, half its length along it, its height, m. */
     static final double TANK_HALF_WIDTH = .6, TANK_HALF_LENGTH = .7, TANK_HEIGHT = 1.5;
-    /** The bushing housing under the tank: its half width and its height over the crown, m. */
+    /** The default desalter's bushing housing under the tank: its half width and its height over the crown, m. */
     static final double BUSHING_HALF = .4, BUSHING_HEIGHT = .4;
+    /** The plan area each transformer of the default desalter (3.5 by 16 m, one transformer) serves, m². */
+    static final double DEFAULT_AREA = 3.5 * 16;
 
     DesalterDesign() {
-        // Support fixed: the design draws its own saddles SADDLE high.
+        // Support fixed: the design draws its own saddles SADDLE high. Layout 2: transformers in proportion (owner, 2026-11-18); 3: the FE terminal.
         super(new Sizes(2, 5, .5,
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                1));
+                3));
     }
 
     @Override
@@ -62,6 +64,15 @@ final class DesalterDesign extends UnitDesign {
     /** The height of a saddle's top, where the kit's saddle meets the shell, m. */
     static double saddleTop(double diameter) {
         return SADDLE + .4 * diameter / 2;
+    }
+
+    /**
+     * A transformer's linear scale against the default desalter's (owner, 2026-11-18: "transformer size should be
+     * proportional"): its rating is the field's, in proportion to the plan area it serves, and a transformer's size goes as
+     * the cube root of its rating. 0.60 on the 2 by 6 m vessel, 1.13 on each of the 5 by 32 m vessel's two.
+     */
+    static double transformerScale(double diameter, double length) {
+        return com.wormzjl.icheme.science.math.DeterministicMath.cbrt(planArea(diameter, length) / transformers(length) / DEFAULT_AREA);
     }
 
     /** The transformers a desalter of {@code length} m carries. */
@@ -121,14 +132,21 @@ final class DesalterDesign extends UnitDesign {
         // its west side.
         double mid = Math.floor((z0 + z1) / 2) + .5;
         double[] stations = transformers(length) == 1 ? new double[]{mid} : new double[]{Math.floor(mid - length / 4) + .5, Math.floor(mid + length / 4) + .5};
+        // Each drawn in proportion to its rating (transformerScale).
+        double k = transformerScale(d, length), bushing = BUSHING_HALF * k, width = TANK_HALF_WIDTH * k, half = TANK_HALF_LENGTH * k;
         for (double z : stations) {
-            u.box(new double[]{a - BUSHING_HALF, top - .05, z - BUSHING_HALF}, new double[]{a + BUSHING_HALF, top + BUSHING_HEIGHT, z + BUSHING_HALF}, Material.STEELWORK, true);
-            double t0 = top + BUSHING_HEIGHT, t1 = t0 + TANK_HEIGHT;
-            u.box(new double[]{a - TANK_HALF_WIDTH, t0, z - TANK_HALF_LENGTH}, new double[]{a + TANK_HALF_WIDTH, t1, z + TANK_HALF_LENGTH}, Material.MACHINE, true);
-            for (int k = -2; k <= 2; k++)
-                u.box(new double[]{a + TANK_HALF_WIDTH, t0 + .15, z + .25 * k - .04}, new double[]{a + TANK_HALF_WIDTH + .3, t1 - .15, z + .25 * k + .04}, Material.STEELWORK, false);
-            u.box(new double[]{a - TANK_HALF_WIDTH - .2, t0 + .1, z - .4}, new double[]{a - TANK_HALF_WIDTH, t0 + .7, z}, Material.MACHINE, false);
+            u.box(new double[]{a - bushing, top - .05, z - bushing}, new double[]{a + bushing, top + BUSHING_HEIGHT * k, z + bushing}, Material.STEELWORK, true);
+            double t0 = top + BUSHING_HEIGHT * k, t1 = t0 + TANK_HEIGHT * k;
+            u.box(new double[]{a - width, t0, z - half}, new double[]{a + width, t1, z + half}, Material.MACHINE, true);
+            for (int fin = -2; fin <= 2; fin++)
+                u.box(new double[]{a + width, t0 + .15 * k, z + .25 * k * fin - .04}, new double[]{a + width + .3 * k, t1 - .15 * k, z + .25 * k * fin + .04}, Material.STEELWORK, false);
+            u.box(new double[]{a - width - .2 * k, t0 + .1 * k, z - .4 * k}, new double[]{a - width, t0 + .7 * k, z}, Material.MACHINE, false);
         }
+        // The FE ports (WP6 P2): the centre of each transformer's terminal box, the front one's first; both feed the one
+        // store. (A point inside the tank can fall in a cell the tank fills whole: a cell with no surface is no block.)
+        double t0 = top + BUSHING_HEIGHT * k;
+        u.terminal = new double[]{a - width - .1 * k, t0 + .4 * k, stations[0] - .2 * k};
+        for (int i = 1; i < stations.length; i++) u.moreTerminals.add(new double[]{a - width - .1 * k, t0 + .4 * k, stations[i] - .2 * k});
 
         // Saddles 0.3 m wide at every size: the data socket's case sits on the front one.
         double w = SADDLE_WIDTH;

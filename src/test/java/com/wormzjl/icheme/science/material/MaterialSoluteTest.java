@@ -40,6 +40,8 @@ class MaterialSoluteTest {
             new Row("ammonium",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
             new Row("asphaltene_cores",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("asphaltenes",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
+            // T4: the light compounds' accounts, as the six.
+            new Row("butene_1_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             // WPK-2: the six compounds' accounts; WPK-2b: class bound, on every carrier.
             new Row("carbon_dioxide_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("carbon_monoxide_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
@@ -49,13 +51,20 @@ class MaterialSoluteTest {
             new Row("cracked",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
             // T3 stage 2: what a hot coil cracked and paid the heat of (bound, as cracked).
             new Row("cracked_paid",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
+            new Row("ethane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("ethylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrogen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrogen_given",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,1),
             new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
+            new Row("isobutane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("isobutene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("methane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("n_butane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("nickel",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.002),
             new Row("nitrogen",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
             new Row("oxygen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("propane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("propylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("resins",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("salt",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HEAVIEST_CUT,.05),
             new Row("sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
@@ -90,8 +99,9 @@ class MaterialSoluteTest {
             assertEquals(row.carriers(),tag.carriers(),row.id());assertEquals(row.tagClass(),tag.tagClass(),row.id());
             assertEquals(row.stranded(),tag.stranded(),row.id());assertEquals(row.ion(),tag.ion(),row.id());
             assertEquals(row.distribution(),tag.distribution(),row.id());assertEquals(row.cap(),tag.maximumPerKgCarrier(),row.id());
-            // WP3b bumped the two tags of the sum group; WPK-2b the six accounts (a compound may carry them).
-            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")||row.id().equals("sulfur")||row.id().endsWith("_account")?"-r2":"-r1"),tag.revision());
+            // WP3b bumped the two tags of the sum group; WPK-2b the six accounts (a compound may carry them); T4's eight are new, r1.
+            boolean light=java.util.List.of("ethane","ethylene","propane","propylene","n_butane","isobutane","butene_1","isobutene").contains(row.id().replace("_account",""));
+            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")||row.id().equals("sulfur")||row.id().endsWith("_account")&&!light?"-r2":"-r1"),tag.revision());
             assertEquals(row.id().equals("sulfur")?java.util.Optional.of(new com.wormzjl.icheme.science.solute.TagKind.BurnsTo("SulfurDioxide",1)):java.util.Optional.empty(),tag.burnsTo(),row.id()+": burns_to (WP9 P5)");
             // WPK-2b: only an account rides on the compounds that are neither a cut nor the water.
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());

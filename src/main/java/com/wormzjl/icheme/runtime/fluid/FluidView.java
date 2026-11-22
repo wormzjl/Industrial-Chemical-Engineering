@@ -263,8 +263,11 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      */
     public record Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,
                        double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,
-                       @org.jetbrains.annotations.Nullable CarryOver carried) {
+                       @org.jetbrains.annotations.Nullable CarryOver carried,@org.jetbrains.annotations.Nullable Desalter desalter) {
+        public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,@org.jetbrains.annotations.Nullable CarryOver carried){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,null);}
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,null);}
+        /** This vessel with desalter readings {@code value} (WP6 P4). */
+        public Tank withDesalter(@org.jetbrains.annotations.Nullable Desalter value){return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,value);}
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(capacity,levelHeight));}
         public Tank {
             java.util.Objects.requireNonNull(geometry,"Invalid tank presentation: missing geometry");if(Math.abs(geometry.capacity()-capacity)>capacity*1e-8||Math.abs(geometry.height()-levelHeight)>levelHeight*1e-8)throw new IllegalArgumentException("Invalid tank presentation: geometry mismatch");
@@ -286,6 +289,21 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * oil and oil per water (m³/m³), and the liquid share of the gas outlet's volume. Null where that law does not act on
      * the vessel; at least one acts.
      */
+    /**
+     * A desalter's readings (batch 2026-11-16-solute-reaction-system, WP6 P4; the owner's pick A): whether its field's store
+     * is powered, whether gas stands between its grids (the field shorts), and over the last slice the wash water's share of
+     * the oil that entered by mass, the salt that entered and left with the oil (PTB) and the share removed, each null where
+     * not known (no salt law yet, or nothing entered). Display data: no protocol number.
+     */
+    public record Desalter(boolean powered,boolean gas,Double wash,Double saltIn,Double saltOut,Double removed) {
+        public Desalter {
+            if(!share(wash)||!share(removed)||saltIn!=null&&!(saltIn>=0&&Double.isFinite(saltIn))||saltOut!=null&&!(saltOut>=0&&Double.isFinite(saltOut)))
+                throw new IllegalArgumentException("Invalid desalter presentation");
+        }
+        /** Whether its field holds: its store powered and no gas between its grids. */
+        public boolean field(){return powered&&!gas;}
+        private static boolean share(Double value){return value==null||value>=0&&value<=1;}
+    }
     public record CarryOver(Double waterInOil,Double oilInWater,Double liquidInGas) {
         public CarryOver {
             if(waterInOil==null&&oilInWater==null&&liquidInGas==null||!share(waterInOil)||!share(oilInWater)||!share(liquidInGas))

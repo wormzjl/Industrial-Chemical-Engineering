@@ -139,6 +139,26 @@ class DeviceMetersTest {
     }
 
     /**
+     * A desalter's Desalting meters (batch 2026-11-16-solute-reaction-system, WP6 P4) off the view's tank: the brief's running
+     * desalter (5 % wash, 45.7 to 7.6 PTB, 83.4 % removed); a reading not known is empty (before the salt law, or nothing
+     * entered); a vessel that is no desalter has none.
+     */
+    @Test
+    void aDesaltersMetersReadTheViewsTankAndAreEmptyWhereNotKnown() {
+        java.util.function.Function<FluidView.Tank, DeviceMeters> meters = tank -> new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR,
+                new FluidView(2, 1, 0, 0, "RUNNING", null, 0, List.of(), null, 1, List.of(), null, null, List.of(), tank), AXIS, WEIGHTS, true, null, false, List.of()),
+                null, PhaseRatioBasis.MOLAR, TemperatureUnit.KELVIN, PressureUnit.KILOPASCAL, FlowRateUnit.PER_HOUR, true, T);
+        var tank = new FluidView.Tank(2, false, 0, 0, 4.0, 101325.0, 120000.0);
+        assertEquals(List.of(meter("desalt_wash", "5.0", "%", "desalt_wash.hint"), meter("desalt_salt_in", "45.7", "PTB", "desalt_salt_in.hint"),
+                meter("desalt_salt_out", "7.6", "PTB", "desalt_salt_out.hint"), meter("desalt_removed", "83.4", "%", "desalt_removed.hint")),
+                meters.apply(tank.withDesalter(new FluidView.Desalter(true, false, .05, 45.7, 7.6, .834))).desalting());
+        assertEquals(List.of(meter("desalt_wash", "—", "%", "desalt_wash.hint"), meter("desalt_salt_in", "—", "PTB", "desalt_salt_in.hint"),
+                meter("desalt_salt_out", "—", "PTB", "desalt_salt_out.hint"), meter("desalt_removed", "—", "%", "desalt_removed.hint")),
+                meters.apply(tank.withDesalter(new FluidView.Desalter(false, false, null, null, null, null))).desalting());
+        assertEquals(List.of(), meters.apply(tank).desalting());
+    }
+
+    /**
      * S5 of batch 2026-11-15-supercritical-fluids: contents that hold one dense fluid ({@link DeviceMeters#withDense}) name
      * its row in the phases, read "No interface" on a tank's level, and a pump's gas meter reads the head share M(α, p) on
      * the server's α at the suction pressure (carbon dioxide at 310 K, reduced density 0.6: α 0.896 at 74.05 bar, head share
