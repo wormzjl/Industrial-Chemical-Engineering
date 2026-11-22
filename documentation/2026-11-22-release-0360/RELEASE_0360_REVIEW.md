@@ -9,7 +9,7 @@ The release is prepared on `claude/large-column-surface-shader-f22680` against l
 | Tutorial | Updated equipment and column tours, guide steps and glossary, including the compact Diagram and Readings panes |
 | Formats | Wire protocol `icheme-26`, fluid facts schema 36, assembly store format 3 and shape corpus 18. The separate turbine exhaust kind and old turbine selections are retired. Old exchanger, furnace and column facts in the affected formats are refused. Air cooler duty and independent lengths on air coolers and fired heaters are also refused. See [Formats](../reference/FORMATS.md). |
 | Tooling | Source reachability audit flagged six classes. They are reached by the optional JEI, Iris and Distant Horizons integrations. The equipment and tutorial renderers and texture generators are under [tools](../../tools/INDEX.md). |
-| Verification | The standard final lane ran against `3381895ea` on 2026-11-22. Java and headless GameTest failures block release qualification. The review-world sources compile. Locale parity passed for 5,314 keys in each locale. |
+| Verification | The standard final lane ran against `3381895ea` on 2026-11-22. The Java and headless GameTest failures from that run passed in the targeted follow-up below. The review-world sources compile. Locale parity passed for 5,314 keys in each locale. |
 
 ## Final lane results
 
@@ -42,3 +42,12 @@ All 33 junction reference lines were emitted. Against the recovery-lane referenc
 | `DeterministicMathSourceTest` | The source scan found 12 calls in `PrimeMoverDesign` that require the deterministic math facade. |
 | `AssemblyGameTests` | The assembled bypass never publishes the validation report expected before pipe removal. |
 | `ExchangerChunkGameTests` | The bypass fixture fails validation before the remote edit can exercise the unloaded exchanger. |
+
+## Targeted follow-up
+
+- All 104 selected Java checks passed across the ordinary, equipment and hold-gate tasks. The engine and turbine reflection checks still compare the renderer against the textured mesh at both detail levels. Their updated reference counts come from the current models. The layout fixture changes geometry for the five affected catalog heaters. The other layout rows carry the current shape fields.
+- The prime mover's speed target shares its Control group with the switch, saving one group without dropping a reading. The short viewport still scrolls. Light and dark software renders were checked at standard and minimum sizes.
+- The DCS gate now includes the two dedicated local controller textures. The shaft test registers its island before reading the clock for the governor. The prime-mover mesh uses the deterministic math facade.
+- The coupled E-102 pressure-drop reference moved from 0.108 to 0.0564 bar, and the residue path total moved from 0.425 to 0.373 bar, each with the existing 0.005 bar tolerance. The reference uses the current fixed-proportion bay catalog.
+- Both targeted paired-bypass GameTests passed. Removing the external feed disarms the paired valves, and reconnecting it restores the target. The separate-chunk test removes the feed with both heat nodes unloaded. The save-and-restart review fixture restored the metered valves and temperature target before the first engine decision.
+- The owner deferred the solver holds. Verification covered selected checks. Logs and GUI renders are in `tmp/release-0360-fixes/`.
