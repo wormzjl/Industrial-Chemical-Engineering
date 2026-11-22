@@ -24,6 +24,16 @@ public final class PresetContents {
         return MODEL;
     }
 
+    /** The stock axis a vessel's Contents table reads on (the world's {@code contentsAxis}). */
+    public static com.wormzjl.icheme.science.solute.StockContents.Axis axis() {
+        return FluidWorldAuthority.contentsAxis(CATALOG, MODEL);
+    }
+
+    /** Preset {@code id}'s mole fractions on the network's axis. */
+    public static double[] moles(String id) {
+        return FluidPresetCatalog.resolve(CATALOG).stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("no preset " + id)).moleFractions().clone();
+    }
+
     /** What a generator of preset {@code id} (as {@code icheme:medium_crude}) shows on its Contents table. */
     public static FluidView.Contents of(String id) {
         var preset = FluidPresetCatalog.resolve(CATALOG).stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("no preset " + id));

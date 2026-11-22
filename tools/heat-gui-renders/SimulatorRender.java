@@ -1422,7 +1422,7 @@ public final class SimulatorRender {
         for (var s : plain.streams()) {
             if (s.id().equals("CRUDE")) {
                 var f = s.feed();
-                var crude = new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("hydrolysable_chloride", 91e-6 * .1667));
+                var crude = new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667));
                 s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), crude), s.route(), s.unknown());
             }
             streams.add(s);

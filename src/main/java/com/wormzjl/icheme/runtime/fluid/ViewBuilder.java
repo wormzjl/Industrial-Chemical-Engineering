@@ -252,12 +252,14 @@ final class ViewBuilder {
         if(registration.spec().breached()&&!heatSide)status="BREACHED: open to the air, repair with the Equipment Constructor / "+status;
         else if(registration.spec().breached()&&wall.isEmpty())status="LEAKING: tube leak / "+status;
         if(authority.integrity.fouled(id))status="FOULED / "+status;
-        // A desalter (WP6 P4): its field's store, the gas between its grids; the salt readings wait for the salt law (null).
-        // Its clause is said once: NO FIELD replaces the store's NO POWER below.
+        // A desalter (WP6 P4): its field's store, the gas between its grids, and the salt law's reading of the last slice on the
+        // plan that slice ran on (P4b). Its clause is said once: NO FIELD replaces the store's NO POWER below.
         FluidView.Desalter desalter=null;
         if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0&&registration.spec().gridArea()>0){
             var committed=snapshot.graph().reservoirs().get(nodeIndex).state();
-            desalter=new FluidView.Desalter(authority.electric.powered(id),committed!=null&&committed.volume()>0&&com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.holdsPhase(committed,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.GAS),null,null,null,null);
+            boolean gas=committed!=null&&committed.volume()>0&&com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.holdsPhase(committed,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.GAS);
+            var salt=com.wormzjl.icheme.science.fluid.network.SaltEntry.reading(authority.model,snapshot.lastResult().orElse(null),authority.runtime.coordinator().ranPlan(owner),snapshot.graph().reservoirs().get(nodeIndex).id());
+            desalter=DesalterStatus.readings(authority.electric.powered(id),gas,salt,authority.contentsAxis);
             String clause=DesalterStatus.clause(desalter);if(!clause.isEmpty())status=clause+" / "+status;
         }
         if(!wall.isEmpty())status=wall+" / "+status;

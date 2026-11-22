@@ -38,7 +38,8 @@ class DesalterStatusTest {
         assertTrue(new FluidView.Desalter(true, false, .05, 45.7, 7.6, .834).field());
         assertFalse(d(false, false, null).field());
         assertFalse(d(true, true, null).field());
-        assertThrows(IllegalArgumentException.class, () -> new FluidView.Desalter(true, false, 1.2, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new FluidView.Desalter(true, false, -.05, null, null, null));
+        assertEquals(1.2, new FluidView.Desalter(true, false, 1.2, null, null, null).wash(), "more water than oil is a ratio above 1, shown as it is");
         assertThrows(IllegalArgumentException.class, () -> new FluidView.Desalter(true, false, null, null, null, -.1));
         assertThrows(IllegalArgumentException.class, () -> new FluidView.Desalter(true, false, null, -1.0, null, null));
         assertThrows(IllegalArgumentException.class, () -> new FluidView.Desalter(true, false, null, null, Double.NaN, null));

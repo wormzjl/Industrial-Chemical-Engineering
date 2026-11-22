@@ -386,6 +386,8 @@ public final class IslandCoordinator {
      * point, materialised with the plan it was certified with, and its next slice reads the new plan (as {@link #portsMoved}).
      * A plan equal to the one the island runs with (a restored certificate's, WP4r-2) wakes nothing.
      */
+    /** The tag plan island {@code island}'s last committed slice ran on (its {@code lastResult}'s): a read of stored state, {@link com.wormzjl.icheme.science.reaction.TagPlan#EMPTY} for none. */
+    public com.wormzjl.icheme.science.reaction.TagPlan ranPlan(long island){owned();var i=islands.get(island);return i==null?com.wormzjl.icheme.science.reaction.TagPlan.EMPTY:i.plan;}
     public void plansMoved(long island){owned();var i=islands.get(island);if(i!=null&&!i.plan.equals(tagPlans.plan(island)))toWake.add(island);}
     /**
      * Island {@code island}'s booked span left its nodes' contents at {@code booked} (WP5v): where a node's particle vector
