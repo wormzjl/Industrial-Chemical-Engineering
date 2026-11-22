@@ -2703,8 +2703,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             unboundBindings.removeAll(removed);publishedMenuData.keySet().removeAll(removed);for(long device:removed)displays.removed(device);
             columns.committed();
             // A batch still whose pot left takes its head's accounts along, booked as destroyed (batch 2026-11-09-batch-distiller).
-            // Its accounts' tags by id (WP7b): an account of none stated is made explicit first.
-            for(long device:removed)if(topology.still(device)!=null){topology.still(Stills.explicit(topology.still(device),model.tagModel()));topology.removeStill(device);stills.removed(device);stillFuel.removed(device);}
+            // Its accounts' tags by id (WP7b): an account of none stated is made explicit in the facts it leaves with.
+            for(long device:removed){var s=topology.still(device);if(s!=null){topology.removeStill(device,Stills.explicit(s,model.tagModel()));stills.removed(device);stillFuel.removed(device);}}
             // A converter whose vessel left leaves with it (W3); its Forge tank goes with the block. Swept against the registry,
             // not the batch's removals: a converter placed and broken before its registration applied never had an active vessel.
             if(!topology.converters().isEmpty())for(long id:List.copyOf(topology.converters().keySet()))if(!registrations().containsKey(id))converters.remove(id);

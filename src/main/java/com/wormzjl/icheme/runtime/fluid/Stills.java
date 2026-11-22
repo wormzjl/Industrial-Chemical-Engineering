@@ -881,8 +881,9 @@ public final class Stills implements IslandCoordinator.Ports {
     private TagSet less(TagSet a,TagSet b){return b==null?a:tags.set(tags.less(a.kg(),b.kg()));}
     /**
      * {@code u} with each account of none stated that holds moles made explicit, its moles' default profile on {@code axis}
-     * (WP7b): at its first arrival or gift and before the still leaves ({@link WorldTopologyLedger#removeStill} books by id
-     * and refuses one that is not). An axis of no tags states none.
+     * (WP7b): at its first arrival or gift, and as the facts a still leaves with ({@link WorldTopologyLedger#removeStill}
+     * books them by id and refuses an account of none stated). Only the tags change, never the moles or the energy. An axis
+     * of no tags states none.
      */
     static StillUnit explicit(StillUnit u,TagModel axis) {
         if(u==null||axis.tagCount()==0||!u.implicitTags())return u;

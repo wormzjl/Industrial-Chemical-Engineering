@@ -591,8 +591,7 @@ class StillRuntimeTest {
         var accounts = rig.ledger.accountTags(axis);
         var destroyed0 = rig.ledger.snapshot().destroyed().tagMasses();
         assertTrue(accounts.getOrDefault("sulfur", 0.) > 0, "the accounts hold sulfur: " + accounts);
-        rig.ledger.still(Stills.explicit(rig.ledger.still(POT), axis));
-        rig.ledger.removeStill(POT);
+        rig.ledger.removeStill(POT, Stills.explicit(rig.ledger.still(POT), axis));
         var destroyed = rig.ledger.snapshot().destroyed().tagMasses();
         for (var e : accounts.entrySet())
             assertEquals(e.getValue(), destroyed.getOrDefault(e.getKey(), 0.) - destroyed0.getOrDefault(e.getKey(), 0.), 1e-12 * Math.abs(e.getValue()), e.getKey() + " booked destroyed");
@@ -605,7 +604,52 @@ class StillRuntimeTest {
         var held = new double[m];
         held[0] = 1;
         rig.ledger.still(StillUnit.built(POT, WATER, DISTILLATE, VENT, 0, new BatchStill.Design(VOLUME, BatchStill.Heater.SOLID, true, 0), m).withAccounts(new Account(held, 0), Account.empty(m)));
-        assertThrows(IllegalStateException.class, () -> rig.ledger.removeStill(POT));
+        assertThrows(IllegalStateException.class, () -> rig.ledger.removeStill(POT, rig.ledger.still(POT)));
+    }
+
+    /**
+     * A still whose pot has left the registry the way the world removes it (in neither the latest nor the active registry)
+     * leaves with its accounts' tags stated: the destroyed total gains exactly the head's and the vent's moles, energy and
+     * tag masses by id, and nothing throws. Facts of other material than the stored ones are refused.
+     */
+    @Test
+    void aStillWhosePotLeftTheRegistryIsBookedDestroyed() {
+        var rig = crudeStill(true, .6, 300);
+        var axis = rig.model.tagModel();
+        rig.run(1500);
+        var leaving = Stills.explicit(rig.ledger.still(POT), axis);
+        long next = rig.ledger.nextIdentity();
+        var queued = rig.ledger.queue(List.of(new WorldTopologyLedger.Edit(POT, null)), Set.of(POT), next);
+        rig.ledger.commit(queued);
+        rig.ledger.commit(rig.ledger.applyBatch(List.of(queued.event().id()), List.of(), List.of(), rig.model.molecularWeights(), axis, next));
+        assertFalse(rig.ledger.latest().containsKey(POT), "the pot left the latest registry");
+        assertFalse(rig.ledger.active().containsKey(POT), "the pot left the active registry");
+        assertThrows(IllegalArgumentException.class, () -> rig.ledger.still(leaving), "an install still asks for a registered pot");
+        int m = rig.model.componentCount();
+        var other = new double[m];
+        other[0] = 1;
+        assertThrows(IllegalArgumentException.class, () -> rig.ledger.removeStill(POT, leaving.withAccounts(new Account(other, 0), leaving.venting())), "other material is refused");
+        assertThrows(IllegalArgumentException.class, () -> rig.ledger.removeStill(POT, null), "no facts are refused");
+        var before = rig.ledger.snapshot().destroyed();
+        assertSame(leaving, assertDoesNotThrow(() -> rig.ledger.removeStill(POT, leaving)));
+        assertNull(rig.ledger.still(POT), "the still is gone");
+        var after = rig.ledger.snapshot().destroyed();
+        var head = leaving.head().moles();
+        var vent = leaving.venting().moles();
+        for (int c = 0; c < m; c++) assertEquals(before.moles()[c] + head[c] + vent[c], after.moles()[c], 0, "component " + c);
+        assertEquals(before.totalEnergy() + leaving.head().energy() + leaving.venting().energy(), after.totalEnergy(), 0, "energy");
+        var expected = new TreeMap<>(before.tagMasses());
+        assertNotNull(leaving.headTags(), "the head's tags are stated");
+        assertNotNull(leaving.ventingTags(), "the vent's tags are stated");
+        for (var tags : new AccountTags[]{leaving.headTags(), leaving.ventingTags()})
+            for (var e : tags.byId().entrySet()) {
+                double kg = 0;
+                for (double x : e.getValue()) kg += x;
+                if (kg != 0) expected.merge(e.getKey(), kg, Double::sum);
+            }
+        assertEquals(expected, after.tagMasses(), "tag masses by id");
+        assertTrue(expected.getOrDefault("sulfur", 0.) > before.tagMasses().getOrDefault("sulfur", 0.), "the accounts carried sulfur");
+        assertNull(rig.ledger.removeStill(POT, leaving), "a still not stored returns null");
     }
 
     /**
