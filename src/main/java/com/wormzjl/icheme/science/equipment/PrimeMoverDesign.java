@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 15;
+    private static final int TURBINE_LAYOUT_REVISION = 16;
     /** Unpainted brushed-metal sheet, using the seamless stainless texture. */
     private static final Material EXHAUST_SKIN = Material.STAINLESS_LINE;
     private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
@@ -1534,7 +1534,7 @@ final class PrimeMoverDesign extends UnitDesign {
         double shoulder = heavy ? .84 * stackRadius
                 : Math.max(.6, .75 * (Math.max(housingHalf, housingHalfDepth) - upperRadius));
         double collarBase = housingRoof + shoulder;
-        double mouthHeight = heavy ? stackTop + (largest ? 3 : 0) : stackTop + 1.25 + dimensions.scale();
+        double mouthHeight = heavy ? stackTop + (largest ? 9 : 3) : stackTop + 1.25 + dimensions.scale();
         double stackBase = stackHousingConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
                 housingHalfDepth, upperRadius, collarBase);
         stack(u, vertical, upperRadius, stackBase, mouthHeight, sides);
