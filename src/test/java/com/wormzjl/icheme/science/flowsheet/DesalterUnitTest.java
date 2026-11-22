@@ -205,7 +205,7 @@ final class DesalterUnitTest {
         var feed = run.streams().get("feed");
         var oil = run.streams().get("oil");
         var brine = run.streams().get("brine");
-        var law = Desalting.removal(readings.get("settling_water"), 1, 1, readings.get("wash") / 100);
+        var law = Desalting.removal(readings.get("settling_water"), readings.get("wash") / 100);
         double saltIn = oilShare(feed, "salt"), hydIn = oilShare(feed, "hydrolysable_chloride");
         double[] in = chlorine(feed), out = chlorine(oil), gone = chlorine(brine);
         System.out.printf(Locale.ROOT, "WP6 P5b %s: N %.3f, W %.4f, E %.4f, X salt %.4f, X hyd %.4f; Cl on the oil in %.6g kg/s, out %.6g, removed %.6g (reading %.6g of %.6g); Cl on the brine %.6g%n",
@@ -235,7 +235,7 @@ final class DesalterUnitTest {
         var off = run("{\"field\":\"off\"}", crude(.05, 0));
         var readings = off.reports().get("V").readings();
         var feed = off.streams().get("feed");
-        var law = Desalting.removal(readings.get("settling_water"), 1, 1, readings.get("wash") / 100);
+        var law = Desalting.removal(readings.get("settling_water"), readings.get("wash") / 100);
         double[] in = chlorine(feed), out = chlorine(off.streams().get("oil")), gone = chlorine(off.streams().get("brine"));
         System.out.printf(Locale.ROOT, "WP6 P5b field off: N %.4f, X salt %.4f; Cl on the oil in %.6g, out %.6g (the carried water returns %.4g of the brine)%n", law.number(), law.salt(), in[0], out[1], readings.get("water_in_oil"));
         assertEquals(in[1], out[1] + gone[1], CLOSE * in[1], "chlorine over the unit");
