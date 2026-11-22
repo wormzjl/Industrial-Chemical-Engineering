@@ -6,7 +6,6 @@ import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowThermo;
 import com.wormzjl.icheme.science.fluid.network.DesalterField;
-import com.wormzjl.icheme.science.fluid.network.Separation;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import org.jetbrains.annotations.Nullable;
 
@@ -72,7 +71,7 @@ public final class DesalterSizing {
         var shape = UnitSize.built(size);
         var readings = UnitSize.readings(shape);
         if (shape != null) {
-            double[] numbers = DesalterField.numbers(load.model(), load.held(), shape.fluidGeometry(), load.field() ? Separation.FIELD : Separation.NO_FIELD, load.oil(), load.water(), load.particles());
+            double[] numbers = DesalterField.numbers(load.model(), load.held(), shape.fluidGeometry(), load.field(), load.oil(), load.water(), load.particles());
             if (Double.isFinite(numbers[0])) readings.add(Limit.DESALTER_SETTLE.read(numbers[0]));
         }
         double celsius = load.held().temperature() - 273.15;

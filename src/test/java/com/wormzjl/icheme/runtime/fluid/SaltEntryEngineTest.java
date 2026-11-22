@@ -117,7 +117,7 @@ class SaltEntryEngineTest {
         var entries = new TreeMap<Long, TagPlan.Entry>();
         for (var site : List.of(Map.entry(VESSEL, Separation.FIELD), Map.entry(DRUM_VESSEL, Separation.DROPS))) {
             if (!last.graph().reservoirs().stream().anyMatch(n -> n.id() == site.getKey())) continue;
-            var removal = SaltEntry.plan(MODEL, last, index(last.graph(), site.getKey()), site.getValue());
+            var drops = site.getValue(); var removal = SaltEntry.plan(MODEL, last, index(last.graph(), site.getKey()), mu -> drops);
             if (removal != null && (removal.salt() > 0 || removal.hydrolysable() > 0)) entries.put(site.getKey(), new TagPlan.Entry(removal.salt(), removal.hydrolysable(), removal.number(), removal.wash()));
         }
         return TagPlan.EMPTY.withEntries(entries);
@@ -261,7 +261,7 @@ class SaltEntryEngineTest {
         TagPlan plan = null; PassiveIntervalSolver.Result last = null;
         for (int k = 0; k < 2; k++) { plan = plan(committed); last = solve(committed.graph(), plan); committed = last; }
         var drum = plan.entry(DRUM_VESSEL); var field = plan.entry(VESSEL);
-        var off = SaltEntry.plan(MODEL, last, index(last.graph(), VESSEL), Separation.NO_FIELD);
+        var off = SaltEntry.plan(MODEL, last, index(last.graph(), VESSEL), mu -> Separation.NO_FIELD);
         var reading = SaltEntry.reading(MODEL, last, plan, DRUM_VESSEL);
         System.out.printf(Locale.ROOT, "P3B_DRUM drum %s; desalter without its field N %.4f, X_salt %.4f %%; with it %s; drum salt in %.6e kg, off the oil %.6e kg%n",
                 entry(drum), off.number(), 100 * off.salt(), entry(field), reading.saltIn(), reading.saltRemoved());
