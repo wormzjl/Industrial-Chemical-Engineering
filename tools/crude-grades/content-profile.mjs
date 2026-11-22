@@ -3,6 +3,11 @@
 // nickel and vanadium, kg of tag per kg of cut. Each tag has one form over the cut's mid boiling point theta (K) and one
 // constant a, fitted so that the medium crude (assays/medium_crude.json, basis mass) has the stated whole-crude value.
 // sulfur and acid are not written: the catalog reads them from each cut's corrosion block (one source).
+// r3 (the holdup weight, CONTENTS_DISPLAY_REVIEW.md): each block also holds `holdup_weight`, the cut's share of a crude's
+// salt and hydrolysable chloride per kg relative to crude_pc12's (a construction from named pieces, not a measurement):
+// h = ln(1 + mu_cut / mu_water) / sigma_ow^1.2 at 393.15 K, mu_cut the record's liquid viscosity table (evalTable, as the
+// game evaluates it), sigma_ow = sigma_water - sigma_cut (Antonoff), sigma_cut by Brock and Bird (1955) from the record's
+// pr78 Tc, Pc and its Tb; water 0.2321 mPa s (IAPWS 2008) and 54.96 mN/m (IAPWS 2014) at 393.15 K.
 //
 // Usage, from the repository root: node tools/crude-grades/content-profile.mjs [--write]
 // Without --write it prints the blocks, the constants and the checks, and the medium crude's whole values from the bundled
@@ -11,10 +16,10 @@
 // revision is replaced in place; a different one of the same revision is refused: bump REVISION).
 import fs from 'node:fs';
 import path from 'node:path';
-import {MATERIALS, CUTS, readJson} from './lib/materials.mjs';
+import {MATERIALS, CUTS, readJson, loadComponents, evalTable} from './lib/materials.mjs';
 
 const write = process.argv.includes('--write');
-const REVISION = 'content-profile-r2';
+const REVISION = 'content-profile-r3';
 /**
  * The medium crude's whole-crude anchors, kg per kg of crude: resins and asphaltenes those of Alaska North Slope [2015]
  * (ECCC 2713.1; r2, batch 2026-11-16-solute-reaction-system WP3b; r1 had 0.09 and 0.03).
@@ -31,7 +36,26 @@ const SOURCE = 'Estimated default profile, written by tools/crude-grades/content
   + 'resins a*clamp((theta-650)/350,0,1)^1.5, asphaltenes, nickel and vanadium a*r with r 0.2, 0.5 and 1 on crude_pc10 to crude_pc12 '
   + 'and 0 below, theta the cut\'s mid boiling point in K; each a fitted so that the medium crude has 0.15 wt% nitrogen, 6 wt% resins, '
   + '4 wt% asphaltenes (Alaska North Slope [2015], ECCC 2713.1), 15 mg/kg nickel and 40 mg/kg vanadium. Data for the solute tags '
-  + '(batch 2026-11-16-solute-reaction-system); in no identity.';
+  + '(batch 2026-11-16-solute-reaction-system); in no identity. holdup_weight (r3): a construction, not a measurement (no data of '
+  + 'salt per cut exists): h = ln(1 + mu_cut/mu_water)/sigma_ow^1.2 at 393.15 K over crude_pc12\'s, mu_cut the liquid viscosity '
+  + 'table, sigma_ow = sigma_water - sigma_cut (Antonoff\'s rule), sigma_cut by Brock and Bird (1955) from the pr78 critical point '
+  + 'and the normal boiling point, water 0.2321 mPa s (IAPWS 2008) and 54.96 mN/m (IAPWS 2014); the shape from Stokes settling '
+  + '(d^2/mu) with a Hinze (1955) drop d ~ sigma^0.6, the viscosity by its logarithm as an oil\'s blends.';
+
+// The holdup weight (r3): at the desalter's design point, where every cut's viscosity table holds a real value.
+const T_REF = 393.15, MU_WATER = 0.2321e-3, SIGMA_WATER = 54.96;
+const brockBird = c => {
+  const Pc = c.Pc / 1e5, Tbr = c.Tb / c.Tc, Q = 0.1196 * (1 + Tbr * Math.log(Pc / 1.01325) / (1 - Tbr)) - 0.279;
+  return Pc ** (2 / 3) * c.Tc ** (1 / 3) * Q * Math.max(0, 1 - T_REF / c.Tc) ** (11 / 9);
+};
+const cutRecords = Object.fromEntries(loadComponents().filter(c => CUTS.includes(c.name)).map(c => [c.name, c]));
+const holdupRaw = Object.fromEntries(CUTS.map(cut => {
+  const c = cutRecords[cut];
+  if (!c) throw new Error(cut + ': no record');
+  const mu = evalTable(c.liq, T_REF), sigma = brockBird(c), sigmaOw = SIGMA_WATER - sigma;
+  if (!(mu > 0 && sigmaOw > 0)) throw new Error(`${cut}: viscosity ${mu}, oil-water tension ${sigmaOw}`);
+  return [cut, {mu, sigma, sigmaOw, h: Math.log(1 + mu / MU_WATER) / sigmaOw ** 1.2}];
+}));
 
 // The cuts' mid boiling points: crude_pc01 has no lower bound (upper - 25), crude_pc12 no upper bound (lower + 50).
 const theta = {};
@@ -63,7 +87,18 @@ for (const [tag, anchor] of Object.entries(ANCHORS)) {
 for (const cut of CUTS) {
   const sum = blocks[cut].asphaltenes + blocks[cut].resins;
   if (!(sum < 0.9)) throw new Error(`${cut}: asphaltenes plus resins ${sum} reach 0.9; stop and report (the forms are the owner's)`);
+  blocks[cut].holdup_weight = sig6(holdupRaw[cut].h / holdupRaw.crude_pc12.h);
   Object.assign(blocks[cut], {estimated: true, source: SOURCE, revision: REVISION});
+}
+console.log('holdup weight at ' + T_REF + ' K (mu mPa s, sigma mN/m, sigma_ow mN/m, weight):');
+for (const cut of CUTS) {
+  const r = holdupRaw[cut];
+  console.log('  ' + cut + ' ' + (r.mu * 1e3).toPrecision(4).padStart(10) + r.sigma.toPrecision(4).padStart(8) + r.sigmaOw.toPrecision(4).padStart(8) + String(blocks[cut].holdup_weight).padStart(11));
+}
+{
+  let hw = 0, ww = 0;
+  for (const cut of CUTS) { hw += w[cut] * blocks[cut].holdup_weight; ww += w[cut]; }
+  console.log('medium crude, content over the even content: ' + CUTS.map(cut => (blocks[cut].holdup_weight * ww / hw).toFixed(2)).join(' '));
 }
 
 console.log('constants a:', Object.entries(constants).map(([t, a]) => `${t} ${a.toPrecision(6)}`).join(', '));

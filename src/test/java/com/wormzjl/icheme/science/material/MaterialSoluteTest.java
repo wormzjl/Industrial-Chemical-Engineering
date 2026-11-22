@@ -55,7 +55,7 @@ class MaterialSoluteTest {
             new Row("ethylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrogen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrogen_given",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,1),
-            new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.EVEN,.05),
+            new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HOLDUP,.05),
             new Row("isobutane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("isobutene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("methane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
@@ -66,7 +66,7 @@ class MaterialSoluteTest {
             new Row("propane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("propylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("resins",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
-            new Row("salt",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.EVEN,.05),
+            new Row("salt",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HOLDUP,.05),
             new Row("sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
             new Row("vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005),
             new Row("water_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5));
@@ -99,9 +99,11 @@ class MaterialSoluteTest {
             assertEquals(row.carriers(),tag.carriers(),row.id());assertEquals(row.tagClass(),tag.tagClass(),row.id());
             assertEquals(row.stranded(),tag.stranded(),row.id());assertEquals(row.ion(),tag.ion(),row.id());
             assertEquals(row.distribution(),tag.distribution(),row.id());assertEquals(row.cap(),tag.maximumPerKgCarrier(),row.id());
-            // WP3b bumped the two tags of the sum group; WPK-2b the six accounts (a compound may carry them); T4's eight are new, r1.
+            // WP3b bumped the two tags of the sum group; WPK-2b the six accounts (a compound may carry them); T4's eight are new, r1;
+            // the holdup weight bumped salt and hydrolysable chloride to r3.
             boolean light=java.util.List.of("ethane","ethylene","propane","propylene","n_butane","isobutane","butene_1","isobutene").contains(row.id().replace("_account",""));
-            assertEquals(row.id()+(row.id().equals("resins")||row.id().equals("asphaltenes")||row.id().equals("sulfur")||row.id().equals("salt")||row.id().equals("hydrolysable_chloride")||row.id().endsWith("_account")&&!light?"-r2":"-r1"),tag.revision());
+            boolean holdup=row.id().equals("salt")||row.id().equals("hydrolysable_chloride");
+            assertEquals(row.id()+(holdup?"-r3":row.id().equals("resins")||row.id().equals("asphaltenes")||row.id().equals("sulfur")||row.id().endsWith("_account")&&!light?"-r2":"-r1"),tag.revision());
             assertEquals(row.id().equals("sulfur")?java.util.Optional.of(new com.wormzjl.icheme.science.solute.TagKind.BurnsTo("SulfurDioxide",1)):java.util.Optional.empty(),tag.burnsTo(),row.id()+": burns_to (WP9 P5)");
             // WPK-2b: only an account rides on the compounds that are neither a cut nor the water.
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
@@ -219,15 +221,17 @@ class MaterialSoluteTest {
                 assertEquals(e.getValue(),whole,1e-12*e.getValue(),pkg+" "+e.getKey()+" from the contents");
                 assertFalse(content.capped()[t],pkg+" "+e.getKey());
             }
-            // The chloride stands evenly on the cuts (dispersed brine belongs to no boiling range): target / W on every cut with a
-            // share, W the cuts' summed share (under 1: the light ends carry none), split by the share.
+            // The chloride stands on the cuts by their holdup weight (dispersed brine belongs to the oil as a whole, the holdup
+            // weight): target * h / H on every cut with a share, H the cuts' summed share times their weights (the light ends
+            // carry none), split by the share.
             var salt=content.contents()[targets.tagIndex("salt")];var hydrolysable=content.contents()[targets.tagIndex("hydrolysable_chloride")];
+            var h=targets.holdupWeights(pkg);
             double cuts=0;int held=0;
-            for(int k=0;k<names.size();k++)if(targets.name(names.get(k)).kind().equals("petroleum_fraction")&&w[k]>0){cuts+=w[k];held++;}
-            assertTrue(held>=12&&cuts<1,pkg+": twelve cuts and a light end");
+            for(int k=0;k<names.size();k++)if(targets.name(names.get(k)).kind().equals("petroleum_fraction")&&w[k]>0){cuts+=w[k]*h[k];held++;}
+            assertTrue(held>=12,pkg+": twelve cuts");
             for(int k=0;k<names.size();k++) {
                 boolean cut=targets.name(names.get(k)).kind().equals("petroleum_fraction")&&w[k]>0;
-                assertEquals(cut?7.5e-6/cuts:0,salt[k],1e-18,names.get(k));assertEquals(cut?2.5e-6/cuts:0,hydrolysable[k],1e-18,names.get(k));
+                assertEquals(cut?7.5e-6*h[k]/cuts:0,salt[k],1e-18,names.get(k));assertEquals(cut?2.5e-6*h[k]/cuts:0,hydrolysable[k],1e-18,names.get(k));
             }
             // A tag without a target keeps factor 1: its default profile.
             var profile=targets.contentProfile(pkg);int fines=targets.tagIndex("coke_fines");
@@ -241,7 +245,7 @@ class MaterialSoluteTest {
             var tag=factors.tags().get(t);
             double f=tag.id().equals("nitrogen")?2:tag.id().equals("nickel")?.5:1;
             for(int k=0;k<profile[t].length;k++)
-                assertEquals(tag.distribution()==TagKind.Distribution.EVEN?0:f*profile[t][k],content.contents()[t][k],tag.id());
+                assertEquals(tag.distribution()==TagKind.Distribution.HOLDUP?0:f*profile[t][k],content.contents()[t][k],tag.id());
             assertFalse(content.capped()[t],tag.id());
         }
         assertNotSame(content.contents(),factors.assayContent(WORLD,"icheme:scaled").orElseThrow().contents(),"a copy on every call");
@@ -254,9 +258,43 @@ class MaterialSoluteTest {
         refused(withAssay("bad","{\"targets\":{\"chloride_mg_per_kg\":10,\"hydrolysable_share\":1.5}}"),path,"content.targets.hydrolysable_share: ");
     }
 
-    /** Case 6: a content block that names an unknown tag, an even tag, a tag without the carrier pseudocomponents or a value above the cap is refused. */
+    /**
+     * The holdup weight (CONTENTS_DISPLAY_REVIEW.md): the twelve bundled cuts state one, crude_pc12's 1, rising with the
+     * boiling point; the medium crude's salt by them, its whole what the assay reached (91 mg/kg chloride, 0.1667 of it
+     * hydrolysable); a compound with no content record and the water weigh 1.
+     */
+    @Test void theCutsHoldupWeightsSpreadTheMediumCrudesSalt() {
+        var catalog=MaterialCatalog.bundled();var names=catalog.conservedComponents(WORLD);var h=catalog.holdupWeights(WORLD);
+        double last=0;
+        for(int i=1;i<=12;i++) {
+            String cut=String.format(java.util.Locale.ROOT,"crude_pc%02d",i);int k=names.indexOf(cut);
+            assertTrue(k>=0,cut);assertTrue(h[k]>last,cut+" rises: "+h[k]);last=h[k];
+        }
+        assertEquals(1,h[names.indexOf("crude_pc12")]);
+        assertEquals(1,h[names.size()-1],"the water");
+        for(int k=0;k<names.size()-1;k++)if(!catalog.name(names.get(k)).kind().equals("petroleum_fraction"))assertEquals(1,h[k],names.get(k));
+        var content=catalog.assayContent(WORLD,"icheme:medium_crude").orElseThrow();var w=massShares(catalog,WORLD,"icheme:medium_crude");
+        var salt=content.contents()[catalog.tagIndex("salt")];
+        double whole=0,first=Double.NaN;var line=new StringBuilder("HOLDUP medium crude salt mg/kg:");
+        for(int k=0;k<names.size();k++) {
+            whole+=w[k]*salt[k];
+            if(!(salt[k]>0))continue;
+            if(Double.isNaN(first))first=salt[k]/h[k];
+            assertEquals(first,salt[k]/h[k],1e-12*first,names.get(k)+": in the ratio of the weights");
+            line.append(String.format(java.util.Locale.ROOT," %s=%.2f",names.get(k),salt[k]*1e6));
+        }
+        System.out.println(line);
+        double target=91e-6*(1-.1667);
+        assertEquals(content.reached()[catalog.tagIndex("salt")],whole,1e-12*whole,"the whole is what the assay reached");
+        assertEquals(target,whole,1e-3*target,"the medium crude's salt target");
+        assertTrue(salt[names.indexOf("crude_pc12")]>5*salt[names.indexOf("crude_pc06")],"the residue holds the most per kg");
+    }
+
+    /** Case 6: a content block that names an unknown tag, a holdup tag, a tag without the carrier pseudocomponents, a value above the cap or a holdup weight not above 0 is refused. */
     @Test void anInvalidContentBlockIsRefusedWithItsFileAndTag() {
         String cut="properties/crude_pc12.json";
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("holdup_weight",0)),cut,"content.holdup_weight: ");
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("holdup_weight",-1)),cut,"content.holdup_weight: ");
         refused(changed(cut,o->o.getAsJsonObject("content").addProperty("chlorine",.001)),cut,"content.chlorine: ");
         refused(changed(cut,o->o.getAsJsonObject("content").addProperty("salt",.001)),cut,"content.salt: ");
         refused(changed(cut,o->o.getAsJsonObject("content").addProperty("ammonium",.001)),cut,"content.ammonium: ");

@@ -63,10 +63,10 @@ class TagSplitTest {
         assertEquals(.05, out[BOTTOMS][a][PC05], 0);
         assertEquals(.4, out[BOTTOMS][a][PC11], 0);
         assertEquals(0, out[DISTILLATE][a][PC05] + out[DRAW][a][PC05]);
-        // Salt is spread evenly (the even re-spread): the evaporated water's and pc11's, over the bottoms' cuts by their mass.
-        double m05 = PRODUCTS[BOTTOMS][PC05] * AXIS.molarMassAt(PC05), m11 = PRODUCTS[BOTTOMS][PC11] * AXIS.molarMassAt(PC11);
-        assertEquals((3e-3 + 1e-3) * (m05 / (m05 + m11)), out[BOTTOMS][salt][PC05], 1e-18, "pc05's share of the bottoms' cut mass");
-        assertEquals(out[BOTTOMS][salt][PC05] / m05, out[BOTTOMS][salt][PC11] / m11, 1e-12 * out[BOTTOMS][salt][PC11] / m11, "the same per kg");
+        // Salt is re-spread (the holdup weight): the evaporated water's and pc11's, over the bottoms' cuts by mass times weight.
+        double m05 = PRODUCTS[BOTTOMS][PC05] * AXIS.molarMassAt(PC05) * AXIS.holdupAt(PC05), m11 = PRODUCTS[BOTTOMS][PC11] * AXIS.molarMassAt(PC11) * AXIS.holdupAt(PC11);
+        assertEquals((3e-3 + 1e-3) * (m05 / (m05 + m11)), out[BOTTOMS][salt][PC05], 1e-18, "pc05's share of the bottoms' weighted cut mass");
+        assertEquals(out[BOTTOMS][salt][PC05] / m05, out[BOTTOMS][salt][PC11] / m11, 1e-12 * out[BOTTOMS][salt][PC11] / m11, "the same per kg and weight");
         assertEquals(0, out[BOTTOMS][salt][WATER]);
         // Ammonium: carried by the water alone, no cut of the bottoms carries it: it rides its carrier.
         assertEquals(2e-4, out[DISTILLATE][tag("ammonium")][WATER], 0);
@@ -116,11 +116,12 @@ class TagSplitTest {
     }
 
     /**
-     * The even re-spread (CONTENTS_DISPLAY_REVIEW.md): a bottoms that holds a trace of a light cut (1e-9 of its moles) gives
-     * every one of its cuts the same salt per kg, the water's salt joining the pool, and the salt's total is the pooled amount
-     * to the bit; asphaltenes, dissolved but spread by the profile, keep today's rule: whole on the trace cut.
+     * The re-spread with the holdup weight (CONTENTS_DISPLAY_REVIEW.md): a bottoms that holds a trace of a light cut (1e-9 of
+     * its moles) gives every one of its cuts its salt per kg in the ratio of their holdup weights, the water's salt joining the
+     * pool, and the salt's total is the pooled amount to the bit; asphaltenes, dissolved but spread by the profile, keep
+     * today's rule: whole on the trace cut.
      */
-    @Test void anEvenTagStandsEvenlyOnTheBottomsCutsWhateverTheirTrace() {
+    @Test void aHoldupTagStandsByItsWeightsOnTheBottomsCutsWhateverTheirTrace() {
         var in = new double[AXIS.tagCount()][5];
         int salt = tag("salt"), a = tag("asphaltenes");
         in[salt][PC02] = 5e-4; in[salt][PC05] = 1e-3; in[salt][PC11] = 2e-3; in[salt][WATER] = 3e-3;
@@ -134,12 +135,13 @@ class TagSplitTest {
         assertEquals(pooled, total, 0, "the salt's total is what was pooled, to the bit");
         for (int k = 0; k < 2; k++) for (int c = 0; c < 5; c++) assertEquals(0, out[k][salt][c], "a dissolved tag in the bottoms alone");
         assertEquals(0, out[BOTTOMS][salt][WATER], "the water's salt joins the pool");
-        double perKg = out[BOTTOMS][salt][PC11] / (products[BOTTOMS][PC11] * AXIS.molarMassAt(PC11));
+        double perKg = out[BOTTOMS][salt][PC11] / (products[BOTTOMS][PC11] * AXIS.molarMassAt(PC11) * AXIS.holdupAt(PC11));
         for (int c : new int[]{PC02, PC05})
-            assertEquals(perKg, out[BOTTOMS][salt][c] / (products[BOTTOMS][c] * AXIS.molarMassAt(c)), 1e-12 * perKg, "the same salt per kg on " + c);
+            assertEquals(perKg, out[BOTTOMS][salt][c] / (products[BOTTOMS][c] * AXIS.molarMassAt(c) * AXIS.holdupAt(c)), 1e-12 * perKg, "the same salt per kg and weight on " + c);
         double cutMass = 0;
-        for (int c : new int[]{PC02, PC05, PC11}) cutMass += products[BOTTOMS][c] * AXIS.molarMassAt(c);
-        assertEquals(pooled / cutMass, perKg, 1e-12 * perKg, "the pooled salt over the bottoms' cut mass");
+        for (int c : new int[]{PC02, PC05, PC11}) cutMass += products[BOTTOMS][c] * AXIS.molarMassAt(c) * AXIS.holdupAt(c);
+        assertEquals(pooled / cutMass, perKg, 1e-12 * perKg, "the pooled salt over the bottoms' weighted cut mass");
+        assertTrue(AXIS.holdupAt(PC02) < AXIS.holdupAt(PC05) && AXIS.holdupAt(PC05) < AXIS.holdupAt(PC11) && AXIS.holdupAt(PC11) < 1, "the bundled weights rise");
         assertEquals(.01, out[BOTTOMS][a][PC02], 0, "a dissolved tag spread by the profile stays whole on its cut");
         assertCloses(in, split, "even: ");
     }

@@ -252,10 +252,10 @@ public final class TagTransport {
      * and no liquid moles {@code liquid[c]} moves to its target: the compound with the largest
      * {@link TagModel#cutLowerKelvinAt} (ties: the higher index) among those that carry the tag and hold liquid, or the water
      * where it carries the tag and holds liquid. Without a target it stays. {@code tags[t][c]} is changed in place.
-     * <p>The even re-spread (CONTENTS_DISPLAY_REVIEW.md): a tag stranded on the heaviest cut and spread
-     * {@link TagKind.Distribution#EVEN} (salt, hydrolysable chloride) that is no account pools its amounts on every cut and on
-     * every carrier with no liquid, and spreads the pool over the cuts that carry it and hold liquid by their liquid mass
-     * ({@link TagModel#cutMassWeights}, {@link TagModel#spread}): the oil phase as a whole carries it, as at the crude's
+     * <p>The re-spread (CONTENTS_DISPLAY_REVIEW.md): a tag stranded on the heaviest cut and spread
+     * {@link TagKind.Distribution#HOLDUP} (salt, hydrolysable chloride) that is no account pools its amounts on every cut and
+     * on every carrier with no liquid, and spreads the pool over the cuts that carry it and hold liquid by their liquid mass
+     * times their holdup weight ({@link TagModel#cutWeights}, {@link TagModel#spread}): the oil phase as a whole carries it, as at the crude's
      * entry. The water's amount stays while the water holds liquid (the brine), as does a pure compound's that holds liquid;
      * a debt never enters the pool. With no such cut nothing moves. {@code weight} is a scratch row of the carriers' length.
      */
@@ -270,14 +270,14 @@ public final class TagTransport {
             if (kind.stranded() == TagKind.Stranded.WATER) target = model.carriesAt(t, water) && liquid[water] > 0 ? water : -1;
             else target = model.heaviestCut(t, liquid);
             if (target < 0) continue;
-            if (kind.stranded() == TagKind.Stranded.HEAVIEST_CUT && kind.distribution() == TagKind.Distribution.EVEN && !model.accountAt(t)) {
+            if (kind.stranded() == TagKind.Stranded.HEAVIEST_CUT && kind.distribution() == TagKind.Distribution.HOLDUP && !model.accountAt(t)) {
                 double pool = 0;
                 for (int c = 0; c < liquid.length; c++) {
                     double a = tags[t][c];
                     if (!(a > 0) || (Double.isNaN(model.cutLowerKelvinAt(c)) && liquid[c] != 0)) continue;
                     pool += a; tags[t][c] = 0;
                 }
-                model.cutMassWeights(t, liquid, weight);
+                model.cutWeights(t, liquid, weight);
                 if (pool > 0) TagModel.spread(pool, weight, tags[t]);
                 // What is left on a carrier with no liquid is a debt: it strands below as before.
             }

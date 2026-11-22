@@ -225,10 +225,18 @@ public final class MaterialCatalog {
      * A dataset's default solute contents, its optional {@code content} sub-record (batch 2026-11-16-solute-reaction-system,
      * plan 5.1): kg of each tag per kg of the compound, by tag id (each a tag the pseudocomponents carry, with the
      * distribution {@code profile}, at most its {@code maximum_per_kg_carrier}); whether estimated, its source and the
-     * sub-record's own revision. In no identity, like {@link Corrosion}. Read through {@link MaterialCatalog#contentProfile}.
+     * sub-record's own revision; and {@code holdupWeight}, the compound's share of a {@code holdup} tag per kg relative to
+     * the package's heaviest cut ({@code holdup_weight}, content-profile-r3, the holdup weight of CONTENTS_DISPLAY_REVIEW.md;
+     * 1 where absent, so a record without it spreads by mass alone, as before the field). In no identity, like
+     * {@link Corrosion}. Read through {@link MaterialCatalog#contentProfile} and {@link MaterialCatalog#holdupWeights}.
      */
-    public record Content(Map<String, Double> values, boolean estimated, String source, String revision) {
-        public Content { values = Map.copyOf(values); Objects.requireNonNull(source); Objects.requireNonNull(revision); }
+    public record Content(Map<String, Double> values, boolean estimated, String source, String revision, double holdupWeight) {
+        public Content {
+            values = Map.copyOf(values); Objects.requireNonNull(source); Objects.requireNonNull(revision);
+            if (!(holdupWeight > 0) || Double.isInfinite(holdupWeight)) throw new IllegalArgumentException("holdup_weight: must be finite and above 0");
+        }
+        /** A content without a holdup weight: 1. */
+        public Content(Map<String, Double> values, boolean estimated, String source, String revision) { this(values, estimated, source, revision, 1); }
     }
     /**
      * A dataset's or water model's lower heating value, its optional {@code combustion} sub-record (batch
@@ -1193,7 +1201,7 @@ public final class MaterialCatalog {
         if(ion==TagKind.Ion.NONE&&o.has("ion"))throw new IllegalArgumentException("ion: expected cation or anion, got none");
         if(ion!=TagKind.Ion.NONE&&!carriers.contains(TagKind.Carrier.WATER))throw new IllegalArgumentException("ion: only a tag the water carries has an ion");
         var distribution=o.has("distribution")?TagKind.parse(TagKind.Distribution.class,"distribution",text(o,"distribution")):TagKind.Distribution.PROFILE;
-        if(distribution==TagKind.Distribution.EVEN&&!carriers.contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException("distribution: even needs the carrier pseudocomponents");
+        if(distribution==TagKind.Distribution.HOLDUP&&!carriers.contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException("distribution: holdup needs the carrier pseudocomponents");
         double maximum=positive(o,"maximum_per_kg_carrier");
         if(maximum>1)throw new IllegalArgumentException("maximum_per_kg_carrier: must be at most 1");
         var hazard=o.has("hazard")?Optional.of(readHazard(object(o,"hazard"))):Optional.<Hazard>empty();
@@ -1603,13 +1611,19 @@ public final class MaterialCatalog {
     /**
      * A dataset's {@code content} sub-record ({@link Content}); a refusal names the field, {@code content.<tag>} for a
      * tag's value. Every key but {@code estimated}, {@code source} and {@code revision} is a tag the pseudocomponents carry,
-     * with the distribution {@code profile}; its value lies in [0, the tag's {@code maximum_per_kg_carrier}].
+     * with the distribution {@code profile}; its value lies in [0, the tag's {@code maximum_per_kg_carrier}]. An optional
+     * {@code holdup_weight} (no tag) is finite and above 0; absent it reads 1.
      */
     static Content readContent(JsonObject o,Map<String,TagKind> tags) {
         try {
             var values=new TreeMap<String,Double>();
+            double holdup=1;
+            if(o.has("holdup_weight")) {
+                holdup=number(o,"holdup_weight");
+                if(!(holdup>0)||Double.isInfinite(holdup))throw new IllegalArgumentException("holdup_weight: must be finite and above 0");
+            }
             for(String key:o.keySet()) {
-                if(key.equals("estimated")||key.equals("source")||key.equals("revision"))continue;
+                if(key.equals("estimated")||key.equals("source")||key.equals("revision")||key.equals("holdup_weight"))continue;
                 var tag=tags.get(key);
                 if(tag==null)throw new IllegalArgumentException(key+": unknown tag");
                 if(!tag.carriers().contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException(key+": the tag has no carrier pseudocomponents");
@@ -1625,7 +1639,7 @@ public final class MaterialCatalog {
                 double maximum=tags.values().stream().filter(t->entry.getKey().equals(t.sumGroup())).findFirst().orElseThrow().sumMaximum();
                 if(entry.getValue()>maximum)throw new IllegalArgumentException("sum group "+entry.getKey()+": its tags sum to "+entry.getValue()+" kg per kg, above its maximum "+maximum);
             }
-            return new Content(values,bool(o,"estimated"),text(o,"source"),revision(o,"revision"));
+            return new Content(values,bool(o,"estimated"),text(o,"source"),revision(o,"revision"),holdup);
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("content."+invalid.getMessage(),invalid); }
     }
     /**
@@ -1644,6 +1658,17 @@ public final class MaterialCatalog {
             if(c!=null&&sulfur>=0&&(content==null||!content.values().containsKey("sulfur")))out[sulfur][k]=c.sulfurMassPercent()/100;
             if(c!=null&&acid>=0&&(content==null||!content.values().containsKey("acid")))out[acid][k]=c.acidNumber()*1e-3;
         }
+        return out;
+    }
+    /**
+     * Package {@code packageId}'s holdup weights on its conserved axis ({@link #conservedComponents}): each dataset's
+     * {@link Content#holdupWeight}, 1 for a compound with no content record and for the water. What a
+     * {@link TagKind.Distribution#HOLDUP} tag is spread by, beside the cuts' mass. A new array on every call.
+     */
+    public double[] holdupWeights(String packageId) {
+        var keys=datasetKeys(packageId);var out=new double[conservedComponents(packageId).size()];
+        Arrays.fill(out,1);
+        for(int k=0;k<keys.size();k++){var content=contents.get(keys.get(k));if(content!=null)out[k]=content.holdupWeight();}
         return out;
     }
     /**
@@ -2204,7 +2229,7 @@ public final class MaterialCatalog {
      * An assay's {@code content} block (plan 5.1): exactly one of {@code factors} (tag id to a factor on the default profile,
      * at least 0, only tags with the distribution {@code profile}; an absent tag has factor 1) or {@code targets} (whole-crude
      * values, here converted to kg per kg of crude by tag id; an absent key leaves its tag at factor 1, or at 0 for an
-     * {@code even} tag, whose target stands at one content on every cut, {@link ContentProfile#even}). Exactly one map is
+     * {@code holdup} tag, whose target stands on every cut by its holdup weight, {@link ContentProfile#holdup}). Exactly one map is
      * non-null.
      */
     private record ContentSpec(Map<String,Double> factors,Map<String,Double> targets) {
@@ -2303,10 +2328,10 @@ public final class MaterialCatalog {
         var x=MaterialPresets.moleFractions(p,assayId);var w=new double[size];double total=0;
         for(int i=0;i<x.length;i++)total+=x[i]*p.properties().get(i).molecularWeight();
         for(int i=0;i<x.length;i++)w[axis.indexOf(p.components().get(i))]=x[i]*p.properties().get(i).molecularWeight()/total;
-        // The cuts: the carriers of an even tag (a compound that is no cut and the water carry none).
+        // The cuts: the carriers of a holdup tag (a compound that is no cut and the water carry none).
         var cuts=new boolean[size];
         for(int k=0;k<size-1;k++){var name=names.get(axis.get(k));cuts[k]=name!=null&&name.kind().equals("petroleum_fraction");}
-        var profile=contentProfile(p.id());int n=tags.size();
+        var profile=contentProfile(p.id());var holdup=holdupWeights(p.id());int n=tags.size();
         var factors=new double[n];var caps=new double[n];var reached=new double[n];var capped=new boolean[n];
         for(int t=0;t<n;t++) {
             var tag=tags.get(t);caps[t]=tag.maximumPerKgCarrier();
@@ -2322,9 +2347,9 @@ public final class MaterialCatalog {
         var unbounded=ContentProfile.contents(profile,factors,caps);
         for(int t=0;t<n;t++) {
             var tag=tags.get(t);
-            if(tag.distribution()==TagKind.Distribution.EVEN) {
-                var even=ContentProfile.even(w,cuts,spec.targets()==null?0:spec.targets().getOrDefault(tag.id(),0.),caps[t]);
-                unbounded[t]=even.row();capped[t]=even.capped();
+            if(tag.distribution()==TagKind.Distribution.HOLDUP) {
+                var spread=ContentProfile.holdup(w,cuts,holdup,spec.targets()==null?0:spec.targets().getOrDefault(tag.id(),0.),caps[t]);
+                unbounded[t]=spread.row();capped[t]=spread.capped();
                 reached[t]=ContentProfile.whole(unbounded[t],w);
             } else if(spec.targets()==null||!spec.targets().containsKey(tag.id())) reached[t]=ContentProfile.whole(unbounded[t],w);
         }

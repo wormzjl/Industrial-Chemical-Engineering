@@ -250,9 +250,10 @@ class TagTransportTest {
         amounts[salt][water] = 1; amounts[ammonium][water] = .2; amounts[asphaltenes][pc11] = .3;
         var liquid = new double[mw.length]; liquid[pc05] = 1; liquid[pc11] = 1;
         TagTransport.strand(tags, amounts, liquid);
-        // Salt is spread evenly (the even re-spread): over the cuts with liquid by their liquid mass.
+        // Salt is re-spread (the holdup weight): over the cuts with liquid by their liquid mass times their weight.
         assertEquals(0, amounts[salt][water]);
-        assertEquals(mw[pc11] / (mw[pc05] + mw[pc11]), amounts[salt][pc11], 1e-15, "the cuts with liquid take the salt by their mass");
+        double w05 = mw[pc05] * tags.holdupAt(pc05), w11 = mw[pc11] * tags.holdupAt(pc11);
+        assertEquals(w11 / (w05 + w11), amounts[salt][pc11], 1e-15, "the cuts with liquid take the salt by mass and weight");
         assertEquals(1, amounts[salt][pc05] + amounts[salt][pc11], 1e-15);
         assertEquals(.2, amounts[ammonium][water], "ammonium has no carrier with liquid that may take it (D-e)");
         assertEquals(.3, amounts[asphaltenes][pc11], "asphaltenes stay");
@@ -266,11 +267,12 @@ class TagTransportTest {
     }
 
     /**
-     * The even re-spread (CONTENTS_DISPLAY_REVIEW.md): a vessel whose light cut is almost all vapour (1e-9 of a mole of it
-     * liquid) holds its salt evenly over its liquid cuts, not a share sized to the light cut's whole moles on its trace of
-     * liquid; the brine's salt on the water stays while the water holds liquid, to the bit.
+     * The re-spread with the holdup weight (CONTENTS_DISPLAY_REVIEW.md): a vessel whose light cut is almost all vapour (1e-9
+     * of a mole of it liquid) holds its salt over its liquid cuts in the ratio of their holdup weights, not a share sized to
+     * the light cut's whole moles on its trace of liquid; the brine's salt on the water stays while the water holds liquid,
+     * to the bit.
      */
-    @Test void aVesselHoldsItsSaltEvenlyOverItsLiquidCutsAndTheBrineKeepsItsOwn() {
+    @Test void aVesselHoldsItsSaltByWeightOverItsLiquidCutsAndTheBrineKeepsItsOwn() {
         int salt = tag("salt");
         var amounts = new double[tags.tagCount()][mw.length];
         amounts[salt][pc05] = .5; amounts[salt][pc11] = .5; amounts[salt][water] = .7;
@@ -278,8 +280,9 @@ class TagTransportTest {
         TagTransport.strand(tags, amounts, liquid);
         assertEquals(.7, amounts[salt][water], 0, "the brine's salt stays on the water");
         assertEquals(1, amounts[salt][pc05] + amounts[salt][pc11], 0, "the cuts' salt, whole");
-        double perKg = amounts[salt][pc11] / (liquid[pc11] * mw[pc11]);
-        assertEquals(perKg, amounts[salt][pc05] / (liquid[pc05] * mw[pc05]), 1e-12 * perKg, "the same salt per kg on the trace cut");
+        double perKg = amounts[salt][pc11] / (liquid[pc11] * mw[pc11] * tags.holdupAt(pc11));
+        assertEquals(perKg, amounts[salt][pc05] / (liquid[pc05] * mw[pc05] * tags.holdupAt(pc05)), 1e-12 * perKg, "the same salt per kg and weight on the trace cut");
+        assertTrue(tags.holdupAt(pc05) < tags.holdupAt(pc11), "the bundled weights rise");
         assertEquals(0, amounts[salt][nitrogen]);
     }
 

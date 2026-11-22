@@ -63,28 +63,59 @@ class ContentProfileTest {
         relative(target, fit.reached(), 1e-12, "reached");
     }
 
-    /** Case 4: an even tag stands at target / W on every cut with a share, W their summed share; capped at the cap; none without a cut. */
-    @Test void anEvenTagStandsAtOneContentOnEveryCut() {
+    private static final double[] ONES = {1, 1, 1, 1, 1, 1};
+
+    /**
+     * Case 4: a holdup tag with every weight 1 stands at target / W on every cut with a share, W their summed share, to the
+     * bit (the even row before the holdup weight); capped at the cap; none without a cut.
+     */
+    @Test void aHoldupTagOfEqualWeightsStandsAtOneContentOnEveryCut() {
         boolean[] cuts = {false, true, true, true, true, false};
         double[] w = {.025, .2, .3, .275, .2, 0};
-        var even = ContentProfile.even(w, cuts, 75.83e-6, CAP);
+        var even = ContentProfile.holdup(w, cuts, ONES, 75.83e-6, CAP);
         double content = 75.83e-6 / (.2 + .3 + .275 + .2);
         assertArrayEquals(new double[]{0, content, content, content, content, 0}, even.row());
         assertFalse(even.capped());
         relative(75.83e-6, ContentProfile.whole(even.row(), w), 1e-15, "whole");
         // A cut with no share carries none; the light end and the water never do.
-        var gap = ContentProfile.even(new double[]{.1, .5, 0, .4, 0, 0}, cuts, 1e-4, CAP);
+        var gap = ContentProfile.holdup(new double[]{.1, .5, 0, .4, 0, 0}, cuts, ONES, 1e-4, CAP);
         assertArrayEquals(new double[]{0, 1e-4 / .9, 0, 1e-4 / .9, 0, 0}, gap.row());
         // A huge target: every cut at the cap, the whole below the target.
-        var capped = ContentProfile.even(w, cuts, 1, CAP);
+        var capped = ContentProfile.holdup(w, cuts, ONES, 1, CAP);
         assertTrue(capped.capped());
         assertArrayEquals(new double[]{0, CAP, CAP, CAP, CAP, 0}, capped.row());
         // No target, or no cut that holds a share.
-        assertArrayEquals(new double[6], ContentProfile.even(w, cuts, 0, CAP).row());
-        assertFalse(ContentProfile.even(w, cuts, 0, CAP).capped());
-        var none = ContentProfile.even(new double[]{.9, 0, 0, 0, 0, .1}, cuts, 1e-4, CAP);
+        assertArrayEquals(new double[6], ContentProfile.holdup(w, cuts, ONES, 0, CAP).row());
+        assertFalse(ContentProfile.holdup(w, cuts, ONES, 0, CAP).capped());
+        var none = ContentProfile.holdup(new double[]{.9, 0, 0, 0, 0, .1}, cuts, ONES, 1e-4, CAP);
         assertArrayEquals(new double[6], none.row());
         assertTrue(none.capped());
+    }
+
+    /**
+     * Case 4b (the holdup weight): unequal weights give contents in the weights' ratio, the whole the target; a carrier with
+     * no share or no cut ignores its weight; the cap cuts a heavy cut alone and the whole falls below the target.
+     */
+    @Test void aHoldupTagStandsInTheRatioOfItsWeights() {
+        boolean[] cuts = {false, true, true, true, true, false};
+        double[] w = {.025, .2, .3, .275, .2, 0};
+        double[] h = {7, .02, .1, .4, 1, 9};
+        var row = ContentProfile.holdup(w, cuts, h, 75.83e-6, CAP);
+        assertFalse(row.capped());
+        double per = row.row()[4] / h[4];
+        for (int c = 1; c < 5; c++) relative(per, row.row()[c] / h[c], 1e-15, "cut " + c + " per weight");
+        assertEquals(0, row.row()[0]); assertEquals(0, row.row()[5]);
+        relative(75.83e-6, ContentProfile.whole(row.row(), w), 1e-15, "whole");
+        relative(75.83e-6 / (.2 * .02 + .3 * .1 + .275 * .4 + .2 * 1), per, 1e-15, "target over the weighted share");
+        // A target the heaviest cut cannot hold: it caps, the lighter cuts keep their share, the whole falls short.
+        double asked = CAP * (.2 * .02 + .3 * .1 + .275 * .4 + .2) * 1.5;
+        var capped = ContentProfile.holdup(w, cuts, h, asked, CAP);
+        assertTrue(capped.capped());
+        assertEquals(CAP, capped.row()[4]);
+        relative(1.5 * CAP * .4, capped.row()[3], 1e-15, "cut 3 below the cap, its own share");
+        assertTrue(ContentProfile.whole(capped.row(), w) < asked);
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.holdup(w, cuts, new double[]{1, 1, 0, 1, 1, 1}, 1e-4, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.holdup(w, cuts, new double[5], 1e-4, CAP));
     }
 
     /** Case 5: two crudes blend by mass; per compound the amounts add, and the blend's whole value is the mass-weighted mean. */
@@ -122,9 +153,11 @@ class ContentProfileTest {
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.fit(P, W, .01, 0));
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.contents(new double[][]{badProfile}, new double[]{1}, new double[]{CAP}));
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.contents(new double[][]{P}, new double[]{Double.NaN}, new double[]{CAP}));
-        assertThrows(IllegalArgumentException.class, () -> ContentProfile.even(badShare, new boolean[W.length], .01, CAP));
-        assertThrows(IllegalArgumentException.class, () -> ContentProfile.even(W, new boolean[W.length], Double.NaN, CAP));
-        assertThrows(IllegalArgumentException.class, () -> ContentProfile.even(W, new boolean[W.length], .01, 0));
+        var ones = new double[W.length];
+        java.util.Arrays.fill(ones, 1);
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.holdup(badShare, new boolean[W.length], ones, .01, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.holdup(W, new boolean[W.length], ones, Double.NaN, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.holdup(W, new boolean[W.length], ones, .01, 0));
     }
 
     // ---------------- the sum groups' bound (WP3b) ----------------

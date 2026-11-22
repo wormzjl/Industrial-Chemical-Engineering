@@ -490,13 +490,16 @@ public final class FluidThermodynamics {
         var tags=whole.tags();var axis=whole.conservedComponents(packageId);var full=whole.contentProfile(packageId);
         int n=components.size();var profile=new double[tags.size()][n];
         var fraction=new boolean[n];var lower=new Double[n];
+        // The holdup weights a holdup tag is spread by (the holdup weight): 1 for a compound the package has no record of.
+        var wholeHoldup=whole.holdupWeights(packageId);var holdup=new double[n];
         for(int c=0;c<n;c++) {
             int k=axis.indexOf(components.get(c));
+            holdup[c]=k>=0?wholeHoldup[k]:1;
             if(k>=0)for(int t=0;t<tags.size();t++)profile[t][c]=full[t][k];
             if(c<n-1){var name=whole.name(components.get(c));fraction[c]=name.kind().equals("petroleum_fraction");lower[c]=name.lowerKelvin();}
         }
         // WP4b-2: the acids and bases of the whole catalog whose ion tags the axis holds, their volatiles on this model's list.
-        return TagModel.of(tags,profile,molarMass,fraction,lower).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags))
+        return TagModel.of(tags,profile,molarMass,fraction,lower).withHoldup(holdup).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags))
                 // WP4c: the tags that become a solid in a vessel, with the heat of the record that makes them.
                 .withSolids(com.wormzjl.icheme.science.solute.SolidPlan.of(tags,whole.reactions()))
                 // WP4d-1: the ion tags of the catalog's acids and bases are accounts, which may hold a debt; WPK-2: so are the

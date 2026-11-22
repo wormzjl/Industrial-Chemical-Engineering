@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * A feed's crude as an assay sheet states it (batch 2026-11-16-solute-reaction-system, WP8e, the owner's pick 1A): the whole
  * crude's sulfur, nickel, vanadium, asphaltenes, salt, hydrolysable chloride and acid number, each read as a vessel's page
  * reads a stock ({@link StockContents}) on the tags the run gives the feed ({@link SheetTags#crude}). The file keeps what it
- * kept (format 2): a profile tag's factor, an even tag's target. A typed value is solved back to the one factor or
+ * kept (format 2): a profile tag's factor, a holdup tag's target. A typed value is solved back to the one factor or
  * target that gives it on the feed's present cuts, the others held; when the cuts change later, the factor or target stays
  * and the whole-crude value moves. A tag the crude states per carrier (a pasted stream's own, {@link Flowsheet.Crude#carriers})
  * keeps its split over the carriers: a typed value scales its stated contents by one ratio, and 0 clears them. Minecraft-free.
@@ -80,7 +80,7 @@ public final class CrudeEntries {
 
     /**
      * {@code crude} with entry {@code e} at {@code wanted} (its unit) on the feed's present cuts: its factor (a profile tag) or
-     * its target (a tag spread evenly over the cuts, whose reading is linear in the target up to its cap) solved by
+     * its target (a tag spread over the cuts by their holdup weights, whose reading is linear in the target up to its cap) solved by
      * bisection, every other factor and target held. A value under what the others give (salt counts the hydrolysable
      * chloride's chlorine too) sets 0; one above what the tag's cap allows sets the most it can give. A tag the crude states
      * per carrier is solved as one ratio on its stated contents, its split kept; 0 clears them (the tag stated on no carrier).
@@ -91,7 +91,7 @@ public final class CrudeEntries {
         var model = axis.tags();
         int t = model.indexOf(e.tag());
         boolean stated = crude.carriers().containsKey(e.tag());
-        boolean target = model.tags().get(t).distribution() == TagKind.Distribution.EVEN;
+        boolean target = model.tags().get(t).distribution() == TagKind.Distribution.HOLDUP;
         java.util.function.DoubleFunction<Flowsheet.Crude> at = stated ? x -> scaled(crude, e.tag(), x) : x -> with(crude, e.tag(), target, x);
         double lo = 0, hi = stated ? 1 : target ? Math.max(1e-6, crude.targets().getOrDefault(e.tag(), 0.0)) : Math.max(1, crude.factors().getOrDefault(e.tag(), 1.0));
         if (value(reading(axis, components, at.apply(0), moles), e) >= wanted) return at.apply(0);

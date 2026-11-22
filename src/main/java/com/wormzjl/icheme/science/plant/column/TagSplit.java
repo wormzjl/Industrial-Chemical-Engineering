@@ -16,15 +16,16 @@ import com.wormzjl.icheme.science.solute.TagModel;
  * first, so {@code ACID_GAS} by rule A stays for a tag with no ionisation record.</li>
  * <li>A {@code DISSOLVED} tag does not distil: it goes to the bottoms. An amount on a cut that holds moles in the bottoms
  * stays on that cut; one on the water, on a compound that is no cut, or on a cut absent from the bottoms moves to the
- * bottoms' heaviest cut that carries the tag and holds moles ({@link TagModel#heaviestCut}); a tag spread evenly takes the
- * even re-spread below instead. This holds for {@code STAY} tags too: a product account is not a vessel that
+ * bottoms' heaviest cut that carries the tag and holds moles ({@link TagModel#heaviestCut}); a holdup tag takes the
+ * re-spread below instead. This holds for {@code STAY} tags too: a product account is not a vessel that
  * waits for its carrier. With no such target (no bottoms, or no cut of the bottoms carries the tag: the ammonium, carried by
  * the water alone) rule A.</li>
- * <li><b>The even re-spread</b>: a {@code DISSOLVED} tag spread {@link TagKind.Distribution#EVEN} (salt, hydrolysable
+ * <li><b>The re-spread</b>: a {@code DISSOLVED} tag spread {@link TagKind.Distribution#HOLDUP} (salt, hydrolysable
  * chloride) is pooled whole, over every carrier (the cuts, the water, a compound that is no cut), and placed on the bottoms'
- * cuts that carry it by their mass ({@link TagModel#cutMassWeights}, {@link TagModel#spread}): each cut the same kg per kg.
- * Such a tag is dispersed brine and crystals, carried by the oil phase as a whole (the convention the crude's entry spreads
- * it by, {@code ContentProfile.even}), not by a molecule; kept on its own cut, a cut the bottoms hold a trace of would keep
+ * cuts that carry it by their mass times their holdup weight ({@link TagModel#cutWeights}, {@link TagModel#spread}): each
+ * cut's kg per kg in the ratio of the weights. Such a tag is dispersed brine and crystals, carried by the oil phase as a
+ * whole (the convention the crude's entry spreads it by, {@code ContentProfile.holdup}), not by a molecule; kept on its own
+ * cut, a cut the bottoms hold a trace of would keep
  * a share sized to the feed's moles of it and read thousands of kg per kg. A debt (an amount below 0) never enters the pool.
  * With no cut of the bottoms that carries it, rule A as above.</li>
  * <li>An amount on a carrier the cycle took no moles of (rule A has no share to give) goes to the bottoms' heaviest cut where
@@ -53,12 +54,12 @@ public final class TagSplit {
             var kind = model.tags().get(t);
             boolean dissolved = kind.tagClass() == TagKind.TagClass.DISSOLVED && !model.accountAt(t);
             int heaviest = bottom == null ? -1 : model.heaviestCut(t, bottom);
-            if (dissolved && heaviest >= 0 && kind.distribution() == TagKind.Distribution.EVEN) {
-                // The even re-spread: the whole amount, the water's and every cut's, on the bottoms' cuts by their mass.
+            if (dissolved && heaviest >= 0 && kind.distribution() == TagKind.Distribution.HOLDUP) {
+                // The re-spread: the whole amount, the water's and every cut's, on the bottoms' cuts by mass times holdup weight.
                 double pool = 0;
                 for (int c = 0; c < carriers; c++) if (pooled[t][c] > 0) pool += pooled[t][c];
                 if (weight == null) weight = new double[carriers];
-                model.cutMassWeights(t, bottom, weight);
+                model.cutWeights(t, bottom, weight);
                 if (pool > 0) TagModel.spread(pool, weight, out[liquid][t]);
                 // A debt never enters the pool: it stays by the dissolved rule below.
                 for (int c = 0; c < carriers; c++) {

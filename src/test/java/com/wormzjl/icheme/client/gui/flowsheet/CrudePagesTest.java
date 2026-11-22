@@ -121,7 +121,7 @@ final class CrudePagesTest {
             double shown = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles), e);
             for (double factor : new double[]{1.5, .4}) {
                 double wanted = Double.parseDouble(SheetUnits.number(e.digits(), shown * factor));
-                boolean even = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
+                boolean even = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HOLDUP;
                 double floor = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), CrudeEntries.with(feed.crude(), e.tag(), even, 0), moles), e);
                 var next = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles, e, wanted);
                 if (wanted < floor) {
@@ -133,7 +133,7 @@ final class CrudePagesTest {
                 String back = SheetUnits.number(e.digits(), CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), next, moles), e));
                 System.out.printf(Locale.ROOT, "WP8E_TYPED %s %s -> %s (factors %s, targets %s)%n", e.tag(), SheetUnits.number(e.digits(), wanted), back, next.factors(), next.targets());
                 assertEquals(SheetUnits.number(e.digits(), wanted), back, e.tag() + " typed " + wanted);
-                boolean target = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
+                boolean target = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HOLDUP;
                 assertTrue(target ? next.targets().containsKey(e.tag()) : next.factors().containsKey(e.tag()), e.tag() + ": a factor for a profile tag, a target for an even tag");
             }
         }
@@ -226,15 +226,16 @@ final class CrudePagesTest {
             }
         }
         assertTrue(checked > 0, "the residue's carriers carry tags");
-        // The even re-spread: the residue's salt stands the same per kg on every cut, a trace cut's too, none above the cap.
+        // The re-spread: the residue's salt stands on every cut in the ratio of its holdup weight, a trace cut's too, none above the cap.
         double first = Double.NaN;
         var shown = new StringBuilder();
         for (var carrier : contents.carriers()) {
             double salt = carrier.kgPerKg("salt");
             if (!(salt > 0) || carrier.component().equals("Water")) continue;
             assertTrue(salt <= .05, carrier.component() + " salt " + salt + " kg/kg: at or below the cap");
-            if (Double.isNaN(first)) first = salt;
-            assertEquals(first, salt, 1e-9 * first, carrier.component() + ": the same salt per kg as every cut");
+            double perWeight = salt / tagModel.holdupAt(names.indexOf(carrier.component()));
+            if (Double.isNaN(first)) first = perWeight;
+            assertEquals(first, perWeight, 1e-9 * first, carrier.component() + ": the same salt per kg and weight as every cut");
             if (shown.length() < 400) shown.append(String.format(Locale.ROOT, " %s=%.6g", carrier.component(), salt));
         }
         assertFalse(Double.isNaN(first), "the residue's cuts carry salt");
