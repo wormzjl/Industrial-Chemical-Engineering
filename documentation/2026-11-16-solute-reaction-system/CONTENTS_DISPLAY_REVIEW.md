@@ -397,16 +397,11 @@ and `-dark`, `wp8e-*.png` and `even-respread-residue-light-cut*.png` (the simula
 - The tutorial recording pins T-101's bottom carbon steel rate to 1e-9 relative (`SampleMaterialsTest`), but one tear
   pass more or less moves it by about 1e-8 (the even re-spread, "Why the bottom rate moved"). The pin is tighter than the
   loop's own closure (1e-4 of each flow). Neither the bound nor the solver is changed here.
-- Column streams: the Operation page's compositions are the solver's published fractions (`OperationView.Composition`);
-  the tags live on the outlets' credits (`ColumnOperation.Credit.tags`), not on the published streams. Showing them needs
-  the credits' per-carrier tags on `OperationView` and its wire. Not built in this package.
 - The Results page has no row hover (its cells have no hit test).
 
 - The pasted-feed render runs the sheet again; its column refuses a residue feed ("The fresh V3 acceptance audit rejected
   the converged candidate"), so only the feed's door is drawn on the new run.
 - At 320 × 240 the simulator door's glass is about 110 px wide: its table cuts long names ("Asphal", "Hydrol"), as main's
   `Door.table` already cuts component names there ("Methan", "Isobut"). The device screens' cards wrap instead.
-- The pasted feed's door in the render shows the Crude group on the pasted feed, beside the composition of the run before
-  the paste (the render does not solve again); in game the next run solves the pasted feed.
 - The Crude group's LCD reads 0.0 where the Contents table reads "<0.1" (hydrolysable chloride of a residue): the LCD keeps
   `SheetUnits.number`.
