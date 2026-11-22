@@ -8,8 +8,10 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
@@ -43,12 +45,8 @@ import java.util.Map;
  * water lines from generators to voids and left running, west to east along one row.
  *
  * <ol>
- * <li>An exchanger, hot water (90 °C, 2 bar) in its tubes against cold water (20 °C, 1.5 bar) in its shell, the shell side
- * held at 30 °C by its internal bypass (W3, W4).</li>
- * <li>The same exchanger with a real bypass around its shell side (W8): inlet tee, control valve, outlet tee, the shell held at
- * 30 °C, the bypass line 0.1 m. Its lines are not checked, and its valve carries no flowmeter, so it stands open: cold water
- * runs around the exchanger, whose internal bypass shuts. The reviewer checks the lines, fits the flowmeter and checks again,
- * after which the real valve holds the mixed outlet.</li>
+ * <li>An exchanger with hot water (90 °C, 2 bar) in its tubes and cold water (20 °C, 1.5 bar) in its shell.</li>
+ * <li>The same exchanger with a factory-fitted paired bypass on the shell side and a 30 °C mixed outlet target.</li>
  * <li>A large air cooler on 85 °C water at 2 bar, held at 80 °C by its fans (W5, W4).</li>
  * <li>A vertical fired heater raising 50 °C water at 10 bar to 200 °C steam through its convection then radiant coil, fed at
  * 0.6 kg/s by a pump between a 10 bar generator and a 10 bar void (W6).</li>
@@ -110,7 +108,7 @@ public final class HeatExchangerReviewWorld {
         final double[] water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
         /** The registrations to report, by label. */
         final Map<String, Long> watched = new LinkedHashMap<>();
-        Vessel internal, lined, cooler, heater, kettle;
+        Vessel plain, paired, cooler, heater, kettle;
 
         Rig(PlantBuilder plant) {
             this.plant = plant;
@@ -130,26 +128,31 @@ public final class HeatExchangerReviewWorld {
 
         void build() {
             plant.hold();
-            internal = plant.place(unit(Kind.EXCHANGER), 0, 3, 0);
-            lined = plant.column = plant.place(unit(Kind.EXCHANGER), SPACING, 3, 0);
+            plain = plant.place(unit(Kind.EXCHANGER), 0, 3, 0);
+            paired = plant.place(unit(Kind.EXCHANGER).withExchangerBypass(ExchangerBypass.SHELL_PAIRED), SPACING, 3, 0);
             cooler = plant.place(unit(Kind.AIR_COOLER, UnitDesign.of(Kind.AIR_COOLER).maxSize()), 2 * SPACING, 1, 0);
             heater = plant.place(unit(Kind.VERTICAL_HEATER), 3 * SPACING, 1, 0);
             kettle = plant.place(unit(Kind.KETTLE, 1), 4 * SPACING + 2, 3, 0);
 
-            // 1. The exchanger on its internal bypass.
-            source(internal, Role.TUBE_INLET, 363.15, 200_000);
-            sink(internal, Role.TUBE_OUTLET, 101_325);
-            source(internal, Role.SHELL_INLET, 293.15, 150_000);
-            sink(internal, Role.SHELL_OUTLET, 101_325);
-            // 2. The exchanger with a real bypass around its shell side: the feed and product branch off its tees.
-            var ends = plant.buildBypass(lined, Role.SHELL_INLET, Role.SHELL_OUTLET, ModBlocks.FLUID_GENERATOR.get().defaultBlockState(), ModBlocks.FLUID_VOID.get().defaultBlockState());
-            generator(ends[0], 293.15, 150_000);
-            sink(ends[1], 101_325);
-            // The bypass line at 0.1 m, as in the solver gate (ExchangerCouplingTest): its valve, once metered, throttles
-            // a line that can carry the side's whole flow.
-            world.resizeLine(id(plant.bypassPipe), .1, d -> PipeSizes.MAX_BORE);
-            source(lined, Role.TUBE_INLET, 363.15, 200_000);
-            sink(lined, Role.TUBE_OUTLET, 101_325);
+            // 1. The exchanger without a bypass.
+            source(plain, Role.TUBE_INLET, 363.15, 200_000);
+            sink(plain, Role.TUBE_OUTLET, 101_325);
+            source(plain, Role.SHELL_INLET, 293.15, 150_000);
+            sink(plain, Role.SHELL_OUTLET, 101_325);
+            // 2. The shell-side bypass connects at its marked feed and product terminals.
+            var bypass = ExchangerBypassRoute.of(paired.shape());
+            var feedFace = Direction.valueOf(bypass.feedFace().name());
+            var productFace = Direction.valueOf(bypass.productFace().name());
+            var feedPort = bypass.feed();
+            var productPort = bypass.product();
+            var feedEnd = line(paired.origin().offset(feedPort.x(), feedPort.y(), feedPort.z()).relative(feedFace),
+                    feedFace, ModBlocks.FLUID_GENERATOR.get().defaultBlockState());
+            var productEnd = line(paired.origin().offset(productPort.x(), productPort.y(), productPort.z()).relative(productFace),
+                    productFace, ModBlocks.FLUID_VOID.get().defaultBlockState());
+            generator(feedEnd, 293.15, 150_000);
+            sink(productEnd, 101_325);
+            source(paired, Role.TUBE_INLET, 363.15, 200_000);
+            sink(paired, Role.TUBE_OUTLET, 101_325);
             // 3. The air cooler.
             source(cooler, Role.PROCESS_INLET, 358.15, 200_000);
             sink(cooler, Role.PROCESS_OUTLET, 101_325);
@@ -171,12 +174,12 @@ public final class HeatExchangerReviewWorld {
 
         /** The units' controls, once their registrations have applied. */
         void controls() {
-            control(internal, HeatSides.Side.SHELL, new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 303.15, 0, 0));
-            control(lined, HeatSides.Side.SHELL, new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 303.15, 0, 0));
+            var trim = new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 303.15, 0, 0);
+            editHeat(paired, HeatSides.Side.SHELL, heat -> heat.withTrim(trim));
             control(cooler, HeatSides.Side.PROCESS, new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 353.15, 0, 1));
             control(heater, HeatSides.Side.CONVECTION, new HeatUnit.Control(HeatUnit.Mode.FIRING, 473.15, 0, 1));
             control(kettle, HeatSides.Side.TUBE, new HeatUnit.Control(HeatUnit.Mode.DUTY, 500_000, 0, 0));
-            for (var v : List.of(internal, lined, cooler, heater, kettle)) {
+            for (var v : List.of(plain, paired, cooler, heater, kettle)) {
                 var ids = EquipmentStructure.sideIdentities(plant.level, v);
                 var sides = HeatSides.of(v.shape());
                 for (int i = 0; i < ids.length; i++)
@@ -189,13 +192,17 @@ public final class HeatExchangerReviewWorld {
         }
 
         void control(Vessel v, HeatSides.Side side, HeatUnit.Control control) {
+            editHeat(v, side, heat -> heat.withControl(control));
+        }
+
+        void editHeat(Vessel v, HeatSides.Side side, java.util.function.UnaryOperator<HeatUnit> edit) {
             var ids = EquipmentStructure.sideIdentities(plant.level, v);
             var sides = HeatSides.of(v.shape());
             for (int i = 0; i < sides.size(); i++) {
                 if (sides.get(i).side() != side) continue;
                 var r = world.registrations().get(ids[i]);
                 if (r == null || r.device().heat() == null) throw new IllegalStateException("No registered " + side + " side on the " + v.shape().kind());
-                world.edit(ids[i], r.revision(), r.device().withHeat(r.device().heat().withControl(control)), r.spec());
+                world.edit(ids[i], r.revision(), r.device().withHeat(edit.apply(r.device().heat())), r.spec());
                 return;
             }
             throw new IllegalStateException("No " + side + " side on the " + v.shape().kind());
@@ -292,8 +299,10 @@ public final class HeatExchangerReviewWorld {
          * taken), then {@code end}. Returns the end's position.
          */
         BlockPos line(Vessel v, Role role, BlockState end) {
-            var at = PlantBuilder.front(v, role);
-            var d = PlantBuilder.out(v, role);
+            return line(PlantBuilder.front(v, role), PlantBuilder.out(v, role), end);
+        }
+
+        BlockPos line(BlockPos at, Direction d, BlockState end) {
             var tries = new ArrayList<Direction>(List.of(d));
             for (var q : Direction.values()) if (q.getAxis() != d.getAxis()) tries.add(q);
             for (var q : tries) {
@@ -307,7 +316,7 @@ public final class HeatExchangerReviewWorld {
                 plant.devices.add(at.relative(q, 3));
                 return at.relative(q, 3);
             }
-            throw new IllegalStateException("No room for the " + role + " line of the " + v.shape().kind());
+            throw new IllegalStateException("No room for the line at " + at.toShortString());
         }
     }
 }

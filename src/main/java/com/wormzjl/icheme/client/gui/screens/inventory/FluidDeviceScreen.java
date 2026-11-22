@@ -613,13 +613,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         double fanSpeed=heat!=null&&heat.share()>0?heat.share():1;
         if(heat!=null&&airCooler()){
             powerOn=heatMode!=HeatUnit.Mode.OFF||heat.share()>0;
-            if(heatMode==HeatUnit.Mode.DUTY){
-                // A saved duty controller keeps running until an operator changes its mode.
-                heatTarget=HeatUnit.Mode.OFF;
-                if(data.view().heat()!=null&&data.view().heat().fans()!=null)fanSpeed=data.view().heat().fans();
-            }else if(heatMode==HeatUnit.Mode.OFF&&powerOn){
-                heatTarget=HeatUnit.Mode.OFF;
-            }
+            if(heatMode==HeatUnit.Mode.OFF&&powerOn)heatTarget=HeatUnit.Mode.OFF;
         }
         fields.put("fans",new NumericDraft(fanSpeed*100));
         composition=new RelativeComposition(data.components(),data.molecularWeights(),c.composition());

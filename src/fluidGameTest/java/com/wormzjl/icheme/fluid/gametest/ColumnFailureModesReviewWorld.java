@@ -198,16 +198,19 @@ public final class ColumnFailureModesReviewWorld {
         double need = area[SplitTable.FAN_STEPS] * rate, held = need * 1.2;
         double[] best = null;
         int count = 0;
+        var coolerDesign = UnitDesign.of(Kind.AIR_COOLER);
         for (int k = 1; k <= 4 && best == null; k++) {
             count = k;
-            for (var bay : ProcessUnit.bays())
+            for (double width : coolerDesign.sizes()) {
+                int length = coolerDesign.defaultLength(width);
                 for (int parallel = 1; parallel <= ProcessUnit.Bank.MAX_PARALLEL; parallel++)
                     for (int series = 1; series <= ProcessUnit.Bank.MAX_SERIES; series++) {
                         var bank = new ProcessUnit.Bank(parallel, series);
-                        double surface = HeatSides.airCoolerSurface(bay[0], (int) bay[1], bank), face = bank.bays() * UnitRatings.bundleFace(bay[0], (int) bay[1]);
+                        double surface = HeatSides.airCoolerSurface(width, length, bank), face = bank.bays() * UnitRatings.bundleFace(width, length);
                         if (surface >= held / k && (best == null || face < best[1] || face == best[1] && bank.bays() < best[2]))
-                            best = new double[]{1, face, bank.bays(), surface, bay[0], bay[1], parallel, series};
+                            best = new double[]{1, face, bank.bays(), surface, width, length, parallel, series};
                     }
+            }
         }
         log("sizing rate_mol_s={} air_MW={} trim_MW={} pumparounds_MW={} need_m2={} natural_m2={} flood={}", rate,
                 -(table.condenserPerFeed() - table.condenserWaterPerFeed()) * rate / 1e6, -table.condenserWaterPerFeed() * rate / 1e6,
@@ -215,9 +218,8 @@ public final class ColumnFailureModesReviewWorld {
                 table.flood().known() ? table.flood().fraction(rate) : Double.NaN);
         if (best == null) throw new IllegalStateException("four air cooler banks do not hold the air's " + need + " m²");
         log("sizing banks={} bank={}x{} bay={}x{} surface_m2={}", count, (int) best[6], (int) best[7], best[4], best[5], best[3]);
-        var d = UnitDesign.of(Kind.AIR_COOLER);
         int length = (int) best[5];
-        return new Air(EquipmentShape.designed(Kind.AIR_COOLER, best[4], length, EquipmentShape.Heading.NORTH, d.defaultSupport(best[4], length),
+        return new Air(EquipmentShape.designed(Kind.AIR_COOLER, best[4], length, EquipmentShape.Heading.NORTH, coolerDesign.defaultSupport(best[4], length),
                 new ProcessUnit.Bank((int) best[6], (int) best[7])), count);
     }
 

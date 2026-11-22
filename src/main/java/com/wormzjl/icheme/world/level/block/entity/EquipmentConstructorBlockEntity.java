@@ -202,6 +202,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                 diameter = design.size(duty);
                 tangentLength = design.length(duty);
             } else duty = MachineDuty.NONE;
+            UnitDesign.requireCatalogLength(form.kind(), diameter, tangentLength);
             // Validates the shape from the parameters (a compact constructor assigns the fields after its body); the
             // facing does not change what is valid.
             shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, EquipmentShape.Heading.NORTH);
@@ -487,6 +488,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         // The shape from what its form builds with, as Design.shape: only a lying drum shows the boot.
         boolean drum = form.kind() == EquipmentShape.Kind.DRUM, lying = drum && form.orientation().horizontal(), boot = tag.getBoolean("Boot");
         int[] savedConnections = tag.contains("Connections") ? tag.getIntArray("Connections") : null, savedBank = tag.contains("Bank") ? tag.getIntArray("Bank") : null;
+        UnitDesign.requireCatalogLength(form.kind(), tag.getDouble("Diameter"), tag.getDouble("TangentLength"));
         var read = ShapeRepair.read(new ShapeRepair.Saved(form.kind().name(), "north", form.orientation().name(), tag.getDouble("Diameter"), tag.getInt("TangentLength"),
                 tag.getInt("Support"), trays.encode(), savedConnections, boot && lying, tag.getInt("Outlet"), savedBank, null, List.of(), null,
                 EquipmentShellBlockEntity.savedDuty(tag)));

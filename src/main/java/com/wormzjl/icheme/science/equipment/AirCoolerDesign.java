@@ -17,7 +17,7 @@ import java.util.List;
  * An air cooler bank of bays ({@link #build}, {@link ProcessUnit.Bank}): bays 1.5 to 6 m wide and 2 to 12
  * m long where their fans cover {@link ProcessUnit#FAN_COVERAGE} of the bundle face (API 661); a bay wider than 3 m holds
  * two bundles side by side (batch 2026-11-15-equipment-visual-design, AIR_COOLER_BAY_PLAN.md: tubes 9 to 12 m long, bays
- * 3 to 6 m wide). New bays use a 2:1 length-to-width ratio. Existing designs can retain any valid bay dimensions.
+ * 3 to 6 m wide). The construction catalog uses a 2:1 length-to-width ratio.
  */
 final class AirCoolerDesign extends UnitDesign {
     AirCoolerDesign() {

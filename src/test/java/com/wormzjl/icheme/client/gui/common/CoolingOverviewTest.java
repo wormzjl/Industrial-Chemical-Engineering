@@ -52,13 +52,6 @@ class CoolingOverviewTest {
         assertEquals("38.0", reading(manual, "reading:fan_speed_actual").value());
         assertEquals("800.0", reading(manual, "reading:duty").value());
 
-        var legacy = airRows(meters, true, true, HeatUnit.Mode.DUTY, KEYS);
-        assertTrue(choices(legacy).stream().noneMatch(Column.Choice::selected));
-        assertTrue(fields(legacy).isEmpty());
-        assertTrue(controls(legacy).stream().anyMatch(row -> row instanceof Column.Paragraph line
-                && line.text().equals("overview.cooling.legacy_duty")));
-        assertEquals(readingKeys(manual), readingKeys(legacy));
-
         var off = airRows(meters, true, false, HeatUnit.Mode.OFF, KEYS);
         assertTrue(choices(off).isEmpty());
         assertTrue(fields(off).isEmpty());
@@ -171,7 +164,7 @@ class CoolingOverviewTest {
         var measure = Measure.fixed(6);
         var coolerBefore = airRows(meters(Kind.AIR_COOLER, cooler(.38), texts), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, texts);
         var coolerAfter = airRows(meters(Kind.AIR_COOLER, cooler(0).withPower(null), texts), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, texts);
-        var legacy = airRows(meters(Kind.AIR_COOLER, cooler(.38), texts), true, true, HeatUnit.Mode.DUTY, texts);
+        var manual = airRows(meters(Kind.AIR_COOLER, cooler(.38), texts), true, true, HeatUnit.Mode.OFF, texts);
         var induced = Kind.INDUCED_DRAFT_COOLING_TOWER;
         var natural = Kind.NATURAL_DRAFT_COOLING_TOWER;
         var fanTower = towerRows(induced, tower(induced, 8), true, true, texts);
@@ -179,7 +172,7 @@ class CoolingOverviewTest {
         for (int width = 300; width <= 790; width += 7) {
             int pane = CoolingOverview.layout(width, 254).readings().w();
             for (int available : new int[]{pane, pane - ScrollView.BAR - 4}) {
-                for (var rows : List.of(coolerBefore, legacy, fanTower, naturalTower)) {
+                for (var rows : List.of(coolerBefore, manual, fanTower, naturalTower)) {
                     var column = Column.place(rows, 0, 0, available, measure, Column.Metrics.COMPACT);
                     column.slots();
                     Integer valueX = null;

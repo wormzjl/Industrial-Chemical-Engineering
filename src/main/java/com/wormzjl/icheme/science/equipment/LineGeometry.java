@@ -375,17 +375,9 @@ public final class LineGeometry {
         return new End(end.outside(), end.flange(), reducer, room, end.joined());
     }
 
-    /** A tangent quarter bend with its original pipe and flange rims on the block faces. */
+    /** A tangent quarter bend between the pipe's fittings. */
     private static void elbow(Mesh m, Key key, int a, int b, double od, int sides) {
         End ea = end(key, a, od), eb = end(key, b, od);
-        double plate = Math.max(ea.flange() ? PipeSizes.flangeThickness(ea.outside()) : 0,
-                eb.flange() ? PipeSizes.flangeThickness(eb.outside()) : 0);
-        if (.5 - plate <= 1.05 * od / 2 + EPS) {
-            // Older one-block-wide lines can fill the entire end plane. Taper only the bend between their full-size ends.
-            od = PipeSizes.MAX_OUTSIDE;
-            ea = elbowAdapter(ea, od);
-            eb = elbowAdapter(eb, od);
-        }
         double r = od / 2, room = .5 - 1.05 * r;
         ea = fit(ea, room);
         eb = fit(eb, room);
@@ -399,11 +391,6 @@ public final class LineGeometry {
         // Each arm's prism starts its facets where the torus's cross-section does, so the rims meet vertex to vertex.
         arm(m, a, bend, od, ea, neg(db), sides, false);
         arm(m, b, bend, od, eb, neg(da), sides, false);
-    }
-
-    private static End elbowAdapter(End end, double bendOutside) {
-        double reducer = Math.abs(bendOutside - end.outside()) > EPS ? reducerLength(Math.max(bendOutside, end.outside())) : 0;
-        return new End(end.outside(), end.flange(), reducer, end.tail() - end.reducer() + reducer, end.joined());
     }
 
     /**

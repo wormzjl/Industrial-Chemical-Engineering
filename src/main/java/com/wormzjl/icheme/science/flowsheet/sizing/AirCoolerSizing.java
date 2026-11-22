@@ -49,9 +49,10 @@ public final class AirCoolerSizing {
     public record Size(double width, int length, ProcessUnit.Bank bank, int banks) implements UnitSize {
         public Size {
             if (banks < 1 || banks > ColumnComponents.MAX_UNITS) throw new IllegalArgumentException("Invalid air cooler banks " + banks);
+            UnitDesign.requireCatalogLength(EquipmentShape.Kind.AIR_COOLER, width, length);
         }
 
-        /** A new bay on the constructor's width grid. Saved fixed sizes keep their explicit length. */
+        /** A bay on the constructor's width grid. */
         public Size(double width, ProcessUnit.Bank bank, int banks) {
             this(width, UnitDesign.of(EquipmentShape.Kind.AIR_COOLER).defaultLength(width), bank, banks);
         }
@@ -67,7 +68,7 @@ public final class AirCoolerSizing {
         }
 
         public Size withBanks(int next) {
-            return new Size(width, length, bank, next);
+            return new Size(width, bank, next);
         }
 
         @Override public EquipmentShape shape() {

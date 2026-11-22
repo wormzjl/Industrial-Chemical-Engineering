@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.SentDesign;
 import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
@@ -183,8 +184,15 @@ class SentDesignTagsTest {
                     list.add(saved);
                     var read = SentDesignTags.read(list);
                     var shape = saved.getCompound("Shape");
-                    if (shape.getString("Kind").equalsIgnoreCase("exchanger") && !shape.contains("ExchangerBypass")
-                            || shape.getString("Kind").equalsIgnoreCase("column") && !shape.contains("DesignerSpecs")) {
+                    String kind = shape.getString("Kind").toLowerCase(java.util.Locale.ROOT);
+                    boolean obsoleteLength = switch (kind) {
+                        case "air_cooler", "vertical_heater", "cabin_heater" -> shape.getDouble("TangentLength")
+                                != UnitDesign.of(EquipmentShape.Kind.valueOf(kind.toUpperCase(java.util.Locale.ROOT)))
+                                        .defaultLength(shape.getDouble("Diameter"));
+                        default -> false;
+                    };
+                    if (kind.equals("exchanger") && !shape.contains("ExchangerBypass")
+                            || kind.equals("column") && !shape.contains("DesignerSpecs") || obsoleteLength) {
                         assertFalse(read.whole(), file + ": obsolete design was accepted");
                         continue;
                     }

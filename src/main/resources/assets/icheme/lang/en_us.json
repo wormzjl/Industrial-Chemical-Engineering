@@ -2451,7 +2451,6 @@
   "gui.icheme.fluid.overview.cooling.fan_speed_set": "Fan speed set",
   "gui.icheme.fluid.overview.cooling.outlet_temperature_set": "Outlet T set",
   "gui.icheme.fluid.overview.cooling.tower_manual": "Manual speed",
-  "gui.icheme.fluid.overview.cooling.legacy_duty": "Using a saved duty setting. Select a fan mode to change it.",
   "gui.icheme.fluid.overview.cooling.fan_power.hint": "Mechanical power drawn by the fans during the last published interval.",
   "gui.icheme.fluid.overview.cooling.fan_power.electric": "Electric draw: %s kW (%s FE/t).",
   "gui.icheme.fluid.overview.cooling.inlet_pressure": "Inlet P",

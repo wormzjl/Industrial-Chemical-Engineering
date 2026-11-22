@@ -27,6 +27,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Changed
 
 - Reorganized Column Operation around Basic info, Hydraulics, Fouling, Corrosion and Solver. It compares settings or design references with actuals and uses named outlets and queued rotary control (`9266ab70e`, `9864df236`, `1d97096c0`, `80cc22af2`, `2026-11-20-column-operation-gui`).
+- Air coolers use manual fan speed or an outlet-temperature target. Air coolers and fired heaters require catalog dimensions in construction and imported designs. Pipe elbows use the current pipe diameter through the bend. The review worlds use catalog bays and the paired exchanger station.
 - Equipment uses the shared industrial rotary selector and Organic phase and Aqueous phase labels (`8eb061b5a`, `03b546944`, `2026-11-20-equipment-gui-controls`).
 - Drums, tanks and remaining inline and thermal equipment use readings, a live schematic and shared composition cards with local equipment and connected-port readings (`d5b9f8f27`, `e41730efd`, `4ffa0eae0`, `db929bfeb`, `2026-11-20-equipment-overview`).
 - Generators, voids, intakes, hoppers, outfalls, flares and chimneys use the equipment Overview and accepted stream samples. Flares identify their maximum flow rate (`dfb397ed5`, `4f8c317d7`, `e85fd55fd`, `2026-11-20-boundary-overview`).

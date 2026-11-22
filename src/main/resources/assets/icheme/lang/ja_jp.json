@@ -2451,7 +2451,6 @@
   "gui.icheme.fluid.overview.cooling.fan_speed_set": "ファン速度セット",
   "gui.icheme.fluid.overview.cooling.outlet_temperature_set": "出口Tセット",
   "gui.icheme.fluid.overview.cooling.tower_manual": "手動速度",
-  "gui.icheme.fluid.overview.cooling.legacy_duty": "保存された義務設定を使用して。ファンモードを選択して変更します。",
   "gui.icheme.fluid.overview.cooling.fan_power.hint": "最後の公開間隔でファンが描く機械的力。",
   "gui.icheme.fluid.overview.cooling.fan_power.electric": "電気引くこと: %s kW ( ) ( )%s FE/t)。",
   "gui.icheme.fluid.overview.cooling.inlet_pressure": "入口 P",

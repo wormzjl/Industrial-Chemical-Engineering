@@ -2451,7 +2451,6 @@
   "gui.icheme.fluid.overview.cooling.fan_speed_set": "Réglage de vitesse du ventilateur",
   "gui.icheme.fluid.overview.cooling.outlet_temperature_set": "Ensemble T de sortie",
   "gui.icheme.fluid.overview.cooling.tower_manual": "Vitesse manuelle",
-  "gui.icheme.fluid.overview.cooling.legacy_duty": "Utilisation d'un réglage de fonction sauvegardé. Sélectionnez un mode ventilateur pour le modifier.",
   "gui.icheme.fluid.overview.cooling.fan_power.hint": "Puissance mécanique tirée par les ventilateurs au cours du dernier intervalle publié.",
   "gui.icheme.fluid.overview.cooling.fan_power.electric": "Tirage électrique: %s kW (%s FE/t).",
   "gui.icheme.fluid.overview.cooling.inlet_pressure": "Entrée P",

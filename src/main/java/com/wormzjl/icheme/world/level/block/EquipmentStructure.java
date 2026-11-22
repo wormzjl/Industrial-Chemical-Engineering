@@ -135,6 +135,7 @@ public final class EquipmentStructure {
     /** Player builds reserve and budget the whole footprint before placing any cells. */
     public static int place(ServerLevel level, BlockPos origin, EquipmentShape shape, Paint paint, String name, int rows,
                             @Nullable ServerPlayer player) {
+        UnitDesign.requireCatalogLength(shape.kind(), shape.diameter(), shape.tangentLength());
         var layout = ShapeRasterizer.layout(shape);
         for (var list : java.util.List.of(layout.shell(), layout.interior()))
             for (var cell : list) checkBuildCell(level, EquipmentBypass.at(origin, cell), player);
@@ -634,7 +635,7 @@ public final class EquipmentStructure {
             int placed = place(source.getLevel(), origin, shape, IChemE.defaultPaint(), rows);
             source.sendSuccess(() -> Component.literal("Placed " + placed + " cells of a " + name + " at " + origin.toShortString()), true);
             return placed;
-        } catch (IllegalStateException blocked) {
+        } catch (IllegalStateException | IllegalArgumentException blocked) {
             source.sendFailure(Component.literal(blocked.getMessage()));
             return 0;
         }

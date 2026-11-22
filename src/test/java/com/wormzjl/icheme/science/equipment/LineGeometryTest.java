@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LineGeometryTest {
     private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5;
-    private static final double[] SIZES = {1 / 16.0, .15, .4, 1};
+    private static final double[] SIZES = {1 / 16.0, .15, .4, PipeSizes.MAX_OUTSIDE};
 
     @Test
     void junctionPreviewKeepsTheHostSizeFlangesAndOtherFacePoints() {

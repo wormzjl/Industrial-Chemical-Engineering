@@ -312,7 +312,7 @@ final class UnitSizingTest {
     }
 
     @Test void oneStepDownFailsItsSurfaceAndAThickLiquidItsDrop() {
-        var down = AirCoolerSizing.rate(E_102, new AirCoolerSizing.Size(2, 5, new ProcessUnit.Bank(5, 4), 1));
+        var down = AirCoolerSizing.rate(E_102, new AirCoolerSizing.Size(2, new ProcessUnit.Bank(5, 4), 1));
         assertEquals(Lamp.RED, down.lamp());
         assertSame(Limit.AIR_COOLER_SURFACE, down.closest().limit());
         var thick = new AirCoolerSizing.Load(liquid(150, 800, .2), 400, 45, null, 0);
@@ -360,7 +360,7 @@ final class UnitSizingTest {
         assertTrue(choice.size().held() >= SPARE * load.duty());
         assertEquals(Lamp.GREEN, choice.rating().lamp());
         assertEquals(HeaterSizing.rate(load, choice.size()), choice.rating(), "Fixed reads the same limits");
-        var down = HeaterSizing.rate(load, new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 40));
+        var down = HeaterSizing.rate(load, new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 10));
         assertEquals(Lamp.RED, down.lamp(), "one step under the bare need's least");
         assertSame(Limit.HEATER_DUTY, down.closest().limit());
     }
@@ -386,14 +386,14 @@ final class UnitSizingTest {
     }
 
     @Test void aHeaterReadsItsSpareOnlyOnceThePathGivesIt() {
-        var size = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 41);
+        var size = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11);
         assertNull(HeaterSizing.rate(new HeaterSizing.Load(86.2, null), size).reading(Limit.HEATER_SPARE));
         assertEquals(Lamp.RED, HeaterSizing.rate(new HeaterSizing.Load(86.2, -.1), size).lamp());
         assertEquals(Lamp.GREEN, HeaterSizing.rate(new HeaterSizing.Load(86.2, 0.), size).lamp());
     }
 
     @Test void aHeaterTheConstructorRefusesIsRed() {
-        var rating = HeaterSizing.rate(new HeaterSizing.Load(86.2, null), new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11.5, 41));
+        var rating = HeaterSizing.rate(new HeaterSizing.Load(86.2, null), new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11.5));
         assertEquals(Lamp.RED, rating.lamp());
         assertSame(Limit.UNIT_SHAPE, rating.closest().limit());
     }
@@ -490,7 +490,7 @@ final class UnitSizingTest {
 
     /** A Fixed size between the need and the spare holds the need, so its lamp is green; the spare is only Auto's order. */
     @Test void aFixedSizeBetweenTheNeedAndTheSpareIsGreen() {
-        var heater = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 41);
+        var heater = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11);
         assertTrue(heater.held() >= 86.2 && heater.held() < SPARE * 86.2);
         assertEquals(Lamp.GREEN, HeaterSizing.rate(new HeaterSizing.Load(86.2, null), heater).lamp());
         var between = exchangers().stream().filter(size -> size.surface() >= E_101.needed() && size.surface() < SPARE * E_101.needed() && ExchangerSizing.rate(E_101, size).lamp() == Lamp.GREEN).findFirst();

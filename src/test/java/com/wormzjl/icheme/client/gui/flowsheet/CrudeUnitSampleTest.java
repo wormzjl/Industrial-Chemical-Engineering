@@ -687,23 +687,18 @@ class CrudeUnitSampleTest {
         }
 
         /**
-         * The probe's bank, kept by the player: 5 trains of three 2.5 × 6 m bays, 752 m² of face. It held the clean need, 732.5 m²,
-         * and rated GREEN (this test was {@code theProbesBankStillHoldsItsDutyWhenThePlayerKeepsIt}). Since the bank rates on the residue's
-         * design deposit (WP5 of batch 2026-11-16-fouling-corrosion) the need is 954 m²: the kept face is short of it and rates RED
-         * on its surface. The deposit narrows the tubes: 0.069 bar, not 0.05. Since the film follows the residue's viscosity (D13)
-         * the need is 1243 m², not 954: the bank is shorter still. Since the end deposits are half the TEMA anchors (D14) the need
-         * is 1129 m², not 1243; the kept 752 m² stays short of it. Since the film follows the conductivity and heat capacity too
-         * (D15) the need is 1313 m², not 1129.
+         * Five trains of three 2.5 × 5 m catalog bays have 581.4 m² of bare tube surface.
+         * The residue service needs about 1313 m² with its design deposit (D15), so the fixed bank rates red.
          */
         @Test
         void theProbesBankIsShortOfSurfaceOnTheDirtyService() {
             var kept = MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> SheetSizing.pass(sheet, run, thermo,
-                    new SheetSizing.Entries(DesignBasis.DEFAULT, Map.of(), Map.of("E-102", new SheetSizing.UnitEntry(new AirCoolerSizing.Size(2.5, 6, new ProcessUnit.Bank(5, 3), 1), null, null, false))))).units().get("E-102");
+                    new SheetSizing.Entries(DesignBasis.DEFAULT, Map.of(), Map.of("E-102", new SheetSizing.UnitEntry(new AirCoolerSizing.Size(2.5, new ProcessUnit.Bank(5, 3), 1), null, null, false))))).units().get("E-102");
             assertEquals(Lamp.RED, kept.rating().lamp());
             assertSame(Limit.AIR_COOLER_SURFACE, kept.rating().closest().limit());
-            assertEquals(752, read(kept.rating(), Limit.AIR_COOLER_SURFACE), ONE);
+            assertEquals(581.4, read(kept.rating(), Limit.AIR_COOLER_SURFACE), ONE);
             assertEquals(1313.4, kept.rating().reading(Limit.AIR_COOLER_SURFACE).low(), ONE, "the need on the design deposit; 1129.3 before the conductive film (D15); 1243.4 before the halved end deposits (D14); 953.9 before the viscous film (D13)");
-            assertEquals(.060, read(kept.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH, "0.069 before the halved end deposits (D14) narrowed the tubes less; 0.05 before O4's crude viscosity: the residue cooled to 45 C; 0.05 before the design deposit (WP5)");
+            assertEquals(.050, read(kept.rating(), Limit.AIR_COOLER_DROP), HUNDREDTH, "shorter catalog bays reduce the tube drop");
         }
 
         /** The plan's what-if: the sample has no storage tile, so each product stands for the liquid one would hold. */

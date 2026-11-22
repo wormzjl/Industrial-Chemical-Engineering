@@ -719,6 +719,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             if (fields.length() != design.minLength(fields.diameter()) && fields.length() != design.maxLength(fields.diameter()))
                 throw new IllegalArgumentException("Obsolete gas turbine shape");
         }
+        ShapeRepair.kind(fields.kind()).ifPresent(kind -> UnitDesign.requireCatalogLength(kind, fields.diameter(), fields.length()));
         var read = ShapeRepair.read(fields);
         if (read.shape() != null && read.shape().column()) {
             var shape = read.shape();

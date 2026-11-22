@@ -75,9 +75,9 @@ class SizingPageTest {
         units.put("T-101/pa 1 cooler", new SheetSizing.SizedUnit(new ExchangerSizing.Size(false, 1, 1, 3), rating(Limit.EXCHANGER_SURFACE, 225, 224)));
         units.put("T-101/pa 1 pump", new SheetSizing.SizedUnit(new PumpSizing.Size(.25), rating(Limit.PUMP_RATED, 110, 120)));
         units.put("E-101", new SheetSizing.SizedUnit(new ExchangerSizing.Size(false, 1, .75, 6), rating(Limit.EXCHANGER_SURFACE, 253, 444)));
-        units.put("H-101", new SheetSizing.SizedUnit(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 41), rating(Limit.HEATER_DUTY, 87.6e6, 86.2e6)));
+        units.put("H-101", new SheetSizing.SizedUnit(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11), rating(Limit.HEATER_DUTY, 87.6e6, 86.2e6)));
         units.put("V-101", new SheetSizing.SizedUnit(new ValveSizing.Size(.7), rating(Limit.VALVE_DROP, 2.28, 1.19)));
-        units.put("E-102", new SheetSizing.SizedUnit(new AirCoolerSizing.Size(2.5, 6, new ProcessUnit.Bank(5, 3), 2), rating(Limit.AIR_COOLER_SURFACE, 752, 741)));
+        units.put("E-102", new SheetSizing.SizedUnit(new AirCoolerSizing.Size(2.5, new ProcessUnit.Bank(5, 3), 2), rating(Limit.AIR_COOLER_SURFACE, 752, 741)));
         units.put("P-102", new SheetSizing.SizedUnit(new PumpSizing.Size(.15), rating(Limit.PUMP_RATED, 71, 120)));
         units.put("u-drum", new SheetSizing.SizedUnit(new DrumSizing.Size(UnitType.STANDING_DRUM, 1.6, 5, false), rating(Limit.DRUM_HOLD, 6, 5)));
         units.put("u-storage_tank", new SheetSizing.SizedUnit(new TankSizing.Size(UnitType.SPHERE, 2, 12, 12), rating(Limit.TANK_HOLD, 30, 24)));
@@ -413,9 +413,9 @@ class SizingPageTest {
         SizingPage.press(x, state, "sizing/size/diameter-");
         assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 10, 39), x.editor().sheet().sizing().unit("H-101").size());
         assertFalse(SimulatorPage.keys(equipment.rows()).contains("sizing/size/length+"));
-        var saved = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12, 41);
-        assertSame(saved, SizingPage.stepped(saved, "diameter", 1), "a clamped step leaves a saved length intact");
-        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 2, 12, 41), SizingPage.stepped(saved, "count", 1));
+        var saved = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12);
+        assertSame(saved, SizingPage.stepped(saved, "diameter", 1), "a clamped step leaves the size intact");
+        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 2, 12), SizingPage.stepped(saved, "count", 1));
         SizingPage.press(x, state, "sizing/auto");
         var held = x.editor().sheet().sizing().unit("H-101").size();
         SizingPage.press(x, state, "sizing/size/diameter+");
@@ -441,14 +441,16 @@ class SizingPageTest {
         assertEquals(size, SizingPage.stepped(size, "shell", 1), "clamps at the constructor maximum");
         assertEquals(1, SizingPage.stepped(size, "count", -100).count());
         assertEquals(ColumnComponents.MAX_UNITS, SizingPage.stepped(size, "count", 100).count());
-        var air = new AirCoolerSizing.Size(2.5, 6, ProcessUnit.Bank.ONE, 1);
+        var air = new AirCoolerSizing.Size(2.5, ProcessUnit.Bank.ONE, 1);
         var next = (AirCoolerSizing.Size) SizingPage.stepped(air, "bay", 1);
         assertEquals(new AirCoolerSizing.Size(3, 6, air.bank(), air.banks()), next);
         assertNotNull(UnitSize.built(next));
-        var legacyAtMaximum = new AirCoolerSizing.Size(6, 10, ProcessUnit.Bank.ONE, 2);
-        assertSame(legacyAtMaximum, SizingPage.stepped(legacyAtMaximum, "bay", 1));
-        assertEquals(new AirCoolerSizing.Size(5.5, 11, legacyAtMaximum.bank(), 2),
-                SizingPage.stepped(legacyAtMaximum, "bay", -1));
+        var atMaximum = new AirCoolerSizing.Size(6, ProcessUnit.Bank.ONE, 2);
+        assertSame(atMaximum, SizingPage.stepped(atMaximum, "bay", 1));
+        assertThrows(IllegalArgumentException.class, () -> new AirCoolerSizing.Size(6, 10, ProcessUnit.Bank.ONE, 2));
+        assertThrows(IllegalArgumentException.class, () -> new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12, 41));
+        assertEquals(new AirCoolerSizing.Size(5.5, 11, atMaximum.bank(), 2),
+                SizingPage.stepped(atMaximum, "bay", -1));
     }
 
     @Test
@@ -619,7 +621,7 @@ class SizingPageTest {
         var editor = SheetFixture.editor(SHEET);
         var heater = editor.unit("H-101");
         assertEquals(Symbol.HEATER, Tiles.symbol(heater, editor.sheet().sizing()), "the tile's, until a type is held");
-        var facts = editor.sheet().sizing().with("H-101", SizingFacts.UnitFacts.AUTO.with(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 41)))
+        var facts = editor.sheet().sizing().with("H-101", SizingFacts.UnitFacts.AUTO.with(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11)))
                 .with("u-drum", SizingFacts.UnitFacts.AUTO.with(SizingFacts.Mode.FIXED).typed(UnitType.LYING_DRUM)).with("u-compressor", SizingFacts.UnitFacts.AUTO.with(SizingFacts.Mode.FIXED).typed(UnitType.TURBO))
                 .with("u-storage_tank", SizingFacts.UnitFacts.AUTO.with(SizingFacts.Mode.FIXED).typed(UnitType.SPHERE)).with("E-101", SizingFacts.UnitFacts.AUTO.with(new ExchangerSizing.Size(false, 1, 1, 6)));
         assertTrue(editor.sizing(facts, null));

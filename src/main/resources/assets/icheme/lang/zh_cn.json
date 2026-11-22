@@ -2451,7 +2451,6 @@
   "gui.icheme.fluid.overview.cooling.fan_speed_set": "风扇速度设置",
   "gui.icheme.fluid.overview.cooling.outlet_temperature_set": "输出口T组",
   "gui.icheme.fluid.overview.cooling.tower_manual": "手动转速",
-  "gui.icheme.fluid.overview.cooling.legacy_duty": "通过保存的任务设置,选择风扇模式来更改它.",
   "gui.icheme.fluid.overview.cooling.fan_power.hint": "在最后一次发布的间隔中,风扇所抽出的机械功率.",
   "gui.icheme.fluid.overview.cooling.fan_power.electric": "电画 : %s kW (单位:千美元)%s FE/t) (中文(简体) ).",
   "gui.icheme.fluid.overview.cooling.inlet_pressure": "输入 P",

@@ -59,7 +59,8 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     /**
      * The control modes of plan section 6. {@code OFF}: no controller, so the manual {@link Control#share} holds.
      * {@code OUTLET_TEMPERATURE} and {@code DUTY} act on the unit's own actuator (W4): an exchanger side's or a kettle's tubes'
-     * bypass (steam that leaves uncondensed), an air cooler's fans. {@code FIRING} is a fired heater's coil, firing to its set point (W6).
+     * bypass (steam that leaves uncondensed). An air cooler's fans use only {@code OUTLET_TEMPERATURE} or manual speed.
+     * {@code FIRING} is a fired heater's coil, firing to its set point (W6).
      * {@code RATIO} is an exchanger side's feed held at its target times the other side's feed, by a valve on its feed (W8):
      * it needs the exchanger's lines ({@link #lines}), and holds nothing until they are complete. {@code COLUMN} (U2, batch
      * 2026-11-02-process-simulator, {@code COOLER_MODEL_PLAN.md} section 8) is the water side of a column condenser's
@@ -100,6 +101,8 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
         // A fired heater's coil fires towards its set point (owner Q11): its law needs one.
         if(unit==HeatSides.Unit.FIRED_HEATER&&(control.mode()!=Mode.FIRING||!(control.target()>0)))throw new IllegalArgumentException("A fired heater's coil fires to a set point");
         if(unit!=HeatSides.Unit.FIRED_HEATER&&control.mode()==Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires");
+        if (unit == HeatSides.Unit.AIR_COOLER && control.mode() == Mode.DUTY)
+            throw new IllegalArgumentException("An air cooler uses manual fan speed or outlet temperature control");
         if(unit!=HeatSides.Unit.EXCHANGER&&control.mode()==Mode.RATIO)throw new IllegalArgumentException("Only an exchanger's side holds a ratio");
         if(unit!=HeatSides.Unit.EXCHANGER&&!(unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE)&&control.mode()==Mode.COLUMN)throw new IllegalArgumentException("Only an exchanger's side or a kettle's tubes take a column's flow");
     }

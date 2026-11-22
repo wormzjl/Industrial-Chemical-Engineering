@@ -739,7 +739,12 @@ class EquipmentShapeCompatTest {
                     boolean obsoleteColumn = kind.equals("column") && (!tag.contains("DesignerSpecs")
                             || tag.contains("Operating") && !tag.getCompound("Operating").contains("Hydraulics"));
                     boolean obsoleteTurbine = kind.equals("gas_turbine") && tag.getDouble("TangentLength") < 4;
-                    if (obsoleteExchanger || obsoleteColumn || obsoleteTurbine) {
+                    boolean obsoleteLength = switch (kind) {
+                        case "air_cooler", "vertical_heater", "cabin_heater" -> tag.getDouble("TangentLength")
+                                != UnitDesign.of(Kind.valueOf(kind.toUpperCase(Locale.ROOT))).defaultLength(tag.getDouble("Diameter"));
+                        default -> false;
+                    };
+                    if (obsoleteExchanger || obsoleteColumn || obsoleteTurbine || obsoleteLength) {
                         assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(tag), file.toString());
                         continue;
                     }

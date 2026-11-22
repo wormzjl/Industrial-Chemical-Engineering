@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
-import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
@@ -179,8 +178,6 @@ public final class CoolingOverview {
                 rows.add(new Column.Field("heatTemperature", texts.get(KEY + "outlet_temperature_set"), in.temperatureUnit(), null));
             } else if (manual) {
                 rows.add(new Column.Field("fans", texts.get(KEY + "fan_speed_set"), "%", null));
-            } else if (in.mode() == HeatUnit.Mode.DUTY) {
-                rows.add(new Column.Paragraph(texts.get(KEY + "legacy_duty"), Palette.MUTED));
             }
         }
         return new Column.Group(title, null, rows);

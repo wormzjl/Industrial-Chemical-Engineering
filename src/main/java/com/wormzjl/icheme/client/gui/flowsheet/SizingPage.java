@@ -759,12 +759,12 @@ public final class SizingPage {
             };
             case AirCoolerSizing.Size a -> switch (field) {
                 case "count" -> a.withBanks(whole);
-                case "parallel" -> new AirCoolerSizing.Size(a.width(), a.length(), new ProcessUnit.Bank(whole, a.bank().series()), a.banks());
-                case "series" -> new AirCoolerSizing.Size(a.width(), a.length(), new ProcessUnit.Bank(a.bank().parallel(), whole), a.banks());
+                case "parallel" -> new AirCoolerSizing.Size(a.width(), new ProcessUnit.Bank(whole, a.bank().series()), a.banks());
+                case "series" -> new AirCoolerSizing.Size(a.width(), new ProcessUnit.Bank(a.bank().parallel(), whole), a.banks());
                 default -> null;
             };
             case HeaterSizing.Size h -> switch (field) {
-                case "count" -> new HeaterSizing.Size(h.type(), whole, h.diameter(), h.length());
+                case "count" -> new HeaterSizing.Size(h.type(), whole, h.diameter());
                 case "diameter" -> value == h.diameter() ? h : new HeaterSizing.Size(h.type(), h.count(), value);
                 default -> null;
             };
