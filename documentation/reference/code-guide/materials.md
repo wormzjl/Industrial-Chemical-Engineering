@@ -212,7 +212,9 @@ library added for other compounds moves no identity of a view without them. Assa
   hydrolysable chloride: dispersed brine belongs to no boiling range, so a target stands at `min(cap, target / W)` on every
   cut the crude holds, `W` the cuts' summed mass share, `ContentProfile.even`; no profile, no factor). The one rule serves
   `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil). Where a carrier's liquid is gone
-  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it.
+  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it. An `even` tag stranded on the
+  heaviest cut stays even in a vessel: `TagTransport.strand` pools it off every cut and every carrier without liquid (not
+  the water while it holds liquid) and spreads it over the cuts with liquid by their liquid mass (`TagModel.spread`).
   The `sulfur` and `acid` tags' default profile is each cut's `corrosion` block (`sulfur_mass_percent / 100`,
   `acid_number * 1e-3`; `corrosion-form-r3`, smooth forms of the mid boiling point scaled to the medium crude,
   `tools/fouling-corrosion/cut-forms.mjs`); each assay states its own whole-crude sulfur and acid number as targets.

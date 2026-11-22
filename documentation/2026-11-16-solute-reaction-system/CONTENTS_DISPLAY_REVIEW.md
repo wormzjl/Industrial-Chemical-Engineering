@@ -121,17 +121,94 @@ again: Crude group and Contents both sulfur 2.29 wt%, nickel 24.6, vanadium 65.6
 PTB), `operation-compositions-contents{,-320x240}.png` (the distillate's and a residue bottoms' Contents). No number of mine
 reads the column wall rates.
 
+## The even re-spread
+
+The owner approved it on 2026-11-22: option A in `TagSplit.split` and in a vessel's stranding rule.
+
+**Expected.** Salt and hydrolysable chloride are dissolved brine and crystals (`DISSOLVED`, stranded `HEAVIEST_CUT`,
+distribution `even`). No boiling range carries them: the oil phase carries them as a whole. At entry they stand at the
+same kg per kg on every cut (`ContentProfile.even`). Any liquid that keeps them must hold them evenly again over its
+cuts, weighted by each cut's mass. On the sample's RESIDUE every cut reads the same salt per kg, and the whole stream stays
+at 67.25 PTB.
+
+**What the code did.** `TagSplit.split` kept a dissolved amount on its own cut wherever the bottoms held any moles of that
+cut. A cut the bottoms hold a trace of kept a share sized to the feed's moles of it. On RESIDUE (salt in kg per kg of the
+cut, the cut's mass share of the stream in brackets) this gave:
+
+| | crude_pc01 | crude_pc02 | crude_pc03 | crude_pc04 | crude_pc05 to pc12 |
+|---|---|---|---|---|---|
+| before | 755.6 (4.1e-9) | 42.5 (1.7e-7) | 2.28 (4.3e-6) | 0.098 (1.2e-4) | each its own |
+| after | 1.24423e-4 | 1.24423e-4 | 1.24423e-4 | 1.24423e-4 | 1.24423e-4 each |
+
+A trace cut's hover read about 4e4 PTB. `TagTransport.strand` moved an amount only off a carrier with no liquid, so a
+vessel kept the same skew wherever a cut was almost all vapour.
+
+**What changed.**
+- `TagModel.cutMassWeights(t, moles, into)` sets each weight to moles × molar mass, for each cut that carries the tag and
+  holds moles; every other carrier gets 0.
+- `TagModel.spread(amount, weights, into)` gives each carrier `amount × w / W`. The last weighted carrier takes the
+  remainder, never below 0. With no weight it returns false and changes nothing. Both helpers are pure and allocate
+  nothing.
+- `TagSplit.split`, for a `DISSOLVED` tag that is no account and is spread `even`: the positive amounts on every carrier
+  (the cuts, the water, a compound that is no cut) are pooled. The pool goes on the bottoms' cuts by their mass. A debt
+  stays by the dissolved rule. With no cut of the bottoms that carries the tag, rule A applies as before.
+- `TagTransport.strand`, for such a tag stranded `HEAVIEST_CUT`: it pools the amounts on every cut and on every carrier
+  with no liquid. It does not take the water's amount while the water holds liquid (the brine), nor a pure compound's
+  that holds liquid. The pool is spread over the cuts that hold liquid, by their liquid mass. The pass allocates one
+  scratch row and reuses it for every vessel. With no such cut nothing moves.
+- No cap, field, format or wire change.
+
+`DesalterUnit.land` and the salt law take one uniform share off every oil carrier, so their totals do not depend on how
+the salt is placed. The whole RESIDUE reads 67.248 PTB before and after (`PASTE_A`).
+
+**Moved pins** (old, then new, with the bound):
+
+| Pin | Old | New | Bound | Why it moved |
+|---|---|---|---|---|
+| `TagSplitTest.eachTagClosesAndTakesItsWay`: salt on the bottoms | 4.000e-3 kg on pc11 | split between pc05 and pc11 by the bottoms' cut mass, the same per kg | 1e-18 abs, 1e-12 rel | salt is pooled and spread, not kept on the heaviest cut |
+| `TagTransportTest` 9: salt stranded from the water | 1 kg on pc11 | `M11 / (M05 + M11)` on pc11, the rest on pc05 | 1e-15 | spread over the cuts with liquid by their mass |
+| `TagTransportTest` 15: salt made by caustic | `reacted` on pc11 (the chloride's carrier) | `reacted` over pc05 and pc11 together (pc11 holds 2.5e-4 of 1e-3) | 1e-15 | the per-(tag, carrier) closure for salt is restated per tag over the oil's cuts |
+| `crude_contents.json`, T-101 bottom carbon steel | 0.4127327343385511 mm/y | 0.41273273021111645 mm/y (-1.0e-8 relative) | 1e-9 relative (`SampleMaterialsTest`) | read: T-101's bottoms now hold the salt evenly. Candidate, not traced: the bottom spot's digest reads the liquid's tags carrier by carrier |
+| `crude_contents.json`, T-101 top pH and top rate | 0.9412112003843964, 14.356417652321628 | 0.9412112003843963, 14.356417652321632 | 1e-9 | rounding (1 and 2 ulp) |
+
+The recording was written again with `recordCrudeContents -Pwrite` (`tools/tutorial-recordings/README.md`). Tolerances
+are unchanged. No certificate or held-seed replay reads salt per carrier: `CertifiedReactionsTest` passes, and no hold gate
+was selected.
+
+**Tests.** New: `TagSplitTest.anEvenTagStandsEvenlyOnTheBottomsCutsWhateverTheirTrace` and
+`TagTransportTest.aVesselHoldsItsSaltEvenlyOverItsLiquidCutsAndTheBrineKeepsItsOwn`. They check:
+- a trace cut (1e-9 of its moles) reads the same salt per kg within 1e-12;
+- the total equals the pooled amount to the bit;
+- the water's salt joins the pool in a column, and the brine's salt stays to the bit in a vessel;
+- asphaltenes, which are spread by the profile, keep today's rule.
+
+`CrudePagesTest`'s paste test now checks that RESIDUE's cuts carry the same salt per kg within 1e-9 and that none is
+above 0.05 kg/kg (`PASTE_EVEN`).
+
+**Runs.** From `affected.mjs select --since f61e70a6e`, 81 picks: 76 `test` classes (483 tests) and `equipmentGates
+EquipmentPipeReflectionTest` (51 tests), each run once. The load map has no load set for this line of commits, and the
+helper sits on `TagModel`, which every pick loads, so the picks were not narrowed. Three failed, all from the rule:
+`TagSplitTest` (a bound of mine, replaced by the pooled salt over the cut mass), `TagTransportTest` 15 and
+`SampleMaterialsTest` (the recording). After the fixes, `TagSplitTest`, `TagTransportTest`, `SampleMaterialsTest` and
+`ContentsCardTest` (it loads the recording) pass.
+
+The brine's salt on the water:
+- **Sheet** (`DesalterUnitTest`): the desalter stands before every column, and the sheet never strands, so its input is
+  unchanged by construction.
+- **Engine** (`SaltEntryEngineTest`): it passes at its pins (45.74 PTB in, within 0.01). Its bits were not compared,
+  because no stored result holds them.
+
+**Render.** `tmp/even-respread/render/even-respread-residue-light-cut{,-dark}.png`, 464 by 254, drawn by
+`SimulatorRender.java -Donly=even`: the RESIDUE door with its lightest shown cut hovered (crude_pc04, 182.9 to 231.5 °C).
+The hover reads salt 59.0 PTB, the stream's 1.24e-4 kg/kg on a lighter oil, where it read about 4e4 PTB before.
+
 ## Left
 
 - Column streams: the Operation page's compositions are the solver's published fractions (`OperationView.Composition`);
   the tags live on the outlets' credits (`ColumnOperation.Credit.tags`), not on the published streams. Showing them needs
   the credits' per-carrier tags on `OperationView` and its wire. Not built in this package.
 - The Results page has no row hover (its cells have no hit test).
-- **Defect, not fixed here (TagSplit.split):** a dissolved tag on a cut the column's bottoms hold a trace of stays on that cut
-  whole (`TagSplit` javadoc, lines 17-18), in the world's column (`ColumnOperation`), the still and the sheet alike.
-  Measured on the sample's RESIDUE: salt 755.6, 42.5, 2.28 and 0.098 kg per kg on crude_pc01 to crude_pc04, at 4.1e-9,
-  1.7e-7, 4.3e-6 and 1.2e-4 of the stream's mass; a trace cut's hover reads about 4e4 PTB. A transport rule: with the owner
-  as options (the main thread). The paste stays exact over it: stated carriers have no cap (the main thread's option A).
+
 - The pasted-feed render runs the sheet again; its column refuses a residue feed ("The fresh V3 acceptance audit rejected
   the converged candidate"), so only the feed's door is drawn on the new run.
 - At 320 × 240 the simulator door's glass is about 110 px wide: its table cuts long names ("Asphal", "Hydrol"), as main's
