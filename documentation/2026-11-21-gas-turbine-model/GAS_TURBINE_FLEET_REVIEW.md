@@ -38,3 +38,26 @@ The wide lower barrel in the former compact direct stack still used a duct sized
 The new model closes the deck-to-foundation strip at each diffuser outlet. The compact direct housing carries the duct, taking the place of the old side-entry feet. At 5.7 MW the drawn diffuser opens from 2.325 × 2.325 m to 3.405 × 3.859 m, and all eight ratings widen and deepen through the run.
 
 Java 21 compilation passed. After aligning each pair at its stack mouth, the 16 Direct stack and Heat recovery pairs match in stack geometry, material assignment and normals. All 64 placements preserve bounds, process and shaft connections, and stack-mouth coordinates. Occupied shell cells change in the 32 direct-stack placements. The corrected drawing book and matched views are in `tmp/gas-turbine-shared-stack/`. The owner is handling model test suites and in-game checks.
+
+
+## Taller heavy-frame stacks and dedicated enclosure finishes
+
+Revision 16 raises the shared 130 MW stack mouth from 15.08 to 18.08 m and the 300 MW mouth from 21.00 to 27.00 m above the placement origin. The caged ladder reaches the upper landing, with the ring platform and sampling line following the revised height. The Direct stack and Heat recovery variants at each rating use the same barrel and access structure. All 64 placement records retain their horizontal dimensions and process and shaft connections. Sixteen placements gain height and occupied shell cells. The six smaller ratings retain their stack geometry.
+
+The equipment shell and fluid device bound their service case and cover to DCS side and door art. The plain equipment case now has a seamless finish. Each outward door or lid has a dedicated sprite for the general service cabinet, turbine junction box, stack sampler or valve positioner. The stack sampler retains its modeled latch. Mounting brackets and carrier surfaces use the plain case finish. The local controller and pollution monitor use their own housing sprites. The three DCS models retain the original DCS bindings.
+
+The native mesh export verified all 32 turbine variants, including all 16 matching stack pairs and the orientation of all 40 turbine covers. The height-only and complete layout exports match byte for byte. All 23 enclosure PNGs match a clean regeneration. Java 21 compilation and offline renders covered the model paths. The owner is handling model test suites and in-game checks.
+
+## Other dedicated texture candidates
+
+| Priority | Component | Current finish and proposal |
+| --- | --- | --- |
+| First | Combustion-air filter house | The housing uses cooling tower sheet, the recessed screen uses a motor louvre, and the blades use a plain motor finish. Give the housing a galvanized access-panel face with folded seams and latches. Give the recessed bank a separate dark filter-mesh relief. Keep the outward weather blades modeled. |
+| First | Duplex lube-oil filter module | The manifold has cast-body grain, the bowls use motor paint and the caps use pipe steel. Use a cast manifold finish and separate bowl and cap textures with a joint, wrench flats and restrained identification on the service face. Keep the two bowls and changeover lever in geometry. |
+| First | Heat-recovery casing and stack | The diffuser, expansion joint, casing, shoulder and barrel share brushed stainless from the batch still. Keep the assembly metallic. Add insulated sheet panels with folded joints on the recovery casing and sparse circumferential welds on the stack. Use solid-model coordinates for seam placement so the shoulder and diffuser read as part of the continuous duct. |
+| Next | Stack cleanout door | The metal door leaf uses the exhaust skin. Apply a single gasket outline and seam or fastener relief to the existing leaf, keeping the hinges and handle raised. This is the large cleanout door, separate from the sampling cabinet. |
+| Next | Turbine casting | The compact turbine surfaces and the round exhaust throat share the pump's casting sprite. Give the turbine a subtle, seamless cast grain with separate machined rings on mating faces. Keep pads and bosses on the heavy casing's dedicated atlas. |
+| Next | Compact combustor covers and inspection caps | The compact can face uses a generic flange finish. Use an aligned machined disc with a seating ring and fastener details matched to the existing hardware and fuel-feed entry. The heavy combustor covers already have dedicated machined textures. |
+| Next | Coupling hood | Its slots establish the open guard shape. Use formed steel with folded-edge relief and a restrained warning stripe on the outer service face. Keep the openings and exposed shaft modeled. |
+
+The standard steelwork, grating, open guard geometry, live connection arrows, and shared fastener and pipe finishes already communicate their roles. The list above records texture candidates for a later pass.

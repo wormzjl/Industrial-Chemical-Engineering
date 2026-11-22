@@ -118,3 +118,15 @@ The machined cover has a bare-steel finish and stretches once across the disc in
 "C:/Users/wormz/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe" -I tools/pbr-textures/turbine_relief.py tmp/turbine-relief
 cp tmp/turbine-relief/*.png src/main/resources/assets/icheme/textures/block/
 ```
+
+
+### Equipment enclosure finishes
+
+`enclosure_textures.py` generates 64 × 64 sprites for the plain equipment case, service door, instrument junction lid,
+stack sampler door and valve positioner cover, with LabPBR companions for the equipment shell. It also generates baked
+textures for the local controller case and service door and the pollution monitor case. Door artwork is mapped across
+the outward face once. The stack sampler latch is modeled separately.
+
+```powershell
+python -I -B tools/pbr-textures/enclosure_textures.py src/main/resources/assets/icheme/textures/block
+```
