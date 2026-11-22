@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VisualRotation;
+import com.wormzjl.icheme.world.level.block.CreativeMotorBlock;
 import com.wormzjl.icheme.world.level.block.ShaftBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 
@@ -24,13 +25,12 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Client-owned speed snapshots and continuous angles. Chunk workers only submit immutable shaft
- * positions.
+ * Client-owned speed snapshots and continuous angles. Discovery only submits immutable positions.
  */
 @EventBusSubscriber(modid = IChemE.MOD_ID, value = Dist.CLIENT)
 public final class RotationAnimation {
     private static final Set<BlockPos> DISCOVERED = ConcurrentHashMap.newKeySet();
-    private static final Set<BlockPos> SHAFTS = new HashSet<>();
+    private static final Set<BlockPos> ROTATING_BLOCKS = new HashSet<>();
     private static final Map<Endpoint, Spin> SPINS = new HashMap<>();
     /** The watched shafts and machine origins and their last published speeds (C11: the one client watch). */
     private static final ClientWatch<BlockPos, RotationNetwork.State> WATCH =
@@ -68,8 +68,8 @@ public final class RotationAnimation {
         DISCOVERED.add(position.immutable());
     }
 
-    static Set<BlockPos> shafts() {
-        return Collections.unmodifiableSet(SHAFTS);
+    static Set<BlockPos> rotatingBlocks() {
+        return Collections.unmodifiableSet(ROTATING_BLOCKS);
     }
 
     /** Every machine belonging to a shaft train uses that train's published speeds. */
@@ -138,9 +138,15 @@ public final class RotationAnimation {
     private static void alignClocks(Map<BlockPos, EquipmentShape> machines) {
         var parents = new HashMap<BlockPos, BlockPos>();
         var axes = new HashMap<BlockPos, Direction.Axis>();
-        for (var position : SHAFTS) {
-            parents.put(position, position);
-            axes.put(position, world.getBlockState(position).getValue(ShaftBlock.AXIS));
+        var creativeOutputs = new HashMap<BlockPos, Direction>();
+        for (var position : ROTATING_BLOCKS) {
+            var state = world.getBlockState(position);
+            if (state.getBlock() instanceof ShaftBlock) {
+                parents.put(position, position);
+                axes.put(position, state.getValue(ShaftBlock.AXIS));
+            } else if (state.getBlock() instanceof CreativeMotorBlock) {
+                creativeOutputs.put(position, state.getValue(CreativeMotorBlock.FACING));
+            }
         }
         for (var entry : axes.entrySet()) {
             var next =
@@ -176,7 +182,15 @@ public final class RotationAnimation {
                                 : endpoint);
             }
         }
-        for (var position : SHAFTS)
+        for (var motor : creativeOutputs.entrySet()) {
+            var position = motor.getKey();
+            var facing = motor.getValue();
+            var connected = position.relative(facing);
+            var endpoint = new Endpoint(position, false);
+            aliases.put(endpoint, axes.get(connected) == facing.getAxis()
+                    ? new Endpoint(root(parents, connected), false) : endpoint);
+        }
+        for (var position : axes.keySet())
             aliases.put(
                     new Endpoint(position, false), new Endpoint(root(parents, position), false));
         var lines = new HashMap<Endpoint, Spin>();
@@ -207,28 +221,29 @@ public final class RotationAnimation {
         return at;
     }
 
+    private static boolean hasRotatingBlock(BlockPos position) {
+        if (!world.hasChunkAt(position)) return false;
+        var block = world.getBlockState(position).getBlock();
+        return block instanceof ShaftBlock || block instanceof CreativeMotorBlock;
+    }
+
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (world != mc.level) {
             WATCH.reset(mc.getConnection() != null);
-            SHAFTS.clear();
+            ROTATING_BLOCKS.clear();
             SPINS.clear();
             world = mc.level;
             age = 0;
         }
         if (world == null || mc.player == null || mc.getConnection() == null) return;
         for (var position : DISCOVERED)
-            if (DISCOVERED.remove(position)
-                    && world.hasChunkAt(position)
-                    && world.getBlockState(position).getBlock() instanceof ShaftBlock)
-                SHAFTS.add(position);
+            if (DISCOVERED.remove(position) && hasRotatingBlock(position))
+                ROTATING_BLOCKS.add(position);
         if (age++ % 20 != 0) return;
-        SHAFTS.removeIf(
-                p ->
-                        !world.hasChunkAt(p)
-                                || !(world.getBlockState(p).getBlock() instanceof ShaftBlock));
-        var wanted = new HashSet<>(SHAFTS);
+        ROTATING_BLOCKS.removeIf(p -> !hasRotatingBlock(p));
+        var wanted = new HashSet<>(ROTATING_BLOCKS);
         var machines = new TreeMap<BlockPos, EquipmentShape>();
         for (var cell : EquipmentShellBlockEntity.clientMovingCells())
             if (!cell.isRemoved()
