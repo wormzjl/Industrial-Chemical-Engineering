@@ -407,6 +407,8 @@ public final class FluidCheckpointCodec {
      * batch's own: no older save holds one). T2: a node's cracking term, its coefficient (f64, 1/s) after its record and then
      * its carrier's index on the island's list (varint), in the same format (54, unreleased: no older save holds one). T3: a
      * passage's cracking term (kind 6), its share X (f64) after its record and then its carrier (varint), the same format.
+     * WP6 P3b: a vessel's salt law at entry (kind 7), no record: its site id, its two shares (f64), a flag (u8: 1, its settling
+     * number follows as f64; 0, the number is infinite) and its wash ratio (f64), the same format.
      */
     private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5,PLAN_PASSAGE=6,PLAN_ENTRY=7;
     /**
