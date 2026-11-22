@@ -13,7 +13,8 @@
 // Without --write it prints the blocks, the constants and the checks, and the medium crude's whole values from the bundled
 // files. With --write it inserts the blocks after each record's corrosion block, keeping the file's line ends and its
 // two-space indentation and changing nothing else (a record that already holds an equal block is left alone; one of another
-// revision is replaced in place; a different one of the same revision is refused: bump REVISION).
+// revision is replaced in place; one of the same revision that differs only in its source text is replaced in place too, a
+// source text being no value; any other difference at the same revision is refused: bump REVISION).
 import fs from 'node:fs';
 import path from 'node:path';
 import {MATERIALS, CUTS, readJson, loadComponents, evalTable} from './lib/materials.mjs';
@@ -35,7 +36,8 @@ const form = (tag, cut, theta) => FORMS[tag] ? FORMS[tag](theta) : (R[cut] ?? 0)
 const SOURCE = 'Estimated default profile, written by tools/crude-grades/content-profile.mjs: nitrogen a*max(0,(theta-450)/500)^2, '
   + 'resins a*clamp((theta-650)/350,0,1)^1.5, asphaltenes, nickel and vanadium a*r with r 0.2, 0.5 and 1 on crude_pc10 to crude_pc12 '
   + 'and 0 below, theta the cut\'s mid boiling point in K; each a fitted so that the medium crude has 0.15 wt% nitrogen, 6 wt% resins, '
-  + '4 wt% asphaltenes (Alaska North Slope [2015], ECCC 2713.1), 15 mg/kg nickel and 40 mg/kg vanadium. Data for the solute tags '
+  + '4 wt% asphaltenes (Alaska North Slope [2015], ECCC 2713.1: Environment and Climate Change Canada, Crude Oil and Petroleum '
+  + 'Product Database 2021-01-22, Open Government Licence - Canada), 15 mg/kg nickel and 40 mg/kg vanadium. Data for the solute tags '
   + '(batch 2026-11-16-solute-reaction-system); in no identity. holdup_weight (r3): a construction, not a measurement (no data of '
   + 'salt per cut exists): h = ln(1 + mu_cut/mu_water)/sigma_ow^1.2 at 393.15 K over crude_pc12\'s, mu_cut the liquid viscosity '
   + 'table, sigma_ow = sigma_water - sigma_cut (Antonoff\'s rule), sigma_cut by Brock and Bird (1955) from the pr78 critical point '
@@ -115,7 +117,8 @@ for (const cut of CUTS) {
   const same = record.content !== undefined && JSON.stringify(record.content) === JSON.stringify(blocks[cut]);
   if (same) continue;
   if (record.content !== undefined) {
-    if (record.content.revision === REVISION) {
+    const sourceOnly = JSON.stringify({...record.content, source: ''}) === JSON.stringify({...blocks[cut], source: ''});
+    if (record.content.revision === REVISION && !sourceOnly) {
       if (write) throw new Error(cut + ': holds a different content block of the same revision; bump REVISION');
       console.log(cut + ': the bundled content block differs from the computed one');
       continue;
