@@ -46,9 +46,9 @@ Steps:
 
 Glossary (term: definition):
 - contents: what a stream carries besides its compounds, such as salt, sulfur and metals, per kg of oil or water; screens list them under the composition.
-- salt: chloride salts in crude, counted as mg of sodium chloride per kg of oil; heated, they give an acid that eats a column's top.
-- hydrolysable chloride: chloride bound in the oil itself; washing takes out little of it (`Desalting`: settling number 0.2 of the salt's), and heat turns it into hydrogen chloride.
-- acid number: how acid an oil is, in mg of potassium hydroxide per g of oil; above about 0.5, its acids eat hot steel (the screen's own hint gives 0.5).
+- salt: stable chloride salts in crude, as mg of sodium chloride per kg of oil; a desalter washes most out, and what stays ends in the residue. The `salt` record is the stable salts (sodium chloride), `stranded: heaviest_cut`; `chloride_hydrolysis` uses only `hydrolysable_chloride`, so salt makes no hydrogen chloride in the mod.
+- hydrolysable chloride: chloride bound in the oil; a desalter takes out less of it than of salt (`Desalting`: settling number 0.2 of the salt's; at the design point, 5 % wash water and 120 °C, 76.4 % against 92.8 %). Heated, it gives hydrogen chloride (`chloride_hydrolysis`, from 393 K), which eats a column's top.
+- acid number: how acid an oil is, in mg of potassium hydroxide per g of oil; above about 0.5, its acids eat hot steel (`CorrosionLaw.ACID_ONSET = 0.5`, window 493 to 673 K; the screen's hint `contents_acid.hint` gives 0.5 too).
 - wash water: fresh water mixed into crude ahead of a desalter, a few percent of the oil, to take up its salt; it settles out as brine.
 - sour water pH: how acid the water that condenses at a column's top is; the lower the number, the faster it eats carbon steel.
 - coke fines: small grains of coke made in hot heavy oil and carried along with it; in a vessel they settle out as solid coke.
@@ -76,3 +76,5 @@ Selected with `node tools/merge-lane/affected.mjs select --since ecdd447c6` afte
 - Not run: `LanguageFilesTest` and `UnitTextTest` (they wait for the translation commit); the other selected classes (they read only non-tutorial keys); `SmallCrudeUnitTest` and `SmallUnitRecordingTest` (no recording changed).
 
 Renders: `tmp/tutorial-update/renders/` in the branch's worktree (`solute-step-*.png`, `solute-card-contents-rows.png`, `solute-card-contents-sizes.png`, `solute-terms.png`, `solute-page-desalter.png`, `tour-assembly-operation.png`, `tour-fluid_device-vessel-solute.png` and `-dark`, `page_desalter-stop1.png`).
+
+Corrections from the main thread's review: the definitions of salt and hydrolysable chloride restated from the records (above), and four lines' colon spacing restored. Still open for the main thread: the contents card's salt line ("Heat makes acid water at the sample column's top ... desalt it") gives salt the acid that only the hydrolysable chloride makes. Its numbers come from the sample column, whose acid comes from the hydrolysable chloride. Moving them to the hydrolysable chloride's line changes `Contents.line` and `ContentsCardTest`. Not changed here.
