@@ -99,3 +99,23 @@ The finish proposal uses the same HD-130 and HD-300 meshes as the turbine casing
 The offline renderer samples grain from existing project sprites and blends it in equipment coordinates with lower-frequency variation. Grain strength and direction vary by surface type. The proposal adds no faces or repeated weld marks, and the finish thresholds use the same geometry references in Normal and Low. The render uses its own studio lighting to illustrate the material proposal. In-game texture bindings, player paint, native reflections and shader-pack behavior are outside this preview.
 
 The three review sheets are in `tmp/gas-turbine-finish-preview/`. They show the full 300 MW Heat recovery package and intake face, a matched casing and oil-skid comparison, and all eight combinations of heavy-frame size, exhaust layout and detail level. The comparison reads the same native mesh for both halves of the sheet.
+
+
+## Reference-based casing and injector preview
+
+The owner supplied two close-up photos of an exposed heavy gas turbine. The long compressor now meets a fuller combustion casing, with a taper on the power-turbine casing toward the diffuser. The table gives bare casing diameters in the new model, excluding combustor cans, flanges and service parts. These are estimates from the perspective reference. The diffuser mates to the existing full-bore exhaust interface.
+
+| Casing section | HD-130 previous to revised | HD-300 previous to revised |
+|---|---:|---:|
+| Compressor barrel, maximum | 2.91 m to 2.88 m | 3.63 m to 3.58 m |
+| Combustor housing | 3.50 m to 4.20 m | 4.36 m to 5.23 m |
+| Power turbine, narrow end | 3.89 m to 3.57 m | 4.84 m to 4.45 m |
+| Diffuser at exhaust flange | 4.47 m to 4.47 m | 5.57 m to 5.57 m |
+
+The external fuel nozzle feeds a common circumferential header through the skid valve. Each of the 12 or 14 combustor end covers has a formed branch to a side-entry union on its offset boss. The enlarged housing, accessible end covers and curved takeoffs follow the reference photos. The common header represents the mod's single gas fuel circuit. OEM systems can use multiple circuits and distribute gas inside each cover. [GE Vernova combustion-system design reference, Figure 15](https://www.gevernova.com/content/dam/gepower-pgdp/global/en_US/documents/technical/ger/ger-3568g-dry-low-nox-for-hdgt.pdf)
+
+The cylindrical 2048 × 1024 atlas carries four stationary bolted casing joints, eight flush screw-fastened service covers and four cast pad locations. The albedo, LabPBR normal and specular maps and baked fallback come from one height field. The axial UV follows the casing stations. The angular UV wraps seamlessly around the shaft and keeps the existing split flange and combustor ring clear. The authoring script regenerated the assets byte for byte. The atlas contributes no mesh faces. Each combustor end cover uses six existing BOLT_FACE relief sprites at both detail levels. On HD-300 Normal this replaces 672 prism faces with 84 flat faces.
+
+The scratch models compiled and exported eight scenes. Across 64 placements, the bounds, pipe ports, shaft location and stack mouth match the preceding preview. Sixteen heavy-frame placements have different shell cells. Relative to the previous body mesh, the new geometry adds 456 Normal and 384 Low faces at 130 MW, and 532 Normal and 448 Low faces at 300 MW.
+
+The scratch package and close-up sheets are in `tmp/gas-turbine-normal-preview/`. They include the full 300 MW Heat recovery view, matched before-and-after profile and diameter table, annotated injector branches, and Normal-map and baked fallback comparison. Production texture bindings and in-game behavior are beyond the scope of this visual preview.
