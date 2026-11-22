@@ -19,4 +19,14 @@ Reviewed 2026-11-22 using the native meshes from `1929cda71`, layout revision 13
 - The instrument pickup bends and fittings were checked in the close-ups. The native tube-edge check confirmed the joins in both detail levels, with tube boundary rings limited to the ends buried in the fittings.
 - The 64 north, east, south and west placement records preserve the revision 12 envelope dimensions, fuel, steam and feedwater positions, shaft connections and stack-mouth coordinates.
 
-The drawing book, four overview sheets, four detail sheets and the offline geometry measurements are in `tmp/gas-turbine-fleet-review/`. The review is limited to the static model. In-game flicker and animation remain for the owner's checks. This review includes no production edits.
+The revision 13 drawing book, four overview sheets, four detail sheets and offline geometry measurements are in `tmp/gas-turbine-fleet-review/`.
+
+## Corrections in layout revision 14
+
+- The 130 and 300 MW sampling raceway follows the outside of the shoulder on two steel stand-offs, then turns in above the collar. Its closest gap to the stiffener geometry is 67 mm across both exhaust routes and both detail levels.
+- Both feet of each compact direct-stack duct bear between the duct floor and plinth. They clear the anchor flange by at least 40 mm.
+- The exterior panel under the turbine-side inlet closes the full-width 0.20 m strip on all 16 heat-recovery variants. The roof support-cap check still passes.
+- The ring-platform brackets support the ladder threshold at both shared edges. All eight heavy-frame meshes are clear of the duplicate bracket overlaps.
+- The casing ledge caps follow the faceted rim at the flange. The combined cap and annulus area is preserved and all 32 meshes are clear of the four coplanar face pairs.
+
+Java 21 compilation and the static mesh checks covered all 32 variants. The new drawing book includes four views per variant. All 64 placements retain their bounds, process ports, shaft connections and stack mouths. The rerouted heavy-frame conduit changes occupied shell cells in 16 placements, reflected in revision 14 and the five layout reference rows. The corrected drawing book and matched close-ups are in `tmp/gas-turbine-fleet-fixes/`. The owner is handling model test suites and in-game checks.
