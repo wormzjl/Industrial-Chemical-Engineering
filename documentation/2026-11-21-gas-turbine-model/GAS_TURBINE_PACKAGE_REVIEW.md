@@ -176,3 +176,9 @@ The elevation sheet compares all six ratings at one scale. The close-up sheet pa
 The short circular sleeve passes turbine exhaust from the diffuser to the rectangular duct. Use the same casing material and finish on the circular sleeve and the turbine body. The adapter plate and rectangular duct retain their separate finishes.
 
 The revised offline drawings identify each rating by rated shaft duty in MW. The 50 MW heat-recovery close-up compares the outlet finish from the same viewpoint. Across the 32 exports for all ratings, both exhaust routes and both detail levels, only the outlet sleeve material changed. Mesh vertices, face counts and exported connections matched the preceding preview.
+
+### Turbine exhaust joint
+
+With the diffuser and outlet sleeve drawn in one casing finish, the horizontal split flange ended visibly on a smooth surface without a mating part. The revised preview seats both split flanges against a pair of shallow circumferential flanges where the diffuser and round sleeve meet. The flange rims and recessed gasket sit outside the existing gas opening. The fasteners use the equipment mesh's relief bolt faces. The round sleeve still meets the rectangular duct at the existing adapter. Bolted rear exhaust interfaces appear in the manufacturer examples. [GE Energy exhaust system service guide](https://www.gevernova.com/content/dam/gepower-pgdp/global/en_US/documents/technical/ger/ger-4610-exhaust-system-upgrade-options-for-hdgt.pdf)
+
+The offline source compiled and exported for all eight ratings, both exhaust routes and both detail levels. The 32 export comparisons retain the rectangular duct geometry, package envelope, and process and shaft connection coordinates. The joint and revised split ledge add 126–372 faces at Normal detail and 126–204 at Low. The 50 MW before-and-after drawing is `tmp/gas-turbine-small-compressor-preview/turbine-exhaust-outlet-joint.png`.
