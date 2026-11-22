@@ -66,10 +66,10 @@ stream and a column's products read the same numbers.
 |---|---|---|
 | [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1496 |
 | [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start: `account`, `salt`, the speciation exchange (`exchange`, `speciate`, `fugacityPerMole`), `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE` | 635 |
-| [`science/fluid/network/SaltEntry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SaltEntry.java) | The salt law's inputs at a vessel (`plan`) and what the pass did with it (`reading`) | 134 |
-| [`science/fluid/network/DesalterField`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterField.java) | A desalter's field: its power and the drops it leaves (`drops`); [process-control.md](process-control.md) | 75 |
+| [`science/fluid/network/SaltEntry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SaltEntry.java) | The salt law's inputs at a vessel (`plan`) and what the pass did with it (`reading`) | 135 |
+| [`science/fluid/network/DesalterField`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterField.java) | A desalter's field: its power and the drops it leaves (`drops`); [process-control.md](process-control.md) | 112 |
 | [`science/fluid/network/CrackingCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrackingCoil.java), [`SurfaceCoking`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SurfaceCoking.java) | The hot coil in the engine's job (`apply`, `accounts`); what the threshold coking law reads from a fluid | 278, 99 |
-| [`runtime/fluid/Reactions`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Reactions.java) | The sites and their coefficients at the walls' cadence: `plan(island)`, `side`, `passage`, `gasPassage`, `volumeFlow`, `depositRate`, the decoking screen; `EVALUATIONS`, `MOVE`, `HOT`, `WARM`, `CRACK_SCREEN` | 1038 |
+| [`runtime/fluid/Reactions`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Reactions.java) | The sites and their coefficients at the walls' cadence: `plan(island)`, `side`, `passage`, `gasPassage`, `volumeFlow`, `depositRate`, the decoking screen; `EVALUATIONS`, `MOVE`, `HOT`, `WARM`, `CRACK_SCREEN` | 1042 |
 | [`runtime/fluid/AccountTags`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/AccountTags.java) | A column station's or a still's account tags by tag id, saved in the facts (`onAxis`, `of`) | 65 |
 
 ## Main flow
@@ -212,7 +212,9 @@ stream and a column's products read the same numbers.
   (0.2); no oil flow gives `X = E`. `SaltEntry.plan` reads a vessel's last committed interval (a reservoir with a geometry,
   not fixed, not open, no pool or tower, holding oil): `W` the free water's mass over the oil's over every link into it, `Q`
   the oil volume that left per second (what entered where nothing left), `v_s` from `Separation.settling` with the brine
-  drop of `DesalterField.drops` (`Separation.FIELD`, 2.2 mm, with the field on; `NO_FIELD`, 0.1 mm, otherwise), the oil's
+  drop of `DesalterField.drops` at the oil's viscosity (with the field on, `DesalterField.field`: 50 µm grown by
+  coalescence to `exp(G (1.47 mPa s / mu)^0.968)` times, 2.2 mm at the design viscosity and below, 0.1 mm at the least;
+  `NO_FIELD`, 0.1 mm, otherwise), the oil's
   density and viscosity (with its particles), the water's density, and `A` the oil layer's plan area at its mid-height.
   `Reactions` plans a `TagPlan.Entry` (`X_salt`, `X_hyd`, `N`, `W`) where a share is above 0. In the pass
   (`Planned.entry`) an oil carrier keeps `1 − X` of what it moves on each link into a vessel that ends with free water;
@@ -250,4 +252,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `e93e91394`, 2026-11-22.
+**Snapshot:** `21fad9a23`, 2026-11-23.
