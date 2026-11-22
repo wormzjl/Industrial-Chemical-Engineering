@@ -1561,14 +1561,14 @@ public final class SimulatorRender {
         sheet(out, "even-respread-residue-light-cut", 464, 254, List.of("RESIDUE: its lightest cut's row hovered"), List.of(hovered));
     }
 
-    /** Prints the CRUDE feed's salt and hydrolysable chloride per kg of oil, the Crude group's Salt (the Contents' PTB), and what typing 45.7 PTB writes. */
+    /** Prints the CRUDE feed's salt and hydrolysable chloride per kg of oil, the Crude group's Salt (the Contents' mg of sodium chloride per kg), and what typing 150.0 writes. */
     private static void wp8eCrude(Flowsheet sheet) {
         var axis = com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(CATALOG, FLUIDS.model());
         var feed = sheet.streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
         var moles = new double[FLUIDS.axis().size()];
         for (var e : feed.amounts().entrySet()) moles[FLUIDS.axis().indexOf(e.getKey())] = e.getValue();
         var salt = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
-        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, FLUIDS.axis(), feed.crude(), moles, salt, 45.7))) {
+        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, FLUIDS.axis(), feed.crude(), moles, salt, 150.0))) {
             var model = axis.tags();
             var tags = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(model, FLUIDS.axis(), crude, moles);
             double oil = 0, s = 0, h = 0;
@@ -1580,7 +1580,7 @@ public final class SimulatorRender {
                 h += tags.get(th, c);
             }
             var r = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.reading(axis, FLUIDS.axis(), crude, moles);
-            System.out.printf(java.util.Locale.ROOT, "wp8e CRUDE targets %s factors %s: salt %.4g kg/kg oil (%.1f mg/kg), hydrolysable_chloride %.4g kg/kg (%.1f mg/kg); Contents salt %.2f PTB, hydrolysable %.1f mg/kg%n",
+            System.out.printf(java.util.Locale.ROOT, "wp8e CRUDE targets %s factors %s: salt %.4g kg/kg oil (%.1f mg/kg), hydrolysable_chloride %.4g kg/kg (%.1f mg/kg); Contents salt %.2f mg NaCl/kg, hydrolysable %.1f mg/kg%n",
                     crude.targets(), crude.factors(), s / oil, 1e6 * s / oil, h / oil, 1e6 * h / oil, r.salt(), r.hydrolysableChloride());
         }
     }

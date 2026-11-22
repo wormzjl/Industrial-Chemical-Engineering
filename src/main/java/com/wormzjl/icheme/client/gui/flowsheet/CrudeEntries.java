@@ -1,10 +1,10 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
-import com.wormzjl.icheme.client.gui.common.DeviceMeters;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.SheetTags;
 import com.wormzjl.icheme.science.solute.StockContents;
 import com.wormzjl.icheme.science.solute.TagKind;
+import com.wormzjl.icheme.science.solute.TagUnits;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,10 +38,8 @@ public final class CrudeEntries {
         var model = axis.tags();
         var out = new ArrayList<Entry>();
         int[] index = {axis.sulfur(), axis.nickel(), axis.vanadium(), axis.asphaltenes(), axis.salt(), axis.hydrolysable(), axis.acid()};
-        String[] names = {"sulfur", "nickel", "vanadium", "asphaltenes", "salt", "hydrolysable", "acid"};
-        String[] units = {"wt%", "mg/kg", "mg/kg", "wt%", "PTB", "mg/kg", DeviceMeters.ACID_UNIT};
-        int[] digits = {2, 1, 1, 2, 1, 1, 2};
-        for (int i = 0; i < index.length; i++) if (index[i] >= 0) out.add(new Entry(model.tags().get(index[i]).id(), names[i], units[i], digits[i]));
+        TagUnits.Unit[] units = {TagUnits.SULFUR, TagUnits.NICKEL, TagUnits.VANADIUM, TagUnits.ASPHALTENES, TagUnits.SALT, TagUnits.HYDROLYSABLE, TagUnits.ACID};
+        for (int i = 0; i < index.length; i++) if (index[i] >= 0) out.add(new Entry(model.tags().get(index[i]).id(), units[i].key(), units[i].unit(), units[i].decimals()));
         return out;
     }
 
@@ -72,7 +70,7 @@ public final class CrudeEntries {
         if (!(oil > 0)) return null;
         try {
             var tags = SheetTags.crude(model, components, crude, moles);
-            return StockContents.of(axis, new StockContents.Stock(tags, moles, oil, Double.NaN, 0, 0, Double.NaN));
+            return StockContents.of(axis, new StockContents.Stock(tags, moles, oil, 0, 0, Double.NaN));
         } catch (RuntimeException refused) {
             return null;
         }

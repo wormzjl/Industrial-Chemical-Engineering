@@ -14,10 +14,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>The oil is the stock's hydrocarbon carriers (formula with carbon and no N, O, S or Cl; the water left out), by their
  * whole moles, liquid and vapour: a bound tag rides both. Every oil row is a sum over the oil carriers of the tag's kg, over
- * the oil's kg. Salt is PTB, pounds of sodium chloride per thousand barrels: the chlorine of {@code salt} and
- * {@code hydrolysable_chloride} on the oil carriers over the oil's standard volume (each carrier's standard liquid density
- * from its property record, at 60 °F), at {@link #CHLORINE_PER_PTB}; where a carrier has no standard density, the oil liquid's
- * own volume at the stock's state.</p>
+ * the oil's kg. Salt is mg of sodium chloride per kg of oil: the chlorine of {@code salt} and {@code hydrolysable_chloride} on
+ * the oil carriers over the oil's kg, times {@link TagUnits#SODIUM_CHLORIDE_PER_CHLORINE} (the owner, 2026-11-22: no imperial
+ * units, one unit per tag; no density enters). Every row's unit and scale is {@link TagUnits}'.</p>
  *
  * <p>The water's pH is {@link Speciation#acidSidePh} on the inputs the wall's digest takes (Integrity.digest,
  * CorrosionStandard.digest): the strong acid's compound moles plus its ion tag, the base's, the caustic, the aqueous liquid's
@@ -28,31 +27,28 @@ public final class StockContents {
     private StockContents() {
     }
 
-    /** kg of chlorine per m³ of oil in one PTB: 1 lb of NaCl per 1 000 bbl (0.45359237 kg / 158.987 m³) times 35.453 / 58.443 (plan 5.1). */
-    public static final double CHLORINE_PER_PTB = 0.45359237 / 158.987295 * 35.453 / 58.443;
     /** The share of the stock's moles below which its oil liquid or its free water counts as none (CorrosionStandard.TRACE). */
     public static final double TRACE = 1e-9;
 
     /**
-     * A tag axis with what the readings need, built once per model: the oil carriers, each carrier's standard liquid density
-     * (kg/m³; NaN for none), the rows' tag indices (-1 where the axis lacks one), and the speciation plan's strong acid, its
-     * base and the caustic (-1 for none).
+     * A tag axis with what the readings need, built once per model: the oil carriers, the rows' tag indices (-1 where the axis
+     * lacks one), and the speciation plan's strong acid, its base and the caustic (-1 for none).
      */
-    public record Axis(TagModel tags, boolean[] oil, double[] standardDensity, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
+    public record Axis(TagModel tags, boolean[] oil, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
                        int cracked, int salt, int hydrolysable, int fines, int acid, int acidCompound, int acidIon, int baseCompound, int baseIon, int caustic) {
         public Axis {
             Objects.requireNonNull(tags);
-            if (oil.length != tags.carrierCount() || standardDensity.length != tags.carrierCount()) throw new IllegalArgumentException("stock contents: arrays on another axis than the tags'");
-            oil = oil.clone(); standardDensity = standardDensity.clone();
+            if (oil.length != tags.carrierCount()) throw new IllegalArgumentException("stock contents: arrays on another axis than the tags'");
+            oil = oil.clone();
         }
 
         /**
          * The axis of {@code tags} with {@code formulas} (atoms of C, H, N, O, S and optionally Cl per molecule, on its conserved
-         * order) and {@code standardDensities} (kg/m³, NaN for none).
+         * order).
          */
-        public static Axis of(TagModel tags, double[][] formulas, double[] standardDensities) {
+        public static Axis of(TagModel tags, double[][] formulas) {
             int n = tags.carrierCount();
-            if (formulas.length != n || standardDensities.length != n) throw new IllegalArgumentException("stock contents: " + n + " carriers, " + formulas.length + " formulas and " + standardDensities.length + " densities");
+            if (formulas.length != n) throw new IllegalArgumentException("stock contents: " + n + " carriers, " + formulas.length + " formulas");
             var oil = new boolean[n];
             for (int c = 0; c < n; c++) {
                 var f = formulas[c];
@@ -68,7 +64,7 @@ public final class StockContents {
                 }
                 caustic = plan.caustic();
             }
-            return new Axis(tags, oil, standardDensities, tags.indexOf("sulfur"), tags.indexOf("nickel"), tags.indexOf("vanadium"), tags.indexOf("asphaltenes"),
+            return new Axis(tags, oil, tags.indexOf("sulfur"), tags.indexOf("nickel"), tags.indexOf("vanadium"), tags.indexOf("asphaltenes"),
                     tags.indexOf("resins"), tags.indexOf("cracked"), tags.indexOf("salt"), tags.indexOf("hydrolysable_chloride"), tags.indexOf("coke_fines"),
                     tags.indexOf("acid"), acidCompound, acidIon, baseCompound, baseIon, caustic);
         }
@@ -82,16 +78,17 @@ public final class StockContents {
 
     /**
      * One stock: its tags (null: its default contents, {@code tags.defaults(moles)}), its moles on the conserved axis (the water
-     * last), its oil liquid's moles and volume (m³, the fallback basis of PTB), its aqueous liquid's moles and water (kg), and
-     * water's ionisation constant at its temperature (NaN: no pH).
+     * last), its oil liquid's moles, its aqueous liquid's moles and water (kg), and water's ionisation constant at its
+     * temperature (NaN: no pH).
      */
-    public record Stock(@Nullable TagSet tags, double[] moles, double oilLiquidMoles, double oilLiquidVolume, double aqueousMoles, double aqueousWaterKg, double kw) {
+    public record Stock(@Nullable TagSet tags, double[] moles, double oilLiquidMoles, double aqueousMoles, double aqueousWaterKg, double kw) {
         public Stock { Objects.requireNonNull(moles); }
     }
 
     /**
      * The readings (NaN for none): sulfur, asphaltenes, resins and {@code cracked} (with {@code cracked_paid}), wt% of the oil; nickel, vanadium,
-     * hydrolysable chloride (as Cl) and coke fines, mg per kg of oil; the acid number, mg KOH per g; salt, PTB; {@code ph}, the free
+     * hydrolysable chloride (as Cl) and coke fines, mg per kg of oil; the acid number, mg KOH per g; salt, mg of sodium chloride
+     * per kg of oil (the chlorine of the salt and the hydrolysable chloride, {@link TagUnits#salt}); {@code ph}, the free
      * water's pH on the law's acid side ({@link #ph}: the wall's pH, not the full speciation's). {@code stated} is false where the stock had no tags and its default contents were read.
      */
     public record Reading(double sulfur, double nickel, double vanadium, double asphaltenes, double resins, double cracked, double hydrolysableChloride,
@@ -100,27 +97,14 @@ public final class StockContents {
         public boolean oil() { return !Double.isNaN(sulfur) || !Double.isNaN(asphaltenes) || !Double.isNaN(salt); }
     }
 
-    /**
-     * The standard volume of the oil carriers in {@code moles} (m³ at 60 °F, each carrier's standard liquid density): the
-     * basis of PTB. NaN where an oil carrier present has no standard density (a stock then takes its oil liquid's own volume).
-     */
-    public static double standardVolume(Axis axis, double[] moles) {
+    /** The kg of the oil carriers in {@code moles}: the basis of every oil row. */
+    public static double oilKg(Axis axis, double[] moles) {
         var model = axis.tags();
-        double volume = 0;
-        for (int c = 0; c < moles.length && c < axis.oil().length; c++) {
-            if (!axis.oil()[c]) continue;
-            double kg = amount(moles[c]) * model.molarMassAt(c), rho = axis.standardDensity()[c];
-            if (rho > 0 && Double.isFinite(rho)) volume += kg / rho;
-            else if (kg > 0) return Double.NaN;
-        }
-        return volume;
+        double kg = 0;
+        for (int c = 0; c < moles.length && c < axis.oil().length; c++) if (axis.oil()[c]) kg += amount(moles[c]) * model.molarMassAt(c);
+        return kg;
     }
 
-    /** {@code chlorine} kg on the oil carriers of {@code moles} in PTB, as the Contents' salt row states it; NaN where the standard volume is none. */
-    public static double ptb(Axis axis, double chlorine, double[] moles) {
-        double volume = standardVolume(axis, moles);
-        return volume > 0 ? chlorine / volume / CHLORINE_PER_PTB : Double.NaN;
-    }
 
     /** The readings of {@code stock} on {@code axis}; null where it holds no moles, or neither an oil liquid nor free water above {@link #TRACE}. */
     public static @Nullable Reading of(Axis axis, Stock stock) {
@@ -135,21 +119,18 @@ public final class StockContents {
         if (!oil && !wet) return null;
         boolean stated = stock.tags() != null;
         var held = stated ? stock.tags() : model.defaults(moles);
-        double oilKg = 0;
-        for (int c = 0; c < moles.length; c++) if (axis.oil()[c]) oilKg += amount(moles[c]) * model.molarMassAt(c);
+        double oilKg = oilKg(axis, moles);
         boolean basis = oil && oilKg > 0 && Double.isFinite(oilKg);
-        double standardVolume = standardVolume(axis, moles);
-        double volume = Double.isNaN(standardVolume) ? stock.oilLiquidVolume() : standardVolume;
         double chlorine = sum(axis, held, axis.salt()) + sum(axis, held, axis.hydrolysable());
-        double salt = !basis || axis.salt() < 0 || !(volume > 0) ? Double.NaN : chlorine / volume / CHLORINE_PER_PTB;
+        double salt = !basis || axis.salt() < 0 ? Double.NaN : TagUnits.salt(chlorine, oilKg);
         double ph = wet ? ph(axis, held, moles, stock.aqueousWaterKg(), stock.kw()) : Double.NaN;
         // T3 stage 2: the cracked row counts what a hot coil cracked and paid the heat of too (cracked_paid).
-        double cracked = axis.cracked() < 0 || !basis ? Double.NaN : 100 * (sum(axis, held, axis.cracked()) + sum(axis, held, model.indexOf(CrackingPlan.PAID))) / oilKg;
-        return new Reading(row(axis, held, axis.sulfur(), oilKg, basis, 100), row(axis, held, axis.nickel(), oilKg, basis, 1e6), row(axis, held, axis.vanadium(), oilKg, basis, 1e6),
-                row(axis, held, axis.asphaltenes(), oilKg, basis, 100), row(axis, held, axis.resins(), oilKg, basis, 100), cracked,
-                row(axis, held, axis.hydrolysable(), oilKg, basis, 1e6), row(axis, held, axis.fines(), oilKg, basis, 1e6),
-                // kg of KOH per kg of oil is g per g; mg KOH per g is 1000 times it.
-                row(axis, held, axis.acid(), oilKg, basis, 1e3), salt, ph, stated);
+        double cracked = axis.cracked() < 0 || !basis ? Double.NaN : TagUnits.CRACKED.scale() * (sum(axis, held, axis.cracked()) + sum(axis, held, model.indexOf(CrackingPlan.PAID))) / oilKg;
+        return new Reading(row(axis, held, axis.sulfur(), oilKg, basis, TagUnits.SULFUR), row(axis, held, axis.nickel(), oilKg, basis, TagUnits.NICKEL),
+                row(axis, held, axis.vanadium(), oilKg, basis, TagUnits.VANADIUM), row(axis, held, axis.asphaltenes(), oilKg, basis, TagUnits.ASPHALTENES),
+                row(axis, held, axis.resins(), oilKg, basis, TagUnits.RESINS), cracked,
+                row(axis, held, axis.hydrolysable(), oilKg, basis, TagUnits.HYDROLYSABLE), row(axis, held, axis.fines(), oilKg, basis, TagUnits.FINES),
+                row(axis, held, axis.acid(), oilKg, basis, TagUnits.ACID), salt, ph, stated);
     }
 
     /**
@@ -167,9 +148,9 @@ public final class StockContents {
     }
 
     /** Tag {@code t}'s kg on the oil carriers of {@code held}, times {@code scale}, over {@code oilKg}; NaN without the tag or a basis. */
-    private static double row(Axis axis, TagSet held, int t, double oilKg, boolean basis, double scale) {
+    private static double row(Axis axis, TagSet held, int t, double oilKg, boolean basis, TagUnits.Unit unit) {
         if (t < 0 || !basis) return Double.NaN;
-        return scale * sum(axis, held, t) / oilKg;
+        return unit.scale() * sum(axis, held, t) / oilKg;
     }
 
     /** Tag {@code t}'s kg on the oil carriers of {@code held}, in index order; 0 without the tag. A debt counts as 0. */

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.solute.StockContents;
+import com.wormzjl.icheme.science.solute.TagUnits;
 
 /**
  * A desalter's status clause (batch 2026-11-16-solute-reaction-system, WP6 P4, the owner's order): said once, first of the
@@ -19,13 +20,13 @@ public final class DesalterStatus {
 
     /**
      * A desalter's readings from the salt law's {@code salt} over the last slice (P4b): the wash water ratio, the salt in and out
-     * with the oil in PTB as the Contents' salt row states it (the chlorine of {@code salt} and {@code hydrolysable_chloride} on
-     * the oil that entered, {@link StockContents#ptb}), and the share of that chlorine removed; out is in times one less the
+     * with the oil in mg of sodium chloride per kg of oil as the Contents' salt row states it (the chlorine of {@code salt} and
+     * {@code hydrolysable_chloride} on the oil that entered, {@link TagUnits#salt}), and the share of that chlorine removed; out is in times one less the
      * share. All four null where no oil entered or no chloride came with it: empty meters, never 0 %.
      */
     public static FluidView.Desalter readings(boolean powered, boolean gas, com.wormzjl.icheme.science.fluid.network.SaltEntry.Reading salt, @org.jetbrains.annotations.Nullable StockContents.Axis axis) {
         double chlorine = salt.saltIn() + salt.hydrolysableIn();
-        double in = axis == null ? Double.NaN : StockContents.ptb(axis, chlorine, salt.oilIn());
+        double in = axis == null ? Double.NaN : TagUnits.salt(chlorine, StockContents.oilKg(axis, salt.oilIn()));
         if (!(chlorine > 0) || !(in > 0) || !Double.isFinite(in)) return new FluidView.Desalter(powered, gas, null, null, null, null);
         double removed = Math.min(1, Math.max(0, (salt.saltRemoved() + salt.hydrolysableRemoved()) / chlorine));
         return new FluidView.Desalter(powered, gas, salt.wash(), in, in * (1 - removed), removed);

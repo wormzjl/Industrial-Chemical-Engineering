@@ -91,14 +91,16 @@ final class CrudePagesTest {
         System.out.println(line);
         // The hydrolysable chloride is the file's target, 91 mg/kg x 0.1667, as Cl.
         assertEquals("15.2", door.values().get("crude/hydrolysable_chloride"));
-        // Salt is the Contents' PTB of both chloride tags: 45.7 for the bundled medium crude (38.1 of it the salt tag's).
-        assertEquals("45.7", door.values().get("crude/salt"));
-        // Typing that 45.7 writes back the same two tags: the salt target to the shown digits, the hydrolysable target held.
+        // Salt is the Contents' salt of both chloride tags, as sodium chloride: 150.0 mg/kg for the bundled medium crude (125.0
+        // of it the salt tag's; 45.7 and 38.1 PTB before the owner's metric units).
+        assertEquals("150.0", door.values().get("crude/salt"));
+        // Typing that 150.0 writes back the same two tags: the salt target to the shown digits, the hydrolysable target held.
         var axis = StreamContents.axis(SheetFixture.FLUIDS.model());
         var feed = Samples.CRUDE.sheet().streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
         var salt = CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
-        var typed = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles(feed), salt, 45.7);
-        assertEquals(91e-6 * (1 - .1667), typed.targets().get("salt"), .2e-6, "the salt target, to the 0.1 PTB shown (0.2 mg/kg)");
+        var typed = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles(feed), salt, 150.0);
+        assertEquals("mg/kg", salt.unit());
+        assertEquals(91e-6 * (1 - .1667), typed.targets().get("salt"), .04e-6, "the salt target, to the 0.1 mg/kg of sodium chloride shown (0.03 mg of Cl per kg)");
         assertEquals(91e-6 * .1667, typed.targets().get("hydrolysable_chloride"), 0, "the hydrolysable target held");
         SimulatorColumnsTest.assertDoorFits(texts.measure, door, "the crude feed's door");
         // A feed that states no crude: a key that states one, and no entry.
@@ -244,7 +246,7 @@ final class CrudePagesTest {
         var reading = CrudeEntries.reading(axis, names, crude, moles);
         assertEquals(contents.sulfur(), reading.sulfur(), 1e-9 * contents.sulfur(), "the whole crude's sulfur is the copied stream's");
         assertEquals(contents.nickel(), reading.nickel(), 1e-9 * contents.nickel(), "and its nickel");
-        System.out.printf(Locale.ROOT, "PASTE_A RESIDUE %d tags on %d carriers: sulfur %.4f wt%%, nickel %.2f mg/kg, salt %.3f PTB%n",
+        System.out.printf(Locale.ROOT, "PASTE_A RESIDUE %d tags on %d carriers: sulfur %.4f wt%%, nickel %.2f mg/kg, salt %.3f mg NaCl/kg%n",
                 crude.carriers().size(), contents.carriers().size(), reading.sulfur(), reading.nickel(), reading.salt());
         // A typed value scales the stated sulfur by one ratio: each carrier's sulfur moves by the same factor; 0 clears it.
         var sulfur = CrudeEntries.entries(axis).getFirst();

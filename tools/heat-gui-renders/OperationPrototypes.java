@@ -129,15 +129,14 @@ final class OperationPrototypes {
         var crude = new com.wormzjl.icheme.science.flowsheet.Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(),
                 salted ? Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667) : Map.of());
         var set = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(tags, names, crude, moles);
-        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, oil, Double.NaN, 0, 0, Double.NaN);
+        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, oil, 0, 0, Double.NaN);
         var reading = com.wormzjl.icheme.science.solute.StockContents.of(axis, stock);
         var carriers = new ArrayList<OperationView.Carrier>();
         for (var c : com.wormzjl.icheme.science.solute.StockContents.carriers(axis, stock)) {
             var shares = new ArrayList<OperationView.Share>();
             for (int t = 0; t < tags.tagCount(); t++) if (c.at(t) > 0) shares.add(new OperationView.Share(tags.tags().get(t).id(), c.at(t)));
             if (shares.isEmpty()) continue;
-            double rho = axis.standardDensity()[c.carrier()];
-            carriers.add(new OperationView.Carrier(names.get(c.carrier()), shares, rho > 0 ? rho : Double.NaN, c.carrier() == tags.water()));
+            carriers.add(new OperationView.Carrier(names.get(c.carrier()), shares, c.carrier() == tags.water()));
         }
         return new OperationView.Tagged(kind, 0, reading, carriers);
     }

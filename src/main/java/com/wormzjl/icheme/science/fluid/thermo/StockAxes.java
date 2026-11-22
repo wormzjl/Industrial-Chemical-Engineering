@@ -2,7 +2,6 @@ package com.wormzjl.icheme.science.fluid.thermo;
 
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.StockContents;
-import java.util.List;
 
 /**
  * The network package's columns a stock's readings stand on, in a model's conserved order, by component name (moved from
@@ -28,36 +27,10 @@ public final class StockAxes {
     }
 
     /**
-     * Package {@code packageId}'s standard liquid densities, kg/m³, in its conserved order: each property record's
-     * {@code standard_liquid_density_kg_per_m3} (at its standard temperature, 60 °F for the cuts), NaN for the water.
-     */
-    public static double[] standardLiquidDensities(MaterialCatalog catalog, String packageId) {
-        var p = catalog.requirePackage(packageId);
-        var names = catalog.conservedComponents(packageId);
-        var out = new double[names.size()];
-        for (int k = 0; k < names.size() - 1; k++) out[k] = p.properties().get(p.components().indexOf(names.get(k))).density();
-        out[out.length - 1] = Double.NaN;
-        return out;
-    }
-
-    /**
-     * The stock readings' axis of {@code model} (WP9 P1): its tag model, the package's formulas and standard liquid densities
-     * in its conserved order, by component name. Throws where the catalog cannot give them.
+     * The stock readings' axis of {@code model} (WP9 P1): its tag model and the package's formulas in its conserved order, by
+     * component name. Throws where the catalog cannot give them.
      */
     public static StockContents.Axis contents(MaterialCatalog catalog, FluidThermodynamics model) {
-        String id = FluidMaterialCatalog.networkPackage(catalog);
-        var names = catalog.conservedComponents(id);
-        var components = model.components();
-        var densities = onModel(standardLiquidDensities(catalog, id), names, components, Double.NaN);
-        return StockContents.Axis.of(model.tagModel(), formulas(catalog, model), densities);
-    }
-
-    private static double[] onModel(double[] values, List<String> names, List<String> components, double missing) {
-        var out = new double[components.size()];
-        for (int c = 0; c < out.length; c++) {
-            int i = names.indexOf(components.get(c));
-            out[c] = i < 0 ? missing : values[i];
-        }
-        return out;
+        return StockContents.Axis.of(model.tagModel(), formulas(catalog, model));
     }
 }

@@ -1,8 +1,8 @@
 {
   "crude": "medium_crude",
   "contents": {
-    "salt_ptb": 45.73967778608047,
-    "hydrolysable_chloride_mg_per_kg": 15.169699999999994,
+    "salt_mg_per_kg": 150.01023890784978,
+    "hydrolysable_chloride_mg_per_kg": 15.169699999999995,
     "sulfur_wt_percent": 1.4999999999999998,
     "asphaltenes_wt_percent": 3.999999999999999,
     "resins_wt_percent": 5.999999999999998,

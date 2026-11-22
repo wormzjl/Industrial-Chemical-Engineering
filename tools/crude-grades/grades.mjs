@@ -28,8 +28,8 @@ const DILBIT = {id: 'oil_sand_dilbit', label: 'Oil-sand dilbit', apiReal: 21.5, 
  * Each grade's whole-crude contents (batch 2026-11-16-solute-reaction-system, WP3b): its sulfur is the specification's; its
  * resins and asphaltenes, wt%, the ECCC fresh oil named (Bakken 1969.1, Alaska North Slope [2015] 2713.1, Western Canadian
  * Select 2709.1, Cold Lake Blend Winter [2015] 2712); its acid number, mg KOH/g, the grade's own (r3, batch
- * 2026-11-16-solute-reaction-system tag spread: the values the fouling and corrosion plan took for the four grades); 50 PTB of
- * salt, 150 mg of NaCl or 91 mg of chloride per kg, one sixth hydrolysable. The catalog fits the tags' factors to these targets
+ * 2026-11-16-solute-reaction-system tag spread: the values the fouling and corrosion plan took for the four grades); salt of
+ * 150 mg of NaCl or 91 mg of chloride per kg (the plan's 50 PTB), one sixth hydrolysable. The catalog fits the tags' factors to these targets
  * on the grade's own cut amounts.
  */
 export const CONTENT = {

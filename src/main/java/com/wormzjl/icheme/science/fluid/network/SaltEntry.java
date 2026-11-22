@@ -28,8 +28,8 @@ public final class SaltEntry {
     /**
      * What the law did at a vessel over an interval, kg: the {@code salt} and {@code hydrolysable_chloride} that entered on the
      * oil carriers, what of each left the oil for the water, the wash water ratio {@code W}, and the moles of each carrier the
-     * same links moved in (index by carrier, the water's left 0; empty for {@link #NONE}): the basis a page states PTB on
-     * ({@code StockContents.ptb}).
+     * same links moved in (index by carrier, the water's left 0; empty for {@link #NONE}): the oil a page states the salt on
+     * ({@code StockContents.oilKg}).
      */
     public record Reading(double saltIn, double saltRemoved, double hydrolysableIn, double hydrolysableRemoved, double wash, double[] oilIn) {
         public static final Reading NONE = new Reading(0, 0, 0, 0, 0, new double[0]);

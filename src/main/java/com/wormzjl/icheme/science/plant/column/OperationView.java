@@ -56,8 +56,8 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         }
     }
 
-    /** One carrier's own tags: its component id, kg of each tag per kg of it, its standard density, kg/m³ (NaN: none), and whether it is the water. */
-    public record Carrier(String component, List<Share> tags, double standardDensity, boolean water) {
+    /** One carrier's own tags: its component id, kg of each tag per kg of it, and whether it is the water. */
+    public record Carrier(String component, List<Share> tags, boolean water) {
         public Carrier {
             Objects.requireNonNull(component, "component");
             tags = List.copyOf(tags);

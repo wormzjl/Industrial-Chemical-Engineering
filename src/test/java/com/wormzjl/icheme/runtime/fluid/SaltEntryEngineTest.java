@@ -130,7 +130,7 @@ class SaltEntryEngineTest {
         for (var t : r.pipeTransfers()) if (t.pipeId() == pipe) stream = t.forward();
         var rows = stream.phaseMoles(); var mw = MODEL.molecularWeights();
         double oil = 0, aqueous = 0; for (int c = 0; c < mw.length; c++) { oil += rows[0][c]; aqueous += rows[1][c]; }
-        return StockContents.of(AXIS, new StockContents.Stock(kg, stream.componentMoles(), oil, stream.phaseVolumes()[0], aqueous, rows[1][WATER] * mw[WATER], 1e-14));
+        return StockContents.of(AXIS, new StockContents.Stock(kg, stream.componentMoles(), oil, aqueous, rows[1][WATER] * mw[WATER], 1e-14));
     }
     /** The feed's contents, as the page reads a stock: its tags over its moles, its oil liquid and its free water. */
     private static StockContents.Reading feed(PassiveNetwork graph) {
@@ -138,7 +138,7 @@ class SaltEntryEngineTest {
         int oil = state.slot(FluidThermodynamics.OIL), aq = state.slot(FluidThermodynamics.AQUEOUS);
         double oilMoles = 0, aqMoles = 0;
         for (int c = 0; c < mw.length; c++) { if (oil >= 0) oilMoles += state.amountsView(oil)[c]; if (aq >= 0) aqMoles += state.amountsView(aq)[c]; }
-        return StockContents.of(AXIS, new StockContents.Stock(node.inventory().tags(), node.inventory().moles(), oilMoles, FluidThermodynamics.phaseVolume(state, FluidThermodynamics.OIL), aqMoles,
+        return StockContents.of(AXIS, new StockContents.Stock(node.inventory().tags(), node.inventory().moles(), oilMoles, aqMoles,
                 aq < 0 ? 0 : state.amountsView(aq)[WATER] * mw[WATER], 1e-14));
     }
     /** A tag's kg on the oil carriers booked at {@code id} in {@code direction}. */
@@ -175,8 +175,8 @@ class SaltEntryEngineTest {
      * The design point: 0.204 m³/s of oil through the built desalter with its field on and 5 % wash water. Fourteen intervals of
      * 600 s settle the oil it holds (its 745 s residence: each interval leaves 0.553 of the excess, 0.3 % of the salt out at
      * the last); over the last, the salt and the hydrolysable chloride on the oil it draws are 1 - X of what the feed brings,
-     * X the law's at the planned N and W, within 2 %, and what the vessel's oil lost is the rest, exactly. The oil out's PTB
-     * counts both tags: the plan's 7.6 PTB took X_salt for all of it, the hydrolysable chloride leaves at X_hyd.
+     * X the law's at the planned N and W, within 2 %, and what the vessel's oil lost is the rest, exactly. The oil out's salt
+     * counts both tags: the plan's 24.9 mg/kg (7.6 PTB) took X_salt for all of it, the hydrolysable chloride leaves at X_hyd.
      */
     @Test void atTheDesignPointTheOilLeavesWithTheLawsShareRemoved() {
         var committed = solve(graph(false), TagPlan.EMPTY);
@@ -193,7 +193,7 @@ class SaltEntryEngineTest {
         var in = feed(last.graph()); var out = contents(last, OIL_OUT, -1, OIL);
         double saltShare = perKg(last, FEED, 1, SALT, IN) / (perKg(last, FEED, 1, SALT, IN) + perKg(last, FEED, 1, HYDROLYSABLE, IN));
         double expected = in.salt() * (saltShare * (1 - xs) + (1 - saltShare) * (1 - xh));
-        System.out.printf(Locale.ROOT, "P3B_DESIGN oil %.4f m3/s, %s; salt out/in %.5f (law %.5f; per kg of oil %.5f, the oil out over in %.5f), hydrolysable out/in %.5f (law %.5f); PTB in %.3f, out %.3f (law %.3f; X_salt on all of it %.3f)%n",
+        System.out.printf(Locale.ROOT, "P3B_DESIGN oil %.4f m3/s, %s; salt out/in %.5f (law %.5f; per kg of oil %.5f, the oil out over in %.5f), hydrolysable out/in %.5f (law %.5f); salt in %.3f, out %.3f mg NaCl/kg (law %.3f; X_salt on all of it %.3f)%n",
                 oilFlow(last, OIL), entry(e), salt, 1 - xs, perKgSalt, oilOutOverIn, hydrolysable, 1 - xh, in.salt(), out.salt(), expected, in.salt() * (1 - xs));
         assertEquals(OIL_FLOW, oilFlow(last, OIL), .01 * OIL_FLOW, "the pump draws the design flow");
         assertEquals(16.68, n, .02 * 16.68, "the design N");
@@ -211,8 +211,8 @@ class SaltEntryEngineTest {
         }
         assertEquals(1 - xs, salt, .02 * (1 - xs), "the salt on the oil out");
         assertEquals(1 - xh, hydrolysable, .02 * (1 - xh), "the hydrolysable chloride on the oil out");
-        assertEquals(45.74, in.salt(), .01, "the feed's PTB");
-        assertEquals(expected, out.salt(), .02 * expected, "the oil out's PTB");
+        assertEquals(91 * 58.443 / 35.453, in.salt(), .01, "the feed's salt: 91 mg of Cl per kg as sodium chloride, 150.0 mg/kg");
+        assertEquals(expected, out.salt(), .02 * expected, "the oil out's salt");
     }
 
     /** Interval {@code result} saved through the checkpoint with {@code plan} on its certificate, and loaded again. */

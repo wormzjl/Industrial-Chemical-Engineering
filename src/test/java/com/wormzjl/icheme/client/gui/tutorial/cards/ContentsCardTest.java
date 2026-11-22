@@ -51,8 +51,8 @@ class ContentsCardTest {
     void theRowsAreThePagesTableOfTheRecordedCrude() {
         var card = new Contents();
         assertEquals(List.of("salt", "hydrolysable", "sulfur", "asphaltenes", "resins", "nickel", "vanadium"), card.rows().stream().map(Contents.Row::id).toList());
-        // As a generator of the medium crude's preset shows them (StockContentsTest.aGeneratorShowsWhatItMakes: 1.50, 15.0, 40.0, 4.00, 45.7).
-        assertEquals(List.of("45.7 PTB", "15.2 mg/kg", "1.50 wt%", "4.00 wt%", "6.00 wt%", "15.0 mg/kg", "40.0 mg/kg"), card.rows().stream().map(Contents.Row::shown).toList());
+        // As a generator of the medium crude's preset shows them (StockContentsTest.aGeneratorShowsWhatItMakes: 1.50, 15.0, 40.0, 4.00, 150.0).
+        assertEquals(List.of("150.0 mg/kg", "15.2 mg/kg", "1.50 wt%", "4.00 wt%", "6.00 wt%", "15.0 mg/kg", "40.0 mg/kg"), card.rows().stream().map(Contents.Row::shown).toList());
         for (var key : card.textKeys()) TR.apply(key);
         assertEquals("medium_crude", CrudeContentsData.load().crude());
     }

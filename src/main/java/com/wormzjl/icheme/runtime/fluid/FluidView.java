@@ -342,7 +342,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     /**
      * A desalter's readings (batch 2026-11-16-solute-reaction-system, WP6 P4; the owner's pick A): whether its field's store
      * is powered, whether gas stands between its grids (the field shorts), and over the last slice the wash water's share of
-     * the oil that entered by mass (kg/kg, above 1 where more water than oil came), the salt that entered and left with the oil (PTB) and the share removed, each null where
+     * the oil that entered by mass (kg/kg, above 1 where more water than oil came), the salt that entered and left with the oil (mg of sodium chloride per kg of oil) and the share removed, each null where
      * not known (no salt law yet, or nothing entered). Display data: no protocol number.
      */
     public record Desalter(boolean powered,boolean gas,Double wash,Double saltIn,Double saltOut,Double removed) {
@@ -364,8 +364,8 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     /**
      * What a vessel or a generator holds (batch 2026-11-16-solute-reaction-system, WP9 P1; a generator's, P4), as {@code StockContents.Reading} gives it from the
      * committed stock at the island's bucket: sulfur, asphaltenes, resins and {@code cracked}, wt% of the oil; nickel, vanadium,
-     * hydrolysable chloride (as Cl) and coke fines, mg/kg of oil; the acid number, mg KOH/g; salt, PTB on the oil's standard
-     * volume; {@code ph}, the free water's pH on the law's acid side (the wall's pH). Each is null where it has no value: Gson leaves a null field out, so no NaN reaches the
+     * hydrolysable chloride (as Cl) and coke fines, mg/kg of oil; the acid number, mg KOH/g; salt, mg of sodium chloride per kg
+     * of oil; {@code ph}, the free water's pH on the law's acid side (the wall's pH). Each is null where it has no value: Gson leaves a null field out, so no NaN reaches the
      * wire. {@code stated} is false where the stock had no tags and its default contents were read. {@code carriers}: each
      * carrier's own tags (the composition rows' hover and the copy), in the stock's component order; empty where none was read
      * (a missing field on the wire reads empty). Display data only.
@@ -404,25 +404,19 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                 if(c.carrier()>=components.size())continue;
                 var tags=new java.util.ArrayList<Tag>();
                 for(int t=0;t<model.tagCount();t++)if(c.at(t)>0)tags.add(new Tag(model.tags().get(t).id(),c.at(t)));
-                double rho=axis.standardDensity()[c.carrier()];
-                Double density=axis.oil()[c.carrier()]&&rho>0&&Double.isFinite(rho)?rho:null;
-                if(!tags.isEmpty()&&out.size()<MAX_CARRIERS)out.add(new Carrier(components.get(c.carrier()),tags.size()>MAX_TAGS?tags.subList(0,MAX_TAGS):tags,density,c.carrier()==model.water()));
+                if(!tags.isEmpty()&&out.size()<MAX_CARRIERS)out.add(new Carrier(components.get(c.carrier()),tags.size()>MAX_TAGS?tags.subList(0,MAX_TAGS):tags,c.carrier()==model.water()));
             }
             return List.copyOf(out);
         }
         private static Double value(double v){return Double.isFinite(v)?v:null;}
-        /**
-         * One carrier's own tags: its component id; per tag, kg of tag per kg of the carrier; an oil carrier's standard liquid
-         * density (kg/m³, the basis of its salt's PTB; null for none); whether it is the water.
-         */
-        public record Carrier(String component,List<Tag> tags,Double standardDensity,boolean water) {
+        /** One carrier's own tags: its component id; per tag, kg of tag per kg of the carrier; whether it is the water. */
+        public record Carrier(String component,List<Tag> tags,boolean water) {
             public Carrier {
                 Objects.requireNonNull(component,"Contents carrier without its component");
                 tags=tags==null?List.of():List.copyOf(tags);
                 if(tags.size()>MAX_TAGS)throw new IllegalArgumentException("Too many tags on a contents carrier");
-                if(standardDensity!=null&&!(standardDensity>0&&Double.isFinite(standardDensity)))throw new IllegalArgumentException("Invalid contents carrier density");
             }
-            public Carrier(String component,List<Tag> tags){this(component,tags,null,false);}
+            public Carrier(String component,List<Tag> tags){this(component,tags,false);}
             /** Tag {@code id}'s kg per kg of the carrier; 0 where it carries none. */
             public double kgPerKg(String id){for(var t:tags)if(t.id().equals(id))return t.kgPerKg();return 0;}
         }

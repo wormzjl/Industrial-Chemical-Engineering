@@ -357,7 +357,8 @@ public final class DeviceColumn {
 
     /**
      * A desalter's Desalting group (batch 2026-11-16-solute-reaction-system, WP6 P4, the owner's pick A): the wash water's
-     * share of the oil, the salt in and out with the oil (PTB) and the share removed, each empty where not known.
+     * share of the oil, the salt in and out with the oil (mg of sodium chloride per kg) and the share removed, each empty where
+     * not known.
      */
     static Column.Group desalting(List<Meter> meters, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();

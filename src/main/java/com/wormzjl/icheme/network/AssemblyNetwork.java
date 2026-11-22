@@ -276,7 +276,6 @@ public final class AssemblyNetwork {
             b.writeVarInt(c.carriers().size());
             for (var carrier : c.carriers()) {
                 b.writeUtf(carrier.component(), MAX_TEXT);
-                b.writeDouble(carrier.standardDensity());
                 b.writeBoolean(carrier.water());
                 b.writeVarInt(carrier.tags().size());
                 for (var tag : carrier.tags()) {
@@ -369,14 +368,13 @@ public final class AssemblyNetwork {
                 var reading = new com.wormzjl.icheme.science.solute.StockContents.Reading(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
                         b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readBoolean());
                 var carriers = new ArrayList<OperationView.Carrier>();
-                for (int j = 0, m = Wire.count(b, OperationView.MAX_CARRIERS, 2 + Double.BYTES + 2, "contents carrier"); j < m; j++) {
+                for (int j = 0, m = Wire.count(b, OperationView.MAX_CARRIERS, 2 + 2, "contents carrier"); j < m; j++) {
                     String component = b.readUtf(MAX_TEXT);
-                    double density = b.readDouble();
                     boolean water = b.readBoolean();
                     var shares = new ArrayList<OperationView.Share>();
                     for (int k = 0, q = Wire.count(b, OperationView.MAX_TAGS, 1 + Double.BYTES, "contents tag"); k < q; k++)
                         shares.add(new OperationView.Share(b.readUtf(MAX_TEXT), b.readDouble()));
-                    carriers.add(new OperationView.Carrier(component, shares, density, water));
+                    carriers.add(new OperationView.Carrier(component, shares, water));
                 }
                 contents.add(new OperationView.Tagged(kind, index, reading, carriers));
             }

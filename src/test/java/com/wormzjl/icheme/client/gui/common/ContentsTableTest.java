@@ -36,10 +36,10 @@ class ContentsTableTest {
 
     /** The medium crude with free water, its heavy cut carrying sulfur, nickel, salt and the cracked shares, the water its ammonium. */
     private static FluidView.Contents crude() {
-        return new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 0.0, null, null, null, null, 45.7, 2.56, true).withCarriers(List.of(
+        return new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 0.0, null, null, null, null, 150.8, 2.56, true).withCarriers(List.of(
                 new FluidView.Contents.Carrier("N-decane", List.of(new FluidView.Contents.Tag("sulfur", .021), new FluidView.Contents.Tag("nickel", 1.2e-5),
                         new FluidView.Contents.Tag("salt", 4e-6), new FluidView.Contents.Tag("cracked", .001), new FluidView.Contents.Tag("cracked_paid", .0005))),
-                new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5)), null, true)));
+                new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5)), true)));
     }
 
     private static BiFunction<String, Object[], String> tr(HeatControlColumnTest.Recording texts) {
@@ -50,8 +50,8 @@ class ContentsTableTest {
     @Test
     void theWholeStreamsRowsReadInFixedUnitsTheOptionalRowsOnlyAbove0() {
         assertEquals(List.of(new ContentsTable.Row("sulfur", "1.50", "wt%"), new ContentsTable.Row("nickel", "15.0", "mg/kg"), new ContentsTable.Row("vanadium", "40.0", "mg/kg"),
-                new ContentsTable.Row("asphaltenes", "4.00", "wt%"), new ContentsTable.Row("salt", "45.7", "PTB"), new ContentsTable.Row("ph", "2.56", "")), ContentsTable.rows(crude()));
-        var all = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, 0.4, 15.2, 0.8, 0.45, 45.7, 2.56, true));
+                new ContentsTable.Row("asphaltenes", "4.00", "wt%"), new ContentsTable.Row("salt", "150.8", "mg/kg"), new ContentsTable.Row("ph", "2.56", "")), ContentsTable.rows(crude()));
+        var all = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, 0.4, 15.2, 0.8, 0.45, 150.8, 2.56, true));
         assertEquals(List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "hydrolysable", "resins", "acid", "fines", "cracked", "ph"),
                 all.stream().map(ContentsTable.Row::key).toList());
         assertEquals(new ContentsTable.Row("acid", "0.45", "mg/g"), all.get(7), "mg KOH per g, shown as mg/g");
@@ -61,20 +61,24 @@ class ContentsTableTest {
 
     /**
      * A carrier's own rows read each tag on that carrier alone in its row's unit (2.1 % sulfur of the cut, 12 mg/kg nickel),
-     * the cracked share with what was paid for; salt and a tag with no row in mg/kg of the carrier, salt first.
+     * the cracked share with what was paid for; a cut's salt in mg of sodium chloride per kg of the cut, nitrogen in wt%, a tag
+     * with no row in mg/kg of the carrier.
      */
     @Test
     void aCarriersRowsReadItsOwnTagsInTheirRowsUnits() {
         var cut = crude().carrier("N-decane");
         assertEquals(List.of(new ContentsTable.Row("ph", "2.56", ""), new ContentsTable.Row("tag.ammonium", "30.0", "mg/kg")), ContentsTable.carrierRows(crude().carrier("Water"), crude().ph()));
-        assertEquals(List.of(new ContentsTable.Row("sulfur", "2.10", "wt%"), new ContentsTable.Row("nickel", "12.0", "mg/kg"), new ContentsTable.Row("cracked", "0.15", "wt%"),
-                new ContentsTable.Row("tag.salt", "4.0", "mg/kg")), ContentsTable.carrierRows(cut, null), "no standard density: salt in mg/kg");
-        // With its standard density a cut's salt reads PTB on its own volume: 4 mg/kg of salt and 1 of hydrolysable chloride, as Cl,
-        // at 850 kg/m³ are 0.00425 kg/m³, 2.46 PTB (one PTB holds 0.0017307 kg of Cl per m³); the hydrolysable chloride beside it.
-        var dense = new FluidView.Contents.Carrier("N-decane", List.of(new FluidView.Contents.Tag("salt", 4e-6), new FluidView.Contents.Tag("hydrolysable_chloride", 1e-6)), 850.0, false);
-        assertEquals(List.of(new ContentsTable.Row("salt", "2.5", "PTB"), new ContentsTable.Row("hydrolysable", "1.0", "mg/kg")), ContentsTable.carrierRows(dense, null));
+        // 4 mg of Cl per kg of the cut is 4 x 58.443 / 35.453 = 6.59 mg of sodium chloride per kg.
+        assertEquals(List.of(new ContentsTable.Row("sulfur", "2.10", "wt%"), new ContentsTable.Row("nickel", "12.0", "mg/kg"), new ContentsTable.Row("salt", "6.6", "mg/kg"),
+                new ContentsTable.Row("cracked", "0.15", "wt%")), ContentsTable.carrierRows(cut, null));
+        // The salt row counts the hydrolysable chloride too: 4 + 1 mg of Cl per kg, 8.24 mg of sodium chloride per kg; the
+        // hydrolysable chloride beside it as Cl; nitrogen in wt% after the rows.
+        var dense = new FluidView.Contents.Carrier("N-decane", List.of(new FluidView.Contents.Tag("salt", 4e-6), new FluidView.Contents.Tag("hydrolysable_chloride", 1e-6),
+                new FluidView.Contents.Tag("nitrogen", .0012)), false);
+        assertEquals(List.of(new ContentsTable.Row("salt", "8.2", "mg/kg"), new ContentsTable.Row("hydrolysable", "1.0", "mg/kg"), new ContentsTable.Row("tag.nitrogen", "0.12", "wt%")),
+                ContentsTable.carrierRows(dense, null));
         // The water: the free water's pH first, its dissolved tags in mg/kg of water.
-        var water = new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5), new FluidView.Contents.Tag("salt", 1e-4)), null, true);
+        var water = new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5), new FluidView.Contents.Tag("salt", 1e-4)), true);
         assertEquals(List.of(new ContentsTable.Row("ph", "2.56", ""), new ContentsTable.Row("tag.salt", "100.0", "mg/kg"), new ContentsTable.Row("tag.ammonium", "30.0", "mg/kg")),
                 ContentsTable.carrierRows(water, 2.56));
         assertNull(crude().carrier("Methane"));

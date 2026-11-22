@@ -5,6 +5,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.science.integrity.CorrosionLaw;
+import com.wormzjl.icheme.science.solute.TagUnits;
 import com.wormzjl.icheme.science.tutorial.cards.CrudeContentsData;
 
 import java.util.ArrayList;
@@ -40,6 +41,11 @@ public final class Contents implements Card {
         }
     }
 
+    /** A row in its tag's page unit ({@link TagUnits}). */
+    private static Row row(TagUnits.Unit unit, double value, int colour, String textKey) {
+        return new Row(unit.key(), value, unit.decimals(), unit.unit(), colour, textKey);
+    }
+
     private final CrudeContentsData.Recording data;
     private final List<Row> rows;
 
@@ -51,13 +57,13 @@ public final class Contents implements Card {
         this.data = data;
         var c = data.contents();
         rows = List.of(
-                new Row("salt", c.salt(), 1, "PTB", CHLORIDE, KEY + ".salt"),
-                new Row("hydrolysable", c.hydrolysableChloride(), 1, "mg/kg", CHLORIDE, KEY + ".hydrolysable"),
-                new Row("sulfur", c.sulfur(), 2, "wt%", SULFUR, KEY + ".sulfur"),
-                new Row("asphaltenes", c.asphaltenes(), 2, "wt%", COKE, KEY + ".asphaltenes"),
-                new Row("resins", c.resins(), 2, "wt%", COKE, KEY + ".resins"),
-                new Row("nickel", c.nickel(), 1, "mg/kg", METALS, KEY + ".metals"),
-                new Row("vanadium", c.vanadium(), 1, "mg/kg", METALS, KEY + ".metals"));
+                row(TagUnits.SALT, c.salt(), CHLORIDE, KEY + ".salt"),
+                row(TagUnits.HYDROLYSABLE, c.hydrolysableChloride(), CHLORIDE, KEY + ".hydrolysable"),
+                row(TagUnits.SULFUR, c.sulfur(), SULFUR, KEY + ".sulfur"),
+                row(TagUnits.ASPHALTENES, c.asphaltenes(), COKE, KEY + ".asphaltenes"),
+                row(TagUnits.RESINS, c.resins(), COKE, KEY + ".resins"),
+                row(TagUnits.NICKEL, c.nickel(), METALS, KEY + ".metals"),
+                row(TagUnits.VANADIUM, c.vanadium(), METALS, KEY + ".metals"));
     }
 
     public List<Row> rows() {

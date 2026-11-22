@@ -57,8 +57,8 @@ class DeviceColumnTest {
 
     /** A desalter's Desalting meters (WP6 P4): the brief's running desalter, or every reading empty (not known). */
     private static List<DeviceColumn.Meter> desalting(boolean known) {
-        return List.of(new DeviceColumn.Meter("desalt_wash", known ? "5.0" : "—", "%", "a hint"), new DeviceColumn.Meter("desalt_salt_in", known ? "45.7" : "—", "PTB", "a hint"),
-                new DeviceColumn.Meter("desalt_salt_out", known ? "7.6" : "—", "PTB", "a hint"), new DeviceColumn.Meter("desalt_removed", known ? "83.4" : "—", "%", "a hint"));
+        return List.of(new DeviceColumn.Meter("desalt_wash", known ? "5.0" : "—", "%", "a hint"), new DeviceColumn.Meter("desalt_salt_in", known ? "150.0" : "—", "mg/kg", "a hint"),
+                new DeviceColumn.Meter("desalt_salt_out", known ? "24.9" : "—", "mg/kg", "a hint"), new DeviceColumn.Meter("desalt_removed", known ? "83.4" : "—", "%", "a hint"));
     }
 
     /** A vessel's levels of separation (batch 2026-11-17-dynamic-settling): gas, oil and water; gas and oil; the gas's alone. */
@@ -415,7 +415,7 @@ class DeviceColumnTest {
             assertEquals(texts.get("desalting.hint"), desalter.hint());
             assertEquals(List.of("desalting:desalt_wash", "desalting:desalt_salt_in", "desalting:desalt_salt_out", "desalting:desalt_removed"),
                     desalter.rows().stream().map(r -> ((Column.Reading) r).key()).toList());
-            assertEquals(List.of("%", "PTB", "PTB", "%"), desalter.rows().stream().map(r -> ((Column.Reading) r).unit()).toList());
+            assertEquals(List.of("%", "mg/kg", "mg/kg", "%"), desalter.rows().stream().map(r -> ((Column.Reading) r).unit()).toList());
             if (!known) for (var r : desalter.rows()) assertEquals("—", ((Column.Reading) r).value(), "an empty meter");
             for (int width : new int[]{300, 464, 790})
                 assertEquals(widgets(place(plain.withCarried(carried(true)), texts, width)), widgets(place(in, texts, width)), "no widget moves at " + width);

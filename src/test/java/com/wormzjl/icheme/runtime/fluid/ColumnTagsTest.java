@@ -212,7 +212,7 @@ class ColumnTagsTest {
         var top=shown.stream().filter(x->x.kind()==com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.DISTILLATE).findFirst().orElseThrow();
         var foot=shown.stream().filter(x->x.kind()==com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow();
         assertTrue(shown.stream().anyMatch(x->x.kind()==com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.FEED),"the feed's held stock");
-        System.out.printf(Locale.ROOT,"CONTENTS_COLUMN distillate sulfur %.4f wt%%, bottoms sulfur %.4f wt%% nickel %.2f mg/kg salt %.2f PTB; carriers %d and %d%n",
+        System.out.printf(Locale.ROOT,"CONTENTS_COLUMN distillate sulfur %.4f wt%%, bottoms sulfur %.4f wt%% nickel %.2f mg/kg salt %.2f mg NaCl/kg; carriers %d and %d%n",
                 top.reading().sulfur(),foot.reading().sulfur(),foot.reading().nickel(),foot.reading().salt(),top.carriers().size(),foot.carriers().size());
         assertTrue(foot.reading().sulfur()>top.reading().sulfur(),"the bottoms hold more sulfur than the distillate");
         assertTrue(foot.carriers().stream().anyMatch(c->c.tags().stream().anyMatch(s->s.id().equals("salt"))),"the bottoms carry the salt");

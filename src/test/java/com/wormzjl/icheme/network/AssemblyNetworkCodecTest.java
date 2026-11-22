@@ -105,8 +105,8 @@ class AssemblyNetworkCodecTest {
                 com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS, 0,
                 new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, .5, 98.2, Double.NaN, true),
                 List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("crude_pc11", List.of(
-                        new com.wormzjl.icheme.science.plant.column.OperationView.Share("sulfur", .031), new com.wormzjl.icheme.science.plant.column.OperationView.Share("nickel", 7e-5)), 985.0, false),
-                        new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("Water", List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Share("salt", 8e-5)), Double.NaN, true)))));
+                        new com.wormzjl.icheme.science.plant.column.OperationView.Share("sulfur", .031), new com.wormzjl.icheme.science.plant.column.OperationView.Share("nickel", 7e-5)), false),
+                        new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("Water", List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Share("salt", 8e-5)), true)))));
         assertEquals(tagged, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(tagged)));
         assertEquals(List.of(), AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)).contents());
         var plain = AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(loaded));
