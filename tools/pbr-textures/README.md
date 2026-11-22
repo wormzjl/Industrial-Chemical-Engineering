@@ -105,3 +105,15 @@ paint tint. The chunk model adds the broad world-space variation to these sprite
 The `_flat` albedos have the same pixels, a neutral normal map and the bare iron or satin paint finish from
 `ReflectionClass`. The two original pipe sprites still serve the item, instrument steel and cable marker bindings.
 `EquipmentTexturesTest` checks the dedicated bindings, albedo means, grain contrast and LabPBR maps.
+
+### Heavy gas turbine relief
+
+`turbine_relief.py` uses NumPy and Pillow to write four maps each for the 1024 × 512 casing atlas and the 256 × 256
+machined end cover. The casing unwraps from exhaust to inlet along the horizontal image axis and around the shaft
+along the vertical axis. It shares neutral paint and cast grain with the round exhaust sleeve. The machined cover
+keeps its own bare-steel finish and stretches once across the disc in both render detail levels.
+
+```
+"C:/Users/wormz/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe" -I tools/pbr-textures/turbine_relief.py tmp/turbine-relief
+cp tmp/turbine-relief/*.png src/main/resources/assets/icheme/textures/block/
+```

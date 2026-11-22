@@ -31,7 +31,7 @@ public class EngineeringExport {
    else if(kind==EquipmentShape.Kind.GAS_TURBINE){
     emit("GAS_TURBINE",s);
     var models=com.wormzjl.icheme.science.machine.PrimeMover.models(com.wormzjl.icheme.science.machine.PrimeMover.Family.GAS_TURBINE);
-    for(int model : new int[]{1,models.size()-1,models.size()}) for(int route : new int[]{TurbineExhaustLayout.PACKAGE_STACK,TurbineExhaustLayout.PACKAGE_RECOVERY}){
+    for(int model=1;model<=models.size();model++) for(int route : new int[]{TurbineExhaustLayout.PACKAGE_STACK,TurbineExhaustLayout.PACKAGE_RECOVERY}){
      var turbine=EquipmentShape.unit(kind,model,route,heading,0);
      String id="GAS_TURBINE_"+(route==TurbineExhaustLayout.PACKAGE_STACK?"DIRECT":"RECOVERY")+"_"+models.get(model-1).name().replace('-','_');
      emit(id,turbine);

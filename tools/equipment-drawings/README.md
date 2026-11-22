@@ -27,6 +27,9 @@ From the repository root on Windows:
 # Draw all seven combustion-engine sizes at normal and low detail.
 ./tools/equipment-drawings/update.ps1 -Only COMBUSTION_ENGINE
 
+# Draw every gas turbine rating in direct-stack and heat-recovery layouts at both detail levels.
+./tools/equipment-drawings/update.ps1 -Only GAS_TURBINE
+
 # Draw the lower access on a 7.5 m column with a low feed.
 .\tools\equipment-drawings\update.ps1 -Only COLUMN_LOWER_ACCESS
 
