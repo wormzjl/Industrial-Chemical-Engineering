@@ -95,16 +95,21 @@ final class FluidFacts {
      *  material of construction by name, after its members (absent: a clean, new carbon steel column).
      *  30 (batch 2026-11-17-three-phase-separator): a vessel geometry's {@code demister} after its boot length (absent:
      *  none).
-     *  31 (batch 2026-11-16-solute-reaction-system, WP2c): a device spec's stated {@code contents}, after {@code metallurgy}:
+     *  34 (batch 2026-11-16-solute-reaction-system; it wrote 31 on its branch and moves to 34 behind 32 and 33): a device
+     *  spec's stated {@code contents}, after {@code metallurgy}:
      *  per tag id, per compound id its kg per kg of carrier (absent: none stated, the default profile); a vessel's tags,
      *  after its {@code aqueous} slot, an optional value: per tag id its kg on the island's component axis, a tag of all
      *  zeros left out (absent: none, the vessel's default contents; present and empty: explicitly none), a certified
      *  island's its base's; each of the two ledger totals' tag masses, after its solid masses, kg by tag id (absent: none);
      *  the restated totals' removed tags, after their removed solids, kg by tag id (absent: none); a device spec's
-     *  {@code gridArea}, a desalter's grid plan area in m², after its contents (WP6 P2; absent: 0, no grids). The accounts' tags, a
-     *  column unit's parts and a wall's salt join inside the same schema in later packages of the batch. */
-    static final int SCHEMA=31;
-    /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 31. */
+     *  {@code gridArea}, a desalter's grid plan area in m², after its contents (WP6 P2; absent: 0, no grids); a batch still's
+     *  account tags, inside each account's own record after its energy (WP7b; absent: none stated), so the pot record's
+     *  schema-32 fuel field keeps its place. */
+    static final int SCHEMA=34;
+    // Schema 31 was the solute batch's number on its branch only: its pot record held the accounts' tags where schema 32
+    // holds the fuel. No released build wrote it; it is not read.
+    static boolean readsSchema(int schema){return schema>=1 && schema<=SCHEMA && schema!=31;}
+    /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 34. */
     private static final Map<Class<?>,Map<String,String>> ALIASES=Map.of();
     private static final int MAXIMUM_FIELDS=256,MAXIMUM_ITEMS=1<<22,MAXIMUM_TEXTS=1<<20,MAXIMUM_ARRAY=4096,MAXIMUM_CHANNELS=1<<20;
     /** The cadence an island rebuilt from facts starts at (ticks): the shortest the clock allows, as after a merge. */
@@ -283,6 +288,9 @@ final class FluidFacts {
             Builder stores(Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> value){stores=value;return this;}
             Builder health(Map<Long,Double> value){health=value;return this;}
             Builder builds(WorldTopologyLedger.Builds value){builds=value;return this;}
+            void ruptures(Map<PhysicalFluidTopology.Position,Set<Long>> value){
+                if(!value.isEmpty())builds=new WorldTopologyLedger.Builds(builds.paints(),builds.structures(),builds.racks(),builds.names(),value);
+            }
             Builder stills(List<StillUnit> value){stills=value;return this;}
             Builder converters(List<ConverterUnit> value){converters=value;return this;}
             /** Schema 29: the walls' facts; empty for a world written before them (every wall new and clean). */
@@ -371,7 +379,7 @@ final class FluidFacts {
                 for(var c:e.list(List.<Map.Entry<String,Double>>of(),g->Map.entry(required(g.text(null),g,"stated compound"),g.f64(0))))if(row.put(c.getKey(),c.getValue())!=null)throw e.invalid("duplicate stated compound "+c.getKey());
                 return Map.entry(stated,(Map<String,Double>)row);}))
                 if(contents.put(tag.getKey(),tag.getValue())!=null)throw q.invalid("duplicate stated tag "+tag.getKey());
-            // Schema 31 (WP6 P2): a spec written before a desalter's grids existed has none.
+            // Schema 34 (WP6 P2): a spec written before a desalter's grids existed has none.
             double gridArea=q.f64(0);
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea));});
         long revision=f.count(0);
@@ -490,7 +498,10 @@ final class FluidFacts {
         var speeds=new ArrayList<ShaftUnit>();for(var u:shafts.values())if(u.state()!=null)speeds.add(u);speeds.sort(Comparator.comparingLong(ShaftUnit::id));
         var held=new ArrayList<Long>();for(var r:active.values())if(r.device().held())held.add(r.device().id());for(var u:shafts.values())if(u.held())held.add(u.id());Collections.sort(held);
         return section(f->f.list(events,(q,event)->{uuid(q,event.id());q.count(event.tick());
-            q.list(event.edits(),(e,edit)->e.count(edit.id()).list(edit.replacement()==null?List.<WorldTopologyLedger.Registration>of():List.of(edit.replacement()),FluidFacts::registration));
+            q.list(event.edits(),(e,edit)->{
+                e.count(edit.id()).list(edit.replacement()==null?List.<WorldTopologyLedger.Registration>of():List.of(edit.replacement()),FluidFacts::registration);
+                if(edit.rupture())e.bool(true);
+            });
             var touched=new ArrayList<>(event.touched());Collections.sort(touched);q.list(touched,(t,id)->t.count(id));
             var recovery=event.recovery();
             q.list(recovery==null?List.<WorldTopologyLedger.Recovery>of():List.of(recovery),(r,v)->r.count(v.filterId()).list(v.player()==null?List.<UUID>of():List.of(v.player()),FluidFacts::uuid));
@@ -509,7 +520,7 @@ final class FluidFacts {
             var events=f.list(List.<WorldTopologyLedger.Event>of(),q->{
                 var id=required(uuid(q),q,"event identity");long tick=q.count(0);
                 var edits=q.list(List.of(),e->{long device=e.count(0);var replacement=e.list(List.of(),FluidFacts::registration);if(replacement.size()>1)throw e.invalid("two replacements");
-                    return valid(e,"edit",()->new WorldTopologyLedger.Edit(device,replacement.isEmpty()?null:replacement.getFirst()));});
+                    boolean rupture=e.bool(false);return valid(e,"edit",()->new WorldTopologyLedger.Edit(device,replacement.isEmpty()?null:replacement.getFirst(),rupture));});
                 var touched=new HashSet<Long>();for(long t:q.list(List.<Long>of(),t->t.count(0)))if(!touched.add(t))throw q.invalid("duplicate touched device");
                 var recovery=q.list(List.of(),r->{long filter=r.count(0);var player=r.list(List.of(),FluidFacts::uuid);return valid(r,"recovery",()->new WorldTopologyLedger.Recovery(filter,player.isEmpty()?null:player.getFirst()));});
                 var holding=new HashSet<Long>();for(long h:q.list(List.<Long>of(),h->h.count(0)))if(!holding.add(h))throw q.invalid("duplicate held edit");
@@ -611,14 +622,14 @@ final class FluidFacts {
      * A vessel's contents as saved: its inventory and the phase split of its state, on the island's component axis.
      * {@code oil} and {@code aqueous} (schema 25) are the amounts of its state's LIQUID and AQUEOUS slots on that axis, water
      * last, as {@code moles} is; both null in a row an older build wrote, which states its liquids from {@code liquid} and
-     * {@code waterLiquid} ({@link FluidThermodynamics#fromLegacySplit}). {@code tags} (schema 31): kg of each tag by id on that
+     * {@code waterLiquid} ({@link FluidThermodynamics#fromLegacySplit}). {@code tags} (schema 34): kg of each tag by id on that
      * axis, a tag of all zeros left out; null for a vessel saved without them (its default contents), an empty map for one
      * that holds explicitly none.
      */
     record Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
                   double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
                   double[] oil,double[] aqueous,Map<String,double[]> tags) {
-        /** A vessel saved without tags (before schema 31): its default contents. */
+        /** A vessel saved without tags (before schema 34): its default contents. */
         Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
                double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
                double[] oil,double[] aqueous){this(id,volume,levelHeight,open,moles,energy,solids,temperature,pressure,liquid,vapor,waterLiquid,waterVapor,hydrocarbonPressure,rigid,oil,aqueous,null);}
@@ -708,11 +719,11 @@ final class FluidFacts {
             f.list(drift,(q,d)->d.accept(q));
         });
     }
-    /** Optional tags by id (schema 31, a vessel's and a column station's): none, nothing; else the map, a list of one. */
+    /** Optional tags by id (schema 34, a vessel's and a column station's): none, nothing; else the map, a list of one. */
     static void tags(Fields q,Map<String,double[]> tags) {
         q.list(tags==null?List.<Map<String,double[]>>of():List.of(tags),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));
     }
-    /** Optional tags (schema 31, a vessel's and a column station's): absent, null; present, a map by tag id (no duplicate). */
+    /** Optional tags (schema 34, a vessel's and a column station's): absent, null; present, a map by tag id (no duplicate). */
     static Map<String,double[]> tags(Record q) {
         var held=q.list(List.<Map<String,double[]>>of(),e->{var map=new TreeMap<String,double[]>();
             for(var tag:e.list(List.<Map.Entry<String,double[]>>of(),g->Map.entry(required(g.text(null),g,"tag id"),required(g.doubles(null),g,"tag amounts"))))

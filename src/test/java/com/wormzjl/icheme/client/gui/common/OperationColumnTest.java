@@ -228,7 +228,7 @@ public class OperationColumnTest {
         assertTrue(first <= AssemblyColumn.glass(624, 344, true).h() - 4, "the usual tables on the glass: " + first);
         // The integrity table (layout B, 2026-11-16) comes fourth, under the last solve, where the glass scrolls: the usual
         // column's first four tables take 272 px of a 231 px glass (measured 2026-11-16; the three take 214).
-        assertEquals("Integrity", OperationColumn.tables(usual.view(), UNITS.getFirst(), t).get(3).getFirst()[0]);
+        assertEquals("Corrosion", OperationColumn.tables(usual.view(), UNITS.getFirst(), t).get(3).getFirst()[0]);
     }
 
     /** The one wall (WP7g) under every mechanism, wet at pH 12.3, running; then stopped, with no attack. */
@@ -463,7 +463,7 @@ public class OperationColumnTest {
         var s = designs().get(1);
         var running = new OperationColumn.Input(running(s, Phase.RUNNING), false, u);
         var wear = OperationColumn.wear(running.view(), t);
-        assertArrayEquals(new String[]{"Integrity", "", "", "Carbon steel"}, wear.get(0));
+        assertArrayEquals(new String[]{"Corrosion", "", "", "Carbon steel"}, wear.get(0));
         assertArrayEquals(new String[]{"Tray capacity", "86 %", "", ""}, wear.get(1));
         assertArrayEquals(new String[]{"Wall", "72 %", "0.42 mm/y", ""}, wear.get(2), "a wear without its parts shows its one wall");
         assertEquals(3, wear.size());
@@ -474,7 +474,7 @@ public class OperationColumnTest {
         // The door: Control and the set points only.
         var run = OperationColumn.rows(running, t);
         assertFalse(buttons(run).containsKey("clean"), "no Clean on the door");
-        assertTrue(run.stream().noneMatch(r -> r instanceof Column.Group g && g.title().equals("Integrity")), "no Integrity group on the door");
+        assertTrue(run.stream().noneMatch(r -> r instanceof Column.Group g && g.title().equals("Corrosion")), "no Corrosion group on the door");
         // The footer: Close, Clean, Apply.
         assertEquals(List.of("close", "clean", "apply"), List.copyOf(footer(running, t).keySet()));
         assertFalse(footer(running, t).get("clean").active(), "a running column is not cleaned");
@@ -500,7 +500,7 @@ public class OperationColumnTest {
         var acid = com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE;
         var steel = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
         var wear = OperationColumn.wear(stopped(s, new OperationView.Wear(0, .82, 14.36, steel, acid, true, .94)), t);
-        assertEquals(List.of(List.of("Integrity", "", "", "Carbon steel"), List.of("Tray capacity", "100 %", "", ""),
+        assertEquals(List.of(List.of("Corrosion", "", "", "Carbon steel"), List.of("Tray capacity", "100 %", "", ""),
                 List.of("Wall", "82 %", "14.36 mm/y", "Acid chloride, pH 0.9")), wear.stream().map(List::of).toList());
         // Dry: the mechanism alone; wet with no pH: the mechanism alone.
         assertArrayEquals(new String[]{"Wall", "100 %", "0.40 mm/y", "Sulfidation"},
@@ -544,8 +544,8 @@ public class OperationColumnTest {
                 List.of("Asphaltene cracking", "2.1 %"), List.of("Core coking", "0.0 %")), OperationColumn.reactions(view, t).stream().map(List::of).toList());
         var tables = OperationColumn.tables(view, UNITS.getFirst(), t);
         int integrity = -1;
-        for (int i = 0; i < tables.size(); i++) if (tables.get(i).getFirst()[0].equals("Integrity")) integrity = i;
-        assertEquals("Reactions", tables.get(integrity + 1).getFirst()[0], "right after Integrity");
+        for (int i = 0; i < tables.size(); i++) if (tables.get(i).getFirst()[0].equals("Corrosion")) integrity = i;
+        assertEquals("Reactions", tables.get(integrity + 1).getFirst()[0], "right after the Corrosion table");
         // No sour water: no pH row. No site ran: none active. Neither: the table says so.
         assertEquals(List.of(List.of("Reactions", ""), List.of("Sump residence", "7 min"), List.of("Chloride hydrolysis", "100.0 %"), List.of("Asphaltene cracking", "2.1 %"),
                 List.of("Core coking", "0.0 %")), OperationColumn.reactions(stopped(s).withReactions(Double.NaN, preset), t).stream().map(List::of).toList());

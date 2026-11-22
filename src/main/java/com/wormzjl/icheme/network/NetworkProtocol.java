@@ -22,11 +22,14 @@ package com.wormzjl.icheme.network;
  * batch): the constructor's design carries its material of construction. {@code icheme-7} (batch
  * 2026-11-17-three-phase-separator): a vessel's view carries what its outlets carry beside their own phase.
  * {@code icheme-8} (batch 2026-11-16-solute-reaction-system, WP3b): a fluid edit's controls carry {@code contentsOf}, the
- * preset whose contents a generator takes, and a fluid menu's presets carry their {@code contents}.</p>
+ * preset whose contents a generator takes, and a fluid menu's presets carry their {@code contents}; that value stayed on
+ * the batch's branch. {@code icheme-9} (release 0.35.3): the furnace snapshot carries the partner coil duty, the radiant
+ * duty limit, the fouling resistance and the wall condition. {@code icheme-10}: {@code icheme-8}'s payloads with
+ * {@code icheme-9}'s.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-8";
+    public static final String VERSION = "icheme-10";
 
     private NetworkProtocol() {
     }
