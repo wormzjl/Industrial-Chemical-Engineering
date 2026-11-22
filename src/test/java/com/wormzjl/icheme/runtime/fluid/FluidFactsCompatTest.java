@@ -96,7 +96,7 @@ class FluidFactsCompatTest {
         var setpoints=new com.wormzjl.icheme.science.plant.column.Setpoints(10,8,320,2.5,1e4,new double[]{.3},new double[]{.1},new double[]{-2e4});
         var account=new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.2e6);
         world.ledger.column(new ColumnUnit(unit,new PhysicalFluidTopology.Position(EventPathWorld.DIM,40,70,0),true,setpoints,
-                // Facts schema 31 (WP7a): the account's tags by id, salt on the water and a tag id this catalog does not have, kept.
+                // Facts schema 34 (WP7a): the account's tags by id, salt on the water and a tag id this catalog does not have, kept.
                 List.of(new ColumnUnit.Station(com.wormzjl.icheme.science.plant.column.Port.FEED,0,port,feedValve,account,new com.wormzjl.icheme.science.fluid.state.SolidInventory(List.of(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(model.solid("icheme:demo_particle"),com.wormzjl.icheme.science.fluid.state.ParticleSize.micrometres("100"),1.5))))
                         .withTags(stationTags(m))),
                 new ColumnUnit.Totals(account,com.wormzjl.icheme.science.plant.column.ColumnCycle.Account.empty(m),2e5,-3e5,-1e4),List.of(tube,tube2),null,false,
@@ -132,6 +132,10 @@ class FluidFactsCompatTest {
         world.ledger.rack(lane,new WorldTopologyLedger.RackFrame(Direction.EAST,WorldTopologyLedger.RackShape.STRAIGHT));
         // Facts schema 15, last: the laid pipe's name (W5c C4), with a letter outside ASCII.
         world.ledger.name(laid,"Feed é line");
+        // One retired block awaiting physical cleanup in a sleeping chunk (schema 33).
+        var breakAt=new PhysicalFluidTopology.Position(EventPathWorld.DIM,3000,64,3000);
+        world.ledger.rupture(breakAt,world.ledger.reserve(1));
+        world.ledger.rupture(breakAt,world.ledger.reserve(1));
         stills(world);
         world.runTo(880);
         ejector(world);
@@ -189,7 +193,7 @@ class FluidFactsCompatTest {
         assertEquals(0,demisters(older),"a spec written before schema 30 has no demister");
     }
     /**
-     * Facts schema 31 (batch 2026-11-16-solute-reaction-system, WP2c): a 1.5 bar water generator whose spec states 1 g of
+     * Facts schema 34 (batch 2026-11-16-solute-reaction-system, WP2c): a 1.5 bar water generator whose spec states 1 g of
      * salt per kg of water fills a nitrogen tank on each side; the east one is then removed, so the destroyed total books
      * its salt. The generator stays, its spec's contents a fact of the registry.
      */
@@ -205,7 +209,7 @@ class FluidFactsCompatTest {
         world.runTo(world.ledger.onlineTick()+20);
     }
     /**
-     * What facts schema 31 carries: the vessels that hold explicit tags and their kilograms per tag id, the two totals' tag
+     * What facts schema 34 carries: the vessels that hold explicit tags and their kilograms per tag id, the two totals' tag
      * masses, and every spec that states contents, by identity.
      */
     private String tags(WorldTopologyLedger.Snapshot ledger,FluidCheckpointCodec.Checkpoint checkpoint) {
@@ -219,7 +223,7 @@ class FluidFactsCompatTest {
         var contents=new TreeMap<Long,Object>();for(var r:ledger.active().values())if(!r.spec().contents().isEmpty())contents.put(r.device().id(),r.spec().contents());
         return "vessels "+vessels+" "+held+"; constructed "+new TreeMap<>(ledger.constructed().tagMasses())+"; destroyed "+new TreeMap<>(ledger.destroyed().tagMasses())+"; contents "+contents;
     }
-    /** {@link #tags} of an image written before facts schema 31: no vessel holds tags, no total books any, no spec states contents. */
+    /** {@link #tags} of an image written before facts schema 34: no vessel holds tags, no total books any, no spec states contents. */
     private static final String NO_TAGS="vessels 0 {}; constructed {}; destroyed {}; contents {}";
     /**
      * Facts schema 28 (batch 2026-11-15-supercritical-fluids, S8): a plunger pump casing, a PP-10 (10 m³/h at 300 rpm, relief
@@ -324,11 +328,11 @@ class FluidFactsCompatTest {
      * steel; a damaged entry (a negative loss, a deposit above the cap, a duplicate device) refuses the section.
      */
     /**
-     * A desalter's grid plan area (batch 2026-11-16-solute-reaction-system, WP6 P2), appended inside facts schema 31: a spec
-     * with grids round-trips the facts record and differs from one without; the schema-31 image, written before the field,
+     * A desalter's grid plan area (batch 2026-11-16-solute-reaction-system, WP6 P2), in facts schema 34: a spec
+     * with grids round-trips the facts record and differs from one without; the schema-33 image, written before the field,
      * reads every spec without grids.
      */
-    @Test void aDesaltersGridAreaRoundTripsAndAnEarlierSchema31ImageReadsNone() throws IOException {
+    @Test void aDesaltersGridAreaRoundTripsAndAnEarlierImageReadsNone() throws IOException {
         var world=corpusWorld();
         var vessel=world.ledger.active().values().stream().filter(r->r.device().kind()==Kind.RESERVOIR).findFirst().orElseThrow();
         var desalter=new WorldTopologyLedger.Registration(vessel.device(),vessel.spec().withGridArea(56),vessel.revision());
@@ -337,7 +341,7 @@ class FluidFactsCompatTest {
         assertEquals(desalter.spec(),read.spec());assertEquals(56,read.spec().gridArea());
         assertNotEquals(vessel.spec(),desalter.spec(),"the grids are part of the spec's identity");
         assertThrows(IllegalArgumentException.class,()->vessel.spec().withGridArea(-1));
-        var earlier=load(read(CORPUS.resolve("schema-31")),key->key.on(model),CATALOG).world().orElseThrow();
+        var earlier=load(read(CORPUS.resolve("schema-33")),key->key.on(model),CATALOG).world().orElseThrow();
         assertFalse(earlier.active().isEmpty());
         assertTrue(earlier.active().values().stream().allMatch(r->r.spec().gridArea()==0),"a spec written before the field has no grids");
     }
@@ -723,8 +727,8 @@ class FluidFactsCompatTest {
         var held=new double[m];held[0]=1.25;held[m-1]=.5;var vented=new double[m];vented[1]=.125;
         world.ledger.still(new StillUnit(pot,water,distillate,vent,0,design.volume(),design.heater(),true,4,
                 new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-4.5e4),new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(vented,1.5e3),
-                1.75e6,.65,Double.POSITIVE_INFINITY,3.2e7,2.9e7,
-                // Facts schema 31 (WP7b): the head account's tags by id, salt on its water and a tag id this catalog does not have; the vent's none stated.
+                1.75e6,.65,Double.POSITIVE_INFINITY,3.2e7,2.9e7,"{id:\"minecraft:coal\",count:17}",
+                // Facts schema 34 (WP7b): the head account's tags by id, salt on its water and a tag id this catalog does not have; the vent's none stated.
                 stationTags(m),null));
         long diverter=world.ledger.nextIdentity();
         var valve=PhysicalFluidTopology.Device.builder(diverter,new PhysicalFluidTopology.Position(EventPathWorld.DIM,94,64,0),Kind.DIVERTER_VALVE,Direction.WEST,
@@ -1339,6 +1343,40 @@ class FluidFactsCompatTest {
         world.runTo(600);world.assertKeptUp("the two lines");
         return world;
     }
+    @Test void aQueuedRuptureAndAnOrdinaryRemovalKeepTheirDifferentIntentsAfterRestart() {
+        var world = new EventPathWorld();
+        long ruptured = world.place(0, 64, 0, Kind.RESERVOIR, Direction.EAST);
+        long ordinary = world.place(8, 64, 0, Kind.PIPE, Direction.EAST);
+        world.runTo(20);
+        var position = world.ledger.active().get(ruptured).device().position();
+        var rupture = new WorldTopologyLedger.Edit(ruptured, null, true);
+        var removal = new WorldTopologyLedger.Edit(ordinary, null);
+        var queued = world.registry.submit(List.of(rupture, removal), world.ledger.nextIdentity(), null);
+        world.ledger.rupture(position, ruptured);
+
+        var restored = load(image(world), key -> key.on(model), CATALOG);
+        assertEquals(FluidCheckpointStore.Route.EXACT, restored.route(), restored.reason());
+        var saved = restored.world().orElseThrow();
+        assertEquals(Map.of(position, Set.of(ruptured)), saved.builds().ruptures());
+        assertEquals(List.of(queued), saved.events());
+        assertTrue(saved.events().getFirst().edits().getFirst().rupture());
+        assertFalse(saved.events().getFirst().edits().getLast().rupture());
+
+        var reopened = new EventPathWorld(1, saved, restored.checkpoint().islands());
+        reopened.runTo(40);
+        assertTrue(reopened.ledger.events().isEmpty());
+        assertEquals(1, reopened.committedRemovals.stream().filter(ids -> ids.contains(ruptured)).count());
+        assertEquals(1, reopened.committedRemovals.stream().filter(ids -> ids.contains(ordinary)).count());
+    }
+
+    @Test void pendingRupturesSurviveRestartAndOldSavesHaveNone() throws IOException {
+        var saved=image(corpusWorld());
+        var position=new PhysicalFluidTopology.Position(EventPathWorld.DIM,3000,64,3000);
+        var exact=load(saved,key->key.on(model),CATALOG).world().orElseThrow().builds().ruptures();
+        assertEquals(2,exact.get(position).size());
+        assertTrue(load(read(CORPUS.resolve("schema-32")),key->key.on(model),CATALOG).world().orElseThrow().builds().ruptures().isEmpty());
+    }
+
     /**
      * Every corpus image rebuilds from its facts to the registry, vessel count and stock it was written with. The image
      * of this build's schema must exist (AGENTS.md: a facts-schema change adds one); when it is missing the test writes
@@ -1585,7 +1623,7 @@ class FluidFactsCompatTest {
     private static long suspended(WorldTopologyLedger.Snapshot world){return world.active().values().stream().filter(r->r.device().suspended()).count();}
 
     /** Every column unit, in identity order: what schema 6 carries. */
-    /** The corpus column's feed account tags (schema 31): 1 g of salt on its water, 2 g of a retired tag on its first compound. */
+    /** The corpus column's feed account tags (schema 34): 1 g of salt on its water, 2 g of a retired tag on its first compound. */
     private static AccountTags stationTags(int m) {
         var salt=new double[m];salt[m-1]=1e-3;var retired=new double[m];retired[0]=2e-3;
         return new AccountTags(new TreeMap<>(Map.of("salt",salt,"retired_tag",retired)));
@@ -1606,10 +1644,10 @@ class FluidFactsCompatTest {
             // Schema 29 (WP8): the trays' fouling, the wall's loss and the material, written only away from a clean, new carbon
             // steel column, as an older image reads one.
             if(u.trayFouling()!=0||u.wallLoss()!=0||u.material()!=Metallurgy.CARBON_STEEL)text.append(":fouling=").append(u.trayFouling()).append(":loss=").append(u.wallLoss()).append(":material=").append(u.material());
-            // Inside schema 31 (WP7e): the further parts of the wall, written only where there are some, as an older image has none.
+            // Inside schema 34 (WP7e): the further parts of the wall, written only where there are some, as an older image has none.
             for(var s:u.stations()) {
                 text.append(":").append(s.port()).append(s.index()).append("=").append(s.device()).append("/").append(s.valve()).append("/").append(s.account().total()).append("/").append(s.account().energy()).append("/").append(s.solids().massKg());
-                // Schema 31 (WP7a): the account's tags by id, kg summed over its compounds, written only where stated, as an older image has none.
+                // Schema 34 (WP7a): the account's tags by id, kg summed over its compounds, written only where stated, as an older image has none.
                 if(s.tags()!=null){var parts=new ArrayList<String>();s.tags().byId().forEach((id,a)->{double kg=0;for(double x:a)kg+=x;parts.add(id+"="+kg);});text.append("/tags=").append(parts);}
             }
         }
@@ -1696,7 +1734,8 @@ class FluidFactsCompatTest {
                     .append(",").append(u.volume()).append("/").append(u.heater()).append("/").append(u.condenser()).append("/").append(u.stages())
                     .append(",").append(Arrays.toString(onto(u.head().moles(),from,axis))).append("@").append(u.head().energy()).append(",").append(Arrays.toString(onto(u.venting().moles(),from,axis))).append("@").append(u.venting().energy())
                     .append(",").append(u.burning()).append("/").append(u.firing()).append("/").append(u.reflux()).append("/").append(u.heated()).append("/").append(u.condensed());
-            // Schema 31 (WP7b): the accounts' tags by id, kg, written only where stated, as an older image has none.
+            if(u.fuelStack()!=null)text.append(",fuel=").append(u.fuelStack());
+            // Schema 34 (WP7b): the accounts' tags by id, kg, written only where stated, as an older image has none.
             if(u.headTags()!=null)text.append(",headTags=").append(u.headTags().totals());
             if(u.ventingTags()!=null)text.append(",ventTags=").append(u.ventingTags().totals());
         }
@@ -1719,10 +1758,10 @@ class FluidFactsCompatTest {
         return new FluidCheckpointCodec.Image(core,packs);
     }
 
-    // ---------------- tags (batch 2026-11-16-solute-reaction-system, WP2c: facts schema 31) ----------------
+    // ---------------- tags (batch 2026-11-16-solute-reaction-system, WP2c: facts schema 34) ----------------
 
     /**
-     * Facts schema 31: the corpus world's salted tank keeps its tags through an exact load and a facts-only rebuild, the
+     * Facts schema 34: the corpus world's salted tank keeps its tags through an exact load and a facts-only rebuild, the
      * generator its spec's contents, and the destroyed total the salt of the tank removed.
      */
     @Test void aVesselsTagsAndAGeneratorsContentsSurviveBothLoads() {
@@ -1761,7 +1800,7 @@ class FluidFactsCompatTest {
         double[] moles=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(wet),liquid=split.liquid(),vapor=split.vapor(),oil=wet.liquidAmountsView().clone(),aqueous=wet.aqueousAmountsView().clone();
         double waterLiquid=split.waterLiquid(),waterVapor=split.waterVapor();
         var older=vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous);
-        assertNull(FluidFacts.island(older,0,older.length,"a schema-30 row").vessels().getFirst().tags(),"one field less than schema 31: no tags");
+        assertNull(FluidFacts.island(older,0,older.length,"a schema-30 row").vessels().getFirst().tags(),"one field less than schema 34: no tags");
         var salt=new double[moles.length];salt[w]=2.5e-3;
         var row=taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",salt));
         var read=FluidFacts.island(row,0,row.length,"a tagged row").vessels().getFirst().tags();
