@@ -12,8 +12,6 @@ import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
-import com.wormzjl.icheme.science.equipment.HeatSides;
-import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
@@ -183,33 +181,28 @@ public final class AssemblyGameTests {
         });
     }
 
-    /**
-     * W8 (batch 2026-10-27-heat-exchanger-design, plan section 7): an exchanger whose shell side holds an outlet temperature
-     * asks for a bypass. Its built bypass validates complete; its side's lines name the bypass valve, which, bare (no
-     * flowmeter), cannot regulate yet; the tube side has none. A removed bypass pipe reverts the report and the lines.
-     */
+    /** Removing an external pipe disarms paired automatic trim. Restoring it rearms the saved target. */
     @GameTest(template = "empty", timeoutTicks = 800, batch = "assembly-exchanger")
     public static void anExchangersBypassValidatesAndARemovedPipeReverts(GameTestHelper helper) {
-        withPlant(helper, PlantBuilder::buildBypass, (plant, failure) -> {
-            long shell = plant.side(HeatSides.Side.SHELL);
-            var r = plant.world.registrations().get(shell);
-            plant.world.edit(shell, r.revision(), r.device().withHeat(r.device().heat().withControl(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 318.15, 0, 0))), r.spec());
-        }, (plant, failure) -> {
-            complete(plant, failure);
-            if (failure[0] != null) return;
-            var lines = plant.world.lines(plant.side(HeatSides.Side.SHELL));
-            long valve = plant.world.at(plant.position(plant.bypassValve)).orElseThrow().device().id();
-            if (lines == null || lines.status() != FluidWorldAuthority.Lines.Status.UNMETERED || lines.valve() != valve) failure[0] = "shell lines: " + lines + ", the valve " + valve;
-            else if (plant.world.lines(plant.side(HeatSides.Side.TUBE)) != null) failure[0] = "the tube side has lines: " + plant.world.lines(plant.side(HeatSides.Side.TUBE));
-        }, (plant, failure) -> {
-            plant.level.removeBlock(plant.bypassPipe, false);
-            plant.devices.remove(plant.bypassPipe);
-        }, (plant, failure) -> {
-            var after = plant.entry();
-            var lines = plant.world.lines(plant.side(HeatSides.Side.SHELL));
-            if (after == null || after.status() != AssemblyStore.Status.NOT_VALIDATED) failure[0] = "not reverted: " + (after == null ? null : after.status());
-            else if (lines == null || lines.status() != FluidWorldAuthority.Lines.Status.NOT_VALIDATED) failure[0] = "lines not reverted: " + lines;
-        });
+        var plant = plant(helper);
+        var station = ExchangerChunkGameTests.buildBypass(plant, false);
+        var feed = station.feedPipe();
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(ExchangerChunkGameTests.armed(station), "Waiting for the paired station and both flowmeters"))
+                .thenExecute(() -> ExchangerChunkGameTests.setBypass(station))
+                .thenWaitUntil(() -> helper.assertTrue(ExchangerChunkGameTests.automatic(station), "Waiting for the queued temperature target"))
+                .thenExecute(() -> {
+                    plant.level.removeBlock(feed, false);
+                    plant.devices.remove(feed);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(!ExchangerChunkGameTests.armed(station), "Trim still controls with the feed pipe missing"))
+                .thenExecute(() -> plant.pipe(feed))
+                .thenWaitUntil(() -> helper.assertTrue(ExchangerChunkGameTests.automatic(station), "Restoring the feed did not rearm trim"))
+                .thenExecute(() -> {
+                    plant.remove();
+                    plant.release();
+                })
+                .thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 600, batch = "assembly-open-end")
