@@ -31,14 +31,20 @@ public final class SheetTags {
      * ({@link ContentProfile#even} on the oil's own mass shares), {@code min(cap, target / W)} per kg of each, {@code W} the cuts'
      * summed share of the oil, as an assay's target does ({@code MaterialCatalog.assayContent}); nothing where the feed holds no
      * cut. A factor or a target for a tag the data has no record of, or a target for a tag with a profile, refuses the feed with
-     * the tag's name.
+     * the tag's name. A tag the crude states per carrier ({@link Flowsheet.Crude#carriers}, a pasted stream's own) stands
+     * exactly at its stated kg per kg on each carrier the feed holds, and on no other; a carrier the feed does not hold adds
+     * nothing. Such a tag with a factor or a target too refuses the feed with the tag's name; a stated content on a compound
+     * that does not carry the tag refuses it with the tag's and the compound's.
      */
     public static TagSet crude(FlowThermo thermo, Flowsheet.Crude crude, double[] moles) {
-        return crude(thermo.tagModel(), crude, moles);
+        return crude(thermo.tagModel(), thermo.axis(), crude, moles);
     }
 
-    /** {@link #crude(FlowThermo, Flowsheet.Crude, double[])} on tag model {@code model} (a feed's door converts with it, WP8e). */
-    public static TagSet crude(com.wormzjl.icheme.science.solute.TagModel model, Flowsheet.Crude crude, double[] moles) {
+    /**
+     * {@link #crude(FlowThermo, Flowsheet.Crude, double[])} on tag model {@code model} (a feed's door converts with it, WP8e),
+     * whose carriers are {@code components} by id.
+     */
+    public static TagSet crude(com.wormzjl.icheme.science.solute.TagModel model, List<String> components, Flowsheet.Crude crude, double[] moles) {
         int tags = model.tagCount(), carriers = model.carrierCount();
         if (moles.length != carriers) throw new IllegalArgumentException("A feed of " + moles.length + " compounds on " + carriers + " tag carriers");
         var factors = new double[tags];
@@ -65,6 +71,21 @@ public final class SheetTags {
             var cuts = new boolean[carriers];
             for (int c = 0; c < carriers; c++) cuts[c] = model.carriesAt(t, c) && !Double.isNaN(model.cutLowerKelvinAt(c));
             contents[t] = ContentProfile.even(shares, cuts, entry.getValue(), caps[t]).row();
+        }
+        for (var entry : crude.carriers().entrySet()) {
+            int t = model.indexOf(entry.getKey());
+            if (t < 0) throw new FlowsheetFailure("crude.tag", entry.getKey());
+            if (crude.factors().containsKey(entry.getKey()) || crude.targets().containsKey(entry.getKey())) throw new FlowsheetFailure("crude.twice", entry.getKey());
+            contents[t] = new double[carriers];
+            for (var on : entry.getValue().entrySet()) {
+                int c = components.indexOf(on.getKey());
+                if (c < 0 || c >= carriers || !(on.getValue() > 0)) continue;
+                // A hand-edited file may state a tag on a compound that does not carry it. No cap: the cap bounds the profile's
+                // placement, and a stream's own tags exceed it on a cut it holds a trace of (TagSplit.split keeps a dissolved
+                // tag on such a cut whole; CONTENTS_DISPLAY_REVIEW.md, Left).
+                if (!model.carriesAt(t, c)) throw new FlowsheetFailure("crude.content.carrier", entry.getKey(), on.getKey());
+                contents[t][c] = on.getValue();
+            }
         }
         var kg = new double[tags][carriers];
         for (int t = 0; t < tags; t++) for (int c = 0; c < carriers; c++) kg[t][c] = contents[t][c] * moles[c] * model.molarMassAt(c);

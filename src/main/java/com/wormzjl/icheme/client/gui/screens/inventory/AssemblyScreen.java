@@ -726,6 +726,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                 if (readout == OperationReadouts.Page.COMPOSITIONS) {
                     var action = compositionAction(x, y);
                     hovered = action == null ? reading.streamHint(y - scroll.viewport().y() + scroll.offset()) : action.hint();
+                    if (hovered == null) hovered = reading.rowHint(scroll.viewport(), scroll.offset(), x, y);
                 }
                 if (hovered == null && y < scroll.viewport().y() + 15) hovered = reading.hint();
             }

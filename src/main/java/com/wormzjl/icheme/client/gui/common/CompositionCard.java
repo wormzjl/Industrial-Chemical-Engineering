@@ -44,6 +44,16 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         return new CompositionCard<>(key, title, phases, selectedPhase, phaseNotice, copy, table, extraTables);
     }
 
+    /**
+     * The same sample with the whole stream's Contents under its other tables ({@link ContentsTable#table}; null: none) and
+     * each component row's hover from {@code hint} by component id (a carrier's own tags; null or "" for none).
+     */
+    public CompositionCard<K, P> withContents(@Nullable CompositionTable contents, java.util.function.Function<String, String> hint) {
+        var extras = new ArrayList<>(extraTables);
+        if (contents != null) extras.add(contents);
+        return new CompositionCard<>(key, header, phases, selectedPhase, phaseNotice, copy, table.withComponentHints(hint), extras);
+    }
+
     /** A null phase identifies the whole sample. The order of this list is the displayed order. */
     public record Phase<P>(@Nullable P phase, String name, String percentage, String hint, boolean available) {
         String inlineLabel() {
@@ -113,11 +123,44 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             return height;
         }
 
+        /** Every placed table, each card's own then its extra tables, in order: the gates' view. */
+        List<CompositionTable.Placed> tables() {
+            var out = new ArrayList<CompositionTable.Placed>();
+            for (var card : cards) {
+                out.add(card.table());
+                out.addAll(card.extraTables());
+            }
+            return out;
+        }
+
         public @Nullable String headerHint(int contentY) {
             for (var card : cards) {
                 var band = card.band();
                 if (contentY >= card.y() && contentY <= card.y() + band.titleHeight())
                     return band.hint().isEmpty() ? null : band.hint();
+            }
+            return null;
+        }
+
+        /**
+         * The hover of the table row under ({@code x}, {@code y}): a component row's carrier tags, a Contents row's meaning;
+         * null over anything else.
+         */
+        public @Nullable String rowHint(Rect viewport, int offset, double x, double y) {
+            if (!viewport.contains(x, y)) return null;
+            int contentY = (int) Math.floor(y - viewport.y() + offset);
+            for (var card : cards) {
+                if (contentY < card.y()) break;
+                if (contentY >= card.y() + card.height()) continue;
+                int top = card.y() + card.band().height();
+                if (contentY < card.y() + card.frameHeight()) return contentY < top ? null : card.table().hintAt(contentY - top);
+                top = card.y() + card.frameHeight();
+                for (var extra : card.extraTables()) {
+                    top += CompositionTable.GAP;
+                    if (contentY < top + extra.height()) return contentY < top - 2 ? null : extra.hintAt(contentY - top);
+                    top += extra.height();
+                }
+                return null;
             }
             return null;
         }

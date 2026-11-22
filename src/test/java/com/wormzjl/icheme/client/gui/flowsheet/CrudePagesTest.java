@@ -97,7 +97,7 @@ final class CrudePagesTest {
         var axis = StreamContents.axis(SheetFixture.FLUIDS.model());
         var feed = Samples.CRUDE.sheet().streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
         var salt = CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
-        var typed = CrudeEntries.typed(axis, feed.crude(), moles(feed), salt, 45.7);
+        var typed = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles(feed), salt, 45.7);
         assertEquals(91e-6 * (1 - .1667), typed.targets().get("salt"), .2e-6, "the salt target, to the 0.1 PTB shown (0.2 mg/kg)");
         assertEquals(91e-6 * .1667, typed.targets().get("hydrolysable_chloride"), 0, "the hydrolysable target held");
         SimulatorColumnsTest.assertDoorFits(texts.measure, door, "the crude feed's door");
@@ -118,19 +118,19 @@ final class CrudePagesTest {
         var feed = Samples.CRUDE.sheet().streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
         var moles = moles(feed);
         for (var e : CrudeEntries.entries(axis)) {
-            double shown = CrudeEntries.value(CrudeEntries.reading(axis, feed.crude(), moles), e);
+            double shown = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles), e);
             for (double factor : new double[]{1.5, .4}) {
                 double wanted = Double.parseDouble(SheetUnits.number(e.digits(), shown * factor));
                 boolean even = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
-                double floor = CrudeEntries.value(CrudeEntries.reading(axis, CrudeEntries.with(feed.crude(), e.tag(), even, 0), moles), e);
-                var next = CrudeEntries.typed(axis, feed.crude(), moles, e, wanted);
+                double floor = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), CrudeEntries.with(feed.crude(), e.tag(), even, 0), moles), e);
+                var next = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles, e, wanted);
                 if (wanted < floor) {
                     // Salt counts the hydrolysable chloride's chlorine too: under what that gives, the salt's target is 0.
                     System.out.printf(Locale.ROOT, "WP8E_TYPED %s %s under its floor %.2f: set 0%n", e.tag(), SheetUnits.number(e.digits(), wanted), floor);
                     assertEquals(0, even ? next.targets().get(e.tag()) : next.factors().get(e.tag()), 0, e.tag());
                     continue;
                 }
-                String back = SheetUnits.number(e.digits(), CrudeEntries.value(CrudeEntries.reading(axis, next, moles), e));
+                String back = SheetUnits.number(e.digits(), CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), next, moles), e));
                 System.out.printf(Locale.ROOT, "WP8E_TYPED %s %s -> %s (factors %s, targets %s)%n", e.tag(), SheetUnits.number(e.digits(), wanted), back, next.factors(), next.targets());
                 assertEquals(SheetUnits.number(e.digits(), wanted), back, e.tag() + " typed " + wanted);
                 boolean target = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
@@ -139,55 +139,140 @@ final class CrudePagesTest {
         }
         // The cuts change: twice the heaviest component's share. The sulfur factor stays; its whole-crude value moves.
         var sulfur = CrudeEntries.entries(axis).getFirst();
-        var typed = CrudeEntries.typed(axis, feed.crude(), moles, sulfur, 2.5);
+        var typed = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles, sulfur, 2.5);
         var heavier = moles.clone();
         int heaviest = 0;
         for (int c = 0; c < heavier.length - 1; c++) if (heavier[c] > 0) heaviest = c;
         heavier[heaviest] *= 2;
-        double before = CrudeEntries.value(CrudeEntries.reading(axis, typed, moles), sulfur), after = CrudeEntries.value(CrudeEntries.reading(axis, typed, heavier), sulfur);
+        double before = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), typed, moles), sulfur), after = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), typed, heavier), sulfur);
         System.out.printf(Locale.ROOT, "WP8E_CUTS sulfur factor %.6f: %.4f wt%% on the feed's cuts, %.4f with twice its heaviest%n", typed.factors().get("sulfur"), before, after);
         assertEquals("2.50", SheetUnits.number(2, before));
         assertNotEquals(before, after, "the whole-crude value moves with the cuts; the factor is what the file keeps");
     }
 
-    /** 2A: a stream that states its contents has a Contents key last; one that states none has no key. */
-    @Test void aStreamWithContentsHasAContentsKey() {
+    /**
+     * The owner's 2026-11-22 pick: a stream that states its contents shows them under its composition, after its component
+     * rows under a Contents heading, and a cut's row hovers its own tags; the phase keys stay four. A stream that states
+     * none shows no Contents.
+     */
+    @Test void aStreamWithContentsShowsThemUnderItsComposition() {
         var texts = new SheetFixture.Texts();
         for (var id : List.of("RESIDUE", "WATER")) {
-            var view = new Door.View();
-            var door = StreamDoors.door(Samples.CRUDE.context(texts), id, view);
+            var x = Samples.CRUDE.context(texts);
+            var stream = x.editor().stream(id);
+            var door = StreamDoors.door(x, id, new Door.View());
             var keys = door.glass().slots(new com.wormzjl.icheme.client.gui.common.kit.Rect(0, 0, 400, 200)).stream().map(Door.Slot::key).toList();
-            assertEquals("phase/4", keys.getLast(), id + ": the Contents key last");
-            var meters = StreamContents.meters(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get(id), texts);
-            assertFalse(meters.isEmpty());
-            System.out.println("WP8E_CONTENTS " + id + " " + meters.stream().map(m -> m.key() + " " + m.value() + " " + m.unit()).toList());
-            var plain = StreamDoors.door(Samples.PLAIN.context(texts), id, new Door.View());
-            assertTrue(plain.glass().slots(new com.wormzjl.icheme.client.gui.common.kit.Rect(0, 0, 400, 200)).stream().noneMatch(s -> s.key().equals("phase/4")), id + " without tags: no key");
+            assertEquals(List.of("phase/0", "phase/1", "phase/2", "phase/3"), keys, id + ": the phase keys alone");
+            for (int phase = 0; phase < 4; phase++) {
+                var rows = StreamDoors.rows(x, stream, phase);
+                int heading = rows.cells().stream().map(r -> r[0]).toList().indexOf(texts.get("fluid.contents_heading"));
+                assertTrue(heading > 0 && rows.headings().contains(heading), id + " phase " + phase + ": a Contents heading under the table");
+                assertTrue(rows.cells().size() > heading + 1, id + ": its rows");
+            }
+            var contents = StreamContents.contents(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get(id));
+            // The residue's cuts carry its tags; the sour water's pH is its acid compound's, no tag on the water itself.
+            if (id.equals("RESIDUE")) assertFalse(contents.carriers().isEmpty(), id + ": its carriers' own tags");
+            System.out.println("CONTENTS_DISPLAY " + id + " " + com.wormzjl.icheme.client.gui.common.ContentsTable.rows(contents) + " carriers " + contents.carriers().size());
+            var plain = Samples.PLAIN.context(texts);
+            var none = StreamDoors.rows(plain, plain.editor().stream(id), 0);
+            assertFalse(none.cells().stream().anyMatch(r -> r[0].equals(texts.get("fluid.contents_heading"))), id + " without tags: no Contents");
         }
-        var water = StreamContents.meters(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get("WATER"), texts);
-        assertTrue(water.stream().anyMatch(m -> m.key().equals("contents_ph")), "the sour water's pH");
+        // The residue's heaviest cut hovers its own sulfur, as the whole residue's sulfur row names it.
+        var x = Samples.CRUDE.context(texts);
+        var rows = StreamDoors.rows(x, x.editor().stream("RESIDUE"), 0);
+        var hints = rows.hints().stream().filter(h -> h.contains(texts.get("fluid.contents_sulfur"))).toList();
+        assertFalse(hints.isEmpty(), "a cut's own sulfur");
+        int y = rows.top(1);
+        assertEquals(rows.hints().get(1).isEmpty() ? null : rows.hints().get(1), rows.hintAt(y), "the first component row's hover at its height");
+        var water = StreamContents.contents(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get("WATER"));
+        assertTrue(com.wormzjl.icheme.client.gui.common.ContentsTable.rows(water).stream().anyMatch(r -> r.key().equals("ph")), "the sour water's pH");
         assertEquals(Set.of(), texts.missing);
     }
 
-    /** 2A: at every glass width the keys keep their 62 px (names never shortened), stand inside the glass and never overlap; the glass's table starts under the last row. */
-    @Test void theGlassKeysWrapAndKeepTheirWidth() {
+    /**
+     * Paste A (the main thread, 2026-11-22): a copied stream's tags paste into a sheet feed exactly, each tag stated per carrier
+     * on the crude ({@code Flowsheet.Crude#carriers}); the feed's run gives each carrier the copied kg per kg, and the whole
+     * crude's values are the copied stream's. A typed value scales a stated tag's carriers by one ratio, the split kept; 0
+     * clears them. A stated carrier the feed does not hold adds nothing and is named on the door; a tag stated and given a
+     * factor too refuses the feed with its name.
+     */
+    @Test void aPastedStreamStatesItsTagsPerCarrierExactly() {
         var texts = new SheetFixture.Texts();
-        for (var id : List.of("RESIDUE", "OFFGAS")) {
-            var door = StreamDoors.door(Samples.CRUDE.context(texts), id, new Door.View());
-            for (int w = 130; w <= 600; w += 7) {
-                var box = new com.wormzjl.icheme.client.gui.common.kit.Rect(0, 0, w, 200);
-                var slots = door.glass().slots(box);
-                int bottom = 0;
-                for (var a : slots) {
-                    assertTrue(a.rect().w() >= StreamDoors.PHASE_KEY, id + " at " + w + ": " + a.key() + " " + a.rect().w() + " px");
-                    assertTrue(a.rect().x() >= 0 && a.rect().right() <= w, id + " at " + w + ": " + a.key() + " inside the glass");
-                    for (var b : slots)
-                        if (a != b) assertFalse(a.rect().x() < b.rect().right() && b.rect().x() < a.rect().right() && a.rect().y() < b.rect().bottom() && b.rect().y() < a.rect().bottom(), id + " at " + w + ": " + a.key() + " over " + b.key());
-                    bottom = Math.max(bottom, a.rect().bottom());
-                }
-                assertTrue(bottom <= 20 * StreamDoors.rows(w, slots.size()), id + " at " + w + ": the table starts under the keys");
+        var model = SheetFixture.FLUIDS.model();
+        var names = SheetFixture.FLUIDS.axis();
+        var residue = Samples.CRUDE.run().streams().get("RESIDUE");
+        var contents = StreamContents.contents(model, residue);
+        var amounts = new LinkedHashMap<String, Double>();
+        var held = residue.amounts();
+        for (int c = 0; c < held.length; c++) if (held[c] > 0) amounts.put(names.get(c), held[c]);
+        var copy = new SheetClipboard.Held("RESIDUE", amounts, residue.temperature(), residue.pressure(), null).withTags(SheetClipboard.tags(contents));
+        var x = Samples.CRUDE.context(texts);
+        var feed = x.editor().stream("CRUDE").feed();
+        var pasted = SheetClipboard.paste(copy, feed, names, false).feed();
+        var crude = pasted.crude();
+        assertNotNull(crude, "the paste states a crude");
+        assertEquals("RESIDUE", crude.label(), "labelled by the copy's source");
+        assertTrue(crude.factors().isEmpty() && crude.targets().isEmpty(), "no factor and no target beside the stated tags");
+        var tagModel = StreamContents.axis(model).tags();
+        var moles = moles(pasted);
+        var tags = SheetTags.crude(tagModel, names, crude, moles);
+        int checked = 0;
+        for (var carrier : contents.carriers()) {
+            int c = names.indexOf(carrier.component());
+            for (var tag : carrier.tags()) {
+                double kgPerKg = tags.get(tagModel.indexOf(tag.id()), c) / (moles[c] * tagModel.molarMassAt(c));
+                assertEquals(tag.kgPerKg(), kgPerKg, 1e-12 * tag.kgPerKg(), carrier.component() + " " + tag.id());
+                checked++;
             }
         }
+        assertTrue(checked > 0, "the residue's carriers carry tags");
+        var axis = StreamContents.axis(model);
+        var reading = CrudeEntries.reading(axis, names, crude, moles);
+        assertEquals(contents.sulfur(), reading.sulfur(), 1e-9 * contents.sulfur(), "the whole crude's sulfur is the copied stream's");
+        assertEquals(contents.nickel(), reading.nickel(), 1e-9 * contents.nickel(), "and its nickel");
+        System.out.printf(Locale.ROOT, "PASTE_A RESIDUE %d tags on %d carriers: sulfur %.4f wt%%, nickel %.2f mg/kg, salt %.3f PTB%n",
+                crude.carriers().size(), contents.carriers().size(), reading.sulfur(), reading.nickel(), reading.salt());
+        // A typed value scales the stated sulfur by one ratio: each carrier's sulfur moves by the same factor; 0 clears it.
+        var sulfur = CrudeEntries.entries(axis).getFirst();
+        double wanted = Double.parseDouble(SheetUnits.number(2, 1.5 * reading.sulfur()));
+        var typed = CrudeEntries.typed(axis, names, crude, moles, sulfur, wanted);
+        assertEquals(SheetUnits.number(2, wanted), SheetUnits.number(2, CrudeEntries.value(CrudeEntries.reading(axis, names, typed, moles), sulfur)));
+        assertFalse(typed.factors().containsKey("sulfur"), "no factor beside the stated sulfur");
+        double ratio = Double.NaN;
+        for (var on : crude.carriers().get("sulfur").entrySet()) {
+            double r = typed.carriers().get("sulfur").get(on.getKey()) / on.getValue();
+            if (Double.isNaN(ratio)) ratio = r;
+            assertEquals(ratio, r, 1e-12 * ratio, on.getKey() + ": one ratio on every carrier");
+        }
+        var cleared = CrudeEntries.typed(axis, names, crude, moles, sulfur, 0);
+        assertEquals(Map.of(), cleared.carriers().get("sulfur"), "0 clears the stated sulfur");
+        assertEquals(0, CrudeEntries.value(CrudeEntries.reading(axis, names, cleared, moles), sulfur), 0);
+        // The door names the stated tags; a stated carrier the feed does not hold adds nothing and is named.
+        var editor = x.editor();
+        editor.setFeed("CRUDE", pasted, "paste");
+        var door = StreamDoors.door(x, "CRUDE", new Door.View());
+        var group = group(door, "Crude");
+        assertTrue(group.rows().stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(texts.get("flowsheet.door.crude.carriers", crude.carriers().size()))
+                && texts.get("flowsheet.door.crude.carriers.hint").equals(p.hint())), "the stated tags counted, the sentence in the hover");
+        SimulatorColumnsTest.assertDoorFits(texts.measure, door, "the pasted feed's door");
+        // The residue holds a trace of every cut: a feed without its lightest cut has one stated cut it does not hold.
+        var absent = names.stream().filter(n -> moles[names.indexOf(n)] > 0 && tagModel.carriesAt(tagModel.indexOf("sulfur"), names.indexOf(n))).findFirst().orElseThrow();
+        var fewer = moles.clone();
+        fewer[names.indexOf(absent)] = 0;
+        var more = new LinkedHashMap<>(crude.carriers());
+        var row = new LinkedHashMap<>(more.get("sulfur"));
+        row.put(absent, .01);
+        more.put("sulfur", row);
+        var wider = new Flowsheet.Crude(crude.label(), Map.of(), new com.google.gson.JsonObject(), Map.of(), more);
+        assertEquals(0, SheetTags.crude(tagModel, names, wider, fewer).get(tagModel.indexOf("sulfur"), names.indexOf(absent)), 0, "adds nothing");
+        var lines = StreamDoors.statedLines(x, wider, fewer);
+        assertEquals(List.of(texts.get("flowsheet.door.crude.carriers", more.size()), texts.get("flowsheet.door.crude.carriers_absent", 1)), lines.stream().map(Column.Paragraph::text).toList());
+        assertEquals(texts.get("flowsheet.door.crude.carriers_absent.hint", SheetFixture.FLUIDS.names().apply(absent)), lines.get(1).hint(), "the hover names it");
+        var twice = new Flowsheet.Crude(crude.label(), Map.of("sulfur", 2.0), new com.google.gson.JsonObject(), Map.of(), crude.carriers());
+        var refused = assertThrows(com.wormzjl.icheme.science.flowsheet.FlowsheetFailure.class, () -> SheetTags.crude(tagModel, names, twice, moles));
+        assertEquals("crude.twice", refused.key());
+        assertEquals(List.of("sulfur"), refused.arguments());
+        assertEquals(Set.of(), texts.missing);
     }
 
     /** 3A: the mechanism cell carries the pH where the governing stream or spot is wet. */

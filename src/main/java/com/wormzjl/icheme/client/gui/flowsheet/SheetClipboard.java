@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.client.gui.common.VesselComposition;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.plant.column.OperationView;
@@ -23,16 +24,56 @@ import org.jetbrains.annotations.Nullable;
 public final class SheetClipboard {
     /**
      * What it holds: words for where it came from, parts by component id in any unit, temperature (K) and pressure (Pa), and a
-     * feed's crude (WP8a of batch 2026-11-16-solute-reaction-system; null for none), which travels with the parts.
+     * feed's crude (WP8a of batch 2026-11-16-solute-reaction-system; null for none), which travels with the parts, and the
+     * carriers' own tags (the owner's 2026-11-22 "the copy function should copy tags as well"): per component id, kg of each
+     * tag per kg of that component; empty where the copy states none.
      */
-    public record Held(String source, Map<String, Double> amounts, double temperature, double pressure, Flowsheet.@Nullable Crude crude) {
+    public record Held(String source, Map<String, Double> amounts, double temperature, double pressure, Flowsheet.@Nullable Crude crude,
+                       Map<String, Map<String, Double>> tags) {
         public Held {
             amounts = Map.copyOf(new LinkedHashMap<>(amounts));
+            var copied = new LinkedHashMap<String, Map<String, Double>>();
+            for (var carrier : tags.entrySet()) copied.put(carrier.getKey(), Map.copyOf(carrier.getValue()));
+            tags = Map.copyOf(copied);
+        }
+
+        public Held(String source, Map<String, Double> amounts, double temperature, double pressure, Flowsheet.@Nullable Crude crude) {
+            this(source, amounts, temperature, pressure, crude, Map.of());
         }
 
         public Held(String source, Map<String, Double> amounts, double temperature, double pressure) {
             this(source, amounts, temperature, pressure, null);
         }
+
+        /** This copy with {@code value} as its carriers' tags. */
+        public Held withTags(Map<String, Map<String, Double>> value) {
+            return new Held(source, amounts, temperature, pressure, crude, value);
+        }
+    }
+
+    /** {@code contents}' carriers' tags, by component id, then tag id: kg per kg of the component; empty for none. */
+    public static Map<String, Map<String, Double>> tags(FluidView.@Nullable Contents contents) {
+        if (contents == null) return Map.of();
+        var out = new LinkedHashMap<String, Map<String, Double>>();
+        for (var carrier : contents.carriers()) {
+            var tags = new LinkedHashMap<String, Double>();
+            for (var tag : carrier.tags()) tags.put(tag.id(), tag.kgPerKg());
+            out.put(carrier.component(), tags);
+        }
+        return out;
+    }
+
+    /** The carriers' tags as clipboard JSON, one entry each: the tag's id, its carrier's component id and kg of it per kg of the carrier. */
+    static JsonArray tagsJson(Map<String, Map<String, Double>> tags, Comparator<String> componentOrder) {
+        var rows = new JsonArray();
+        tags.keySet().stream().sorted(componentOrder).forEach(component -> tags.get(component).forEach((tag, kgPerKg) -> {
+            var row = new JsonObject();
+            row.addProperty("tag", tag);
+            row.addProperty("compound", component);
+            row.addProperty("kg_per_kg", kgPerKg);
+            rows.add(row);
+        }));
+        return rows;
     }
 
     /** A paste: the feed it makes, and the ids it could not place. */
@@ -84,6 +125,12 @@ public final class SheetClipboard {
         return new Held(source, amounts, state == null ? Double.NaN : state.temperature(), state == null ? Double.NaN : state.pressure());
     }
 
+    /** The full fluid composition can also be pasted into a simulator sheet, with its carriers' tags from {@code contents} (null: none). */
+    public static @Nullable Held vesselComposition(String source, VesselComposition sample, FluidView.@Nullable Contents contents) {
+        var held = vesselComposition(source, sample);
+        return held == null ? null : held.withTags(tags(contents));
+    }
+
     /** The full fluid composition can also be pasted into a simulator sheet. */
     public static @Nullable Held vesselComposition(String source, VesselComposition sample) {
         var amounts = new LinkedHashMap<String, Double>();
@@ -115,6 +162,14 @@ public final class SheetClipboard {
             components.add(component);
         }
         json.add("components", components);
+        return JSON.toJson(json);
+    }
+
+    /** As {@link #vesselCompositionJson(String, VesselComposition, Comparator)}, with the carriers' tags of {@code contents} (null: none) under "tags". */
+    public static String vesselCompositionJson(String source, VesselComposition sample, Comparator<String> componentOrder, FluidView.@Nullable Contents contents) {
+        var json = JSON.fromJson(vesselCompositionJson(source, sample, componentOrder), JsonObject.class);
+        var tags = tags(contents);
+        if (!tags.isEmpty()) json.add("tags", tagsJson(tags, componentOrder));
         return JSON.toJson(json);
     }
 
@@ -225,7 +280,29 @@ public final class SheetClipboard {
         }
         double temperature = conditions && !Double.isNaN(held.temperature()) ? held.temperature() : feed.temperature(), pressure = conditions && !Double.isNaN(held.pressure()) ? held.pressure() : feed.pressure();
         // The held crude comes with its parts: a paste of parts that held none states none.
-        var next = placed > 0 ? new Flowsheet.Feed(temperature, pressure, amounts, feed.solids(), feed.unknown(), held.crude()) : feed;
+        var next = placed > 0 ? new Flowsheet.Feed(temperature, pressure, amounts, feed.solids(), feed.unknown(), crude(held)) : feed;
         return new Pasted(next, count, left);
+    }
+
+    /**
+     * The crude a paste states: where the copy carries its carriers' tags, each tag stated exactly on its carriers
+     * ({@link Flowsheet.Crude#carriers}), labelled as the held crude was (else by the copy's source), the held crude's factors
+     * and targets kept for the tags the copy does not state; else the held crude as it is (null: none).
+     */
+    static Flowsheet.@Nullable Crude crude(Held held) {
+        if (held.tags().isEmpty()) return held.crude();
+        var carriers = new java.util.TreeMap<String, Map<String, Double>>();
+        held.tags().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(carrier -> carrier.getValue().forEach((tag, kgPerKg) ->
+                carriers.computeIfAbsent(tag, k -> new LinkedHashMap<>()).put(carrier.getKey(), kgPerKg)));
+        var factors = new LinkedHashMap<String, Double>();
+        var targets = new LinkedHashMap<String, Double>();
+        var unknown = new com.google.gson.JsonObject();
+        if (held.crude() != null) {
+            held.crude().factors().forEach((tag, x) -> { if (!carriers.containsKey(tag)) factors.put(tag, x); });
+            held.crude().targets().forEach((tag, x) -> { if (!carriers.containsKey(tag)) targets.put(tag, x); });
+            unknown = held.crude().unknown().deepCopy();
+        }
+        String label = held.crude() != null ? held.crude().label() : held.source();
+        return new Flowsheet.Crude(label, factors, unknown, targets, carriers);
     }
 }

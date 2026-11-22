@@ -31,11 +31,67 @@ import org.jetbrains.annotations.Nullable;
  * @param ejector the ejector's network readings, or null for a column without a steam ejector
  * @param sourPh    the sour water's pH at the last cycle (WP7c of batch 2026-11-16-solute-reaction-system), NaN where none was solved
  * @param bottom    the bottom's reaction site at the last cycle (WP7d), or null where none ran
+ * @param contents  the streams' contents where they state tags (batch 2026-11-16-solute-reaction-system, the owner's 2026-11-22
+ *                  "show the whole stream content below the composition"): the feed's held stock and each product's last
+ *                  cycle, whole and per carrier; empty where none states tags
  */
 public record OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
                             boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
                             Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
-                            @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom) {
+                            @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom, List<Tagged> contents) {
+    /** The most streams, carriers per stream and tags per carrier a view lists. */
+    public static final int MAX_TAGGED = 32, MAX_CARRIERS = 512, MAX_TAGS = 64;
+
+    /**
+     * A stream's contents: its composition's kind and index, the whole stream's readings ({@code StockContents.of}) and each
+     * carrier's own tags.
+     */
+    public record Tagged(CompositionKind kind, int index, com.wormzjl.icheme.science.solute.StockContents.Reading reading, List<Carrier> carriers) {
+        public Tagged {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(reading, "reading");
+            if (index < 0) throw new IllegalArgumentException("A stream's index is 0 or more");
+            carriers = List.copyOf(carriers);
+            if (carriers.size() > MAX_CARRIERS) throw new IllegalArgumentException("Too many carriers");
+        }
+    }
+
+    /** One carrier's own tags: its component id, kg of each tag per kg of it, its standard density, kg/m³ (NaN: none), and whether it is the water. */
+    public record Carrier(String component, List<Share> tags, double standardDensity, boolean water) {
+        public Carrier {
+            Objects.requireNonNull(component, "component");
+            tags = List.copyOf(tags);
+            if (tags.size() > MAX_TAGS) throw new IllegalArgumentException("Too many tags on a carrier");
+        }
+    }
+
+    /** A tag's kg per kg of its carrier, above 0. */
+    public record Share(String id, double kgPerKg) {
+        public Share {
+            Objects.requireNonNull(id, "id");
+            if (!(kgPerKg > 0) || !Double.isFinite(kgPerKg)) throw new IllegalArgumentException("A tag's share is above 0");
+        }
+    }
+
+    /** A view without the streams' contents. */
+    public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
+                         boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
+                         Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
+                         @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom) {
+        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, List.of());
+    }
+
+    /** This view with {@code value} as its streams' contents. */
+    public OperationView withContents(List<Tagged> value) {
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, value);
+    }
+
+    /** The contents of the stream of {@code kind} and {@code index}, or null. */
+    public @Nullable Tagged contents(CompositionKind kind, int index) {
+        for (var c : contents) if (c.kind() == kind && c.index() == index) return c;
+        return null;
+    }
+
     /**
      * The bottom's reaction site at the last cycle (WP9 P3): the bottoms' residence time in the sump, s (above 0), and each
      * bottom record's share converted in its passage, 0 to 1, in the catalog's order of the bottom records.
@@ -68,7 +124,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     /** This view with the sour water's pH and the bottom's site of the last cycle (WP9 P3). */
     public OperationView withReactions(double sourPh, @Nullable Bottom bottom) {
-        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom);
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents);
     }
     /** The statuses of plan section 13; a solve in flight is said beside them ({@link #resolving}). */
     public enum Phase {
@@ -314,11 +370,13 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         streams = List.copyOf(streams);
         duties = List.copyOf(duties);
         compositions = List.copyOf(compositions);
+        contents = List.copyOf(contents);
+        if (contents.size() > MAX_TAGGED) throw new IllegalArgumentException("Too many streams' contents");
     }
 
     public OperationView withReadings(List<Composition> fluids, @Nullable AirCondenser air, @Nullable Ejector steamEjector) {
         return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties,
-                solve, trays, wear, fluids, air, steamEjector, sourPh, bottom);
+                solve, trays, wear, fluids, air, steamEjector, sourPh, bottom, contents);
     }
 
     /** A column with no unit yet: stopped or not ready, on its design's set points, which a column that can run takes (W7). */

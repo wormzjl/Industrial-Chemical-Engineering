@@ -1452,19 +1452,45 @@ public final class SimulatorRender {
         var rows = MaterialRuntime.with(CATALOG, NETWORK, () -> com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.rate(all.sheet(), all.run(), thermo, all.sized()));
         var finished = new SimulatorHost.Finished(all.sheet(), all.run(), 3.6);
         var host = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true, rows), null);
-        java.util.function.Function<String, Door.View> contents = id -> {
+        // The whole stream's Contents under its composition (CONTENTS_DISPLAY_REVIEW.md): opened on its phase, at the end its glass scrolled to the Contents.
+        java.util.function.BiFunction<String, Integer, BiConsumer<GuiPrototypes.Door, Skin>> contents = (id, phase) -> (d, skin) -> {
             var view = new Door.View();
-            view.phase = 4;
+            view.phase = phase;
             view.phasePicked = true;
-            return view;
+            var door = StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), id, view);
+            if (d.end) {
+                slottedDoor(d, door);
+                view.glass.scrollTo(Integer.MAX_VALUE);
+            }
+            slottedDoor(d, door);
         };
-        var titles = List.of("CRUDE: the Crude group", "RESIDUE: the Contents key", "WATER: the Contents key", "H-101: the Reactions group", "T-101: the Reactions group");
+        // Paste A: the RESIDUE's copy (its carriers' own tags) pasted into the CRUDE feed; the Crude group reads the stated contents.
+        var residue = run.streams().get("RESIDUE");
+        var residueAmounts = new java.util.LinkedHashMap<String, Double>();
+        for (int c = 0; c < residue.amounts().length; c++) if (residue.amounts()[c] > 0) residueAmounts.put(FLUIDS.axis().get(c), residue.amounts()[c]);
+        var copy = new com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.Held("RESIDUE", residueAmounts, residue.temperature(), residue.pressure(), null)
+                .withTags(com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.tags(com.wormzjl.icheme.client.gui.flowsheet.StreamContents.contents(FLUIDS.model(), residue)));
+        var pastedStreams = new ArrayList<Flowsheet.Stream>();
+        for (var s : sheet.streams()) {
+            if (s.id().equals("CRUDE"))
+                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.paste(copy, s.feed(), FLUIDS.axis(), false).feed(), s.route(), s.unknown());
+            pastedStreams.add(s);
+        }
+        var pasted = new Flowsheet(sheet.basis(), sheet.units(), pastedStreams, sheet.settings(), sheet.sizing(), sheet.unknown());
+        System.out.printf("wp8e pasted CRUDE crude: %s%n", pasted.streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed().crude().carriers().keySet());
+        // The sheet runs again on the pasted feed, so its door's composition and Contents are the pasted feed's, as in game.
+        var pastedRun = FlowsheetEngine.run(pasted, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        System.out.printf("wp8e pasted run: %s, log %s%n", pastedRun.status(), pastedRun.log());
+        var titles = List.of("CRUDE: the Crude group", "RESIDUE: its Contents under the composition", "WATER: its Contents under the composition", "H-101: the Reactions group", "T-101: the Reactions group",
+                "CRUDE pasted from RESIDUE: the stated contents");
         List<BiConsumer<GuiPrototypes.Door, Skin>> doors = List.of(
                 (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "CRUDE", new Door.View())),
-                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "RESIDUE", contents.apply("RESIDUE"))),
-                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "WATER", contents.apply("WATER"))),
+                contents.apply("RESIDUE", 0),
+                contents.apply("WATER", 1),
                 (d, skin) -> scrolledDoor(d, UnitDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "H-101", new Door.View())),
-                (d, skin) -> scrolledDoor(d, ColumnDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "T-101", new Door.View())));
+                (d, skin) -> scrolledDoor(d, ColumnDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "T-101", new Door.View())),
+                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(pasted, pastedRun, 3.6, new Host(false, null)).context(), "CRUDE", new Door.View())));
         BiConsumer<GuiPrototypes.Door, Skin> materials = scene(host.rated().sheet(), host.finished().run(), host.finished().seconds(), host, s -> {
             s.tab = SimulatorFrame.Tab.METALLURGY;
             s.materials.unit = "T-101";
@@ -1494,9 +1520,9 @@ public final class SimulatorRender {
         var moles = new double[FLUIDS.axis().size()];
         for (var e : feed.amounts().entrySet()) moles[FLUIDS.axis().indexOf(e.getKey())] = e.getValue();
         var salt = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
-        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, feed.crude(), moles, salt, 45.7))) {
+        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, FLUIDS.axis(), feed.crude(), moles, salt, 45.7))) {
             var model = axis.tags();
-            var tags = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(model, crude, moles);
+            var tags = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(model, FLUIDS.axis(), crude, moles);
             double oil = 0, s = 0, h = 0;
             int ts = model.indexOf("salt"), th = model.indexOf("hydrolysable_chloride");
             for (int c = 0; c < moles.length; c++) {
@@ -1505,7 +1531,7 @@ public final class SimulatorRender {
                 s += tags.get(ts, c);
                 h += tags.get(th, c);
             }
-            var r = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.reading(axis, crude, moles);
+            var r = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.reading(axis, FLUIDS.axis(), crude, moles);
             System.out.printf(java.util.Locale.ROOT, "wp8e CRUDE targets %s factors %s: salt %.4g kg/kg oil (%.1f mg/kg), hydrolysable_chloride %.4g kg/kg (%.1f mg/kg); Contents salt %.2f PTB, hydrolysable %.1f mg/kg%n",
                     crude.targets(), crude.factors(), s / oil, 1e6 * s / oil, h / oil, 1e6 * h / oil, r.salt(), r.hydrolysableChloride());
         }

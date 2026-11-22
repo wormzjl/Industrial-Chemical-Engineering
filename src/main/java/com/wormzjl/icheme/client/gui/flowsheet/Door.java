@@ -50,6 +50,11 @@ public record Door(String title, List<Column.Button> tabs, int tab, String statu
             return null;
         }
 
+        /** The hover of the glass at a point (a table row's), or null. */
+        default @Nullable String hint(Rect box, double x, double y) {
+            return null;
+        }
+
         /** The glass's own scroll view, laid out by {@link #draw}, where the glass scrolls; null where it does not. The screen gives it the wheel and its bar's drag. */
         default @Nullable ScrollView scroll() {
             return null;

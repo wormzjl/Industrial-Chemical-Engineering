@@ -595,6 +595,54 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 compositions,air,null).withReactions(r.sourPh,bottom(r));
     }
 
+    /**
+     * The contents of unit {@code unit}'s streams on {@code axis} (the owner's 2026-11-22 "show the whole stream content below
+     * the composition"): the feed's held stock where it states tags, and each product's last cycle (its newest credit: the
+     * product's moles and the tags the cycle gave them); the whole stream's readings ({@code StockContents.of}, salt in PTB on
+     * the oil's standard volume) and each carrier's own tags. The sour water reads the column's sour pH. A read of cached
+     * cycle data on the presentation bucket: no flash, no solve. Empty where the column does not run or states no tags.
+     */
+    List<OperationView.Tagged> contents(long unit,com.wormzjl.icheme.science.solute.StockContents.Axis axis) {
+        var u=topology.column(unit);var r=u==null||!u.running()?null:runs.get(unit);
+        if(r==null||axis.tags().carrierCount()!=this.axis.size()||axis.tags().tagCount()!=tags.tagCount())return List.of();
+        var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
+        var out=new ArrayList<OperationView.Tagged>();
+        for(var s:stations) {
+            TagSet held;double[] moles;
+            if(s.port()==Port.FEED) {
+                if(s.tags()==null)continue;
+                held=tagsOf(s);moles=s.account().moles();
+            } else if(!s.port().inlet()) {
+                var log=r.credits.get(s.device());var last=log==null?null:log.peekLast();
+                if(last==null||last.tags()==null)continue;
+                held=last.tags();moles=last.product().moles();
+            } else continue;
+            var tagged=tagged(axis,OperationView.CompositionKind.of(s.port()),s.index(),held,moles,s.port()==Port.SOUR_WATER?r.sourPh:Double.NaN);
+            if(tagged!=null&&out.size()<OperationView.MAX_TAGGED)out.add(tagged);
+        }
+        return out;
+    }
+    /** A stream of {@code moles} holding {@code held} as a view's contents; {@code ph} its free water's (NaN: none); null where it reads nothing. */
+    private OperationView.@Nullable Tagged tagged(com.wormzjl.icheme.science.solute.StockContents.Axis axis,OperationView.CompositionKind kind,int index,TagSet held,double[] moles,double ph) {
+        int water=axis.tags().water();double oil=0;
+        for(int c=0;c<moles.length;c++)if(axis.oil()[c])oil+=Math.max(0,moles[c]);
+        double aqueous=Math.max(0,moles[water]);
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,Double.NaN,aqueous,aqueous*axis.tags().molarMassAt(water),Double.NaN);
+        var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
+        if(reading==null)return null;
+        if(!Double.isNaN(ph))reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(reading.sulfur(),reading.nickel(),reading.vanadium(),reading.asphaltenes(),reading.resins(),
+                reading.cracked(),reading.hydrolysableChloride(),reading.cokeFines(),reading.acidNumber(),reading.salt(),ph,reading.stated());
+        var carriers=new ArrayList<OperationView.Carrier>();
+        for(var c:com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock)) {
+            var shares=new ArrayList<OperationView.Share>();
+            for(int t=0;t<axis.tags().tagCount()&&shares.size()<OperationView.MAX_TAGS;t++){double v=c.at(t);if(v>0&&Double.isFinite(v))shares.add(new OperationView.Share(axis.tags().tags().get(t).id(),v));}
+            if(shares.isEmpty()||carriers.size()>=OperationView.MAX_CARRIERS)continue;
+            int i=c.carrier();double rho=axis.standardDensity()[i];
+            carriers.add(new OperationView.Carrier(this.axis.get(i),shares,axis.oil()[i]&&rho>0?rho:Double.NaN,i==water));
+        }
+        return new OperationView.Tagged(kind,index,reading,carriers);
+    }
+
     private @Nullable OperationView.Composition nozzleComposition(ColumnUnit.Station station) {
         Long owner=registry.owner(station.device());
         if(owner==null)return null;

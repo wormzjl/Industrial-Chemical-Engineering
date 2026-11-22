@@ -58,8 +58,8 @@ public record StreamProps(double temperature, double pressure, double vapour, do
         }
     }
 
-    /** A component's share of a stream. */
-    public record Part(String name, double percent, double moles, double mass) {
+    /** A component's share of a stream, with its component id. */
+    public record Part(String name, double percent, double moles, double mass, String id) {
     }
 
     private static final double WATER_WEIGHT = .018015, WATER_DENSITY = 998;
@@ -102,7 +102,7 @@ public record StreamProps(double temperature, double pressure, double vapour, do
         for (int i = 0; i < amounts.length && i < axis.size(); i++) {
             if (amounts[i] <= 0) continue;
             double weight = fluids.weight(i);
-            parts.add(new Part(fluids.names().apply(axis.get(i)), 100 * amounts[i] / total, amounts[i], amounts[i] * weight));
+            parts.add(new Part(fluids.names().apply(axis.get(i)), 100 * amounts[i] / total, amounts[i], amounts[i] * weight, axis.get(i)));
         }
         return parts;
     }

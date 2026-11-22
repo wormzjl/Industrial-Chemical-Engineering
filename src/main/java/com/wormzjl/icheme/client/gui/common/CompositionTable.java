@@ -19,9 +19,40 @@ public final class CompositionTable {
     static final int PITCH = 12, GAP = 8, PAD = 5, CELL_MAX = 60;
 
     private final List<String[]> rows;
+    /** Each row's component id (null for the heading, a message or a row that names none) and its hover ("" for none). */
+    private final List<String> ids, hints;
 
     private CompositionTable(List<String[]> rows) {
+        this(rows, java.util.Collections.nCopies(rows.size(), null), java.util.Collections.nCopies(rows.size(), ""));
+    }
+
+    private CompositionTable(List<String[]> rows, List<String> ids, List<String> hints) {
+        if (ids.size() != rows.size() || hints.size() != rows.size()) throw new IllegalArgumentException("A table's ids and hovers on its rows");
         this.rows = List.copyOf(rows);
+        this.ids = java.util.Collections.unmodifiableList(new ArrayList<>(ids));
+        this.hints = List.copyOf(hints);
+    }
+
+    /** Rows of three cells, the first the heading, each with its hover ({@code hints} on the same rows, "" for none). */
+    public static CompositionTable rows(List<String[]> rows, List<String> hints) {
+        return new CompositionTable(rows, java.util.Collections.nCopies(rows.size(), null), hints);
+    }
+
+    /** These rows with each component row's hover from {@code hint} (null or "" for none), by its component id. */
+    public CompositionTable withComponentHints(Function<String, String> hint) {
+        var next = new ArrayList<String>(hints);
+        for (int i = 0; i < rows.size(); i++) {
+            var id = ids.get(i);
+            if (id == null) continue;
+            var text = hint.apply(id);
+            next.set(i, text == null ? "" : text);
+        }
+        return new CompositionTable(rows, ids, next);
+    }
+
+    /** Each row's component id, in row order (null for the heading or a message). */
+    List<String> ids() {
+        return ids;
     }
 
     /** Amount is already on the display basis and in the table's unit. */
@@ -35,10 +66,14 @@ public final class CompositionTable {
     public static CompositionTable components(String heading, String basis, String unit, List<Component> components,
                                                Function<String, String> name, Comparator<String> order) {
         var rows = new ArrayList<String[]>();
+        var ids = new ArrayList<String>();
         rows.add(new String[]{heading, basis, unit});
-        components.stream().sorted(Comparator.comparing(Component::id, order)).forEach(part ->
-                rows.add(new String[]{name.apply(part.id()), fixed(part.fraction() * 100, 3), part.amount()}));
-        return new CompositionTable(rows);
+        ids.add(null);
+        components.stream().sorted(Comparator.comparing(Component::id, order)).forEach(part -> {
+            rows.add(new String[]{name.apply(part.id()), fixed(part.fraction() * 100, 3), part.amount()});
+            ids.add(part.id());
+        });
+        return new CompositionTable(rows, ids, java.util.Collections.nCopies(rows.size(), ""));
     }
 
     /** Normal boiling point on the network material basis. Unrecognized IDs follow the known components. */
@@ -62,7 +97,7 @@ public final class CompositionTable {
     }
 
     Placed place(int width, Measure m) {
-        return place(rows, width, m, true, new int[0], List.of());
+        return place(rows, width, m, true, new int[0], List.of()).withHints(hints);
     }
 
     private record Line(List<List<String>> cells, int height, int colour, List<String> note, boolean stacked) {
@@ -72,10 +107,41 @@ public final class CompositionTable {
         private final int[] widths;
         private final List<Line> lines;
         private final int height;
+        private final List<String> hints;
         private Placed(int[] widths, List<Line> lines, int height) {
+            this(widths, lines, height, java.util.Collections.nCopies(lines.size(), ""));
+        }
+        private Placed(int[] widths, List<Line> lines, int height, List<String> hints) {
             this.widths = widths;
             this.lines = List.copyOf(lines);
             this.height = height;
+            this.hints = List.copyOf(hints);
+        }
+
+        /** Whether a cell's line is wider than its column on {@code m} (a cut): the gates' check. */
+        boolean cut(Measure m) {
+            int all = Arrays.stream(widths).sum();
+            for (var line : lines)
+                for (int i = 0; i < line.cells().size(); i++) {
+                    int room = line.stacked() && i == 0 ? all : widths[i];
+                    for (var cell : line.cells().get(i)) if (m.width(cell) > room - PAD) return true;
+                }
+            return false;
+        }
+
+        Placed withHints(List<String> value) {
+            return new Placed(widths, lines, height, value);
+        }
+
+        /** The hover of the row at {@code y} from the table's top (a row's band reaches 2 px above its text), or null. */
+        @org.jetbrains.annotations.Nullable String hintAt(int y) {
+            int top = -2;
+            for (int row = 0; row < lines.size(); row++) {
+                int bottom = top + lines.get(row).height();
+                if (y >= top && y < bottom) return hints.get(row).isEmpty() ? null : hints.get(row);
+                top = bottom;
+            }
+            return null;
         }
 
         int height() {

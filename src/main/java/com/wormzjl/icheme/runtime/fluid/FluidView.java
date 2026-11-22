@@ -366,21 +366,73 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * committed stock at the island's bucket: sulfur, asphaltenes, resins and {@code cracked}, wt% of the oil; nickel, vanadium,
      * hydrolysable chloride (as Cl) and coke fines, mg/kg of oil; the acid number, mg KOH/g; salt, PTB on the oil's standard
      * volume; {@code ph}, the free water's pH on the law's acid side (the wall's pH). Each is null where it has no value: Gson leaves a null field out, so no NaN reaches the
-     * wire. {@code stated} is false where the stock had no tags and its default contents were read. Display data only.
+     * wire. {@code stated} is false where the stock had no tags and its default contents were read. {@code carriers}: each
+     * carrier's own tags (the composition rows' hover and the copy), in the stock's component order; empty where none was read
+     * (a missing field on the wire reads empty). Display data only.
      */
     public record Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
-                           Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated) {
+                           Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated,List<Carrier> carriers) {
+        /** At most this many carriers, each with at most {@link #MAX_TAGS} tags: a stock's components and the model's tags. */
+        public static final int MAX_CARRIERS=512,MAX_TAGS=64;
         public Contents {
             for(var v:new Double[]{sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph})
                 if(v!=null&&!Double.isFinite(v))throw new IllegalArgumentException("Invalid contents presentation");
+            carriers=carriers==null?List.of():List.copyOf(carriers);
+            if(carriers.size()>MAX_CARRIERS)throw new IllegalArgumentException("Too many contents carriers");
         }
+        public Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
+                        Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated) {
+            this(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,stated,List.of());
+        }
+        /** These contents with {@code value} as their carriers. */
+        public Contents withCarriers(List<Carrier> value){return new Contents(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,stated,value);}
+        /** {@code component}'s own tags, or null where it carries none. */
+        public @org.jetbrains.annotations.Nullable Carrier carrier(String component){for(var c:carriers)if(c.component().equals(component))return c;return null;}
         /** The view of {@code r}: each NaN becomes null; null for none. */
         public static Contents of(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Reading r) {
             if(r==null)return null;
             return new Contents(value(r.sulfur()),value(r.nickel()),value(r.vanadium()),value(r.asphaltenes()),value(r.resins()),value(r.cracked()),
                     value(r.hydrolysableChloride()),value(r.cokeFines()),value(r.acidNumber()),value(r.salt()),value(r.ph()),r.stated());
         }
+        /**
+         * The carriers of {@code carried} on {@code axis}: each carrier's component id from {@code components} (the stock's
+         * order) and its tags by id, kg per kg of the carrier.
+         */
+        public static List<Carrier> carriers(com.wormzjl.icheme.science.solute.StockContents.Axis axis,List<com.wormzjl.icheme.science.solute.StockContents.Carried> carried,List<String> components) {
+            var model=axis.tags();var out=new java.util.ArrayList<Carrier>();
+            for(var c:carried) {
+                if(c.carrier()>=components.size())continue;
+                var tags=new java.util.ArrayList<Tag>();
+                for(int t=0;t<model.tagCount();t++)if(c.at(t)>0)tags.add(new Tag(model.tags().get(t).id(),c.at(t)));
+                double rho=axis.standardDensity()[c.carrier()];
+                Double density=axis.oil()[c.carrier()]&&rho>0&&Double.isFinite(rho)?rho:null;
+                if(!tags.isEmpty()&&out.size()<MAX_CARRIERS)out.add(new Carrier(components.get(c.carrier()),tags.size()>MAX_TAGS?tags.subList(0,MAX_TAGS):tags,density,c.carrier()==model.water()));
+            }
+            return List.copyOf(out);
+        }
         private static Double value(double v){return Double.isFinite(v)?v:null;}
+        /**
+         * One carrier's own tags: its component id; per tag, kg of tag per kg of the carrier; an oil carrier's standard liquid
+         * density (kg/m³, the basis of its salt's PTB; null for none); whether it is the water.
+         */
+        public record Carrier(String component,List<Tag> tags,Double standardDensity,boolean water) {
+            public Carrier {
+                Objects.requireNonNull(component,"Contents carrier without its component");
+                tags=tags==null?List.of():List.copyOf(tags);
+                if(tags.size()>MAX_TAGS)throw new IllegalArgumentException("Too many tags on a contents carrier");
+                if(standardDensity!=null&&!(standardDensity>0&&Double.isFinite(standardDensity)))throw new IllegalArgumentException("Invalid contents carrier density");
+            }
+            public Carrier(String component,List<Tag> tags){this(component,tags,null,false);}
+            /** Tag {@code id}'s kg per kg of the carrier; 0 where it carries none. */
+            public double kgPerKg(String id){for(var t:tags)if(t.id().equals(id))return t.kgPerKg();return 0;}
+        }
+        /** One tag on a carrier: its id and kg of it per kg of the carrier (positive and finite). */
+        public record Tag(String id,double kgPerKg) {
+            public Tag {
+                Objects.requireNonNull(id,"Contents tag without its id");
+                if(!(kgPerKg>0)||!Double.isFinite(kgPerKg))throw new IllegalArgumentException("Invalid contents tag");
+            }
+        }
     }
     /**
      * One connection of a tank, as its page lists it (plan 4.3 under decision D11): the port the connection's end at the
@@ -585,11 +637,22 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * nothing, its mass flow (kg/s, negative against the nozzle's direction), and what it carries per second by phase:
      * mol/s on the menu's axis and m³/s, in the order of {@link PipeTransfer.Stream} (hydrocarbon liquid, water, vapour).
      */
+    /**
+     * A nozzle's accepted stream: rows {@code [oil, aqueous, gas][component]} in mol/s and their volumes in m³/s. {@code contents}
+     * (the contents display of batch 2026-11-16-solute-reaction-system): what a vessel's leaving stream carries of the stock's
+     * tags by the engine's donor rule ({@link TankOutlets#leaving}); null where none was read (an entering stream, a stock of none).
+     */
     public record Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes,
-                       @org.jetbrains.annotations.Nullable SolidInventory solids) {
+                       @org.jetbrains.annotations.Nullable SolidInventory solids,@org.jetbrains.annotations.Nullable Contents contents) {
         public Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes) {
             this(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,null);
         }
+        public Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes,
+                    @org.jetbrains.annotations.Nullable SolidInventory solids) {
+            this(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,solids,null);
+        }
+        /** This stream with {@code value} as its contents (null: none). */
+        public Port withContents(@org.jetbrains.annotations.Nullable Contents value){return new Port(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,solids,value);}
         public Port {
             if(solids!=null&&solids.empty())solids=null;
             Objects.requireNonNull(role);Objects.requireNonNull(phaseMoles);Objects.requireNonNull(phaseVolumes);
