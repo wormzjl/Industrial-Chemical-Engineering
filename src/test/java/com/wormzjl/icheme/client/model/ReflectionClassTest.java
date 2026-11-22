@@ -50,7 +50,8 @@ class ReflectionClassTest {
     @Test
     void eachMaterialUsesItsOwnFinish() {
         var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
-                Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL);
+                Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
+                Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING);
         var steel = EnumSet.of(Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
@@ -95,7 +96,7 @@ class ReflectionClassTest {
                 }
             checked++;
         }
-        assertEquals(25, checked, "every plain material");
+        assertEquals(26, checked, "every plain material, including the flange that shares the shell sprite");
     }
 
     @Test

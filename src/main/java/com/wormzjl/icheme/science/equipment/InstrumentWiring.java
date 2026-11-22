@@ -113,6 +113,7 @@ public final class InstrumentWiring {
                     Material.HEAD,
                     Material.PIPE,
                     Material.FLANGE,
+                    Material.BODY_FLANGE,
                     Material.SUPPORT,
                     Material.STEELWORK,
                     Material.CONCRETE,
@@ -182,6 +183,15 @@ public final class InstrumentWiring {
                 baseline[1] = Math.clamp(baseline[1], skin[1] + .05, skin[4] - .05);
             }
             double exit = target[axis];
+            boolean atSaddle = false;
+            if (shape.kind() == EquipmentShape.Kind.EXCHANGER) {
+                double saddle = canonical.point(service.enclosures().getFirst().centre())[axis];
+                double half = ProcessUnit.saddleWidth(shape.diameter() / 2) / 2;
+                // The side-entry gland can be beyond a narrow saddle's end. Drop the tray at the saddle, then turn
+                // along the rear of the cabinet to the gland instead of routing around a distant flange.
+                atSaddle = Math.abs(exit - saddle) > half + EPS;
+                if (atSaddle) exit = saddle;
+            }
             var body = surface.bounds(PROCESS);
             if (roof && shape.kind() != EquipmentShape.Kind.SPHERE)
                 exit =
@@ -267,13 +277,12 @@ public final class InstrumentWiring {
                         TRAY,
                         all);
                 if (SurfaceSection.distance(nearest, target) > .001) {
-                    int constant = sectionAxis;
-                    add(
-                            runs,
-                            "controller_entry",
-                            section(carriers, nearest, target, constant),
-                            TRAY,
-                            all);
+                    if (atSaddle) {
+                        // Both points lie on the back of the same enclosure. The cable crosses inside it.
+                        add(runs, "concealed:controller_entry", List.of(nearest, target), TRAY, all);
+                    } else {
+                        add(runs, "controller_entry", section(carriers, nearest, target, sectionAxis), TRAY, all);
+                    }
                 }
             } catch (IllegalArgumentException ex) {
                 failures.add("shared baseline: " + ex.getMessage());
@@ -660,7 +669,10 @@ public final class InstrumentWiring {
         var along = scale(d, 1 / length);
         for (var poly : carriers) {
             var v = poly.positions();
-            boolean canCarryBadge = poly.material() == Material.PIPE || poly.material() == Material.FLANGE;
+            boolean canCarryBadge = switch (poly.material()) {
+                case PIPE, FLANGE, BODY_FLANGE -> true;
+                default -> false;
+            };
             double standoff = canCarryBadge ? FLOW_BADGE_STANDOFF : SURFACE_STANDOFF;
             for (int i = 1; i + 1 < poly.size(); i++) {
                 var triangle =

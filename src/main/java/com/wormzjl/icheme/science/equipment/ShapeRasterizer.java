@@ -1541,7 +1541,7 @@ public final class ShapeRasterizer {
                 // The neck's taper into the flange: a weld-neck hub.
                 if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
                 pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
-                Material flangeFinish = shape.kind() == EquipmentShape.Kind.EXCHANGER ? Material.SHELL : Material.FLANGE;
+                Material flangeFinish = shape.kind() == EquipmentShape.Kind.EXCHANGER ? Material.BODY_FLANGE : Material.FLANGE;
                 m.annulus(f, hubR, flange, length - t, sides, -1, flangeFinish);
                 m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
                 m.prism(f, flange, length - t, length, sides, flangeFinish);

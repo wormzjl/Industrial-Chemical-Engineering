@@ -94,7 +94,9 @@ public final class Mesh {
         INSTRUMENT_JUNCTION_COVER(1, Paint.BODY), STACK_SAMPLING_COVER(1, Paint.BODY),
         VALVE_POSITIONER_COVER(1, -1),
         /** Insulated heat-recovery jacketing and its removable access hatches. */
-        HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1);
+        HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),
+        /** A flange that samples the shell's paint finish and remains a fitting for surface routing. */
+        BODY_FLANGE(4, Paint.BODY);
 
         private final double period;
         private final int channel;
@@ -118,7 +120,7 @@ public final class Mesh {
 
         /** The texture variable a model JSON names this material's sprite with. */
         public String texture() {
-            return name().toLowerCase(Locale.ROOT);
+            return (this == BODY_FLANGE ? SHELL : this).name().toLowerCase(Locale.ROOT);
         }
     }
 
