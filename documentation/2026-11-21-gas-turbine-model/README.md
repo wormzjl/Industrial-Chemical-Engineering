@@ -41,3 +41,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Drew the exposed turbine body with a compressor guide-vane actuator, lube-oil filter skid, bearing oil lines, wired pickups and casing lifting eyes. Compared HD-130 and HD-300 at both detail levels and kept the full package drawing.
 - 2026-11-22. Previewed the heavy turbine finish palette on the full 300 MW package, the casing and oil skid, and eight Normal and Low meshes for the two ratings and exhaust layouts.
 - 2026-11-22. Used the owner’s close-up photos to revise the heavy-frame casing diameters and individual fuel branches. Drew bolted joints, covers and cast pads with one LabPBR atlas and reviewed its baked fallback.
+- 2026-11-22. Matched the second photo’s casing stations, larger round covers and formed fuel connections. Added a separate end-cover relief texture and checked both exhaust layouts at both detail levels.

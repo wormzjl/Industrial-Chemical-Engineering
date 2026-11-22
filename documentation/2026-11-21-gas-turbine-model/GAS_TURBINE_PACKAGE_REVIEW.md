@@ -119,3 +119,24 @@ The cylindrical 2048 × 1024 atlas carries four stationary bolted casing joints,
 The scratch models compiled and exported eight scenes. Across 64 placements, the bounds, pipe ports, shaft location and stack mouth match the preceding preview. Sixteen heavy-frame placements have different shell cells. Relative to the previous body mesh, the new geometry adds 456 Normal and 384 Low faces at 130 MW, and 532 Normal and 448 Low faces at 300 MW.
 
 The scratch package and close-up sheets are in `tmp/gas-turbine-normal-preview/`. They include the full 300 MW Heat recovery view, matched before-and-after profile and diameter table, annotated injector branches, and Normal-map and baked fallback comparison. Production texture bindings and in-game behavior are beyond the scope of this visual preview.
+
+
+## Second-photo casing and connection match
+
+The owner asked to follow the second photo's visible scale and connections more closely. The proportional check used the near-side cover bank in the 442 × 376 image. Several reasonably face-on covers span about 40–47 pixels across, with adjacent centers about 45–50 pixels apart. A typical central boss spans about one third of the cover. These are projected measurements from an oblique photo. They support the close-set cover bank and layered circular plates, with the concealed supply path and absolute sizes represented by the model.
+
+| Item | Previous HD-300 preview | Revised HD-300 preview |
+|---|---:|---:|
+| Cover OD and adjacent center pitch | 0.81 m / 1.29 m | 1.07 m / 1.20 m |
+| Cover OD as a fraction of pitch | 0.63 | 0.89 |
+| Inlet collar outside diameter | 3.00 m | 4.26 m |
+| Compressor shoulder at the cover bank | 3.58 m | 5.04 m |
+| Power-turbine barrel diameter at the downstream end | 4.45 m | 5.33 m |
+
+The casing retains a level centerline. A wide cold-side collar steps into the narrow compressor, then a short flared shoulder reaches the covers. The hot casing follows a substantially fuller, near-parallel profile up to the existing exhaust flange. The 130 MW frame uses the same proportional approach with twelve cover stations. Its cover measures 1.00 m across and the pitch is 1.12 m. The 300 MW frame has fourteen cover stations.
+
+The photo shows short fittings to the side of a dark central boss and portions of formed tube between the assemblies. The retained internal gas circuit is fed at the existing nozzle. On the drawing, each slim branch rises near the gap beside its cover, then returns around the rim and terminates at a separate off-axis union. The representative near-side fitting is called out on the photo crop and the model. The hidden supply path is modeled for the game's single circuit. The photo shows portions of the approach runs and visible fittings.
+
+The machined end-cover sprite has 24 perimeter relief fasteners in a 512 × 512 face atlas. It supplies flat albedo, LabPBR normal and specular, and a baked fallback. The added inlet collar has a separate bolt band in the cylindrical casing atlas. Eight Normal and Low geometry exports compiled and rendered for the two sizes and exhaust options. In 64 placement combinations, the bounds, process pipe positions, shaft positions and stack mouths match the previous preview. The 16 heavy-frame shell signatures differ. Sampled nominal tubes clear opposing can/cover hardware by at least 44 mm across the two sizes. The revised mesh adds 1,696 Normal and 788 Low faces at 130 MW, and 1,938 Normal and 888 Low faces at 300 MW, relative to the earlier preview.
+
+The drawings and both texture families are in `tmp/gas-turbine-photo-preview/`. These are scratch models and software previews.
