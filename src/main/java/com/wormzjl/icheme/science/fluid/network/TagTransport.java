@@ -484,12 +484,14 @@ public final class TagTransport {
         if (plan_ != null && !plan.paidIds().isEmpty()) plan_.settlePaid(pipeIndex);
         // The tags with a term, each alone in the records' order (D-r3, D-r4); their products become the made tags' sources.
         if (plan_ != null) for (int t : plan_.order) if (plan_.term(t)) for (int c = 0; c < carriers; c++) plan_.solveAlone(t, c);
+        // WP6 P3b: a tag that enters a vessel with a salt entry and has no term, alone too (the water carrier last, after its landings).
+        if (plan_ != null) for (int t = 0; t < tagCount; t++) if (plan_.entering(t) && !plan_.term(t)) for (int c = 0; c < carriers; c++) plan_.solveAlone(t, c);
         // The kinds of system: BOUND every phase, DISSOLVED the liquids, ACID_GAS row by row the liquids where held, else the gas.
         var classes = TagKind.TagClass.values();
         for (int c = 0; c < carriers; c++) {
             for (var tagClass : classes) {
                 var members = new ArrayList<Integer>();
-                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass && (plan_ == null || !plan_.term(t) && !plan_.salted(t) && !plan_.cracking(t))) members.add(t);
+                for (int t = 0; t < tagCount; t++) if (model.tags().get(t).tagClass() == tagClass && (plan_ == null || !plan_.term(t) && !plan_.salted(t) && !plan_.cracking(t) && !plan_.entering(t))) members.add(t);
                 if (members.isEmpty()) continue;
                 var system = pass.system(c, tagClass);
                 // Right-hand sides: the start amount, what a boundary added at the default contents, what a fixed node supplied.
@@ -609,14 +611,14 @@ public final class TagTransport {
                 book(nodes.get(g).id(), BoundaryTransfer.Kind.EXCHANGE, 1)[t][c] += supplied;
                 if (fixed[j]) {
                     // A passage between two fixed nodes converts what it carries too (WP4s: a heat side from a supply to a drain).
-                    double kept = survive == null ? supplied : supplied * survive[l / 2];
+                    double kept = survive == null ? supplied : supplied * survive[l];
                     book(nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += kept;
                     if (supplied - kept > 0) converted.accept(supplied - kept, l);
                 }
-                else if (survive == null || survive[l / 2] == 1) { b[j] += supplied; holds = true; }
+                else if (survive == null || survive[l] == 1) { b[j] += supplied; holds = true; }
                 else {
                     // A passage from a fixed node (D-r2): what it converts reaches the receiver as product, not as the tag.
-                    double kept = supplied * survive[l / 2];
+                    double kept = supplied * survive[l];
                     b[j] += kept; holds = true;
                     converted.accept(supplied - kept, l);
                 }
@@ -773,6 +775,12 @@ public final class TagTransport {
         final int[] order;
         /** Per tag: the summed {@code k} per node, the surviving share {@code prod (1 - X)} per pipe; null without a term. */
         final double[][] k, survive;
+        /**
+         * WP6 P3b, per tag ({@code salt}, {@code hydrolysable_chloride}): the share of what each directed link into a vessel
+         * with a salt entry carries on the oil carriers that leaves the oil and lands on the vessel's water; null without one.
+         * A receiver that ends the interval without free water takes none.
+         */
+        final double[][] entry;
         /** Per tag the products' sources, [node][carrier], null where nothing is made; the ledger per tag. */
         final double[][][] sources; final double[] used, made;
         final long[] pipeIds;
@@ -863,6 +871,21 @@ public final class TagTransport {
                 }
             }
             crackTag = crackK == null && passX == null ? -1 : cracking.cracked();
+            entry = new double[tags][];
+            int water = model.water();
+            if (!plan.entryIds().isEmpty() && water >= 0) for (int l = 0; l < pass.donor.length; l++) {
+                int j = pass.receiver[l];
+                if (pass.fixed[j] || !(pass.movedTotal[l] > 0)) continue;
+                var e = plan.entry(pass.nodes.get(j).id());
+                if (e == null || !freeWater(j)) continue;
+                for (var share : new Object[][]{{"salt", e.salt()}, {"hydrolysable_chloride", e.hydrolysable()}}) {
+                    int t = ids.indexOf((String) share[0]); double x = (double) share[1];
+                    if (t < 0 || !(x > 0)) continue;
+                    if (entry[t] == null) entry[t] = new double[pass.donor.length];
+                    entry[t][l] = x;
+                    SolverDiagnostics.count(SolverDiagnostics.saltEntryTerms);
+                }
+            }
             if (crackTag >= 0 && (term(crackTag) || used(crackTag))) throw new IllegalStateException("Tag transport: cracked has a term of its own or a record uses it");
             if (!live.isEmpty()) {
                 salted = new TreeSet<>();
@@ -926,8 +949,8 @@ public final class TagTransport {
             var x = passX == null ? null : passX[c];
             double[] survive = null, conversion = null;
             if (x != null) {
-                survive = new double[x.length]; conversion = new double[links];
-                for (int p = 0; p < x.length; p++) survive[p] = 1 - x[p];
+                survive = new double[links]; conversion = new double[links];
+                for (int l = 0; l < links; l++) survive[l] = 1 - x[l / 2];
                 for (int l = 0; l < links; l++) conversion[l] = x[l / 2];
             }
             double[] lost = {0};
@@ -1227,13 +1250,42 @@ public final class TagTransport {
 
         /** Whether tag {@code t} has a loss or a conversion on the island. */
         boolean term(int t) { return k[t] != null || survive[t] != null; }
+        /** Whether tag {@code t} enters a vessel with a salt entry (WP6 P3b): it is then solved alone, by {@link #solveAlone}. */
+        boolean entering(int t) { return entry[t] != null; }
+        /** Whether node {@code j}'s end state holds water in an aqueous phase. */
+        private boolean freeWater(int j) {
+            var state = pass.nodes.get(j).state(); int water = pass.model.water(), aqueous = state.slot(FluidThermodynamics.AQUEOUS);
+            return water >= 0 && aqueous >= 0 && state.amountsView(aqueous)[water] > 0;
+        }
+        /**
+         * Of {@code amount} of tag {@code t} on carrier {@code c} that link {@code l} converted (a pipe term's share and a salt
+         * entry's together): the entry's part lands on the receiver's water as the same tag, the rest is the records' products.
+         */
+        private void converted(int t, int c, int l, double amount) {
+            double e = entry[t] == null || c == pass.model.water() ? 0 : entry[t][l];
+            double s = survive[t] == null ? 1 : survive[t][l / 2], all = 1 - s * (1 - e);
+            double landed = e > 0 && all > 0 ? amount * (s * e / all) : 0;
+            if (landed > 0) {
+                int j = pass.receiver[l], water = pass.model.water();
+                if (sources[t] == null) sources[t] = new double[pass.n][pass.carriers];
+                sources[t][j][water] += landed;
+            }
+            if (amount - landed > 0) convert(t, c, l, amount - landed);
+        }
 
         /** Tag {@code t} on carrier {@code c} in its own system: its loss on the nodes, its conversion on the links (D-r1, D-r2, D-r4). */
         void solveAlone(int t, int c) {
             var model = pass.model; int n = pass.n, links = pass.donor.length;
             var tagClass = model.tags().get(t).tagClass();
             var system = pass.system(c, tagClass);
-            var b = pass.rhs(t, c, system, survive[t], (amount, l) -> convert(t, c, l, amount));
+            int links_ = pass.donor.length;
+            double[] keep = null;
+            boolean enters = entry[t] != null && c != model.water();
+            if (survive[t] != null || enters) {
+                keep = new double[links_];
+                for (int l = 0; l < links_; l++) keep[l] = (survive[t] == null ? 1 : survive[t][l / 2]) * (enters ? 1 - entry[t][l] : 1);
+            }
+            var b = pass.rhs(t, c, system, keep, (amount, l) -> converted(t, c, l, amount));
             boolean holds = b != null;
             if (sources[t] != null) {
                 if (b == null) b = new double[n];
@@ -1245,9 +1297,9 @@ public final class TagTransport {
                 loss = new double[n];
                 for (int i = 0; i < n; i++) if (!pass.fixed[i]) loss[i] = k[t][i] * dt * system.held[i];
             }
-            if (survive[t] != null) {
+            if (keep != null) {
                 conversion = new double[links];
-                for (int l = 0; l < links; l++) conversion[l] = 1 - survive[t][l / 2];
+                for (int l = 0; l < links; l++) conversion[l] = 1 - keep[l];
             }
             var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
                     pass.movedTotal, pass.outgoing, loss, conversion);
@@ -1255,7 +1307,7 @@ public final class TagTransport {
             if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
             pass.book(t, c, solved, 0);
             if (solved.reacted() != null) for (int i = 0; i < n; i++) if (solved.reacted()[0][i] > 0) react(t, c, i, solved.reacted()[0][i]);
-            if (solved.converted() != null) for (int l = 0; l < links; l++) if (solved.converted()[0][l] > 0) convert(t, c, l, solved.converted()[0][l]);
+            if (solved.converted() != null) for (int l = 0; l < links; l++) if (solved.converted()[0][l] > 0) converted(t, c, l, solved.converted()[0][l]);
         }
 
         /** {@code amount} of tag {@code t} on carrier {@code c} transformed in node {@code i}: split among its records by their {@code k}. */

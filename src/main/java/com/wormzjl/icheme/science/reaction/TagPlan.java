@@ -68,8 +68,21 @@ public final class TagPlan {
      */
     public record Crack(int reaction, int carrier, double coefficient) {}
 
+    /**
+     * The salt law at entry at a vessel (WP6 P3b, plan 8.1): the shares {@code salt} and {@code hydrolysable} (in [0, 1]) of
+     * the two tags on the oil cuts that each link into the vessel moved which leave the oil and land on the vessel's water,
+     * with the law's inputs, its settling number {@code number} (at or above 0, infinite with no oil flow) and the wash water
+     * ratio {@code wash} (kg/kg). Equal by value.
+     */
+    public record Entry(double salt, double hydrolysable, double number, double wash) {
+        public Entry {
+            if (!(salt >= 0 && salt <= 1) || !(hydrolysable >= 0 && hydrolysable <= 1) || !(number >= 0) || !(wash >= 0) || Double.isInfinite(wash))
+                throw new IllegalArgumentException("salt entry: shares " + salt + ", " + hydrolysable + " outside [0, 1], or N " + number + ", W " + wash);
+        }
+    }
+
     /** The plan with no term: the tag pass is the one of WP2, bit for bit. */
-    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Map.of());
+    public static final TagPlan EMPTY = new TagPlan(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Map.of());
 
     private final List<Reaction> reactions;
     private final Map<Long, List<Term>> nodes, pipes;
@@ -87,10 +100,13 @@ public final class TagPlan {
      */
     private final Set<Long> hot;
     private final Map<Long, List<Crack>> paid;
+    /** WP6 P3b: the salt law at entry by vessel id. */
+    private final Map<Long, Entry> entries;
     private final double largestNodeCoefficient;
 
     private TagPlan(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes, Map<Long, Burn> burns,
-                    Map<Long, List<Crack>> cracks, Map<Long, List<Crack>> passages, Set<Long> hot, Map<Long, List<Crack>> paid) {
+                    Map<Long, List<Crack>> cracks, Map<Long, List<Crack>> passages, Set<Long> hot, Map<Long, List<Crack>> paid, Map<Long, Entry> entries) {
+        this.entries = entries;
         this.reactions = reactions; this.nodes = nodes; this.pipes = pipes; this.atOnce = atOnce; this.salts = salts; this.washes = washes; this.burns = burns; this.cracks = cracks;
         this.passages = passages; this.hot = hot; this.paid = paid;
         double k = 0;
@@ -157,6 +173,12 @@ public final class TagPlan {
      */
     public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes, Map<Long, Burn> burns,
                              Map<Long, List<Crack>> cracks, Map<Long, List<Crack>> passages, Set<Long> hot, Map<Long, List<Crack>> paid) {
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid, Map.of());
+    }
+
+    /** A plan with the salt law at entry {@code entries} by vessel id (WP6 P3b); an entry is checked by {@link Entry}. */
+    public static TagPlan of(List<Reaction> reactions, Map<Long, List<Term>> nodes, Map<Long, List<Term>> pipes, Map<Long, List<Integer>> atOnce, Map<Long, List<Salt>> salts, Map<Long, List<Wash>> washes, Map<Long, Burn> burns,
+                             Map<Long, List<Crack>> cracks, Map<Long, List<Crack>> passages, Set<Long> hot, Map<Long, List<Crack>> paid, Map<Long, Entry> entries) {
         var records = List.copyOf(reactions);
         var n = terms(records, nodes, false); var p = terms(records, pipes, true);
         var a = new TreeMap<Long, List<Integer>>();
@@ -204,9 +226,11 @@ public final class TagPlan {
         for (var entry : burns.entrySet()) u.put(entry.getKey(), Objects.requireNonNull(entry.getValue(), "burn on pipe " + entry.getKey()));
         var x = cracks(records, cracks, false); var y = cracks(records, passages, true); var z = cracks(records, paid, true);
         var h = new TreeSet<Long>(hot);
-        if (n.isEmpty() && p.isEmpty() && a.isEmpty() && s.isEmpty() && w.isEmpty() && u.isEmpty() && x.isEmpty() && y.isEmpty() && h.isEmpty() && z.isEmpty()) return EMPTY;
+        var v = new TreeMap<Long, Entry>();
+        for (var entry : entries.entrySet()) v.put(entry.getKey(), Objects.requireNonNull(entry.getValue(), "salt entry at " + entry.getKey()));
+        if (n.isEmpty() && p.isEmpty() && a.isEmpty() && s.isEmpty() && w.isEmpty() && u.isEmpty() && x.isEmpty() && y.isEmpty() && h.isEmpty() && z.isEmpty() && v.isEmpty()) return EMPTY;
         return new TagPlan(records, Collections.unmodifiableMap(n), Collections.unmodifiableMap(p), Collections.unmodifiableMap(a), Collections.unmodifiableMap(s), Collections.unmodifiableMap(w),
-                Collections.unmodifiableMap(u), Collections.unmodifiableMap(x), Collections.unmodifiableMap(y), Collections.unmodifiableSet(h), Collections.unmodifiableMap(z));
+                Collections.unmodifiableMap(u), Collections.unmodifiableMap(x), Collections.unmodifiableMap(y), Collections.unmodifiableSet(h), Collections.unmodifiableMap(z), Collections.unmodifiableMap(v));
     }
 
     /** The cracking terms {@code terms} checked: at a node ({@code share} false) a {@code k}, on a pipe a share {@code X} in [0, 1]. */
@@ -235,19 +259,19 @@ public final class TagPlan {
     public TagPlan withWashes(Map<Long, List<Wash>> washes) {
         if (washes.isEmpty() && this.washes.isEmpty()) return this;
         if (this == EMPTY && !washes.isEmpty()) throw new IllegalArgumentException("the empty plan names no record: build the plan with its records");
-        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid);
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid, entries);
     }
 
     /** This plan with burns {@code burns} by pipe id in place of its own (CK-2), on its records. */
     public TagPlan withBurns(Map<Long, Burn> burns) {
         if (burns.isEmpty() && this.burns.isEmpty()) return this;
-        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid);
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid, entries);
     }
 
     /** This plan with the paid cracking {@code paid} by pipe id in place of its own (T3 stage 2, the job's plug), on its records. */
     public TagPlan withPaid(Map<Long, List<Crack>> paid) {
         if (paid.isEmpty() && this.paid.isEmpty()) return this;
-        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid);
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid, entries);
     }
 
     /**
@@ -255,7 +279,7 @@ public final class TagPlan {
      * keeps and saves; the same instance when it has none.
      */
     public TagPlan steady() {
-        return washes.isEmpty() && burns.isEmpty() && hot.isEmpty() && paid.isEmpty() ? this : of(reactions, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages);
+        return washes.isEmpty() && burns.isEmpty() && hot.isEmpty() && paid.isEmpty() ? this : of(reactions, nodes, pipes, atOnce, salts, Map.of(), Map.of(), cracks, passages, Set.of(), Map.of(), entries);
     }
 
     private static TreeMap<Long, List<Term>> terms(List<Reaction> records, Map<Long, List<Term>> terms, boolean share) {
@@ -278,6 +302,16 @@ public final class TagPlan {
         }
         return out;
     }
+
+    /** This plan with the salt entries {@code entries} by vessel id in place of its own (WP6 P3b), on its records. */
+    public TagPlan withEntries(Map<Long, Entry> entries) {
+        if (entries.isEmpty() && this.entries.isEmpty()) return this;
+        return of(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid, entries);
+    }
+    /** The salt law at entry at vessel {@code id} (WP6 P3b), null for none. */
+    public Entry entry(long id) { return entries.get(id); }
+    /** The vessels with a salt entry, in id order. */
+    public Set<Long> entryIds() { return entries.keySet(); }
 
     /** Whether the plan has no entry: the tag pass is then the one of WP2. */
     public boolean empty() { return this == EMPTY; }
@@ -329,9 +363,9 @@ public final class TagPlan {
         if (this == other) return true;
         if (!(other instanceof TagPlan p)) return false;
         return reactions.equals(p.reactions) && nodes.equals(p.nodes) && pipes.equals(p.pipes) && atOnce.equals(p.atOnce) && salts.equals(p.salts) && washes.equals(p.washes) && burns.equals(p.burns)
-                && cracks.equals(p.cracks) && passages.equals(p.passages) && hot.equals(p.hot) && paid.equals(p.paid);
+                && cracks.equals(p.cracks) && passages.equals(p.passages) && hot.equals(p.hot) && paid.equals(p.paid) && entries.equals(p.entries);
     }
-    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid); }
+    @Override public int hashCode() { return Objects.hash(reactions, nodes, pipes, atOnce, salts, washes, burns, cracks, passages, hot, paid, entries); }
     @Override public String toString() { return "TagPlan" + (empty() ? "[empty]" : "[nodes " + nodes + ", pipes " + pipes + ", at once " + atOnce + (salts.isEmpty() ? "" : ", salts " + salts) + (washes.isEmpty() ? "" : ", washes " + washes) + (burns.isEmpty() ? "" : ", burns " + burns)
             + (cracks.isEmpty() ? "" : ", cracks " + cracks) + (passages.isEmpty() ? "" : ", passages " + passages) + (hot.isEmpty() ? "" : ", hot " + hot) + (paid.isEmpty() ? "" : ", paid " + paid) + "]"); }
 }
