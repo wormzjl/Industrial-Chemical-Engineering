@@ -57,7 +57,10 @@ final class DesalterPrototypes {
     static List<GuiPrototypes.Prototype> all() {
         var out = new ArrayList<GuiPrototypes.Prototype>();
         for (var s : states())
-            for (int[] size : new int[][]{{464, 254}, {304, 224}}) out.add(sheet(s, size[0], size[1]));
+            for (int[] size : new int[][]{{464, 254}, {304, 224}}) {
+                out.add(sheet(s, size[0], size[1], false));
+                out.add(sheet(s, size[0], size[1], true));
+            }
         return out;
     }
 
@@ -65,7 +68,52 @@ final class DesalterPrototypes {
         return String.format(Locale.ROOT, "%." + digits + "f", v);
     }
 
-    static GuiPrototypes.Prototype sheet(State s, int w, int h) {
+    /**
+     * The door column with the column scrolled so the Desalting group stands at the top of the view (the third view: neither the
+     * opened nor the scrolled-to-end view shows its salt meters); where the group is taller than the view, its top. As
+     * {@code GuiPrototypes.device}, the offset exact rather than in the wheel's steps.
+     */
+    static void desaltingInView(GuiPrototypes.Door d, List<com.wormzjl.icheme.client.gui.common.kit.Column.Row> rows, String plate) {
+        int side = FluidGuiLayout.side(d.w), top = FluidGuiLayout.DOOR_TOP, bottom = d.h - FluidGuiLayout.DOOR_FOOT;
+        var column = com.wormzjl.icheme.client.gui.common.kit.Column.place(rows, 10, top, side - 10, d.m, com.wormzjl.icheme.client.gui.common.kit.Column.Metrics.COMPACT);
+        var view = new ScrollView();
+        view.layout(new Rect(8, top, side - 6, bottom - top), side + 3, column.bounds().h());
+        int target = 0;
+        for (var p : column.rows())
+            if (p.row() instanceof com.wormzjl.icheme.client.gui.common.kit.Column.Group g && g.title().equals(plate)) {
+                target = p.rect().y() - top - 2;
+                if (d.skin == com.wormzjl.icheme.client.gui.common.kit.PanelSkin.LIGHT)
+                    System.out.printf(Locale.ROOT, "desalting group %d by %d: %d px tall in a %d px view%s%n", d.w, d.h, p.rect().h() + 4, bottom - top, p.rect().h() + 4 > bottom - top ? ": taller, its top shown" : "");
+            }
+        // The player's drag on the bar: the offset nearest the group's top that leaves it whole at the top of the view.
+        var vp = view.viewport();
+        int best = -1;
+        for (int y = vp.y(); y <= vp.bottom() && view.max() > 0; y++) {
+            if (!view.press(side + 4, y, 0)) continue;
+            if (view.offset() <= target) best = y;
+            view.release();
+        }
+        if (best >= 0) {
+            view.press(side + 4, best, 0);
+            view.release();
+        }
+        d.c.clip(view.viewport());
+        column.draw(d.c, -view.offset(), d.skin);
+        for (var p : column.rows())
+            if (p.row() instanceof com.wormzjl.icheme.client.gui.common.kit.Column.Buttons b)
+                for (var spec : b.buttons()) {
+                    var r = p.slots().get(spec.key());
+                    if (!view.visible(r)) continue;
+                    if (spec.soft()) d.skin.softKey(d.c, view.onScreen(r), spec.text(), false);
+                    else d.skin.button(d.c, view.onScreen(r), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
+                }
+        d.c.unclip();
+        view.drawBar(d.c, d.skin);
+        d.skin.vDivider(d.c, side + 13, top, bottom);
+        d.well(new Rect(side + 15, 72, d.w - side - 20, d.h - 50 - 72));
+    }
+
+    static GuiPrototypes.Prototype sheet(State s, int w, int h, boolean group) {
         var t = GuiPrototypes.TEXTS;
         var base = List.of(GuiPrototypes.meter("temperature", "120", "°C"), GuiPrototypes.meter("pressure", "8.00", "bar"),
                 new DeviceColumn.Meter("net_flow", "0.0", "kg/h", t.get("net_flow.hint")));
@@ -84,13 +132,14 @@ final class DesalterPrototypes {
         // The status line as the client says it: the clause's word in its words (FluidDeviceScreen.clauseText), else RUNNING.
         String clause = DesalterStatus.clause(s.desalter()), word = DesalterStatus.word(clause);
         String status = word == null ? "Running" : t.get("status." + word.toLowerCase(Locale.ROOT).replace(' ', '_'));
-        String file = "desalter-" + s.name() + "-" + (w == 304 ? "320x240" : w + "x" + h);
+        String file = "desalter-" + s.name() + "-" + (w == 304 ? "320x240" : w + "x" + h) + (group ? "-desalting" : "");
         return new GuiPrototypes.Prototype(file, w, h, (d, k) -> {
             d.title("Desalter");
             d.name("D-101", false);
             d.tabs(0, "Overview", "Outlets", "Datasheet");
             d.status(status, word == null ? Palette.ACCENT : Palette.WARN);
-            GuiPrototypes.device(d, input, rows, Map.of());
+            if (group) desaltingInView(d, rows, t.get("device_group.desalting"));
+            else GuiPrototypes.device(d, input, rows, Map.of());
             // The glass: the vessel's Contents table, its key latched.
             int x = FluidGuiLayout.side(w) + 24, tw = w - x - 22;
             var keys = DeviceColumn.glassKeys(tw, true, -1, true, null, d.m, t);
@@ -114,6 +163,6 @@ final class DesalterPrototypes {
                 bar.drawBar(d.c, d.skin);
             }
             d.footer(2, "Close", "Mole", "°C", "bar", "/h");
-        }, true);
+        }, !group);
     }
 }
