@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.fluid.network.DesalterField;
 import com.wormzjl.icheme.science.fluid.network.Separation;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.solute.Desalting;
 import com.wormzjl.icheme.science.solute.SpeciationPlan;
 import com.wormzjl.icheme.science.solute.TagModel;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,8 @@ final class DesalterUnitTest {
     private static final V3ColumnInput BASE = com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(CATALOG.presets().column(CATALOG.presets().network().defaultColumnPreset()), CATALOG);
     private static final double CLOSE = 1e-12, HOT = 393.15, PRESSURE = 10e5;
     private static final List<String> OUT = List.of("oil", "brine");
+    /** The medium crude's assay as the crude's targets (SampleReactionsTest): 91 mg/kg of chloride, 0.1667 of it hydrolysable, kg of Cl per kg of oil. */
+    private static final Map<String, Double> ASSAY = Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667);
 
     private static Flowsheet.Feed crude(double washShare, double chloride) {
         var ids = BASE.componentBasis().componentIds();
@@ -51,7 +54,7 @@ final class DesalterUnitTest {
             }
         amounts.merge("Water", washShare * oil / THERMO.waterMass(), Double::sum);
         if (chloride > 0) amounts.merge("HydrogenChloride", chloride, Double::sum);
-        return new Flowsheet.Feed(HOT, PRESSURE, amounts, List.of(), new com.google.gson.JsonObject(), new Flowsheet.Crude("medium_crude", Map.of()));
+        return new Flowsheet.Feed(HOT, PRESSURE, amounts, List.of(), new com.google.gson.JsonObject(), new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), ASSAY));
     }
 
     private static FlowsheetRun run(String settings, Flowsheet.Feed feed) {
@@ -161,6 +164,117 @@ final class DesalterUnitTest {
         assertNotNull(size);
         assertTrue(auto.rating().reading(com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_SETTLE).value() >= 9);
         assertTrue(size.area() <= fixed.area(), "Auto's plan area is no larger than the default's, which settles 9");
+    }
+
+    /** Chlorine (kg/s) of {@code salt} and {@code hydrolysable_chloride} on a stream's oil carriers (every carrier but the water), and on all. */
+    private static double[] chlorine(FlowStream s) {
+        if (s.empty() || s.tags() == null) return new double[]{0, 0};
+        double oil = 0, all = 0;
+        for (int t : new int[]{tag("salt"), tag("hydrolysable_chloride")})
+            for (int c = 0; c < TAGS.carrierCount(); c++) {
+                all += s.tags().get(t, c);
+                if (c != TAGS.water()) oil += s.tags().get(t, c);
+            }
+        return new double[]{oil, all};
+    }
+
+    /**
+     * {@code chlorine} kg/s over {@code s}'s oil at its standard volume (each carrier's standard liquid density, 60 °F; the
+     * water left out), in PTB, as StockContents counts it.
+     */
+    private static double ptb(FlowStream s, double chlorine) {
+        var p = CATALOG.requirePackage(NETWORK);
+        double volume = 0;
+        for (int c = 0; c < TAGS.water(); c++) {
+            double kg = s.amountsView()[c] * THERMO.molarMass(c);
+            if (kg > 0) volume += kg / p.properties().get(p.components().indexOf(AXIS.get(c))).density();
+        }
+        return chlorine / volume / com.wormzjl.icheme.science.solute.StockContents.CHLORINE_PER_PTB;
+    }
+
+    private static double oilShare(FlowStream s, String id) {
+        if (s.empty() || s.tags() == null) return 0;
+        double v = 0;
+        for (int c = 0; c < TAGS.water(); c++) v += s.tags().get(tag(id), c);
+        return v;
+    }
+
+    /** The law's shares at the unit's own N and W against what left the oil, and chlorine over the unit. */
+    private static Desalting.Removal salted(FlowsheetRun run, String where) {
+        var readings = run.reports().get("V").readings();
+        var feed = run.streams().get("feed");
+        var oil = run.streams().get("oil");
+        var brine = run.streams().get("brine");
+        var law = Desalting.removal(readings.get("settling_water"), 1, 1, readings.get("wash") / 100);
+        double saltIn = oilShare(feed, "salt"), hydIn = oilShare(feed, "hydrolysable_chloride");
+        double[] in = chlorine(feed), out = chlorine(oil), gone = chlorine(brine);
+        System.out.printf(Locale.ROOT, "WP6 P5b %s: N %.3f, W %.4f, E %.4f, X salt %.4f, X hyd %.4f; Cl on the oil in %.6g kg/s, out %.6g, removed %.6g (reading %.6g of %.6g); Cl on the brine %.6g%n",
+                where, law.number(), law.wash(), law.meeting(), law.salt(), law.hydrolysable(), in[0], out[0], in[0] - out[0], readings.get("chloride_removed"), readings.get("chloride_in"), gone[1]);
+        System.out.printf(Locale.ROOT, "WP6 P5b %s, PTB on the standard volume: salt in %.2f (salt tag %.2f), out %.2f (salt tag %.2f), removed %.1f %% (reading %.1f %%)%n", where,
+                ptb(feed, in[0]), ptb(feed, saltIn), ptb(oil, out[0]), ptb(oil, oilShare(oil, "salt")), 100 * (1 - out[0] / in[0]), 100 * readings.getOrDefault("salt_removed", Double.NaN));
+        // Chlorine closes over the unit: what the feed carried on every carrier, on the two outlets.
+        assertEquals(in[1], out[1] + gone[1], CLOSE * in[1] + Double.MIN_NORMAL, where + ": chlorine over the unit");
+        assertEquals(in[0], readings.get("chloride_in"), CLOSE * in[0] + Double.MIN_NORMAL, where + ": the reading of what entered");
+        // With nothing carried, the oil's shares are the law's (within 1 %).
+        if (readings.get("water_in_oil") == 0 && saltIn > 0) {
+            assertEquals(law.salt(), 1 - oilShare(oil, "salt") / saltIn, .01 * law.salt() + 1e-12, where + ": X salt");
+            assertEquals(law.hydrolysable(), 1 - oilShare(oil, "hydrolysable_chloride") / hydIn, .01 * law.hydrolysable() + 1e-12, where + ": X hydrolysable");
+            assertEquals(1 - out[0] / in[0], readings.get("salt_removed"), 1e-9, where + ": the door's Removed");
+        }
+        return law;
+    }
+
+    @Test void thePoweredDesalterTakesTheLawsShareOfTheSaltToTheBrine() {
+        var law = salted(run("{}", crude(.05, 0)), "powered");
+        // E N / (1 + N) at N 10.5 and W 5 %: 0.92 x 0.91.
+        assertTrue(law.salt() > .8, "most of the salt leaves at N 10.5 and 5 % wash");
+        assertTrue(law.hydrolysable() < law.salt(), "the hydrolysable chloride settles at a tenth of the number");
+    }
+
+    @Test void withItsFieldOffTheFineBrineDropTakesLittle() {
+        var off = run("{\"field\":\"off\"}", crude(.05, 0));
+        var readings = off.reports().get("V").readings();
+        var feed = off.streams().get("feed");
+        var law = Desalting.removal(readings.get("settling_water"), 1, 1, readings.get("wash") / 100);
+        double[] in = chlorine(feed), out = chlorine(off.streams().get("oil")), gone = chlorine(off.streams().get("brine"));
+        System.out.printf(Locale.ROOT, "WP6 P5b field off: N %.4f, X salt %.4f; Cl on the oil in %.6g, out %.6g (the carried water returns %.4g of the brine)%n", law.number(), law.salt(), in[0], out[1], readings.get("water_in_oil"));
+        assertEquals(in[1], out[1] + gone[1], CLOSE * in[1], "chlorine over the unit");
+        assertEquals(Separation.NO_FIELD.brine(), Separation.NO_FIELD.water(), "the fine brine drop is the water drop");
+        assertTrue(law.salt() < .15, "NO_FIELD's 0.1 mm drop removes little");
+        assertEquals(law.salt() * oilShare(feed, "salt") + law.hydrolysable() * oilShare(feed, "hydrolysable_chloride"), readings.get("chloride_removed"), 1e-9 * in[0]);
+    }
+
+    @Test void aDryFeedLosesNoSalt() {
+        var dry = run("{}", crude(0, 0));
+        var readings = dry.reports().get("V").readings();
+        double[] in = chlorine(dry.streams().get("feed")), out = chlorine(dry.streams().get("oil"));
+        assertEquals(0, readings.get("chloride_removed"));
+        assertEquals(in[1], out[1], CLOSE * in[1], "all the salt stays on the oil");
+    }
+
+    /** A fired heater on the oil makes less hydrogen chloride behind the desalter than on the same wet crude without it. */
+    @Test void theHeaterBehindTheDesalterMakesLessHydrogenChloride() {
+        var feed = crude(.05, 0);
+        var heater = new Params(JsonParser.parseString("{\"temperature\":643.15}").getAsJsonObject());
+        var with = new Flowsheet(new Flowsheet.Basis(NETWORK, "test", AXIS), List.of(new Flowsheet.Unit("V", "desalter", "V-101", 0, 0, Params.none()), new Flowsheet.Unit("H", "fired_heater", "H-101", 100, 0, heater)),
+                List.of(new Flowsheet.Stream("feed", "feed", null, new Flowsheet.End("V", "in"), feed), new Flowsheet.Stream("oil", "oil", new Flowsheet.End("V", "oil"), new Flowsheet.End("H", "a"), null),
+                        new Flowsheet.Stream("brine", "brine", new Flowsheet.End("V", "brine"), null, null), new Flowsheet.Stream("hot", "hot", new Flowsheet.End("H", "b"), null, null)), FlowsheetSolver.Settings.DEFAULT);
+        var without = new Flowsheet(new Flowsheet.Basis(NETWORK, "test", AXIS), List.of(new Flowsheet.Unit("H", "fired_heater", "H-101", 100, 0, heater)),
+                List.of(new Flowsheet.Stream("feed", "feed", null, new Flowsheet.End("H", "a"), feed), new Flowsheet.Stream("hot", "hot", new Flowsheet.End("H", "b"), null, null)), FlowsheetSolver.Settings.DEFAULT);
+        double[] made = new double[2];
+        int k = 0;
+        for (var sheet : List.of(with, without)) {
+            var run = FlowsheetRuns.run(sheet, CATALOG, () -> {
+            });
+            assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+            var in = sheet == with ? run.streams().get("oil") : run.streams().get("feed");
+            var hot = run.streams().get("hot");
+            int h = tag("hydrolysable_chloride");
+            made[k++] = in.tags().total(h) - hot.tags().total(h);
+        }
+        System.out.printf(Locale.ROOT, "WP6 P5b heater at 370 C: chlorine hydrolysed to HCl %.6g kg/s behind the desalter, %.6g kg/s without%n", made[0], made[1]);
+        assertTrue(made[1] > 0, "the heater hydrolyses the chloride");
+        assertTrue(made[0] < made[1], "less behind the desalter");
     }
 
     @Test void theDesignFactsCrossAFile() {

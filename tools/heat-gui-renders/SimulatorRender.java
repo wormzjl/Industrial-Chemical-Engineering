@@ -1034,7 +1034,9 @@ public final class SimulatorRender {
         var amounts = new LinkedHashMap<>(feed.amounts());
         amounts.merge("Water", .05 * oil / thermo.waterMass(), Double::sum);
         var sheet = new Sheet().unit("V-101", "desalter", 220, 90, SheetEditor.defaults("desalter", () -> null))
-                .feed("CRUDE", "V-101", "in", new Flowsheet.Feed(393.15, 10e5, amounts, List.of()), 100, 100).product("OIL", "V-101", "oil", 360, 60).product("BRINE", "V-101", "brine", 360, 140).build();
+                .feed("CRUDE", "V-101", "in", new Flowsheet.Feed(393.15, 10e5, amounts, List.of(), new com.google.gson.JsonObject(),
+                        // WP6 P5b: the medium crude's assay, 91 mg/kg of chloride, 0.1667 of it hydrolysable, so the door's Removed reads.
+                        new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667))), 100, 100).product("OIL", "V-101", "oil", 360, 60).product("BRINE", "V-101", "brine", 360, 140).build();
         var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
         }, null, FlowsheetSolver.Progress.NONE);
         var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
