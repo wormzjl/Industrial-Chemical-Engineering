@@ -3,7 +3,6 @@
 Run with Python, NumPy and Pillow. The fallback and LabPBR images use the same millimetre height fields.
 """
 
-from dataclasses import dataclass
 from pathlib import Path
 import sys
 
@@ -18,12 +17,11 @@ WIDTH, HEIGHT = 1024, 512
 COVER_SIZE, COVER_STUDS = 256, 24
 COVER_GREY = 176
 FACE_DIAMETER_MM = 1200
-CASTING_SPRITE = Path(__file__).resolve().parents[2] / "src/main/resources/assets/icheme/textures/block/pump_casting.png"
 
+# Reference dimensions for the taper and the millimetre-per-texel slopes.
 SCALE = 10 ** (1 / 3)
 AXIAL_M = (.8 + .3 * .2) * (6 * SCALE + 3.5)
 RADIUS_M = .38 * (2.4 * SCALE + 1.2)
-HEIGHT_MIN_MM, HEIGHT_MAX_MM = -4, 97
 CASTING_SMOOTHNESS = jround(255 * CAST[0])
 STATION_RADIUS = (
     (0.000000000, 1.1500),
@@ -37,44 +35,17 @@ STATION_RADIUS = (
     (1.000000000, 0.8800),
 )
 
-
-@dataclass(frozen=True)
-class Joint:
-    u: float
-    width: float
-    lift: float
-    fasteners: int
-    phase: float
-    head_radius: float
-
-
-JOINTS = (
-    Joint(.268, 248, 38, 24, .13, 55),
-    Joint(.432, 262, 42, 28, .20, 53),
-    Joint(.674, 235, 38, 20, .00, 52),
-    Joint(.880, 200, 31, 20, .43, 48),
-    Joint(.955, 250, 39, 24, .17, 49),
+# Each rib specifies its start U, end U, center V, half-width in V, and lift in mm.
+# The ribs leave room for the horizontal casing splits at V = 0 and V = .5.
+RIBS = (
+    (.079, .217, .603, .0130, 32),
+    (.099, .219, .636, .0095, 25),
+    (.079, .217, .897, .0130, 32),
+    (.099, .219, .864, .0095, 25),
+    (.100, .211, .394, .0120, 19),
+    (.100, .211, .106, .0120, 19),
 )
-
-# Each half uses its own sparse service locations. The combustion cans already
-# occupy the middle section, so only the main machine's casing skins have relief.
-COVERS = (
-    (.179, .392, 163, 7),
-    (.181, .905, 153, 20),
-    (.364, .552, 207, 12),
-    (.365, .936, 195, 28),
-    (.761, .565, 208, 10),
-    (.781, .934, 185, 18),
-    (.817, .404, 132, 29),
-    (.824, .163, 125, 16),
-)
-
-WEBS = (
-    (.301, .613, 600, 340, 57, +1),
-    (.301, .883, 600, 340, 57, +1),
-    (.636, .394, 595, 315, 53, -1),
-    (.636, .104, 595, 315, 53, -1),
-)
+INSPECTION_PADS = ((.790, .587), (.790, .913))
 
 
 def smoothstep(value, low, high):
@@ -95,20 +66,38 @@ def mm_radius(u):
     return 1000 * RADIUS_M * np.interp(u, station, radii)
 
 
-def hex_distance(x, y, angle):
-    return np.maximum.reduce([
-        abs(x * np.cos(angle + k * np.pi / 3) + y * np.sin(angle + k * np.pi / 3))
-        for k in range(3)
-    ])
+def cast_grain(u, v):
+    """Soft orange-peel at three scales with seamless circumferential sampling."""
+    generator = np.random.default_rng(497)
+
+    def octave(columns, rows):
+        grid = generator.uniform(-1, 1, (rows, columns))
+        x, y = u * (columns - 1), v * rows
+        left, top = x.astype(int), y.astype(int)
+        wx = smoothstep(x - left, 0, 1)
+        wy = smoothstep(y - top, 0, 1)
+        bottom = (top + 1) % rows
+        upper = (1 - wx) * grid[top, left] + wx * grid[top, left + 1]
+        lower = (1 - wx) * grid[bottom, left] + wx * grid[bottom, left + 1]
+        return (1 - wy) * upper + wy * lower
+
+    return 2.20 * octave(60, 38) + 1.48 * octave(184, 106) + .85 * octave(410, 241)
+
+
+def neutral_gray(values):
+    # Correct for bright texels lost to clipping to preserve the neutral paint tint.
+    values = values - values.mean() + NEUTRAL
+    return values + NEUTRAL - np.clip(values, 0, 255).mean()
 
 
 class CasingAtlas:
+    """Painted shell relief with axial U and circumferential V."""
+
     def __init__(self):
         self.u = (np.arange(WIDTH, dtype=np.float32)[None, :] + .5) / WIDTH
         self.v = (np.arange(HEIGHT, dtype=np.float32)[:, None] + .5) / HEIGHT
         self.du_mm = AXIAL_M * 1000 / WIDTH
         self.dv_mm = 2 * np.pi * mm_radius(self.u) / HEIGHT
-        self.split_clearance = smoothstep(abs(lap(self.v * 2)) / 2, .012, .026)
         shape = (HEIGHT, WIDTH)
         self.height = np.zeros(shape, dtype=np.float32)
         self.albedo = np.full(shape, 128, dtype=np.float32)
@@ -116,113 +105,93 @@ class CasingAtlas:
         self.f0 = np.full(shape, CAST[1], dtype=np.uint8)
         self.cavity = np.zeros(shape, dtype=np.float32)
 
-    def xy(self, u, v):
-        return (self.u - u) * AXIAL_M * 1000, lap(self.v - v) * 2 * np.pi * mm_radius(u)
+    def add_diffuser_ribs(self):
+        for start, end, azimuth, width, lift in RIBS:
+            progress = np.clip((self.u - start) / (end - start), 0, 1)
+            # The broader end feathers into the thicker diffuser wall. The distal
+            # end runs out into the casting without a rim or a line around the case.
+            envelope = smoothstep(progress, 0, .25) * (1 - smoothstep(progress, .62, 1))
+            center = azimuth + .003 * (progress - .5) * (1 if azimuth < .75 else -1)
+            cross = abs(lap(self.v - center))
+            foot = envelope * taper(cross, width * (1 - .29 * progress), .68 * width)
+            crest = envelope * taper(cross, .48 * width, .41 * width)
+            self.height += lift * (.47 * foot + .53 * crest)
+            self.albedo += 1.45 * foot + 2.0 * crest
+            self.smoothness += 5 * foot
 
-    def coat(self, mask, tone, smoothness, f0):
-        self.albedo += mask * (tone - self.albedo)
-        self.smoothness += mask * (smoothness - self.smoothness)
-        self.f0[mask > .50] = f0
+    def add_inspection_pad(self, u, v):
+        # Low oval boss and a narrower recessed cover. The small counterbores give
+        # the part an identifying cue without using a ring of bright steel.
+        x, y = (self.u - u) / .019, lap(self.v - v) / .017
+        capsule = np.hypot(np.maximum(abs(x) - .32, 0) / .68, y)
+        boss = taper(capsule, 1.13, .29)
+        cover = taper(capsule, .78, .15)
+        clearance = taper(abs(capsule - .79), .088, .059)
+        self.height += 22 * boss + 9 * cover - 9 * clearance
+        self.albedo += 3.4 * boss - 6.5 * clearance - 2.0 * cover
+        self.smoothness += 23 * cover
+        self.cavity += .095 * clearance
+        for position in (-.53, .53):
+            radius = np.hypot((x - position) / .81, y)
+            seat = taper(radius, .254, .091)
+            screw = taper(radius, .171, .078)
+            socket = taper(np.hypot((x - position) / .69, y), .086, .060)
+            self.height += -6 * seat + 10 * screw - 6 * socket
+            self.albedo += -8 * seat + 11 * screw - 8 * socket
+            self.smoothness += 37 * screw
+            self.f0[screw > .63] = STEEL[1]
+            self.cavity += .035 * seat
 
-    def cover(self, u, v, radius, clocking):
-        x, y = self.xy(u, v)
-        # The painted casting boss blends into the skin. The machined cover face
-        # sits almost flush inside its rebate, with a narrow annular clearance.
-        rho = np.hypot(x, y)
-        boss = taper(rho, radius + 39, 36)
-        gasket = taper(abs(rho - radius * .91), 11, 8)
-        lid = taper(rho, radius * .865, 14)
-        self.height += 21 * boss - 13 * gasket + 9 * lid
-        self.coat(boss, 124, 126, CAST[1])
-        self.coat(gasket, 98, 68, CAST[1])
-        self.cavity += .15 * gasket
-        self.coat(lid, 116, 139, CAST[1])
-        for angle in np.deg2rad(clocking + 45 + 90 * np.arange(4)):
-            sx = x - np.cos(angle) * radius * .62
-            sy = y - np.sin(angle) * radius * .62
-            screw_radius = radius * .15
-            screw = taper(np.hypot(sx, sy), screw_radius, 12)
-            drive = taper(hex_distance(sx, sy, angle), screw_radius * .48, 7)
-            self.height += 10 * screw - 6 * drive
-            self.coat(screw, 141, 148, STEEL[1])
-            self.coat(drive, 109, 96, STEEL[1])
-
-    def web(self, u, v, length, reach, lift, direction):
-        x, y = self.xy(u, v)
-        x = x * direction
-        # Low cast pads, each with two tapered web roots and a rounded toe.
-        pad = taper(np.hypot(np.maximum(abs(x) - .32 * length, 0),
-                              np.maximum(abs(y) - .31 * reach, 0)),
-                    .19 * length, 47)
-        self.height += 19 * pad
-        self.coat(pad, 122, 104, CAST[1])
-        progress = np.clip((x + .48 * length) / (.94 * length), 0, 1)
-        for side in (-1, 1):
-            center = side * reach * (.54 - .29 * progress)
-            edge = .18 * reach * (1 - .50 * progress)
-            footprint = taper(abs(y - center), edge, 22) * taper(abs(x), .48 * length, 45)
-            ridge = footprint * (1 - .72 * progress)
-            self.height += lift * ridge
-            self.coat(footprint, 128, 108, CAST[1])
-
-    def joint(self, joint):
-        u, width, lift = joint.u, joint.width, joint.lift
-        x = (self.u - u) * AXIAL_M * 1000
-        clearance = self.split_clearance
-        profile = taper(abs(x), width / 2, 28) * clearance
-        raised_track = taper(abs(x - .105 * width), .34 * width, 15) * clearance
-        # A gasket line between the collar halves, with the exposed nuts offset
-        # toward the machined land. The flange at shaft height is separate mesh.
-        gasket = taper(abs(x + .19 * width), 12, 9) * clearance
-        self.height += lift * (.65 * profile + .35 * raised_track) - 17 * gasket
-        self.coat(profile, 133, 120, CAST[1])
-        self.coat(raised_track, 138, 123, CAST[1])
-        self.coat(gasket, 101, 83, CAST[1])
-        self.cavity += .16 * gasket
-
-        row = self.v * joint.fasteners - joint.phase
-        dy = lap(row) * 2 * np.pi * mm_radius(u) / joint.fasteners
-        center_v = (np.floor(row + .5) + joint.phase) / joint.fasteners % 1
-        fastener_present = (abs(lap(center_v * 2)) / 2 > .033) * clearance
-        dx = x - .15 * width
-        rho = np.hypot(dx, dy)
-        radius = joint.head_radius
-        washer = taper(rho, 1.32 * radius, 12) * fastener_present
-        head = taper(hex_distance(dx, dy, np.pi / 12), .82 * radius, 14) * fastener_present
-        stud = taper(rho, .32 * radius, 11) * fastener_present
-        self.height += 9 * washer + 34 * head + 7 * stud
-        self.coat(washer, 110, 133, STEEL[1])
-        self.coat(head, 122, 144, STEEL[1])
-        self.coat(stud, 140, 146, STEEL[1])
+    def add_reinforced_pads(self):
+        """Cast mounting lands with a machined face and four recessed fastening points."""
+        u = .285
+        x = abs(self.u - u) / .025
+        for v in (.620, .880):
+            y = abs(lap(self.v - v)) / .020
+            distance = np.hypot(np.maximum(x - .59, 0) / .41,
+                                np.maximum(y - .57, 0) / .43)
+            shoulder = taper(distance, 1.23, .39)
+            land = taper(distance, .87, .18)
+            edge = taper(abs(distance - .86), .105, .068)
+            self.height += 25 * shoulder + 15 * land - 5 * edge
+            self.albedo += -2 * shoulder + 8 * land - 9 * edge
+            self.cavity += .06 * edge
+            self.smoothness += 15 * land
+            for axial_offset in (-.014, .014):
+                for angular_offset in (-.011, .011):
+                    bore = np.hypot((self.u - u - axial_offset) / .0041,
+                                    lap(self.v - v - angular_offset) / .0037)
+                    counterbore = taper(bore, 1, .41)
+                    head = taper(bore, .63, .26)
+                    self.height += -11 * counterbore + 5 * head
+                    self.albedo += -26 * counterbore + 16 * head
+                    self.cavity += .09 * counterbore
+                    self.f0[head > .64] = STEEL[1]
 
     def maps(self):
-        # Same tangent and LabPBR channel convention as equipment_textures.py.
-        # Only azimuth wraps. The exhaust and compressor inlet are unrelated edges.
-        left = np.column_stack((self.height[:, :1], self.height[:, :-1]))
-        right = np.column_stack((self.height[:, 1:], self.height[:, -1:]))
-        up = np.roll(self.height, 1, axis=0)
-        down = np.roll(self.height, -1, axis=0)
+        grain_strength, relief_strength = 1.17, 1.22
+        albedo_contrast, bake_strength = 1.28, .85
+        grain = cast_grain(self.u, self.v)
+        height = relief_strength * self.height + .30 * grain_strength * grain
+        # Clamped axial edges, wrapped angular edges. Positive Y follows image rows.
+        left = np.column_stack((height[:, :1], height[:, :-1]))
+        right = np.column_stack((height[:, 1:], height[:, -1:]))
+        up, down = np.roll(height, 1, axis=0), np.roll(height, -1, axis=0)
         nx = (left - right) / (2 * self.du_mm)
         ny = (up - down) / (2 * self.dv_mm)
-        nz = 1 / np.sqrt(nx * nx + ny * ny + 1)
+        nz = 1 / np.sqrt(1 + nx * nx + ny * ny)
         nx *= nz
         ny *= nz
-        obstruction = np.maximum.reduce((left, right, up, down)) - self.height
-        ao = 1 - .29 * np.clip(obstruction / 30, 0, 1) - self.cavity
+        obstruction = np.maximum.reduce((left, right, up, down)) - height
+        ao = 1 - .24 * np.clip(obstruction / 21, 0, 1) - albedo_contrast * self.cavity
         light = np.maximum(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / LIGHT[2]
-        # The vanilla texture already receives the face light, so the bake blends
-        # the local profile gently into the selected paint tint.
-        baked = self.albedo * (.30 + .70 * light) * ao
-        # Share the neutral grain and paint reference with the sleeve's plain casting.
-        with Image.open(CASTING_SPRITE) as image:
-            casting = np.asarray(image, dtype=np.float32)[:, :, 0]
-        grain = np.tile(casting - casting.mean(), (HEIGHT // casting.shape[0], WIDTH // casting.shape[1]))
-        baked += NEUTRAL - baked.mean() + grain
-        flat = self.albedo + NEUTRAL - self.albedo.mean() + grain
-        height = 1 + 254 * (self.height - HEIGHT_MIN_MM) / (HEIGHT_MAX_MM - HEIGHT_MIN_MM)
-        normal = rgba((nx * .5 + .5) * 255, (ny * .5 + .5) * 255, ao * 255, height)
-        specular = rgba(self.smoothness, self.f0, np.zeros_like(ao), np.zeros_like(ao))
-        return rgb(baked), rgb(flat), normal, specular
+        flat = 128 + (self.albedo - 128) * albedo_contrast + grain_strength * grain
+        baked = flat * (1 + (light - 1) * bake_strength) * ao
+        relief_height = 1 + 254 * np.clip((height + 3) / 52, 0, 1)
+        normal = rgba(127.5 * (1 + nx), 127.5 * (1 + ny), 255 * ao, relief_height)
+        zeros = np.zeros((HEIGHT, WIDTH))
+        specular = rgba(self.smoothness + 2.0 * grain, self.f0, zeros, zeros)
+        return rgb(neutral_gray(baked)), rgb(neutral_gray(flat)), normal, specular
 
 
 def to_bytes(image):
@@ -295,12 +264,10 @@ def write_maps(output, name, maps):
 def main(output):
     output.mkdir(parents=True, exist_ok=True)
     casing = CasingAtlas()
-    for joint in JOINTS:
-        casing.joint(joint)
-    for cover in COVERS:
-        casing.cover(*cover)
-    for web in WEBS:
-        casing.web(*web)
+    casing.add_diffuser_ribs()
+    for u, v in INSPECTION_PADS:
+        casing.add_inspection_pad(u, v)
+    casing.add_reinforced_pads()
     write_maps(output, "turbine_casing_relief", casing.maps())
     write_maps(output, "turbine_end_cover_relief", cover_maps())
 
