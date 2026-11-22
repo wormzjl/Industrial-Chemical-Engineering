@@ -1449,21 +1449,21 @@ class ProcessUnitTest {
         }
     }
 
-    /** Every facet of {@code mesh} as raw bits: positions, the shading at each, normal, material, texture axes and part. */
+    /** Every facet of {@code mesh}: raw position, shading and UV bits, normal, material and part. */
     private static List<Object> fingerprint(Mesh mesh) {
         var out = new ArrayList<Object>();
         for (var f : mesh.facets()) {
             for (var point : f.positions()) {
                 out.add(bits(point));
                 out.add(bits(f.shading().at(point)));
+                out.add(List.of(Double.doubleToRawLongBits(f.u().at(point)), Double.doubleToRawLongBits(f.v().at(point))));
             }
+            double[] centre = new double[3];
+            for (var point : f.positions())
+                for (int axis = 0; axis < centre.length; axis++) centre[axis] += point[axis] / f.positions().size();
+            out.add(List.of(Double.doubleToRawLongBits(f.u().at(centre)), Double.doubleToRawLongBits(f.v().at(centre))));
             out.add(bits(f.normal()));
             out.add(f.material());
-            for (var uv : List.of(f.u(), f.v())) {
-                out.add(bits(uv.origin()));
-                out.add(bits(uv.axis()));
-                out.add(List.of(Double.doubleToRawLongBits(uv.offset()), Double.doubleToRawLongBits(uv.period())));
-            }
             out.add(f.part());
         }
         return out;
