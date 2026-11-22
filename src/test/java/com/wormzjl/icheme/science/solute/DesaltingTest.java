@@ -30,6 +30,9 @@ class DesaltingTest {
             near(salt[k], r.salt(), "X_salt at " + wash[k]);
         }
         near(.458, medium(Separation.FIELD.brine(), .05).hydrolysable(), "X_hyd at 5 %");
+        // The law at a given N (WP6 P5c, the process simulator's desalter) is the same law: both forms agree exactly.
+        var r = medium(Separation.FIELD.brine(), .05);
+        assertEquals(r, Desalting.removal(r.number(), .05), "removal(N, W) is removal(speed, area, flow, W)");
     }
 
     @Test void withoutTheFieldTheFineBrineBarelySettles() {

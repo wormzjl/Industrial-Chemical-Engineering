@@ -112,8 +112,8 @@ public final class DesalterUnit implements UnitModel {
             report.reading("settling_oil", numbers[1]);
             // WP6 P5b: the salt law at entry on the oil that entered, at the unit's own N. A desalter's brine drop is its water
             // drop (FIELD and NO_FIELD), and the law's area and flow are the oil layer's as Separation.numbers takes them, so
-            // the law's v_s A / Q is numbers[0]; it is passed as the law's speed over a unit area and flow.
-            var removal = Double.isFinite(numbers[0]) ? Desalting.removal(numbers[0], 1, 1, washRatio(thermo, held)) : Desalting.Removal.NONE;
+            // the law's v_s A / Q is numbers[0].
+            var removal = Double.isFinite(numbers[0]) ? Desalting.removal(numbers[0], washRatio(thermo, held)) : Desalting.Removal.NONE;
             var landed = land(thermo, oil, water, removal);
             oil = landed.oil();
             water = landed.brine();

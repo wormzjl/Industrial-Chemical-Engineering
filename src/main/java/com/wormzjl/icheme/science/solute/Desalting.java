@@ -52,9 +52,19 @@ public final class Desalting {
      */
     public static Removal removal(double speed, double area, double oilFlow, double wash) {
         if (!(speed >= 0) || !(area >= 0) || !(oilFlow >= 0) || !(wash >= 0) || !Double.isFinite(speed + area + wash)) throw new IllegalArgumentException("Invalid salt removal input");
+        if (!(oilFlow > 0)) return removal(Double.POSITIVE_INFINITY, wash);
+        return removal(speed * area / oilFlow, wash);
+    }
+
+    /**
+     * The removal at a given settling number {@code number} (a caller that has {@code N} already, the process simulator's
+     * desalter, WP6 P5c) and wash water ratio {@code wash} (kg/kg). An infinite {@code number}: {@code X = E}.
+     */
+    public static Removal removal(double number, double wash) {
+        if (!(number >= 0) || !(wash >= 0) || Double.isNaN(number) || !Double.isFinite(wash)) throw new IllegalArgumentException("Invalid salt removal input");
         double e = meeting(wash);
-        if (!(oilFlow > 0)) return new Removal(Double.POSITIVE_INFINITY, wash, e, e, e);
-        double n = speed * area / oilFlow, h = HYDROLYSABLE * n;
-        return new Removal(n, wash, e, e * n / (1 + n), e * h / (1 + h));
+        if (number == Double.POSITIVE_INFINITY) return new Removal(number, wash, e, e, e);
+        double h = HYDROLYSABLE * number;
+        return new Removal(number, wash, e, e * number / (1 + number), e * h / (1 + h));
     }
 }

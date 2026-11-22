@@ -15,14 +15,33 @@ final class DesalterDoor {
 
     static void design(UnitDoors.Rows r, SheetContext x, String id) {
         var u = x.units();
+        double[] salt = salt(x, id);
         r.group("field", r.choice("field", "on", "off", "on"));
         r.group("vessel", metres(r, "diameter", x.text("door.diameter")), metres(r, "length", x.text("door.length")));
         r.group("pressure", r.choice("pressure_mode", "inlet", "inlet", "set"),
                 r.text("pressure_mode", "inlet").equals("set") ? r.entry("pressure", x.text("door.pressure"), UnitDoors.Quantity.PRESSURE) : r.entry("drop", x.text("door.drop"), UnitDoors.Quantity.PRESSURE));
         r.readings(Door.meter(x.text("door.wash"), r.reading("wash", 1, 1), "%"), Door.meter(x.text("door.settling"), r.reading("settling_water", 1, 1), ""),
                 Door.meter(x.text("door.power"), r.reading("power", 1e3, 1), "kW"), Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()),
-                // WP6 P5b: the world's Desalting words (gui.icheme.fluid.desalt_*); empty where no salt entered.
+                // WP6 P5b and P5c: the world's Desalting words (gui.icheme.fluid.desalt_*); empty where no salt entered.
+                Door.meter("desalt_salt_in", x.t().get("fluid.desalt_salt_in"), ptb(salt[0]), "PTB"), Door.meter("desalt_salt_out", x.t().get("fluid.desalt_salt_out"), ptb(salt[1]), "PTB"),
                 Door.meter("desalt_removed", x.t().get("fluid.desalt_removed"), r.reading("salt_removed", .01, 1), "%"));
+    }
+
+    /**
+     * The salt in and out with the oil, PTB (WP6 P5c): in, the inlet stream's Contents salt ({@link StreamContents#reading},
+     * the chlorine of {@code salt} and {@code hydrolysable_chloride} on the oil over its standard volume, as a stream's and a
+     * vessel's page read it); out, in times one less the unit's removed share. NaN where no salt entered or the run read none.
+     */
+    static double[] salt(SheetContext x, String id) {
+        var results = x.state().shown(id);
+        double removed = results == null ? Double.NaN : results.reading(id, "salt_removed");
+        var reading = StreamContents.reading(x.fluids().model(), x.solved(x.into(id, com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.IN)));
+        double in = reading == null || !(reading.salt() > 0) || Double.isNaN(removed) ? Double.NaN : reading.salt();
+        return new double[]{in, in * (1 - removed)};
+    }
+
+    private static String ptb(double value) {
+        return Double.isNaN(value) ? "" : com.wormzjl.icheme.client.gui.flowsheet.SheetUnits.number(1, value);
     }
 
     /** A size in metres: the plain entry with its unit. */
