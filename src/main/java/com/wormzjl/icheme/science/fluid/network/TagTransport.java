@@ -875,7 +875,7 @@ public final class TagTransport {
             int water = model.water();
             if (!plan.entryIds().isEmpty() && water >= 0) for (int l = 0; l < pass.donor.length; l++) {
                 int j = pass.receiver[l];
-                if (pass.fixed[j] || !(pass.moved[ALL][l].length > 0)) continue;
+                if (pass.fixed[j] || !(pass.movedTotal[l] > 0)) continue;
                 var e = plan.entry(pass.nodes.get(j).id());
                 if (e == null || !freeWater(j)) continue;
                 for (var share : new Object[][]{{"salt", e.salt()}, {"hydrolysable_chloride", e.hydrolysable()}}) {

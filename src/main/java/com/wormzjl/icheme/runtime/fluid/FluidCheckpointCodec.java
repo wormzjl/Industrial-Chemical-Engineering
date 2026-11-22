@@ -429,8 +429,9 @@ public final class FluidCheckpointCodec {
         for(long id:plan.crackIds())for(var crack:plan.cracks(id)){var record=records.get(crack.reaction());w.u8(PLAN_CRACK);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
         // T3: a passage's cracking term, as a node's (kind 6): its pipe id, its record, its share X and its carrier.
         for(long id:plan.passageIds())for(var crack:plan.passages(id)){var record=records.get(crack.reaction());w.u8(PLAN_PASSAGE);w.i64(id);w.varint(strings.ref(record.id()));w.varint(strings.ref(record.revision()));w.f64(crack.coefficient());w.varint(crack.carrier());}
-        // WP6 P3b: a vessel's salt law at entry (kind 7): its id, its two shares, its settling number and its wash ratio; no record.
-        for(long id:plan.entryIds()){var e=plan.entry(id);w.u8(PLAN_ENTRY);w.i64(id);w.f64(e.salt());w.f64(e.hydrolysable());w.f64(e.number());w.f64(e.wash());}
+        // WP6 P3b: a vessel's salt law at entry (kind 7): its id, its two shares, a flag (1: its settling number follows; 0: it is
+        // infinite, no oil flow) and its wash ratio; no record.
+        for(long id:plan.entryIds()){var e=plan.entry(id);w.u8(PLAN_ENTRY);w.i64(id);w.f64(e.salt());w.f64(e.hydrolysable());boolean finite=Double.isFinite(e.number());w.u8(finite?1:0);if(finite)w.f64(e.number());w.f64(e.wash());}
     }
     /** A saved plan read against {@code records}: the plan, or null with {@code dropped[0]} naming the record that no longer holds. */
     private static com.wormzjl.icheme.science.reaction.TagPlan plan(Reader r,Strings strings,List<com.wormzjl.icheme.science.reaction.Reaction> records,String[] dropped,long island) {
@@ -441,7 +442,7 @@ public final class FluidCheckpointCodec {
         var entries=new TreeMap<Long,com.wormzjl.icheme.science.reaction.TagPlan.Entry>();
         for(int k=0;k<count;k++) {
             int kind=r.u8();if(kind>PLAN_ENTRY)throw r.invalid("unknown plan entry kind "+kind);
-            if(kind==PLAN_ENTRY){long site=r.i64();try{entries.put(site,new com.wormzjl.icheme.science.reaction.TagPlan.Entry(r.f64(),r.f64(),r.f64(),r.f64()));}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}continue;}
+            if(kind==PLAN_ENTRY){long site=r.i64();try{double salt=r.f64(),hydrolysable=r.f64();int finite=r.u8();if(finite>1)throw r.invalid("salt entry number flag "+finite);double number=finite==1?r.f64():Double.POSITIVE_INFINITY;entries.put(site,new com.wormzjl.icheme.science.reaction.TagPlan.Entry(salt,hydrolysable,number,r.f64()));}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}continue;}
             long site=r.i64();String id=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island),revision=strings.get(r.varint(Integer.MAX_VALUE),"plan of island "+island);
             double coefficient=kind==PLAN_AT_ONCE?0:r.f64(),deposit=kind==PLAN_PIPE_DEPOSIT||kind==PLAN_SALT?r.f64():0;
             int carrier=kind==PLAN_CRACK||kind==PLAN_PASSAGE?r.varint(Integer.MAX_VALUE):-1;

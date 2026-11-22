@@ -45,9 +45,9 @@ public final class SaltEntry {
         if (!FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL)) return null;
         var mw = model.molecularWeights(); int water = mw.length - 1;
         double oilIn = 0, freeIn = 0, oilOut = 0, oilVolumeIn = 0, freeVolumeIn = 0;
+        var transfers = transfers(last);
         for (var pipe : graph.pipes()) {
-            PipeTransfer moved = null;
-            for (var t : last.pipeTransfers()) if (t.pipeId() == pipe.id()) { moved = t; break; }
+            var moved = transfers.get(pipe.id());
             if (moved == null) continue;
             for (int d = 0; d < 2; d++) {
                 var stream = d == 0 ? moved.forward() : moved.reverse();
@@ -79,6 +79,13 @@ public final class SaltEntry {
         return Desalting.removal(speed, area, flow, wash);
     }
 
+    /** The last interval's pipe transfers by pipe id. */
+    private static java.util.Map<Long, PipeTransfer> transfers(PassiveIntervalSolver.Result last) {
+        var out = new java.util.HashMap<Long, PipeTransfer>();
+        for (var t : last.pipeTransfers()) out.putIfAbsent(t.pipeId(), t);
+        return out;
+    }
+
     /**
      * What the law did at vessel {@code vessel} over the interval {@code last} under {@code plan}: per link into it, the two
      * tags' kg on the oil carriers it moved (the donor's end amount over its liquid moles of the carrier, times the liquid
@@ -96,9 +103,9 @@ public final class SaltEntry {
         var end = graph.reservoirs().get(at).state(); int aqueous = end.slot(FluidThermodynamics.AQUEOUS);
         boolean free = aqueous >= 0 && end.amountsView(aqueous)[water] > 0;
         double saltIn = 0, hydIn = 0;
+        var transfers = transfers(last);
         for (var pipe : graph.pipes()) {
-            PipeTransfer moved = null;
-            for (var t : last.pipeTransfers()) if (t.pipeId() == pipe.id()) { moved = t; break; }
+            var moved = transfers.get(pipe.id());
             if (moved == null) continue;
             for (int d = 0; d < 2; d++) {
                 int from = d == 0 ? pipe.first() : pipe.second(), to = d == 0 ? pipe.second() : pipe.first();

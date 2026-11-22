@@ -122,7 +122,6 @@ public final class Reactions {
     private int sweepAt;
     private long cursor = Long.MIN_VALUE;
 
-    /** {@code records}: the catalog's transformation records ({@code MaterialCatalog.reactions}), in its order. */
     /** WP6 P3b: the desalters' power, read when a vessel's brine drop is chosen ({@link DesalterField#drops}). */
     public void powered(java.util.function.LongPredicate powered) { this.powered = java.util.Objects.requireNonNull(powered); }
 
@@ -133,6 +132,7 @@ public final class Reactions {
         return com.wormzjl.icheme.science.fluid.network.DesalterField.drops(desalter, desalter && powered.test(id), node.state());
     }
 
+    /** {@code records}: the catalog's transformation records ({@code MaterialCatalog.reactions}), in its order. */
     public Reactions(WorldTopologyLedger topology, LongFunction<Long> owner, IslandCoordinator coordinator, List<Reaction> records) {
         this(topology, owner, coordinator, records, () -> Integrity.Settings.DEFAULT);
     }
