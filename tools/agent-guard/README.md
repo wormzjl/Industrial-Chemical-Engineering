@@ -41,3 +41,4 @@ Text inside quotes, heredocs and PowerShell here-strings is ignored, so commit m
 - 2026-11-10: created; checked through bash (Claude Code), `cmd.exe /d /s /c` and `powershell -Command` (Codex on Windows) spawns.
 - 2026-11-13: the cargo rule (batch 2026-11-13-codebase-review, Rust part 2b; plan pitfall 18).
 - 2026-11-16: the test rules (batch 2026-11-16-final-lane-cost; owner: "harder enforcement of test only relevant part policy"): whole test tasks, filters over a package tree, campaigns over 200 seeds, the full lane without the owner's word. A quoted `--tests` filter is read, not ignored.
+- 2026-11-17 (batch 2026-11-16-solute-reaction-system, WP5v-2, `bc695e6f0`): `-PlaneTests=<file>` counts as a filter only when the command also carries `--init-script .../record.init.gradle`, the script that reads the file; without it the property filters nothing and the whole task is blocked.

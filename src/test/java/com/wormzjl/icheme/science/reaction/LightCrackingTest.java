@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.science.combustion.Mechanism;
 import com.wormzjl.icheme.science.material.IdealGasThermo;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.LightCrackingPlan;
 import java.util.ArrayList;
@@ -36,6 +37,14 @@ class LightCrackingTest {
 
     private static final Mechanism MECHANISM = Mechanism.of(CATALOG, Reaction.Kinetic.Mechanism.CRACKING);
     private static final LightCrackingPlan LIGHT = LightCrackingPlan.of(MECHANISM, MECHANISM.species(), CATALOG.tags(), CATALOG.reactions());
+
+    /** The equilibrium constant of step {@code j} in concentrations, mol/m³ to the power of its change of moles (the mod's own: {@link Mechanism#lnK}). */
+    private static double concentrationConstant(int j, double kelvin) {
+        double change = 0;
+        for (double v : MECHANISM.steps().get(j).coefficients()) change += v;
+        double kp = DeterministicMath.exp(MECHANISM.lnK(j, kelvin));
+        return kp * DeterministicMath.pow(Mechanism.STANDARD_PASCAL / (IdealGasThermo.R * kelvin), change);
+    }
 
     private static int step(String id) {
         for (int j = 0; j < MECHANISM.steps().size(); j++) if (MECHANISM.steps().get(j).id().equals(id)) return j;
@@ -163,7 +172,7 @@ class LightCrackingTest {
             int j = step(id), r = LIGHT.reactant(j);
             var gas = gas(Map.of(MECHANISM.species().get(r), 1.0), List.of(j));
             for (double c : new double[]{800, 825}) {
-                double t = kelvin(c), kc = LIGHT.concentrationConstant(j, t), n0 = gas.amounts()[r], inert = gas.inert();
+                double t = kelvin(c), kc = concentrationConstant(j, t), n0 = gas.amounts()[r], inert = gas.inert();
                 // K_c = n0 x^2 / ((1 - x) V), V = (n0 (1 + x) + inert) R T / P: bisection.
                 double lo = 0, hi = 1;
                 for (int it = 0; it < 200; it++) {
