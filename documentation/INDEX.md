@@ -22,7 +22,7 @@ Status words:
 | [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Exchanger Overview, bypass stations, nozzle joints and instrument wiring | In progress, updated 2026-11-22 |
 | [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | In progress since 2026-11-21 |
 | [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge, firing load and coil duty | In progress since 2026-11-21 |
-| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower basin readings and electrical displays | In progress since 2026-11-20 |
+| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower controls and basin readings, electrical displays | In progress since 2026-11-20 |
 | [2026-11-20-boundary-overview/](2026-11-20-boundary-overview/README.md) | Boundary equipment Overview, accepted streams and flare readouts | In progress since 2026-11-20 |
 | [2026-11-20-pollution-and-command-order/](2026-11-20-pollution-and-command-order/README.md) | Pollution visibility, toxic references and same-interval command precedence | In progress since 2026-11-20 |
 | [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel and remaining process Overviews, shared composition cards | In progress since 2026-11-20 |

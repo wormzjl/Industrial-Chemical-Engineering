@@ -123,7 +123,13 @@ class CoolingOverviewTest {
                 "heat_acting.fans"), auto.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
         assertEquals(List.of("towerTemperature"), fields(auto));
         assertEquals(List.of("tower:manual", "tower:auto"), choices(auto).stream().map(Column.Choice::action).toList());
-        assertTrue(choices(auto).getLast().selected());
+        var temperatureMode = choices(auto).getLast();
+        assertTrue(temperatureMode.selected());
+        assertEquals("tower_auto", temperatureMode.title());
+        assertEquals("tower_auto.hint", temperatureMode.hint());
+        var setpoint = assertInstanceOf(Column.Field.class, group(auto, "heat_group.control").rows().getLast());
+        assertEquals("tower_temperature", setpoint.label());
+        assertEquals("tower_auto.hint", setpoint.hint());
         assertEquals("48.0", reading(auto, "reading:fan_speed_actual").value());
 
         var passive = towerRows(natural, tower(natural, 8), true, true, KEYS);

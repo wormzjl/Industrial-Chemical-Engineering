@@ -188,12 +188,13 @@ public final class CoolingOverview {
 
     private static Column.Group towerControls(TowerControls in, HeatControlColumn.Texts texts) {
         boolean target = in.targetTemperature();
+        String targetHint = texts.get("tower_auto.hint");
         return new Column.Group(texts.get("heat_group.control"), null, List.of(
                 new Column.Choice(texts.get(KEY + "tower_manual"), null, !target, in.canEdit() ? "tower:manual" : null),
-                new Column.Choice(texts.get(KEY + "tower_auto"), null, target, in.canEdit() ? "tower:auto" : null),
+                new Column.Choice(texts.get("tower_auto"), targetHint, target, in.canEdit() ? "tower:auto" : null),
                 new Column.Field(target ? "towerTemperature" : "towerSpeed",
-                        texts.get(KEY + (target ? "fill_temperature_set" : "fan_speed_set")),
-                        target ? in.temperatureUnit() : "%", null)));
+                        texts.get(target ? "tower_temperature" : KEY + "fan_speed_set"),
+                        target ? in.temperatureUnit() : "%", target ? targetHint : null)));
     }
 
     private static void addReading(List<Column.Row> rows, List<DeviceColumn.Meter> accepted, String key, String label,

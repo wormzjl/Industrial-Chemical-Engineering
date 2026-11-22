@@ -398,10 +398,12 @@ public final class DeviceColumn {
     /** A fan tower's control: manual speed or a leaving-water target. A natural tower has none. */
     public static List<Column.Row> towerControl(boolean fans, boolean target, boolean canEdit, String temperatureUnit, HeatControlColumn.Texts t) {
         if (!fans) return List.of();
+        String targetHint = t.get("tower_auto.hint");
         return List.of(group(t.get("tower_control"),
                 new Column.Buttons(List.of(new Column.Button("tower:manual", t.get("tower_manual"), canEdit, null, !target, false),
-                        new Column.Button("tower:auto", t.get("tower_auto"), canEdit, null, target, false))),
-                new Column.Field(target ? "towerTemperature" : "towerSpeed", t.get(target ? "tower_temperature" : "tower_speed"), target ? temperatureUnit : "%", null)));
+                        new Column.Button("tower:auto", t.get("tower_auto"), canEdit, targetHint, target, false))),
+                new Column.Field(target ? "towerTemperature" : "towerSpeed", t.get(target ? "tower_temperature" : "tower_speed"),
+                        target ? temperatureUnit : "%", target ? targetHint : null)));
     }
     static List<Column.Row> settings(Input in, HeatControlColumn.Texts t) {
         if(in.fixedDuty()!=null)return List.of(new Column.Group(t.get("inline.rating"),null,List.of(new Column.Paragraph(in.fixedDuty(),Palette.TEXT))));
