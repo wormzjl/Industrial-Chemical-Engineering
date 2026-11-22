@@ -170,6 +170,24 @@ class AssemblyParallelTest {
     }
 
     @Test
+    void anExternalTeeBeyondTheBottomsValveIsOutsideTheKettleMerge() {
+        var plant = plant(trays(Condenser.AIR_COOLER, new ColumnComponents.Units(1, 2, List.of(1))), Build.of(1, 2, 1));
+        var g = plant.graph();
+        var header = g.hub();
+        for (var kettle : plant.units().get("kettle")) g.leg(header, port(kettle, LIQUID_OUTLET));
+        var outside = g.hub();
+        var run = g.join(header, outside, valve());
+        g.openLeg(outside);
+        g.openLeg(outside);
+        var report = plant.match();
+        assertTrue(report.complete(), () -> report.slots().toString());
+        assertTrue(report.footprint().contains(header.at));
+        assertTrue(report.footprint().contains(run.elements().getFirst().position()));
+        assertFalse(report.footprint().contains(run.positions().getLast()));
+        assertFalse(report.footprint().contains(outside.at));
+    }
+
+    @Test
     void identicalUnitsInParallelFillTheirStepsAndTheAssemblyIsComplete() {
         for (var condenser : Condenser.values()) {
             var p = plant(trays(condenser, new ColumnComponents.Units(3, 1, List.of(2))), new Build(3, 1, 2, false, false, condenser == Condenser.EXCHANGER));

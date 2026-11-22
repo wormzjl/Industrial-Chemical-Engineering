@@ -27,9 +27,10 @@ final class ConverterDrafts {
     }
 
     /** The drafts follow the converter's settings when they change; a new rule or a new count of its rows rebuilds the door. */
-    void refresh(FluidView.Converter c,Map<String,NumericDraft> fields,FlowRateUnit flowRateUnit,Runnable rebuild){
+    void refresh(FluidView.Converter c,Map<String,NumericDraft> fields,FlowRateUnit flowRateUnit,boolean follow,Runnable rebuild){
         String door=c==null?"":c.rule()+"/"+c.ranges().size()+"/"+(c.fluid().isEmpty());
         if(!door.equals(this.door)){this.door=door;rebuild.run();}
+        if(!follow)return;
         String shown=c==null?"":c.mode()+"/"+c.rate()+"/"+c.deadband()+"/"+c.thresholds();
         if(shown.equals(this.shown))return;
         this.shown=shown;rebuild.run();if(c==null)return;

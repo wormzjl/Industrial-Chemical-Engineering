@@ -166,6 +166,10 @@ public final class RegistryRealignment {
         var wanted = FluidDeviceBlock.stateFor(record);
         if (wanted == null) return Check.NONE;
         var present = level.getBlockState(at);
+        if ((present.getBlock() != wanted.getBlock() || !EquipmentBypass.standsAt(level, at, id)
+                || FluidDeviceBlock.hasPressureValve(wanted) != FluidDeviceBlock.hasPressureValve(present))
+                && EquipmentBypass.ownedPipe(level, world, at, id))
+            return world.hold(id, true) ? new Check(Outcome.HELD, false) : Check.NONE;
         Outcome outcome;
         if (present.getBlock() == wanted.getBlock()) outcome = restate(level, world, at, present, d) ? Outcome.RESTATED : Outcome.NOTHING;
         else if (present.isAir() || present.canBeReplaced() || present.getBlock() instanceof FluidDeviceBlock) {

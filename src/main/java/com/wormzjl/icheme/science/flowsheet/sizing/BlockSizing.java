@@ -67,8 +67,11 @@ final class BlockSizing {
         // A kept column stands at its door's diameter, which reads the run's own trays: no trial solves.
         var sized = entry.kept() && !(entry.size() instanceof ColumnSizing.Size) ? new SizedUnit(load.size(load.diameter()), ColumnSizing.rate(load, load.size(load.diameter()), trials))
                 : sized(entry, ColumnSizing.Size.class, size -> ColumnSizing.rate(load, size, trials), () -> ColumnSizing.auto(load, trials));
+        var inspection = display.inspection().orElseThrow();
+        if (inspection.audit().accepted() && sized.size() instanceof ColumnSizing.Size size)
+            sized = new SizedUnit(trials.withDesignHydraulics(size), sized.rating());
         var readings = report.readings();
-        var block = new Block(door, load, (ColumnSizing.Size) sized.size(), display.inspection().orElseThrow(), readings.getOrDefault("condenser", 0.), readings.getOrDefault("reboiler", 0.));
+        var block = new Block(door, load, (ColumnSizing.Size) sized.size(), inspection, readings.getOrDefault("condenser", 0.), readings.getOrDefault("reboiler", 0.));
         blocks.put(id, block);
         members(id, block);
         return sized;

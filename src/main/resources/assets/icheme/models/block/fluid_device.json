@@ -9,6 +9,10 @@
     "flange": "icheme:block/equipment_flange",
     "painted_pipe": "icheme:block/painted_pipe",
     "painted_flange": "icheme:block/painted_flange",
+    "pipe_mill_steel": "icheme:block/pipe_mill_steel",
+    "pipe_mill_steel_flat": "icheme:block/pipe_mill_steel_flat",
+    "pipe_satin_paint": "icheme:block/pipe_satin_paint",
+    "pipe_satin_paint_flat": "icheme:block/pipe_satin_paint_flat",
     "bolt": "icheme:block/equipment_bolt",
     "bolt_face": "icheme:block/equipment_bolt_face",
     "opening": "icheme:block/equipment_opening",
@@ -23,8 +27,9 @@
     "drain": "icheme:block/equipment_drain",
     "guard": "icheme:block/equipment_guard",
     "particle": "icheme:block/equipment_pipe",
-    "service_case": "icheme:block/control_panel_side",
-    "service_cover": "icheme:block/control_panel_service",
+    "service_case": "icheme:block/equipment_service_case",
+    "service_cover": "icheme:block/equipment_service_door",
+    "valve_positioner_cover": "icheme:block/valve_positioner_cover",
     "instrument_steel": "icheme:block/equipment_pipe",
     "instrument_conduit": "icheme:block/instrument_conduit"
   }

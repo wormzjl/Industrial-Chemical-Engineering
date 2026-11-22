@@ -203,8 +203,10 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
     /** A pipe's shape follows its drawn outside diameter (at least 3/16 block across, so a thin line can be aimed at); devices nearly fill their block. */
     @Override protected net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state,BlockGetter level,BlockPos position,net.minecraft.world.phys.shapes.CollisionContext context) {
         if(kind!=TopologyCompiler.Kind.PIPE)return LinePieces.shape(level,position,DEVICE);
-        double bore=level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity?entity.bore():.05;
-        int code=com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(bore)),mask=0;
+        var pipe = level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity ? entity : null;
+        double bore = pipe == null ? .05 : pipe.bore();
+        var station = pipe == null ? null : ExchangerPipeConnection.face(pipe.exchangerConnection());
+        int code=com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(bore)),mask=station == null ? 0 : 1 << station.ordinal();
         for(var direction:Direction.values())if(state.getValue(CONNECTIONS.get(direction)))mask|=1<<direction.ordinal();
         // Unconnected, it lies along its facing as drawn. A dead end likewise runs to a blind flange at the other face.
         if(mask==0)mask=3<<(state.getValue(FACING).ordinal()&~1);
@@ -383,9 +385,21 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
         if(kind==TopologyCompiler.Kind.DIVERTER_VALVE&&!player.isShiftKeyDown()) {
             if(!player.mayBuild()||player.isSpectator()||!level.mayInteract(player,position))return InteractionResult.FAIL;
             if(player instanceof ServerPlayer serverPlayer&&level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity)
-                FluidWorldAuthority.find(serverPlayer.server).ifPresent(world->{int open=world.diverterOutlet(entity.fluidIdentity());if(open>=0){var refused=world.divert(entity.fluidIdentity(),(open+1)%3);
-                    serverPlayer.displayClientMessage(refused==null?net.minecraft.network.chat.Component.translatable("message.icheme.diverter.outlet",(open+1)%3+1):net.minecraft.network.chat.Component.literal(refused),true);
-                    if(refused==null){turned(level,position,player,(open+1)%3);com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.DIVERTER_SWITCHED.get().trigger(serverPlayer);}}});
+                FluidWorldAuthority.find(serverPlayer.server).ifPresent(world -> {
+                    int open = world.diverterOutlet(entity.fluidIdentity());
+                    if (open < 0) return;
+                    int next = (open + 1) % 3;
+                    var refused = world.divert(entity.fluidIdentity(), next, event -> {
+                        serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.icheme.diverter.queued", next + 1), true);
+                        world.afterDeviceEvent(event, () -> world.publishOperatorReply(() -> {
+                            if (serverPlayer.hasDisconnected()) return;
+                            serverPlayer.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.icheme.diverter.outlet", next + 1));
+                            com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.DIVERTER_SWITCHED.get().trigger(serverPlayer);
+                        }));
+                    });
+                    if (refused == null) turned(level, position, player, next);
+                    else serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.literal(refused), true);
+                });
             else if(level.isClientSide()&&com.wormzjl.icheme.client.ValveTurnRenderer.clicked(level,position,state))turnSound(level,position,player);
             return InteractionResult.sidedSuccess(level.isClientSide());
         }

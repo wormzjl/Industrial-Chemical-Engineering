@@ -18,6 +18,21 @@ From the repository root on Windows:
 # Check another equipment heading.
 .\tools\equipment-drawings\update.ps1 -Only LENGTHWISE_BOOT -Heading EAST
 
+# Show both nozzles at the largest selectable pipe diameter on a two-by-two air cooler bank.
+.\tools\equipment-drawings\update.ps1 -Only AIR_COOLER_BANK_MAX_PIPE
+
+# Draw the smallest tube branch and largest shell branch at normal and low detail.
+.\tools\equipment-drawings\update.ps1 -Only EXCHANGER_TUBE_PAIRED_SMALL,EXCHANGER_TUBE_PAIRED_SMALL_LOW,EXCHANGER_SHELL_PAIRED_LARGE,EXCHANGER_SHELL_PAIRED_LARGE_LOW
+
+# Draw all seven combustion-engine sizes at normal and low detail.
+./tools/equipment-drawings/update.ps1 -Only COMBUSTION_ENGINE
+
+# Draw every gas turbine rating in direct-stack and heat-recovery layouts at both detail levels.
+./tools/equipment-drawings/update.ps1 -Only GAS_TURBINE
+
+# Draw the lower access on a 7.5 m column with a low feed.
+.\tools\equipment-drawings\update.ps1 -Only COLUMN_LOWER_ACCESS
+
 # Regenerate every constructor kind and the inline/accessory reference models.
 .\tools\equipment-drawings\update.ps1
 ```
@@ -31,6 +46,24 @@ python tools/equipment-drawings/update.py --only PUMP,EXCHANGER --sprites
 ```
 
 `-Only` / `--only` accepts scene IDs (such as `PUMP_OH2`, `PUMP_BB2`, `EXCHANGER_STANDARD`, `EXCHANGER_CROSSFLOW`, `LENGTHWISE_BOOT`, `MOTOR_SMALL`) or native equipment-kind names. Omit it for all references. Crosswise drums use the same native geometry turned to another heading. Scene sizes and variants are defined in `EngineeringExport.java`; add relevant min/max sizes or other variants there when a model change needs them. These references are not an exhaustive constructor-size sweep.
+
+## Exchanger connection proposal
+
+Draw the proposed two-valve station and its four labelled connection faces from a fresh export of the bare shells and native control valve. Use the same Python interpreter for both commands. The export directory must be new.
+
+```text
+python tools/equipment-drawings/update.py --only EXCHANGER_STANDARD,EXCHANGER_CROSSFLOW,CONTROL_VALVE --output-dir tmp/equipment-drawings/hx-port-plan-source
+python tools/equipment-drawings/exchanger_trim_proposal.py --geometry tmp/equipment-drawings/hx-port-plan-source/geometry --output-dir tmp/exchanger-trim-proposal
+```
+
+The three PNGs show Standard tube bypass, Standard shell bypass and Crossflow shell bypass. The output also includes `plant-connections.json` with the proposed north-facing face coordinates, outward vectors, flow directions and adjacent pipe cells. The overlays are design geometry for review.
+
+The installed layout can be drawn and labelled from the production mesh and attachment data. Run the native export at its default north heading for these labelled sheets.
+
+```text
+python tools/equipment-drawings/update.py --only EXCHANGER_TUBE_PAIRED,EXCHANGER_SHELL_PAIRED,EXCHANGER_CROSSFLOW_PAIRED --output-dir tmp/equipment-drawings/hx-installed
+python tools/equipment-drawings/exchanger_trim_proposal.py --installed --geometry tmp/equipment-drawings/hx-installed/geometry --output-dir tmp/exchanger-trim-installed
+```
 
 ## Dependencies
 

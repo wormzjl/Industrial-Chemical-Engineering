@@ -3,10 +3,12 @@ package com.wormzjl.icheme.science.equipment;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A column design saved by a column calculator (batch 2026-10-26-multi-machine-framework, plan section 4.3): the trays
@@ -44,6 +46,11 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
      * @throws IllegalArgumentException with the reason, in words for the player
      */
     public static ColumnDesign of(V3ColumnInput input, ColumnComponents.Choices choices) {
+        return of(input, choices, null);
+    }
+
+    /** Save the input, with its clean reference if the diameter and limiting tray fit the design being built. */
+    public static ColumnDesign of(V3ColumnInput input, ColumnComponents.Choices choices, @Nullable DesignHydraulics hydraulics) {
         Objects.requireNonNull(choices, "choices");
         if (!(input.columnDiameterMetres() > 0)) throw new IllegalArgumentException("set the column diameter; the column is built at it");
         if (input.stageCount() < 1) throw new IllegalArgumentException("a column needs a tray between the condenser and the reboiler");
@@ -56,7 +63,12 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
                 .orElseThrow(() -> new IllegalArgumentException("the design has no reboiler duty"));
         if (!ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
             throw new IllegalArgumentException("without reboiler duty the column needs stripping steam into its bottom tray");
-        var design = new ColumnDesign(layout(trays, input, choices, duty), builtDiameter(input.columnDiameterMetres()));
+        double diameter = builtDiameter(input.columnDiameterMetres());
+        var layout = layout(trays, input, choices, duty);
+        if (hydraulics != null && hydraulics.diameter() == diameter && hydraulics.maximumFloodTray() <= trays.trays() + 1
+                && !input.returnsRefluxFreeWater())
+            layout = layout.withOperating(Objects.requireNonNull(layout.operating()).withHydraulics(hydraulics));
+        var design = new ColumnDesign(layout, diameter);
         misfit(EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(design.diameter())))
                 .ifPresent(reason -> {
                     throw new IllegalArgumentException(reason);

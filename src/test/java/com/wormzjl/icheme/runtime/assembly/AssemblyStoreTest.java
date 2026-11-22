@@ -10,6 +10,9 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.assembly.PortGraph.Fitting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
@@ -54,6 +57,47 @@ class AssemblyStoreTest {
         // Another master sees the drum as taken; the column itself does not.
         assertEquals(Set.of(DRUM), read.taken(other));
         assertEquals(Set.of(), read.taken(COLUMN));
+    }
+
+    @Test
+    void theBoundaryValveKeepsItsInwardJointAndFacingAtReload() {
+        for (var boundary : List.of(ColumnBlueprint.FEED_VALVE, ColumnBlueprint.DISTILLATE_VALVE)) {
+            var slots = List.of(new SlotReport(ColumnBlueprint.COLUMN, State.OK, COLUMN, AssemblyReport.NONE, ""),
+                    new SlotReport(boundary, State.OK, PIPE, AssemblyReport.NONE, ""));
+            var report = new AssemblyReport(slots, List.of(), Set.of(PIPE), List.of(COLUMN));
+            int code = new AssemblyWalker.Piece(true, false, Fitting.CONTROL_VALVE, Direction.EAST,
+                    1 << Direction.EAST.ordinal() | 1 << Direction.WEST.ordinal()).code();
+            var store = new AssemblyStore();
+            store.put(COLUMN, Entry.of(report, Map.of(PIPE, code)));
+            var entry = roundTrip(store).entry(COLUMN);
+            var outside = boundary.equals(ColumnBlueprint.FEED_VALVE) ? Direction.WEST : Direction.EAST;
+            assertFalse(entry.watchesJoin(PIPE, outside, true));
+            assertFalse(entry.watchesJoin(PIPE, Direction.NORTH, true));
+            assertTrue(entry.watchesJoin(PIPE, outside.getOpposite(), true));
+            int pipe = new AssemblyWalker.Piece(true, false, null, Direction.NORTH, 63).code();
+            assertFalse(entry.newBranch(PIPE, outside, null, pipe));
+            assertTrue(entry.newBranch(PIPE, outside.getOpposite(), null, pipe));
+            assertFalse(entry.newBranch(PIPE, outside.getOpposite(), null, pipe ^ AssemblyWalker.Piece.faceBit(outside)));
+            assertTrue(entry.sameStructure(PIPE, code, code ^ AssemblyWalker.Piece.faceBit(outside)));
+            assertFalse(entry.sameStructure(PIPE, code, code ^ AssemblyWalker.Piece.faceBit(outside.getOpposite())));
+            assertFalse(entry.sameStructure(PIPE, code, Integer.MIN_VALUE));
+        }
+    }
+
+    @Test
+    void olderAssemblyReportsAreDroppedTogether() {
+        var store = new AssemblyStore();
+        store.put(COLUMN, Entry.of(report(State.OK), Map.of(PIPE, 1)));
+        var slot = new SlotReport(new Slot("exchanger", 0), State.OK, DRUM, AssemblyReport.NONE, "");
+        var exchanger = Entry.of(new AssemblyReport(List.of(slot), List.of(), Set.of(DRUM), List.of(DRUM)), Map.of());
+        store.put(DRUM, exchanger);
+        var tag = store.save(new CompoundTag());
+        tag.putInt("format", 2);
+        var upgraded = AssemblyStore.load(tag);
+        assertTrue(upgraded.rebuilding());
+        assertNull(upgraded.entry(COLUMN));
+        assertNull(upgraded.entry(DRUM));
+        assertTrue(upgraded.mastersAt(PIPE).isEmpty());
     }
 
     @Test

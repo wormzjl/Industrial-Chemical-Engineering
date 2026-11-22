@@ -64,7 +64,9 @@ class PresentationBucketTest {
         Menu(long device){this.device=device;}
         List<String> replies(){return received.stream().map(Received::reply).filter(r->!r.isEmpty()).toList();}
     }
-    private record Received(long tick,boolean withStatic,String reply,FluidView view) {}
+    private record Received(long tick,boolean withStatic,List<FluidPresentation.Reply> replies,FluidView view) {
+        String reply(){return String.join(" / ",replies.stream().map(FluidPresentation.Reply::summary).toList());}
+    }
     /** The world side: device ownership, loaded block entities, registration revisions, queued events, views. */
     private final class World implements FluidPresentation.Host<Menu> {
         final CertifyingRig rig;final FluidPresentation<Menu> presentation;
@@ -99,10 +101,10 @@ class PresentationBucketTest {
             if(!loadedBlocks.contains(device))return false;
             var built=view.get();assertEquals(device,built.identity());presentedAt.computeIfAbsent(device,ignored->new ArrayList<>()).add(rig.epoch[0]);return true;
         }
-        public void deliver(Menu menu,long device,boolean withStatic,FluidView view,String reply){menu.received.add(new Received(rig.epoch[0],withStatic,reply,view));}
+        public void deliver(Menu menu,long device,boolean withStatic,FluidView view,List<FluidPresentation.Reply> replies){menu.received.add(new Received(rig.epoch[0],withStatic,replies,view));}
         public long replay(Menu menu,long device){
             var view=cached.get(device);if(view==null)return -1;
-            deliver(menu,device,true,view,"");return view.inputRevision();
+            deliver(menu,device,true,view,List.of());return view.inputRevision();
         }
     }
 
@@ -246,6 +248,25 @@ class PresentationBucketTest {
         // Every reply is on the first delivery after its input; buckets without an input carry none.
         assertEquals(List.of("Not applied: Stale fluid controls",FluidPresentation.QUEUED+"300",FluidPresentation.APPLIED,"Applied / Applied","Not applied: late","Not applied: Filter unchanged: inventory full or no captured solids"),menu.replies());
         for(var r:menu.received)assertEquals(1,r.tick()%100);
+    }
+
+    @Test void oneBucketPreservesEveryCommandAndItsOwnOutcome() {
+        var rig=rig(CertificatePolicy.disabled());rig.register(1,slowFill());
+        var world=new World(rig).device(101,1);var menu=world.open(101);
+        world.run(50);
+        String reason="An operation was refused";
+        for(int command=1;command<=96;command++){
+            world.presentation.input(menu,101,new FluidPresentation.Input(rig.epoch[0],command,command%2==0?reason:null,null,-1,null));
+        }
+        world.run(51);
+        var replies=menu.received.getLast().replies();
+        assertEquals(96,replies.size());
+        for(int command=1;command<=96;command++){
+            var actual=replies.get(command-1);
+            assertEquals(command,actual.command());
+            assertEquals(command%2==0?FluidPresentation.ReplyState.REFUSED:FluidPresentation.ReplyState.APPLIED,actual.state());
+            assertEquals(command%2==0?reason:"",actual.detail());
+        }
     }
 
     // ---------------- science: presentation never drives progress ----------------

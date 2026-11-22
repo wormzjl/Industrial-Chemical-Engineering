@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.runtime.assembly;
 
 import com.wormzjl.icheme.runtime.PresentationMailbox;
+import com.wormzjl.icheme.runtime.fluid.ColumnOperatorQueue;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.SlotReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
@@ -15,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The column GUIs' sessions on the engine's buckets (batch 2026-10-26-multi-machine-framework, plan section 6; AGENTS.md
- * "Engine schedule and player-facing updates"): opening replays the stored view and walks nothing; a press waits for
- * the bucket; one validation per master per bucket; nothing is sent without a session.
+ * "Engine schedule and player-facing updates"): opening replays the stored view and walks nothing. Queued commands run
+ * before the scheduled view is published, and nothing is sent without a session.
  */
 class AssemblyPresentationTest {
     private record Viewer(String name, long master) {
@@ -35,7 +37,7 @@ class AssemblyPresentationTest {
         }
 
         @Override
-        public long master(Viewer viewer) {
+        public Object master(Viewer viewer) {
             return viewer.master();
         }
 
@@ -44,8 +46,7 @@ class AssemblyPresentationTest {
             return views.get(viewer.master());
         }
 
-        @Override
-        public void validate(Viewer viewer) {
+        void validate(Viewer viewer) {
             // Every validation finds the same plant.
             validations.add(viewer.master());
             views.put(viewer.master(), checked(1));
@@ -63,6 +64,17 @@ class AssemblyPresentationTest {
 
     private static final long COLUMN = 10, OTHER = 20, BUCKET = PresentationMailbox.PERIOD;
 
+    private static Position target(Viewer viewer) {
+        return new Position("minecraft:overworld", (int) viewer.master(), 64, 0);
+    }
+
+    private static boolean check(ColumnOperatorQueue queue, AssemblyPresentation<Viewer> presentation, Host host, Viewer viewer) {
+        return queue.offer(target(viewer), ColumnOperatorQueue.Action.CHECK, () -> {
+            host.validate(viewer);
+            presentation.changed(viewer);
+        });
+    }
+
     /** A checked view whose detail tells validations apart. */
     private static AssemblyView checked(int n) {
         var report = new AssemblyReport(List.of(new SlotReport(ColumnBlueprint.COLUMN, State.OK, COLUMN, AssemblyReport.NONE, ""),
@@ -77,21 +89,29 @@ class AssemblyPresentationTest {
         var a = new Viewer("a", COLUMN);
         host.views.put(COLUMN, AssemblyView.NOT_VALIDATED);
         presentation.open(a, 5);
-        assertEquals(List.of(Map.entry(a, AssemblyView.NOT_VALIDATED)), host.sent);
-        assertTrue(host.validations.isEmpty());
-        // The bucket sends nothing new: the view did not change.
+        assertTrue(host.sent.isEmpty());
         presentation.tick(BUCKET);
-        assertEquals(1, host.sent.size());
+        assertEquals(List.of(Map.entry(a, AssemblyView.NOT_VALIDATED)), host.sent);
+        presentation.close(a);
+        host.views.put(COLUMN, checked(1));
+        host.sent.clear();
+        presentation.open(a, BUCKET + 5);
+        assertEquals(List.of(Map.entry(a, AssemblyView.NOT_VALIDATED)), host.sent,
+                "opening cannot expose a change newer than the last publication");
+        assertTrue(host.validations.isEmpty());
+        presentation.tick(2 * BUCKET);
+        assertEquals(Map.entry(a, checked(1)), host.sent.getLast());
         // A column gone: nothing to replay.
         var gone = new Viewer("gone", OTHER);
-        presentation.open(gone, 6);
-        assertEquals(1, host.sent.size());
+        presentation.open(gone, 2 * BUCKET + 6);
+        assertEquals(2, host.sent.size());
     }
 
     @Test
     void aPressWaitsForTheBucketAndEachMasterIsValidatedOncePerBucket() {
         var host = new Host();
         var presentation = new AssemblyPresentation<>(host);
+        var queue = new ColumnOperatorQueue();
         var a = new Viewer("a", COLUMN);
         var b = new Viewer("b", COLUMN);
         var c = new Viewer("c", OTHER);
@@ -100,30 +120,37 @@ class AssemblyPresentationTest {
         presentation.open(a, 1);
         presentation.open(b, 1);
         presentation.open(c, 1);
-        host.sent.clear();
-        assertTrue(presentation.validate(a, 2));
-        assertFalse(presentation.validate(a, 3), "one press awaits the engine");
-        assertTrue(presentation.validate(b, 3));
-        presentation.tick(BUCKET - 1);
-        assertTrue(host.validations.isEmpty(), "nothing runs before the bucket");
         presentation.tick(BUCKET);
-        assertEquals(List.of(COLUMN), host.validations, "two presses on one master: one walk");
+        host.sent.clear();
+        assertTrue(check(queue, presentation, host, a));
+        assertTrue(check(queue, presentation, host, a), "another press is accepted before the engine replies");
+        assertTrue(check(queue, presentation, host, b));
+        queue.tick(2 * BUCKET - 1, false);
+        presentation.tick(2 * BUCKET - 1);
+        assertTrue(host.validations.isEmpty(), "nothing runs before the bucket");
+        queue.tick(2 * BUCKET, false);
+        presentation.tick(2 * BUCKET);
+        assertEquals(List.of(COLUMN), host.validations, "one walk before the other command runs");
         // Both GUIs of the master get the answer; the other master's GUI, unchanged, gets nothing.
         assertEquals(List.of(a, b), host.receivers());
         assertEquals(checked(1), host.sent.get(0).getValue());
-        // Pressed again in the next bucket: the view is equal, the answer still comes.
+        // The next queued press runs with an equal view, and its answer still comes.
         host.sent.clear();
         host.views.put(COLUMN, checked(1));
-        presentation.validate(a, BUCKET + 1);
-        presentation.tick(2 * BUCKET);
+        queue.tick(3 * BUCKET, false);
+        presentation.tick(3 * BUCKET);
         assertEquals(List.of(COLUMN, COLUMN), host.validations);
         assertTrue(host.receivers().containsAll(List.of(a, b)));
+        queue.tick(4 * BUCKET, false);
+        presentation.tick(4 * BUCKET);
+        assertEquals(List.of(COLUMN, COLUMN, COLUMN), host.validations);
     }
 
     @Test
     void aChangedViewReachesOpenSessionsOnlyAndClosingEndsTheSession() {
         var host = new Host();
         var presentation = new AssemblyPresentation<>(host);
+        var queue = new ColumnOperatorQueue();
         var a = new Viewer("a", COLUMN);
         var b = new Viewer("b", COLUMN);
         host.views.put(COLUMN, checked(7));
@@ -140,8 +167,9 @@ class AssemblyPresentationTest {
         // A session no longer valid (the player walked away) is dropped at its bucket; the press it queued still runs
         // (owner decision 2026-10-28: closing ends the subscription, not the input), and nothing is sent to it.
         host.sent.clear();
-        presentation.validate(a, BUCKET + 1);
+        assertTrue(check(queue, presentation, host, a));
         host.closed.add(a);
+        queue.tick(2 * BUCKET, false);
         presentation.tick(2 * BUCKET);
         assertTrue(host.sent.isEmpty());
         assertEquals(List.of(COLUMN), host.validations);
@@ -153,26 +181,31 @@ class AssemblyPresentationTest {
     }
 
     /**
-     * An Operation tab command (C7: Start, Stop, Apply) is a queued engine event: it runs on the bucket, not at the press;
-     * one awaits its answer per session; every open GUI of its master gets the answer, changed or not; walks nothing.
+     * An Operation action runs on the bucket. Every open GUI of its master receives the snapshot, even if equal.
      */
     @Test
     void anOperationCommandRunsOnTheBucketAndAnswersEveryGuiOfItsColumn() {
         var host = new Host();
         var presentation = new AssemblyPresentation<>(host);
+        var queue = new ColumnOperatorQueue();
         var a = new Viewer("a", COLUMN);
         var b = new Viewer("b", COLUMN);
         var c = new Viewer("c", OTHER);
         host.views.put(COLUMN, checked(1));
         host.views.put(OTHER, checked(1));
         for (var v : List.of(a, b, c)) presentation.open(v, 1);
+        presentation.tick(BUCKET);
         host.sent.clear();
         var ran = new ArrayList<Viewer>();
-        assertTrue(presentation.act(a, 2, ran::add));
-        assertFalse(presentation.act(a, 3, ran::add), "one command awaits the engine");
-        presentation.tick(BUCKET - 1);
+        assertTrue(queue.offer(target(a), ColumnOperatorQueue.Action.APPLY, () -> {
+            ran.add(a);
+            presentation.changed(a);
+        }));
+        queue.tick(2 * BUCKET - 1, false);
+        presentation.tick(2 * BUCKET - 1);
         assertTrue(ran.isEmpty(), "nothing runs before the bucket");
-        presentation.tick(BUCKET);
+        queue.tick(2 * BUCKET, false);
+        presentation.tick(2 * BUCKET);
         assertEquals(List.of(a), ran);
         assertEquals(List.of(a, b), host.receivers(), "the column's GUIs get the answer, the other column's none");
         assertTrue(host.validations.isEmpty(), "a command walks nothing");

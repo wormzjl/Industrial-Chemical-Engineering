@@ -112,6 +112,16 @@ final class FlowsheetFileTest {
         assertTrue(images.contains(CORPUS.resolve("format-" + FlowsheetFile.FORMAT + ".json")), "the current format has its image");
         for (var image : images) {
             byte[] bytes = Files.readAllBytes(image);
+            String retiredSize = switch (image.getFileName().toString()) {
+                case "format-2-sizing.json" -> "sheet.sizing.units.H-1.size";
+                case "format-2-counts.json", "format-2-coolers.json" -> "sheet.sizing.units.T-1/condenser.size";
+                default -> null;
+            };
+            if (retiredSize != null) {
+                var refusal = assertThrows(FlowsheetFailure.class, () -> FlowsheetFile.read(bytes), image.toString());
+                assertEquals(List.of(retiredSize), refusal.arguments());
+                continue;
+            }
             byte[] written = FlowsheetFile.write(FlowsheetFile.read(bytes));
             assertEquals(tree(bytes), tree(written), image.toString());
             assertEquals(count(bytes, "\"later"), count(written, "\"later"), () -> "what a later version added stays: " + image);
@@ -284,10 +294,26 @@ final class FlowsheetFileTest {
 
     private static JsonObject sized() {
         try {
-            return tree(Files.readAllBytes(SIZED));
+            return currentSizes(SIZED);
         } catch (IOException missing) {
             throw new AssertionError("the sized image", missing);
         }
+    }
+
+    /** Supply catalog lengths to historical fixtures used to exercise the other sizing fields. */
+    private static JsonObject currentSizes(Path path) throws IOException {
+        var root = tree(Files.readAllBytes(path));
+        var units = root.getAsJsonObject("sizing").getAsJsonObject("units");
+        for (var row : units.entrySet()) {
+            var size = row.getValue().getAsJsonObject().getAsJsonObject("size");
+            if (size == null) continue;
+            switch (size.get("kind").getAsString()) {
+                case "AIR_COOLER" -> size.addProperty("length", Math.round(2 * size.get("width").getAsDouble()));
+                case "HEATER" -> size.addProperty("length", 45);
+                default -> {}
+            }
+        }
+        return root;
     }
 
     /** A sheet saved before sizing opens with every item on Auto and no size, and saves with no sizing section. */
@@ -334,7 +360,7 @@ final class FlowsheetFileTest {
      * step takes is damage.
      */
     @Test void membersInParallelKeepTheirCounts() throws IOException {
-        var sheet = FlowsheetFile.read(Files.readAllBytes(CORPUS.resolve("format-2-counts.json")));
+        var sheet = FlowsheetFile.read(bytes(currentSizes(CORPUS.resolve("format-2-counts.json"))));
         var facts = sheet.sizing();
         assertEquals(2, ((AirCoolerSizing.Size) facts.unit("A-1").size()).banks());
         assertEquals(3, facts.unit("T-1/condenser").size().count());
@@ -365,7 +391,7 @@ final class FlowsheetFileTest {
      * saved before the count reads one shell.
      */
     @Test void aCoolerKeepsItsTypeAndADoorItsTrim() throws IOException {
-        byte[] bytes = Files.readAllBytes(CORPUS.resolve("format-2-coolers.json"));
+        byte[] bytes = bytes(currentSizes(CORPUS.resolve("format-2-coolers.json")));
         var sheet = FlowsheetFile.read(bytes);
         assertEquals(UnitType.WATER_COOLER, sheet.sizing().unit("A-1").type());
         assertEquals(new ExchangerSizing.Size(false, 1, 1., 6), sheet.sizing().unit("A-1").size());
@@ -404,6 +430,7 @@ final class FlowsheetFileTest {
         damagedFact("sheet.sizing.units.E-1.size.kind", sizing -> fact(sizing, "units", "E-1").getAsJsonObject("size").addProperty("kind", "FLANGE"));
         damagedFact("sheet.sizing.units.E-1.size.shells", sizing -> fact(sizing, "units", "E-1").getAsJsonObject("size").addProperty("shells", "two"));
         damagedFact("sheet.sizing.units.E-1.size", sizing -> fact(sizing, "units", "E-1").getAsJsonObject("size").addProperty("shells", 0));
+        damagedFact("sheet.sizing.units.A-1.size", sizing -> fact(sizing, "units", "A-1").getAsJsonObject("size").addProperty("length", 5));
         damagedFact("sheet.sizing.lines.S-1.length", sizing -> fact(sizing, "lines", "S-1").addProperty("length", 0));
         damagedFact("sheet.sizing.lines.S-1.service", sizing -> fact(sizing, "lines", "S-1").addProperty("service", "STEAM_AND_ICE"));
         damagedFact("sheet.sizing.lines.S-2.size.runs", sizing -> fact(sizing, "lines", "S-2").getAsJsonObject("size").addProperty("runs", 1.5));

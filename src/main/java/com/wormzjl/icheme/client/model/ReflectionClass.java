@@ -7,54 +7,58 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * The surface classes of the equipment gloss pass (batch 2026-11-18-equipment-reflections, REFLECTION_PASS_REVIEW.md
- * sections 2 and 13): how much of a surface the grey sheen takes head-on (F0; all of it at grazing angles), and the
- * sun's highlight on it; {@link #blur} is only the roughness the LabPBR maps take. The one table: the pass's vertices
- * carry these numbers to the shader ({@code EquipmentReflectionRenderer}), the software renders read them
- * ({@code tools/reflection-render}) and {@code tools/pbr-textures/equipment_textures.py} writes the same smoothness and
- * F0 into the LabPBR maps, which {@code ReflectionClassTest} checks. No Minecraft class.
- *
- * <p>A stylised gloss (owner, 2026-11-18: no colour, no real reflection): paint takes 5 % head-on, bare steel and
- * jacketing a fifth, galvanised grating a tenth; rougher surfaces a wider, weaker highlight. A higher share greys dark
- * metal (the nuts) and washes out a light jacket.
+ * Equipment surface finishes for the native satin pass and LabPBR textures. The native shader uses the grey sheen
+ * share and highlight parameters. Shader packs use independent roughness and F0 channels written by
+ * {@code tools/pbr-textures/equipment_textures.py} and checked by {@code ReflectionClassTest}.
  */
 public enum ReflectionClass {
-    /** Every painted round body (the shells, heads, casings and frames that took the baked sheen), and yellow handrails. */
-    PAINT(.05, .30, 120, .9),
-    /** Bare steel: pipes, flanges, nuts, shafts, stainless and carbon steel sheet. */
-    STEEL(.20, .35, 60, .8),
-    /** Metal insulation jacketing: weathered, embossed aluminium sheet with laps; a soft, wide highlight. */
-    CLADDING(.20, .40, 30, .5),
-    /** Weathered hot-dip galvanised grating: matte zinc on an open mesh of bars; hardly any sheen or highlight. */
-    GALVANISED(.10, .50, 15, .2);
+    /** Satin paint on shells, covers, frames and safety yellow handrails. */
+    PAINT(.11, .24, 36, .24, .40, 13),
+    /** Bare steel on equipment bodies, pipework and hardware. */
+    STEEL(.37, .24, 22, .32, .47, 230),
+    /** Metal insulation jacketing with a broad, soft highlight. */
+    CLADDING(.37, .24, 22, .32, .55, 232),
+    /** Weathered hot-dip galvanised grating. LabPBR uses iron as its nearest metal ID. */
+    GALVANISED(.07, .12, 15, .10, .70, 230),
+    /** Painted cast housings, volutes and their cast fins. */
+    CAST(.08, .16, 18, .16, .62, 13),
+    /** Drawn copper tubing, with the same neutral satin sheen as steel in the native pass. */
+    COPPER(.37, .24, 22, .32, .47, 234);
 
-    /** The sheen's share head-on (Schlick's F0). */
-    public final double f0;
-    /** The roughness the LabPBR map takes (the pass does not use it). */
-    public final double blur;
+    /** Head-on sheen share and the maximum extra share toward grazing angles. */
+    public final double sheen, grazingGain;
     /** The highlight's power and strength. */
     public final double exponent, strength;
+    private final double roughness;
+    private final int labF0;
 
-    ReflectionClass(double f0, double blur, double exponent, double strength) {
-        this.f0 = f0;
-        this.blur = blur;
+    ReflectionClass(double sheen, double grazingGain, double exponent, double strength, double roughness, int labF0) {
+        this.sheen = sheen;
+        this.grazingGain = grazingGain;
         this.exponent = exponent;
         this.strength = strength;
+        this.roughness = roughness;
+        this.labF0 = labF0;
     }
 
-    /** The materials the pass draws. Painted: the baked sheen's set without the cladding ({@code EquipmentShellModel}), and the handrail (safety yellow paint). */
+    /** The finishes of the materials eligible for the pass. */
     private static final Map<Mesh.Material, ReflectionClass> CLASSES = new EnumMap<>(Mesh.Material.class);
 
     static {
         for (var m : new Mesh.Material[]{Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER,
-                Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE,
-                Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL})
+                Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT,
+                Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE})
             CLASSES.put(m, PAINT);
+        for (var m : new Mesh.Material[]{Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
+                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING})
+            CLASSES.put(m, CAST);
         for (var m : new Mesh.Material[]{Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
-                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL})
+                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE,
+                Mesh.Material.TURBINE_END_COVER, Mesh.Material.HEAT_RECOVERY_PANEL, Mesh.Material.HEAT_RECOVERY_HATCH})
             CLASSES.put(m, STEEL);
         CLASSES.put(Mesh.Material.CLADDING, CLADDING);
         CLASSES.put(Mesh.Material.GRATING, GALVANISED);
+        CLASSES.put(Mesh.Material.COPPER_LINE, COPPER);
     }
 
     /** The class of {@code material}, or null where the pass draws nothing (concrete, brick, glass, tower panels, guards, ...). */
@@ -62,17 +66,13 @@ public enum ReflectionClass {
         return CLASSES.get(material);
     }
 
-    /** LabPBR 1.3 perceptual smoothness, 0 to 255, for this class: roughness taken equal to {@link #blur}, smoothness = 1 - sqrt(roughness). */
+    /** LabPBR 1.3 perceptual smoothness, 0 to 255, from {@code 1 - sqrt(roughness)}. */
     public int labSmoothness() {
-        return (int) Math.round(255 * (1 - Math.sqrt(blur)));
+        return (int) Math.round(255 * (1 - Math.sqrt(roughness)));
     }
 
-    /** LabPBR 1.3 green channel: linear F0 for a dielectric (0 to 229), the iron metal id 230 for steel and galvanised grating (LabPBR has no zinc), aluminium 232 for jacketing. */
+    /** LabPBR 1.3 green channel, with linear dielectric F0 values through 229 and metal IDs from 230. */
     public int labF0() {
-        return switch (this) {
-            case PAINT -> (int) Math.round(255 * f0);
-            case STEEL, GALVANISED -> 230;
-            case CLADDING -> 232;
-        };
+        return labF0;
     }
 }

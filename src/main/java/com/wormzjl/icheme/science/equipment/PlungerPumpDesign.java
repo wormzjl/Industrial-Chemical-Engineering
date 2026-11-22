@@ -193,7 +193,7 @@ final class PlungerPumpDesign extends UnitDesign {
         double r = od / 2 + .015, bend = Math.max(.15, 2 * r);
         double want = z + s * (clear + bend), zn = s > 0 ? Math.ceil(want - .5) + .5 : Math.floor(want - .5) + .5;
         double out = .05 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT, face = Math.ceil(y + bend + r + .05 + out - 1e-9), from = face - out;
-        u.pipe(r, Material.PUMP_CASTING, true, at(x, y, z), at(x, y, zn), at(x, from, zn));
+        u.pipe(r, Material.MACHINE, true, at(x, y, z), at(x, y, zn), at(x, from, zn));
         u.pumpNozzle(role, at(x, 0, zn), 1, 1, from, face, od, od / 2);
         return zn;
     }

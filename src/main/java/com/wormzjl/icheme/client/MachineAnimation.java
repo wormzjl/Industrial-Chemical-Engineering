@@ -8,12 +8,15 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
+import com.wormzjl.icheme.science.equipment.CreativeMotorGeometry;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.ShaftGeometry;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VisualRotation;
+import com.wormzjl.icheme.world.level.block.CreativeMotorBlock;
 import com.wormzjl.icheme.world.level.block.ShaftBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import net.minecraft.client.Minecraft;
@@ -22,6 +25,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -64,7 +68,8 @@ public final class MachineAnimation {
     private record Key(Object geometry, int part, int light) {
     }
 
-    private record ShaftLook(int axis, int pixels) {
+    /** Zero output sign is a full-length shaft block. A signed output is a motor's short shaft. */
+    private record ShaftLook(int axis, int pixels, int outputSign) {
     }
 
     private MachineAnimation() {
@@ -87,7 +92,8 @@ public final class MachineAnimation {
         var marker = EquipmentShellModel.sprite(Mesh.Material.PIPE);
         if (level == null || marker == null) return;
         var cells = EquipmentShellBlockEntity.clientMovingCells();
-        if (cells.isEmpty() && RotationAnimation.shafts().isEmpty()) return;
+        var rotatingBlocks = RotationAnimation.rotatingBlocks();
+        if (cells.isEmpty() && rotatingBlocks.isEmpty()) return;
         if (!sprites()) return;
         var camera = event.getCamera().getPosition();
         var frustum = event.getFrustum();
@@ -98,13 +104,12 @@ public final class MachineAnimation {
                 var origin = cell.origin();
                 if (cell.isRemoved() || cell.getLevel() != level || shape == null || origin == null) continue;
                 boolean liveRotation = RotationAnimation.live(shape);
-                boolean moving = running && MoverSounds.running(cell);
-                double speedScale = moving ? 1 : 0;
+                double speedScale = running ? MoverSounds.motionScale(cell) : 0;
                 if(shape.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER){
                     var node=ShapeRasterizer.fluidCell(shape);
                     double ticks=level.getGameTime()+event.getPartialTick().getGameTimeDeltaPartialTick(false);
                     var display=TankRenderer.get(origin.offset(node.x(),node.y(),node.z()),ticks);
-                    speedScale=moving&&display!=null?display.fanSpeed():0;
+                    speedScale=running&&display!=null?display.fanSpeed():0;
                 }
                 var parts = ShapeRasterizer.moving(shape, EquipmentShellModel.detail());
                 double unitPhase = Math.floorMod(31L * origin.getX() + 7L * origin.getY() + origin.getZ(), 97) / 97.0;
@@ -117,27 +122,41 @@ public final class MachineAnimation {
                     double dx = px - camera.x, dy = py - camera.y, dz = pz - camera.z, reach = part.reach() + 1.2 * motion.crank();
                     if (dx * dx + dy * dy + dz * dz > RANGE * RANGE) continue;
                     if (!frustum.isVisible(new AABB(px - reach, py - reach, pz - reach, px + reach, py + reach, pz + reach))) continue;
-                    double turns = liveRotation ? RotationAnimation.turns(shape, origin, motion, rotationSeconds) + motion.phase()
-                            : CLOCKS.computeIfAbsent(cell, c -> new HashMap<>()).computeIfAbsent(index, i -> new VisualRotation.Clock())
-                                    .advance(rotationSeconds, motion.speed() * speedScale) + motion.phase() + unitPhase;
+                    boolean shaftMotion = liveRotation && !motion.drivenAuxiliary();
+                    double turns;
+                    if (shaftMotion) {
+                        turns = RotationAnimation.turns(shape, origin, motion, rotationSeconds) + motion.phase();
+                    } else {
+                        double scale = speedScale;
+                        if (running && motion.drivenAuxiliary())
+                            scale = Math.min(1, RotationAnimation.rpm(origin) / UnitDesign.designSpeed(shape));
+                        turns = CLOCKS.computeIfAbsent(cell, c -> new HashMap<>()).computeIfAbsent(index, i -> new VisualRotation.Clock())
+                                .advance(rotationSeconds, motion.speed() * scale) + motion.phase() + unitPhase;
+                    }
                     var pose = new Matrix4f(event.getModelViewMatrix()).translate((float) dx, (float) dy, (float) dz);
                     if (motion.slides()) {
                         double d = motion.offset(turns);
                         pose.translate((float) (axis[0] * d), (float) (axis[1] * d), (float) (axis[2] * d));
                     } else {
                         // Shaft blocks rotate about the positive world axis; heading must not reverse a coupled machine.
-                        double direction = liveRotation ? Math.signum(axis[0] + axis[1] + axis[2]) : 1;
+                        double direction = shaftMotion ? Math.signum(axis[0] + axis[1] + axis[2]) : 1;
                         pose.rotate((float) (2 * Math.PI * (turns - Math.floor(turns)) * direction), (float) axis[0], (float) axis[1], (float) axis[2]);
                     }
                     draws.draw(new Key(shape, index, LevelRenderer.getLightColor(level, BlockPos.containing(px, py, pz))), part.polygons(), pose);
                 }
             }
-            for (var position : RotationAnimation.shafts()) {
+            for (var position : rotatingBlocks) {
                 if (position.distToCenterSqr(camera) > RANGE * RANGE || !level.hasChunkAt(position) || !frustum.isVisible(new AABB(position))) continue;
                 var state = level.getBlockState(position);
-                if (!(state.getBlock() instanceof ShaftBlock)) continue;
-                int axis = state.getValue(ShaftBlock.AXIS).ordinal();
-                var look = new ShaftLook(axis, state.getValue(ShaftBlock.SIZE));
+                ShaftLook look;
+                if (state.getBlock() instanceof ShaftBlock) {
+                    look = new ShaftLook(state.getValue(ShaftBlock.AXIS).ordinal(), state.getValue(ShaftBlock.SIZE), 0);
+                } else if (state.getBlock() instanceof CreativeMotorBlock) {
+                    var facing = state.getValue(CreativeMotorBlock.FACING);
+                    int sign = facing.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : -1;
+                    look = new ShaftLook(facing.getAxis().ordinal(), 0, sign);
+                } else continue;
+                int axis = look.axis();
                 var polygons = SHAFT_POLYGONS.computeIfAbsent(look, MachineAnimation::shaftPolygons);
                 var pose = new Matrix4f(event.getModelViewMatrix()).translate((float) (position.getX() + .5 - camera.x),
                         (float) (position.getY() + .5 - camera.y), (float) (position.getZ() + .5 - camera.z));
@@ -162,7 +181,9 @@ public final class MachineAnimation {
     }
 
     private static List<Mesh.Polygon> shaftPolygons(ShaftLook look) {
-        return ShaftGeometry.polygons(look.axis(), look.pixels()).stream().map(polygon -> {
+        var mesh = look.outputSign() == 0 ? ShaftGeometry.polygons(look.axis(), look.pixels())
+                : CreativeMotorGeometry.shaft(look.axis(), look.outputSign());
+        return mesh.stream().map(polygon -> {
             var positions = polygon.positions().clone();
             for (int i = 0; i < positions.length; i++) positions[i] -= .5;
             return new Mesh.Polygon(positions, polygon.uvs(), polygon.normals(), polygon.material());

@@ -140,6 +140,7 @@ final class FluidizedBedGasifierLayout {
      * their eight injection stubs each (survey: a signature), the top manway, the bottom outlet's neck.
      */
     void vessel() {
+        var pipework = u.mesh.pipework();
         var up = Frame.of(new double[]{a, 0, za}, 1, 1);
         int n = ProcessUnit.sides(od);
         double[] axis = {a, 0, za};
@@ -161,10 +162,10 @@ final class FluidizedBedGasifierLayout {
         // The ring headers and their stubs into the shell.
         double rt = header() / 2;
         for (double y : new double[]{distributor(), yb + .4 * ht}) {
-            u.mesh.torus(Frame.of(new double[]{a, y, za}, 1, 1), r + .3, rt, 0, 2 * Math.PI, 24, 8, Material.PIPE);
+            pipework.torus(Frame.of(new double[]{a, y, za}, 1, 1), r + .3, rt, 0, 2 * Math.PI, 24, 8, Material.PIPE);
             for (int k = 0; k < 8; k++) {
                 double t = Math.PI / 8 * (2 * k + 1), c = DeterministicMath.cos(t), s = DeterministicMath.sin(t);
-                u.mesh.bar(new double[]{a + (r - .02) * c, y, za + (r - .02) * s}, new double[]{a + (r + .3) * c, y, za + (r + .3) * s}, .7 * rt + .02, new double[]{0, 1, 0},
+                pipework.bar(new double[]{a + (r - .02) * c, y, za + (r - .02) * s}, new double[]{a + (r + .3) * c, y, za + (r + .3) * s}, .7 * rt + .02, new double[]{0, 1, 0},
                         Material.PIPE);
             }
             u.solids.add(Solid.ring(a, za, y - rt, y + rt, r, r + .3 + rt, 0, 0));
@@ -176,8 +177,8 @@ final class FluidizedBedGasifierLayout {
         u.mesh.cylinder(Frame.of(new double[]{mx, 0, za}, 1, 1), cover, my + .45, my + .58, 12, Material.FLANGE);
         u.mesh.annulus(Frame.of(new double[]{mx, 0, za}, 1, 1), 0, cover, my + .58, 12, 1, Material.FLANGE);
         double ra = outlet();
-        u.mesh.cylinder(Frame.of(axis, 1, 1), ra, yb - hd - .4, yb - hd + .1, 12, Material.SHELL);
-        u.mesh.cylinder(Frame.of(axis, 1, 1), ra + .1, yb - hd - .4, yb - hd - .28, 12, Material.FLANGE);
+        pipework.cylinder(Frame.of(axis, 1, 1), ra, yb - hd - .4, yb - hd + .1, 12, Material.SHELL);
+        pipework.cylinder(Frame.of(axis, 1, 1), ra + .1, yb - hd - .4, yb - hd - .28, 12, Material.FLANGE);
         u.solids.add(Solid.rod(axis, 1, yb - hd - .4, yb - hd, ra + .1, 0));
     }
 
@@ -217,7 +218,7 @@ final class FluidizedBedGasifierLayout {
             double xin = a + Math.sqrt(Math.max(0, r * r - (zc - za) * (zc - za))) - .1, bend = entry + (xcy - xin);
             u.line(rs, Material.CLADDING, new double[]{xcy, foot - .5, zc}, new double[]{xcy, bend, zc}, new double[]{xin, entry, zc});
             u.solids.add(Solid.rod(new double[]{xcy, 0, zc}, 1, bend, foot, rs, 0));
-            u.mesh.hoop(Frame.of(new double[]{xcy, 0, zc}, 1, 1), rs, rs + .1, bend + 1, bend + 1.15, 12, Material.FLANGE);
+            u.mesh.pipework().hoop(Frame.of(new double[]{xcy, 0, zc}, 1, 1), rs, rs + .1, bend + 1, bend + 1.15, 12, Material.FLANGE);
             // The beams it hangs from.
             double yb0 = roof - 1.25 * dcy - .45;
             for (int s = -1; s <= 1; s += 2)
@@ -269,14 +270,14 @@ final class FluidizedBedGasifierLayout {
             u.box(new double[]{x - .4 * rd - .1, frameTop + .4, zs - .3}, new double[]{x + .4 * rd + .1, ydr - .6 * rd, zs + .3}, Material.STEELWORK, true);
         }
         double xv = a - .15 * lr, yv = ydr + rd - .05;
-        u.box(new double[]{xv - .15, yv, zs - .15}, new double[]{xv + .15, yv + .4, zs + .15}, Material.MACHINE, false);
-        u.mesh.prism(Frame.of(new double[]{xv, 0, zs}, 1, 1), .05, yv + .4, yv + 1.6, 8, Material.PIPE);
-        u.mesh.cylinder(Frame.of(new double[]{xv, 0, zs}, 1, 1), .18, yv + 1.1, yv + 1.9, 10, Material.MACHINE);
+        u.pipeBox(new double[]{xv - .15, yv, zs - .15}, new double[]{xv + .15, yv + .4, zs + .15}, Material.MACHINE, false);
+        u.mesh.pipework().prism(Frame.of(new double[]{xv, 0, zs}, 1, 1), .05, yv + .4, yv + 1.6, 8, Material.PIPE);
+        u.mesh.pipework().cylinder(Frame.of(new double[]{xv, 0, zs}, 1, 1), .18, yv + 1.1, yv + 1.9, 10, Material.MACHINE);
         // The riser and the downcomer as single bars, on the cooler's right clear of the gas duct.
         double xr = a - rc - .15, b = .09 + .02 * id;
         for (double z : new double[]{zs, zs + .45}) {
-            u.box(new double[]{xr - b, ysc1 - 1, z - b}, new double[]{xr + b, ydr - .5 * rd, z + b}, Material.PIPE, true);
-            u.box(new double[]{xr + b, ysc1 - 1 - b, z - b}, new double[]{a - rc * .8, ysc1 - 1 + b, z + b}, Material.PIPE, true);
+            u.pipeBox(new double[]{xr - b, ysc1 - 1, z - b}, new double[]{xr + b, ydr - .5 * rd, z + b}, Material.PIPE, true);
+            u.pipeBox(new double[]{xr + b, ysc1 - 1 - b, z - b}, new double[]{a - rc * .8, ysc1 - 1 + b, z + b}, Material.PIPE, true);
         }
         // The moderator steam down from the drum's right end to the post-gasification header's back.
         double xs = x0 + .3, yp = yb + .4 * ht, ps = .05 + .012 * id;
@@ -347,12 +348,13 @@ final class FluidizedBedGasifierLayout {
      * actuators stroke).
      */
     void valve(double x, double z, double y, double h, double rn, int side, double phase) {
+        var pipework = u.mesh.pipework();
         double rb = rn + .12 + .03 * id, ym = y + h / 2;
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
-        u.mesh.cylinder(up, rb + .08, y, y + .1, 12, Material.FLANGE);
-        u.mesh.cylinder(up, rb + .08, y + h - .1, y + h, 12, Material.FLANGE);
-        u.mesh.sphere(new double[]{x, ym, z}, rb, 12, Material.MACHINE);
-        u.mesh.cylinder(up, rn, y + .1, y + h - .1, 12, Material.MACHINE);
+        pipework.cylinder(up, rb + .08, y, y + .1, 12, Material.FLANGE);
+        pipework.cylinder(up, rb + .08, y + h - .1, y + h, 12, Material.FLANGE);
+        pipework.sphere(new double[]{x, ym, z}, rb, 12, Material.MACHINE);
+        pipework.cylinder(up, rn, y + .1, y + h - .1, 12, Material.MACHINE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y, y + h, rb + .08, 0));
         // The stem's bonnet out to the side, the cylinder beyond it, the rod moving in its guide.
         double b0 = x + side * rb, b1 = b0 + side * .2, c0 = b1 + side * (.2 + STROKE), c1 = c0 + side * (.5 + STROKE);
@@ -396,19 +398,20 @@ final class FluidizedBedGasifierLayout {
      * a 2:1 top head, a cylinder and a 60° cone) between its top and bottom lock valves, on four legs.
      */
     void ash() {
+        var pipework = u.mesh.pipework();
         double z0 = za - .4, z1 = zal + .3, rs = dsa / 2;
         var f = Frame.of(new double[]{a, ysa, 0}, 2, 1);
         u.mesh.cylinder(f, rs, z0, z1, 12, Material.MACHINE);
         u.mesh.annulus(f, 0, rs, z1, 12, 1, Material.MACHINE);
         for (double z : new double[]{z0 + .05, z1 - .2}) u.mesh.hoop(f, rs, rs + .07, z, z + .1, 12, Material.FLANGE);
         u.solids.add(Solid.rod(new double[]{a, ysa, 0}, 2, z0, z1, rs + .07, 0));
-        u.mesh.cylinder(Frame.of(new double[]{a, 0, za}, 1, 1), outlet(), ysa + rs - .05, yb - hd - .4, 12, Material.SHELL);
+        pipework.cylinder(Frame.of(new double[]{a, 0, za}, 1, 1), outlet(), ysa + rs - .05, yb - hd - .4, 12, Material.SHELL);
         for (int s = -1; s <= 1; s += 2)
-            u.mesh.cylinder(Frame.of(new double[]{a + s * .5 * rs, ysa + rs + .04, 0}, 2, 1), .04, z0 + .3, z1 - .3, 6, Material.PIPE);
+            pipework.cylinder(Frame.of(new double[]{a + s * .5 * rs, ysa + rs + .04, 0}, 2, 1), .04, z0 + .3, z1 - .3, 6, Material.PIPE);
         FluidizedBedParts.drive(u, a, ysa, z0, Math.max(.2, Math.min(.3, .15 + .025 * id)), ysa - rs - .2);
         // The chute, the top valve, the lock, the bottom valve and the outlet.
         double rn = .1 + .05 * dl, yv1 = ysa - rs - .3, rl = dl / 2, coneH = .87 * (rl - rn), headD = dl / 4;
-        u.mesh.cylinder(Frame.of(new double[]{a, 0, zal}, 1, 1), rn, yv1, ysa - rs + .05, 12, Material.SHELL);
+        pipework.cylinder(Frame.of(new double[]{a, 0, zal}, 1, 1), rn, yv1, ysa - rs + .05, 12, Material.SHELL);
         valve(a, zal, yv1 - .5, .5, rn, -1, .5);
         double top = yv1 - .5, y2 = top - headD, y1 = top - hl, yc = y1 + coneH;
         var up = Frame.of(new double[]{a, 0, zal}, 1, 1);

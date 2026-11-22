@@ -2,8 +2,10 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.ShaftPlan;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.pollution.Channel;
 import com.wormzjl.icheme.science.pollution.GroundField;
@@ -208,12 +210,17 @@ public final class Releases {
         TreeMap<Key, Out> outs = null;
         var nodes = nodes(result.graph());
         var own = islandAxis.apply(island);
+        Map<Long, Long> receivers = null;
         for (var b : result.boundaries()) {
             var r = registrations.get(b.nodeId());
+            if (r == null && b.kind() == ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE && b.nodeId() < 0) {
+                if (receivers == null) receivers = burnerReceivers(result.graph());
+                r = registrations.get(receivers.getOrDefault(b.nodeId(), b.nodeId()));
+            }
             if (r == null || !source(b.kind(), r, nodes.get(b.nodeId()))) continue;
             if (outs == null) outs = new TreeMap<>();
             var moles = b.moles();
-            var out = outs.computeIfAbsent(new Key(b.nodeId(), b.kind()), k -> new Out(moles.length));
+            var out = outs.computeIfAbsent(new Key(r.device().id(), b.kind()), k -> new Out(moles.length));
             if (out.moles.length != moles.length) throw new IllegalStateException("Releases: transfers of " + moles.length + " and " + out.moles.length + " compounds at node " + b.nodeId());
             for (int c = 0; c < moles.length; c++) out.moles[c] += moles[c];
             if (!b.solids().empty()) out.solids -= b.solidDirection() * b.solids().massKg();
@@ -306,6 +313,19 @@ public final class Releases {
             }
             default -> false;
         };
+    }
+
+    /** Each synthetic firebox's discharge belongs to its physical fuel receiver. */
+    private static Map<Long, Long> burnerReceivers(PassiveNetwork graph) {
+        var out = new HashMap<Long, Long>();
+        for (var pipe : graph.pipes()) {
+            if (pipe.control() instanceof FlowControl.ControlValve valve && valve.source() == FlowControl.ValveSource.BURNER) {
+                long firebox = graph.reservoirs().get(pipe.second()).id();
+                long receiver = ShaftPlan.sinkActuator(graph, pipe, valve);
+                if (firebox != receiver) out.put(firebox, receiver);
+            }
+        }
+        return out;
     }
 
     private static Map<Long, PassiveNetwork.Reservoir> nodes(PassiveNetwork graph) {

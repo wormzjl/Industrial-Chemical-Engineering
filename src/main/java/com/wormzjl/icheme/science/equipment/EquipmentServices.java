@@ -225,7 +225,10 @@ public final class EquipmentServices {
                 low = new double[] {face - .12, y - .14, z - .14};
                 high = new double[] {face, y + .14, z + .14};
             }
-            case EXCHANGER, KETTLE, AIR_COOLER, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER ->
+            case AIR_COOLER -> {
+                return airCoolerServices(north, unit, surface, mesh, fromNorth);
+            }
+            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER ->
                     anchor = support(surface, height, false, zones);
             case PUMP, CENTRIFUGAL_COMPRESSOR -> {
                 var plate = surface.bounds(Set.of(Material.PUMP_BASE));
@@ -419,6 +422,25 @@ public final class EquipmentServices {
         return finish(cases, data, power, mesh, fromNorth, entry);
     }
 
+    /** Matching side-entry boxes on the two front posts. The power box stays in the registered terminal cell. */
+    private static Plan airCoolerServices(EquipmentShape north, ProcessUnit unit, ServiceSurface surface,
+            Mesh mesh, Transform fromNorth) {
+        var foot = north.transform().point(unit.terminal());
+        foot[1] = Math.floor(foot[1]) + .5;
+        // Both boxes sit behind their posts. Even the end of the gland clears the edge of its block.
+        double back = surface.rayNear(2, foot, 1, Set.of(Material.STEELWORK), foot[2] + .2)[2];
+        double side = Math.max(Math.floor(foot[0]) + .10, foot[0] - .17), inner = foot[0] + .08;
+        var power = new Enclosure(new double[]{side, foot[1] - .16, back},
+                new double[]{inner, foot[1] + .16, back + .30}, 4);
+        var data = new Enclosure(new double[]{north.sizeX() - inner, power.low[1], back},
+                new double[]{north.sizeX() - side, power.high[1], power.high[2]}, 5);
+        for (var box : List.of(data, power)) enclosure(mesh, box.low, box.high, box.face, true);
+        var entry = data.centre();
+        entry[2] = data.high[2];
+        return finish(List.of(data, power), socket(data.low, data.high, LineGeometry.step(data.face)),
+                socket(power.low, power.high, LineGeometry.step(power.face)), mesh, fromNorth, entry);
+    }
+
     static boolean powered(EquipmentShape.Kind kind) {
         return switch (kind) {
             // A fired heater's combustion-air fans (batch 2026-11-09-furnace-fuel-power).
@@ -501,14 +523,15 @@ public final class EquipmentServices {
     private static void enclosure(Mesh mesh, double[] lo, double[] hi, int face, boolean cover) {
         mesh.box(lo, hi, ALL_FACES, Material.SERVICE_CASE);
         if (cover) {
-            int axis = face == 4 || face == 5 ? 0 : 2;
-            double sign = face == 3 || face == 5 ? 1 : -1;
+            int axis = LineGeometry.axis(face);
+            int side = face & 1;
+            double sign = side == 1 ? 1 : -1;
             var a = plus(lo, new double[] {.025, .025, .025});
             var b = sub(hi, new double[] {.025, .025, .025});
             double at = sign > 0 ? hi[axis] : lo[axis];
             a[axis] = Math.min(at, at + sign * .012);
             b[axis] = Math.max(at, at + sign * .012);
-            mesh.box(a, b, ALL_FACES, Material.SERVICE_COVER);
+            mesh.boxWithCover(a, b, ALL_FACES, 2 * axis + side, Material.SERVICE_COVER);
         }
     }
 

@@ -1,0 +1,7 @@
+{
+  "loader": "icheme:exchanger_pipe_support",
+  "textures": {
+    "steelwork": "icheme:block/equipment_steelwork",
+    "particle": "icheme:block/equipment_steelwork"
+  }
+}

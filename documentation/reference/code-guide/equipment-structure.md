@@ -52,6 +52,8 @@ Lines at the snapshot.
 
 **Build** (`ConstructorPayload` with `BUILD`):
 
+Air cooler length follows bay width. Vertical and cabin heater length follows radiant diameter or width. The constructor, placed shells and simulator validate the derived length.
+
 1. `EquipmentNetwork` checks the player (loaded, within reach, may build, not a spectator, may interact), rebuilds the `Design` (its constructor validates the shape) and keeps the constructor's imported column and name (`keepingColumn`: a packet never sets them).
 2. A column without an import is refused (`import_first`), one whose side nozzle finds no row on the constructor's own skirt too (`ColumnDesign.misfit`, `misfit`); so is a build with side-connection clashes.
 3. `EquipmentStructure.place` checks every cell (loaded, inside the build height, replaceable) before setting any; the first blocked cell is named and nothing is placed. Cells are set with client updates and no neighbour shape updates; each shell cell binds its shape, cell, paint, name, layout revision and box. A whole structure placed with no name takes its default plant tag first (`defaultName`: `PlantTag.tag(kind, FluidWorldAuthority.structureNames(dimension))`, for example `P-101`), so the cells and the record hold it as any name; the debug command and `PlantBuilder` place through the same call.

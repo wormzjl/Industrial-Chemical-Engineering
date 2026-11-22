@@ -117,7 +117,8 @@ The relief rise is `MAXIMUM_DISCHARGE` less the suction (`reliefRise`). The ejec
 - Prime mover: fuel heat `Q_f = Q_r (c₀ + (1 − c₀) x)` on the load share `x`; heat out as shaft work, exhaust from `AIR`
   to the model's exhaust temperature at `EXHAUST_CP`, an engine's radiator (fans `FAN_PER_COOLING` off its own shaft) and
   `LOSS`. Under the required supply pressure the most fuel falls as `√((P_s − P_c)/(P_req − P_c))` (`supplyShare`). An
-  engine takes liquid fuel, a gas turbine gas.
+  engine burns liquid fuel. A gas turbine develops power from the gas in the admitted stream. Its inlet admits liquid and
+  solids, and `MachineHealth` records damage from those phases against the fuel receiver identity.
 - In-line movers: `InlineMachines.inletFlow` (a liquid's and a gas's design velocity) and `law` (a design head, an air
   ratio) size an in-line `FlowControl.Machine` (`InlineMovers.design`, [fluid-laws.md](fluid-laws.md)).
 
@@ -217,4 +218,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.machine.*'`.
 - `science/machine` may not import the equipment or the network: a law that needs a shape's number takes it as an
   argument (`science/plant/machine/MachineRatings` maps a shape to the law's inputs).
 
-**Snapshot:** `c004a4c57`, 2026-11-16.
+**Snapshot:** `3bcd4b8cc`, 2026-11-21.

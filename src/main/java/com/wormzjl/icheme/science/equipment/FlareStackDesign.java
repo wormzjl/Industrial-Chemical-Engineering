@@ -67,7 +67,7 @@ final class FlareStackDesign extends UnitDesign {
         u.mouth("flare_tip", a, a, .9 * shield, top + 1);
         for (int k = 0; k < 3; k++) {
             double t = 2 * Math.PI * k / 3 + Math.PI / 2, x = a + (shield + .08) * DeterministicMath.cos(t), z = a + (shield + .08) * DeterministicMath.sin(t);
-            u.mesh.bar(new double[]{x, top - 2, z}, new double[]{x, top + 1.3, z}, .05, new double[]{1, 0, 0}, Material.PIPE);
+            u.mesh.pipework().bar(new double[]{x, top - 2, z}, new double[]{x, top + 1.3, z}, .05, new double[]{1, 0, 0}, Material.PIPE);
         }
         // The vent gas enters the plinth 1.5 m up, towards the front, as a flare header arrives near grade.
         u.nozzles.add(ProcessUnit.radialSide(Role.FLARE_GAS, a, FLARE_INLET, a, plinth, m, -1, od));

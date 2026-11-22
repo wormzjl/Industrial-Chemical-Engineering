@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
@@ -57,7 +58,21 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                          List<EquipmentShape.Connection> connections, Paint paint, ProcessUnit.Bank bank, boolean boot, int outlet,
                          @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, com.wormzjl.icheme.science.equipment.TowerBank towerBank, String name,
                          MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType, com.wormzjl.icheme.science.equipment.BatchStillOptions still,
-                         com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister) {
+                         com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, ExchangerBypass exchangerBypass) {
+        public Design(double diameter, int tangentLength, VesselPlacement.Form form, int support, VesselPlacement placement, ColumnTrays trays,
+                      List<EquipmentShape.Connection> connections, Paint paint, ProcessUnit.Bank bank, boolean boot, int outlet,
+                      @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, com.wormzjl.icheme.science.equipment.TowerBank towerBank, String name,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType, com.wormzjl.icheme.science.equipment.BatchStillOptions still,
+                      com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister) {
+            this(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column,
+                    turns, towerBank, name, duty, exchangerType, still, material, demister, ExchangerBypass.NONE);
+        }
+
+        public Design withExchangerBypass(ExchangerBypass value) {
+            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet,
+                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, value);
+        }
+
         /** A design without a demister (shape fields 14): every design saved before the pad. */
         public Design(double diameter, int tangentLength, VesselPlacement.Form form, int support, VesselPlacement placement, ColumnTrays trays,
                       List<EquipmentShape.Connection> connections, Paint paint, ProcessUnit.Bank bank, boolean boot, int outlet,
@@ -103,10 +118,10 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
         /** This design whose structure is built named {@code value} (cleaned; empty: unnamed). */
         public Design withName(String value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,value,duty, exchangerType, still, material, demister);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,value,duty, exchangerType, still, material, demister, exchangerBypass);
         }
         public Design withExchangerType(com.wormzjl.icheme.science.equipment.ExchangerType value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,value,still,material,demister);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,value,still,material,demister,exchangerBypass);
         }
 
         /**
@@ -114,7 +129,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          * a form whose structure registers no fluid device builds carbon steel ({@link #shape}).
          */
         public Design withMaterial(com.wormzjl.icheme.science.integrity.Metallurgy value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,value,demister);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,value,demister,exchangerBypass);
         }
 
         /**
@@ -122,15 +137,15 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          * form switch, as the boot is; a form that builds no drum builds without ({@link #shape}).
          */
         public Design withDemister(boolean value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,material,value);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,material,value,exchangerBypass);
         }
 
         /** This design with batch still options {@code value} (W6: the constructor's heater, condenser and stages). */
         public Design withStill(com.wormzjl.icheme.science.equipment.BatchStillOptions value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,value,material,demister);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,value,material,demister,exchangerBypass);
         }
         public Design withTowerBank(com.wormzjl.icheme.science.equipment.TowerBank value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,value,name,duty, exchangerType, still, material, demister);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,value,name,duty, exchangerType, still, material, demister, exchangerBypass);
         }
         /** A new column's trays: twenty, fed in the middle. */
         public static final ColumnTrays TRAYS = ColumnTrays.simple(20, 10);
@@ -168,6 +183,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
         public Design {
             Objects.requireNonNull(exchangerType);
+            Objects.requireNonNull(exchangerBypass);
             if (material == null) material = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
             if (still == null) still = com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT;
             Objects.requireNonNull(form, "form");
@@ -186,6 +202,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                 diameter = design.size(duty);
                 tangentLength = design.length(duty);
             } else duty = MachineDuty.NONE;
+            UnitDesign.requireCatalogLength(form.kind(), diameter, tangentLength);
             // Validates the shape from the parameters (a compact constructor assigns the fields after its body); the
             // facing does not change what is valid.
             shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, EquipmentShape.Heading.NORTH);
@@ -198,12 +215,13 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         /** The shape built facing {@code facing}: as {@link #shape(Direction)} built, of this design's material where it carries one (a fluid device, a column), else carbon steel. */
         public EquipmentShape shape(Direction facing) {
             var built = layoutShape(facing);
-            return built.withMaterial(built.hasMaterial() ? material : com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).withDemister(built.drum() && demister);
+            return built.withMaterial(built.hasMaterial() ? material : com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).withDemister(built.drum() && demister)
+                    .withExchangerBypass(built.kind() == EquipmentShape.Kind.EXCHANGER ? exchangerBypass : ExchangerBypass.NONE);
         }
 
         /** This design with the column's side nozzles turned as {@code next}. */
         public Design withTurns(List<ColumnTrays.Turn> next) {
-            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, next, towerBank, name, duty, exchangerType, still, material, demister);
+            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, next, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass);
         }
 
         /** Whether this design builds: anything but a column without an imported design. */
@@ -218,7 +236,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         public Design imported(ColumnDesign imported) {
             double d = imported.diameter();
             return new Design(d, tangentLength, VesselPlacement.Form.COLUMN, Math.max(support, EquipmentShape.minimumSkirt(d)), placement, trays, connections, paint,
-                    bank, boot, 0, imported, turns,towerBank, name, duty, exchangerType, still, material, demister);
+                    bank, boot, 0, imported, turns,towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass);
         }
 
         /**
@@ -240,13 +258,51 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             boolean drum = kind == EquipmentShape.Kind.DRUM;
             var fitted = drum ? EquipmentShape.defaultConnections(shape.diameter(), length, shape.orientation(), shape.support(), shape.boot(), shape.outlet()) : connections;
             return new Design(shape.diameter(), length, to, shape.support(), placement, trays, fitted, paint, kind == EquipmentShape.Kind.AIR_COOLER ? shape.bank() : bank,
-                    drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : still, shape.material(), drum ? shape.demister() : demister);
+                    drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : still, shape.material(), drum ? shape.demister() : demister,
+                    kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerBypass() : exchangerBypass);
+        }
+
+        /** Preserves placement and paint when shape-dependent edits cannot be applied to a different form. */
+        public Design keepingPlacementAndPaint(Design edited, Design result) {
+            return new Design(result.diameter, result.tangentLength, result.form, result.support,
+                    merge(placement, edited.placement, result.placement), result.trays, result.connections,
+                    merge(paint, edited.paint, result.paint), result.bank, result.boot, result.outlet, result.column,
+                    result.turns, result.towerBank, result.name, result.duty, result.exchangerType, result.still, result.material, result.demister, result.exchangerBypass);
+        }
+
+        /** Applies edits made since this preview to the server's actual import result. */
+        public Design rebase(Design edited, Design result) {
+            if (equals(result)) return edited;
+            if (equals(edited)) return result;
+            boolean formChanged = edited.form != form;
+            var offsets = new VesselPlacement(
+                    merge(placement.forward(), edited.placement.forward(), result.placement.forward()),
+                    merge(placement.right(), edited.placement.right(), result.placement.right()),
+                    merge(placement.up(), edited.placement.up(), result.placement.up()));
+            return new Design(
+                    formChanged ? edited.diameter : merge(diameter, edited.diameter, result.diameter),
+                    formChanged ? edited.tangentLength : merge(tangentLength, edited.tangentLength, result.tangentLength),
+                    merge(form, edited.form, result.form),
+                    formChanged ? edited.support : merge(support, edited.support, result.support),
+                    offsets, merge(trays, edited.trays, result.trays),
+                    formChanged ? edited.connections : merge(connections, edited.connections, result.connections),
+                    merge(paint, edited.paint, result.paint), merge(bank, edited.bank, result.bank),
+                    formChanged ? edited.boot : merge(boot, edited.boot, result.boot),
+                    formChanged ? edited.outlet : merge(outlet, edited.outlet, result.outlet),
+                    result.column, merge(turns, edited.turns, result.turns), merge(towerBank, edited.towerBank, result.towerBank),
+                    result.name, merge(duty, edited.duty, result.duty), merge(exchangerType, edited.exchangerType, result.exchangerType),
+                    merge(still, edited.still, result.still), merge(material, edited.material, result.material),
+                    merge(demister, edited.demister, result.demister), merge(exchangerBypass, edited.exchangerBypass, result.exchangerBypass));
+        }
+
+        private static <T> T merge(T before, T edited, T result) {
+            return Objects.equals(before, edited) ? result : edited;
         }
 
         /** {@code edited}, a design the player sent, with this design's imported column: only an import sets it. */
         public Design keepingColumn(Design edited) {
             return new Design(edited.diameter, edited.tangentLength, edited.form, edited.support, edited.placement, edited.trays, edited.connections, edited.paint,
-                    edited.bank, edited.boot, edited.outlet, column, edited.turns,edited.towerBank, name, edited.duty, edited.exchangerType, edited.still, edited.material, edited.demister);
+                    edited.bank, edited.boot, edited.outlet, column, edited.turns,edited.towerBank, name, edited.duty, edited.exchangerType, edited.still, edited.material, edited.demister, edited.exchangerBypass);
         }
 
         /** The shape; an outlet the form does not turn to is refused ({@link EquipmentShape#outlets}); a machine carries its design point. */
@@ -273,6 +329,19 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
     private static final Set<EquipmentConstructorBlockEntity> CLIENT_LOADED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private Design design = Design.fresh();
+    private @org.jetbrains.annotations.Nullable java.util.UUID lastImporter;
+    private long lastImport;
+
+    /** Records the import that a subsequent KEEP or Build may depend on. Only this loaded constructor instance accepts it. */
+    public void applyImport(Design design, java.util.UUID player, long request) {
+        apply(design);
+        lastImporter = player;
+        lastImport = request;
+    }
+
+    public boolean acceptedImport(java.util.UUID player, long request) {
+        return request == lastImport && player.equals(lastImporter);
+    }
 
     public EquipmentConstructorBlockEntity(BlockPos position, BlockState state) {
         super(ModBlockEntities.EQUIPMENT_CONSTRUCTOR.get(), position, state);
@@ -311,7 +380,16 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
     /** Server: store a design the player chose and show it to every client that sees the constructor. */
     public void apply(Design design) {
+        apply(design, false);
+    }
+
+    /** A guarded edit was based on this constructor's accepted import. Another changed draft supersedes that import. */
+    public void apply(Design design, boolean keepImport) {
         if (design.equals(this.design)) return;
+        if (!keepImport) {
+            lastImporter = null;
+            lastImport = 0;
+        }
         this.design = design;
         setChanged();
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -355,6 +433,8 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
      */
     public static Design readDesign(CompoundTag tag, Design fresh, java.util.function.Consumer<String> repairs) {
         var design=readBaseDesign(tag,fresh,repairs).withName(savedName(tag,repairs));
+        if (design.form().kind() == EquipmentShape.Kind.EXCHANGER || tag.contains("ExchangerBypass"))
+            design = design.withExchangerBypass(ExchangerBypass.valueOf(tag.getString("ExchangerBypass")));
         // The exchanger type by name (shape fields 9): a name this build does not have reads standard, a repair.
         if(tag.contains("ExchangerType"))design=design.withExchangerType(ShapeRepair.exchangerType("exchanger type",tag.getString("ExchangerType"),repairs));
         // A batch still's options (W6), as a shell saves them: absent, the default still; a refused field repaired to its default.
@@ -408,6 +488,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         // The shape from what its form builds with, as Design.shape: only a lying drum shows the boot.
         boolean drum = form.kind() == EquipmentShape.Kind.DRUM, lying = drum && form.orientation().horizontal(), boot = tag.getBoolean("Boot");
         int[] savedConnections = tag.contains("Connections") ? tag.getIntArray("Connections") : null, savedBank = tag.contains("Bank") ? tag.getIntArray("Bank") : null;
+        UnitDesign.requireCatalogLength(form.kind(), tag.getDouble("Diameter"), tag.getDouble("TangentLength"));
         var read = ShapeRepair.read(new ShapeRepair.Saved(form.kind().name(), "north", form.orientation().name(), tag.getDouble("Diameter"), tag.getInt("TangentLength"),
                 tag.getInt("Support"), trays.encode(), savedConnections, boot && lying, tag.getInt("Outlet"), savedBank, null, List.of(), null,
                 EquipmentShellBlockEntity.savedDuty(tag)));
@@ -458,6 +539,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
      */
     public static void writeDesign(CompoundTag tag, Design design) {
         tag.putString("ExchangerType",design.exchangerType().name());
+        tag.putString("ExchangerBypass", design.exchangerBypass().name());
         if(!design.still().equals(com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT)){var still=new CompoundTag();still.putString("Heater",design.still().heater().key());still.putString("Condenser",design.still().condenser().key());still.putInt("Stages",design.still().stages());tag.put("Still",still);}
         tag.putDouble("Diameter", design.diameter());
         tag.putInt("TangentLength", design.tangentLength());

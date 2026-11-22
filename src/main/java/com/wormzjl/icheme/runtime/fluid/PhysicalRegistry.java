@@ -50,7 +50,9 @@ public final class PhysicalRegistry {
     private final Host host;
     private final Map<Long,String> diagnostics=new HashMap<>();
     private final Map<Long,List<PhysicalFluidTopology.View>> pipeViews=new HashMap<>();
-    private final Map<Long,Map<Long,PhysicalFluidTopology.Direction>> tankFaces=new HashMap<>();
+    private final Map<Long,Map<Long,PhysicalFluidTopology.Contact>> tankContacts=new HashMap<>();
+    /** Per-island contacts survive a recompile of a different island sharing the same fixed boundary. */
+    private final Map<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>> boundaryContacts = new HashMap<>();
     /** Each owned device's island; for a fixed boundary (a generator or a void), the lowest of its islands. */
     private final Map<Long,Long> owners=new HashMap<>();
     /**
@@ -81,6 +83,19 @@ public final class PhysicalRegistry {
     private long initializations;
     long initializations(){return initializations;}
     private PassiveNetwork.Reservoir initialize(WorldTopologyLedger.Registration record){initializations++;return record.spec().initialize(record.device(),model,()->{});}
+
+    /** The firebox side of each receiver is a prescribed-pressure sink with no owned stock. */
+    static void addBurnerSinks(Collection<WorldTopologyLedger.Registration> records,
+                              Map<Long,PassiveNetwork.Reservoir> stock,FluidThermodynamics model) {
+        for(var record:records) {
+            var device=record.device();
+            if(!device.bufferedBurner())continue;
+            long sink=PhysicalFluidTopology.burnerSinkIdentity(device.id());
+            var state=model.initialNitrogenCharge(1,com.wormzjl.icheme.science.fluid.network.Burners.AIR,
+                    com.wormzjl.icheme.science.fluid.network.Burners.PRESSURE,()->{});
+            stock.put(sink,new PassiveNetwork.Reservoir(sink,device.position().y(),state,PassiveNetwork.NodeKind.VOID));
+        }
+    }
 
     private final Set<Long> flowmeters=new HashSet<>();
     /** The installed flowmeters a load compiles taps for: set before {@link #load()}. */
@@ -154,10 +169,11 @@ public final class PhysicalRegistry {
         for(var r:topology.latest().values())if(r.device().filter())cakes.putIfAbsent(r.device().id(),emptyFilter);
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
+        addBurnerSinks(active.values(),stock,model);
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var compiled=PhysicalFluidTopology.compile(active.values().stream().map(WorldTopologyLedger.Registration::device).toList(),stock,cakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(active.values()),closedSides(active.values()),fouling(active.values()));
-        diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankFaces.putAll(compiled.tankFaces());
+        diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
         for(var island:compiled.islands()) {
             var graph=island.graph();
             var ids=java.util.stream.Stream.concat(java.util.stream.Stream.concat(graph.pipes().stream().map(p->byPipe.get(p.id())),
@@ -166,6 +182,7 @@ public final class PhysicalRegistry {
                     .filter(Objects::nonNull).distinct().toList();
             if(ids.size()!=1)throw new IllegalStateException("Saved topology and hydraulic ownership disagree");
             long saved=ids.getFirst();if(members.containsKey(saved))throw new IllegalStateException("Saved topology and hydraulic ownership disagree");
+            if (!island.boundaryContacts().isEmpty()) boundaryContacts.put(saved, island.boundaryContacts());
             var devices=island.physicalIds().stream().sorted().toList();members.put(saved,devices);for(long id:devices)bind(id,saved);
             // A checkpoint does not carry the flowmeter taps: the restored island takes the ones compiled here.
             var taps=new HashMap<Long,List<PassiveNetwork.Pipe.ObservationPoint>>();
@@ -229,6 +246,11 @@ public final class PhysicalRegistry {
      * {@code largest} (the largest bore the world lets a pipe take: the nozzles beside it, {@code NozzleBore}) is under it.
      */
     public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
+        return resizeLine(id,diameter,limit,largest,(event,count)->{});
+    }
+
+    public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
+            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
         var start=registrations().get(id);if(start==null||start.device().kind()!=TopologyCompiler.Kind.PIPE)return 0;
         var line=PhysicalFluidTopology.line(p->{var r=topology.latestAt(p);return r==null?null:r.device();},start.device(),limit);
         if(line==null)return -1;
@@ -238,10 +260,10 @@ public final class PhysicalRegistry {
         var edits=new ArrayList<WorldTopologyLedger.Edit>();
         for(var pipe:line) {
             var g=pipe.geometry();if(g.diameter()==diameter)continue;
-            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),diameter,g.roughness(),g.minorLoss()));
+            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),diameter,g.roughness(),g.minorLoss(),g.channels()));
             edits.add(new WorldTopologyLedger.Edit(pipe.id(),new WorldTopologyLedger.Registration(resized,r.spec(),Math.addExact(r.revision(),1))));
         }
-        if(!edits.isEmpty())submit(edits,topology.nextIdentity(),null);
+        if(!edits.isEmpty())queued.accept(submit(edits,topology.nextIdentity(),null),line.size());
         return line.size();
     }
     /**
@@ -321,36 +343,38 @@ public final class PhysicalRegistry {
     public List<Long> members(long island){return members.getOrDefault(island,List.of());}
     /** What the compiler said about a device (a dead end, no boundary, an invalid pump), or null. */
     public String diagnostic(long device){return diagnostics.get(device);}
-    /**
-     * The held registrations beside the network, for its status lines (registry first, REGISTRY_FIRST_PLAN.md 4.5): by
-     * device, each held device itself and each applied device it would join as built were its block placed; by island,
-     * the islands of those devices. A held device joins nothing, so its neighbours read a dead end; this names why.
-     * {@code held} are the applied held registrations, few as a rule: one pass over their contacts.
-     */
-    public HeldBeside heldBeside(Collection<WorldTopologyLedger.Registration> held) {
-        var devices=new HashMap<Long,List<Long>>();var islands=new HashMap<Long,List<Long>>();
+    /** Each held device and, for a held pipe, the devices it would meet were its block placed. */
+    Map<Long,List<Long>> heldBeside(Collection<WorldTopologyLedger.Registration> held) {
+        var devices=new HashMap<Long,List<Long>>();
         for(var record:held) {
-            var d=record.device();var placed=d.withHeld(false);var beside=new TreeSet<Long>();beside.add(d.id());
+            var d=record.device();
+            devices.computeIfAbsent(d.id(),k->new ArrayList<>()).add(d.id());
+            if(d.kind()!=TopologyCompiler.Kind.PIPE)continue;
+            var placed=d.withHeld(false);var beside=new TreeSet<Long>();
             for(var contact:d.contacts()) {
                 var neighbour=PhysicalFluidTopology.across(topology::activeAt,WorldTopologyLedger.Registration::device,d,contact.cell(),contact.direction());
                 if(neighbour!=null&&!neighbour.device().held()&&placed.mechanicallyJoins(neighbour.device(),contact.cell(),contact.direction()))beside.add(neighbour.device().id());
             }
-            var touched=new TreeSet<Long>();
-            for(long id:beside){devices.computeIfAbsent(id,k->new ArrayList<>()).add(d.id());touched.addAll(islandsOf(id));}
-            for(long island:touched)islands.computeIfAbsent(island,k->new ArrayList<>()).add(d.id());
+            for(long id:beside)devices.computeIfAbsent(id,k->new ArrayList<>()).add(d.id());
         }
-        return new HeldBeside(devices,islands);
-    }
-    /** {@link #heldBeside}: the held registrations beside each device and each island, in identity order. */
-    public record HeldBeside(Map<Long,List<Long>> devices,Map<Long,List<Long>> islands) {
-        public static final HeldBeside NONE=new HeldBeside(Map.of(),Map.of());
-        /** The held registrations beside device {@code id}, or beside island {@code owner} when it has one. */
-        public List<Long> of(long id,Long owner){return owner==null?devices.getOrDefault(id,List.of()):islands.getOrDefault(owner,List.of());}
+        return devices;
     }
     /** The compiled connections a device's view reports. */
     public List<PhysicalFluidTopology.View> pipeViews(long device){return pipeViews.getOrDefault(device,List.of());}
-    /** A tank's compiled connections by the face each leaves it by (compiled pipe id to face), from the same compile as its island. */
-    public Map<Long,PhysicalFluidTopology.Direction> tankFaces(long tank){return tankFaces.getOrDefault(tank,Map.of());}
+    /** The exact reservoir contact of each pipe, from the same compile as the island. */
+    Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){return tankContacts.getOrDefault(tank,Map.of());}
+    public Map<Long,PhysicalFluidTopology.Direction> tankFaces(long tank){return PhysicalFluidTopology.faces(tankContacts(tank));}
+
+    PhysicalFluidTopology.Contact boundaryContact(long island, long device, long pipe) {
+        return boundaryContacts.getOrDefault(island, Map.of()).get(new PhysicalFluidTopology.BoundaryEnd(device, pipe));
+    }
+
+    /** A fitted pipe may be shut or may stop at a dead end before reaching a compiled connection. */
+    boolean nozzleAttached(PhysicalFluidTopology.Device device, PhysicalFluidTopology.Contact contact) {
+        var neighbour = PhysicalFluidTopology.across(topology::activeAt, WorldTopologyLedger.Registration::device,
+                device, contact.cell(), contact.direction());
+        return neighbour != null && device.mechanicallyJoins(neighbour.device(), contact.cell(), contact.direction());
+    }
     /** The applied devices in one chunk. */
     public Collection<Long> chunk(String dimension,long chunk){var ids=chunkMembers.get(new ChunkKey(dimension,chunk));return ids==null?List.of():Collections.unmodifiableSet(ids);}
     @FunctionalInterface public interface ChunkVisitor{void visit(String dimension,long chunk,Collection<Long> devices);}
@@ -559,6 +583,7 @@ public final class PhysicalRegistry {
                 componentCakes.put(id,cake);
             }
         }
+        addBurnerSinks(component.values(),componentStock,model);
         var compiled=PhysicalFluidTopology.compile(component.values().stream().map(WorldTopologyLedger.Registration::device).toList(),componentStock,componentCakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyBatches);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyEvents,events.size());
@@ -572,6 +597,7 @@ public final class PhysicalRegistry {
         }
         var split=new HashSet<Long>();partsOf.forEach((holder,parts)->{if(parts.size()>1)split.add(holder);});
         var replacements=new ArrayList<IslandCoordinator.Replacement>();var replacementMembers=new LinkedHashMap<Long,List<Long>>();long nextId=topology.nextIdentity();
+        var replacementContacts = new HashMap<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>>();
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
             // A fixed boundary the compile left alone (no connection in the part it compiled) keeps any island of it the
             // batch does not replace, and gets no island of its own; one with no such island is an island of one, as ever.
@@ -589,6 +615,7 @@ public final class PhysicalRegistry {
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
+            if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
         }
         var eventIds=new LinkedHashSet<UUID>();for(var event:events)eventIds.add(event.id());
         var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,model.tagModel(),nextId);
@@ -598,12 +625,14 @@ public final class PhysicalRegistry {
         for(var entry:changed.entrySet()){var before=active.get(entry.getKey());if(entry.getValue().isEmpty()){if(before!=null){removedDevices.add(entry.getKey());removedRecords.add(before);}}else{var after=entry.getValue().orElseThrow();if(before==null)addedRecords.add(after);else if(!before.device().position().equals(after.device().position())){removedRecords.add(before);addedRecords.add(after);}}}
         host.topology(batch.dimension(),eventIds,affected,replacements,batch.tick(),topology.onlineTick(),additions,removed.keySet(),recovered==null?Map.of():Map.of(PhysicalFluidTopology.filterIdentity(recoveredFilter),released),()->{
             topology.commit(prepared);
-            for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankFaces.remove(id);}
-            for(long id:removedDevices){diagnostics.remove(id);pipeViews.remove(id);tankFaces.remove(id);owners.remove(id);fixedOwners.remove(id);fixedStates.remove(id);fixedModels.remove(id);}
-            diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankFaces.putAll(compiled.tankFaces());
+            for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);}
+            for(long id:removedDevices){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);owners.remove(id);fixedOwners.remove(id);fixedStates.remove(id);fixedModels.remove(id);}
+            diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
             for(var entry:origins.entrySet())if(fixedDevice(entry.getKey())){fixedStates.put(entry.getKey(),entry.getValue().node());fixedModels.put(entry.getKey(),entry.getValue().model());}
             for(long island:affected){var devices=members.remove(island);if(devices!=null)for(long device:devices)unbind(device,island);}
             replacementMembers.forEach((island,devices)->{members.put(island,devices);for(long device:devices)bind(device,island);});
+            affected.forEach(boundaryContacts::remove);
+            boundaryContacts.putAll(replacementContacts);
             for(var record:removedRecords)chunkRemove(record);for(var record:addedRecords)chunkAdd(record);
             var recompiled=new HashSet<>(component.keySet());recompiled.removeAll(removedDevices);
             host.committed(Set.copyOf(removedDevices),Set.copyOf(recompiled));

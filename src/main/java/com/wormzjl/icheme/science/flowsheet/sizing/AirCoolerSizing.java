@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowThermo;
 import com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy;
@@ -31,9 +32,9 @@ public final class AirCoolerSizing {
     private static List<Size> sizes() {
         var sizes = new ArrayList<Size>();
         for (int banks = 1; banks <= ColumnComponents.MAX_UNITS; banks++)
-            for (var bay : ProcessUnit.bays())
+            for (double width : UnitDesign.of(EquipmentShape.Kind.AIR_COOLER).sizes())
                 for (int parallel = 1; parallel <= ProcessUnit.Bank.MAX_PARALLEL; parallel++)
-                    for (int series = 1; series <= ProcessUnit.Bank.MAX_SERIES; series++) sizes.add(new Size(bay[0], (int) bay[1], new ProcessUnit.Bank(parallel, series), banks));
+                    for (int series = 1; series <= ProcessUnit.Bank.MAX_SERIES; series++) sizes.add(new Size(width, new ProcessUnit.Bank(parallel, series), banks));
         sizes.sort(Comparator.comparingInt(Size::banks).thenComparingDouble(Size::face).thenComparingInt(size -> size.bank().bays()));
         return List.copyOf(sizes);
     }
@@ -48,6 +49,12 @@ public final class AirCoolerSizing {
     public record Size(double width, int length, ProcessUnit.Bank bank, int banks) implements UnitSize {
         public Size {
             if (banks < 1 || banks > ColumnComponents.MAX_UNITS) throw new IllegalArgumentException("Invalid air cooler banks " + banks);
+            UnitDesign.requireCatalogLength(EquipmentShape.Kind.AIR_COOLER, width, length);
+        }
+
+        /** A bay on the constructor's width grid. */
+        public Size(double width, ProcessUnit.Bank bank, int banks) {
+            this(width, UnitDesign.of(EquipmentShape.Kind.AIR_COOLER).defaultLength(width), bank, banks);
         }
 
         /** One bank's bundle face, m². */
@@ -61,7 +68,7 @@ public final class AirCoolerSizing {
         }
 
         public Size withBanks(int next) {
-            return new Size(width, length, bank, next);
+            return new Size(width, bank, next);
         }
 
         @Override public EquipmentShape shape() {

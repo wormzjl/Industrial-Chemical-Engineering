@@ -290,7 +290,9 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     private Host host = Host.NONE;
     /** The electric stores (W5): a motor's draw and a generator's output are booked at the train's step. */
     private ElectricStores electric;
-    private final ArrayDeque<Event> events = new ArrayDeque<>();
+    private record PendingEvent(Event event, java.util.function.Consumer<String> completed) {}
+
+    private final ArrayDeque<PendingEvent> events = new ArrayDeque<>();
     private final Map<Long, Run> runs = new TreeMap<>();
     /** Unit identity to its train's key. */
     private final Map<Long, Long> trainOf = new HashMap<>();
@@ -371,17 +373,46 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     /** The fuelled prime movers (batch 2026-11-10-prime-movers): their fuel, the power it gives, their coils' gas. */
     private PrimeMovers primeMovers;
     /** A prime mover's steam coil registration, 0 for none. */
-    private java.util.function.Function<ShaftUnit, Long> coilOf = u -> 0L;
+    private java.util.function.Function<ShaftUnit, PrimeMovers.Route> routeOf = u -> PrimeMovers.Route.OPEN;
+    private boolean routesDirty;
+    private final Map<Long, List<Long>> recoveryByIsland = new HashMap<>();
+
+    void exhaustRoutesChanged() { routesDirty = true; }
+
+    void resetRecoveryOwnership() {
+        if (primeMovers != null && primeMovers.hasRecoveryRoutes()) routesDirty = true;
+    }
+
+    private void refreshExhaustRoutes() {
+        if (primeMovers == null) return;
+        var previous = new HashSet<>(recoveryByIsland.keySet());
+        primeMovers.sync(topology.shafts().values(), routeOf, ShaftTrains::law);
+        recoveryByIsland.clear();
+        for (long coil : primeMovers.recoveryCoils()) {
+            Long island = owner.apply(coil);
+            primeMovers.retireRecovery(coil, !topology.active().containsKey(coil), coordinator.now(), coordinator.time());
+            if (island != null) recoveryByIsland.computeIfAbsent(island, ignored -> new ArrayList<>()).add(coil);
+        }
+        previous.addAll(recoveryByIsland.keySet());
+        for (long island : previous) coordinator.reconsiderShaftInput(island);
+        routesDirty = false;
+    }
     /** Each prime mover's fuel target, kg/s, by its fuel void; the targets and coil gas its islands were last woken for. */
-    private final Map<Long, Double> fuelTargets = new HashMap<>(), fuelWoken = new HashMap<>(), gasWoken = new HashMap<>();
+    private final Map<Long, Double> fuelTargets = new HashMap<>(), fuelWoken = new HashMap<>();
 
     /** Installs the prime movers and how a unit finds its steam coil. */
-    public void primeMovers(PrimeMovers value, java.util.function.Function<ShaftUnit, Long> coil) {
+    void primeMovers(PrimeMovers value, java.util.function.Function<ShaftUnit, PrimeMovers.Route> route) {
         primeMovers = Objects.requireNonNull(value);
-        coilOf = Objects.requireNonNull(coil);
+        routeOf = Objects.requireNonNull(route);
+        routesDirty = true;
     }
 
     /** The prime movers, for their views (reads), or null. */
+    double fuelHealth(long id) {
+        Double reading = health == null ? null : health.health(id);
+        return reading == null ? 1 : reading;
+    }
+
     public PrimeMovers primeMovers() {
         return primeMovers;
     }
@@ -440,9 +471,24 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     }
 
     /** Queues {@code event}; it applies at the next tick drain. */
-    public void queue(Event event) {
+    public boolean queue(Event event) {
+        return queue(event, null);
+    }
+
+    public boolean queue(Event event, java.util.function.Consumer<String> completed) {
         Objects.requireNonNull(event);
-        if (events.size() < MAXIMUM_EVENTS) events.addLast(event);
+        if (events.size() >= MAXIMUM_EVENTS) return false;
+        events.addLast(new PendingEvent(event, completed));
+        return true;
+    }
+
+    /** Settings after the edits already admitted for this unit, before any are published. */
+    public ShaftUnit.Settings projectedSettings(long unit) {
+        var edits = events.descendingIterator();
+        while (edits.hasNext()) {
+            if (edits.next().event() instanceof Configure edit && edit.unit() == unit) return edit.settings();
+        }
+        return Objects.requireNonNull(topology.shaft(unit)).settings();
     }
 
     public boolean hasEvents() {
@@ -454,12 +500,15 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if (events.isEmpty()) return;
         boolean recompile = false, resize = false;
         var governors = new ArrayList<Governor>();
+        var outcomes = new ArrayList<Runnable>();
         // The parts by cell, kept while the batch applies (a command placing a field of shafts stays linear).
         var index = new HashMap<PhysicalFluidTopology.Position, ShaftUnit>();
         for (var u : topology.shafts().values()) index.put(u.position(), u);
         while (!events.isEmpty()) {
-            var event = events.pollFirst();
-            switch (event) {
+            var pending = events.removeFirst();
+            var completed = pending.completed();
+            String refusal = null;
+            switch (pending.event()) {
                 case Put put -> recompile |= put(put, index);
                 case Remove remove -> {
                     create.remove(remove.position());
@@ -469,23 +518,19 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                         recompile = true;
                     }
                 }
-                case Configure configure -> {
-                    var u = topology.shaft(configure.unit());
-                    if (u == null || u.settings().equals(configure.settings())) continue;
-                    var next = u.withSettings(configure.settings());
-                    // Starting or resetting arms the driver; only its next power-backed step may turn it.
-                    if (u.kind().driver() && u.settings().running() != configure.settings().running())
-                        next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
-                    topology.shaft(next);
-                    recompile |= u.kind() == ShaftNetwork.Kind.GEARBOX;
-                    fresh(u.id());
+                case Configure ignored -> {
+                    recompile |= configure(pending, outcomes);
+                    continue;
                 }
                 case Reset reset -> {
                     var u = topology.shaft(reset.unit());
-                    if (u == null || u.trip() == ShaftTrain.Trip.NONE) continue;
-                    var cleared = u.withTrip(ShaftTrain.Trip.NONE);
-                    topology.shaft(cleared.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN)));
-                    fresh(u.id());
+                    if (u == null) refusal = "the machine is gone";
+                    else if (u.trip() == ShaftTrain.Trip.NONE) refusal = "nothing to reset";
+                    else {
+                        var cleared = u.withTrip(ShaftTrain.Trip.NONE);
+                        topology.shaft(cleared.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN)));
+                        fresh(u.id());
+                    }
                 }
                 case Governor governor -> governors.add(governor);
                 case Hold hold -> {
@@ -508,12 +553,52 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                     resize = true;
                 }
             }
+            if (completed != null) {
+                String result = refusal;
+                outcomes.add(() -> completed.accept(result));
+            }
         }
         if (recompile) compile();
         else if (resize) resize();
         for (var g : governors) bind(g);
         if (!governors.isEmpty()) findGovernors();
         publish();
+        outcomes.forEach(Runnable::run);
+    }
+
+    /** Resolve the settings before arming any driver. A reset or other event keeps its place between changes. */
+    private boolean configure(PendingEvent first, List<Runnable> outcomes) {
+        var settings = new LinkedHashMap<Long, ShaftUnit.Settings>();
+        var pending = first;
+        do {
+            var edit = (Configure) pending.event();
+            boolean exists = topology.shaft(edit.unit()) != null;
+            if (exists) settings.put(edit.unit(), edit.settings());
+            var completed = pending.completed();
+            if (completed != null) outcomes.add(() -> completed.accept(exists ? null : "the machine is gone"));
+            pending = events.peekFirst() != null && events.peekFirst().event() instanceof Configure ? events.removeFirst() : null;
+        } while (pending != null);
+
+        boolean recompile = false;
+        for (var entry : settings.entrySet()) {
+            var u = topology.shaft(entry.getKey());
+            var desired = entry.getValue();
+            if (u.settings().equals(desired)) continue;
+            if (primeMovers != null && u.kind() == ShaftNetwork.Kind.GAS_TURBINE && !desired.running()) {
+                primeMovers.stopRecovery(u.id(), coordinator.now(), coordinator.time());
+                long coil = primeMovers.recoveryCoil(u.id());
+                Long water = coil == 0 ? null : owner.apply(coil);
+                if (water != null) coordinator.reconsiderShaftInput(water);
+            }
+            var next = u.withSettings(desired);
+            // Starting or resetting arms the driver; only its next power-backed step may turn it.
+            if (u.kind().driver() && u.settings().running() != desired.running())
+                next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
+            topology.shaft(next);
+            recompile |= u.kind() == ShaftNetwork.Kind.GEARBOX;
+            fresh(u.id());
+        }
+        return recompile;
     }
 
     private boolean put(Put put, Map<PhysicalFluidTopology.Position, ShaftUnit> index) {
@@ -573,7 +658,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             for (long id : train.parts()) trainOf.put(id, train.key());
         }
         for (var u : units.values()) if (u.fluid() != 0) unitOfDevice.put(u.fluid(), u.id());
-        if (primeMovers != null) primeMovers.sync(units.values(), coilOf, ShaftTrains::law);
+        refreshExhaustRoutes();
         impacts.keySet().retainAll(units.keySet());
         // A newly registered driver has delivered no power yet. Its set speed is a target, not operating state.
         for (var run : runs.values()) {
@@ -695,6 +780,11 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
 
     @Override
     public Map<Long, ShaftPlan> plans(long island, PassiveNetwork graph) {
+        return plans(island, graph, coordinator.committedTick(island));
+    }
+
+    @Override
+    public Map<Long, ShaftPlan> plans(long island, PassiveNetwork graph, long start) {
         // One map, filled in a fixed order: a later source overwrites an earlier one's plan for the same device (M-08), as
         // the separate maps merged in this order did: fans, burners, prime movers, flares, shares and governors, health.
         var out = new HashMap<Long, ShaftPlan>();
@@ -703,7 +793,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // The burners' fuel valves and radiant coils' limits.
         if (burners != null) burners.plans(graph, out);
         // The prime movers' fuel valves and steam coils' gas.
-        if (primeMovers != null) primeMovers.plans(graph, fuelTargets, out);
+        if (primeMovers != null) primeMovers.plans(graph, fuelTargets, out, start, fuel -> health != null && health.failed(fuel));
         // The flares' tip limits.
         if (flares != null) flares.plans(graph, out);
         if (!shares.isEmpty() || !governorTargets.isEmpty()) for (var pipe : graph.pipes()) {
@@ -755,6 +845,76 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     }
 
     @Override
+    public boolean transientInput(long island) { return recoveryByIsland.containsKey(island); }
+
+    @Override
+    public long inputThrough(long island, long tick) {
+        var coils = recoveryByIsland.get(island);
+        if (coils == null) return Long.MAX_VALUE;
+        long limit = Long.MAX_VALUE;
+        for (long coil : coils) limit = Math.min(limit, primeMovers.nextGasChange(coil, tick));
+        return limit;
+    }
+
+    @Override
+    public boolean currentInput(long island, PassiveNetwork graph, long tick) {
+        var coils = recoveryByIsland.get(island);
+        if (coils == null) return true;
+        for (var pipe : graph.pipes()) if (pipe.heat() instanceof com.wormzjl.icheme.science.fluid.network.ExhaustCoil gas) {
+            long coil = graph.reservoirs().get(pipe.first()).id();
+            if (coils.contains(coil) && !gas.equals(primeMovers.recoveryGas(coil,tick))) return false;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean sourceReady(long island, long tick) {
+        var coils = recoveryByIsland.get(island);
+        if (coils == null) return true;
+        for (long coil : coils) {
+            long source = primeMovers.recoveryFuel(coil);
+            Long fuel = source == 0 ? null : owner.apply(source);
+            if (fuel != null && fuel != island && !coordinator.reached(fuel, tick)) return false;
+        }
+        return true;
+    }
+
+    @Override
+    public void prepare(long island, long tick) {
+        var coils = recoveryByIsland.get(island);
+        if (coils == null) return;
+        for (long coil : coils) {
+            long source = primeMovers.recoveryFuel(coil);
+            Long fuel = source == 0 ? null : owner.apply(source);
+            if (fuel != null && fuel != island) coordinator.through(fuel, tick);
+        }
+    }
+
+    void settleRecoveryForSave(boolean closing) {
+        if (primeMovers != null) primeMovers.settleRecoveryForSave(closing ? coil -> -1 : this::waterAdmitted, coordinator.time());
+        for (long island : recoveryByIsland.keySet()) coordinator.reconsiderShaftInput(island);
+    }
+
+    private long waterAdmitted(long coil) {
+        Long island = owner.apply(coil);
+        return island == null ? -1 : coordinator.admittedThrough(island);
+    }
+
+    private double deliveredLoad(long unit) {
+        Long key = trainOf.get(unit);
+        var run = key == null ? null : runs.get(key);
+        var driver = topology.shaft(unit);
+        if (run == null || driver == null || driver.state() == null || driver.state().speed() <= 0) return 0;
+        double load = 0;
+        for (var member : run.train.driven()) {
+            var part = topology.shaft(member.id());
+            var input = part == null || !createLoads.contains(member.id()) ? null : create.get(part.position());
+            load += (input == null ? run.power(member.id()) : input.actualPower()) / member.efficiency();
+        }
+        return load;
+    }
+
+    @Override
     public void booked(long island, PassiveNetwork graph, long start, long end, PassiveIntervalSolver.Result result) {
         if (result.advancedSeconds() <= 0) return;
         // The fans' draw over the span (W5, reading A59).
@@ -762,7 +922,11 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // The burners' demand, fired heat and fans' draw.
         if (burners != null) burners.booked(island, start, end, result);
         // The prime movers' fired fuel: their trains step on it.
-        if (primeMovers != null) for (long unit : primeMovers.booked(start, end, result, coordinator.time())) {
+        if (primeMovers != null) for (long unit : primeMovers.booked(start, end, result, coordinator.time(), coordinator.model(island),
+                this::deliveredLoad, this::waterAdmitted, health)) {
+            long coil = primeMovers.recoveryCoil(unit);
+            Long water = coil > 0 ? owner.apply(coil) : null;
+            if (water != null) coordinator.reconsiderShaftInput(water);
             Long key = trainOf.get(unit);
             var run = key == null ? null : runs.get(key);
             if (run != null) {
@@ -909,6 +1073,10 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
 
     @Override
     public void decide() {
+        if (routesDirty) {
+            refreshExhaustRoutes();
+            for (var u : topology.shafts().values()) if (u.kind() == ShaftNetwork.Kind.GAS_TURBINE) fresh(u.id());
+        }
         long now = coordinator.now();
         List<Run> moved = null;
         for (var run : runs.values()) {
@@ -980,8 +1148,9 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         }
         // A prime mover's supply is the net shaft power its last fired fuel gave; fuel arriving holds an unloaded set at speed.
         boolean prime = d.kind().primeMover() && primeMovers != null;
-        if (prime) run.available = primeMovers.available(d.id());
-        var measure = prime ? new ShaftTrain.Measure(demand, run.available, false, Double.NaN, Double.NaN, state.previousSpeed(), state.previousMeasured(), primeMovers.firing(d.id()))
+        boolean damagedInlet = prime && health != null && health.failed(d.fluid());
+        if (prime) run.available = damagedInlet ? 0 : primeMovers.available(d.id());
+        var measure = prime ? new ShaftTrain.Measure(demand, run.available, false, Double.NaN, Double.NaN, state.previousSpeed(), state.previousMeasured(), !damagedInlet && primeMovers.firing(d.id()))
                 : new ShaftTrain.Measure(demand, run.available, steamShort, trimmed ? Double.NaN : run.measured, run.target, state.previousSpeed(), state.previousMeasured(), run.available > 0 || idleSupply);
         // N7: the train's gearboxes limit the driver's power to their ratings (a gearbox rated 0, from an older save, limits nothing).
         double gear = ShaftNetwork.gearLimit(train, id -> {var u = topology.shaft(id); return u == null ? 0 : u.ratedPower();}, run::power);
@@ -1030,8 +1199,10 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         }
         if (prime) {
             // The governor's feed-forward sets the fuel (owner P11: a lost load cuts it in this step); short, the cause's word.
-            fuelTargets.put(d.fluid(), primeMovers.target(d.id(), step.governorPower(), driver.running() && step.trip() == ShaftTrain.Trip.NONE));
-            if (step.status().equals("LOW FUEL")) run.status = primeMovers.shortWord(d.id());
+            fuelTargets.put(d.fluid(), primeMovers.target(d.id(), step.governorPower(),
+                    driver.running() && step.trip() == ShaftTrain.Trip.NONE && !damagedInlet));
+            if (step.status().equals("LOW FUEL") || driver.running() && !primeMovers.open(d.id()))
+                run.status = primeMovers.shortWord(d.id());
         }
         // Only a protection trip is the unit's (it waits for the reset); NO POWER clears itself and is never saved.
         var trip = step.trip().latched() ? step.trip() : ShaftTrain.Trip.NONE;
@@ -1216,8 +1387,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             woken.put(k, target);
             owners(k, wake);
         }
-        // The prime movers (batch 2026-11-10-prime-movers): a fuel target past the valve's deadband wakes its fuel island; a
-        // coil's gas past it wakes the coil's. A set off its train, stopped or faulted, asks for no fuel.
+        // A prime mover's changed fuel target wakes its fuel island. A set off its train, stopped or faulted, asks for no fuel.
         if (primeMovers != null) {
             var fuels = new HashSet<Long>();
             for (var u : units.values()) {
@@ -1235,16 +1405,6 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 if (old != null && !outsideDeadband(old, e.getValue())) continue;
                 fuelWoken.put(e.getKey(), e.getValue());
                 owners(e.getKey(), wake);
-            }
-            var coils = primeMovers.coils();
-            gasWoken.keySet().retainAll(coils.values());
-            for (long coil : coils.values()) {
-                var gas = primeMovers.gas(coil);
-                double flue = gas == null ? 0 : gas.value();
-                Double old = gasWoken.get(coil);
-                if (old != null && !outsideDeadband(old, flue)) continue;
-                gasWoken.put(coil, flue);
-                owners(coil, wake);
             }
         }
         if (!wake.isEmpty()) coordinator.shaftsMoved(wake);

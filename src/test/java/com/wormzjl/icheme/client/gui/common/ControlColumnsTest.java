@@ -66,12 +66,30 @@ class ControlColumnsTest {
                         if (p.row() instanceof Column.Group) assertEquals(1, p.texts().size());
                     }
                     var slots = column.slots();
+                    assertTrue(slots.containsKey("on"));
+                    assertFalse(slots.containsKey("off"));
+                    var selector = column.rows().stream().map(Column.Placed::row)
+                            .filter(Column.Selector.class::isInstance).map(Column.Selector.class::cast)
+                            .findFirst().orElseThrow();
+                    assertTrue(selector.on().latched());
+                    assertEquals("off", selector.target().key());
+                    assertTrue(selector.target().active());
                     assertEquals(
                             variable == ControlColumns.Variable.LEVEL
                                     || variable == ControlColumns.Variable.PRESSURE,
                             slots.containsKey("outlet"));
                     DeviceColumnTest.assertInLine(column, "controller " + width);
                 }
+        var reader = new ControlColumns.View(false, "%", "", false, "LT-0012 / LEVEL", "37.0",
+                "CV-0021", "OFF", true, ControlColumns.Variable.LEVEL);
+        var readerRows = ControlColumns.loop(reader, null, false, text::get);
+        var placed = Column.place(readerRows, 10, 30, 210, measure, Column.Metrics.COMPACT);
+        var selector = placed.rows().stream().map(Column.Placed::row)
+                .filter(Column.Selector.class::isInstance).map(Column.Selector.class::cast)
+                .findFirst().orElseThrow();
+        assertTrue(selector.off().latched());
+        assertEquals("on", selector.target().key());
+        assertFalse(selector.target().active());
         assertEquals(Set.of(), text.missing);
     }
 

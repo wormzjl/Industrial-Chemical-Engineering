@@ -3,8 +3,12 @@ package com.wormzjl.icheme.testworld;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.world.level.block.ProcessSimulatorBlock;
+import com.wormzjl.icheme.world.level.block.entity.ProcessSimulatorBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.Registries;
@@ -18,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -31,6 +36,7 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -39,7 +45,7 @@ import java.util.function.Consumer;
  * world type of the mod, for players): a superflat creative world ({@code data/icheme/worldgen/world_preset/column_test.json},
  * listed in the Create World screen through the {@code minecraft:normal} preset tag) in which the crude unit test plant
  * ({@link CrudeUnitPlant}) is built at spawn on the world's first load, by the review GameTests' own rig, and started in
- * their order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}).
+ * their order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}). The simulator beside spawn holds the plant's sizing case.
  *
  * <p>The start is a small state machine on the server tick that only reads published state (registrations, views, the
  * column's phase) and queues the rig's own engine events (device edits, the charge drive's {@code Configure}, the column's
@@ -153,12 +159,21 @@ public final class ColumnTestWorld {
      * The review plant built by the rig's code ({@link CrudeUnitPlant#review}, {@link CrudeUnitPlant#rig(ServerLevel,
      * BlockPos, CrudeUnitPlant.Options)}, {@link CrudeUnitPlant.Rig#build}) with its column's origin on the
      * ground at {@code at}'s x and z; its chunks are held loaded by the build (the rig's {@code hold}) until the start ends.
+     * The sizing case is stored in a process simulator in front of the plant.
      */
     public static CrudeUnitPlant.Rig build(ServerLevel level, BlockPos at) {
-        return build(level, at, CrudeUnitPlant.review(MaterialRuntime.active()));
+        var sized = SizingCache.plant(MaterialRuntime.active());
+        var rig = build(level, at, CrudeUnitPlant.review(sized));
+        try {
+            placeSimulator(level, spawnPosition(rig.plant).offset(2, 0, 2), sized.simulatorCase());
+        } catch (RuntimeException failure) {
+            rig.plant.release();
+            throw failure;
+        }
+        return rig;
     }
 
-    /** {@link #build(ServerLevel, BlockPos)} on sizes already made ({@code options}, the rig's {@code review}). */
+    /** The plant on explicit rig options, for review tools. */
     public static CrudeUnitPlant.Rig build(ServerLevel level, BlockPos at, CrudeUnitPlant.Options options) {
         level.getChunk(at.getX() >> 4, at.getZ() >> 4);
         int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
@@ -170,10 +185,23 @@ public final class ColumnTestWorld {
         return rig;
     }
 
+    private static void placeSimulator(ServerLevel level, BlockPos at, byte[] caseBody) {
+        if (!level.getBlockState(at).isAir() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP))
+            throw new IllegalStateException("No clear ground for the process simulator at " + at.toShortString());
+        var state = ModBlocks.PROCESS_SIMULATOR.get().defaultBlockState().setValue(ProcessSimulatorBlock.FACING, Direction.NORTH);
+        if (!level.setBlock(at, state, Block.UPDATE_ALL) || !(level.getBlockEntity(at) instanceof ProcessSimulatorBlockEntity simulator))
+            throw new IllegalStateException("The process simulator could not be placed at " + at.toShortString());
+        simulator.store().load(caseBody, List.of());
+        simulator.setChanged();
+    }
+
+    private static BlockPos spawnPosition(PlantBuilder plant) {
+        return new BlockPos(plant.base.getX(), plant.base.getY(), plant.low.getZ() - SPAWN_GAP);
+    }
+
     /** The world spawn north of the plant's box, outside it, at the column's x, facing south at the column. */
     static void spawn(ServerLevel level, CrudeUnitPlant.Rig rig) {
-        var plant = rig.plant;
-        var at = new BlockPos(plant.base.getX(), plant.base.getY(), plant.low.getZ() - SPAWN_GAP);
+        var at = spawnPosition(rig.plant);
         level.setDefaultSpawnPos(at, 0);
         IChemE.LOGGER.info("column_test_world spawn={} facing=south", at.toShortString());
     }

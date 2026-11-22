@@ -103,6 +103,6 @@ class DenseWordsTest {
         assertTrue(p.vapour() > 0 && p.vapour() < 100, "a vapour share: " + p.vapour());
         var shares = split(p).shares();
         assertEquals("Gas", shares.get(2).label());
-        assertEquals("Aqueous", shares.get(1).label());
+        assertEquals("Aqueous phase", shares.get(1).label());
     }
 }

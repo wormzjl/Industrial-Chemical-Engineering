@@ -131,7 +131,7 @@ public final class AssemblyMatcher {
                     if (r != null && ordinal < entry.unit().count(r)) starts.add(new Port(entry.unit(), r, ordinal));
                 }
                 var steps = new ArrayList<>(link.steps());
-                var joined = merge(starts, start.slot(), steps);
+                var joined = merge(starts, start.slot(), steps, link.finish());
                 if (joined == null) pending.addAll(steps);
                 else walk(steps, link.finish(), link.owner(), joined, link.upstream());
                 return;
@@ -147,7 +147,7 @@ public final class AssemblyMatcher {
         private void walk(List<Step> rest, Finish finish, Slot owner, Run run, boolean upstream) {
             long lastValve = -1;
             while (true) {
-                footprint.addAll(run.positions());
+                int owned = run.positions().size();
                 for (var e : run.elements()) {
                     // Fittings beyond the boundary valve are outside the assembly; a flowmeter no step asks for is passed over.
                     if (e.kind() == Fitting.OTHER || rest.isEmpty() && finish instanceof Outside) continue;
@@ -167,7 +167,13 @@ public final class AssemblyMatcher {
                     }
                     if (state != State.OK) fault(hit.step().slot(), state, e.position(), detail);
                     lastValve = e.pipesBefore();
+                    if (master.kind() == Kind.COLUMN && finish instanceof Outside && rest.isEmpty() && e.kind() == Fitting.CONTROL_VALVE) {
+                        // Check parts can inspect the discharge/supply beyond the valve without claiming those pipes.
+                        owned = Math.min(owned, e.pipesBefore() + 1);
+                        break;
+                    }
                 }
+                footprint.addAll(run.positions().subList(0, owned));
                 switch (run.end()) {
                     case AtPort at -> {
                         var u = at.port().unit();
@@ -222,18 +228,21 @@ public final class AssemblyMatcher {
                         lastValve = -1;
                     }
                     case Junction junction -> {
-                        footprint.add(junction.position());
                         if (rest.isEmpty()) {
                             // A branch beyond the boundary valve is outside; a branch on the way to a port is not.
-                            if (!(finish instanceof Outside)) fault(owner, State.BRANCHED, junction.position(), "");
+                            if (!(finish instanceof Outside)) {
+                                footprint.add(junction.position());
+                                fault(owner, State.BRANCHED, junction.position(), "");
+                            }
                             return;
                         }
+                        footprint.add(junction.position());
                         if (rest.getFirst().form() instanceof TeeForm) {
                             tee(rest.removeFirst(), junction, run);
                             return;
                         }
                         // A split into units in parallel (S3b): the line goes on where they join again.
-                        var joined = parallel(rest, junction, run);
+                        var joined = parallel(rest, junction, run, finish);
                         if (joined == null) return;
                         run = joined;
                         lastValve = -1;
@@ -320,12 +329,12 @@ public final class AssemblyMatcher {
          * join, or null where the line ends: at units that end it, or at a fault that stops it. With no such step the line
          * stops at the branch, as before the counts.
          */
-        private @Nullable Run parallel(List<Step> rest, Junction junction, Run arrived) {
+        private @Nullable Run parallel(List<Step> rest, Junction junction, Run arrived, Finish finish) {
             if (counted(rest) == null) {
                 stop(rest, State.BRANCHED, junction.position(), "");
                 return null;
             }
-            return parallel(rest, explore(junction, arrived), junction.position());
+            return parallel(rest, explore(junction, arrived, false), junction.position(), finish);
         }
 
         /** The line's next step (or either of the next two in any order) that takes several units in parallel, or null. */
@@ -336,8 +345,9 @@ public final class AssemblyMatcher {
             return null;
         }
 
-        /** The units in parallel at the leaves of {@code split}, a manifold first met at {@code position}: as {@link #parallel(List, Junction, Run)}. */
-        private @Nullable Run parallel(List<Step> rest, Manifold split, long position) {
+        /** The units in parallel at the leaves of a manifold first met at {@code position}. */
+        private @Nullable Run parallel(List<Step> rest, Manifold split, long position, Finish finish) {
+            for (var leg : split.legs()) footprint.addAll(leg.positions());
             var step = Objects.requireNonNull(counted(rest));
             var entries = new ArrayList<Port>();
             var strays = new ArrayList<Run>();
@@ -383,7 +393,7 @@ public final class AssemblyMatcher {
                 pending.addAll(rest);
                 return null;
             }
-            var joined = outs.size() == entries.size() ? merge(outs, slot, rest) : null;
+            var joined = outs.size() == entries.size() ? merge(outs, slot, rest, finish) : null;
             if (joined == null) {
                 stop(rest, State.MISSING, NONE, "");
                 return null;
@@ -399,25 +409,27 @@ public final class AssemblyMatcher {
          * the ways on are a header's split into them: they are matched as that step, and the run on from where they join
          * again is returned.
          */
-        private @Nullable Run merge(List<Port> outs, Slot slot, List<Step> rest) {
+        private @Nullable Run merge(List<Port> outs, Slot slot, List<Step> rest, Finish finish) {
             var runs = new ArrayList<Run>();
             for (var out : outs) {
                 required.add(Key.of(out));
                 var run = graph.run(out);
                 if (!(run.end() instanceof Unconnected)) used.add(Key.of(out));
-                footprint.addAll(run.positions());
                 runs.add(run);
             }
             if (runs.isEmpty()) return null;
             var first = runs.getFirst();
             if (outs.size() == 1) return first;
+            for (var run : runs) footprint.addAll(run.positions());
             passed(runs, slot);
             if (!(first.end() instanceof Junction junction)) {
                 // The outlets do not join: the line goes on along the first.
                 fault(slot, State.BRANCHED, NONE, "");
                 return first;
             }
-            var merge = explore(junction, first);
+            boolean endsAtValve = master.kind() == Kind.COLUMN && finish instanceof Outside && rest.size() == 1
+                    && rest.getFirst().form() instanceof FittingForm fitting && fitting.kind() == Fitting.CONTROL_VALVE;
+            var merge = explore(junction, first, endsAtValve);
             var joined = new HashSet<Key>();
             var ways = new ArrayList<Run>();
             for (var leaf : merge.leaves()) {
@@ -426,6 +438,7 @@ public final class AssemblyMatcher {
             }
             var legs = new ArrayList<>(merge.legs());
             legs.removeAll(ways);
+            for (var leg : legs) footprint.addAll(leg.positions());
             passed(legs, slot);
             boolean header = ways.size() > 1 && counted(rest) != null;
             if (merge.broken() || joined.size() != outs.size() - 1 || ways.size() > 1 && !header) fault(slot, State.BRANCHED, junction.position(), "");
@@ -433,7 +446,7 @@ public final class AssemblyMatcher {
                 fault(slot, State.MISSING, junction.position(), "");
                 return null;
             }
-            if (header) return parallel(rest, new Manifold(ways, ways, merge.junctions(), merge.broken()), junction.position());
+            if (header) return parallel(rest, new Manifold(ways, ways, merge.junctions(), merge.broken()), junction.position(), finish);
             return ways.getFirst();
         }
 
@@ -442,7 +455,7 @@ public final class AssemblyMatcher {
          * they reach, in the graph's order. Reading a junction twice (a loop) or more than {@link #MAX_MANIFOLD_RUNS} runs
          * marks it broken.
          */
-        private Manifold explore(Junction junction, Run arrived) {
+        private Manifold explore(Junction junction, Run arrived, boolean endsAtValve) {
             var legs = new ArrayList<Run>();
             var leaves = new ArrayList<Run>();
             var junctions = new ArrayList<Long>();
@@ -455,9 +468,8 @@ public final class AssemblyMatcher {
                 footprint.add(at.getKey().position());
                 for (var branch : graph.branches(at.getKey(), at.getValue())) {
                     legs.add(branch);
-                    footprint.addAll(branch.positions());
                     if (legs.size() > MAX_MANIFOLD_RUNS) broken = true;
-                    if (branch.end() instanceof Junction next) {
+                    if (branch.end() instanceof Junction next && !(endsAtValve && branch.elements().stream().anyMatch(e -> e.kind() == Fitting.CONTROL_VALVE))) {
                         if (junctions.contains(next.position())) broken = true;
                         else {
                             junctions.add(next.position());

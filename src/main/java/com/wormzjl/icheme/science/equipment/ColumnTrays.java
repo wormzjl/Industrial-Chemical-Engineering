@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -21,10 +23,12 @@ import java.util.Objects;
  * <p>{@code operating}: the operating point the calculator saved with the design ({@link ColumnOperatingPoint}, batch
  * 2026-10-28-column-operation, shape fields 4), or null: every column built before the field, which cannot run. It needs
  * the component design and fits the trays' lists; a layout edit drops it with the components.
+ *
+ * <p>{@code designSpecs}: the Process Designer's sizing results, saved with the column and its assembly slots.
  */
 public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer> steam, List<Pumparound> pumparounds,
                           @org.jetbrains.annotations.Nullable ColumnComponents components, List<Turn> turns,
-                          @org.jetbrains.annotations.Nullable ColumnOperatingPoint operating) {
+                          @org.jetbrains.annotations.Nullable ColumnOperatingPoint operating, ColumnDesignSpecs designSpecs) {
     /** Tray spacing (the solver's {@code V3TrayHydraulics} spacing) and the disengagement space above the top tray, m. */
     public static final double SPACING = .6, TOP_SPACE = 1.2;
     public static final int MAX_TRAYS = 64, MAX_DRAWS = 4, MAX_STEAM = 2, MAX_PUMPAROUNDS = 4;
@@ -58,6 +62,7 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         steam = List.copyOf(steam);
         pumparounds = List.copyOf(pumparounds);
         turns = List.copyOf(turns);
+        Objects.requireNonNull(designSpecs);
         if (trays < 1 || trays > MAX_TRAYS) throw new IllegalArgumentException("A column has 1 to " + MAX_TRAYS + " trays, not " + trays);
         if (feed < 1 || feed > trays + 1) throw new IllegalArgumentException("The feed enters on tray 1 to " + (trays + 1) + ", not " + feed);
         if (draws.size() > MAX_DRAWS || steam.size() > MAX_STEAM || pumparounds.size() > MAX_PUMPAROUNDS)
@@ -73,6 +78,16 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         for (var turn : turns) if (!seen.add(turn.role() + "#" + turn.index())) throw new IllegalArgumentException("A nozzle turned twice: " + turn);
         if (operating != null && (components == null || !operating.fits(new ColumnTrays(trays, feed, draws, steam, pumparounds))))
             throw new IllegalArgumentException("An operating point belongs to a design with components and fits its trays");
+        if (!designSpecs.parts().isEmpty() && (components == null || !ColumnBlueprint.of(
+                new ColumnTrays(trays, feed, draws, steam, pumparounds, components)).slots().containsAll(designSpecs.parts().keySet())))
+            throw new IllegalArgumentException("Designer specifications do not fit the column's parts");
+    }
+
+    /** Trays without sizing results from the Process Designer. */
+    public ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer> steam, List<Pumparound> pumparounds,
+                       @org.jetbrains.annotations.Nullable ColumnComponents components, List<Turn> turns,
+                       @org.jetbrains.annotations.Nullable ColumnOperatingPoint operating) {
+        this(trays, feed, draws, steam, pumparounds, components, turns, operating, ColumnDesignSpecs.EMPTY);
     }
 
     /** Trays with components and turned nozzles, without an operating point. */
@@ -94,17 +109,22 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
 
     /** These trays with the operating point {@code next} (null: none); it needs a component design. */
     public ColumnTrays withOperating(@org.jetbrains.annotations.Nullable ColumnOperatingPoint next) {
-        return new ColumnTrays(trays, feed, draws, steam, pumparounds, components, turns, next);
+        return new ColumnTrays(trays, feed, draws, steam, pumparounds, components, turns, next, designSpecs);
     }
 
     /** These trays with the component design {@code next} (null: none, and no operating point either). */
     public ColumnTrays withComponents(@org.jetbrains.annotations.Nullable ColumnComponents next) {
-        return new ColumnTrays(trays, feed, draws, steam, pumparounds, next, turns, next == null ? null : operating);
+        return new ColumnTrays(trays, feed, draws, steam, pumparounds, next, turns, next == null ? null : operating,
+                Objects.equals(next, components) ? designSpecs : ColumnDesignSpecs.EMPTY);
     }
 
     /** These trays with the side nozzles turned as {@code next}. */
     public ColumnTrays withTurns(List<Turn> next) {
-        return new ColumnTrays(trays, feed, draws, steam, pumparounds, components, next, operating);
+        return new ColumnTrays(trays, feed, draws, steam, pumparounds, components, next, operating, designSpecs);
+    }
+
+    public ColumnTrays withDesignSpecs(ColumnDesignSpecs next) {
+        return new ColumnTrays(trays, feed, draws, steam, pumparounds, components, turns, operating, next);
     }
 
     /** Turns for a wire packet: role ordinal, number and side per turn (a wire format: no compatibility, AGENTS.md). */
@@ -141,7 +161,8 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
     public String toString() {
         return "ColumnTrays[trays=" + trays + ", feed=" + feed + ", draws=" + draws + ", steam=" + steam + ", pumparounds=" + pumparounds
                 + (components == null ? "" : ", components=" + components) + (turns.isEmpty() ? "" : ", turns=" + turns)
-                + (operating == null ? "" : ", operating=" + operating) + "]";
+                + (operating == null ? "" : ", operating=" + operating)
+                + (designSpecs.parts().isEmpty() ? "" : ", designSpecs=" + designSpecs) + "]";
     }
 
     /** A plain column: trays and the feed, nothing else. */

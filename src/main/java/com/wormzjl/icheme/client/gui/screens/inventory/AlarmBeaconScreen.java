@@ -11,11 +11,13 @@ import com.wormzjl.icheme.client.gui.common.kit.DoorInput;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
 import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.runtime.control.AlarmSettings;
+import com.wormzjl.icheme.runtime.control.ColumnCommands;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.display.DisplayUnit;
 import com.wormzjl.icheme.world.inventory.AlarmBeaconMenu;
@@ -56,8 +58,12 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
             new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.ALARM_BEACON, this::anchor);
     private Draft draft = new Draft();
     private CompoundTag view = new CompoundTag();
-    private long sequence = -1, ack;
-    private boolean dirty, pending, choosing;
+    private long sequence = -1, requestSequence, generation;
+    private final Map<Long, Long> submitted = new LinkedHashMap<>();
+    private int requestedPage;
+    private AlarmSettings publishedSettings = AlarmSettings.EMPTY;
+    private CompoundTag chosenInput;
+    private boolean dirty, choosing;
     private String reply = "", signature = "";
     private @Nullable String hovered;
 
@@ -118,8 +124,13 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
 
     private @Nullable CompoundTag input() {
         if (draft.sensor == null) return null;
-        for (var t : inputs()) if (t.getUUID("id").equals(draft.sensor)) return t;
-        return null;
+        for (var t : inputs()) {
+            if (t.getUUID("id").equals(draft.sensor)) {
+                chosenInput = t;
+                return t;
+            }
+        }
+        return chosenInput != null && chosenInput.getUUID("id").equals(draft.sensor) ? chosenInput : null;
     }
 
     private boolean alarmChannel() {
@@ -127,61 +138,67 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         return in != null && in.getString("kind").equals("ALARM");
     }
 
-    /** Takes the menu's newest view: the drafts follow it until the player edits; an answer ends a pending Apply. */
+    /** Keeps unsent typing and the baseline it began at while accepting the latest readings and results. */
     private void receive() {
         if (sequence == menu.sequence()) return;
         sequence = menu.sequence();
         view = menu.snapshot();
-        if (!view.contains("settings")) return;
-        if (view.getLong("ack") != ack) {
-            ack = view.getLong("ack");
-            pending = false;
-            reply = view.getString("reply").equals("APPLIED") ? "" : view.getString("reply");
-            if (reply.isEmpty()) dirty = false;
+        for (var result : menu.commands().take()) {
+            Long sent = submitted.remove(result.sequence());
+            if (sent == null) continue;
+            boolean applied = ColumnCommands.APPLIED.equals(result.text());
+            if (applied || ColumnCommands.CHANGED.equals(result.text()))
+                draft.revision = Math.max(draft.revision, result.revision());
+            if (!applied) reply = result.text();
+            else if (requestSequence == result.sequence() && generation == sent) dirty = false;
         }
-        if (!dirty) draft = draft(view);
+        if (!view.contains("settings")) return;
+        publishedSettings = AlarmSettings.load(view.getCompound("settings"));
+        if (!dirty && submitted.isEmpty()) draft = draft(publishedSettings, view.getLong("revision"));
     }
 
-    private static Draft draft(CompoundTag view) {
+    private static Draft draft(AlarmSettings s, long revision) {
         var d = new Draft();
-        try {
-            var s = AlarmSettings.load(view.getCompound("settings"));
-            d.name = s.name();
-            d.enabled = s.enabled();
-            d.anyAlarm = s.source() == AlarmSettings.Source.ANY_ALARM;
-            d.sensor = s.sensor();
-            d.unit = s.unit();
-            d.above = s.comparison() == AlarmSettings.Comparison.ABOVE;
-            d.threshold = ProcessUi.number(display(s.unit()).display(s.threshold()));
-        } catch (IllegalArgumentException damaged) {
-            // A view this client cannot read keeps the empty draft; Apply then sends empty settings.
-        }
-        d.revision = view.getLong("revision");
+        d.name = s.name();
+        d.enabled = s.enabled();
+        d.anyAlarm = s.source() == AlarmSettings.Source.ANY_ALARM;
+        d.sensor = s.sensor();
+        d.unit = s.unit();
+        d.above = s.comparison() == AlarmSettings.Comparison.ABOVE;
+        d.threshold = ProcessUi.number(display(s.unit()).display(s.threshold()));
+        d.revision = revision;
         return d;
     }
 
     private AlarmColumns.View doorView() {
         var in = input();
         String status = view.contains("status") ? view.getString("status") : "WAITING";
-        String reading = view.contains("value") ? ProcessUi.number(display(draft.unit).display(view.getDouble("value"))) : "";
-        boolean channel = alarmChannel() || draft.anyAlarm;
+        var readingUnit = publishedSettings.unit();
+        String reading = view.contains("value") ? ProcessUi.number(display(readingUnit).display(view.getDouble("value"))) : "";
+        boolean channel = publishedSettings.source() == AlarmSettings.Source.ANY_ALARM || readingUnit == Sensor.Unit.STATE;
         return new AlarmColumns.View(draft.enabled, draft.anyAlarm, in == null ? "" : in.getString("label"), alarmChannel(), draft.above,
-                symbol(draft.unit), status, reading, channel ? "" : symbol(draft.unit), view.getBoolean("onBus"), pending ? "…" : reply);
+                symbol(draft.unit), status, reading, channel ? "" : symbol(readingUnit), view.getBoolean("onBus"), submitted.isEmpty() ? reply : "…");
+    }
+
+    private boolean canEdit() {
+        return view.contains("settings") && menu.player().mayBuild();
     }
 
     private List<Column.Row> rows() {
-        if (!choosing) return AlarmColumns.rows(doorView(), (k, a) -> tr(k, a));
+        if (!choosing) return AlarmColumns.rows(doorView(), canEdit(), (k, a) -> tr(k, a));
         var choices = new ArrayList<ControlColumns.Choice>();
         for (var t : inputs())
             choices.add(new ControlColumns.Choice("sensor:" + t.getUUID("id"), t.getString("label"), t.getUUID("id").equals(draft.sensor)));
-        return AlarmColumns.choices(choices, view.getInt("inputPage"), Math.max(1, view.getInt("inputPages")), (k, a) -> tr(k, a));
+        return AlarmColumns.choices(choices, view.getInt("inputPage"), requestedPage, Math.max(1, view.getInt("inputPages")), (k, a) -> tr(k, a));
     }
 
     /** What the widgets show and where they stand: a change rebuilds them. */
     private String signature() {
         var v = doorView();
-        return choosing + "|" + inputs().size() + "|" + view.getInt("inputPage") + "|" + v.enabled() + v.anyAlarm() + v.alarmChannel() + v.above() + "|" + v.unit()
-                + "|" + draft.sensor + "|" + pending + "|" + reply + "|" + !v.reading().isEmpty();
+        return choosing + "|" + inputs().stream().map(t -> t.getUUID("id")).toList() + "|" + view.getInt("inputPage") + "|"
+                + view.getInt("inputPages") + "|" + v.enabled() + v.anyAlarm() + v.alarmChannel() + v.above() + "|" + v.unit()
+                + "|" + draft.sensor + "|" + view.getLong("revision") + "|" + submitted.isEmpty() + "|" + reply + "|" + !v.reading().isEmpty()
+                + "|" + canEdit();
     }
 
     @Override
@@ -193,11 +210,13 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         var rows = rows();
         door.layout(new Rect(10, DialogColumns.TOP, WIDTH - 20, imageHeight - DialogColumns.TOP - DialogColumns.FOOTER), rows, m);
         door.place(rows, m);
-        door.keep(this::field, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AlarmBeaconScreen::skin)));
+        door.keep(this::field, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AlarmBeaconScreen::skin)),
+                (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, AlarmBeaconScreen::skin,
+                        () -> !submitted.isEmpty(), this::act)));
         var footer = DialogColumns.footer(WIDTH, imageHeight, 1);
         var apply = addRenderableWidget(new SkinButton(leftPos + footer.get(0).x(), topPos + footer.get(0).y(), footer.get(0).w(), footer.get(0).h(),
                 Component.literal(tr("alarm_beacon.apply")), b -> apply(), AlarmBeaconScreen::skin).primary(true));
-        apply.active = !pending && view.contains("settings") && menu.player().mayBuild();
+        apply.active = canEdit();
         var help = tour.key(ScreenTours.help(imageWidth).moved(leftPos, topPos), AlarmBeaconScreen::skin);
         if (help != null) addRenderableWidget(help);
         door.place(leftPos, topPos);
@@ -219,26 +238,38 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         box.setResponder(v -> {
             if (name) draft.name = v;
             else draft.threshold = v;
-            dirty = true;
+            changed();
         });
         if (f.hint() != null) box.setTooltip(Tooltip.create(Component.literal(f.hint())));
         return addRenderableWidget(box);
     }
 
+    private void changed() {
+        dirty = true;
+        generation++;
+    }
+
     private void act(String key) {
-        if (key.equals("input")) {
+        if (key.equals("off") || key.equals("on")) {
+            if (!canEdit()) return;
+            changed();
+            draft.enabled = key.equals("on");
+        } else if (key.equals("input")) {
             choosing = true;
             door.reset();
         } else if (key.equals("back")) {
             choosing = false;
             door.reset();
         } else if (key.startsWith("inputs:")) {
-            int page = view.getInt("inputPage") + (key.endsWith("next") ? 1 : -1);
-            ControlNetwork.browse(menu.containerId, 0, Math.max(0, page));
+            int lastPage = Math.max(0, view.getInt("inputPages") - 1);
+            int direction = key.endsWith("next") ? 1 : -1;
+            requestedPage = Math.clamp(Math.clamp(requestedPage, 0, lastPage) + direction, 0, lastPage);
+            ControlNetwork.browse(menu.containerId, 0, requestedPage);
+            rebuildWidgets();
+            return;
         } else {
-            dirty = true;
+            changed();
             switch (key) {
-                case "off", "on" -> draft.enabled = key.equals("on");
                 case "source:input" -> draft.anyAlarm = false;
                 case "source:any" -> {
                     draft.anyAlarm = true;
@@ -270,7 +301,7 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
     }
 
     private void apply() {
-        if (pending || !view.contains("settings")) return;
+        if (!canEdit()) return;
         if (draft.enabled && !draft.anyAlarm && draft.sensor == null) {
             reply = tr("alarm_beacon.no_inputs");
             rebuildWidgets();
@@ -280,8 +311,10 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
             double threshold = draft.anyAlarm ? 0 : display(draft.unit).si(Double.parseDouble(draft.threshold.replace(",", "").strip()));
             var settings = new AlarmSettings(draft.name, draft.enabled, draft.anyAlarm ? AlarmSettings.Source.ANY_ALARM : AlarmSettings.Source.INPUT,
                     draft.anyAlarm ? null : draft.sensor, draft.unit, draft.above ? AlarmSettings.Comparison.ABOVE : AlarmSettings.Comparison.BELOW, threshold);
-            ControlNetwork.editAlarm(menu.containerId, menu.alarm(), draft.revision, settings);
-            pending = true;
+            long request = ++requestSequence;
+            submitted.put(request, generation);
+            reply = "";
+            ControlNetwork.editAlarm(menu.containerId, request, menu.alarm(), draft.revision, settings);
         } catch (IllegalArgumentException invalid) {
             reply = tr("control.invalid");
         }
@@ -292,7 +325,7 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
     protected void containerTick() {
         super.containerTick();
         receive();
-        if (!signature.equals(signature())) rebuildWidgets();
+        if (!signature.equals(signature())) door.rebuildKeepingEntry(this, this::rebuildWidgets);
     }
 
     @Override

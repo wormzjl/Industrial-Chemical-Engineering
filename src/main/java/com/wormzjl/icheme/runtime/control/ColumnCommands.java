@@ -5,9 +5,7 @@ import java.util.Objects;
 
 /**
  * A DCS's column page (batch 2026-11-10-column-failure-modes, W6.2): the commands a console sends to a column whose data
- * socket its bus reaches. A command is queued like a controller edit and runs on the control cadence: the console must be
- * a DCS, its player may build, its bus must reach the column; then the column's own Operation actions run at its origin
- * (Start, Stop, the set points), as the column's tab sends them.
+ * socket its bus reaches. The console's inputs join the same column queue as the Assembly screen's inputs.
  */
 public final class ColumnCommands {
     private ColumnCommands() {
@@ -16,6 +14,12 @@ public final class ColumnCommands {
     public enum Action {
         START, STOP, APPLY
     }
+
+    /** Limits outstanding requests and their replies for one open console menu. */
+    public static final int MAX_PENDING = 32;
+
+    /** The scheduled result of a specific request, which may refer to a column on another page. */
+    public record Reply(long sequence, long host, String text) {}
 
     /** What a console asks of column host {@code host}; {@code values} in {@code AssemblyNetwork.OperationPayload}'s order, APPLY only. */
     public record Command(long host, Action action, List<Double> values) {
@@ -38,12 +42,12 @@ public final class ColumnCommands {
         String setpoints(long host, List<Double> values);
     }
 
-    public static final String APPLIED = "APPLIED", NO_DATA_LINK = "NO DATA LINK", NOT_A_DCS = "NOT A DCS", CHANGED = "SETTINGS CHANGED: APPLY AGAIN";
+    public static final String APPLIED = "APPLIED", NO_DATA_LINK = "NO DATA LINK", NOT_A_DCS = "NOT A DCS",
+            CHANGED = "SETTINGS CHANGED: APPLY AGAIN", BUSY = "BUSY: APPLY AGAIN";
 
     /**
-     * Runs {@code c} for a console: {@code dcs} whether it is a DCS, {@code allowed} whether its menu is open and its player
-     * may build, {@code wired} whether its bus reaches the column's data socket. Returns the console's answer: APPLIED, or
-     * the refusal.
+     * Runs {@code c} for an authorized operator: {@code dcs} whether the console still exists, {@code allowed} whether the
+     * request had permission, {@code wired} whether the bus still reaches the column's data socket.
      */
     public static String run(boolean dcs, boolean allowed, boolean wired, Command c, Door door) {
         if (!dcs) return NOT_A_DCS;
@@ -52,8 +56,12 @@ public final class ColumnCommands {
         String refusal = switch (c.action()) {
             case START -> door.start(c.host());
             case STOP -> {
-                door.stop(c.host());
-                yield null;
+                try {
+                    door.stop(c.host());
+                    yield null;
+                } catch (IllegalArgumentException | IllegalStateException refused) {
+                    yield refused.getMessage() == null ? "The column could not stop" : refused.getMessage();
+                }
             }
             case APPLY -> door.setpoints(c.host(), c.values());
         };

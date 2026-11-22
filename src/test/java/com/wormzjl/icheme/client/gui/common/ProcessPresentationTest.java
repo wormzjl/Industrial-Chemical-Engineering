@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.ProcessUi.NumericDraft;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
+import com.wormzjl.icheme.science.material.MaterialName;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,6 +34,15 @@ class ProcessPresentationTest {
         var unit=TemperatureUnit.CELSIUS;assertEquals("°C",unit.symbol());assertEquals(25,unit.display(298.15),1e-12);
         assertEquals(298.15,unit.kelvin(25),1e-12);assertEquals("K",unit.next().symbol());assertEquals(unit,unit.next().next());
     }
+    @Test void petroleumFractionKeepsItsCutAndShowsItsEstimateOnlyInDetailedMode() {
+        var estimated = new MaterialName("Cut", "test.cut", "Heavy cut", "petroleum_fraction", 373.15, 473.15, true);
+        var measured = new MaterialName("Cut", "test.cut", "Heavy cut", "petroleum_fraction", 373.15, 473.15, false);
+        String name = "Heavy cut, NBP 100.0–200.0°C";
+        assertEquals(name, ProcessUi.materialName(estimated, InformationDetail.NORMAL));
+        assertEquals(name + " (estimated)", ProcessUi.materialName(estimated, InformationDetail.DETAILED));
+        assertEquals(name, ProcessUi.materialName(measured, InformationDetail.DETAILED));
+    }
+
     @Test void conciseDraftPreservesUntouchedPrecisionAndSmallDiameters(){
         var value=new NumericDraft(123.456789);assertEquals("123.5",value.text());assertEquals(123.456789,value.value());
         value.text("124.0");assertEquals(124,value.value());

@@ -340,6 +340,115 @@ class KitLayoutTest {
         assertEquals(List.of("Mass flow", "kg/min"), flows.texts().subList(0, flows.lead()), "the label's words and the unit, each whole");
     }
 
+    @Test
+    void aWiderSuffixKeepsLongUnitsAfterAlignedValuesWhenLabelsStack() {
+        var settings = new Column.Group("Set points", null, List.of(
+                new Column.Field("feed", "Feed flow", "kmol/min", null),
+                new Column.Field("reflux", "Reflux ratio", "mol/mol", null),
+                new Column.Reading("duty", "Reboiler energy", "31.2", "kJ/mol", null)), 50);
+        for (int width : new int[]{140, 188, 300}) {
+            var placed = Column.place(List.of(settings), 0, 0, width, M, Column.Metrics.COMPACT);
+            var slots = placed.slots();
+            int boxX = slots.get("feed").x();
+            assertEquals(boxX, slots.get("reflux").x());
+            assertEquals(boxX, slots.get("duty").x());
+            assertEquals(width == 140, slots.get("feed").y() > placed.rows().get(1).rect().y());
+            for (var row : placed.rows().subList(1, 4)) {
+                var box = row.slots().values().iterator().next();
+                assertEquals(Column.BOX, box.w());
+                assertEquals(50, row.rect().right() - box.right() - 3);
+                assertTrue(M.width(row.texts().getLast()) <= 50);
+            }
+            assertEquals("kmol/min", placed.rows().get(1).texts().getLast());
+            assertEquals("mol/mol", placed.rows().get(2).texts().getLast());
+            assertEquals("kJ/mol", placed.rows().get(3).texts().getLast());
+        }
+    }
+
+    @Test
+    void longRatioUnitsWrapBesideAlignedValuesInTheRegularFont() {
+        var rows = List.<Column.Row>of(new Column.Reading("fouling", "Fouling", "0.2", "m²K/kW", null),
+                new Column.Gauge("gas", "Gas", .5, 0, "50.0", "kg/min", null),
+                new Column.Field("target", "Target", "kg/s", null),
+                new Column.Reading("flow", "Flow", "1.1", "kmol/hour", null));
+        var standard = Column.place(List.of(new Column.Group("Standard", null, rows, 36)), 7, 8, 140, M);
+        var layout = new Column.Metrics(Measure.LINE, Column.WIDGET, Column.WIDGET, 8);
+        var wrapped = Column.place(List.of(new Column.Group("Wrapped", null, rows, 24, true)), 7, 8, 140, M, layout);
+        var fouling = wrapped.rows().get(1);
+        var gas = wrapped.rows().get(2);
+        var target = wrapped.rows().get(3);
+        var flow = wrapped.rows().get(4);
+
+        int boxX = wrapped.slots().get("fouling").x();
+        int suffixX = boxX + Column.BOX + 3;
+        assertEquals(12, boxX - standard.slots().get("fouling").x());
+        assertTrue(wrapped.slots().values().stream().allMatch(box -> box.x() == boxX && box.w() == Column.BOX));
+        assertEquals(List.of("m²K/kW"), standard.rows().get(1).unitLines());
+        assertEquals(List.of("m²K", "/kW"), fouling.unitLines());
+        assertEquals("m²K/kW", fouling.texts().getLast());
+        assertEquals(18, fouling.unitWidth(M));
+        assertEquals(List.of("kg", "/min"), gas.unitLines());
+        assertEquals("kg/min", gas.texts().getLast());
+        assertEquals(24, gas.unitWidth(M));
+        assertEquals(List.of("kg/s"), target.unitLines(), "a short ratio already fits intact");
+        for (var placed : List.of(fouling, gas, target)) {
+            assertEquals(suffixX, placed.unitSlot().x());
+            assertEquals(24, placed.unitSlot().w());
+            assertTrue(placed.unitSlot().inside(placed.rect()));
+        }
+        assertEquals(wrapped.slots().get("fouling").y(), fouling.unitSlot().y());
+        assertEquals(wrapped.slots().get("gas").y(), gas.unitSlot().y());
+        assertEquals(2 * Measure.LINE, fouling.rect().h(), "the unit needs two lines in this row");
+        assertEquals(2 * Measure.LINE, gas.rect().h(), "the shorter gauge row grows to fit");
+        assertEquals(Column.WIDGET, target.rect().h(), "a one-line suffix keeps the requested row height");
+        assertNull(flow.unitSlot(), "the denominator is too wide to split beside the box");
+        assertEquals(List.of("Flow", "kmol/hour"), flow.texts().subList(0, flow.lead()));
+
+        record DrawnText(String value, int x, int y, int colour) {}
+        var calls = new ArrayList<DrawnText>();
+        var canvas = new Canvas() {
+            @Override
+            public Measure measure() {
+                return M;
+            }
+
+            @Override
+            public void fill(int x0, int y0, int x1, int y1, int argb) {
+            }
+
+            @Override
+            public void text(String text, int x, int y, int argb) {
+                calls.add(new DrawnText(text, x, y, argb));
+            }
+
+            @Override
+            public void text(String text, float x, float y, float scale, int argb) {
+                fail("Column text uses the regular font: " + text);
+            }
+
+            @Override
+            public void clip(Rect area) {
+            }
+
+            @Override
+            public void unclip() {
+            }
+        };
+        int scroll = -7;
+        var skin = PanelSkin.LIGHT;
+        wrapped.draw(canvas, scroll, skin);
+        int colour = skin.tone(Palette.MUTED);
+        int foulingY = fouling.unitSlot().y() + scroll;
+        int gasY = gas.unitSlot().y() + scroll;
+        assertEquals(List.of(
+                new DrawnText("m²K", suffixX, foulingY, colour),
+                new DrawnText("/kW", suffixX, foulingY + Measure.LINE, colour),
+                new DrawnText("kg", suffixX, gasY, colour),
+                new DrawnText("/min", suffixX, gasY + Measure.LINE, colour),
+                new DrawnText("kg/s", suffixX, target.unitSlot().y() + scroll, colour)),
+                calls.stream().filter(call -> call.x() == suffixX && !call.value().isEmpty()).toList());
+    }
+
     /**
      * Batch 2026-11-17-dynamic-settling (owner: "C: bars and section"): a gauge is a label, a bar in its colour and a value
      * in a meter's box place with its unit after it. A group's bars start after its widest gauge label and end at one x;

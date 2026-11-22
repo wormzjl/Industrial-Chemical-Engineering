@@ -48,6 +48,37 @@ class IslandCoordinatorTest {
         var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(id,0,model.initialNitrogenCharge(1,298.15,101325,()->{}))),List.of());
         coordinator.register(new IslandCoordinator.Snapshot(id,0,graph,new IslandClock.Snapshot(online,committed,0,100),Optional.empty(),"READY"),model);
     }
+
+    @Test void aCertificateMaterialisesOnlyThroughThePaidShaftInput() {
+        var certifiedDispatch=new FakeDispatch();
+        var certified=new IslandCoordinator(certifiedDispatch,publications::add,time::get,
+                new IslandCoordinator.Settings(1000,750,64,false).withCertificates(CertificatePolicy.defaults()));
+        long paidThrough=550;
+        var accepted=new ArrayList<Long>();
+        certified.shafts(new IslandCoordinator.Shafts() {
+            @Override public Map<Long,ShaftPlan> plans(long id,PassiveNetwork graph){return Map.of();}
+            @Override public long inputThrough(long id,long tick){return tick<paidThrough?paidThrough:Long.MAX_VALUE;}
+            @Override public boolean transientInput(long id){return true;}
+            @Override public void booked(long id,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result){accepted.add(end);}
+            @Override public void decide(){}
+        });
+        var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(1,298.15,101325,()->{}))),List.of());
+        certified.register(new IslandCoordinator.Snapshot(1,0,graph,new IslandClock.Snapshot(1000,0,0,100),Optional.empty(),"READY"),model);
+        certified.pump();
+        while(certified.observe(1).certificate().isEmpty() && accepted.size()<5){
+            long request=certifiedDispatch.attempts.keySet().iterator().next();
+            certifiedDispatch.finish(certified,request);
+            certified.pump();
+        }
+        assertTrue(certified.observe(1).certificate().isPresent());
+        assertTrue(certified.observe(1).certificate().orElseThrow().saved().isEmpty());
+        assertEquals(paidThrough,certified.snapshot(1).clock().committedTick());
+        assertEquals(paidThrough,accepted.getLast());
+        assertTrue(certified.observe(1).certificate().isEmpty());
+        certified.snapshot(1);
+        assertEquals(1,accepted.stream().filter(tick->tick==paidThrough).count());
+    }
+
     @Test void nonblockingBarrierCommitsACompleteRoundAndThenCatchesUpFairly() {
         register(1,900,0);register(2,900,0);coordinator.pump();
         dispatch.finish(1);coordinator.pump();assertEquals(0,coordinator.snapshot(1).clock().committedTick());assertTrue(publications.isEmpty());

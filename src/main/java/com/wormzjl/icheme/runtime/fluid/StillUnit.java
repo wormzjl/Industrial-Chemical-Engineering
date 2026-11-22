@@ -13,7 +13,7 @@ import java.util.Objects;
  * outlets (generators carrying the still's outlet valve) and its liquid burners (a void at FUEL); 0 for one it has not.</li>
  * <li>Its design as built: the pot's volume, heater, built-in condenser and column trays (0 for none).</li>
  * <li>The head's two accounts: what reached the head and has not yet left by DISTILLATE or VENT (moles per world component,
- * energy J, at the vapour's enthalpy as it left the pot), and their tags by id ({@link AccountTags}, facts schema 34, batch
+ * energy J, at the vapour's enthalpy as it left the pot), and their tags by id ({@link AccountTags}, facts schema 37, batch
  * 2026-11-16-solute-reaction-system WP7b; null states none: the moles at the default profile).</li>
  * <li>The fire: the heat left in the burning item (J; a solid heater), the firing (0 to 1 of the rating: the damper, the
  * burners' setting or the power setting) and the reflux valve (the reflux ratio, {@code +Infinity} closed).</li>

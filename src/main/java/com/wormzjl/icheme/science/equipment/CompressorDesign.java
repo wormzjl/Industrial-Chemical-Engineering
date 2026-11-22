@@ -85,6 +85,7 @@ final class CompressorDesign extends UnitDesign {
      */
     @Override
     void build(ProcessUnit u) {
+        var pipework = u.mesh.pipework();
         var c = Compressor.of(u.shape.diameter(), (int) u.shape.tangentLength());
         int throwCount = c.throwCount(), h = u.shape.support();
         double b = c.bore(), yc = h + c.crank(), ds = c.suction(), dd = c.discharge(), cyl = c.cylinder(), lc = c.cylinderLength(), gh = c.guide(), piece = c.piece();
@@ -178,10 +179,10 @@ final class CompressorDesign extends UnitDesign {
                     }
             // The necks to the bottles; the outboard support under the head.
             var up = Frame.of(new double[]{xb, 0, z}, 1, 1);
-            u.mesh.prism(up, neck, yc + cyl / 2 - .05, ysb - .45 * ds, 12, Material.PIPE);
-            u.mesh.ring(up, neck, 1.6 * neck, yc + cyl / 2 + .05, yc + cyl / 2 + .09, 12, 3, Material.FLANGE);
-            u.mesh.prism(up, neck, ydb + .45 * dd, yc - cyl / 2 + .05, 12, Material.PIPE);
-            u.mesh.ring(up, neck, 1.6 * neck, yc - cyl / 2 - .09, yc - cyl / 2 - .05, 12, 3, Material.FLANGE);
+            pipework.prism(up, neck, yc + cyl / 2 - .05, ysb - .45 * ds, 12, Material.PIPE);
+            pipework.ring(up, neck, 1.6 * neck, yc + cyl / 2 + .05, yc + cyl / 2 + .09, 12, 3, Material.FLANGE);
+            pipework.prism(up, neck, ydb + .45 * dd, yc - cyl / 2 + .05, 12, Material.PIPE);
+            pipework.ring(up, neck, 1.6 * neck, yc - cyl / 2 - .09, yc - cyl / 2 - .05, 12, 3, Material.FLANGE);
             double xs = xb + sx * (lc / 2 + .04);
             u.box(new double[]{xs - .04, .03, z - .2 * cyl}, new double[]{xs + .04, yc - .4 * cyl, z + .2 * cyl}, Material.STEELWORK, true);
             u.box(new double[]{xs - .12, 0, z - .2 * cyl - .06}, new double[]{xs + .12, .03, z + .2 * cyl + .06}, Material.STEELWORK, false);

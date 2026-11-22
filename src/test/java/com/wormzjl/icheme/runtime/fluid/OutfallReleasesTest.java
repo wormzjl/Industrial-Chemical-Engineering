@@ -146,10 +146,10 @@ class OutfallReleasesTest {
         double share = s.volatileShare(pc);
         assertTrue(share < 1e-6, "a heavy cut barely evaporates at 25 C: " + share);
         releases().booked(7, 0, SPAN, result(new ConservativeTransport.BoundaryTransfer(OUTFALL, stream, 0, SolidInventory.EMPTY, 0, EXCHANGE)));
-        // Hand numbers: 2.792 mol/s of a 358 g/mol cut at 1 100 ppm: toxic 2 538 air-mol per s on the ground, 3.1e-4 per s to the air.
-        assertEquals(moles * share / 1100e-6, sum(Channel.TOXIC), 1e-9 * moles / 1100e-6, "the air: the volatile share alone, as a spill");
-        assertEquals(moles * (1 - share) / 1100e-6, ground(Channel.TOXIC), 1e-9 * moles / 1100e-6, "the ground: the rest");
-        assertEquals(2538, ground(Channel.TOXIC) / SECONDS, 3);
+        // Hand numbers: 2.792 mol/s of a 358 g/mol cut at 4 000 ppm: about 698 air-mol per s on the ground and 8.5e-5 in the air.
+        assertEquals(moles * share / 4000e-6, sum(Channel.TOXIC), 1e-9 * moles / 4000e-6, "the air: the volatile share alone, as a spill");
+        assertEquals(moles * (1 - share) / 4000e-6, ground(Channel.TOXIC), 1e-9 * moles / 4000e-6, "the ground: the rest");
+        assertEquals(698, ground(Channel.TOXIC) / SECONDS, 1);
         assertTrue(sum(Channel.TOXIC) / SECONDS < 1e-3, "about nothing to the air: " + sum(Channel.TOXIC) / SECONDS);
         // The ground keeps the cut itself (batch 2026-11-18-ground-pollution), in moles.
         assertEquals(1, deposited.size());
@@ -159,7 +159,7 @@ class OutfallReleasesTest {
         assertEquals(flammable, sum(Channel.COMBUSTIBLE), 1e-12, "liquid that did not evaporate makes no flammable cloud: its volatile share only");
         assertTrue(flammable / SECONDS < 1e-3, "a negligible cloud: " + flammable / SECONDS);
         // An open tank's spill of the same stream books its volatile share only.
-        assertEquals(moles * share / 1100e-6, s.toxic(s.volatileMoles(negated(stream))), 1e-9 * moles / 1100e-6);
+        assertEquals(moles * share / 4000e-6, s.toxic(s.volatileMoles(negated(stream))), 1e-9 * moles / 4000e-6);
         System.out.printf(Locale.ROOT, "OUTFALL heavy cut: air toxic %.4e /s (share %.3e), combustible %.4e /s; ground toxic %.4e /s%n", sum(Channel.TOXIC) / SECONDS, share, flammable / SECONDS, ground(Channel.TOXIC) / SECONDS);
     }
 
@@ -176,13 +176,13 @@ class OutfallReleasesTest {
                 new ConservativeTransport.BoundaryTransfer(VOID, m.clone(), 0, solids, -1, EXCHANGE)));
         double ammonia = s.volatileShare(index("Ammonia")), cut = s.volatileShare(index("crude_pc08"));
         // The air: H2S whole, the cut's and ammonia's volatile shares, combustible of the vapour only; no particulate.
-        assertEquals(1 / 100e-6 + 2 * cut / 1100e-6, sum(Channel.TOXIC), 1e-9 * 1e4);
+        assertEquals(1 / 100e-6 + 2 * cut / 4000e-6, sum(Channel.TOXIC), 1e-9 * 1e4);
         assertEquals(3 * ammonia / 300e-6, sum(Channel.CORROSIVE), 1e-9 * 1e4, "ammonia's volatile share " + ammonia);
         double combustible = s.combustible(s.volatileMoles(negated(m)));
         assertEquals(combustible, sum(Channel.COMBUSTIBLE), 1e-12 + 1e-9 * combustible, "the volatile share only");
         assertEquals(0, sum(Channel.PARTICULATE), "a liquid sets its solids down: none airborne");
         // The ground: the rest of the cut and of the ammonia, and the sand; nothing combustible.
-        assertEquals(2 * (1 - cut) / 1100e-6, ground(Channel.TOXIC), 1e-9 * 1e4);
+        assertEquals(2 * (1 - cut) / 4000e-6, ground(Channel.TOXIC), 1e-9 * 1e4);
         assertEquals(3 * (1 - ammonia) / 300e-6, ground(Channel.CORROSIVE), 1e-9 * 1e4);
         assertEquals(HazardStandard.particulate(.2), ground(Channel.PARTICULATE), 1e-9 * HazardStandard.particulate(.2));
         assertEquals(0, ground(Channel.COMBUSTIBLE));

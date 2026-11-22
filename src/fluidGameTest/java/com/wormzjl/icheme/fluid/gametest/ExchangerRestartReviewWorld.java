@@ -1,13 +1,10 @@
 package com.wormzjl.icheme.fluid.gametest;
 
-import com.wormzjl.icheme.runtime.assembly.AssemblyService;
-import com.wormzjl.icheme.runtime.assembly.AssemblyStore;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
-import com.wormzjl.icheme.science.assembly.ExchangerBlueprint;
-import com.wormzjl.icheme.science.equipment.HeatSides;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
-import com.wormzjl.icheme.science.fluid.network.ExchangerRelay;
+import com.wormzjl.icheme.science.fluid.network.HeatControl;
 import com.wormzjl.icheme.testworld.PlantBuilder;
 import com.wormzjl.icheme.world.level.block.Positions;
 import net.minecraft.core.BlockPos;
@@ -32,18 +29,15 @@ public final class ExchangerRestartReviewWorld {
     public static void prepareAnUnloadedExchangerWithAValidatedValve(GameTestHelper helper) {
         if (!selected(helper, PREPARE)) return;
         var level = helper.getLevel();
-        helper.assertTrue(AssemblyService.entry(level, ORIGIN) == null, "Use a fresh disposable review world for Prepare");
+        var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        helper.assertTrue(SavedEquipment.at(world, Positions.of(level, ORIGIN)) == null, "Use a fresh disposable review world for Prepare");
         var plant = new PlantBuilder(level, BASE, new BlockPos(-10, -2, -10), new BlockPos(24, 16, 16));
-        ExchangerChunkGameTests.buildBypass(plant, false);
-        long shell = plant.side(HeatSides.Side.SHELL);
-        long valve = plant.world.at(plant.position(plant.bypassValve)).orElseThrow().device().id();
+        var station = ExchangerChunkGameTests.buildBypass(plant, false);
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(plant.valvesInstalled(), "Waiting for the bypass valve"))
-                .thenExecute(() -> ExchangerChunkGameTests.setBypass(helper, plant, shell, valve))
-                .thenExecute(() -> {
-                    ExchangerChunkGameTests.checkBypass(helper, plant, shell, valve);
-                    plant.release();
-                })
+                .thenWaitUntil(() -> helper.assertTrue(ExchangerChunkGameTests.armed(station), "Waiting for the paired station"))
+                .thenExecute(() -> ExchangerChunkGameTests.setBypass(station))
+                .thenWaitUntil(() -> helper.assertTrue(ExchangerChunkGameTests.automatic(station), "Waiting for the paired target"))
+                .thenExecute(plant::release)
                 .thenWaitUntil(() -> helper.assertTrue(ShapeRasterizer.fluidCells(plant.column.shape()).stream().noneMatch(c ->
                         FixtureChunks.full(level, FixtureChunks.at(ORIGIN, c))), "Waiting for the exchanger to unload"))
                 .thenExecute(() -> level.save(null, true, false))
@@ -64,20 +58,25 @@ public final class ExchangerRestartReviewWorld {
 
     private static void requireRestored(ServerLevel level) {
         var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
-        var stored = AssemblyService.entry(level, ORIGIN);
-        if (stored == null || stored.status() != AssemblyStore.Status.COMPLETE)
-            throw new IllegalStateException("The cold fixture must open the complete report saved by Prepare");
         var shape = SavedEquipment.at(world, Positions.of(level, ORIGIN));
-        if (shape == null) throw new IllegalStateException("The cold fixture lost its exchanger shape");
+        var route = shape == null ? null : ExchangerBypassRoute.of(shape);
+        if (route == null) throw new IllegalStateException("The cold fixture lost its paired bypass");
         var nodes = ShapeRasterizer.fluidCells(shape).stream().map(c -> FixtureChunks.at(ORIGIN, c)).toList();
         long shell = world.at(Positions.of(level, nodes.get(1))).orElseThrow().device().id();
-        var slot = stored.report().slot(ExchangerBlueprint.bypassValve(HeatSides.Side.SHELL));
-        var at = BlockPos.of(slot.member());
-        long valve = world.at(Positions.of(level, at)).orElseThrow().device().id();
-        if (nodes.stream().anyMatch(n -> FixtureChunks.full(level, n)) || FixtureChunks.full(level, at))
-            throw new IllegalStateException("The cold exchanger or valve chunk was loaded");
-        if (!ExchangerRelay.Operation.bypass(valve).equals(world.exchangerOperation(shell)))
-            throw new IllegalStateException("The saved report did not assign the bypass valve before the first engine decision");
+        var bypass = FixtureChunks.at(ORIGIN, route.valve());
+        var passage = FixtureChunks.at(ORIGIN, route.exchangerValve());
+        long bypassId = world.at(Positions.of(level, bypass)).orElseThrow().device().id();
+        long passageId = world.at(Positions.of(level, passage)).orElseThrow().device().id();
+        if (nodes.stream().anyMatch(n -> FixtureChunks.full(level, n))
+                || FixtureChunks.full(level, bypass) || FixtureChunks.full(level, passage))
+            throw new IllegalStateException("The cold exchanger or a valve chunk was loaded");
+        var operation = world.exchangerOperation(shell);
+        var trim = operation == null ? null : operation.physicalBypass();
+        if (trim == null || trim.valve() != bypassId || trim.exchangerValve() != passageId
+                || trim.feed() == null || trim.product() == null || trim.controller() == null
+                || trim.controller().target() != HeatControl.Target.OUTLET_TEMPERATURE
+                || trim.controller().value() != ExchangerChunkGameTests.TARGET)
+            throw new IllegalStateException("The paired valves and temperature target were not restored before the first engine decision");
     }
 
     private static boolean selected(GameTestHelper helper, String batch) {

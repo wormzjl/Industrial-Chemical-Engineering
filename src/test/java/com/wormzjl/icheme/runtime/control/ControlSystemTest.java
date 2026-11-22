@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.runtime.fluid.ConverterUnit;
 import com.wormzjl.icheme.runtime.fluid.Converters;
 import com.wormzjl.icheme.runtime.fluid.EquipmentAlarm;
@@ -12,9 +13,12 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.equipment.ConduitGeometry;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.world.inventory.ControlMenuCommands;
 
+import io.netty.buffer.Unpooled;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 
 import org.junit.jupiter.api.Test;
 
@@ -73,8 +77,13 @@ class ControlSystemTest {
                 Instrument.Availability.AVAILABLE);
         alarms.run(inputs, Map.of(input.instance(), raised));
         assertEquals(AlarmLaw.Status.ACTIVE, alarms.status(panel.id()));
-        alarms.acknowledge(panel.id());
+        var acknowledgements = new ArrayList<Boolean>();
+        assertTrue(alarms.acknowledge(panel.id(), acknowledgements::add));
+        assertTrue(acknowledgements.isEmpty());
+        alarms.applyEdits(inputs);
+        assertTrue(acknowledgements.isEmpty());
         alarms.run(inputs, Map.of(input.instance(), raised));
+        assertEquals(List.of(true), acknowledgements);
         assertEquals(AlarmLaw.Status.ACKNOWLEDGED, alarms.status(panel.id()));
         alarms.run(inputs, Map.of(input.instance(), clear));
         assertEquals(AlarmLaw.Status.CLEAR, alarms.status(panel.id()));
@@ -585,6 +594,20 @@ class ControlSystemTest {
         assertThrows(IllegalArgumentException.class, () -> new ColumnCommands.Command(12, ColumnCommands.Action.APPLY, Collections.nCopies(65, 1.0)));
     }
 
+    @Test
+    void aDcsColumnCommandCarriesItsMenuRequestAndTarget() {
+        var command = new ColumnCommands.Command(129, ColumnCommands.Action.APPLY, List.of(30.0, 318.15));
+        var sent = new ControlNetwork.ColumnCommand(7, 8193, command);
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            ControlNetwork.ColumnCommand.CODEC.encode(buffer, sent);
+            assertEquals(sent, ControlNetwork.ColumnCommand.CODEC.decode(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
     /** A feed-rate loop's plan (W6.3): a flow target over the feed's molar mass; a level loop's volume flow at the feed's density over it. */
     @Test
     void aColumnLoopPlansTheFeedInMolesPerSecond() {
@@ -606,38 +629,97 @@ class ControlSystemTest {
         assertTrue(Double.isNaN(ControlLaw.feedDensity(0, 0)), "nothing flowing: no density");
     }
 
-    /**
-     * A DCS's converter page (batch 2026-11-12-fluid-conversion, W4): a console whose bus reaches the converter changes one
-     * setting of its next settings and queues them; one with no data link, a controller box or a closed menu is refused and
-     * the converter sees nothing.
-     */
     @Test
-    void aDcsConverterCommandReachesTheConverterOnlyOverItsDataLink() {
-        var queued = new ArrayList<String>();
-        var next = new Converters.Settings[] {new Converters.Settings(ConverterUnit.Mode.OFF, 5, .05, new double[] {Double.NaN, Double.NaN, Double.NaN, Double.NaN})};
-        var door = new ConverterCommands.Door() {
-            @Override public Converters.Settings settings(long host) { return host == 12 ? next[0] : null; }
-            @Override public String apply(long host, Converters.Settings s) { queued.add(host + " " + s.mode() + " " + s.rate() + " " + s.deadband() + " " + Arrays.toString(s.thresholds())); next[0] = s; return null; }
-        };
+    void aDcsConverterFormChangesEveryFieldTogetherAndKeepsTheMode() {
+        var initial = new Converters.Settings(ConverterUnit.Mode.OFF, 5, .05,
+                new double[] {Double.NaN, Double.NaN, Double.NaN, Double.NaN});
         var balance = new ConverterCommands.Command(12, ConverterCommands.Action.SET_MODE, ConverterUnit.Mode.BALANCE, List.of());
-        assertEquals(ColumnCommands.NO_DATA_LINK, ConverterCommands.run(true, true, false, balance, door));
-        assertEquals(ColumnCommands.NOT_A_DCS, ConverterCommands.run(false, true, true, balance, door));
-        assertEquals(ColumnCommands.CHANGED, ConverterCommands.run(true, false, true, balance, door));
-        assertEquals(List.of(), queued, "a refused command reaches no converter");
-        assertEquals(ConverterCommands.NO_CONVERTER, ConverterCommands.run(true, true, true, new ConverterCommands.Command(13, ConverterCommands.Action.SET_MODE, ConverterUnit.Mode.OFF, List.of()), door));
-        assertEquals(ColumnCommands.APPLIED, ConverterCommands.run(true, true, true, balance, door));
-        assertEquals(ColumnCommands.APPLIED, ConverterCommands.run(true, true, true, new ConverterCommands.Command(12, ConverterCommands.Action.SET_RATE, null, List.of(2.5)), door));
-        assertEquals(ColumnCommands.APPLIED, ConverterCommands.run(true, true, true, new ConverterCommands.Command(12, ConverterCommands.Action.SET_DEADBAND, null, List.of(.1)), door));
-        assertEquals(ColumnCommands.APPLIED, ConverterCommands.run(true, true, true, new ConverterCommands.Command(12, ConverterCommands.Action.SET_THRESHOLDS, null, List.of(.9, .1, -1.0, -1.0)), door));
-        assertEquals(List.of("12 BALANCE 5.0 0.05 [NaN, NaN, NaN, NaN]", "12 BALANCE 2.5 0.05 [NaN, NaN, NaN, NaN]", "12 BALANCE 2.5 0.1 [NaN, NaN, NaN, NaN]",
-                "12 BALANCE 2.5 0.1 [0.9, 0.1, -1.0, -1.0]"), queued, "each command changes its own field of the settings already queued");
-        var clamped = next[0].clamped(2);
-        assertEquals(2, clamped.rate(), 0, "the rate is clamped to the rated flow");
-        assertTrue(Double.isNaN(clamped.thresholds()[ConverterUnit.FORGE_HIGH]), "a negative threshold is none");
+        var balanced = balance.settings(initial);
+        assertEquals(ConverterUnit.Mode.BALANCE, balanced.mode());
+        assertEquals(initial.rate(), balanced.rate());
+        assertArrayEquals(initial.thresholds(), balanced.thresholds());
+
+        var apply = new ConverterCommands.Command(12, ConverterCommands.Action.APPLY_BALANCE, null, List.of(2.5, .1, .9, .1, -1.0, -1.0));
+        var clamped = apply.settings(balanced).clamped(2);
+        assertEquals(ConverterUnit.Mode.BALANCE, clamped.mode());
+        assertEquals(2, clamped.rate(), 0);
+        assertEquals(.1, clamped.deadband());
+        assertArrayEquals(new double[] {.9, .1, Double.NaN, Double.NaN}, clamped.thresholds());
+
+        var otherMode = new ConverterCommands.Command(12, ConverterCommands.Action.SET_MODE, ConverterUnit.Mode.TO_FORGE, List.of());
+        var rateAndThresholds = new ConverterCommands.Command(12, ConverterCommands.Action.APPLY, null, List.of(1.0, .8, .2, -1.0, -1.0));
+        var next = rateAndThresholds.settings(otherMode.settings(clamped)).clamped(2);
+        assertEquals(ConverterUnit.Mode.TO_FORGE, next.mode());
+        assertEquals(clamped.deadband(), next.deadband(), 0);
+        assertEquals(1, next.rate(), 0);
+        assertArrayEquals(new double[] {.8, .2, Double.NaN, Double.NaN}, next.thresholds());
         assertEquals(Converters.Settings.MIN_DEADBAND, new Converters.Settings(ConverterUnit.Mode.OFF, 1, 0, new double[4]).clamped(2).deadband(), 0);
         assertEquals(Converters.Settings.MAX_DEADBAND, new Converters.Settings(ConverterUnit.Mode.OFF, 1, 2, new double[4]).clamped(2).deadband(), 0);
-        assertThrows(IllegalArgumentException.class, () -> new ConverterCommands.Command(12, ConverterCommands.Action.SET_THRESHOLDS, null, List.of(.5)));
+        assertThrows(IllegalArgumentException.class, () -> new ConverterCommands.Command(12, ConverterCommands.Action.APPLY, null, List.of(.5)));
+        assertThrows(IllegalArgumentException.class, () -> new ConverterCommands.Command(12, ConverterCommands.Action.APPLY, null, List.of(1.0, .8, Double.NaN, -1.0, -1.0)));
         assertThrows(NullPointerException.class, () -> new ConverterCommands.Command(12, ConverterCommands.Action.SET_MODE, null, List.of()));
+    }
+
+    @Test
+    void onlyThisMenusContiguousEditsAdvanceItsPublishedBaseline() {
+        var operator = new ControlMenuCommands();
+        var other = new ControlMenuCommands();
+        var panel = UUID.randomUUID();
+        assertTrue(operator.matches(panel, 6, 6));
+        operator.advanced(panel, 6, 7);
+        assertTrue(operator.matches(panel, 6, 7));
+        assertFalse(other.matches(panel, 6, 7));
+        operator.advanced(panel, 7, 8);
+        assertTrue(operator.matches(panel, 6, 8));
+        other.advanced(panel, 8, 9);
+        assertFalse(operator.matches(panel, 6, 9));
+        assertTrue(operator.matches(panel, 9, 9));
+        operator.advanced(panel, 9, 10);
+        assertFalse(operator.matches(panel, 8, 10));
+        assertTrue(operator.matches(panel, 9, 10));
+    }
+
+    @Test
+    void theLastAcceptedFormOwnsTheCadencesSettingsRevision() {
+        var first = new ControlMenuCommands();
+        var last = new ControlMenuCommands();
+        var controller = new UUID(0, 1);
+        var otherController = new UUID(0, 2);
+        var enabled = new ControlSettings("Loop", true, new UUID(0, 3), 5,
+                Sensor.Unit.METRE, 2, ControlSettings.Action.OUTLET);
+        var disabled = new ControlSettings("Loop", false, enabled.sensor(), enabled.output(),
+                enabled.unit(), enabled.target(), enabled.action());
+        var forms = new ControlEditBatch<ControlSettings>();
+
+        forms.accept(controller, 6, first, 1, disabled);
+        forms.accept(otherController, 3, first, 2, disabled);
+        assertTrue(last.matches(controller, 6, 6));
+        forms.accept(controller, 6, last, 1, enabled);
+
+        var written = new HashMap<UUID, ControlSettings>();
+        forms.apply((target, settings) -> assertNull(written.put(target, settings)));
+        assertEquals(Map.of(controller, enabled, otherController, disabled), written);
+        assertEquals(List.of(new ControlMenuCommands.Result(1, 7, ColumnCommands.APPLIED),
+                        new ControlMenuCommands.Result(2, 4, ColumnCommands.APPLIED)), first.take());
+        assertEquals(List.of(new ControlMenuCommands.Result(1, 7, ColumnCommands.APPLIED)), last.take());
+        assertFalse(first.matches(controller, 6, 7));
+        assertTrue(last.matches(controller, 6, 7));
+        assertTrue(first.matches(otherController, 3, 4));
+    }
+
+    @Test
+    void cachedListPagingUsesTheRequestedPageAndKeepsTheSelectedChoice() {
+        var choices = new ListTag();
+        for (int i = 0; i < 7; i++) {
+            var choice = new CompoundTag();
+            choice.putInt("id", i);
+            choices.add(choice);
+        }
+        assertEquals(3, ControlPublication.pageCount(choices, 3));
+        var page = ControlPublication.page(choices, 1, 3, choice -> choice.getInt("id") == 0);
+        assertEquals(List.of(3, 4, 5, 0), page.stream().map(choice -> ((CompoundTag) choice).getInt("id")).toList());
+        var end = ControlPublication.page(choices, 99, 3, choice -> choice.getInt("id") == 6);
+        assertEquals(List.of(6), end.stream().map(choice -> ((CompoundTag) choice).getInt("id")).toList());
     }
 
     /**

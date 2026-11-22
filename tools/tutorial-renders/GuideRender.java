@@ -1,16 +1,26 @@
 import com.wormzjl.icheme.client.gui.common.DeviceColumn;
+import com.wormzjl.icheme.client.gui.common.DeviceTour;
+import com.wormzjl.icheme.client.gui.common.CompositionCard;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts;
+import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure;
 import com.wormzjl.icheme.client.gui.common.StillDoor;
 import com.wormzjl.icheme.client.gui.common.TitleStrip;
+import com.wormzjl.icheme.client.gui.common.TourAnchors;
+import com.wormzjl.icheme.client.gui.common.VesselComposition;
+import com.wormzjl.icheme.client.gui.common.VesselOverview;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.tutorial.GuidePage;
 import com.wormzjl.icheme.client.gui.tutorial.TourLayout;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.client.gui.tutorial.cards.Card;
 import com.wormzjl.icheme.science.tutorial.guide.GuideFile;
@@ -248,7 +258,7 @@ public final class GuideRender {
                 new DeviceColumn.Meter("still_condensed", "100.0", "%", texts.get("still_condensed.hint")),
                 new DeviceColumn.Meter("still_reflux_run", "2.0", "", texts.get("still_reflux_run.hint")));
         return new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
-                new DeviceColumn.Level(0.61, "305.0", "500.0"), null, door, GuiPrototypes.phases("volume", 61, 0, 39, 0), meters, null, null);
+                new DeviceColumn.Level(0.61, "305.0", "500.0"), null, door, null, meters, null, null);
     }
 
     /** The slot a still tour's anchor names in the door column, or null ({@code reading:<key>} by the meter's index). */
@@ -262,15 +272,20 @@ public final class GuideRender {
         var tour = TourFile.load().get(name);
         var pages = new ArrayList<BufferedImage>();
         var titles = new ArrayList<String>();
-        int w = GuidePage.DESIGN_WIDTH, h = GuidePage.DESIGN_HEIGHT;
-        pages.add(image(w, h, c -> stillPage(c, PanelSkin.LIGHT, w, h, null, -1, tour)));
-        titles.add("The still's page with its ? key, 464 by 254, no tour");
-        for (int i = 0; i < tour.stops().size(); i++) {
-            int stop = i;
-            pages.add(image(w, h, c -> stillPage(c, PanelSkin.LIGHT, w, h, tour.stops().get(stop).anchor(), stop, tour)));
-            titles.add("Stop " + (i + 1) + ": " + tour.stops().get(i).anchor());
+        for (boolean compact : new boolean[]{false, true}) {
+            int w = compact ? 304 : GuidePage.DESIGN_WIDTH, h = compact ? 224 : GuidePage.DESIGN_HEIGHT;
+            for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK)) {
+                for (int i = 0; i < tour.stops().size(); i++) {
+                    int stop = i;
+                    pages.add(image(w, h, c -> stillPage(c, skin, w, h, tour.stops().get(stop).anchor(), stop, tour)));
+                    titles.add((skin == PanelSkin.DARK ? "Dark, stop " : "Light, stop ") + (i + 1));
+                }
+            }
+            String suffix = compact ? "-compact" : "";
+            HeatDiagramRender.grid(out.resolve("tour-" + name.replace('.', '-') + suffix + ".png"), titles, pages);
+            pages.clear();
+            titles.clear();
         }
-        HeatDiagramRender.grid(out.resolve("tour-" + name.replace('.', '-') + ".png"), titles, pages);
     }
 
     /** The still's page (FluidDeviceScreen's frame: title strip with ? and theme keys, tabs, status, door, glass, footer), its door scrolled to show {@code anchor}, and the tour's stop over it. */
@@ -284,26 +299,35 @@ public final class GuideRender {
         skin.iconKey(c, keys.get(0), Skin.Icon.THEME, false);
         skin.iconKey(c, keys.get(1), Skin.Icon.HELP, false);
         d.name("ST-1", true);
-        d.tabs(0, "Overview", "Outlets", "Datasheet");
+        d.tabs(0, "Overview", "Control", "Datasheet");
         d.status("DISTILLING", Palette.ACCENT);
         var in = stillInput();
-        var rows = DeviceColumn.rows(in, GuiPrototypes.TEXTS);
-        int side = FluidGuiLayout.side(w), top = FluidGuiLayout.DOOR_TOP, bottom = h - FluidGuiLayout.DOOR_FOOT;
-        var column = Column.place(rows, 10, top, side - 10, d.m, Column.Metrics.COMPACT);
+        var rows = VesselOverview.alignedUnits(DeviceColumn.rows(in, GuiPrototypes.TEXTS));
+        var layout = VesselOverview.layout(w, h);
+        var pane = layout.readings();
+        var column = Column.place(rows, pane.x(), pane.y(), pane.w() - ScrollView.BAR - 3, d.m, Column.Metrics.COMPACT);
         var view = new ScrollView();
-        view.layout(new Rect(8, top, side - 6, bottom - top), side + 3, column.bounds().h());
-        Rect lit = null;
-        if (anchor != null && anchor.equals("status")) lit = new Rect(8, 56, w - 16, 14);
-        else if (anchor != null) {
-            var slot = slot(anchor, in);
-            var r = slot == null ? null : column.slots().get(slot);
-            for (int i = 0; r != null && i < 64 && !view.visible(r); i++) {
-                int before = view.offset();
-                view.wheel(view.viewport().x() + 2, view.viewport().y() + 2, view.onScreen(r).y() < view.viewport().y() ? 1 : -1);
-                if (view.offset() == before) break;
-            }
-            if (r != null) lit = view.onScreen(r);
+        view.layout(pane, pane.right() - ScrollView.BAR, column.bounds().h());
+        var row = anchor == null ? null : column.slots().get(slot(anchor, in));
+        boolean readings = !layout.compact() || row != null;
+        Rect lit = anchor == null ? null : switch (anchor) {
+            case "title" -> strip.plate();
+            case "status" -> new Rect(8, 56, w - 16, 14);
+            default -> DeviceTour.overviewFrame(layout).get(anchor);
+        };
+        if (row != null) lit = TourAnchors.reveal(view, row, true);
+        if (layout.compact()) {
+            EquipmentOverviewPrototypes.tab(d, layout.vesselTab(), "Diagram", !readings);
+            EquipmentOverviewPrototypes.tab(d, layout.readingsTab(), "Readings", readings);
         }
+        if (!layout.compact() || !readings) {
+            var figure = new ProcessEquipmentFigure.Input(ProcessEquipmentFigure.Kind.STILL, List.of(
+                    new ProcessEquipmentFigure.Port("feed", "Feed", "Charge", true, false, "No flow"),
+                    new ProcessEquipmentFigure.Port("product", "Prod.", "Product", false, true, "Flowing")),
+                    null, new ProcessEquipmentFigure.Tank("Still pot", .61, "61%", List.of("Fill level 61%"), 1, 0), 0, null);
+            ProcessEquipmentFigure.draw(c, ProcessEquipmentFigure.layout(d.well(layout.figure()), figure), null);
+        }
+        if (readings) {
         c.clip(view.viewport());
         column.draw(c, -view.offset(), skin);
         var drafts = Map.of("stillFiring", "100", "stillReflux", "2");
@@ -311,6 +335,10 @@ public final class GuideRender {
             if (p.row() instanceof Column.Field f) {
                 var r = p.slots().get(f.key());
                 if (view.visible(r)) skin.field(c, view.onScreen(r), drafts.getOrDefault(f.key(), ""), "", false);
+            } else if (p.row() instanceof Column.Selector selector) {
+                var r = p.slots().get(selector.key());
+                if (view.visible(r)) RotarySwitch.draw(c, skin, view.onScreen(r), new RotarySwitch.State(selector.on().latched(), false),
+                        selector.off().text(), selector.on().text(), false);
             } else if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) {
                     var r = p.slots().get(spec.key());
@@ -321,9 +349,8 @@ public final class GuideRender {
         }
         c.unclip();
         view.drawBar(c, skin);
-        skin.vDivider(c, side + 13, top, bottom);
-        var box = d.well(new Rect(side + 15, 72, w - side - 20, h - 50 - 72));
-        GuiPrototypes.contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol"}, new String[]{"n-Hexane", "38.2", "0.71"}, new String[]{"Toluene", "61.8", "1.15"}));
+        }
+        stillInventory(d, layout.composition());
         d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
         if (stop < 0) return;
         if (lit == null) {
@@ -332,6 +359,21 @@ public final class GuideRender {
         }
         boolean last = stop == tour.stops().size() - 1;
         TourLayout.of(w, h, lit, tr.apply(tour.key(stop)), stop == 0, last, last && tour.shows(), words(), c.measure()).draw(c, skin, null);
+    }
+
+    private static void stillInventory(GuiPrototypes.Door d, Rect place) {
+        var box = d.well(place);
+        String title = GuiPrototypes.TEXTS.get("overview.composition");
+        d.c.text(title, box.x() + (box.w() - d.m.width(title)) / 2, box.y() + 5, Palette.MUTED);
+        var table = new Rect(box.x() + 2, box.y() + 20, box.w() - ScrollView.BAR - 4, box.h() - 21);
+        var state = new FluidView.State(101325, 355.15, .305, 167, new double[]{.30, 0, .005},
+                new double[][]{{710, 1150}, {0, 0}, {10, 5}}, SolidInventory.EMPTY, .5);
+        var sample = VesselComposition.inventory(state, List.of("N-hexane", "Toluene"), List.of(.086, .092));
+        var card = OperationReadouts.vesselCard("inventory", "Inventory", true, sample, null, OperationPrototypes.UNITS,
+                GuiPrototypes.DIALOG, name -> name, String::compareTo, CompositionCard.compactFor(table.w()));
+        d.c.clip(table);
+        CompositionCard.layout(List.of(card), table.w(), d.m).draw(d.c, table, 0, d.m, d.skin, null);
+        d.c.unclip();
     }
 
     /** One frame of a card sheet: its title, option, control, last press and the presses so far. */

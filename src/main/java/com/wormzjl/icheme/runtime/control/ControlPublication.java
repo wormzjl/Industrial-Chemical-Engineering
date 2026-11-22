@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * The operator's view: the menus that asked for it, each controller's status and the last
@@ -17,7 +18,7 @@ import java.util.*;
  * menus.
  */
 final class ControlPublication {
-    private record Published(CompoundTag view, long topology) {}
+    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns) {}
 
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
@@ -35,9 +36,12 @@ final class ControlPublication {
 
     void watch(ControlPanelMenu menu) {
         watchers.add(menu);
+        replay(menu);
+    }
+
+    void replay(ControlPanelMenu menu) {
         var cached = published.get(menu.panel());
-        if (cached != null && cached.topology() == facts.topologyRevision())
-            menu.publish(cached.view());
+        if (cached != null) menu.replay(pageView(menu, cached));
     }
 
     void unwatch(ControlPanelMenu menu) {
@@ -71,10 +75,18 @@ final class ControlPublication {
     void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
         // Publication is only built for active requests. Opening a menu only replays this cache.
         watchers.removeIf(m -> !m.stillValid(m.player()) || m.player().containerMenu != m);
+        var refreshed = new HashSet<UUID>();
         for (var menu : watchers) {
-            var view = snapshot(menu, sensors, readings);
-            published.put(menu.panel(), new Published(view, facts.topologyRevision()));
-            menu.publish(view);
+            var owner = menu.panel();
+            if (refreshed.add(owner)) {
+                var previous = published.get(owner);
+                long topology = facts.topologyRevision();
+                var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
+                published.put(owner, new Published(snapshot(owner, sensors, readings), topology, selected));
+            }
+            var current = published.get(owner);
+            if (menu.column() > 0) updateColumnView(current, menu.column());
+            menu.publish(pageView(menu, current));
         }
     }
 
@@ -104,10 +116,64 @@ final class ControlPublication {
         return record.device().kind().name() + " #" + id;
     }
 
-    private static <T> List<T> page(List<T> values, int requested, int size) {
-        int page = Math.clamp(requested, 0, Math.max(0, (values.size() - 1) / size)),
-                from = page * size;
-        return new ArrayList<>(values.subList(from, Math.min(values.size(), from + size)));
+    static int pageCount(ListTag rows, int size) {
+        return Math.max(1, (rows.size() + size - 1) / size);
+    }
+
+    static ListTag page(ListTag rows, int requested, int size, Predicate<CompoundTag> pinned) {
+        int from = Math.clamp(requested, 0, pageCount(rows, size) - 1) * size;
+        int to = Math.min(rows.size(), from + size);
+        var page = new ListTag();
+        for (int i = from; i < to; i++) page.add(rows.getCompound(i));
+        if (pinned != null) {
+            for (int i = 0; i < rows.size(); i++) {
+                if (!pinned.test(rows.getCompound(i))) continue;
+                if (i < from || i >= to) page.add(rows.getCompound(i));
+                break;
+            }
+        }
+        return page;
+    }
+
+    /** Copies small view fields and shares the immutable cached tags until menu serialization. */
+    static CompoundTag without(CompoundTag root, String... excluded) {
+        var view = new CompoundTag();
+        var omitted = Set.of(excluded);
+        for (var key : root.getAllKeys()) if (!omitted.contains(key)) view.put(key, root.get(key));
+        return view;
+    }
+
+    private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
+        var root = cached.view();
+        var view = without(root, "controllers");
+        var controllers = root.getList("controllers", Tag.TAG_COMPOUND);
+        int pageCount = pageCount(controllers, 32);
+        view.putInt("controllerPages", pageCount);
+        view.putInt("controllerPage", Math.clamp(menu.controllerPage(), 0, pageCount - 1));
+        var visible = new ListTag();
+        for (var tag : page(controllers, menu.controllerPage(), 32, null)) {
+            var record = (CompoundTag) tag;
+            var row = without(record, "inputs", "outputs");
+            var settings = ControlSettings.load(record.getCompound("settings"));
+            var inputs = record.getList("inputs", Tag.TAG_COMPOUND);
+            var outputs = record.getList("outputs", Tag.TAG_COMPOUND);
+            int inputPages = pageCount(inputs, 64);
+            int outputPages = pageCount(outputs, 64);
+            row.putInt("inputPages", inputPages);
+            row.putInt("outputPages", outputPages);
+            row.putInt("inputPage", Math.clamp(menu.devicePage(), 0, inputPages - 1));
+            row.putInt("outputPage", Math.clamp(menu.devicePage(), 0, outputPages - 1));
+            row.put("inputs", page(inputs, menu.devicePage(), 64, input -> input.getUUID("id").equals(settings.sensor())));
+            row.put("outputs", page(outputs, menu.devicePage(), 64, output -> output.getLong("id") == settings.output()));
+            visible.add(row);
+        }
+        view.put("controllers", visible);
+        var operation = cached.columns().get(menu.column());
+        if (operation != null) {
+            view.putLong("column", menu.column());
+            view.putByteArray("operation", operation);
+        }
+        return view;
     }
 
     /**
@@ -202,10 +268,9 @@ final class ControlPublication {
     }
 
     private CompoundTag snapshot(
-            ControlPanelMenu menu,
+            UUID owner,
             Map<UUID, ControlInput> sensors,
             Map<UUID, Sensor.Reading> readings) {
-        UUID owner = menu.panel();
         var root = new CompoundTag();
         var controllers = new ListTag();
         var station = facts.panel(owner);
@@ -221,11 +286,7 @@ final class ControlPublication {
                                                                 && connected.contains(p.id())))
                         .sorted(Comparator.comparing(p -> p.position().toShortString()))
                         .toList();
-        root.putInt("controllerPages", Math.max(1, (visible.size() + 31) / 32));
-        root.putInt(
-                "controllerPage",
-                Math.clamp(menu.controllerPage(), 0, Math.max(0, (visible.size() - 1) / 32)));
-        for (var p : page(visible, menu.controllerPage(), 32)) {
+        for (var p : visible) {
             var row = p.save();
             row.putString("status", status.getOrDefault(p.id(), "WAITING"));
             row.putString(
@@ -237,20 +298,8 @@ final class ControlPublication {
                             .filter(s -> hostIds.contains(s.key().host()))
                             .sorted(Comparator.comparing(s -> s.label(facts)))
                             .toList();
-            row.putInt("inputPages", Math.max(1, (inputChoices.size() + 63) / 64));
-            row.putInt(
-                    "inputPage",
-                    Math.clamp(menu.devicePage(), 0, Math.max(0, (inputChoices.size() - 1) / 64)));
-            var inputRows = page(inputChoices, menu.devicePage(), 64);
-            inputChoices.stream()
-                    .filter(
-                            s ->
-                                    s.instance().equals(p.settings().sensor())
-                                            && !inputRows.contains(s))
-                    .findFirst()
-                    .ifPresent(inputRows::add);
             var inputs = new ListTag();
-            for (var s : inputRows) {
+            for (var s : inputChoices) {
                 var in = new CompoundTag();
                 in.putUUID("id", s.instance());
                 in.putString("label", s.label(facts));
@@ -295,20 +344,8 @@ final class ControlPublication {
                                                                             .DIVERTER_VALVE))
                             .sorted(Comparator.comparingLong(r -> r.device().id()))
                             .toList();
-            row.putInt("outputPages", Math.max(1, (outputChoices.size() + 63) / 64));
-            row.putInt(
-                    "outputPage",
-                    Math.clamp(menu.devicePage(), 0, Math.max(0, (outputChoices.size() - 1) / 64)));
-            var outputRows = page(outputChoices, menu.devicePage(), 64);
-            outputChoices.stream()
-                    .filter(
-                            r ->
-                                    r.device().id() == p.settings().output()
-                                            && !outputRows.contains(r))
-                    .findFirst()
-                    .ifPresent(outputRows::add);
             var outputs = new ListTag();
-            for (var r : outputRows) {
+            for (var r : outputChoices) {
                 var out = new CompoundTag();
                 out.putLong("id", r.device().id());
                 out.putString("label", label(r.device().id()));
@@ -327,17 +364,13 @@ final class ControlPublication {
         root.put("controllers", controllers);
         root.put("alarms", alarms(owner, sensors, readings));
         if (station.dcs()) {
-            columns(root, menu, owner);
+            columns(root, owner);
             converters(root, owner);
         }
         return root;
     }
 
-    /**
-     * A DCS's column page (W6.2): every column whose data socket its bus reaches, and where the menu chose one, that
-     * column's Operation view, a read of the engine's cached view in the assembly codec's bytes.
-     */
-    private void columns(CompoundTag root, ControlPanelMenu menu, UUID owner) {
+    private void columns(CompoundTag root, UUID owner) {
         var list = new ListTag();
         for (long host : hosts.columns(owner)) {
             var master = hosts.columnMaster(host);
@@ -347,17 +380,23 @@ final class ControlPublication {
             tag.putString("label", String.format(Locale.ROOT, "COL-%04d", host));
             tag.putLong("position", origin.asLong());
             list.add(tag);
-            if (host != menu.column()) continue;
-            var level = world.serverLevel(master.dimension());
-            if (level == null) continue;
-            var view = com.wormzjl.icheme.runtime.assembly.AssemblyService.operation(level, origin, null,
-                    valve -> com.wormzjl.icheme.network.FluidNetwork.opening(world, valve));
-            if (view != null) {
-                root.putLong("column", host);
-                root.putByteArray("operation", com.wormzjl.icheme.network.AssemblyNetwork.encodeOperation(view));
-            }
         }
         root.put("columns", list);
+    }
+
+    /** Retains a visited column's last published Operation view so returning can display it immediately. */
+    private void updateColumnView(Published current, long host) {
+        var selected = current.view().getList("columns", Tag.TAG_COMPOUND);
+        if (selected.stream().noneMatch(tag -> ((CompoundTag) tag).getLong("id") == host)) {
+            current.columns().remove(host);
+            return;
+        }
+        var master = hosts.columnMaster(host);
+        var level = master == null ? null : world.serverLevel(master.dimension());
+        var view = level == null ? null : com.wormzjl.icheme.runtime.assembly.AssemblyService.operation(
+                level, new BlockPos(master.x(), master.y(), master.z()), null);
+        if (view != null) current.columns().put(host, com.wormzjl.icheme.network.AssemblyNetwork.encodeOperation(view));
+        else current.columns().remove(host);
     }
 
     /**

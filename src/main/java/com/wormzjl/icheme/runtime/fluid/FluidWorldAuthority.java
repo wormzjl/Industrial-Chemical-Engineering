@@ -1,12 +1,20 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.*;
+import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.still.BatchStill;
+import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
+import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -50,6 +58,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final PhysicalRegistry registry;
     /** The running columns (batch 2026-10-28-column-operation): their ports' plans and bookings, and their cycles. */
     private final ColumnOperation columns;
+    private final ColumnOperatorQueue columnActions = new ColumnOperatorQueue();
+    private final Map<PhysicalFluidTopology.Position, Long> structureInstances = new HashMap<>();
+    private record OperatorCompletion(Set<UUID> events, Runnable reply) {}
+    private final List<OperatorCompletion> operatorCompletions = new ArrayList<>();
+    private final ArrayDeque<Runnable> operatorReplies = new ArrayDeque<>();
     /** The shaft trains (batch 2026-11-03-rotating-machinery W3): their parts' queued events, speeds and the islands' slice inputs. */
     final ShaftTrains shafts;
     /** The powered units' electric stores (W5). */
@@ -79,12 +92,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private Releases releases;
     /** The stock readings' axis on the world list (batch 2026-11-16-solute-reaction-system, WP9 P1): a vessel's view reads its contents with it; null when it could not be built. */
     final com.wormzjl.icheme.science.solute.StockContents.Axis contentsAxis;
-    /**
-     * Queued topology events apply as one batch at the next tick's hook, or earlier when something reads what they
-     * change (a view, a capture, a filter recovery). A run of events inside one tick (a command placing thousands of
-     * blocks) applies every this many, far inside the ledger's queue bound, so the queue never waits on a whole command.
-     */
-    static final int APPLY_BATCH=1024;
     /** How long an undeliverable recovery (offline player, full inventory, unloaded chunk) waits for its next attempt. */
     private static final int RECOVERY_RETRY_TICKS=20;
     final Set<Long> unboundBindings=new HashSet<>();
@@ -135,7 +142,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var savedTopology=data.world().orElseGet(()->WorldTopologyLedger.Snapshot.empty(catalog));savedTopology.basis().requireCurrent(catalog);
         FluidPropertyReloadGuard.validateSolids(catalog.solids(),data.checkpoint(),savedTopology);observedSolidData=catalog;
         topology=new WorldTopologyLedger(savedTopology);
-        topology.builds().structures().forEach((origin,structure)->{chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);});
+        topology.builds().structures().forEach((origin,structure)->{
+            chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);rememberTrim(origin,null,structure);
+        });
         presentation=new FluidPresentation<>(new PresentationHost(),topology.onlineTick());
         var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time());
         // Island clocks read the world's online tick: one epoch increment per tick advances every island.
@@ -174,7 +183,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The Create coupling (W6b): its stress rate; a world opened without Create lost its couplings' blocks, so their parts leave.
         shafts.stressPerFE(IChemE::stressPerFE);if(!net.neoforged.fml.ModList.get().isLoaded("create"))shafts.forget(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATE_COUPLING);
         // The fired heaters' burners (batch 2026-11-09-furnace-fuel-power): the network's heating values in its conserved order.
-        burners=new FiredHeaters(topology,runtime.coordinator(),electric,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.burners(burners);burners.islands(id->registry.islands(id));electric.moved(burners::powerMoved);
+        burners=new FiredHeaters(topology,runtime.coordinator(),electric,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model),model.components());shafts.burners(burners);burners.islands(id->registry.islands(id));electric.moved(burners::powerMoved);
         flares=new Flares(topology,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.flares(flares);
         chimneys=new Chimneys(topology,model.molecularWeights());shafts.chimneys(chimneys);
         contentsAxis=contentsAxis(catalog,model);
@@ -191,7 +200,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
             IChemE.LOGGER.error("pollution status=RELEASES_OFF detail={}",String.valueOf(failure));
         }
         // The prime movers (batch 2026-11-10-prime-movers): their fuel's heat; a gas turbine's coil at its structure's FEEDWATER cell.
-        shafts.primeMovers(new PrimeMovers(heatingValues(catalog,model),model.molecularWeights()),this::coilOf);
+        var primeMovers = new PrimeMovers(heatingValues(catalog,model),model.molecularWeights());
+        primeMovers.localHeating(local -> heatingValues(this.catalog, local));
+        shafts.primeMovers(primeMovers, this::exhaustRoute);
         // The batch stills (batch 2026-11-09-batch-distiller): their pots, heads and outlets share the port hooks with the columns.
         stills=new Stills(topology,registry::owner,runtime.coordinator(),runtime.coordinator()::model,electric,model.components(),model.tagModel(),model.molecularWeights(),heatingValues(catalog,model));
         ejectors=new Ejectors(runtime.coordinator()::model);
@@ -215,7 +226,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         });
         // A control loop's planned column feed (W6.3): the control service's last cadence; the cycle takes it below the set rate.
         columns.feedPlans(unit->controls==null?Double.NaN:controls.columnFeed(unit));
-        health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id)),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
+        health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
+                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         // The reactions at their sites (WP4r): their coefficients at the walls' cadence, each island's plan read at its dispatch.
@@ -256,6 +268,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         world.chunks.holdWithoutLevel();
         world.controls().restoreSavedBindings();
         com.wormzjl.icheme.runtime.assembly.AssemblyService.restoreExchangerLines(server,world);
+        world.operate();
     }
     /** Retain early chunk loads as well as normal ones; called only on this server's thread. */
     public static void loadedChunk(MinecraftServer server,ResourceKey<Level> dimension,long chunk) {
@@ -349,10 +362,20 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** The registry's record of the structure whose origin is {@code origin}, or null. */
     public WorldTopologyLedger.Structure structure(PhysicalFluidTopology.Position origin){owned();return topology.structure(origin);}
+    /** Server-session identity for delayed requests, independent of chunk loading and metadata edits. */
+    public long structureInstance(PhysicalFluidTopology.Position origin) {
+        owned();
+        return structureInstances.getOrDefault(origin, 0L);
+    }
     /** Records the structure whose origin is {@code origin}; null removes it. A load of a chunk of its box queues it for its re-alignment. */
     public void structure(PhysicalFluidTopology.Position origin,WorldTopologyLedger.Structure structure) {
         owned();savedEquipment.invalidate(origin);var old=topology.structure(origin);if(old!=null){chunks.indexStructure(origin,old,false);nozzles.index(origin,old,false);}
+        if (structure == null && old != null) structureInstances.merge(origin, 1L, Math::addExact);
         topology.structure(origin,structure);if(structure!=null){chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);}data.setDirty();
+        rememberTrim(origin,old,structure);
+        var before = old == null ? null : old.shape();
+        var after = structure == null ? null : structure.shape();
+        if (!Objects.equals(before, after) && (hasRecoveryCoil(before) || hasRecoveryCoil(after))) shafts.exhaustRoutesChanged();
         // The far silhouettes follow the registry (W10): its subscribers see the change at the next presentation bucket.
         if(!Objects.equals(old,structure))silhouettes.changed(origin.dimension());
     }
@@ -698,19 +721,48 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         submit(edits,Math.addExact(first,placed.size()));return placed;
     }
+    private static boolean hasRecoveryCoil(EquipmentShape shape) {
+        return shape != null && TurbineExhaustLayout.recoveryPackage(shape);
+    }
+
+    private PrimeMovers.Route exhaustRoute(ShaftUnit unit) {
+        if (unit.kind() != com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GAS_TURBINE) return PrimeMovers.Route.OPEN;
+        var structure = topology.structure(unit.position());
+        if (structure == null) return new PrimeMovers.Route(false, 0);
+        if (!TurbineExhaustLayout.recoveryPackage(structure.shape())) return PrimeMovers.Route.OPEN;
+        long coil = coilOf(unit);
+        return new PrimeMovers.Route(coil != 0, coil);
+    }
+
     /** Shaft unit {@code u}'s steam coil registration: a gas turbine's at its structure's FEEDWATER cell; 0 for none. */
     private long coilOf(ShaftUnit u) {
         var held=topology.structure(u.position());if(held==null||!held.shape().kind().primeMover())return 0;
         var cells=com.wormzjl.icheme.science.equipment.ShapeRasterizer.fluidCells(held.shape());if(cells.size()<2)return 0;
-        var c=cells.get(1);var p=u.position();
+        return exhaustCoilAt(u.position(), cells.get(1));
+    }
+
+    private long exhaustCoilAt(PhysicalFluidTopology.Position p, ShapeRasterizer.Cell c) {
         var r=registry.at(new PhysicalFluidTopology.Position(p.dimension(),p.x()+c.x(),p.y()+c.y(),p.z()+c.z())).orElse(null);
         return r!=null&&r.device().heat()!=null&&r.device().heat().unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.PRIME_MOVER?r.device().id():0;
     }
     private WorldTopologyLedger.Registration burnerRecord(long id,UnitBurners burners,long radiant) {
-        var device=PhysicalFluidTopology.Device.builder(id,burners.node(),TopologyCompiler.Kind.VOID,PhysicalFluidTopology.Direction.NORTH,
-                new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),FlowControl.ControlValve.burner()).ports(burners.ports()).heat(burners.heat().withPartner(radiant)).build();
-        return new WorldTopologyLedger.Registration(device,new FluidDeviceSpec(1,com.wormzjl.icheme.science.fluid.network.Burners.AIR,com.wormzjl.icheme.science.fluid.network.Burners.PRESSURE,FluidDeviceSpec.nitrogen(catalog).composition()),0);
+        return bufferedBurner(id,burners.node(),burners.ports(),burners.heat().withPartner(radiant),
+                FluidDeviceSpec.nitrogen(catalog).composition(),com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL,0);
     }
+
+    static WorldTopologyLedger.Registration bufferedBurner(long id,PhysicalFluidTopology.Position node,
+            List<PhysicalFluidTopology.Port> ports,HeatUnit unit,double[] composition,
+            com.wormzjl.icheme.science.integrity.Metallurgy material,long revision) {
+        double rated=com.wormzjl.icheme.science.fluid.network.Burners.fired(
+                com.wormzjl.icheme.science.equipment.HeatSides.coilDuty(com.wormzjl.icheme.science.equipment.HeatSides.Side.RADIANT,unit.area(),1));
+        var device=PhysicalFluidTopology.Device.builder(id,node,TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
+                com.wormzjl.icheme.science.fluid.network.Burners.fuelBufferOutlet(rated),FlowControl.ControlValve.burner()).ports(ports).heat(unit).build();
+        double volume=com.wormzjl.icheme.science.fluid.network.Burners.fuelBufferVolume(rated);
+        var spec=new FluidDeviceSpec(volume,com.wormzjl.icheme.science.fluid.network.Burners.RESERVE_FILL_TEMPERATURE,
+                com.wormzjl.icheme.science.fluid.network.Burners.RESERVE_FILL_PRESSURE,composition,SlurryFeed.NONE,1,false).withMetallurgy(material);
+        return new WorldTopologyLedger.Registration(device,spec,revision);
+    }
+
     /**
      * Registers a heat-exchanging unit's sides as one ledger event (batch 2026-10-27-heat-exchanger-design): each a heat
      * side at its node with its ports and passage, passive; two sides name each other as partners, so the pair is whole
@@ -785,10 +837,23 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * acknowledgement with the next bucket. Returns null, or why not.
      */
     public @org.jetbrains.annotations.Nullable String converterSettings(long id,Converters.Settings settings) {
+        return converterSettings(id,settings,ignored->{});
+    }
+
+    public @org.jetbrains.annotations.Nullable String converterSettings(long id,Converters.Settings settings,java.util.function.Consumer<String> outcome) {
+        return converterSettings(id, settings, null, outcome);
+    }
+
+    public @org.jetbrains.annotations.Nullable String converterSettings(long id, Converters.Settings settings,
+            @org.jetbrains.annotations.Nullable Converters.Settings baseline, java.util.function.Consumer<String> outcome) {
         owned();if(closed)return "the fluid world is closed";var r=registrations().get(id);
         if(r==null||converters.unit(id)==null)return "no converter";
         if(converters.unit(id).hopper())return "a liquid hopper has no settings";
-        converters.queue(id,settings.clamped(com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume())));return null;
+        double rated = com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume());
+        var clamped = settings.clamped(rated);
+        if (baseline == null) return converters.queue(id, clamped, outcome);
+        var basedOn = baseline.clamped(rated);
+        return converters.queue(id, previous -> previous.merge(basedOn, clamped), () -> null, outcome);
     }
     /**
      * Converter {@code id}'s process vessel's fill fraction from its last published view ({@link Converters#fill}), NaN
@@ -1520,6 +1585,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return a.designFeedRate()==b.designFeedRate()&&a.steamPerFeed().length==b.steamPerFeed().length&&a.drawsPerFeed().length==b.drawsPerFeed().length
                 &&a.pumparoundsPerFeed().length==b.pumparoundsPerFeed().length&&(a.reboilerPerFeed()==0)==(b.reboilerPerFeed()==0);
     }
+    /** Whether the unit at this position accepts the proposed setpoints. Reads only its existing design and facts. */
+    public boolean columnSetpointsFit(PhysicalFluidTopology.Position master, Setpoints value) {
+        owned();
+        var unit = column(master);
+        return unit == null || compatible(unit.setpoints(), value);
+    }
     /**
      * The set points {@code value} for the column at {@code master} (C7, plan section 13): a fact of its unit, the next cycle
      * reads them and a changed ratio solves. A column that never ran gets a stopped unit with no stations on them (W7), whose
@@ -1541,8 +1612,122 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return null;
     }
     /** The Operation tab's view of the column at {@code master} (C7): cached cycle data, no solve; null where it has no unit. */
-    public com.wormzjl.icheme.science.plant.column.OperationView columnView(PhysicalFluidTopology.Position master,java.util.function.LongToDoubleFunction opening) {
-        owned();var u=column(master);return u==null?null:columns.view(u.id(),topology.onlineTick(),opening);
+    public com.wormzjl.icheme.science.plant.column.OperationView columnView(PhysicalFluidTopology.Position master) {
+        owned();var u=column(master);if(u==null)return null;
+        var shape=SavedEquipment.at(this,master);
+        var trays=shape==null?null:shape.trays();
+        var point=trays==null?null:trays.operating();
+        return columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+    }
+
+    /** The accepted transport across each end of the condenser utility, with parallel flow rates pooled. */
+    public List<OperationView.Composition> columnCondenserWater(List<Long> sides) {
+        owned();
+        var coordinator=runtime.coordinator();
+        var inlet=new CondenserEnd(OperationView.CompositionKind.CONDENSER_WATER_IN);
+        var outlet=new CondenserEnd(OperationView.CompositionKind.CONDENSER_WATER_OUT);
+        if(sides.isEmpty())return List.of(inlet.unavailable(),outlet.unavailable());
+        for(long side:sides) {
+            Long owner=registry.owner(side);
+            if(owner==null)return List.of(inlet.unavailable(),outlet.unavailable());
+            var result=coordinator.lastResult(owner).orElse(null);
+            if(result==null||!(result.advancedSeconds()>0))return List.of(inlet.unavailable(),outlet.unavailable());
+            long passageId=PhysicalFluidTopology.sideIdentity(side);
+            var passage=result.graph().pipes().stream().filter(pipe->pipe.id()==passageId).findFirst().orElse(null);
+            if(passage==null)return List.of(inlet.unavailable(),outlet.unavailable());
+            var flow=ColumnOperation.bookedTransfer(result,passageId,true);
+            if(flow==null)return List.of(inlet.unavailable(),outlet.unavailable());
+            if(!(flow.massKg()>0))continue;
+            var local=coordinator.model(owner);
+            inlet.add(result,local,passage.first(),passageId,true);
+            outlet.add(result,local,passage.second(),passageId,false);
+        }
+        return List.of(inlet.reading(),outlet.reading());
+    }
+
+    private final class CondenserEnd {
+        private final OperationView.CompositionKind kind;
+        private final double[][] rates=new double[3][componentNames.size()];
+        private boolean sampled,missing;
+        private double temperature=Double.NaN,pressure=Double.NaN;
+
+        private CondenserEnd(OperationView.CompositionKind kind) {
+            this.kind=kind;
+        }
+
+        private void add(PassiveIntervalSolver.Result result,FluidThermodynamics local,int node,long passage,boolean entering) {
+            var graph=result.graph();
+            var state=graph.reservoirs().get(node).state();
+            boolean moved=false;
+            for(var pipe:graph.pipes()) {
+                if(pipe.id()==passage||pipe.first()!=node&&pipe.second()!=node)continue;
+                boolean forward=(pipe.second()==node)==entering;
+                var stream=ColumnOperation.bookedTransfer(result,pipe.id(),forward);
+                if(stream==null||!(stream.massKg()>0))continue;
+                var phases=stream.phaseMoles();
+                boolean fluid=false;
+                for(int p=0;p<phases.length;p++) {
+                    // An island may be on a smaller component axis than the global model.
+                    var amounts=IslandSets.amounts(phases[p],local,model);
+                    for(int c=0;c<amounts.length;c++) {
+                        rates[p][c]+=amounts[c]/result.advancedSeconds();
+                        fluid|=amounts[c]>0;
+                    }
+                }
+                if(!fluid)continue;
+                moved=true;
+                var observation=ColumnOperation.flowingObservation(result,pipe.id(),forward);
+                double t=observation==null?Double.NaN:state.temperature();
+                double p=observation==null?Double.NaN:state.pressure();
+                temperature=!sampled||temperature==t?t:Double.NaN;
+                pressure=!sampled||pressure==p?p:Double.NaN;
+                sampled=true;
+            }
+            missing|=!moved;
+        }
+
+        private OperationView.Composition reading() {
+            if(missing)return unavailable();
+            // Parallel sides already contribute mol/s, each from its own accepted interval.
+            return ColumnOperation.transferredComposition(kind,0,componentNames,model.molecularWeights(),rates,temperature,pressure,1);
+        }
+
+        private OperationView.Composition unavailable() {
+            return new OperationView.Composition(kind,0,List.of());
+        }
+    }
+
+    public record ColumnEjector(OperationView.Ejector reading,OperationView.Composition motive) {}
+
+    /** The installed steam ejector's readings and motive composition from its island's last accepted interval. */
+    public @org.jetbrains.annotations.Nullable ColumnEjector columnEjector(long id) {
+        owned();
+        var coordinator=runtime.coordinator();Long owner=registry.owner(id);
+        if(owner==null)return null;
+        var result=coordinator.lastResult(owner).orElse(null);
+        if(result==null)return null;
+        long mover=PhysicalFluidTopology.ejectorIdentity(id),nozzle=PhysicalFluidTopology.motiveIdentity(id);
+        double suction=Double.NaN,discharge=Double.NaN,motive=Double.NaN;
+        for(var observation:result.observations()) {
+            if(observation.pipe()==mover) {
+                suction=observation.firstPressure();
+                discharge=observation.secondPressure();
+            } else if(observation.pipe()==nozzle)motive=observation.firstPressure();
+        }
+        double massRate=Double.NaN,molarRate=Double.NaN;
+        var composition=new OperationView.Composition(OperationView.CompositionKind.EJECTOR_MOTIVE,0,List.of());
+        var steam=ColumnOperation.bookedTransfer(result,nozzle,true);
+        if(steam!=null&&result.advancedSeconds()>0) {
+            var local=coordinator.model(owner);var moles=steam.componentMoles();
+            massRate=steam.massKg()/result.advancedSeconds();
+            molarRate=Arrays.stream(moles).sum()/result.advancedSeconds();
+            var observation=ColumnOperation.flowingObservation(result,nozzle,true);
+            composition=ColumnOperation.transferredComposition(OperationView.CompositionKind.EJECTOR_MOTIVE,0,
+                    local.components(),local.molecularWeights(),steam.phaseMoles(),
+                    observation==null?Double.NaN:observation.temperature(),observation==null?Double.NaN:observation.firstPressure(),
+                    result.advancedSeconds());
+        }
+        return new ColumnEjector(new OperationView.Ejector(suction,discharge,motive,massRate,molarRate),composition);
     }
     /**
      * The column unit a control loop with output {@code output} plans the feed of (W6.3): the unit at {@code master} (the
@@ -1567,6 +1752,97 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public void stopColumn(long unit) {
         owned();if(closed)return;columns.stop(unit,false,edits->submit(edits,topology.nextIdentity()));
     }
+
+    /** Admits an authorized operator action for the scheduled column drain. */
+    public boolean queueColumnAction(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Action kind, Runnable action) {
+        owned();
+        return !closed && columnActions.offer(master, kind, action);
+    }
+
+    public boolean queueColumnAction(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Action kind, java.util.function.Consumer<Runnable> dispatch) {
+        owned();
+        return !closed && columnActions.offer(master, kind, dispatch);
+    }
+
+    public boolean queueColumnSwitch(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Action kind, ColumnOperatorQueue.RunSwitch request) {
+        owned();
+        return !closed && columnActions.offerRunSwitch(master, kind, request);
+    }
+
+    public <T> boolean queueColumnSettings(PhysicalFluidTopology.Position master, ColumnOperatorQueue.Batch<T> batch, T request) {
+        owned();
+        return !closed && columnActions.offer(master, ColumnOperatorQueue.Action.APPLY, batch, request);
+    }
+
+    public boolean queueDeviceCommand(long device, java.util.function.Consumer<Runnable> dispatch) {
+        owned();
+        var target = deviceCommandTarget(device);
+        return target != null && queueColumnAction(target, ColumnOperatorQueue.Action.APPLY, dispatch);
+    }
+
+    public <T> boolean queueDeviceSettings(long device, ColumnOperatorQueue.Batch<T> batch, T request) {
+        owned();
+        var target = deviceCommandTarget(device);
+        return target != null && queueColumnSettings(target, batch, request);
+    }
+
+    private PhysicalFluidTopology.Position deviceCommandTarget(long device) {
+        var record = registrations().get(device);
+        if (record == null) return null;
+        var heat = record.device().heat();
+        if (heat != null && heat.partner() > 0 && heat.partner() < device) {
+            var partner = registrations().get(heat.partner());
+            if (partner != null) record = partner;
+        }
+        return record.device().position();
+    }
+
+    public void afterDeviceEvent(@org.jetbrains.annotations.Nullable WorldTopologyLedger.Event event, Runnable reply) {
+        owned();
+        if (event == null) reply.run();
+        else afterOperatorEvents(Set.of(event.id()), reply);
+    }
+
+    /** Start and Stop add or remove the station ports. Those ledger events must commit before another action can run. */
+    public void afterColumnTransition(PhysicalFluidTopology.Position master, Runnable reply) {
+        owned();
+        var unit = column(master);
+        if (unit == null) {
+            reply.run();
+            return;
+        }
+        var ports = new HashSet<Long>();
+        for (var station : unit.stations()) if (station.device() != 0) ports.add(station.device());
+        var events = new HashSet<UUID>();
+        for (var event : topology.events()) {
+            if (!Collections.disjoint(event.touched(), ports)) events.add(event.id());
+        }
+        afterOperatorEvents(events, reply);
+    }
+
+    private void afterOperatorEvents(Set<UUID> events, Runnable reply) {
+        if (events.isEmpty()) reply.run();
+        else operatorCompletions.add(new OperatorCompletion(events, reply));
+    }
+
+    private void finishOperatorEvents() {
+        if (operatorCompletions.isEmpty()) return;
+        var pending = new HashSet<UUID>();
+        for (var event : topology.events()) pending.add(event.id());
+        var finished = new ArrayList<Runnable>();
+        operatorCompletions.removeIf(completion -> {
+            if (!Collections.disjoint(completion.events(), pending)) return false;
+            finished.add(completion.reply());
+            return true;
+        });
+        finished.forEach(Runnable::run);
+    }
+
+    /** Stages process feedback from a completed action for the next scheduled publication. */
+    public void publishOperatorReply(Runnable reply) {
+        owned();
+        operatorReplies.addLast(reply);
+    }
     /**
      * The calculator input of the design of the column at {@code master}, as built (its shell's diameter), or null where it
      * has no saved operating point. Legacy shell data is read without loading the chunk.
@@ -1585,7 +1861,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The most pipes one line resize changes; a longer line is refused whole. */
     public static final int LINE_LIMIT=4096;
     /** Resizes the pipe line through pipe {@code id} as one event: see {@link PhysicalRegistry#resizeLine}. */
-    public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest){owned();return registry.resizeLine(id,diameter,LINE_LIMIT,largest);}
+    public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
+        return resizeLine(id,diameter,largest,(event,count)->{});
+    }
+
+    public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
+            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
+        owned();
+        return registry.resizeLine(id,diameter,LINE_LIMIT,largest,queued);
+    }
     /** Installs against the projected revision, retaining pending diameter/configuration edits. */
     public boolean installPipeCutoff(long id,PhysicalFluidTopology.Direction facing) {
         owned();return registry.installPipeCutoff(id,facing);
@@ -1622,7 +1906,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * 2026-11-09-batch-distiller): a fact, one queued edit of its joints; its island recompiles on the engine's schedule.
      * Null, or why not.
      */
-    public @org.jetbrains.annotations.Nullable String divert(long id,int outlet){owned();if(closed)return "the fluid world is closed";return placement.divert(id,outlet);}
+    public @org.jetbrains.annotations.Nullable String divert(long id,int outlet) {
+        return divert(id, outlet, event -> {});
+    }
+    public @org.jetbrains.annotations.Nullable String divert(long id,int outlet,java.util.function.Consumer<WorldTopologyLedger.Event> queued) {
+        owned();
+        return closed ? "the fluid world is closed" : placement.divert(id,outlet,queued);
+    }
     /** The open outlet of diverter valve {@code id} (0 to 2), or -1 for none. */
     public int diverterOutlet(long id){owned();return placement.diverterOutlet(id);}
     /** Reading committed static configuration never advances or materialises process state. */
@@ -1681,7 +1971,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if(closed)throw new IllegalStateException("Fluid world is closed");
         var changes=LISTENERS.isEmpty()?List.<DeviceChange>of():changes(edits);
         var event=registry.submit(edits,nextId,recovery);data.setDirty();
-        if(registry.unapplied()>=APPLY_BATCH)applyPending();
         for(var listener:LISTENERS)listener.edited(server,changes);
         return event;
     }
@@ -1751,6 +2040,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
             if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
             else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
         }
+        finishOperatorEvents();
+        columnActions.tick(topology.onlineTick(), propertyHold != null);
+        if (topology.onlineTick() % com.wormzjl.icheme.runtime.PresentationMailbox.PERIOD == 0) {
+            while (!operatorReplies.isEmpty()) operatorReplies.removeFirst().run();
+        }
         controls().tick(topology.onlineTick());
         presentation.tick(topology.onlineTick());
         // The watched drivers' states at the presentation cadence (W3): a read of what the trains last decided.
@@ -1787,7 +2081,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private void applyPending() {
         if(propertyHold!=null)return;
         // A newly queued recovery is attempted at once, as the old per-tick attempt after applying events did.
-        if(registry.applyPending())deliverRecoveries();
+        if(registry.applyPending()) {
+            shafts.resetRecoveryOwnership();
+            deliverRecoveries();
+        }
         operate();
         data.setDirty();
     }
@@ -1804,6 +2101,62 @@ public final class FluidWorldAuthority implements AutoCloseable {
         public Lines {Objects.requireNonNull(status);slots=List.copyOf(slots);if(missing<0||valve<0||status==Status.COMPLETE&&valve==0)throw new IllegalArgumentException("Invalid exchanger lines");}
     }
     private final Map<Long,Lines> lines=new HashMap<>();
+    private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> ownedTrim=new HashMap<>();
+    private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> trimTies=new HashMap<>();
+    private final Map<Long,ExchangerTrim> trimBranches=new HashMap<>();
+    private final Map<Long,Integer> exchangerPipeConnections=new HashMap<>();
+
+    /** Owned station terminal markings and paired package pipe restrictions, including incomplete paired layouts. */
+    public int exchangerPipeConnection(long pipe) {
+        owned();
+        return exchangerPipeConnections.getOrDefault(pipe,ExchangerPipeConnection.ORDINARY);
+    }
+
+    private void rememberTrim(PhysicalFluidTopology.Position origin,
+                              @org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure old,
+                              @org.jetbrains.annotations.Nullable WorldTopologyLedger.Structure structure) {
+        var owned=structure==null?null:ExchangerTrim.Owned.from(origin,structure);
+        if(old!=null&&old.shape().exchangerBypass().fitted())
+            old.bypassPipes().forEach(exchangerPipeConnections::remove);
+        if(structure!=null&&structure.shape().exchangerBypass().fitted())
+            structure.bypassPipes().forEach(pipe->exchangerPipeConnections.put(pipe,ExchangerPipeConnection.INTERNAL));
+        if(owned!=null) {
+            var side=owned.side().tube()?Side.TUBE:Side.SHELL;
+            exchangerPipeConnections.put(owned.pipes().getFirst(),
+                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,true),owned.route().feedFace()));
+            exchangerPipeConnections.put(owned.pipes().getLast(),
+                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,false),owned.route().productFace()));
+        }
+        var previous=ownedTrim.remove(origin);
+        if(previous!=null) {
+            trimTies.remove(previous.at(previous.route().feed()),previous);
+            trimTies.remove(previous.at(previous.route().product()),previous);
+        }
+        if(owned!=null) {
+            ownedTrim.put(origin,owned);
+            trimTies.put(owned.at(owned.route().feed()),owned);
+            trimTies.put(owned.at(owned.route().product()),owned);
+        }
+    }
+    /** A fitted exchanger's owned external connection, as read by assembly walks. */
+    public record ExchangerTie(PhysicalFluidTopology.Position origin,
+                               com.wormzjl.icheme.science.equipment.EquipmentShape shape,
+                               com.wormzjl.icheme.science.equipment.EquipmentShape.Role role) {}
+
+    public @org.jetbrains.annotations.Nullable ExchangerTie exchangerTie(PhysicalFluidTopology.Position at,PhysicalFluidTopology.Direction face) {
+        owned();
+        var branch=trimTies.get(at);
+        if(branch==null)return null;
+        long tee=branch.tee(at,face);
+        var record=tee==0?null:topology.latest().get(tee);
+        if(record==null||!record.device().position().equals(at)||record.device().held()||!record.device().mechanicallyConnects(face))return null;
+        var shape=structure(branch.origin()).shape();
+        boolean feed=tee==branch.pipes().getFirst();
+        var side=branch.side().tube()?com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE:com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL;
+        var role=feed?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.inlet(side)
+                :com.wormzjl.icheme.science.assembly.ExchangerBlueprint.outlet(side);
+        return new ExchangerTie(branch.origin(),shape,role);
+    }
     /** The valves whose lines reverted, with the target each holds, applied as their settings at the next tick. */
     private final Map<Long,Double> holds=new java.util.LinkedHashMap<>();
     /**
@@ -1858,6 +2211,29 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 case NONE->{}
             }
         });
+        trimBranches.clear();
+        for(var built:ownedTrim.values()) {
+            var shape=structure(built.origin()).shape();
+            for(long id:com.wormzjl.icheme.world.level.block.EquipmentStructure.heatSides(this,built.origin(),shape)) {
+                var registered=registrations().get(id);
+                var heat=registered==null?null:registered.device().heat();
+                if(heat==null||!heat.fittedBypass()||heat.exchangerBypass()!=built.side())continue;
+                var branch=built.bind(this,id);
+                trimBranches.put(id,branch);
+                var owner=registry.owner(id);
+                if(owner==null)continue;
+                var graph=runtime.coordinator().presentation(owner).graph();
+                var feed=ExchangerTrim.tie(branch.feed(),branch.feedFace(),true,graph,registry.pipeViews(branch.feed()));
+                var product=ExchangerTrim.tie(branch.product(),branch.productFace(),false,graph,registry.pipeViews(branch.product()));
+                boolean ready=branch.available()&&feed!=null&&product!=null;
+                if(feed!=null) {
+                    long key=PhysicalFluidTopology.sideIdentity(id);
+                    var bypass=new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.PhysicalBypass(branch.valve(),
+                            ready?heat.trimController():null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
+                    next.put(key,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.withPhysicalBypass(next.get(key),bypass));
+                }
+            }
+        }
         runtime.coordinator().operations(next);
     }
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */
@@ -2028,8 +2404,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * reply its menu receives with its next bucket. Returns nothing to the handler, which sends nothing.
      */
     public void input(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,WorldTopologyLedger.Event event,String refusal) {
-        owned();long now=topology.onlineTick();
-        presentation.input(menu,menu.identity(),refusal!=null?FluidPresentation.Input.refused(now,refusal):event==null?new FluidPresentation.Input(now,null,null,-1):FluidPresentation.Input.queued(now,event.id(),event.tick()));
+        input(menu, 0, event, refusal, "");
+    }
+    public void input(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long command,WorldTopologyLedger.Event event,String refusal,String detail) {
+        owned();
+        var player = menu.serverPlayer();
+        if (command > 0 && (player == null || player.hasDisconnected() || player.containerMenu != menu)) return;
+        presentation.input(menu, menu.identity(), new FluidPresentation.Input(topology.onlineTick(), command, refusal,
+                event == null ? null : event.id(), event == null ? -1 : event.tick(), detail));
     }
     /** Diagnostics: what one menu has been delivered, bucket by bucket. */
     public List<FluidPresentation.Delivery> deliveries(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu){owned();return presentation.deliveries(menu);}
@@ -2042,7 +2424,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public FluidSavedData.Capture capture() {
         owned();flush();var islands=new ArrayList<FluidCheckpointCodec.IslandEntry>();
         // Materialised first: a certified side's replay books its heat in transit, which the facts then carry.
-        var snapshots=runtime.coordinator().snapshots();electric.flush();health.flush();integrity.flush();var world=topology.snapshot().withHeatTransits(runtime.coordinator().transits());
+        var snapshots=runtime.coordinator().snapshots();
+        shafts.settleRecoveryForSave(closed);
+        electric.flush();health.flush();integrity.flush();var world=topology.snapshot().withHeatTransits(runtime.coordinator().transits());
         for(var snapshot:snapshots) {
             if(registry.members(snapshot.id()).isEmpty())throw new IllegalStateException("Fluid island "+snapshot.id()+" holds no device; refusing to save it");
             String dimension=world.active().get(registry.members(snapshot.id()).getFirst()).device().position().dimension();
@@ -2059,6 +2443,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
             @Override public WorldTopologyLedger.Registration registration(long id){return registrations().get(id);}
             @Override public IslandCoordinator.Snapshot island(long device){Long owner=registry.owner(device);return owner==null?null:islands.computeIfAbsent(owner,FluidWorldAuthority.this::presentation);}
             @Override public Lines lines(long side){return lines.get(side);}
+            @Override public ExchangerTrim trim(long side){return trimBranches.get(side);}
+            @Override public List<PhysicalFluidTopology.View> pipeViews(long id){return registry.pipeViews(id);}
+            @Override public FluidView.Integrity wall(long id){var record=registrations().get(id);return record==null?null:views.wall(id,record);}
+            @Override public Double fouling(long id){return integrity.kindOf(id)==Integrity.Kind.HEAT_SIDE?integrity.fouling(id):null;}
             @Override public WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position){return registry.at(position).orElse(null);}
             @Override public FluidView view(long device){return views.view(device,islands);}
             @Override public double[] weights(){return model.molecularWeights();}
@@ -2118,6 +2506,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         final List<List<Integer>> incident;
         final Map<Long,List<PipeTransfer>> transfers=new HashMap<>();
         private final Map<Long,Double> heat=new HashMap<>();
+        private Map<Long,PassiveStepSolver.PipeObservation> observations;
         private BitSet dependent,standing;
         ViewIndex(IslandCoordinator.Snapshot snapshot) {
             this.snapshot=snapshot;var graph=snapshot.graph();
@@ -2134,6 +2523,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         List<Integer> incident(int node){return node<0?List.of():incident.get(node);}
         /** The heat node {@code node}'s HEAT boundaries booked over the interval, J (0 for none). */
         double heat(long node){return heat.getOrDefault(node,0.0);}
+        PassiveStepSolver.PipeObservation observation(long pipe) {
+            if(observations==null) {
+                observations=new HashMap<>();
+                snapshot.lastResult().ifPresent(result->result.observations().forEach(row->observations.put(row.pipe(),row)));
+            }
+            return observations.get(pipe);
+        }
         BitSet dependent(){if(dependent==null)dependent=ControlConstraints.dependent(snapshot.graph());return dependent;}
         BitSet standing(){if(standing==null)standing=ControlConstraints.standing(snapshot.graph());return standing;}
     }
@@ -2204,7 +2600,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         public long replay(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device){
             var data=publishedMenuData.get(device);if(data==null)return -1;
-            com.wormzjl.icheme.network.FluidNetwork.deliver(menu,true,data,"");
+            com.wormzjl.icheme.network.FluidNetwork.deliver(menu,true,data,List.of());
             return data.view().inputRevision();
         }
         /** Binds a loaded block entity that does not yet carry its identity, then hands it the view. Never loads a chunk. */
@@ -2219,7 +2615,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
                     // The roof glides from the level the node cell saved: read before the cell takes this view (publishTank).
                     if(record.spec().open())displays.publishTank(record,level,pos,presented);
                     receiver.acceptFluidView(presented);instruments.publish(id,presented);
-                    displays.publishMover(record,level,pos);
+                    var heat=record.device().heat();
+                    if(heat!=null&&heat.fans()) {
+                        long column=record.device().suspendedBy();
+                        var reading=presented.heat();
+                        double fans=column!=0?columns.fanSpeed(column,id):reading!=null&&reading.fans()!=null?reading.fans():0;
+                        displays.publishFan(record,level,pos,fans);
+                    } else displays.publishMover(record,level,pos);
                     return true;}
                 if(unboundBindings.add(id))IChemE.LOGGER.warn("fluid_binding={} status=UNBOUND detail=Loaded vessel cell mismatch; saved inventory and topology retained",id);
                 return false;
@@ -2239,9 +2641,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
             return true;
         }
         public void failed(long device,RuntimeException failure){IChemE.LOGGER.error("fluid_presentation device={} status=FAILED detail=The view could not be presented at its bucket",device,failure);}
-        public void deliver(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device,boolean withStatic,FluidView view,String reply) {
+        public void deliver(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device,boolean withStatic,FluidView view,List<FluidPresentation.Reply> replies) {
             var data=publishedMenuData.get(device);
-            if(data!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,data,reply);
+            if(data!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,data,replies);
         }
     }
     /** The world side of {@link PhysicalRegistry}: the runtime's islands, players for recoveries, and what a commit changes here. */
@@ -2310,7 +2712,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             // Every recompiled device's cached snapshot predates the change, and one left in no island (a pipe whose only
             // tank was broken) gets no publication that would mark it: each is marked for its next bucket, which presents
             // its new view (its replacement island, or "no hydraulic boundary"); an opening menu waits for that bucket.
-            publishedMenuData.keySet().removeAll(recompiled);displays.recompiled(recompiled);for(long device:recompiled)presentation.markIfLoaded(device);
+            publishedMenuData.keySet().removeAll(recompiled);displays.recompiled(recompiled);for(long device:recompiled)markDeviceAndExchangerPartner(device);
             // Open menus follow their devices to the replacement islands' buckets.
             presentation.rekey();
             // A committed edit is drawn now: a loaded pipe takes its registered bore, and its neighbours their faces.
@@ -2330,12 +2732,20 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if(observer!=null){var timings=new HashMap<Long,IslandCoordinator.Metrics>();for(var island:changed)runtime.coordinator().metrics(island.id()).ifPresent(m->timings.put(island.id(),m));observer.accept(changed,Map.copyOf(timings));}
         data.setDirty();
     }
+    /** Both nozzle menus use the entire exchanger's accepted view, even while one island is certified. */
+    private void markDeviceAndExchangerPartner(long device) {
+        presentation.markIfLoaded(device);
+        var registered=registrations().get(device);
+        var heat=registered==null?null:registered.device().heat();
+        if(heat!=null&&heat.partner()>0&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER)
+            presentation.markIfLoaded(heat.partner());
+    }
     private void published(List<IslandCoordinator.Snapshot> changed) {
         if(observer!=null){var timings=new HashMap<Long,IslandCoordinator.Metrics>();for(var island:changed)runtime.coordinator().metrics(island.id()).ifPresent(m->timings.put(island.id(),m));observer.accept(changed,Map.copyOf(timings));}
         // A phase hold has its own, rate-limited line with the full detail (phaseHeld); every other hold keeps this one.
         data.setDirty();var ids=new HashSet<Long>();for(var snapshot:changed){ids.add(snapshot.id());if(snapshot.status().startsWith("HELD")&&!snapshot.status().startsWith(com.wormzjl.icheme.runtime.ProcessSolveJobs.PHASE_HOLD))IChemE.LOGGER.warn("fluid_island={} committed_tick={} status={}",snapshot.id(),snapshot.clock().committedTick(),snapshot.status());}
         // Only loaded devices are marked; their bucket presents them. A publication itself pushes nothing.
-        for(long island:ids)for(long physical:registry.members(island))presentation.markIfLoaded(physical);
+        for(long island:ids)for(long physical:registry.members(island))markDeviceAndExchangerPartner(physical);
         if(options.debugChat()&&(lastDebugChat==Long.MIN_VALUE||topology.onlineTick()-lastDebugChat>=20)) {
             changed.stream().filter(s->s.status().startsWith("HELD")).findFirst().ifPresent(s->{
                 lastDebugChat=topology.onlineTick();String message="Fluid network "+s.id()+": "+s.status();if(message.length()>180)message=message.substring(0,180)+" (see log)";

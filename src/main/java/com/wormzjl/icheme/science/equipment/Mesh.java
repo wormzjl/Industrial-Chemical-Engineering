@@ -82,7 +82,21 @@ public final class Mesh {
          * A large motor's or generator's louvred cooler openings (batch 2026-11-15-equipment-visual-design): 16 blades a
          * metre in relief, a neutral grey its body paint tints, tiled by the metre ({@code tools/pbr-textures}).
          */
-        MOTOR_LOUVRE(1, Paint.BODY);
+        MOTOR_LOUVRE(1, Paint.BODY),
+        /** Pleated aluminium fins and horizontal tubes in a combustion engine's end radiator. */
+        RADIATOR_CORE(1, -1),
+        /** Paintable gas turbine skins with the relief atlas, and plain turbine fittings. */
+        TURBINE_CASING(1, Paint.BODY), TURBINE_CASTING(1, Paint.BODY),
+        /** The machined screw ring on a heavy-frame combustor end cover. */
+        TURBINE_END_COVER(1, -1),
+        BARE_STEELWORK(1, -1),
+        /** Dedicated outward faces of equipment enclosures. */
+        INSTRUMENT_JUNCTION_COVER(1, Paint.BODY), STACK_SAMPLING_COVER(1, Paint.BODY),
+        VALVE_POSITIONER_COVER(1, -1),
+        /** Insulated heat-recovery jacketing and its removable access hatches. */
+        HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),
+        /** A flange that samples the shell's paint finish and remains a fitting for surface routing. */
+        BODY_FLANGE(4, Paint.BODY);
 
         private final double period;
         private final int channel;
@@ -106,15 +120,30 @@ public final class Mesh {
 
         /** The texture variable a model JSON names this material's sprite with. */
         public String texture() {
-            return name().toLowerCase(Locale.ROOT);
+            return (this == BODY_FLANGE ? SHELL : this).name().toLowerCase(Locale.ROOT);
         }
     }
 
     /**
-     * Convex planar polygon in cell-local coordinates [0, 1], counter-clockwise seen from outside the part; texture
+     * Convex planar polygon in drawing coordinates (cell-local [0, 1] for chunk models), counter-clockwise seen from outside; texture
      * coordinates in [0, 1] of its material's sprite; one unit normal per vertex from the smooth surface, for lighting.
+     * The source facet's pipework mark distinguishes pipe runs and fittings from other parts that use the same steel.
      */
-    public record Polygon(double[] positions, double[] uvs, double[] normals, Material material) {
+    public record Polygon(double[] positions, double[] uvs, double[] normals, Material material, boolean pipework,
+            double[] contactLights) {
+        public Polygon(double[] positions, double[] uvs, double[] normals, Material material) {
+            this(positions, uvs, normals, material, false);
+        }
+
+        public Polygon(double[] positions, double[] uvs, double[] normals, Material material, boolean pipework) {
+            this(positions, uvs, normals, material, pipework, null);
+        }
+
+        /** Fraction of the surface's light retained after local contact shading. */
+        public double contactLight(int vertex) {
+            return contactLights == null ? 1 : contactLights[vertex];
+        }
+
         public int size() {
             return positions.length / 3;
         }
@@ -157,7 +186,7 @@ public final class Mesh {
     }
 
     /** How a facet is lit at a point: its own plane, or the normal of the smooth surface it approximates. */
-    sealed interface Shading permits Flat, Radial, Spheroid, Torus, Cone, Sphere, Inward, Interpolated {
+    sealed interface Shading permits Flat, Radial, Spheroid, Torus, Cone, Sphere, Inward, Interpolated, Contact {
         /** Normal at a box point, not necessarily of unit length; null for the facet's own normal. */
         double[] at(double[] p);
 
@@ -184,6 +213,21 @@ public final class Mesh {
 
         public Shading map(Transform t) {
             return new Radial(t.point(centre), t.direction(axis));
+        }
+    }
+
+    /** Local occlusion beside a joint, with the underlying round surface's normals. */
+    record Contact(Radial radial, double[] root, double[] gradient) implements Shading {
+        public double[] at(double[] p) {
+            return radial.at(p);
+        }
+
+        double light(double[] p) {
+            return .70 + .30 * clamp(dot(sub(p, root), gradient));
+        }
+
+        public Shading map(Transform t) {
+            return new Contact(new Radial(t.point(radial.centre), t.direction(radial.axis)), t.point(root), t.direction(gradient));
         }
     }
 
@@ -270,14 +314,33 @@ public final class Mesh {
 
     static final Shading FLAT = new Flat();
 
+    sealed interface TextureCoordinate permits Uv, CasingAngle {
+        double at(double[] point);
+        TextureCoordinate map(Transform transform);
+    }
+
     /** A texture coordinate, in sprite tiles: (offset + dot(p - origin, axis)) / period. */
-    record Uv(double[] origin, double[] axis, double offset, double period) {
-        double at(double[] p) {
+    record Uv(double[] origin, double[] axis, double offset, double period) implements TextureCoordinate {
+        @Override public double at(double[] p) {
             return (offset + (p[0] - origin[0]) * axis[0] + (p[1] - origin[1]) * axis[1] + (p[2] - origin[2]) * axis[2]) / period;
         }
 
-        Uv map(Transform t) {
+        @Override public Uv map(Transform t) {
             return new Uv(t.point(origin), t.direction(axis), offset, period);
+        }
+    }
+
+    /** The azimuth of a casing facet on the common atlas, measured from that facet's middle to unwrap the seam. */
+    private record CasingAngle(double[] origin, double[] radial, double[] tangent, double middleV) implements TextureCoordinate {
+        @Override public double at(double[] point) {
+            double x = point[0] - origin[0], y = point[1] - origin[1], z = point[2] - origin[2];
+            double alongRadial = x * radial[0] + y * radial[1] + z * radial[2];
+            double alongTangent = x * tangent[0] + y * tangent[1] + z * tangent[2];
+            return middleV - DeterministicMath.atan2(alongTangent, alongRadial) / (2 * Math.PI);
+        }
+
+        @Override public CasingAngle map(Transform transform) {
+            return new CasingAngle(transform.point(origin), transform.direction(radial), transform.direction(tangent), middleV);
         }
     }
 
@@ -318,14 +381,18 @@ public final class Mesh {
     /**
      * A planar convex facet in box coordinates, counter-clockwise seen from outside, with its texture frame; {@code part}
      * is the moving part it belongs to ({@link ProcessUnit.Motion}, by index), -1 for the still parts; {@code run} marks a
-     * pipe run (a line, pipe, elbow or reducer of {@link ProcessUnit}), drawn as laid pipes are: no reflection pass.
+     * fixed pipe run or its fittings (such as a line, elbow or reducer of {@link ProcessUnit}).
      */
-    record Facet(List<double[]> positions, double[] normal, double[] min, double[] max, Shading shading, Material material, Uv u, Uv v, int part, boolean run) {
+    record Facet(List<double[]> positions, double[] normal, double[] min, double[] max, Shading shading, Material material,
+                 TextureCoordinate u, TextureCoordinate v, int part, boolean run) {
     }
 
     /** Whole facet for a large static mesh, with one sprite tile per facet and the same smooth normals. */
     static Polygon whole(Facet facet){
+        if (facet.v instanceof CasingAngle) return polygon(facet.positions(), facet, 0, 0, 0, 0, 0, false);
         int count=facet.positions().size();var positions=new double[3*count];var normals=new double[3*count];var uv=new double[2*count];
+        var contact = facet.shading instanceof Contact light ? light : null;
+        double[] contactLights = contact == null ? null : new double[count];
         double minU=Double.POSITIVE_INFINITY,minV=minU,maxU=Double.NEGATIVE_INFINITY,maxV=maxU;
         for(var point:facet.positions()){
             double u=facet.u.at(point),v=facet.v.at(point);
@@ -336,10 +403,11 @@ public final class Mesh {
             var normal=facet.shading.at(point);
             if(normal==null||dot(normal,normal)<EPS*EPS||dot(normal,facet.normal)<=0)normal=facet.normal;
             System.arraycopy(unit(normal),0,normals,3*index,3);
+            if (contact != null) contactLights[index] = contact.light(point);
             uv[2*index]=(facet.u.at(point)-minU)/Math.max(EPS,maxU-minU);
             uv[2*index+1]=1-(facet.v.at(point)-minV)/Math.max(EPS,maxV-minV);
         }
-        return new Polygon(positions,uv,normals,facet.material);
+        return new Polygon(positions, uv, normals, facet.material, facet.run, contactLights);
     }
 
     /**
@@ -372,29 +440,52 @@ public final class Mesh {
         }
     }
 
-    private final List<Facet> facets = new ArrayList<>();
-    private Transform transform = Transform.IDENTITY;
-    private int part = -1;
+    private static final class Drawing {
+        final List<Facet> facets = new ArrayList<>();
+        Transform transform = Transform.IDENTITY;
+        int part = -1;
+        boolean equipment;
+        boolean unpaintedSteelwork;
+    }
+
+    private final Drawing drawing;
+    private final List<Facet> facets;
+    private Mesh pipework;
     private boolean run;
 
     private final RenderDetail detail;
 
     public Mesh() { this(RenderDetail.NORMAL); }
-    public Mesh(RenderDetail detail) { this.detail = java.util.Objects.requireNonNull(detail); }
+    public Mesh(RenderDetail detail) { this(detail, new Drawing()); }
+    private Mesh(RenderDetail detail, Drawing drawing) {
+        this.detail = java.util.Objects.requireNonNull(detail);
+        this.drawing = drawing;
+        this.facets = drawing.facets;
+    }
     RenderDetail detail() { return detail; }
+
+    /** Draw into the same facet list and frame, marking only these primitives as pipework. */
+    Mesh pipework() {
+        if (pipework == null) {
+            pipework = new Mesh(detail, drawing);
+            pipework.run = true;
+            pipework.pipework = pipework;
+        }
+        return pipework;
+    }
 
     /** The transform applied to everything added from now on. */
     public void transform(Transform transform) {
-        this.transform = transform;
+        drawing.transform = transform;
     }
 
     public Transform transform() {
-        return transform;
+        return drawing.transform;
     }
 
     /** The moving part everything added from now on belongs to ({@link ProcessUnit.Motion}, by index); -1: the still parts. */
     void part(int part) {
-        this.part = part;
+        drawing.part = part;
     }
 
     /** Whether everything added from now on is a pipe run ({@link Facet#run}); returns the setting it replaces. */
@@ -408,13 +499,20 @@ public final class Mesh {
         return facets;
     }
 
+    /** Use the fixed plant steel finish for structural work drawn by the shared equipment kit. */
+    void unpaintedSteelwork() {
+        drawing.unpaintedSteelwork = true;
+    }
+
     // ---- Primitives, in the local frame -------------------------------------------------------------------------
 
     /**
      * Adds a convex polygon, oriented counter-clockwise seen from away from {@code inside}, with a texture frame (or null
      * for a projection along the facet's main box axis at the material's period).
      */
-    void add(List<double[]> polygon, double[] inside, Shading shading, Material material, Uv u, Uv v) {
+    void add(List<double[]> polygon, double[] inside, Shading shading, Material material, TextureCoordinate u, TextureCoordinate v) {
+        if (drawing.unpaintedSteelwork && material == Material.STEELWORK) material = Material.BARE_STEELWORK;
+        var transform = drawing.transform;
         var normal = newell(polygon);
         double[] centroid = new double[3];
         for (var p : polygon)
@@ -436,7 +534,7 @@ public final class Mesh {
             }
         }
         var facing = transform.direction(unit(normal));
-        Uv worldU, worldV;
+        TextureCoordinate worldU, worldV;
         if (u != null) {
             worldU = u.map(transform);
             worldV = v.map(transform);
@@ -445,7 +543,7 @@ public final class Mesh {
             worldU = projection[0];
             worldV = projection[1];
         }
-        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, part, run));
+        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, drawing.part, run));
     }
 
     /**
@@ -454,7 +552,8 @@ public final class Mesh {
      * source's facets share stay shared, each mapped once.
      */
     void include(Mesh source) {
-        var uvs = new IdentityHashMap<Uv, Uv>();
+        var transform = drawing.transform;
+        var uvs = new IdentityHashMap<TextureCoordinate, TextureCoordinate>();
         var shadings = new IdentityHashMap<Shading, Shading>();
         for (var f : source.facets) {
             var positions = new ArrayList<double[]>(f.positions().size());
@@ -474,9 +573,17 @@ public final class Mesh {
 
     /** Imports the existing polygon's UV frame and normals without inventing another mesh convention. */
     void include(Polygon polygon) {
-        var points=new double[polygon.size()][3];var normals=new double[polygon.size()][3];var uv=new double[polygon.size()][2];
-        for(int i=0;i<points.length;i++){System.arraycopy(polygon.positions(),3*i,points[i],0,3);System.arraycopy(polygon.normals(),3*i,normals[i],0,3);System.arraycopy(polygon.uvs(),2*i,uv[i],0,2);}
-        imported(points,Arrays.copyOf(points,3),Arrays.copyOf(uv,3),Arrays.copyOf(normals,3),polygon.material());
+        var points = new double[polygon.size()][3];
+        var normals = new double[polygon.size()][3];
+        var uv = new double[polygon.size()][2];
+        for (int i = 0; i < points.length; i++) {
+            System.arraycopy(polygon.positions(), 3 * i, points[i], 0, 3);
+            System.arraycopy(polygon.normals(), 3 * i, normals[i], 0, 3);
+            uv[i][0] = polygon.uvs()[2 * i];
+            // Polygons carry atlas V (down); a mesh facet uses V up until it is cut.
+            uv[i][1] = 1 - polygon.uvs()[2 * i + 1];
+        }
+        imported(points, Arrays.copyOf(points, 3), Arrays.copyOf(uv, 3), Arrays.copyOf(normals, 3), polygon.material());
     }
 
     /** {min, max} corners of every facet, {x0, y0, z0, x1, y1, z1}; null when there is none. */
@@ -493,16 +600,21 @@ public final class Mesh {
 
     /** A flat polygon whose front faces along {@code outward}. */
     void flat(List<double[]> polygon, double[] outward, Material material) {
+        flat(polygon, outward, material, null, null);
+    }
+
+    /** A flat polygon with its own texture frame. */
+    void flat(List<double[]> polygon, double[] outward, Material material, Uv u, Uv v) {
         var centroid = new double[3];
         for (var p : polygon)
             for (int a = 0; a < 3; a++) centroid[a] += p[a] / polygon.size();
-        add(polygon, sub(centroid, outward), FLAT, material, null, null);
+        add(polygon, sub(centroid, outward), FLAT, material, u, v);
     }
 
     /**
      * An imported part's convex face {@code corners} ({@link Part}: a triangle, or a quad of two triangles merged because
      * their texture coordinates and normals are one affine field), counter-clockwise seen from outside. Its texture
-     * coordinates (in its material's sprite, 0 to 1, v down) and normals are those of the reference triangle {@code p} at
+     * coordinates (in its material's sprite, 0 to 1, v up) and normals are those of the reference triangle {@code p} at
      * its corners, extended affinely over the face's plane, so a cell's piece of it samples the same texels; drawn as one
      * facet, a quad costs one chunk quad, not two.
      */
@@ -533,9 +645,19 @@ public final class Mesh {
 
     /** The side of a frustum from radius {@code r0} at {@code z0} to {@code r1} at {@code z1}, lit as a cone. */
     void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material) {
+        frustum(f, r0, r1, z0, z1, n, material, null);
+    }
+
+    /** One casing atlas spans the diffuser to the inlet collar. The even angular grid puts a facet edge at the seam. */
+    void casingFrustum(Frame f, double r0, double r1, double z0, double z1, int sides, double casingStart, double casingEnd) {
+        var axial = new Uv(f.along(casingStart), f.axis, 0, casingEnd - casingStart);
+        frustum(f, r0, r1, z0, z1, sides, Material.TURBINE_CASING, axial);
+    }
+
+    private void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material, Uv casingAxial) {
         n = detail.sides(n);
         if (z1 < z0) {
-            frustum(f, r1, r0, z1, z0, n, material);
+            frustum(f, r1, r0, z1, z0, n, material, casingAxial);
             return;
         }
         double chord = 2 * Math.max(r0, r1) * DeterministicMath.sin(Math.PI / n), slope = (r0 - r1) / Math.max(EPS, z1 - z0);
@@ -546,8 +668,6 @@ public final class Mesh {
             double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
             var p0 = f.at(a0, r0, z0);
             var p1 = f.at(a1, r0, z0);
-            var w0 = f.at(a0, rWide, zWide);
-            var around = new Uv(w0, neg(unit(sub(f.at(a1, rWide, zWide), w0))), -i * chord, material.period());
             var polygon = new ArrayList<double[]>(4);
             polygon.add(p0);
             polygon.add(p1);
@@ -557,7 +677,17 @@ public final class Mesh {
             } else polygon.add(f.along(z1));
             if (r0 <= EPS) polygon.remove(1);
             if (polygon.size() < 3) continue;
-            add(polygon, f.along((z0 + z1) / 2), shading, material, around, along);
+            if (casingAxial == null) {
+                var w0 = f.at(a0, rWide, zWide);
+                var around = new Uv(w0, neg(unit(sub(f.at(a1, rWide, zWide), w0))), -i * chord, material.period());
+                add(polygon, f.along((z0 + z1) / 2), shading, material, around, along);
+            } else {
+                double turn = (i + .5) / n, mid = 2 * Math.PI * turn;
+                double middleV = turn < .5 ? .5 - turn : 1.5 - turn;
+                var radial = sub(f.at(mid, 1, 0), f.origin);
+                var angular = new CasingAngle(f.origin, radial, cross(f.axis, radial), middleV);
+                add(polygon, f.along((z0 + z1) / 2), shading, material, casingAxial, angular);
+            }
         }
     }
 
@@ -585,13 +715,18 @@ public final class Mesh {
      * ({@code sign} +1) or against it, its sprite stretched once across it (a bolted cover, a flange's back): one polygon.
      */
     void disc(Frame f, double r, double z, int n, int sign, Material material) {
+        disc(f, r, z, n, sign, material, Material.PUMP_CASTING);
+    }
+
+    /** The same cover with a specified finish on the rim of its recess. */
+    void disc(Frame f, double r, double z, int n, int sign, Material material, Material rim) {
         n = detail.sides(n);
         if (material == Material.PUMP_DISC && detail == RenderDetail.NORMAL) {
             // Keep the previous cover envelope: relief sits in a shallow recess, its nuts in it (nut: flush relief faces below SOLID_NUT).
             double recess = Math.min(.025, .05 * r);
             disc(f, r, z - sign * recess, n, sign, Material.PUMP_COVER);
-            bore(f, .96 * r, Math.min(z, z - sign * recess), Math.max(z, z - sign * recess), n, Material.PUMP_CASTING);
-            annulus(f, .96 * r, r, z, n, sign, Material.PUMP_CASTING);
+            bore(f, .96 * r, Math.min(z, z - sign * recess), Math.max(z, z - sign * recess), n, rim);
+            annulus(f, .96 * r, r, z, n, sign, rim);
             var outward = new double[]{sign * f.axis[0], sign * f.axis[1], sign * f.axis[2]};
             for (int k = 0; k < 12; k++) nut(new Frame(f.at(2 * Math.PI * (k + .5) / 12, .82 * r, z - sign * recess), outward, f.ref), .075 * r, 0, recess, 6, Material.BOLT);
             return;
@@ -650,12 +785,9 @@ public final class Mesh {
      */
     static final boolean RELIEF_NUTS_ON_LINES = false;
 
-    /** An equipment's own mesh (a unit's, a vessel's), as against a pipe's or a fitting's: R1 tells them apart. */
-    private boolean equipment;
-
     /** Marks this mesh as an equipment's own ({@link #RELIEF_NUTS_ON_LINES}); returns it. */
     Mesh equipment() {
-        equipment = true;
+        drawing.equipment = true;
         return this;
     }
 
@@ -665,7 +797,7 @@ public final class Mesh {
      * prism: always at low detail, and at normal detail below {@link #SOLID_NUT} where {@link #RELIEF_NUTS_ON_LINES} lets it.
      */
     boolean reliefNut(double across) {
-        return detail == RenderDetail.LOW || across < SOLID_NUT && (RELIEF_NUTS_ON_LINES || equipment);
+        return detail == RenderDetail.LOW || across < SOLID_NUT && (RELIEF_NUTS_ON_LINES || drawing.equipment);
     }
 
     /**
@@ -807,9 +939,19 @@ public final class Mesh {
 
     /** An axis-aligned box in the local frame; {@code faces} masks its faces (bits -x, +x, -y, +y, -z, +z). */
     void box(double[] lo, double[] hi, int faces, Material material) {
+        box(lo, hi, faces, material, -1, null);
+    }
+
+    /** A service case with one face using the whole cover sprite upright. {@code coverFace} indexes the box's face bits. */
+    void boxWithCover(double[] lo, double[] hi, int faces, int coverFace, Material cover) {
+        box(lo, hi, faces, Material.SERVICE_CASE, coverFace, cover);
+    }
+
+    private void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
         for (int axis = 0; axis < 3; axis++)
             for (int side = 0; side < 2; side++) {
-                if ((faces & (1 << (2 * axis + side))) == 0) continue;
+                int face = 2 * axis + side;
+                if ((faces & (1 << face)) == 0) continue;
                 int a = (axis + 1) % 3, b = (axis + 2) % 3;
                 double c = side == 0 ? lo[axis] : hi[axis];
                 var polygon = new ArrayList<double[]>(4);
@@ -823,8 +965,19 @@ public final class Mesh {
                 }
                 var outward = new double[3];
                 outward[axis] = side == 0 ? -1 : 1;
-                flat(polygon, outward, material);
+                if (face == coverFace) {
+                    var axes = BOX_UVS[cover.ordinal()][projection(outward)];
+                    flat(polygon, outward, cover, coverCoordinate(lo, hi, axes[0]), coverCoordinate(lo, hi, axes[1]));
+                } else {
+                    flat(polygon, outward, material);
+                }
             }
+    }
+
+    private static Uv coverCoordinate(double[] lo, double[] hi, Uv projection) {
+        var axis = projection.axis();
+        double span = dot(sub(hi, lo), axis);
+        return new Uv(lo, axis, Math.max(0, -span), Math.abs(span));
     }
 
     static final int ALL_FACES = 63;
@@ -1088,7 +1241,8 @@ public final class Mesh {
     }
 
     /** The polygon cut where a texture coordinate crosses whole tiles. */
-    private static List<Tile> tiles(List<double[]> polygon, Uv uv) {
+    private static List<Tile> tiles(List<double[]> polygon, TextureCoordinate coordinate) {
+        if (!(coordinate instanceof Uv uv)) return List.of(new Tile(polygon, 0));
         double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
         for (var p : polygon) {
             double t = uv.at(p);
@@ -1125,6 +1279,8 @@ public final class Mesh {
         var positions = new double[m * 3];
         var uvs = new double[m * 2];
         var normals = new double[m * 3];
+        var contact = facet.shading instanceof Contact light ? light : null;
+        double[] contactLights = contact == null ? null : new double[m];
         int[] cell = {x, y, z};
         for (int i = 0; i < m; i++) {
             var p = clipped.get(i);
@@ -1135,8 +1291,9 @@ public final class Mesh {
             var n = facet.shading.at(p);
             if (n == null || dot(n, n) < EPS * EPS || dot(n, facet.normal) <= 0) n = facet.normal;
             System.arraycopy(unit(n), 0, normals, 3 * i, 3);
+            if (contact != null) contactLights[i] = contact.light(p);
         }
-        return new Polygon(positions, uvs, normals, facet.material);
+        return new Polygon(positions, uvs, normals, facet.material, facet.run, contactLights);
     }
 
     /**

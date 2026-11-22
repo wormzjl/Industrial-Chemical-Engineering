@@ -84,14 +84,14 @@ public final class SentDesignTags {
                 repairs.add("design " + i + ": over " + SentDesign.MAX);
                 continue;
             }
-            var shape = EquipmentShellBlockEntity.readShape(entry.getCompound("Shape"));
-            for (var repair : shape.repairs()) repairs.add("design " + i + ": " + repair);
-            if (shape.shape() == null) {
-                unread.add(entry);
-                repairs.add("design " + i + ": kind " + shape.retired() + " retired");
-                continue;
-            }
             try {
+                var shape = EquipmentShellBlockEntity.readShape(entry.getCompound("Shape"));
+                for (var repair : shape.repairs()) repairs.add("design " + i + ": " + repair);
+                if (shape.shape() == null) {
+                    unread.add(entry);
+                    repairs.add("design " + i + ": kind " + shape.retired() + " retired");
+                    continue;
+                }
                 int index = i;
                 var column = entry.contains("Column", Tag.TAG_COMPOUND)
                         ? ColumnDesignTags.read(entry.getCompound("Column"), repair -> repairs.add("design " + index + ": " + repair)) : null;

@@ -165,10 +165,12 @@ public final class DialogColumns {
         }
         var rows = new ArrayList<Column.Row>();
         if (!size.isEmpty()) rows.add(new Column.Group(t.get("vessel.size"), null, size));
-        if (moving)
-            rows.add(new Column.Group(t.get("vessel.motion"), t.get("vessel.motion.hint"), List.of(new Column.Buttons(List.of(
-                    position("motion:still", t.get("vessel.motion.still"), !running, null),
-                    position("motion:running", t.get("vessel.motion.running"), running, null))))));
+        if (moving) {
+            String motion = t.get("vessel.motion"), hint = t.get("vessel.motion.hint");
+            rows.add(new Column.Group(motion, hint, List.of(new Column.Selector(motion,
+                    position("motion:still", t.get("vessel.motion.still"), !running, hint),
+                    position("motion:running", t.get("vessel.motion.running"), running, hint)))));
+        }
         return rows;
     }
 

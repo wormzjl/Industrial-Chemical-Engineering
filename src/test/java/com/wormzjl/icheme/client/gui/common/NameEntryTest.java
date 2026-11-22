@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.client.gui.common;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -49,5 +51,37 @@ class NameEntryTest {
         assertEquals(1, asked[0]);
         allowed[0] = true;
         assertTrue(entry.renames());
+    }
+
+    @Test
+    void aRenameCanBeReversedBeforeItsBlockUpdateArrives() {
+        var name = new String[]{"A"};
+        var entry = new NameEntry(() -> name[0]);
+        var sent = new ArrayList<String>();
+        var requests = new ArrayList<Long>();
+        java.util.function.BiConsumer<String, Long> capture = (text, request) -> {
+            sent.add(text);
+            requests.add(request);
+        };
+        entry.seed();
+        entry.draft(" B ");
+        entry.apply(capture);
+        entry.draft("A");
+        assertTrue(entry.renames());
+        entry.apply(capture);
+        assertEquals(List.of("B", "A"), sent);
+
+        NameEntry.answered(requests.getFirst(), true);
+        name[0] = "B";
+        entry.follow();
+        assertEquals("A", entry.draft());
+        assertFalse(entry.renames());
+        NameEntry.answered(requests.getLast(), true);
+        assertFalse(entry.renames(), "the reply can precede the block update");
+        name[0] = "A";
+        entry.follow();
+        name[0] = "C";
+        entry.follow();
+        assertEquals("C", entry.draft());
     }
 }

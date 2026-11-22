@@ -21,9 +21,9 @@ public final class ControlAssets {
         paths.put("particle","icheme:block/pump_casting");
         paths.put("case","icheme:block/pump_casting");
         paths.put("metal","icheme:block/equipment_steelwork");
-        paths.put("side","icheme:block/control_panel_side");
+        paths.put("side",dcs?"icheme:block/control_panel_side":"icheme:block/local_controller_case");
         paths.put("rear","icheme:block/control_panel_rear");
-        paths.put("door","icheme:block/control_panel_service");
+        paths.put("door",dcs?"icheme:block/control_panel_service":"icheme:block/local_controller_service");
         paths.put("front","icheme:block/"+(dcs?"dcs_front":"controller_front"));
         if(dcs)for(var name:List.of("bezel","keyboard","label","alarms"))paths.put(name,"icheme:block/dcs_"+name);
         return paths;
@@ -301,7 +301,7 @@ public final class ControlAssets {
         for(var lamp:LAMPS.entrySet())ImageIO.write(lens(lamp.getValue()),"png",texture.resolve("pollution_monitor_lamp_"+lamp.getKey()+".png").toFile());
         var paths=new LinkedHashMap<String,String>();
         paths.put("particle","icheme:block/pump_casting");paths.put("case","icheme:block/pump_casting");paths.put("metal","icheme:block/equipment_steelwork");
-        paths.put("side","icheme:block/control_panel_side");paths.put("rear","icheme:block/control_panel_rear");
+        paths.put("side","icheme:block/pollution_monitor_case");paths.put("rear","icheme:block/pollution_monitor_case");
         paths.put("front","icheme:block/pollution_monitor_front");paths.put("lamp","icheme:block/pollution_monitor_lamp_dark");
         Files.writeString(assets.resolve("models/block/pollution_monitor.json"),ConstructorAssets.model(paths,monitorBoxes()));
         for(var lamp:LAMPS.keySet())if(!lamp.equals("dark"))Files.writeString(assets.resolve("models/block/pollution_monitor_"+lamp+".json"),

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
@@ -14,8 +15,14 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /** What every door and page reads (batch 2026-11-02-process-simulator): the sheet through its editor, the run's state, the display units, the texts. */
-public record SheetContext(SheetEditor editor, SheetState state, SheetUnits units, HeatControlColumn.Texts t, Measure m, StreamProps.Fluids fluids, SimulatorHost host, List<String> differing) {
+public record SheetContext(SheetEditor editor, SheetState state, SheetUnits units, HeatControlColumn.Texts t, Measure m, StreamProps.Fluids fluids, SimulatorHost host,
+                           List<String> differing, InformationDetail informationDetail) {
     public static final String KEY = "flowsheet.";
+
+    public SheetContext(SheetEditor editor, SheetState state, SheetUnits units, HeatControlColumn.Texts t, Measure m, StreamProps.Fluids fluids, SimulatorHost host,
+                        List<String> differing) {
+        this(editor, state, units, t, m, fluids, host, differing, InformationDetail.NORMAL);
+    }
 
     public String text(String key, Object... arguments) {
         return t.get(KEY + key, arguments);

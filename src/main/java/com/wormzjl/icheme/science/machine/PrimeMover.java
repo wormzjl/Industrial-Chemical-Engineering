@@ -31,7 +31,7 @@ public record PrimeMover(Model model) {
 
     /**
      * A catalogue line: its name, family, rated gross shaft power W, rated speed rpm, rated efficiency (shaft, LHV), exhaust
-     * temperature K, pressure ratio (1 for an engine) and an engine's cylinders (the sound's firing pulses; 0 for a GT).
+     * temperature K, pressure ratio (1 for an engine) and an engine's cylinder count (0 for a gas turbine).
      */
     public record Model(String name, Family family, double power, double speed, double efficiency, double exhaust, double ratio, int cylinders) {
         public Model {
@@ -85,7 +85,7 @@ public record PrimeMover(Model model) {
             new Model("HS-500", Family.ENGINE, 5e5, 1500, .41, 753.15, 1, 12),
             new Model("HS-1000", Family.ENGINE, 1e6, 1500, .42, 753.15, 1, 16),
             new Model("HS-2000", Family.ENGINE, 2e6, 1500, .435, 743.15, 1, 20),
-            new Model("MS-5000", Family.ENGINE, 5e6, 750, .455, 633.15, 1, 9),
+            new Model("MS-5000", Family.ENGINE, 5e6, 750, .455, 633.15, 1, 8),
             new Model("MS-10000", Family.ENGINE, 1e7, 750, .465, 623.15, 1, 18),
             new Model("MS-15000", Family.ENGINE, 1.5e7, 500, .475, 613.15, 1, 16),
             new Model("MS-20000", Family.ENGINE, 2e7, 500, .48, 613.15, 1, 20),
@@ -94,7 +94,6 @@ public record PrimeMover(Model model) {
             new Model("IND-15", Family.GAS_TURBINE, 1.5e7, 3000, .34, 763.15, 17, 0),
             new Model("IND-30", Family.GAS_TURBINE, 3e7, 3000, .36, 773.15, 20, 0),
             new Model("AE-35", Family.GAS_TURBINE, 3.5e7, 3000, .39, 823.15, 24, 0),
-            new Model("HD-45", Family.GAS_TURBINE, 4.5e7, 3000, .33, 818.15, 12.5, 0),
             new Model("AE-50", Family.GAS_TURBINE, 5e7, 3000, .41, 723.15, 31, 0),
             new Model("HD-130", Family.GAS_TURBINE, 1.3e8, 3000, .35, 813.15, 13, 0),
             new Model("HD-300", Family.GAS_TURBINE, 3e8, 3000, .39, 873.15, 18, 0));
@@ -196,6 +195,12 @@ public record PrimeMover(Model model) {
         double low = model.family() == Family.GAS_TURBINE ? model.combustor() : ATMOSPHERE, high = model.required();
         if (!(supply > low)) return 0;
         return supply >= high ? 1 : Math.sqrt((supply - low) / (high - low));
+    }
+
+    /** Rate of fuel heat the metering valve can admit at the offered heat rate and absolute supply pressure. */
+    public double admissibleFuelHeat(double offeredWatts, double supplyPressure) {
+        double share = Double.isFinite(supplyPressure) ? supplyShare(supplyPressure) : 1;
+        return Math.min(Math.max(0, offeredWatts), share * model.ratedFuel());
     }
 
     /** The fuel's heat, J/kg, a set uses until its fuel has arrived. */

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.display.DisplayUnit;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetEngine;
@@ -200,7 +201,12 @@ class StreamFlowBasisTest {
         assertEquals(List.of(), out.tabs(), "no Solids tab");
         var p = x.props(x.editor().stream("OUT")).phases();
         assertTrue(p.aqueous() > 99, "the fixture's water leaves as liquid water: " + p);
-        assertEquals(1, view.phase, "the Aqueous key, not the empty Organic one");
+        assertEquals(1, view.phase, "the aqueous phase key is selected");
+        var wide = out.glass().slots(new Rect(0, 0, 400, 100)).get(1);
+        assertEquals("Aqueous phase", wide.text());
+        var narrow = out.glass().slots(new Rect(0, 0, 240, 100)).get(1);
+        assertEquals("Aqueous", narrow.text());
+        assertEquals("Aqueous phase", narrow.hint());
         assertTrue(view.press("phase/2"));
         StreamDoors.door(x, "OUT", view);
         assertEquals(2, view.phase, "the player's pick stays");

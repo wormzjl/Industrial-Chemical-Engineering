@@ -1,11 +1,14 @@
 package com.wormzjl.icheme.client.gui.common.kit;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.Nullable;
@@ -20,6 +23,7 @@ import org.jetbrains.annotations.Nullable;
 public final class KitDoor {
     private final ScrollView view = new ScrollView();
     private final KitWidgets widgets = new KitWidgets();
+    private final Map<String, SkinField> fields = new HashMap<>();
     private List<Rect> areas = List.of(new Rect(0, 0, 0, 0));
     private int bar;
     private List<Column> columns = List.of();
@@ -34,6 +38,7 @@ public final class KitDoor {
      */
     public void layout(Rect area, List<? extends Column.Row> tallest, Measure m) {
         widgets.clear();
+        fields.clear();
         placedRows = null;
         int tall = Column.place(tallest, area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT).bounds().h();
         int width = tall > area.h() ? area.w() - ScrollView.BAR - 4 : area.w();
@@ -50,6 +55,7 @@ public final class KitDoor {
     public void layout(List<Rect> areas, int bar, List<? extends List<? extends Column.Row>> rows, Measure m) {
         if (areas.isEmpty() || areas.size() != rows.size()) throw new IllegalArgumentException("One area a column");
         widgets.clear();
+        fields.clear();
         placedRows = null;
         this.areas = List.copyOf(areas);
         this.bar = bar;
@@ -114,14 +120,26 @@ public final class KitDoor {
      * shows them.
      */
     public void keep(BiFunction<Column.Field, Rect, ? extends AbstractWidget> field, BiFunction<Column.Button, Rect, ? extends AbstractWidget> button) {
+        keep(field, button, (spec, slot) -> {
+            throw new IllegalArgumentException("No widget factory for selector " + spec.key());
+        });
+    }
+
+    /** Keeps the fields, buttons and rotary selectors of a door. */
+    public void keep(BiFunction<Column.Field, Rect, ? extends AbstractWidget> field,
+                     BiFunction<Column.Button, Rect, ? extends AbstractWidget> button,
+                     BiFunction<Column.Selector, Rect, ? extends AbstractWidget> selector) {
         for (var column : columns)
             for (var p : column.rows()) {
                 if (p.row() instanceof Column.Field f) {
                     var slot = p.slots().get(f.key());
-                    widgets.keep(field.apply(f, slot), slot);
+                    keepField(f.key(), field.apply(f, slot), slot);
                 } else if (p.row() instanceof Column.Wide w) {
                     var slot = p.slots().get(w.key());
-                    widgets.keep(field.apply(new Column.Field(w.key(), "", "", w.hint()), slot), slot);
+                    keepField(w.key(), field.apply(new Column.Field(w.key(), "", "", w.hint()), slot), slot);
+                } else if (p.row() instanceof Column.Selector s) {
+                    var slot = p.slots().get(s.key());
+                    widgets.keep(selector.apply(s, slot), slot);
                 } else if (p.row() instanceof Column.Buttons b) for (var spec : b.buttons()) {
                     var slot = p.slots().get(spec.key());
                     widgets.keep(button.apply(spec, slot), slot);
@@ -130,6 +148,26 @@ public final class KitDoor {
                     widgets.keep(button.apply(spec, slot), slot);
                 }
             }
+    }
+
+    private void keepField(String key, AbstractWidget widget, Rect slot) {
+        widgets.keep(widget, slot);
+        if (widget instanceof SkinField field) fields.put(key, field);
+    }
+
+    /** Keeps the caret on the same entry when a scheduled update rebuilds the current page. */
+    public void rebuildKeepingEntry(ContainerEventHandler screen, Runnable rebuild) {
+        var focused = screen.getFocused();
+        String key = null;
+        for (var entry : fields.entrySet())
+            if (entry.getValue() == focused) key = entry.getKey();
+        int cursor = focused instanceof SkinField field ? field.getCursorPosition() : 0;
+        rebuild.run();
+        var replacement = key == null ? null : fields.get(key);
+        if (replacement != null && replacement.visible && replacement.active) {
+            screen.setFocused(replacement);
+            replacement.moveCursorTo(cursor, false);
+        }
     }
 
     /** Keeps another widget at content slot {@code slot} (a palette's swatch). */

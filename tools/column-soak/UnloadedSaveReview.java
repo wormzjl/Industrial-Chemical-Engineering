@@ -64,7 +64,7 @@ public final class UnloadedSaveReview {
                 helper.assertTrue(store != null && !store.unpowered(), "Burner " + id + " lost power at tick " + tick);
                 if (store.inPerTick() > 0) refilled.add(id);
             }
-            var view = world.columnView(master, id -> Double.NaN);
+            var view = world.columnView(master);
             if (tick == 300) {
                 editTick[0] = world.onlineTick();
                 var s = column.setpoints();

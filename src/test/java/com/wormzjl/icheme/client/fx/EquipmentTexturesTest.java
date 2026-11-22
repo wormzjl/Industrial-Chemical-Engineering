@@ -2,6 +2,10 @@ package com.wormzjl.icheme.client.fx;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.wormzjl.icheme.client.model.ReflectionClass;
+import com.wormzjl.icheme.science.equipment.Paint;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,7 +24,8 @@ import org.junit.jupiter.api.Test;
  */
 class EquipmentTexturesTest {
     private static final Path DIR = Path.of("src/main/resources/assets/icheme/textures/block");
-    private static final Path SHELL = Path.of("src/main/resources/assets/icheme/models/block/equipment_shell.json");
+    private static final Path MODELS = Path.of("src/main/resources/assets/icheme/models/block");
+    private static final Path SHELL = MODELS.resolve("equipment_shell.json");
     /** Relief sprites and their size. */
     private static final Map<String, Integer> RELIEF = Map.of("equipment_bolt_face", 32, "motor_louvre", 64, "equipment_cladding", 64, "painted_cladding", 64);
     /**
@@ -110,6 +115,63 @@ class EquipmentTexturesTest {
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + ".png")), matcher.group(2) + " is missing");
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + "_n.png")), matcher.group(2) + " has no normal map");
         }
-        assertEquals(24, found, "bolt_face, cladding and motor_louvre take relief flat sprites; the 21 plain ones of the reflection pass (ReflectionClassTest) plain flat sprites");
+        assertEquals(39, found, "the equipment shell binds each flat finish and normal map");
+    }
+
+    @Test
+    void placedPipesHaveTheirOwnBakedAndPackFinishes() throws IOException {
+        var shell = JsonParser.parseString(Files.readString(SHELL)).getAsJsonObject().getAsJsonObject("textures");
+        var fluid = JsonParser.parseString(Files.readString(MODELS.resolve("fluid_device.json")))
+                .getAsJsonObject().getAsJsonObject("textures");
+        var rack = JsonParser.parseString(Files.readString(MODELS.resolve("pipe_rack.json"))).getAsJsonObject();
+        assertEquals("icheme:block/fluid_device", rack.get("parent").getAsString());
+        for (var model : new JsonObject[]{shell, fluid}) {
+            for (String variant : new String[]{"pipe_mill_steel", "pipe_mill_steel_flat"})
+                assertEquals("icheme:block/" + variant, model.get(variant).getAsString());
+            assertEquals("icheme:block/equipment_pipe", model.get("pipe").getAsString());
+            assertEquals("icheme:block/equipment_pipe", model.get("instrument_steel").getAsString());
+        }
+        for (String variant : new String[]{"pipe_satin_paint", "pipe_satin_paint_flat"})
+            assertEquals("icheme:block/" + variant, fluid.get(variant).getAsString());
+        assertEquals("icheme:block/painted_pipe", fluid.get("painted_pipe").getAsString());
+
+        double steelContrast = pipeContrast("pipe_mill_steel", ReflectionClass.STEEL, 122, 128, 131);
+        double paintContrast = pipeContrast("pipe_satin_paint", ReflectionClass.PAINT,
+                Paint.SPRITE_VALUE, Paint.SPRITE_VALUE, Paint.SPRITE_VALUE);
+        assertTrue(steelContrast > 2 && steelContrast < 4, "steel has fine grain");
+        assertTrue(paintContrast > .5 && paintContrast < .5 * steelContrast, "paint has softer grain than steel");
+    }
+
+    private static double pipeContrast(String name, ReflectionClass finish, int red, int green, int blue) throws IOException {
+        int size = 32;
+        var baked = read(name, size);
+        var flat = read(name + "_flat", size);
+        var normal = read(name + "_flat_n", size);
+        var specular = read(name + "_flat_s", size);
+        assertFalse(Files.exists(DIR.resolve(name + "_n.png")));
+        assertFalse(Files.exists(DIR.resolve(name + "_s.png")));
+        int[] target = {red, green, blue};
+        double[] total = new double[3];
+        double variance = 0;
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int pixel = baked.getRGB(x, y);
+                assertEquals(pixel, flat.getRGB(x, y), name);
+                assertEquals(255, pixel >>> 24, name);
+                assertEquals(0xff8080ff, normal.getRGB(x, y), name + "_flat_n");
+                assertEquals(finish.labSmoothness() << 16 | finish.labF0() << 8, specular.getRGB(x, y), name + "_flat_s");
+                int jitter = (pixel >> 16 & 255) - red;
+                for (int channel = 0; channel < 3; channel++) {
+                    int tone = pixel >> (16 - 8 * channel) & 255;
+                    assertEquals(jitter, tone - target[channel], name + " keeps its hue across the grain");
+                    total[channel] += tone;
+                }
+                variance += jitter * jitter;
+            }
+        }
+        int pixels = size * size;
+        for (int channel = 0; channel < 3; channel++)
+            assertEquals(target[channel], total[channel] / pixels, .05, name + " mean colour");
+        return Math.sqrt(variance / pixels);
     }
 }

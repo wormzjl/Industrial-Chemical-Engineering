@@ -156,6 +156,7 @@ final class CycloneDesign extends UnitDesign {
 
     /** The row with its first cyclone's axis at (x0, az): see the class. */
     private static void draw(ProcessUnit u, double x0, double az) {
+        var pipework = u.mesh.pipework();
         double d = u.shape.diameter(), r = d / 2;
         int count = (int) u.shape.tangentLength(), s = u.shape.support();
         double pitch = Math.ceil(d + 1.5 - 1e-9), lock = lock(d), dust = DUST * d, leg = leg(d);
@@ -251,10 +252,10 @@ final class CycloneDesign extends UnitDesign {
                     var down = Frame.of(new double[]{x, 0, az}, 1, 1);
                     int nl = ProcessUnit.sides(lock);
                     if (chute > .07) {
-                        u.mesh.prism(down, lock / 2, yOut - chute + .03, yOut - .03, nl, Material.SHELL);
-                        u.mesh.hoop(down, lock / 2 - .01, PipeSizes.flange(lock) / 2, yOut - .03, yOut, nl, Material.FLANGE);
-                        u.mesh.ring(down, lock / 2 - .01, PipeSizes.flange(lock) / 2, yOut - chute, yOut - chute + .03, nl, 3, Material.FLANGE);
-                    } else u.mesh.ring(down, lock / 2 - .01, PipeSizes.flange(lock) / 2, yOut - chute, yOut, nl, 3, Material.FLANGE);
+                        pipework.prism(down, lock / 2, yOut - chute + .03, yOut - .03, nl, Material.SHELL);
+                        pipework.hoop(down, lock / 2 - .01, PipeSizes.flange(lock) / 2, yOut - .03, yOut, nl, Material.FLANGE);
+                        pipework.ring(down, lock / 2 - .01, PipeSizes.flange(lock) / 2, yOut - chute, yOut - chute + .03, nl, 3, Material.FLANGE);
+                    } else pipework.ring(down, lock / 2 - .01, PipeSizes.flange(lock) / 2, yOut - chute, yOut, nl, 3, Material.FLANGE);
                     u.solids.add(Solid.rod(new double[]{x, 0, az}, 1, yOut - chute, yOut, PipeSizes.flange(lock) / 2, 0));
                     yOut -= chute;
                 }
@@ -274,7 +275,7 @@ final class CycloneDesign extends UnitDesign {
         else {
             double rm = rf * Math.sqrt(count), zm = zT - .3 - rm, xa = xt0, xb = xt0 + (count - 1) * pitch;
             int nm = ProcessUnit.sides(2 * rm);
-            for (int k = 0; k < count; k++) u.mesh.prism(Frame.of(new double[]{xt0 + k * pitch, yFeed, 0}, 2, 1), rf, zm, zT + .01, ProcessUnit.sides(2 * rf), Material.PIPE);
+            for (int k = 0; k < count; k++) pipework.prism(Frame.of(new double[]{xt0 + k * pitch, yFeed, 0}, 2, 1), rf, zm, zT + .01, ProcessUnit.sides(2 * rf), Material.PIPE);
             u.solids.add(ProcessUnit.span(new double[]{xa - rf, yFeed - rf, zm}, new double[]{xb + rf, yFeed + rf, zT}));
             header(u, xa, xb, yFeed, zm, rm, nm);
             // Two posts under the manifold's ends, each with its saddle (its top inside the manifold).
@@ -290,8 +291,8 @@ final class CycloneDesign extends UnitDesign {
         if (count == 1) {
             double bend = 2 * ro, yE = Math.ceil(yRoof + .4 * d + bend - .5 - 1e-9) + .5;
             var up = Frame.of(new double[]{x0, 0, az}, 1, 1);
-            u.mesh.hoop(up, ro, ro + .04 + .03 * d, yRoof, yRoof + .04, no, Material.FLANGE);
-            u.mesh.prism(up, ro, yRoof, yE - bend, no, Material.PIPE);
+            pipework.hoop(up, ro, ro + .04 + .03 * d, yRoof, yRoof + .04, no, Material.FLANGE);
+            pipework.prism(up, ro, yRoof, yE - bend, no, Material.PIPE);
             u.elbow(new double[]{x0, yE - bend, az}, new double[]{0, 1, 0}, new double[]{0, 0, 1}, bend, ro, no, 6, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{x0, 0, az}, 1, yRoof, yE - bend, ro, 0));
             u.solids.add(ProcessUnit.span(new double[]{x0 - ro, yE - bend, az - ro}, new double[]{x0 + ro, yE + ro, az + bend}));
@@ -301,8 +302,8 @@ final class CycloneDesign extends UnitDesign {
             int nh = ProcessUnit.sides(2 * rh);
             for (int k = 0; k < count; k++) {
                 var up = Frame.of(new double[]{x0 + k * pitch, 0, az}, 1, 1);
-                u.mesh.hoop(up, ro, ro + .04 + .03 * d, yRoof, yRoof + .04, no, Material.FLANGE);
-                u.mesh.prism(up, ro, yRoof, yE - .5 * rh, no, Material.PIPE);
+                pipework.hoop(up, ro, ro + .04 + .03 * d, yRoof, yRoof + .04, no, Material.FLANGE);
+                pipework.prism(up, ro, yRoof, yE - .5 * rh, no, Material.PIPE);
                 u.solids.add(Solid.rod(new double[]{x0 + k * pitch, 0, az}, 1, yRoof, yE, ro, 0));
             }
             // A header lying along x: its axis on the frame's z, the outlet on its back (a radial nozzle along +z).
@@ -360,10 +361,11 @@ final class CycloneDesign extends UnitDesign {
 
     /** A header lying along x from {@code xa} to {@code xb} at (y, z), radius {@code rh}, with 2:1 heads; it collides and encloses as drawn. */
     private static void header(ProcessUnit u, double xa, double xb, double y, double z, double rh, int n) {
+        var pipework = u.mesh.pipework();
         var f = Frame.of(new double[]{0, y, z}, 0, 1);
-        u.mesh.prism(f, rh, xa, xb, n, Material.PIPE);
-        u.mesh.head(f, rh, xb, .5 * rh, n, Math.max(3, n / 4), Material.PIPE);
-        u.mesh.head(Frame.of(new double[]{0, y, z}, 0, -1), rh, -xa, .5 * rh, n, Math.max(3, n / 4), Material.PIPE);
+        pipework.prism(f, rh, xa, xb, n, Material.PIPE);
+        pipework.head(f, rh, xb, .5 * rh, n, Math.max(3, n / 4), Material.PIPE);
+        pipework.head(Frame.of(new double[]{0, y, z}, 0, -1), rh, -xa, .5 * rh, n, Math.max(3, n / 4), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{0, y, z}, 0, xa - .5 * rh, xb + .5 * rh, rh, 0));
         u.volumes.add(Solid.rod(new double[]{0, y, z}, 0, xa, xb, rh - .05, 0));
         u.round(new double[]{0, y, z}, 0, xa, xb, rh);

@@ -88,7 +88,7 @@ public final class WorldTopologyLedger {
      */
     public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids,Map<String,Double> removedTags) {
         public static final Restated NONE=new Restated(0,Map.of(),Map.of());
-        /** No tag removed (before facts schema 34). */
+        /** No tag removed (before facts schema 37). */
         public Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids){this(energy,removedMoles,removedSolids,Map.of());}
         public Restated {
             if(!Double.isFinite(energy))throw new IllegalArgumentException("Invalid restated energy");
@@ -203,20 +203,45 @@ public final class WorldTopologyLedger {
         public IntegrityFacts(double wallLoss,double fouling,boolean wrecked){this(wallLoss,fouling,wrecked,0,0);}
         public boolean isNew(){return wallLoss==0&&fouling==0&&!wrecked&&saltLoad==0&&cokeLoad==0;}
     }
-    public record Structure(com.wormzjl.icheme.science.equipment.EquipmentShape shape,com.wormzjl.icheme.science.equipment.Paint paint,String text,String name) {
+    public record Structure(com.wormzjl.icheme.science.equipment.EquipmentShape shape,com.wormzjl.icheme.science.equipment.Paint paint,String text,String name,
+                            List<Long> bypassPipes, UUID bypassMeter, List<Long> bypassSupports) {
+        public Structure(com.wormzjl.icheme.science.equipment.EquipmentShape shape,
+                         com.wormzjl.icheme.science.equipment.Paint paint, String text, String name) {
+            this(shape, paint, text, name, List.of(), null, List.of());
+        }
+
         public Structure{
             Objects.requireNonNull(shape);Objects.requireNonNull(paint);Objects.requireNonNull(text);Objects.requireNonNull(name);
             if(!name.isEmpty()&&!named(name))throw new IllegalArgumentException("Invalid structure name");
+            bypassPipes = List.copyOf(bypassPipes);
+            bypassSupports = List.copyOf(bypassSupports);
+            if (bypassPipes.isEmpty() != (bypassMeter == null)
+                    || bypassPipes.isEmpty() && !bypassSupports.isEmpty()
+                    || !bypassPipes.isEmpty() && (!shape.exchangerBypass().fitted()
+                    || bypassPipes.stream().anyMatch(id -> id <= 0)
+                    || Set.copyOf(bypassPipes).size() != bypassPipes.size()
+                    || Set.copyOf(bypassSupports).size() != bypassSupports.size()))
+                throw new IllegalArgumentException("Invalid exchanger bypass ownership");
         }
         public static Structure of(com.wormzjl.icheme.science.equipment.EquipmentShape shape,com.wormzjl.icheme.science.equipment.Paint paint) {
             return of(shape,paint,com.wormzjl.icheme.science.equipment.DeviceName.NONE);
         }
         public static Structure of(com.wormzjl.icheme.science.equipment.EquipmentShape shape,com.wormzjl.icheme.science.equipment.Paint paint,String name) {
+            return of(shape, paint, name, List.of(), null, List.of());
+        }
+        public static Structure of(com.wormzjl.icheme.science.equipment.EquipmentShape shape,
+                                   com.wormzjl.icheme.science.equipment.Paint paint, String name,
+                                   List<Long> bypassPipes, UUID bypassMeter, List<Long> bypassSupports) {
             var tag=new net.minecraft.nbt.CompoundTag();com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity.writeShape(tag,shape);
-            return new Structure(shape,paint,tag.toString(),name);
+            if (!bypassPipes.isEmpty() && bypassMeter != null) {
+                tag.putLongArray("BypassPipes", bypassPipes.stream().mapToLong(Long::longValue).toArray());
+                tag.putUUID("BypassMeter", bypassMeter);
+                tag.putLongArray("BypassSupports", bypassSupports.stream().mapToLong(Long::longValue).toArray());
+            }
+            return new Structure(shape,paint,tag.toString(),name,bypassPipes,bypassMeter,bypassSupports);
         }
         /** This record named {@code next}; its text is kept. */
-        public Structure withName(String next){return next.equals(name)?this:new Structure(shape,paint,text,next);}
+        public Structure withName(String next){return next.equals(name)?this:new Structure(shape,paint,text,next,bypassPipes,bypassMeter,bypassSupports);}
     }
     public record Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
                            MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
@@ -735,7 +760,9 @@ public final class WorldTopologyLedger {
                 if(!seen.add(edit.id))throw new IllegalArgumentException("Duplicate identity in topology event");
                 var previous=get(edit.id);var replacement=edit.replacement;
                 if(replacement==null) {if(previous==null)throw new IllegalStateException("Missing removed device");for(var cell:previous.device.cells())at(cell).remove(edit.id);changed.put(edit.id,Optional.empty());continue;}
-                if(previous!=null&&(!previous.device.position().dimension().equals(replacement.device.position().dimension())||previous.device.kind()!=replacement.device.kind()||replacement.revision!=Math.addExact(previous.revision,1)))throw new IllegalStateException("Stale device edit or a changed kind or dimension");
+                if(previous!=null&&(!previous.device.position().dimension().equals(replacement.device.position().dimension())
+                        ||previous.device.kind()!=replacement.device.kind()
+                        ||replacement.revision!=Math.addExact(previous.revision,1)))throw new IllegalStateException("Stale device edit or a changed kind or dimension");
                 if(previous==null&&replacement.revision!=0)throw new IllegalStateException("New device has a stale revision");
                 if(previous!=null&&previous.device.kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR&&!previous.spec.sameCharge(replacement.spec))throw new IllegalStateException("Finite-reservoir initialization cannot be reapplied");
                 if(previous!=null)for(var cell:previous.device.cells())at(cell).remove(edit.id);
@@ -743,6 +770,7 @@ public final class WorldTopologyLedger {
             }
             for(var position:placed)if(at(position).size()>1)throw new IllegalStateException("Two devices occupy one position");
         }
+
     }
     /** Owned recovery awaiting delivery to a player or a loaded world chunk. */
     public record RecoveredSolid(PhysicalFluidTopology.Position position,UUID player,SolidInventory solids,double energyJoule) {

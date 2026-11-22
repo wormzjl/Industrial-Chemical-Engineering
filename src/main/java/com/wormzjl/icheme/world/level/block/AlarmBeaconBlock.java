@@ -140,8 +140,13 @@ public final class AlarmBeaconBlock extends BaseEntityBlock {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (player instanceof ServerPlayer server && level.getBlockEntity(pos) instanceof AlarmBeaconBlockEntity beacon) {
             if (!player.isShiftKeyDown() && state.getValue(STATE) == Shown.ACTIVE) {
-                FluidWorldAuthority.find(server.server).ifPresent(w -> w.controls().acknowledge(beacon.identity()));
-                server.displayClientMessage(Component.translatable("message.icheme.alarm_beacon.acknowledging"), true);
+                boolean queued = FluidWorldAuthority.find(server.server).filter(w -> w.controls().acknowledge(
+                        beacon.identity(), applied -> server.displayClientMessage(Component.translatable(applied
+                                ? "message.icheme.alarm_beacon.acknowledged"
+                                : "message.icheme.alarm_beacon.acknowledgement_refused"), true))).isPresent();
+                server.displayClientMessage(Component.translatable(queued
+                        ? "message.icheme.alarm_beacon.acknowledging"
+                        : "message.icheme.alarm_beacon.acknowledgement_refused"), true);
             } else AlarmBeaconMenu.open(server, pos);
         }
         return InteractionResult.sidedSuccess(level.isClientSide());

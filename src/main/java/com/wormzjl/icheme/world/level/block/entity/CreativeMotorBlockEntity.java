@@ -41,7 +41,10 @@ public final class CreativeMotorBlockEntity extends BlockEntity implements DataP
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && level.isClientSide()) com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
+        if (level != null && level.isClientSide()) {
+            com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
+            com.wormzjl.icheme.client.RotationAnimation.discover(worldPosition);
+        }
     }
 
     @Override

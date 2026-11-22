@@ -109,9 +109,11 @@ public final class LineToolSession<C, S, P> {
     private P plan;
     private Object dimension;
     private int mode, age;
-    private long generation, pendingGeneration;
-    private UUID ticket;
-    private boolean pending, serverRefused;
+    private record Submitted<C, S, P>(long generation, C click, S start, C end, P plan) {}
+    private final Map<UUID, Submitted<C, S, P>> pending = new LinkedHashMap<>();
+    private long generation;
+    private UUID sending;
+    private boolean serverRefused;
     private Component refusal;
 
     LineToolSession(Adapter<C, S, P> adapter) {
@@ -119,19 +121,21 @@ public final class LineToolSession<C, S, P> {
     }
 
     View<C, S, P> view() {
-        return new View<>(click, selected, hovered, plan, refusal, pending, age);
+        return new View<>(click, selected, hovered, plan, refusal, !pending.isEmpty(), age);
     }
 
     private void reset() {
-        pending = false;
-        ticket = null;
+        clearDraft();
+        dimension = null;
+    }
+
+    private void clearDraft() {
         generation++;
         click = null;
         selected = null;
         hovered = null;
         lastEnd = null;
         plan = null;
-        dimension = null;
         refusal = null;
         serverRefused = false;
     }
@@ -142,7 +146,7 @@ public final class LineToolSession<C, S, P> {
     }
 
     void disconnect() {
-        pending = false;
+        pending.clear();
         deactivate();
     }
 
@@ -161,7 +165,7 @@ public final class LineToolSession<C, S, P> {
         context(context);
         age++;
         hovered = context.screen() ? null : adapter.aimed();
-        if (selected != null && !pending) update(hovered, false);
+        if (selected != null) update(hovered, false);
         adapter.show(view());
         if (selected != null && !context.screen() && age % HUD_TICKS == 0) {
             var text = refusal != null ? refusal : adapter.hud(selected, plan);
@@ -182,22 +186,18 @@ public final class LineToolSession<C, S, P> {
                 reset();
                 adapter.message(LineLaying.message("cancelled"));
             } else if (aim != null && adapter.removable(aim)) {
-                if (!pending) {
-                    begin();
-                    adapter.dismantle(offHand, aim);
-                }
+                submit(() -> adapter.dismantle(offHand, aim));
             } else adapter.settings(offHand);
             adapter.show(view());
             return;
         }
-        if (aim == null || pending) return;
+        if (aim == null) return;
         if (selected == null) {
             var action = adapter.immediate(aim);
             if (action != null) {
                 if (action.refusal() != null) adapter.message(action.refusal());
                 else {
-                    begin();
-                    action.send().accept(offHand);
+                    submit(() -> action.send().accept(offHand));
                 }
                 return;
             }
@@ -220,16 +220,27 @@ public final class LineToolSession<C, S, P> {
             update(aim, true);
             if (refusal != null) adapter.message(refusal);
             else if (plan != null) {
-                begin();
-                adapter.lay(offHand, click, selected, aim, plan);
+                submit(() -> adapter.lay(offHand, click, selected, aim, plan));
             }
         }
         adapter.show(view());
     }
 
-    private void begin() {
-        pending = true;
-        pendingGeneration = generation;
+    private void submit(Runnable send) {
+        sending = UUID.randomUUID();
+        try {
+            send.run();
+            var previous = new Submitted<>(generation + 1, click, selected, lastEnd, plan);
+            clearDraft();
+            pending.put(sending, previous);
+            adapter.message(LineLaying.message("queued"));
+        } finally {
+            sending = null;
+        }
+    }
+
+    List<UUID> pendingTickets() {
+        return List.copyOf(pending.keySet());
     }
 
     private void update(C aim, boolean pressed) {
@@ -254,11 +265,10 @@ public final class LineToolSession<C, S, P> {
             List<BlockPos> path,
             List<Integer> options) {
         var mc = Minecraft.getInstance();
-        if (active == null || mc.player == null || mc.level == null) return;
-        active.ticket = UUID.randomUUID();
+        if (active == null || active.sending == null || mc.player == null || mc.level == null) return;
         com.wormzjl.icheme.network.LineNetwork.send(
                 new LineLaying.Request(
-                        active.ticket,
+                        active.sending,
                         offHand,
                         LineProfile.of(LayingToolAim.held(mc.player)),
                         action,
@@ -269,26 +279,23 @@ public final class LineToolSession<C, S, P> {
     }
 
     public static void answered(UUID ticket, Component message, boolean success) {
-        if (active == null || !Objects.equals(active.ticket, ticket)) return;
-        active.ticket = null;
-        active.answered(message, success);
+        if (!PipeLayingClient.session().accept(ticket, message, success)) CableLayingClient.session().accept(ticket, message, success);
     }
 
-    void answered(Component message, boolean success) {
-        if (!pending) {
-            if (message != null) adapter.message(message);
-            return;
-        }
-        pending = false;
-        if (pendingGeneration == generation) {
-            if (success) reset();
-            else {
-                refusal = message;
-                serverRefused = true;
-            }
+    boolean accept(UUID ticket, Component message, boolean success) {
+        var submitted = pending.remove(ticket);
+        if (submitted == null) return false;
+        if (!success && submitted.generation() == generation && submitted.start() != null) {
+            click = submitted.click();
+            selected = submitted.start();
+            lastEnd = submitted.end();
+            plan = submitted.plan();
+            refusal = message;
+            serverRefused = true;
         }
         if (message != null) adapter.message(message);
-        adapter.show(view());
+        if (active == this) adapter.show(view());
+        return true;
     }
 
     // One input owner also arbitrates the hand and the held mode. The inactive adapter never
@@ -315,7 +322,7 @@ public final class LineToolSession<C, S, P> {
         int mode = mode(held);
         var session = mode == 0 ? PipeLayingClient.session() : CableLayingClient.session();
         if (active != session || activeMode != mode) {
-            if (active != null) active.disconnect();
+            if (active != null) active.deactivate();
             active = session;
             activeMode = mode;
         }

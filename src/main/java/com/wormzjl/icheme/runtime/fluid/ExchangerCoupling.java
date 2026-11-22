@@ -4,6 +4,7 @@ import com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Island;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The coupling of exchanger sides across islands (batch 2026-10-27-heat-exchanger-design, plan section 5.2; owner Q16:
@@ -34,6 +35,8 @@ final class ExchangerCoupling {
     /** An exchanger's side's stream at a commit or a replay's end, and the heat rate (W) of the span that ended there: what
      * its other side reads as of a later slice start (a fired heater's convection coil reads its radiant coil's rate, F1). */
     record SideRecord(long tick,ExchangerRelay.Partner stream,double rate) {}
+    /** Presentation reference to the virtual process outlet of an accepted column cooler booking. */
+    record ColumnOutlet(HeatCurve curve,double temperature,double massFlow) {}
     /** What a coupled side is: an exchanger's side or a kettle's pool, which read each other and share a heat in transit; or a
      * fired heater's radiant coil, whose heat sets the flue gas its convection coil reads (the owner's test of 2026-10-28,
      * F1). The coils share no transit: their heat comes from fuel. */
@@ -54,6 +57,7 @@ final class ExchangerCoupling {
     static final class Coupled {
         final long pipe,partner;final SideKind kind;
         SideRecord current,previous;
+        @Nullable ColumnOutlet columnOutlet;
         final ArrayDeque<Booked> booked=new ArrayDeque<>();
         final ArrayDeque<long[]> sawStopped=new ArrayDeque<>();
         // What its last solved slice read of its other side; until a slice of this run read it (a loaded island's), the
@@ -66,6 +70,14 @@ final class ExchangerCoupling {
         Coupled(long pipe,long partner,SideKind kind){this.pipe=pipe;this.partner=partner;this.kind=kind;}
         long pair(){return Math.min(pipe,partner);}
         void record(SideRecord next){if(current!=null&&current.tick()<next.tick())previous=current;current=next;}
+        /** Keep the last usable reference for this curve across intervals without new paired outlet data. */
+        void rememberColumnOutlet(@Nullable ExchangerRelay.Read read,double joule,double seconds) {
+            if(read==null)return;
+            var next=columnOutlet(read,joule,seconds);
+            var stream=read.stream();
+            if(next!=null||stream==null||read.stopped()||columnOutlet!=null&&columnOutlet.curve()!=stream.curve())
+                columnOutlet=next;
+        }
         /** The stream as of {@code tick}: the latest record at or before it, else the current one (after a load, decision D1). */
         ExchangerRelay.Partner asOf(long tick) {
             if(current==null)return null;
@@ -131,6 +143,14 @@ final class ExchangerCoupling {
                     .withParticles(com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(model,node));
         }
         return null;
+    }
+    ExchangerRelay.Partner streamWithFeed(PassiveNetwork graph,double[] flows,long pipe,FluidThermodynamics model) {
+        var stream=stream(graph,flows,pipe,model);
+        var operation=operations.get(pipe);
+        var physical=operation==null?null:operation.physicalBypass();
+        if(stream==null||physical==null||physical.feed()==null)return stream;
+        double feed=physical.feed().flow(graph,flows);
+        return Double.isFinite(feed)?stream.withFeedMassFlow(feed):stream;
     }
     /** The island holding {@code side}'s other side, or null where none does. */
     private Island other(Coupled side){Long owner=coordinator.sideOwners.get(side.partner);return owner==null?null:coordinator.islands.get(owner);}
@@ -204,11 +224,24 @@ final class ExchangerCoupling {
             if(joule!=0&&side.kind==SideKind.EXCHANGER)transits.merge(side.pair(),-joule,Double::sum);
             var other=other(side);side.prune(other==null?end-KEEP_UNREAD_TICKS:other.clock.committedTick());side.book(start,end,joule);
             var read=reads==null?null:reads.get(pipe);
+            side.rememberColumnOutlet(read,joule,result.advancedSeconds());
             if(read!=null){if(read.stopped())side.stopped(start,end);side.read=true;side.readUsed=read.partner();side.rateUsed=read.heatRate();side.heatRate=joule/coordinator.settings.time().seconds(end-start);}
-            side.record(new SideRecord(end,stream(island.graph,result.endpointFlows(),pipe,island.model),joule/coordinator.settings.time().seconds(end-start)));
+            side.record(new SideRecord(end,streamWithFeed(island.graph,result.endpointFlows(),pipe,island.model),joule/coordinator.settings.time().seconds(end-start)));
             if(other!=null&&other!=island&&other.certificate!=null&&moved(side,coordinator.coupled.get(side.partner),other))wake(other,end);
         }
     }
+
+    /** Interpolate the dispatched process curve using the utility heat booked over the same accepted interval. */
+    static @Nullable ColumnOutlet columnOutlet(@Nullable ExchangerRelay.Read read,double joule,double seconds) {
+        var stream=read==null||read.stopped()?null:read.stream();
+        if(stream==null||joule<0||!Double.isFinite(joule)||!(seconds>0)||!Double.isFinite(seconds))return null;
+        var curve=stream.curve();
+        double outlet=stream.inlet()-joule/seconds/stream.massFlow();
+        if(outlet<curve.enthalpy(0)||outlet>curve.enthalpy(curve.knots()-1))return null;
+        double temperature=curve.temperatureAt(outlet);
+        return temperature>0&&Double.isFinite(temperature)?new ColumnOutlet(curve,temperature,stream.massFlow()):null;
+    }
+
     /** First known later partner record that changes the solve's admitted heat read. A new certificate may replay
      * through that tick. The radiant relay keeps its booked rate spans even when its independent island is ahead. */
     long replayWake(Island island,long start,Map<Long,ExchangerRelay.Read> reads) {
@@ -287,6 +320,7 @@ final class ExchangerCoupling {
         if(used==null)return true;
         return Math.abs(offered.donor().temperature()-used.donor().temperature())>WAKE_TEMPERATURE
                 ||Math.abs(offered.massFlow()-used.massFlow())>WAKE_FLOW*Math.abs(used.massFlow())
+                ||Math.abs(offered.feedMassFlow()-used.feedMassFlow())>WAKE_FLOW*Math.abs(used.feedMassFlow())
                 ||offered.law()!=null&&used.law()!=null&&Math.abs(offered.law().bypass()-used.law().bypass())>WAKE_FLOW
                 // Its donor's contents moved its liquid's viscosity, so its film (WP5v-2): a component of the particle vector by
                 // more than 1 %, as an island's own nodes wake it (IslandCoordinator#particlesMoved).

@@ -3,17 +3,25 @@ package com.wormzjl.icheme.runtime.assembly;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore.Entry;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore.Status;
+import com.wormzjl.icheme.runtime.fluid.ColumnOperatorQueue;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
 import com.wormzjl.icheme.science.assembly.AssemblyMatcher;
+import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.assembly.ExchangerBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
+import com.wormzjl.icheme.science.plant.column.Port;
+import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import net.minecraft.core.BlockPos;
@@ -26,6 +34,8 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Validates assemblies and reverts their reports without polling (batch 2026-10-26-multi-machine-framework, plan
@@ -181,7 +191,7 @@ public final class AssemblyService {
         }
         var walker = new AssemblyWalker(new LevelGround(level, world));
         var report = AssemblyMatcher.match(blueprint, walker, walker.unit(vessel.origin(), vessel.shape()), store.taken(master));
-        var entry = Entry.of(report, walker.codes());
+        var entry = Entry.of(report, designed(vessel.shape()) ? walker.columnCodes(report) : walker.codes());
         store.put(master, entry);
         publishExchanger(level, world, master, entry);
         queue(level.getServer()).walks++;
@@ -299,11 +309,17 @@ public final class AssemblyService {
                     for (long master : coded(store, at.asLong())) published(level, store, master);
                 continue;
             }
-            for (long master : coded(store, at.asLong())) revert(level, store, master, at, "changed");
-            if (before == null)
-                for (var d : Direction.values())
-                    for (long master : coded(store, at.relative(d).asLong()))
-                        if (status(store, master) == Status.COMPLETE) revert(level, store, master, at, "branch");
+            for (long master : coded(store, at.asLong())) {
+                if (before == null || after == null || !store.entry(master).sameStructure(at.asLong(), before, after))
+                    revert(level, store, master, at, "changed");
+            }
+            if (after != null) for (var d : Direction.values()) {
+                long neighbor = at.relative(d).asLong();
+                for (long master : coded(store, neighbor)) {
+                    if (store.entry(master).newBranch(neighbor, d.getOpposite(), before, after))
+                        revert(level, store, master, at, "branch");
+                }
+            }
         }
     }
 
@@ -313,9 +329,7 @@ public final class AssemblyService {
      */
     public static void placed(ServerLevel level, Vessel vessel) {
         var store = AssemblyStore.of(level);
-        for (var position : around(vessel))
-            for (long master : coded(store, position))
-                if (status(store, master) == Status.COMPLETE) revert(level, store, master, BlockPos.of(position), "structure");
+        structureChanged(level, store, vessel, true);
         if (designed(vessel.shape()) && store.entry(vessel.origin().asLong()) == null) store.put(vessel.origin().asLong(), Entry.NOT_VALIDATED);
     }
 
@@ -331,7 +345,7 @@ public final class AssemblyService {
         published(level, store, origin);
         for (long master : store.mastersAt(origin))
             if (store.entry(master) != null && store.entry(master).holds(origin)) revert(level, store, master, vessel.origin(), "removed");
-        for (var position : around(vessel)) for (long master : coded(store, position)) revert(level, store, master, BlockPos.of(position), "removed");
+        structureChanged(level, store, vessel, false);
     }
 
     /**
@@ -387,22 +401,103 @@ public final class AssemblyService {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
         var master = position(level, origin.asLong());
         if (world == null) return "the fluid world is not running";
-        var unit = world.column(master);
-        // A column that never ran takes set points on its design's (W7), unless it cannot run: a vacuum column (owner Q11).
-        var trays = unit != null ? null : designTrays(world, master);
-        if (unit == null && (trays == null || trays.operating() == null)) return "the column has no operating point";
-        if (unit == null && vacuum(trays)) return com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text();
-        var s = unit != null ? unit.setpoints() : com.wormzjl.icheme.science.plant.column.Setpoints.of(trays.operating());
-        int steam = s.steamPerFeed().length, draws = s.drawsPerFeed().length, pa = s.pumparoundsPerFeed().length;
-        if (values.size() != 4 + steam + draws + pa) return "the set points do not fit the column's design";
-        double[] v = values.stream().mapToDouble(Double::doubleValue).toArray();
         try {
-            var value = new com.wormzjl.icheme.science.plant.column.Setpoints(s.designFeedRate(), Math.max(0, Math.min(s.designFeedRate(), v[0])), v[1], v[2], v[3],
-                    Arrays.copyOfRange(v, 4, 4 + steam), Arrays.copyOfRange(v, 4 + steam, 4 + steam + draws), Arrays.copyOfRange(v, 4 + steam + draws, v.length));
-            return world.editColumn(master, value);
+            return world.editColumn(master, decodeSetpoints(editableSetpoints(world, master), values));
         } catch (IllegalArgumentException invalid) {
             return invalid.getMessage();
         }
+    }
+
+    private record SetpointEdit(FluidWorldAuthority world, PhysicalFluidTopology.Position master, Object operator,
+                                List<Double> baseline, List<Double> values, Supplier<String> verify, Consumer<String> answer) {}
+    private static final ColumnOperatorQueue.Batch<SetpointEdit> SETPOINT_EDITS =
+            new ColumnOperatorQueue.Batch<>(SetpointEdit.class, AssemblyService::applySetpoints);
+
+    /** Both operator screens project their edited setpoints together before the next column cycle. */
+    public static boolean queueSetpoints(FluidWorldAuthority world, PhysicalFluidTopology.Position master, Object operator,
+                                         List<Double> values, Supplier<String> verify, Consumer<String> answer) {
+        try {
+            var baseline = editableSetpoints(world, master);
+            decodeSetpoints(baseline, values);
+            return world.queueColumnSettings(master, SETPOINT_EDITS,
+                    new SetpointEdit(world, master, operator, orderedValues(baseline), List.copyOf(values), verify, answer));
+        } catch (IllegalArgumentException invalid) {
+            answer.accept(invalid.getMessage());
+            return true;
+        }
+    }
+
+    private static void applySetpoints(List<SetpointEdit> requests, Runnable done) {
+        var first = requests.getFirst();
+        try {
+            var original = editableSetpoints(first.world(), first.master());
+            var projected = orderedValues(original);
+            var next = original;
+            var accepted = new ArrayList<SetpointEdit>();
+            var preceding = new IdentityHashMap<Object, List<Double>>();
+            for (var edit : requests) {
+                String refusal = edit.verify().get();
+                if (refusal == null) {
+                    try {
+                        var baseline = preceding.getOrDefault(edit.operator(), edit.baseline());
+                        var values = mergeSetpoints(projected, baseline, edit.values());
+                        var candidate = decodeSetpoints(original, values);
+                        if (!first.world().columnSetpointsFit(first.master(), candidate))
+                            throw new IllegalArgumentException("the set points do not fit the column's design");
+                        next = candidate;
+                        projected = orderedValues(next);
+                        preceding.put(edit.operator(), edit.values());
+                        accepted.add(edit);
+                    } catch (IllegalArgumentException invalid) {
+                        refusal = invalid.getMessage();
+                    }
+                }
+                if (refusal != null) edit.answer().accept(refusal);
+            }
+            if (!accepted.isEmpty()) {
+                String refusal = next.equals(original) ? null : first.world().editColumn(first.master(), next);
+                for (var edit : accepted) edit.answer().accept(refusal);
+            }
+        } catch (IllegalArgumentException invalid) {
+            for (var edit : requests) edit.answer().accept(invalid.getMessage());
+        } finally {
+            done.run();
+        }
+    }
+
+    static List<Double> mergeSetpoints(List<Double> projected, List<Double> baseline, List<Double> values) {
+        if (values.size() != projected.size() || baseline.size() != projected.size())
+            throw new IllegalArgumentException("the set points do not fit the column's design");
+        var merged = new ArrayList<>(projected);
+        for (int i = 0; i < values.size(); i++)
+            if (!values.get(i).equals(baseline.get(i))) merged.set(i, values.get(i));
+        return merged;
+    }
+
+    private static List<Double> orderedValues(Setpoints setpoints) {
+        var values = new ArrayList<>(List.of(setpoints.feedRate(), setpoints.condenserTemperature(),
+                setpoints.refluxRatio(), setpoints.reboilerPerFeed()));
+        for (double[] group : List.of(setpoints.steamPerFeed(), setpoints.drawsPerFeed(), setpoints.pumparoundsPerFeed()))
+            for (double value : group) values.add(value);
+        return values;
+    }
+
+    private static Setpoints editableSetpoints(FluidWorldAuthority world, PhysicalFluidTopology.Position master) {
+        var unit = world.column(master);
+        // A column that never ran takes set points on its design's (W7), unless it cannot run: a vacuum column (owner Q11).
+        if (unit != null) return unit.setpoints();
+        var trays = designTrays(world, master);
+        if (trays == null || trays.operating() == null) throw new IllegalArgumentException("the column has no operating point");
+        if (vacuum(trays)) throw new IllegalArgumentException(com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text());
+        return Setpoints.of(trays.operating());
+    }
+
+    private static Setpoints decodeSetpoints(Setpoints s, List<Double> values) {
+        int steam = s.steamPerFeed().length, draws = s.drawsPerFeed().length, pa = s.pumparoundsPerFeed().length;
+        if (values.size() != 4 + steam + draws + pa) throw new IllegalArgumentException("the set points do not fit the column's design");
+        double[] v = values.stream().mapToDouble(Double::doubleValue).toArray();
+        return new Setpoints(s.designFeedRate(), Math.max(0, Math.min(s.designFeedRate(), v[0])), v[1], v[2], v[3],
+                Arrays.copyOfRange(v, 4, 4 + steam), Arrays.copyOfRange(v, 4 + steam, 4 + steam + draws), Arrays.copyOfRange(v, 4 + steam + draws, v.length));
     }
 
     /**
@@ -410,29 +505,100 @@ public final class AssemblyService {
      * it never ran, stopped on its design's set points, or not ready where it cannot run (a vacuum column, owner Q11) or its
      * last Start was refused ({@code refusal}). Null where its design has no operating point.
      */
-    public static @Nullable com.wormzjl.icheme.science.plant.column.OperationView operation(ServerLevel level, BlockPos origin, @Nullable String refusal,
-                                                                                               java.util.function.LongToDoubleFunction opening) {
+    public static @Nullable OperationView operation(ServerLevel level, BlockPos origin, @Nullable String refusal) {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
         if (world == null) return null;
         var master = position(level, origin.asLong());
-        var view = world.columnView(master, opening);
-        if (view != null && (view.running() || refusal == null)) return view;
-        var trays = designTrays(world, master);
+        var view = world.columnView(master);
+        var shape = SavedEquipment.at(world, master);
+        var trays = shape == null ? null : shape.trays();
+        if (view != null && (view.running() || refusal == null)) return readouts(level, world, origin, trays, view);
         var point = trays == null ? null : trays.operating();
-        var setpoints = view != null ? view.setpoints() : point == null ? null : com.wormzjl.icheme.science.plant.column.Setpoints.of(point);
+        var setpoints = view != null ? view.setpoints() : point == null ? null : Setpoints.of(point);
         if (setpoints == null) return null;
-        var phase = com.wormzjl.icheme.science.plant.column.OperationView.Phase.STOPPED;
+        var phase = OperationView.Phase.STOPPED;
         String engine = "STOPPED";
         if (vacuum(trays)) {
-            phase = com.wormzjl.icheme.science.plant.column.OperationView.Phase.NOT_READY;
+            phase = OperationView.Phase.NOT_READY;
             engine = com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text();
         } else if (refusal != null) {
-            phase = com.wormzjl.icheme.science.plant.column.OperationView.Phase.NOT_READY;
+            phase = OperationView.Phase.NOT_READY;
             engine = refusal;
         }
-        var idle = com.wormzjl.icheme.science.plant.column.OperationView.idle(phase, engine, setpoints, !vacuum(trays));
-        return view == null ? idle : new com.wormzjl.icheme.science.plant.column.OperationView(phase, List.of(), 0, null, engine, false, !vacuum(trays), setpoints, null,
-                List.of(), List.of(), null);
+        var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
+        var idle = new OperationView(phase, List.of(), 0, null, engine, false, !vacuum(trays), setpoints, null,
+                List.of(), List.of(), null, hydraulics, view == null ? null : view.wear());
+        return readouts(level, world, origin, trays, idle);
+    }
+
+    /** Adds installed utility readings from already booked intervals and the streams of a column yet to start. */
+    private static OperationView readouts(ServerLevel level, FluidWorldAuthority world, BlockPos origin, @Nullable ColumnTrays trays,
+                                          OperationView view) {
+        var fluids = new ArrayList<>(view.compositions());
+        if (!view.running()) {
+            for (var port : Port.values()) {
+                int count = switch (port) {
+                    case STEAM -> view.setpoints().steamPerFeed().length;
+                    case DRAW -> view.setpoints().drawsPerFeed().length;
+                    default -> 1;
+                };
+                for (int i = 0; i < count; i++) fluids.add(new Composition(CompositionKind.of(port), i, List.of()));
+            }
+            for (int i = 0, count = view.setpoints().pumparoundsPerFeed().length; i < count; i++) {
+                fluids.add(new Composition(CompositionKind.PUMPAROUND_DRAW, i, List.of()));
+                fluids.add(new Composition(CompositionKind.PUMPAROUND_RETURN, i, List.of()));
+            }
+        }
+        var air = view.airCondenser();
+        OperationView.Ejector ejector = null;
+        var design = trays == null ? null : trays.components();
+        if (design != null) {
+            var entry = AssemblyStore.of(level).entry(origin.asLong());
+            var report = entry == null ? null : entry.report();
+            var cooled = ColumnBlueprint.waterCooled(design.condenser());
+            if (air == null && !ColumnBlueprint.CONDENSER.equals(cooled)) air = OperationView.AirCondenser.UNKNOWN;
+            var unit = view.running() ? world.column(position(level, origin.asLong())) : null;
+            var water = unit == null || unit.condensers().isEmpty() ? installedWater(level, world, report, cooled) : unit.condensers();
+            if (!water.isEmpty()) fluids.addAll(world.columnCondenserWater(water));
+            if (design.ejector() && !design.vacuumPump()) {
+                var installed = installedEjector(level, world, report);
+                ejector = installed == null ? OperationView.Ejector.UNKNOWN : installed.reading();
+                fluids.add(installed == null ? new Composition(CompositionKind.EJECTOR_MOTIVE, 0, List.of()) : installed.motive());
+            }
+        }
+        return view.withReadings(fluids, air, ejector);
+    }
+
+    /** The tube sides of the exchangers in the checked condenser or trim slot, before the column owns them. */
+    private static List<Long> installedWater(ServerLevel level, FluidWorldAuthority world, @Nullable AssemblyReport report,
+                                             @Nullable Blueprint.Slot slot) {
+        if (report == null || slot == null) return List.of();
+        var sides = new ArrayList<Long>();
+        for (var s : report.slots()) {
+            if (!s.slot().equals(slot) || s.state() != AssemblyReport.State.OK) continue;
+            for (long origin : s.units()) {
+                var at = position(level, origin);
+                var shape = SavedEquipment.at(world, at);
+                if (shape == null || shape.kind() != EquipmentShape.Kind.EXCHANGER) continue;
+                for (long side : EquipmentStructure.heatSides(world, at, shape))
+                    if (world.registrations().get(side).device().heat().side() == HeatSides.Side.TUBE) sides.add(side);
+            }
+        }
+        return sides;
+    }
+
+    private static @Nullable FluidWorldAuthority.ColumnEjector installedEjector(ServerLevel level, FluidWorldAuthority world,
+                                                                               @Nullable AssemblyReport report) {
+        if (report == null) return null;
+        for (var s : report.slots()) {
+            if (!s.slot().equals(ColumnBlueprint.EJECTOR) || s.state() != AssemblyReport.State.OK || s.member() == AssemblyReport.NONE) continue;
+            var at = position(level, s.member());
+            var shape = SavedEquipment.at(world, at);
+            if (shape == null || shape.kind() != EquipmentShape.Kind.EJECTOR) continue;
+            for (long id : EquipmentStructure.registrationsAtNodes(world, at, shape))
+                if (id > 0) return world.columnEjector(id);
+        }
+        return null;
     }
 
     /** The trays of the column whose structure stands at {@code origin}, or null. */
@@ -504,15 +670,31 @@ public final class AssemblyService {
         return piece == null ? null : piece.code();
     }
 
-    /** A structure's shell cells and the pipe block in front of each nozzle. */
-    private static Set<Long> around(Vessel vessel) {
-        var out = new HashSet<Long>();
+    private static void structureChanged(ServerLevel level, AssemblyStore store, Vessel vessel, boolean placed) {
         var o = vessel.origin();
-        out.add(o.asLong());
-        for (var cell : ShapeRasterizer.layout(vessel.shape()).shell()) out.add(o.offset(cell.x(), cell.y(), cell.z()).asLong());
-        for (var port : ShapeRasterizer.ports(vessel.shape()))
-            out.add(o.offset(port.cell().x() + port.dx(), port.cell().y() + port.dy(), port.cell().z() + port.dz()).asLong());
-        return out;
+        // The origin may be an air cell. It identifies a member, but occupies no pipe by itself.
+        for (long master : store.mastersAt(o.asLong())) {
+            var entry = store.entry(master);
+            if ((!placed || entry.status() == Status.COMPLETE) && (entry.holds(o.asLong()) || !entry.column()))
+                revert(level, store, master, o, placed ? "structure" : "removed");
+        }
+        for (var cell : ShapeRasterizer.layout(vessel.shape()).shell())
+            structureContact(level, store, o.offset(cell.x(), cell.y(), cell.z()), null, placed);
+        for (var port : ShapeRasterizer.ports(vessel.shape())) {
+            var cell = port.cell();
+            var face = Direction.fromDelta(port.dx(), port.dy(), port.dz());
+            structureContact(level, store, o.offset(cell.x(), cell.y(), cell.z()).relative(face), face.getOpposite(), placed);
+        }
+    }
+
+    private static void structureContact(ServerLevel level, AssemblyStore store, BlockPos at, @Nullable Direction towardNozzle, boolean placed) {
+        long position = at.asLong();
+        for (long master : coded(store, position)) {
+            var entry = store.entry(master);
+            if ((!placed || entry.status() == Status.COMPLETE)
+                    && (towardNozzle == null || entry.watchesJoin(position, towardNozzle, false)))
+                revert(level, store, master, at, placed ? "structure" : "removed");
+        }
     }
 
     /** Compares the coded blocks of a loaded chunk with what stands there; a difference reverts the report. */
@@ -529,7 +711,7 @@ public final class AssemblyService {
             for (var coded : entry.codes().entrySet()) {
                 var at = BlockPos.of(coded.getKey());
                 if (at.getX() >> 4 != pos.x || at.getZ() >> 4 != pos.z) continue;
-                if (actual(ground, at, coded.getValue()) != coded.getValue()) {
+                if (!entry.sameStructure(coded.getKey(), coded.getValue(), actual(ground, at, coded.getValue()))) {
                     revert(level, store, master, at, "chunk_load");
                     break;
                 }

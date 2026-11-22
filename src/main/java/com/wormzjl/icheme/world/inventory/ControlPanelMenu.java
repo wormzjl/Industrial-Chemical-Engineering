@@ -1,11 +1,14 @@
 package com.wormzjl.icheme.world.inventory;
 
 import com.wormzjl.icheme.registry.ModMenus;
+import com.wormzjl.icheme.runtime.control.ColumnCommands;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,6 +17,8 @@ import net.minecraft.world.entity.player.*;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** A requested view, bound to one physical panel and one menu session. */
@@ -24,11 +29,12 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private final boolean dcs;
     private CompoundTag snapshot = new CompoundTag();
     private long sequence;
-    private long ack;
-    private UUID answered;
-    private String reply = "";
+    private final ControlMenuCommands commands = new ControlMenuCommands();
     private int controllerPage, devicePage;
     private long column;
+    private long lastColumnRequest;
+    private int outstandingColumnRequests;
+    private final List<ColumnCommands.Reply> columnReplies = new ArrayList<>();
 
     /** The column host whose Operation page this DCS menu shows (W6.2), 0 for none. */
     public long column() {
@@ -52,10 +58,33 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         devicePage = Math.max(0, devices);
     }
 
-    public void answer(UUID id, String text) {
-        ack++;
-        answered = id;
-        reply = text;
+    public ControlMenuCommands commands() {
+        return commands;
+    }
+
+    public boolean canEdit() {
+        return player.containerMenu == this && stillValid(player) && player.mayBuild()
+                && player.level().mayInteract(player, pos);
+    }
+
+    /** Accepts a new request number within this session's outstanding command limit. */
+    public boolean beginColumn(long request) {
+        if (request <= lastColumnRequest || outstandingColumnRequests >= ColumnCommands.MAX_PENDING) return false;
+        lastColumnRequest = request;
+        outstandingColumnRequests++;
+        return true;
+    }
+
+    /** Records an accepted request's result for the next publication. */
+    public void answerColumn(long request, long host, String text) {
+        columnReplies.add(new ColumnCommands.Reply(request, host, text));
+    }
+
+    /** The client consumes all results, including when multiple snapshots arrive before one screen tick. */
+    public List<ColumnCommands.Reply> takeColumnReplies() {
+        var replies = List.copyOf(columnReplies);
+        columnReplies.clear();
+        return replies;
     }
 
     public ControlPanelMenu(int id, Inventory inv, RegistryFriendlyByteBuf b) {
@@ -109,17 +138,44 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     public void publish(CompoundTag tag) {
+        send(tag, true);
+    }
+
+    public void replay(CompoundTag tag) {
+        send(tag, false);
+    }
+
+    private void send(CompoundTag tag, boolean includeResults) {
         if (player instanceof ServerPlayer server) {
             var copy = tag.copy();
-            copy.putLong("ack", ack);
-            if (answered != null) copy.putUUID("ackPanel", answered);
-            copy.putString("reply", reply);
+            if (includeResults) commands.write(copy);
+            if (includeResults && !columnReplies.isEmpty()) {
+                var replies = new ListTag();
+                for (var result : columnReplies) {
+                    var entry = new CompoundTag();
+                    entry.putLong("sequence", result.sequence());
+                    entry.putLong("host", result.host());
+                    entry.putString("reply", result.text());
+                    replies.add(entry);
+                }
+                copy.put("columnReplies", replies);
+            }
             com.wormzjl.icheme.network.ControlNetwork.send(server, containerId, panel, copy);
+            if (includeResults) {
+                outstandingColumnRequests -= columnReplies.size();
+                columnReplies.clear();
+            }
         }
     }
 
     public void receive(CompoundTag tag) {
         snapshot = tag.copy();
+        commands.receive(tag);
+        var replies = tag.getList("columnReplies", Tag.TAG_COMPOUND);
+        for (int i = 0; i < replies.size(); i++) {
+            var entry = replies.getCompound(i);
+            columnReplies.add(new ColumnCommands.Reply(entry.getLong("sequence"), entry.getLong("host"), entry.getString("reply")));
+        }
         sequence++;
     }
 

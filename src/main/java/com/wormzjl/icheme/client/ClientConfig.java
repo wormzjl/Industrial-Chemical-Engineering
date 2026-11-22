@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client;
 
 import com.wormzjl.icheme.client.fx.FxMode;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
@@ -35,6 +36,7 @@ public final class ClientConfig {
 
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.EnumValue<Theme> THEME;
+    public static final ModConfigSpec.EnumValue<InformationDetail> INFORMATION_DETAIL;
     public static final ModConfigSpec.EnumValue<TemperatureUnit> TEMPERATURE;
     public static final ModConfigSpec.EnumValue<PressureUnit> PRESSURE;
     public static final ModConfigSpec.EnumValue<FlowRateUnit> FLOW_TIME;
@@ -64,6 +66,8 @@ public final class ClientConfig {
         builder.push("gui");
         THEME = builder.comment("The process screens' control panel: LIGHT (a RAL 7035 grey door with red LED meters) or DARK (a RAL 7016 anthracite door with amber LED meters). The theme key on a screen's title row switches it too.")
                 .defineEnum("theme", Theme.LIGHT);
+        INFORMATION_DETAIL = builder.comment("Information on all process screens. NORMAL shows process readings and operating warnings. DETAILED also shows thermodynamic data sources, model assumptions and data-range notes.")
+                .defineEnum("information_detail", InformationDetail.NORMAL);
         STREAM_CONDITIONS = builder.comment("Whether the process simulator's canvas shows each stream's temperature and pressure under its name. The P, T key at the simulator's foot switches it too.")
                 .define("stream_conditions", false);
         GUIDE_HUD = builder.comment("Whether the Field Guide's current step stands on one line at the top left while no screen is open.")
@@ -94,9 +98,9 @@ public final class ClientConfig {
                 .define("smoke_shader", true);
         WIRING_SHADER = builder.comment("Shader rendertype_wiring: the instrument wiring lit through its normal map (pbr_textures must be on too). Off: the same textures, lit flat by the vanilla entity shader.")
                 .define("wiring_shader", true);
-        REFLECTIONS = builder.comment("Shader equipment_reflection: the sky, the ground and the sun mirrored on equipment bodies, pipes and steel within reflection_range, faded out towards its edge. Off, or under a shader pack: the baked fixed sheen (metallicSheen in icheme-common.toml). Moves the chunks to the other look when changed (a re-mesh, as pbr_textures).")
+        REFLECTIONS = builder.comment("The equipment_reflection shader adds material-specific satin highlights to equipment, pipework and fittings within reflection_range. Highlights fade near the range limit. When off, models use their baked finish. Shader packs can use LabPBR maps when pbr_textures is enabled. Changing this setting rebuilds the chunk meshes.")
                 .define("reflections", true);
-        REFLECTION_STRENGTH = builder.comment("How strong the reflections are: 1 is the physical law, 0 draws none (and keeps the baked sheen), 2 doubles them.")
+        REFLECTION_STRENGTH = builder.comment("How strong the reflections are: 1 is the authored finish, 0 draws none (and keeps the baked sheen), 2 doubles them.")
                 .defineInRange("reflection_strength", 1.0, 0.0, 2.0);
         REFLECTION_RANGE = builder.comment("How far from the camera equipment reflects, blocks; the last quarter fades out. Beyond it equipment shows its plain baked shade.")
                 .defineInRange("reflection_range", REFLECTION_RANGE_DEFAULT, LEAST_REFLECTION_RANGE, MOST_REFLECTION_RANGE);
@@ -122,6 +126,10 @@ public final class ClientConfig {
 
     public static Skin skin() {
         return theme() == Theme.DARK ? PanelSkin.DARK : PanelSkin.LIGHT;
+    }
+
+    public static InformationDetail informationDetail() {
+        return get(INFORMATION_DETAIL, InformationDetail.NORMAL);
     }
 
     /** Switches the theme and saves it to the file. */
@@ -158,7 +166,7 @@ public final class ClientConfig {
      * assembly screen and the DCS console take them from (finding C16, batch 2026-11-13-codebase-review).
      */
     public static com.wormzjl.icheme.client.gui.common.OperationColumn.Units operationUnits() {
-        return new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(temperature(), pressure(), flowTime());
+        return new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(temperature(), pressure(), flowTime(), basis() == Basis.MASS);
     }
 
     /** The pollution map's layer (batch 2026-11-18-ground-pollution, G3), BOTH before the config has loaded. */
