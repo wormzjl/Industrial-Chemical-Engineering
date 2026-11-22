@@ -10,6 +10,7 @@
       "API_FROM_CUTS: density and API are what the shared cuts give; the cuts carry the Watson K (11.6-12.0) of the Tia Juana Light characterisation",
       "LIGHT_END_SPLIT: the C1-C5 split by mass is an assumption (CRUDE_GRADES_REVIEW 3.1); its methane makes the grade apply only to packages holding Methane",
       "SULFUR_CARRIED: the specification's sulfur is the sulfur tag's target in the content block, with the resins, asphaltenes and chloride there (batch 2026-11-16-solute-reaction-system, WP3b)",
+      "CONTENT_SOURCE: resins and asphaltenes of ECCC Alaska North Slope [2015] (2713.1), Crude Oil and Petroleum Product Database 2021-01-22 (Environment and Climate Change Canada, Open Government Licence - Canada); acid number and chloride the batch's own",
       "TRANSPORT: cut liquid viscosity Twu 1985 + ASTM D341 (twu-1985-d341-r1); liquid-mixture pair coefficient fitted to ECCC whole crudes (OGL-Canada)"
     ],
     "specification": {
