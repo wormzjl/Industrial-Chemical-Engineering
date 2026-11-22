@@ -61,3 +61,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Reviewed all eight ratings across both exhaust layouts and both detail levels, with 32 drawing sheets and five geometry findings.
 - 2026-11-22. Corrected all five fleet review findings and regenerated the 32 drawing sheets. Recorded layout revision 14 for the heavy sampling route.
 - 2026-11-22. Consolidated the turbine and exhaust geometry in `PrimeMoverDesign.java`. All 33 turbine and 14 combustion-engine exports matched in geometry and metadata, and all 64 turbine placement records matched byte for byte.
+- 2026-11-22. Removed the exhaust neck and used the same stack assembly for both routes at every rating. Verified all 32 meshes and 64 placements and recorded layout revision 15.

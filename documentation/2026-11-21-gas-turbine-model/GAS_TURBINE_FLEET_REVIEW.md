@@ -30,3 +30,11 @@ The revision 13 drawing book, four overview sheets, four detail sheets and offli
 - The casing ledge caps follow the faceted rim at the flange. The combined cap and annulus area is preserved and all 32 meshes are clear of the four coplanar face pairs.
 
 Java 21 compilation and the static mesh checks covered all 32 variants. The new drawing book includes four views per variant. All 64 placements retain their bounds, process ports, shaft connections and stack mouths. The rerouted heavy-frame conduit changes occupied shell cells in 16 placements, reflected in revision 14 and the five layout reference rows. The corrected drawing book and matched close-ups are in `tmp/gas-turbine-fleet-fixes/`. The owner is handling model test suites and in-game checks.
+
+## Shared stack in layout revision 15
+
+The wide lower barrel in the former compact direct stack still used a duct sized for the original barrel. The heavy direct stacks also had a narrow connector before the rectangular housing. Both exhaust routes now use the recovery stack's rectangular steel housing, shoulder, collar and barrel for each rating. The direct diffuser widens and deepens in a single run to the housing face. The recovery casing meets the same face at full width and roof height. Its expansion joint sits on the exchanger side. The concrete pads fit the package footprint, and the heavy access platform uses the rear clearance that fits both configurations.
+
+The new model closes the deck-to-foundation strip at each diffuser outlet. The compact direct housing carries the duct, taking the place of the old side-entry feet. At 5.7 MW the drawn diffuser opens from 2.325 × 2.325 m to 3.405 × 3.859 m, and all eight ratings widen and deepen through the run.
+
+Java 21 compilation passed. After aligning each pair at its stack mouth, the 16 Direct stack and Heat recovery pairs match in stack geometry, material assignment and normals. All 64 placements preserve bounds, process and shaft connections, and stack-mouth coordinates. Occupied shell cells change in the 32 direct-stack placements. The corrected drawing book and matched views are in `tmp/gas-turbine-shared-stack/`. The owner is handling model test suites and in-game checks.
