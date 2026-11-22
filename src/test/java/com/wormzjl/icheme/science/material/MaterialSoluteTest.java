@@ -266,7 +266,7 @@ class MaterialSoluteTest {
         // A content block that states sulfur overrides the corrosion alias on that cut alone.
         var stated=MaterialCatalog.parse(changed(cut,o->o.getAsJsonObject("content").addProperty("sulfur",.05)));
         var names=stated.conservedComponents(WORLD);var row=stated.contentProfile(WORLD)[stated.tagIndex("sulfur")];
-        assertEquals(.05,row[names.indexOf("crude_pc12")]);assertEquals(.047,row[names.indexOf("crude_pc11")],1e-15);
+        assertEquals(.05,row[names.indexOf("crude_pc12")]);assertEquals(.0446063,row[names.indexOf("crude_pc11")],1e-15);
     }
 
     // ---------------- the sum bound on resins and asphaltenes (WP3b) ----------------
@@ -305,7 +305,8 @@ class MaterialSoluteTest {
 
     /** A target key of an assay's content block: its tag and its scale to kg per kg of crude (as the catalog reads it). */
     private static final Map<String,Object[]> TARGET_KEYS=Map.of("sulfur_mass_percent",new Object[]{"sulfur",.01},
-            "resins_mass_percent",new Object[]{"resins",.01},"asphaltenes_mass_percent",new Object[]{"asphaltenes",.01});
+            "resins_mass_percent",new Object[]{"resins",.01},"asphaltenes_mass_percent",new Object[]{"asphaltenes",.01},
+            "acid_number",new Object[]{"acid",1e-3});
 
     /**
      * Each bundled crude states its contents: every target its block states is reached within 1e-9 relative and no tag is
@@ -331,7 +332,7 @@ class MaterialSoluteTest {
             assertFalse(content.capped()[salt]||content.capped()[hydrolysable],assay);
             int r=catalog.tagIndex("resins"),a=catalog.tagIndex("asphaltenes");
             for(int k=0;k<names.size();k++)assertTrue(content.contents()[r][k]+content.contents()[a][k]<=bound*(1+1e-15),assay+" "+names.get(k)+" under the sum bound");
-            for(String tag:List.of("nitrogen","nickel","vanadium","acid")) {
+            for(String tag:List.of("nitrogen","nickel","vanadium")) {
                 int t=catalog.tagIndex(tag);assertFalse(content.capped()[t],assay+" "+tag);
                 assertArrayEquals(catalog.contentProfile(WORLD)[t],content.contents()[t],assay+" "+tag+": factor 1 on the default profile");
                 line.append(' ').append(tag).append(' ').append(content.reached()[t]);

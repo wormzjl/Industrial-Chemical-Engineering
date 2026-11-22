@@ -491,8 +491,11 @@ class ColumnTagsTest {
         assertTrue(share>0&&table.trayFouling()>0,"the deposit fouls the trays");
         assertEquals(heat,booked,1e-6*heat,"the heat taken off the bottoms: the cracking's alone, the coke carries none (moved pin, was 0)");
     }
-    /** T3 stage 3's moved pins: the heat the sump's cracking took over ticks 3000 to 9000 in the 620 K and 700 K rigs, J. */
-    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700=1.033347164e6;
+    /**
+     * T3 stage 3's moved pins: the heat the sump's cracking took over ticks 3000 to 9000 in the 620 K and 700 K rigs, J. The
+     * 700 K pin moved with the cuts' sulfur forms (tag spread B, corrosion-form-r2): 1.033347164e6 before.
+     */
+    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700=1.024019329e6;
 
     /**
      * T3 stage 3: a column whose table has no off-gas (the light ends leave with the distillate) keeps the cracking's gas in

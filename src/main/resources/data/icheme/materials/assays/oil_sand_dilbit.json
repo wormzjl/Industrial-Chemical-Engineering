@@ -134,7 +134,7 @@
     "transparency": 0,
     "estimated": true
   },
-  "revision": "generated-r2",
+  "revision": "generated-r3",
   "amounts_by_component": {
     "Ethane": 0.0006,
     "Propane": 0.0036,
@@ -160,6 +160,7 @@
       "sulfur_mass_percent": 3.74,
       "resins_mass_percent": 13,
       "asphaltenes_mass_percent": 13,
+      "acid_number": 2.5,
       "chloride_mg_per_kg": 91,
       "hydrolysable_share": 0.1667
     }

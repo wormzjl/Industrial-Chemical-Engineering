@@ -8,37 +8,43 @@ import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The {@code corrosion} sub-record (batch 2026-11-16-fouling-corrosion, WP1, plan section 6.4): the twelve crude cuts'
- * records, the four assays' whole-crude sulfur and acid numbers, the per-package arrays, refusals, and that it is in no
- * identity.
+ * The {@code corrosion} sub-record (batch 2026-11-16-fouling-corrosion, WP1, plan section 6.4; batch
+ * 2026-11-16-solute-reaction-system, tag spread: smooth forms of the boiling point): the twelve crude cuts' records, the
+ * medium crude's whole-crude sulfur and acid number from them and each assay's own targets met, the per-package arrays,
+ * refusals, and that it is in no identity.
  */
 class MaterialCorrosionTest {
     private static final String ROOT="data/icheme/materials/";
     private static final String WORLD="icheme:refinery";
     private static final String CUT="properties/crude_pc12.json";
-    /** The fit of tools/fouling-corrosion/fit-cuts.mjs (corrosion-fit-r1), cuts 01 to 12. */
-    private static final double[] SULFUR={.02,.02,.02,.02,.02,.02,.02,.057,1.2,3,4.7,6},ACID={0,0,0,0,0,0,0,0,0,.72,2.5,4.5},
+    /**
+     * The forms of tools/fouling-corrosion/cut-forms.mjs (corrosion-form-r2), cuts 01 to 12: sulfur
+     * 6.11123 * max(0, (theta - 430) / 670) ^ 1.5 wt%, acid number 0.81997 * exp(-((theta - 740) / 150) ^ 2) mg KOH/g.
+     */
+    private static final double[] SULFUR={0,0,.000876489,.125816,.347473,.633805,.971846,1.45257,2.23997,3.28733,4.46063,5.74758},
+            ACID={.000510497,.00280356,.0120443,.0409523,.113505,.255031,.463292,.724032,.780884,.372902,.0732088,.00590871},
             FOULING={0,0,0,0,0,.0005,.0005,.0005,.0005,.0005,.0018,.0018};
-    /** Whole-crude sulfur specification and acid-number target of each assay, and the residual bound the fit reached. */
+    /** Whole-crude sulfur and acid number of each assay: its content block's targets. */
     private static final Map<String,double[]> ASSAYS=Map.of("light_crude",new double[]{.2,.1},"medium_crude",new double[]{1.5,.3},
             "heavy_crude",new double[]{3,1.5},"oil_sand_dilbit",new double[]{3.74,2.5});
-    /**
-     * The largest relative residual of the fit, sulfur and acid number. The plan asked for 20 % on sulfur; the shared cuts
-     * cannot give it (the heavy crude's cut distribution dominates the dilbit's; tools/fouling-corrosion/README.md).
-     */
-    private static final double SULFUR_BOUND=.44,ACID_BOUND=.52;
 
     private static Map<String,String> changed(String path,Consumer<JsonObject> edit) { return MaterialCatalogTest.changed(path,edit); }
     private static String cut(int i) { return "crude_pc"+(i<9?"0":"")+(i+1); }
 
-    @Test void theTwelveCutsCarryTheFit() {
+    @Test void theTwelveCutsCarryTheForms() {
         var catalog=MaterialCatalog.bundled();
         for(int i=0;i<12;i++) {
             var c=catalog.corrosion(WORLD,cut(i)).orElseThrow(()->new AssertionError("no corrosion record"));
             assertEquals(SULFUR[i],c.sulfurMassPercent(),cut(i));assertEquals(ACID[i],c.acidNumber(),cut(i));assertEquals(FOULING[i],c.fouling(),cut(i));
-            assertTrue(c.estimated(),cut(i));assertEquals("corrosion-fit-r1",c.revision(),cut(i));
-            assertTrue(c.source().contains("tools/fouling-corrosion/fit-cuts.mjs"),cut(i));
-            if(i>0)assertTrue(c.sulfurMassPercent()>=SULFUR[i-1]&&c.acidNumber()>=ACID[i-1]&&c.fouling()>=FOULING[i-1],"rises with the cut");
+            assertTrue(c.estimated(),cut(i));assertEquals("corrosion-form-r2",c.revision(),cut(i));
+            assertTrue(c.source().contains("tools/fouling-corrosion/cut-forms.mjs"),cut(i));
+            if(i>0)assertTrue(c.sulfurMassPercent()>=SULFUR[i-1]&&c.fouling()>=FOULING[i-1],"sulfur and fouling rise with the cut");
+        }
+        // The acid number peaks in the vacuum gas oil (crude_pc09) and falls on both sides.
+        for(int i=0;i<12;i++) {
+            double a=catalog.corrosion(WORLD,cut(i)).orElseThrow().acidNumber();
+            if(i<8)assertTrue(a<catalog.corrosion(WORLD,cut(i+1)).orElseThrow().acidNumber(),cut(i)+" below the next");
+            if(i>8)assertTrue(a<catalog.corrosion(WORLD,cut(i-1)).orElseThrow().acidNumber(),cut(i)+" below the one before");
         }
         var json=JsonParser.parseString(catalog.resources().get(ROOT+CUT)).getAsJsonObject().getAsJsonObject("corrosion");
         assertEquals(json.get("sulfur_mass_percent").getAsDouble(),catalog.corrosion(WORLD,"crude_pc12").orElseThrow().sulfurMassPercent());
@@ -50,10 +56,19 @@ class MaterialCorrosionTest {
         assertTrue(catalog.corrosion(WORLD,"HydrogenSulfide").isEmpty(),"its sulfur is in its formula");
     }
 
-    /** Each assay's whole crude from its own cut composition (mass basis; the light ends carry neither). */
-    @Test void theFourAssaysReproduceTheirSulfurWithinTheFitsBound() {
+    /**
+     * The medium crude's whole crude from the cuts' values is 1.5 wt% sulfur and acid number 0.3 (the forms' scale; mass
+     * basis, the light ends carry neither); every assay's contents meet its own targets, uncapped.
+     */
+    @Test void theMediumCrudeReadsTheFormsScaleAndEveryAssayItsTargets() {
         var catalog=MaterialCatalog.bundled();
+        int sulfurTag=catalog.tagIndex("sulfur"),acidTag=catalog.tagIndex("acid");
         for(var entry:ASSAYS.entrySet()) {
+            var content=catalog.assayContent(WORLD,"icheme:"+entry.getKey()).orElseThrow();
+            assertEquals(entry.getValue()[0]/100,content.reached()[sulfurTag],1e-12*entry.getValue()[0],entry.getKey()+" sulfur");
+            assertEquals(entry.getValue()[1]/1000,content.reached()[acidTag],1e-12*entry.getValue()[1],entry.getKey()+" acid number");
+            assertFalse(content.capped()[acidTag],entry.getKey()+" acid number uncapped");
+            if(!entry.getKey().equals("medium_crude"))continue;
             var amounts=JsonParser.parseString(catalog.resources().get(ROOT+"assays/"+entry.getKey()+".json")).getAsJsonObject()
                     .getAsJsonObject("amounts_by_component");
             double total=0,sulfur=0,acid=0;
@@ -63,8 +78,8 @@ class MaterialCorrosionTest {
                 if(c.isPresent()) { sulfur+=w*c.get().sulfurMassPercent(); acid+=w*c.get().acidNumber(); }
             }
             sulfur/=total;acid/=total;
-            assertEquals(entry.getValue()[0],sulfur,SULFUR_BOUND*entry.getValue()[0],entry.getKey()+" sulfur "+sulfur);
-            assertEquals(entry.getValue()[1],acid,ACID_BOUND*entry.getValue()[1],entry.getKey()+" acid number "+acid);
+            assertEquals(entry.getValue()[0],sulfur,1e-5*entry.getValue()[0],entry.getKey()+" sulfur "+sulfur);
+            assertEquals(entry.getValue()[1],acid,1e-5*entry.getValue()[1],entry.getKey()+" acid number "+acid);
         }
     }
 
@@ -86,7 +101,7 @@ class MaterialCorrosionTest {
         var standard=new CorrosionStandard(molar,catalog.formulas(WORLD),sulfur,acid,fouling);
         assertEquals(water,standard.water(),"the water by its formula, last");
         assertEquals(94.1,standard.sulfur(names.indexOf("HydrogenSulfide")),.1,"H2S by its formula");
-        assertEquals(6,standard.sulfur(names.indexOf("crude_pc12")),"a cut by its sub-record");
+        assertEquals(SULFUR[11],standard.sulfur(names.indexOf("crude_pc12")),"a cut by its sub-record");
         var moles=new double[names.size()];moles[names.indexOf("crude_pc12")]=1;moles[names.indexOf("HydrogenSulfide")]=1;
         var d=standard.digest(moles,600,2e5,moles,null);
         assertTrue(d.oil());assertEquals(1,d.h2s(),1e-12);

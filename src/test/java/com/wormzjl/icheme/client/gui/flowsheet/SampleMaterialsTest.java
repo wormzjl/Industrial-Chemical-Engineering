@@ -173,7 +173,8 @@ final class SampleMaterialsTest {
             assertEquals(SheetMetallurgy.digest(SheetMetallurgy.standard(THERMO), r.run().streams().get(feed.id()), THERMO), r.part(ColumnParts.Kind.FEED).digest(), "the feed spot is the stream's digest");
             return null;
         });
-        rates(row, 1.6747, .2798, .0167, .0167);
+        // Moved with the cuts' sulfur and acid forms (tag spread B, corrosion-form-r2): 1.6747, 0.2798, 0.0167, 0.0167 before.
+        rates(row, 1.8500, .1110, .0185, .0185);
         assertEquals(Metallurgy.STAINLESS_STEEL, row.auto());
     }
 
