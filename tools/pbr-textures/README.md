@@ -135,7 +135,8 @@ python -I -B tools/pbr-textures/enclosure_textures.py src/main/resources/assets/
 ### Gas turbine heat-recovery jacketing
 
 `recovery_textures.py` generates an opaque, tileable rolled metal jacket and an airtight service hatch.
-Each 64 × 64 albedo has matching LabPBR maps. The hatch face uses one sprite per opening and leaves the
+The jacket takes its base albedo from the adjoining stainless sheet. Each 64 × 64 albedo has matching LabPBR maps.
+The hatch face uses one sprite per opening and leaves the
 visible frame depth to the model.
 
 ```powershell
