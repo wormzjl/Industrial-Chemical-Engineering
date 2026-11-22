@@ -42,3 +42,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Previewed the heavy turbine finish palette on the full 300 MW package, the casing and oil skid, and eight Normal and Low meshes for the two ratings and exhaust layouts.
 - 2026-11-22. Used the owner’s close-up photos to revise the heavy-frame casing diameters and individual fuel branches. Drew bolted joints, covers and cast pads with one LabPBR atlas and reviewed its baked fallback.
 - 2026-11-22. Matched the second photo’s casing stations, larger round covers and formed fuel connections. Added a separate end-cover relief texture and checked both exhaust layouts at both detail levels.
+- 2026-11-22. Unified the off-center injector fitting and side-entry union orientation across each heavy-frame combustor bank, and checked the exported meshes.

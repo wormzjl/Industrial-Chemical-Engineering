@@ -140,3 +140,10 @@ The photo shows short fittings to the side of a dark central boss and portions o
 The machined end-cover sprite has 24 perimeter relief fasteners in a 512 × 512 face atlas. It supplies flat albedo, LabPBR normal and specular, and a baked fallback. The added inlet collar has a separate bolt band in the cylindrical casing atlas. Eight Normal and Low geometry exports compiled and rendered for the two sizes and exhaust options. In 64 placement combinations, the bounds, process pipe positions, shaft positions and stack mouths match the previous preview. The 16 heavy-frame shell signatures differ. Sampled nominal tubes clear opposing can/cover hardware by at least 44 mm across the two sizes. The revised mesh adds 1,696 Normal and 788 Low faces at 130 MW, and 1,938 Normal and 888 Low faces at 300 MW, relative to the earlier preview.
 
 The drawings and both texture families are in `tmp/gas-turbine-photo-preview/`. These are scratch models and software previews.
+
+
+## Uniform combustor nozzle orientation
+
+The owner asked to give the injector nozzles the same orientation. Every off-center fitting now sits 35° from the local preceding-can tangent toward the local side vector. The side-entry union follows that direction. The cover faces still follow the circumference of the casing. The two tubes alongside the horizontal casing split have more radial stand-off at their shoulder waypoint to clear the flange ledge and studs. Sampled tube envelopes at both detail levels give conservative clearance bounds of 12 mm at the ledge and 42 mm at the studs.
+
+The scratch source compiled and the eight geometry exports confirmed the actual fitting positions and union axes of all 104 nozzles across 130 MW and 300 MW, Direct stack and Heat recovery, and both detail levels. Cover centers and face counts match the preceding preview. The 64 placement combinations have matching bounds, shell cells, process ports, shafts and stack mouths. The offline drawing is in `tmp/gas-turbine-uniform-nozzle-preview/`.
