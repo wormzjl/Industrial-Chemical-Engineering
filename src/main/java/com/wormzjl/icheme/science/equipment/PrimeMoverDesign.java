@@ -926,6 +926,23 @@ final class PrimeMoverDesign extends UnitDesign {
                     y - thickness / 2, y + thickness / 2, width, true, to < 1, Material.TURBINE_CASTING);
     }
 
+    /** The exposed ledge end beyond a casing step's polygonal rim, one convex face on each side of the shaft height. */
+    private static void splitLedgeStepCap(Mesh mesh, Frame casing, CasingRun run, int side, int casingSides,
+            double halfThickness, double width) {
+        double x = casing.origin()[0], y = casing.origin()[1], z = run.end(), radius = run.endRadius();
+        // The rim has a vertex at shaft height. The two adjoining chords recede by tan(pi / sides) per unit height.
+        double halfAngle = Math.PI / casingSides;
+        double recess = halfThickness * DeterministicMath.sin(halfAngle) / DeterministicMath.cos(halfAngle);
+        double atShaft = x + side * radius, atEdge = x + side * (radius - recess);
+        double outer = x + side * (radius + width);
+        for (int vertical : new int[]{-1, 1}) {
+            double edgeY = y + vertical * halfThickness;
+            mesh.flat(List.of(new double[]{atShaft, y, z}, new double[]{outer, y, z},
+                    new double[]{outer, edgeY, z}, new double[]{atEdge, edgeY, z}),
+                    new double[]{0, 0, 1}, Material.TURBINE_CASTING);
+        }
+    }
+
     /** An axial actuator on a casing saddle pulls a short arm on a radial vane shaft. */
     private static void compactVaneDrive(Mesh mesh, Frame casing, CasingRun body,
             double station, double angle, double rc) {
@@ -1397,21 +1414,24 @@ final class PrimeMoverDesign extends UnitDesign {
             u.mesh.casingFrustum(along, run.startRadius(), run.endRadius(), run.start(), run.end(),
                     casingSides, zg0, plenumStart);
         }
-        if (!largeFrame) u.mesh.annulus(along, combustorRadius, turbineInlet, zt1, casingSides, 1, Material.TURBINE_CASTING);
-        if (largeFrame || compactOutlet == 0)
-            u.mesh.annulus(along, shoulderRadius, combustorRadius, zc1, casingSides, 1, Material.TURBINE_CASTING);
         u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, exhaustRadius, 0));
         double jointFace = exhaustCasingJoint(u.mesh, along, diffuser, casingSides, rc, e);
         // The split flange along both sides at the shaft, its bolt row on top.
-        for (int side = -1; side <= 1; side += 2)
-            for (int i = 0; i < runs.size(); i++) {
-                var run = runs.get(i);
-                double start = i == 0 ? jointFace : run.start();
-                // The aft flange closes the diffuser ledge. Cap exposed ends at the other casing steps.
-                boolean startCap = i > 0 && runs.get(i - 1).endRadius() < run.startRadius();
-                boolean endCap = i == runs.size() - 1 || run.endRadius() > runs.get(i + 1).startRadius();
+        for (int i = 0; i < runs.size(); i++) {
+            var run = runs.get(i);
+            double start = i == 0 ? jointFace : run.start();
+            boolean last = i == runs.size() - 1;
+            // The aft flange closes the diffuser ledge. At a receding step, the casing ring closes the inner part.
+            boolean startCap = i > 0 && runs.get(i - 1).endRadius() < run.startRadius();
+            double nextRadius = last ? run.endRadius() : runs.get(i + 1).startRadius();
+            boolean endsAtStep = run.endRadius() > nextRadius;
+            if (endsAtStep)
+                u.mesh.annulus(along, nextRadius, run.endRadius(), run.end(), casingSides, 1, Material.TURBINE_CASTING);
+            for (int side = -1; side <= 1; side += 2) {
                 ProcessUnit.ledge(u.mesh, ax, side, start, run.radiusAt(start), run.end(), run.endRadius(),
-                        ys - th / 2, ys + th / 2, e, startCap, endCap, Material.TURBINE_CASTING);
+                        ys - th / 2, ys + th / 2, e, startCap, last, Material.TURBINE_CASTING);
+                if (endsAtStep)
+                    splitLedgeStepCap(u.mesh, along, run, side, casingSides, th / 2, e);
                 int studs = Math.max(1, (int) Math.floor((run.end() - start) / .35));
                 for (int k = 0; k < studs; k++) {
                     double t = (k + .5) / studs, z = start + (run.end() - start) * t;
@@ -1419,6 +1439,7 @@ final class PrimeMoverDesign extends UnitDesign {
                     u.mesh.box(new double[]{x - stud, ys + th / 2, z - stud}, new double[]{x + stud, ys + th / 2 + 2 * stud + .02, z + stud}, Mesh.ALL_FACES & ~4, Material.BOLT);
                 }
             }
+        }
         if (largeFrame) largeCombustorFuel(u, ax, ys, shoulder, rc, width, s, deck, fuelZ, fuelDiameter);
         else {
             // The AE-50 cans sweep closer to the axis at the tapered compressor end.
