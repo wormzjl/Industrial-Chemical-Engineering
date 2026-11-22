@@ -92,7 +92,9 @@ public final class Mesh {
         BARE_STEELWORK(1, -1),
         /** Dedicated outward faces of equipment enclosures. */
         INSTRUMENT_JUNCTION_COVER(1, Paint.BODY), STACK_SAMPLING_COVER(1, Paint.BODY),
-        VALVE_POSITIONER_COVER(1, -1);
+        VALVE_POSITIONER_COVER(1, -1),
+        /** Insulated heat-recovery jacketing and its removable access hatches. */
+        HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1);
 
         private final double period;
         private final int channel;

@@ -54,7 +54,7 @@ public enum ReflectionClass {
             CLASSES.put(m, CAST);
         for (var m : new Mesh.Material[]{Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
                 Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE,
-                Mesh.Material.TURBINE_END_COVER})
+                Mesh.Material.TURBINE_END_COVER, Mesh.Material.HEAT_RECOVERY_PANEL, Mesh.Material.HEAT_RECOVERY_HATCH})
             CLASSES.put(m, STEEL);
         CLASSES.put(Mesh.Material.CLADDING, CLADDING);
         CLASSES.put(Mesh.Material.GRATING, GALVANISED);

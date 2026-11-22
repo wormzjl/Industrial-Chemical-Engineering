@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 16;
+    private static final int TURBINE_LAYOUT_REVISION = 17;
     /** Unpainted brushed-metal sheet, using the seamless stainless texture. */
     private static final Material EXHAUST_SKIN = Material.STAINLESS_LINE;
     private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
@@ -1519,8 +1519,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double feedSize = PipeSizes.od(Math.sqrt(4 * designSteam(model) / 1000 / WATER_SPEED / Math.PI), .05, .4);
             double header = Math.max(.18, Math.max(steamSize, feedSize) / 2 + .06);
             double feedZ = Math.floor(padInlet + .8) + .5;
-            u.box(new double[]{ax - housingHalf, foundation, housingFront}, new double[]{ax + housingHalf, housingRoof, inletEnd},
-                    Mesh.ALL_FACES & ~(16 | 32), EXHAUST_SKIN, true);
+            recoveryCasing(u, ax, housingHalf, foundation, housingRoof, housingFront, inletEnd, heavy);
             waterPort(u, Role.STEAM, ax, Math.floor(inletEnd - .8) + .5, housingHalf, housingRoof, header, steamSize);
             waterPort(u, Role.FEEDWATER, ax, feedZ, housingHalf, housingRoof, header, feedSize);
         }
@@ -1551,9 +1550,53 @@ final class PrimeMoverDesign extends UnitDesign {
                 ring, sides, rearClearance);
         stackServiceDetails(u, vertical, sides, foundation, housingHalf, housingHalfDepth, housingRoof,
                 stackRadius, collarBase, stackBase, ring, mouthHeight);
-        if (recovery) {
-            expansionJoint(u, ax, housingFront, housingHalf, foundation, housingRoof);
-            inspectionDoor(u.mesh, ax + housingHalf, (housingFront + inletEnd) / 2, foundation + .25, .54, 1.46);
+        if (recovery) expansionJoint(u, ax, housingFront, housingHalf, foundation, housingRoof);
+    }
+
+    /** Recessed jacket panels inside the perimeter frame, with service hatches facing the access side. */
+    private static void recoveryCasing(ProcessUnit u, double x, double half, double base, double roof,
+                                       double stackEnd, double turbineEnd, boolean heavy) {
+        double height = roof - base;
+        double rail = Math.clamp(.035 * height, .115, .32);
+        double recess = Math.clamp(.018 * height, .075, .16);
+        int bays = Math.clamp((int) Math.ceil((turbineEnd - stackEnd) / 2.6), 2, 6);
+        double pitch = (turbineEnd - stackEnd - rail) / bays;
+        u.box(new double[]{x - half, base, stackEnd}, new double[]{x + half, roof, turbineEnd},
+                4 | 8, EXHAUST_SKIN, true);
+
+        for (int side : new int[]{-1, 1}) {
+            double edge = x + side * half, panel = edge - side * recess;
+            int outward = side < 0 ? 0 : 1;
+            int outerFace = 1 << outward;
+            u.mesh.box(new double[]{panel, base + rail, stackEnd}, new double[]{panel, roof - rail, turbineEnd},
+                    outerFace, Material.HEAT_RECOVERY_PANEL);
+            double left = Math.min(panel, edge), right = Math.max(panel, edge);
+            // The roof and floor supply the outer caps. Leave shared rail and post faces open.
+            u.mesh.box(new double[]{left, base, stackEnd}, new double[]{right, base + rail, turbineEnd},
+                    outerFace | 8, Material.CARBON_STEEL_LINE);
+            u.mesh.box(new double[]{left, roof - rail, stackEnd}, new double[]{right, roof, turbineEnd},
+                    outerFace | 4, Material.CARBON_STEEL_LINE);
+            for (int rib = 0; rib <= bays; rib++) {
+                double first = stackEnd + rib * pitch;
+                double end = rib == bays ? turbineEnd : first + rail;
+                int reveals = outerFace | (rib > 0 ? 16 : 0) | (rib < bays ? 32 : 0);
+                u.mesh.box(new double[]{left, base + rail, first}, new double[]{right, roof - rail, end},
+                        reveals, Material.CARBON_STEEL_LINE);
+            }
+
+            if (side > 0) {
+                double hatchBottom = base + rail + .14;
+                double hatchTop = hatchBottom + Math.min(1.48, .43 * height);
+                double hatchHalf = Math.min(.57, .32 * pitch);
+                double face = panel + .85 * recess;
+                for (int bay : heavy ? new int[]{1, bays - 2} : new int[]{bays / 2}) {
+                    double centre = stackEnd + rail + (bay + .5) * pitch - rail / 2;
+                    var lo = new double[]{panel, hatchBottom, centre - hatchHalf};
+                    var hi = new double[]{face, hatchTop, centre + hatchHalf};
+                    u.mesh.box(lo, hi, 4 | 8 | 16 | 32, Material.CARBON_STEEL_LINE);
+                    u.mesh.boxWithCover(lo, hi, outerFace, outward, Material.HEAT_RECOVERY_HATCH);
+                }
+            }
         }
     }
 
@@ -1825,6 +1868,15 @@ final class PrimeMoverDesign extends UnitDesign {
         double start = x - .65 * half, end = x + .65 * half;
         u.mesh.pipework().cylinder(frame, header, start, end, ProcessUnit.sides(2 * header), Material.PIPE);
         u.solids.add(Solid.rod(frame.origin(), 0, start, end, header, 0));
+        // The collector branches penetrate the roof below the header, away from the central connection.
+        var pipework = u.mesh.pipework();
+        double branch = .57 * header;
+        int sides = pipework.detail().sides(ProcessUnit.sides(2 * branch));
+        for (double supportX : new double[]{x - .48 * half, x + .48 * half}) {
+            var riser = Frame.of(new double[]{supportX, 0, z}, 1, 1);
+            pipework.prism(riser, branch, roof + .12 * header, roof + .57 * header, sides, Material.PIPE);
+            pipework.cylinder(riser, .84 * header, roof, roof + .12 * header, sides, Material.FLANGE);
+        }
         up(u, role, x, z, roof + 2 * header - .02, od);
     }
 }
