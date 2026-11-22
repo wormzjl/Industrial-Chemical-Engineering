@@ -1,6 +1,6 @@
 # Gas turbine model
 
-Status package revision compiled and rendered in the worktree on 2026-11-21. Owner model checks and plant performance measurements remain open. Lane equipment. Class DEFECT. Worktree branch `claude/large-column-surface-shader-f22680`.
+Status all eight package models installed, compiled and rendered in the worktree on 2026-11-22. Owner model checks and plant performance measurements remain open. Lane equipment. Class DEFECT. Worktree branch `claude/large-column-surface-shader-f22680`.
 
 The design starts with [close-range photos of assembled turbines](GAS_TURBINE_MODEL_REVIEW.md#exterior-photos-for-modeling), anchored to the owner's turbine-hall photo. Supporting manufacturer references cover all nine turbine models and the steam-coil option. The mod uses its own shaft ratings and separately placed generators.
 
@@ -49,3 +49,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Matched the round exhaust outlet to the turbine casing finish and labelled the offline drawings by MW duty.
 - 2026-11-22. Seated the horizontal casing split against a bolted exhaust flange pair and rendered the joint on the 50 MW preview.
 - 2026-11-22. Installed the full-bore exhaust joint and casing finish in the game model, updated placement revision 9 and drew the native 50 MW joint.
+- 2026-11-22. Installed the eight final casing profiles, heavy fuel and access details, and native relief textures. Compared 64 placements and recorded layout revision 10.

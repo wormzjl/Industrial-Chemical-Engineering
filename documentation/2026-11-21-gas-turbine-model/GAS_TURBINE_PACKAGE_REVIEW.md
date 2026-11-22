@@ -190,3 +190,13 @@ The turbine package now draws the approved full-bore flange joint and paints the
 Placement comparisons covered all 64 combinations of rating, exhaust route and heading. Package dimensions, interior cells, process ports, shafts and stack mouths match revision 8. The ring adds three shell cells at 15 MW and six at 30, 130 and 300 MW per placement. Layout revision 9 enables the existing refresh path. The five turbine reference rows use the new revision.
 
 The standard drawing launcher could not write the sandboxed Gradle cache lock. The changed production source compiled directly for Java 21 and the native exporter produced 32 meshes across both exhaust routes and detail levels. The 50 MW close-up and package drawings are in `tmp/gas-turbine-installed-joint/`. Model tests and the client were deferred to the owner.
+
+### Final production models
+
+The six smaller ratings use the approved compact or aeroderivative compressor profiles. The 130 and 300 MW frames use the exposed casing, variable-stator linkage, large circumferential combustor bank, uniformly oriented fuel connections, lube-oil skid, instrument fittings and lifting eyes from the package previews. The heavy stacks use one continuous caged ladder and a guarded upper platform. The ladder is on the open side and the rear deck arc is trimmed inside the installed envelope. The two heavy heat-recovery packages use a full-section boiler-to-stack joint on a shared foundation. The bolted exhaust joint remains fitted to every rating.
+
+The heavy casing has one 1024 × 512 paintable relief atlas across the body and inlet collar. Each machined end cover uses the existing disc mesh with a 256 × 256 relief sprite. Both surfaces have baked and LabPBR variants. The cast outlet and joint use the same body paint channel and cast finish. Texture reproduction matched all eight committed PNGs byte for byte.
+
+Native exports covered all 32 combinations of rating, exhaust route and render detail. The 64-placement comparison against revision 9 retained the package dimensions, pipes, shafts and stack mouths. Shell signatures changed for 5.7, 35, 130 and 300 MW, so the five turbine reference rows now use layout revision 10. The 300 MW heat-recovery export went from 4,696 to 11,379 faces at Normal detail and 2,708 to 7,699 at Low. These are offline polygon counts.
+
+The equipment sources and client material bindings compiled for Java 21. The same-scale software views label the eight models by rated shaft duty and are in `tmp/gas-turbine-final-models/`. In-game shader and model tests remain for the owner.
