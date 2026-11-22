@@ -1573,15 +1573,15 @@ final class PrimeMoverDesign extends UnitDesign {
             double left = Math.min(panel, edge), right = Math.max(panel, edge);
             // The roof and floor supply the outer caps. Leave shared rail and post faces open.
             u.mesh.box(new double[]{left, base, stackEnd}, new double[]{right, base + rail, turbineEnd},
-                    outerFace | 8, Material.CARBON_STEEL_LINE);
+                    outerFace | 8, EXHAUST_SKIN);
             u.mesh.box(new double[]{left, roof - rail, stackEnd}, new double[]{right, roof, turbineEnd},
-                    outerFace | 4, Material.CARBON_STEEL_LINE);
+                    outerFace | 4, EXHAUST_SKIN);
             for (int rib = 0; rib <= bays; rib++) {
                 double first = stackEnd + rib * pitch;
                 double end = rib == bays ? turbineEnd : first + rail;
                 int reveals = outerFace | (rib > 0 ? 16 : 0) | (rib < bays ? 32 : 0);
                 u.mesh.box(new double[]{left, base + rail, first}, new double[]{right, roof - rail, end},
-                        reveals, Material.CARBON_STEEL_LINE);
+                        reveals, EXHAUST_SKIN);
             }
 
             if (side > 0) {
@@ -1593,7 +1593,7 @@ final class PrimeMoverDesign extends UnitDesign {
                     double centre = stackEnd + rail + (bay + .5) * pitch - rail / 2;
                     var lo = new double[]{panel, hatchBottom, centre - hatchHalf};
                     var hi = new double[]{face, hatchTop, centre + hatchHalf};
-                    u.mesh.box(lo, hi, 4 | 8 | 16 | 32, Material.CARBON_STEEL_LINE);
+                    u.mesh.box(lo, hi, 4 | 8 | 16 | 32, EXHAUST_SKIN);
                     u.mesh.boxWithCover(lo, hi, outerFace, outward, Material.HEAT_RECOVERY_HATCH);
                 }
             }
