@@ -39,6 +39,31 @@ public final class DesalterField {
     }
 
     /**
+     * The water layer's share of a steady desalter's volume (WP6 P5): its brine outlet drains the water from the bottom, so
+     * the oil fills the vessel down to a thin water layer. A sheet holds no vessel state; this is the layering it settles on.
+     * {@link Separation#numbers} gives no number for a layer of no volume. On the default 3.5 by 16 m vessel the oil
+     * layer's plan area is 60.49 m² at 5 %, 60.77 m² at 1 % (its number 0.3 % higher); the water layer's is 25.3 and
+     * 14.8 m², so the brine's own number falls with the share.
+     */
+    public static final double WATER_LAYER=.05;
+
+    /**
+     * A steady desalter's two settling numbers, {@link Separation#numbers}: the oil layer's (water drops leaving the oil)
+     * and the water layer's (oil drops leaving the water), on the layers of {@code held} (a sheet's stream at the vessel's
+     * temperature and pressure) laid as {@link #WATER_LAYER}, each layer's outflow its own outlet's {@code oilOutflow} and
+     * {@code waterOutflow}, m³/s. Positive infinity where {@code held} lacks a liquid.
+     */
+    public static double[] numbers(FluidThermodynamics model,FluidThermodynamics.State held,VesselGeometry geometry,Separation.Drops drops,double oilOutflow,double waterOutflow,double[] particles) {
+        if(held==null||!FluidThermodynamics.holdsPhase(held,FluidThermodynamics.OIL)||!FluidThermodynamics.holdsPhase(held,FluidThermodynamics.AQUEOUS))
+            return new double[]{Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY};
+        var scratch=new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace();
+        double capacity=geometry.capacity(),water=WATER_LAYER*capacity;
+        var oil=new Separation.Layer(capacity-water,PortStreams.phaseDensity(model,held,FluidThermodynamics.OIL),model.phaseCarrierViscosity(held,FluidThermodynamics.OIL,scratch,particles),oilOutflow,oilOutflow);
+        var aqueous=new Separation.Layer(water,PortStreams.phaseDensity(model,held,FluidThermodynamics.AQUEOUS),model.phaseCarrierViscosity(held,FluidThermodynamics.AQUEOUS,scratch,particles),waterOutflow,waterOutflow);
+        return Separation.numbers(geometry,drops,oil,aqueous);
+    }
+
+    /**
      * A node's drops (the salt law's reader, WP6 P3): {@link Separation#DROPS} where it is no desalter ({@code desalter}
      * false), {@link Separation#FIELD} where its store is powered and its committed state holds the field, else
      * {@link Separation#NO_FIELD}. Pure.

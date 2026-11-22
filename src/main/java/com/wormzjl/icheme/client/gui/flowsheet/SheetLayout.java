@@ -322,6 +322,12 @@ public final class SheetLayout {
                 case "vent" -> new int[]{w - 9, 0, T};
                 default -> new int[]{w, stacked(order, cuts(ports), h), R};
             };
+            // A desalter (WP6 P5a): the crude in at the left, the oil off the crown, the brine from the bottom.
+            case "desalter" -> switch (id) {
+                case "in" -> new int[]{0, h / 2, L};
+                case "oil" -> new int[]{w / 2, 0, T};
+                default -> new int[]{w / 2, h, B};
+            };
             case "drum", "storage_tank" -> switch (id) {
                 case "in" -> new int[]{0, h / 2, L};
                 case "gas" -> new int[]{w / 2, 0, T};

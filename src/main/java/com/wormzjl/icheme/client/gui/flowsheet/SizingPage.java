@@ -204,6 +204,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> m.family() == com.wormzjl.icheme.science.machine.PrimeMover.Family.ENGINE ? "combustion_engine" : "gas_turbine";
             case FlareSizing.Size f -> "flare";
             case ChimneySizing.Size c -> "chimney";
+            case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> "desalter";
             case StillSizing.Size s -> "batch_still";
             case TurbineSizing.Size s -> "steam_turbine";
             case ExchangerSizing.Size e -> e.kettle() ? "kettle" : "exchanger";
@@ -319,6 +320,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> x.text("sizing.size.prime_mover", com.wormzjl.icheme.science.equipment.UnitDesign.primeMoverModel(m.shape()).name());
             case FlareSizing.Size f -> x.text("sizing.size.flare", SheetUnits.number(2, f.tip()));
             case ChimneySizing.Size c -> x.text("sizing.size.chimney", SheetUnits.number(2, c.diameter()), c.height());
+            case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> x.text("sizing.size.desalter", SheetUnits.number(1, d.diameter()), d.length());
             case StillSizing.Size s -> x.text("sizing.size.still", SheetUnits.number(0, s.pot()));
             case TurbineSizing.Size s -> x.text("sizing.size.turbine", SheetUnits.number(0, s.power()), s.steam().name(), SheetUnits.number(0, s.exhaust()));
             case ExchangerSizing.Size e -> x.text("sizing.size.exchanger", SheetUnits.number(2, e.shell()), e.tubes());
@@ -406,6 +408,10 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> group.add(Door.entry(KEY + "size/model", x.text("sizing.model"), ""));
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> group.add(Door.entry(KEY + "size/model", x.text("sizing.model"), ""));
             case FlareSizing.Size f -> group.add(Door.entry(KEY + "size/tip", x.text("sizing.tip"), "m"));
+            case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> {
+                group.add(Door.entry(KEY + "size/diameter", x.text("sizing.diameter"), "m"));
+                group.add(Door.entry(KEY + "size/length", x.text("sizing.length"), "m"));
+            }
             case ChimneySizing.Size c -> {
                 group.add(Door.entry(KEY + "size/diameter", x.text("sizing.diameter"), "m"));
                 group.add(Door.entry(KEY + "size/height", x.text("sizing.height"), "m"));
@@ -510,6 +516,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> new Dimensions(m.shape().kind(), "model", null, m.model(), (int) m.shape().tangentLength());
             case FlareSizing.Size f -> new Dimensions(EquipmentShape.Kind.FLARE_STACK, "tip", null, f.tip(), 1);
             case ChimneySizing.Size c -> new Dimensions(c.kind(), "diameter", "height", c.diameter(), c.height());
+            case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> new Dimensions(EquipmentShape.Kind.DESALTER, "diameter", "length", d.diameter(), d.length());
             case StillSizing.Size s -> new Dimensions(EquipmentShape.Kind.BATCH_STILL, "pot", null, s.pot(), 1);
             case ExchangerSizing.Size e -> new Dimensions(e.kettle() ? EquipmentShape.Kind.KETTLE : EquipmentShape.Kind.EXCHANGER, "shell", "tubes", e.shell(), e.tubes());
             case HeaterSizing.Size h -> new Dimensions(h.type().kind(), "diameter", "length", h.diameter(), h.length());
@@ -628,6 +635,10 @@ public final class SizingPage {
                 case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> values.put(KEY + "size/model", Integer.toString(v.model()));
                 case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> values.put(KEY + "size/model", Integer.toString(m.model()));
                 case FlareSizing.Size f -> values.put(KEY + "size/tip", SheetUnits.number(2, f.tip()));
+                case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> {
+                    values.put(KEY + "size/diameter", SheetUnits.number(1, d.diameter()));
+                    values.put(KEY + "size/length", Integer.toString(d.length()));
+                }
                 case ChimneySizing.Size c -> {
                     values.put(KEY + "size/diameter", SheetUnits.number(2, c.diameter()));
                     values.put(KEY + "size/height", Integer.toString(c.height()));
@@ -750,6 +761,11 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> field.equals("model") ? new com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size(v.type(), whole) : null;
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> field.equals("model") ? new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(m.family(), whole, m.coil()) : null;
             case FlareSizing.Size f -> field.equals("tip") ? new FlareSizing.Size(value) : null;
+            case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> switch (field) {
+                case "diameter" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(value, d.length());
+                case "length" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(d.diameter(), whole);
+                default -> null;
+            };
             case ChimneySizing.Size c -> switch (field) {
                 case "diameter" -> new ChimneySizing.Size(c.kind(), value, c.height());
                 case "height" -> new ChimneySizing.Size(c.kind(), c.diameter(), whole);
