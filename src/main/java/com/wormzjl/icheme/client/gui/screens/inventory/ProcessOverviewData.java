@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.gui.common.ConverterDoor;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters;
+import com.wormzjl.icheme.client.gui.common.DeviceTour;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Kind;
@@ -157,6 +158,27 @@ final class ProcessOverviewData {
 
     boolean hasInventory() {
         return isConverter() || isReservoir() || kind == Kind.KETTLE || kind == Kind.STILL;
+    }
+
+    DeviceTour.Layout tourLayout(@Nullable FluidView view) {
+        return switch (kind) {
+            case CONVERTER -> DeviceTour.Layout.CONVERTER;
+            case PUMP, COMPRESSOR -> DeviceTour.Layout.MOVER;
+            case EXPANDER, ENGINE -> DeviceTour.Layout.PRIME_MOVER;
+            case KETTLE -> DeviceTour.Layout.KETTLE;
+            case STILL -> {
+                var heat = view == null ? null : view.heat();
+                var still = view == null ? null : view.still();
+                if (heat == null ? passage : "WATER".equals(heat.side())) yield DeviceTour.Layout.STILL_CONDENSER;
+                yield still != null && still.stages() > 0 && still.condenser() ? DeviceTour.Layout.STILL_COLUMN : DeviceTour.Layout.STILL;
+            }
+            case EJECTOR -> DeviceTour.Layout.EJECTOR;
+            case FILTER -> DeviceTour.Layout.FILTER;
+            case VALVE -> DeviceTour.Layout.VALVE;
+            case DIVERTER -> DeviceTour.Layout.DIVERTER;
+            case PIPE, SAFETY_VALVE -> DeviceTour.Layout.PIPE;
+            case RESERVOIR -> DeviceTour.Layout.VESSEL;
+        };
     }
 
     double designSpeed() {

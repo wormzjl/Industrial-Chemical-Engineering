@@ -196,52 +196,67 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour=new com.wormzjl.icheme.client.gui.tutorial.TourHost(this::tourPage,this::anchor);
     private List<String> tabIds=List.of();private List<Page> tabPages=List.of();
     /**
-     * This page's tour's name (DeviceTour, P6: every tab has one, the Overview one for each door layout), or null before the
-     * first view arrived, whose rows its anchors need.
+     * Overview tours can start from the placed equipment's frame before its first publication.
      */
     private String tourPage(){
-        if(menu.clientData()==null||page==Page.PERFORMANCE)return null;int i=tabPages.indexOf(page);
+        if(menu.clientData()==null&&!hasEquipmentOverview())return null;int i=tabPages.indexOf(page);
         var name=DeviceTour.page(i<0?"overview":tabIds.get(i),layout());return com.wormzjl.icheme.client.gui.tutorial.HelpTour.of(name)!=null?name:null;
     }
     /** The Overview's door layout (DeviceTour.Layout), by what leads the device column (deviceInput) and what the glass draws. */
     private DeviceTour.Layout layout(){
-        var s=still();var kind=menu.clientData().kind();
+        var data=menu.clientData();
         if(boundaryKind!=null)return DeviceTour.Layout.BOUNDARY;
         if(airCooler())return DeviceTour.Layout.COOLER;
         if(furnace())return DeviceTour.Layout.FURNACE;
         if(exchanger())return DeviceTour.Layout.EXCHANGER;
+        if (coolingOverview != null) return DeviceTour.Layout.TOWER;
+        if (curve()) return DeviceTour.Layout.PUMP_CURVE;
+        if (processOverview != null) return processOverview.tourLayout(data == null ? null : data.view());
         if(converter()!=null)return DeviceTour.Layout.CONVERTER;
+        var s=still();
         if(s!=null)return s.stages()>0&&s.condenser()?DeviceTour.Layout.STILL_COLUMN:DeviceTour.Layout.STILL;
-        if(tower())return DeviceTour.Layout.TOWER;if(heat()!=null)return DeviceTour.Layout.HEAT;if(curve())return DeviceTour.Layout.PUMP_CURVE;
-        return switch(kind){case PUMP,COMPRESSOR->DeviceTour.Layout.MOVER;case VALVE->DeviceTour.Layout.VALVE;case PIPE->DeviceTour.Layout.PIPE;default->DeviceTour.Layout.VESSEL;};
+        if(tower())return DeviceTour.Layout.TOWER;if(heat()!=null)return DeviceTour.Layout.HEAT;
+        return data == null ? DeviceTour.Layout.VESSEL : switch(data.kind()) {
+            case PUMP, COMPRESSOR -> DeviceTour.Layout.MOVER;
+            case VALVE -> DeviceTour.Layout.VALVE;
+            case PIPE -> DeviceTour.Layout.PIPE;
+            default -> DeviceTour.Layout.VESSEL;
+        };
     }
     /** A tour's anchor on the screen (Tour): a frame place (DeviceTour.frame); the title; a door widget's or meter's slot or a group by its plate, scrolled into view where {@code reveal}. */
     private Rect anchor(String key,boolean reveal){
-        var data=menu.clientData();if(data==null)return null;int i=tabPages.indexOf(page);
+        int i=tabPages.indexOf(page);
         boolean legend=page==Page.CONTROL&&heat()!=null&&flowsheet().diagram.parts().stream().anyMatch(HeatDiagram.Part::line);
         if (fullGlass() && key.equals("glass")) return pageWell().moved(leftPos, topPos);
         if (equipmentOverviewPage()) {
-            if (key.equals("overview:readings")) {
-                var tab = overviewLayout().readingsTab();
-                return tab == null ? null : tab.moved(leftPos, topPos);
-            }
-            if (key.startsWith("group:") && !overviewReadingsShown()) return null;
-            if (key.equals("glass")) return overviewLayout().composition().moved(leftPos, topPos);
-            if (key.equals("figure")) return overviewLayout().compact() && overviewShowReadings
-                    ? null : overviewLayout().figure().moved(leftPos, topPos);
-            if (key.startsWith("reading:")) {
-                if (!overviewReadingsShown()) return null;
-                var reading = TourAnchors.find(key, door.columns(), FluidDeviceScreen::tr);
-                return reading == null ? null : TourAnchors.reveal(door.view(), reading, reveal).moved(leftPos, topPos);
+            var layout = overviewLayout();
+            var pane = DeviceTour.overviewFrame(layout).get(key);
+            if (pane != null) {
+                if (reveal && layout.compact() && key.equals("figure")) showOverviewReadings(false);
+                return pane.moved(leftPos, topPos);
             }
         }
         var at=DeviceTour.frame(imageWidth,imageHeight,tabIds,i<0?"overview":tabIds.get(i),legend,hasApply(),copies(),templates).get(key);
         if(at!=null)return at.moved(leftPos,topPos);
         if(key.equals("title"))return strip().plate().moved(leftPos,topPos);
-        String slot=key;
-        if(key.startsWith("reading:")){slot=null;var readings=menu.clientData()==null||page==Page.ACCESSORY?List.<DeviceColumn.Meter>of():deviceInput().readings();for(int k=0;k<readings.size();k++)if(readings.get(k).key().equals(key.substring(8)))slot="meter:"+k;}
-        var r=slot==null?null:com.wormzjl.icheme.client.gui.common.TourAnchors.find(slot,door.columns(),k->tr(k));
-        return r==null?null:com.wormzjl.icheme.client.gui.common.TourAnchors.reveal(door.view(),r,reveal).moved(leftPos,topPos);
+        var r = doorAnchor(key);
+        if (r == null) return null;
+        if (reveal && equipmentOverviewPage() && !overviewReadingsShown()) {
+            showOverviewReadings(true);
+            r = doorAnchor(key);
+        }
+        return r == null ? null : TourAnchors.reveal(door.view(), r, reveal).moved(leftPos, topPos);
+    }
+
+    private @Nullable Rect doorAnchor(String key) {
+        var at = TourAnchors.find(key, door.columns(), FluidDeviceScreen::tr);
+        if (at != null || !key.startsWith("reading:") || menu.clientData() == null || page == Page.ACCESSORY)
+            return at;
+        var meters = deviceInput().readings();
+        for (int i = 0; i < meters.size(); i++)
+            if (meters.get(i).key().equals(key.substring("reading:".length())))
+                return TourAnchors.find("meter:" + i, door.columns(), FluidDeviceScreen::tr);
+        return null;
     }
     /** The device's name as the client's block holds it (N1): a structure's on its cells, a one-block device's on itself. */
     private String currentName(){var level=minecraft==null?null:minecraft.level;return level==null?"":com.wormzjl.icheme.world.level.block.EquipmentStructure.name(level,menu.position());}

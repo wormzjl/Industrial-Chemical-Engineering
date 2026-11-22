@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 
 import java.util.LinkedHashMap;
@@ -42,6 +43,16 @@ public final class AssemblyTour {
             out.put("design_specs", AssemblyColumn.area(width, height));
         }
         return out;
+    }
+
+    /** Operation's live tab slots. On a wide screen Setpoints are already visible beside the glass. */
+    public static Map<String, Rect> readouts(int width, int height, HeatControlColumn.Texts texts, Measure measure) {
+        var layout = OperationColumn.layout(width, height);
+        var anchors = new LinkedHashMap<String, Rect>();
+        for (var tab : OperationReadouts.tabs(layout, OperationReadouts.Page.BASIC_INFO, false, texts, measure))
+            anchors.put(tab.button().key(), tab.slot());
+        if (!layout.compact()) anchors.put("settings", layout.settings());
+        return anchors;
     }
 
     /** The door's widgets' slots by key, as placed (before any scroll). */

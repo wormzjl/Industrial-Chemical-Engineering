@@ -9,24 +9,24 @@
   "fluid_device.still": {
     "film": "still_inside",
     "stops": [
+      { "anchor": "title" },
       { "anchor": "still_firing:on" },
       { "anchor": "stillFiring" },
       { "anchor": "still_fuel:load" },
-      { "anchor": "reading:still_pot_temperature" },
-      { "anchor": "reading:still_level" },
-      { "anchor": "reading:still_distillate" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
       { "anchor": "status" }
     ]
   },
   "fluid_device.still_column": {
     "film": "still_tray",
     "stops": [
+      { "anchor": "title" },
       { "anchor": "still_firing:on" },
       { "anchor": "stillFiring" },
-      { "anchor": "still_fuel:load" },
       { "anchor": "still_reflux:open" },
-      { "anchor": "reading:still_pot_temperature" },
-      { "anchor": "reading:still_distillate" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
       { "anchor": "status" }
     ]
   },
@@ -87,19 +87,22 @@
   "assembly.operation": {
     "stops": [
       { "anchor": "start" },
-      { "anchor": "status" },
-      { "anchor": "glass" },
-      { "anchor": "tab:structure" }
+      { "anchor": "readout:basic_info" },
+      { "anchor": "readout:compositions" },
+      { "anchor": "readout:hydraulics" },
+      { "anchor": "readout:integrity" },
+      { "anchor": "readout:solver" },
+      { "anchor": "settings" }
     ]
   },
   "fluid_device.converter": {
     "stops": [
-      { "anchor": "group:converter_group.mode" },
+      { "anchor": "title" },
+      { "anchor": "group:heat_group.control" },
       { "anchor": "converterRate" },
-      { "anchor": "group:converter_group.levels" },
-      { "anchor": "group:converter_group.tanks" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
       { "anchor": "group:converter_group.rule" },
-      { "anchor": "apply" },
       { "anchor": "status" }
     ]
   },
@@ -110,7 +113,7 @@
       { "anchor": "glass" },
       { "anchor": "overview:readings" },
       { "anchor": "group:heat_group.control" },
-      { "anchor": "group:device_group.readings" },
+      { "anchor": "group:overview.cooling.basin" },
       { "anchor": "status" }
     ]
   },
@@ -121,7 +124,7 @@
       { "anchor": "glass" },
       { "anchor": "overview:readings" },
       { "anchor": "group:heat_group.control" },
-      { "anchor": "group:device_group.readings" },
+      { "anchor": "group:overview.cooling.key_data" },
       { "anchor": "status" }
     ]
   },
@@ -132,7 +135,7 @@
       { "anchor": "reading:radiant_outlet" },
       { "anchor": "figure" },
       { "anchor": "glass" },
-      { "anchor": "overview:readings" },
+      { "anchor": "group:overview.furnace.combustion" },
       { "anchor": "status" }
     ]
   },
@@ -160,31 +163,32 @@
   },
   "fluid_device.pump_curve": {
     "stops": [
-      { "anchor": "glass" },
+      { "anchor": "title" },
+      { "anchor": "group:device_group.readings" },
       { "anchor": "power:on" },
-      { "anchor": "volumeFlow" },
-      { "anchor": "pressure" },
-      { "anchor": "open_driver" },
-      { "anchor": "group:device_group.suction" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "tab:performance" },
       { "anchor": "status" }
     ]
   },
   "fluid_device.mover": {
     "stops": [
       { "anchor": "title" },
+      { "anchor": "group:device_group.readings" },
       { "anchor": "power:on" },
       { "anchor": "volumeFlow" },
-      { "anchor": "maximumAddedPressure" },
-      { "anchor": "maximumPressureRatio" },
-      { "anchor": "group:inline.rating" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
       { "anchor": "status" }
     ]
   },
   "fluid_device.valve": {
     "stops": [
+      { "anchor": "title" },
       { "anchor": "group:device_group.valve" },
       { "anchor": "group:heat_group.set_point" },
-      { "anchor": "group:device_group.readings" },
+      { "anchor": "glass" },
       { "anchor": "apply" },
       { "anchor": "status" }
     ]
@@ -202,9 +206,10 @@
   "fluid_device.vessel": {
     "stops": [
       { "anchor": "title" },
-      { "anchor": "recover" },
-      { "anchor": "group:device_group.level" },
+      { "anchor": "figure" },
       { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "group:device_group.readings" },
       { "anchor": "status" }
     ]
   },
@@ -276,10 +281,11 @@
   },
   "fluid_device.safety_valve": {
     "stops": [
-      { "anchor": "group:accessory.relief.group" },
+      { "anchor": "title" },
       { "anchor": "relief" },
+      { "anchor": "figure" },
       { "anchor": "glass" },
-      { "anchor": "apply" }
+      { "anchor": "status" }
     ]
   },
   "gauge.settings": {
@@ -430,6 +436,68 @@
       { "anchor": "threshold" },
       { "anchor": "input" },
       { "anchor": "apply" }
+    ]
+  },
+  "fluid_device.still_condenser": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "tab:control" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.kettle": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "group:device_group.readings" },
+      { "anchor": "tab:control" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.performance": {
+    "stops": [
+      { "anchor": "glass" },
+      { "anchor": "tab:overview" },
+      { "anchor": "units" }
+    ]
+  },
+  "fluid_device.prime_mover": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "group:device_group.readings" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "tab:datasheet" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.diverter": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.ejector": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "tab:datasheet" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.filter": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "recover" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "status" }
     ]
   }
 }

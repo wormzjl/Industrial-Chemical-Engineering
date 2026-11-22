@@ -73,8 +73,16 @@ public class DeviceTourTest {
     }
 
     private static Sample overview(String name, DeviceTour.Layout layout, List<String> tabs, boolean edit, boolean copy, DeviceColumn.Input in) {
-        var rows = DeviceColumn.rows(in, T);
-        return new Sample(name, "overview", layout, tabs, edit, copy, false, w -> device(rows, w));
+        return new Sample(name, "overview", layout, tabs, edit, copy, false, w -> {
+            var places = overview(layout, w, 254);
+            var rows = switch (layout) {
+                case MOVER, PUMP_CURVE, PRIME_MOVER -> RotatingOverview.rows(in,
+                        new FluidView(1, 0, 0, 0, "", null, 0, List.of()), PressureUnit.BAR, 3000, places.compact(), T);
+                default -> DeviceColumn.rows(in, T);
+            };
+            return places == null ? device(rows, w) : List.of(Column.place(VesselOverview.alignedUnits(rows),
+                    places.readings().x(), places.readings().y(), places.readings().w(), M, Column.Metrics.COMPACT));
+        });
     }
 
     private static ConverterDoor.Input converter(boolean edit, ConverterDoor.Mode mode, boolean rule) {
@@ -89,9 +97,11 @@ public class DeviceTourTest {
         var overview = List.of("overview");
         for (boolean edit : new boolean[]{true, false}) {
             String who = edit ? "" : " reader";
-            for (var mode : ConverterDoor.Mode.values())
-                out.add(overview("converter " + mode + who, DeviceTour.Layout.CONVERTER, overview, edit, false, input(Kind.RESERVOIR, edit, false, DeviceColumn.Valve.NONE, null, false, null, null,
-                        ConverterDoor.rows(converter(edit, mode, mode != ConverterDoor.Mode.OFF), T), phases(), meters("temperature"), null, null)));
+            for (var mode : ConverterDoor.Mode.values()) {
+                var rows = ConverterDoor.overview(converter(edit, mode, mode != ConverterDoor.Mode.OFF), meters("temperature"), T);
+                out.add(new Sample("converter " + mode + who, "overview", DeviceTour.Layout.CONVERTER, overview,
+                        edit, false, false, w -> device(rows, w)));
+            }
             var tankMeters = new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR, new FluidView(1, 0, 0, 0,
                     "", null, 0, List.of()), List.of(), List.of(), false, null, true, List.of()), null,
                     DeviceMeters.PhaseRatioBasis.VOLUME, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
@@ -145,10 +155,22 @@ public class DeviceTourTest {
             out.add(new Sample("control lines" + who, "control", DeviceTour.Layout.HEAT, List.of("overview", "control"), edit, false, true, w -> HeatControlColumnTest.place(lined, T, FluidGuiLayout.control(w))));
             var drive = new DeviceColumn.Drive("MOTOR 30 kW", "RUNNING · 2950 rpm", true, false);
             var suction = new DeviceColumn.Suction("6.0", "2.0", "0", "100", "—");
-            out.add(overview("pump curve" + who, DeviceTour.Layout.PUMP_CURVE, List.of("overview", "datasheet"), edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
+            var pumpTabs = List.of("overview", "performance", "datasheet");
+            out.add(overview("pump curve" + who, DeviceTour.Layout.PUMP_CURVE, pumpTabs, edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput", "head"), drive, suction)));
-            out.add(overview("pump no driver" + who, DeviceTour.Layout.PUMP_CURVE, List.of("overview", "datasheet"), edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
+            out.add(new Sample("performance" + who, "performance", DeviceTour.Layout.PUMP_CURVE, pumpTabs, false, false, false,
+                    w -> List.of()));
+            out.add(overview("pump no driver" + who, DeviceTour.Layout.MOVER, List.of("overview", "datasheet"), edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput"), new DeviceColumn.Drive("NO DRIVER", null, false, false), suction)));
+            out.add(overview("prime mover" + who, DeviceTour.Layout.PRIME_MOVER, List.of("overview", "datasheet"), edit, false,
+                    plain(Kind.TURBINE, edit, false)));
+            out.add(overview("kettle" + who, DeviceTour.Layout.KETTLE, List.of("overview", "control", "datasheet"), edit, false,
+                    plain(Kind.HEAT_SIDE, edit, false)));
+            out.add(overview("still condenser" + who, DeviceTour.Layout.STILL_CONDENSER, List.of("overview", "control", "datasheet"), edit, false,
+                    plain(Kind.HEAT_SIDE, edit, false)));
+            out.add(overview("ejector" + who, DeviceTour.Layout.EJECTOR, List.of("overview", "datasheet"), edit, false,
+                    plain(Kind.EJECTOR, edit, false)));
+            out.add(overview("diverter" + who, DeviceTour.Layout.DIVERTER, overview, edit, false, plain(Kind.PIPE, edit, false)));
             for (var kind : List.of(Kind.PUMP, Kind.COMPRESSOR))
                 for (boolean switchable : new boolean[]{true, false}) {
                     out.add(overview(kind + (switchable ? " built" : " in-line") + who, DeviceTour.Layout.MOVER, overview, edit, false, plain(kind, edit, switchable)));
@@ -176,7 +198,7 @@ public class DeviceTourTest {
                     w -> device(BoundaryOverview.rows(generator, null, T), w)));
             if (edit) for (var tab : List.of("composition", "solids"))
                 out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.VESSEL, feedTabs, true, false, false, w -> device(DeviceColumn.rows(generator, T), w)));
-            out.add(overview("filter" + who, DeviceTour.Layout.VESSEL, overview, edit, false, input(Kind.FILTER, edit, false, DeviceColumn.Valve.NONE, null, true, null, null, List.of(), phases(),
+            out.add(overview("filter" + who, DeviceTour.Layout.FILTER, overview, edit, false, input(Kind.FILTER, edit, false, DeviceColumn.Valve.NONE, null, true, null, null, List.of(), phases(),
                     meters("throughput", "filter_load", "captured"), null, null)));
             var boundary = plain(Kind.VOID, edit, false);
             out.add(new Sample("void" + who, "overview", DeviceTour.Layout.BOUNDARY, overview, edit, false, false,
@@ -197,25 +219,30 @@ public class DeviceTourTest {
 
     /** Where {@code anchor} stands on {@code s}'s page at image width {@code w} and height {@code h}, or null. */
     public static Rect at(Sample s, String anchor, int w, int h) {
-        if (s.tab().equals("overview")) {
-            var layout = switch (s.layout()) {
-                case BOUNDARY -> BoundaryOverview.layout(w, h);
-                case COOLER, TOWER -> CoolingOverview.layout(w, h);
-                case FURNACE -> FurnaceOverview.layout(w, h);
-                case EXCHANGER -> ExchangerOverview.layout(w, h);
-                default -> null;
-            };
-            if (layout != null) {
-                if (anchor.equals("figure")) return layout.figure();
-                if (anchor.equals("glass")) return layout.composition();
-                // This stop is available in the compact layout alone.
-                if (anchor.equals("overview:readings")) return layout.readingsTab();
-            }
-        }
+        var overview = panes(s, w, h).get(anchor);
+        if (overview != null) return overview;
         var frame = DeviceTour.frame(w, h, s.tabs(), s.tab(), s.legend(), s.apply(), s.copy(), false);
         if (frame.containsKey(anchor)) return frame.get(anchor);
         if (anchor.equals("title")) return new Rect(6, 6, 40, 16);
         return TourAnchors.find(anchor, s.door().apply(w), k -> T.get(k));
+    }
+
+    public static Map<String, Rect> panes(Sample sample, int width, int height) {
+        if (!List.of("overview", "safety_valve").contains(sample.tab())) return Map.of();
+        var layout = overview(sample.layout(), width, height);
+        return layout == null ? Map.of() : DeviceTour.overviewFrame(layout);
+    }
+
+    private static VesselOverview.Layout overview(DeviceTour.Layout layout, int width, int height) {
+        return switch (layout) {
+            case BOUNDARY -> BoundaryOverview.layout(width, height);
+            case COOLER, TOWER -> CoolingOverview.layout(width, height);
+            case FURNACE -> FurnaceOverview.layout(width, height);
+            case EXCHANGER -> ExchangerOverview.layout(width, height);
+            case MOVER, PUMP_CURVE, PRIME_MOVER -> RotatingOverview.layout(width, height);
+            case HEAT -> null;
+            default -> VesselOverview.layout(width, height);
+        };
     }
 
     @Test
@@ -266,6 +293,19 @@ public class DeviceTourTest {
                     }
                 }
         }
+    }
+
+    @Test
+    void aTallGroupStartsAtItsHeadingInCompactReadings() {
+        var pane = VesselOverview.layout(304, 224).readings();
+        var view = new ScrollView();
+        view.layout(pane, pane.right() - ScrollView.BAR, pane.h() * 4);
+        view.scrollTo(view.max());
+        var group = new Rect(pane.x() + 2, pane.y() + 14, pane.w() - ScrollView.BAR - 4, pane.h() + 30);
+        var lit = TourAnchors.reveal(view, group, true);
+        assertEquals(14, view.offset());
+        assertEquals(pane.y(), lit.y());
+        assertEquals(pane.bottom(), lit.bottom());
     }
 
     @Test

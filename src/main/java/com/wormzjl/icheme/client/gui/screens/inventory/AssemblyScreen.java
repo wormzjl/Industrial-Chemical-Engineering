@@ -223,12 +223,11 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
 
     /** A tour's anchor on the screen: a frame place (AssemblyTour.frame), else a door row's widget, the door scrolled to show it where {@code reveal}; null for none. */
     private @Nullable Rect tourAnchor(String key, boolean reveal) {
-        if (operationView() != null && key.equals("glass") && settingsOnly && reveal) {
-            settingsOnly = false;
-            readout = OperationReadouts.Page.BASIC_INFO;
-            compositionGroup = OperationReadouts.Group.INPUT;
-            refresh();
+        if (operationView() != null && (key.startsWith("readout:") || key.equals("settings"))) {
+            var at = AssemblyTour.readouts(imageWidth, imageHeight, AssemblyScreen::lang, GuiCanvas.measure(font)).get(key);
+            return at == null ? null : at.moved(leftPos, topPos);
         }
+        if (key.equals("start") && operationView() == null) return null;
         var at = AssemblyTour.frame(imageWidth, imageHeight, operation()).get(key);
         if (at != null) return at.moved(leftPos, topPos);
         if (!door()) return null;

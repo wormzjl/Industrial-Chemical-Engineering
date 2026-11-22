@@ -43,6 +43,7 @@ class AssemblyTourTest {
                     var anchors = new HashMap<>(AssemblyTour.frame(width, height, op));
                     anchors.putAll(AssemblyTour.door(Column.place(rows, area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT)));
                     if (op) {
+                        anchors.putAll(AssemblyTour.readouts(width, height, t, M));
                         assertEquals(layout.selector(), anchors.get("start"));
                         assertEquals(layout.glass(), anchors.get("glass"));
                     }
