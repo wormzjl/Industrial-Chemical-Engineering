@@ -90,7 +90,9 @@ gave 1.03 wt%.
 - **Size, measured.** Largest share of a tag fed: 1.1e-7 (engine desalter at the design point, hydrolysable chloride;
   salt 3.4e-8); sheet desalter 7.3e-8 of the chloride that entered on the oil; sheet cold drum 1.05e-8. Each closure now
   asserts the share under 1e-5. Hotter vessels, lighter crudes and higher water ratios were not run: the 1e-5 asserts
-  hold where these tests run (320 to 393 K, the medium crude).
+  hold where these tests run (320 to 393 K, the medium crude). Follow-up check, sheet desalter at 423 K and 10 bar (a
+  temporary case, not kept): light crude with 8 % wash water 7.9e-7 of the chloride that entered on the oil, medium crude
+  with 5 % 2.2e-7. Largest measured anywhere: 7.9e-7, under 1e-5.
 - **Decision (main thread, 2026-11-22): option A**, keep the laws and restate the pins; the closures keep their bounds
   and count the salt that rides a cut into the aqueous outlet as leaving with the brine.
 - **Option B, recorded, not taken:** a dissolved tag on a cut splits only over the non-aqueous liquid outlets (dispersed
@@ -125,7 +127,7 @@ that moved:
 | `MaterialSoluteTest` content block override, `crude_pc11` sulfur | 0.047 | 0.0446063 | 1e-15 | the data |
 | `MaterialSoluteTest` bundled crudes, acid | factor 1 on the profile | the target met | 1e-9 | the assays' new `acid_number` |
 | `SampleMaterialsTest` plain sample column, carbon, chrome, stainless steel, nickel alloy (mm/y) | 1.6747, 0.2798, 0.0167, 0.0167 | 1.8500, 0.1110, 0.0185, 0.0185 | 1e-4 | the default profile's sulfur is the medium crude's 1.5 wt% (it gave 1.03); its residue acid number falls (4.5 to 0.006 on `crude_pc12`) |
-| `ColumnTagsTest` 700 K sump, the cracking's heat | 1.033347164e6 J | 1.024019329e6 J | 1e-6 | less sulfur on the residue cuts of the medium crude's preset (candidate: the H2S the cracking makes from it; not traced) |
+| `ColumnTagsTest` 700 K sump, the cracking's heat | 1.033347164e6 J | 1.024019329e6 J | 1e-6 | less mass cracked: the column took 1.4 % less feed over ticks 3000 to 9000 (traced below) |
 | Tutorial `crude_contents.json`, bottom carbon steel rate | 0.36374557664 | 0.41772645794 mm/y | 1e-9 | re-recorded; sulfur 1.5 wt% and 45.74 PTB unchanged, the top's pH and rate unchanged |
 
 Readers of the per-cut values that do not go through a crude's factor: `MaterialCatalog.sulfurShares` and
@@ -138,6 +140,36 @@ The dilbit's sulfur factor (1.546) would put 8.9 wt% on `crude_pc12`, above the 
 raises the others, the whole still 3.74 wt% (not flagged capped). Its vacuum gas oil then reads about 2.3 to 3.5 wt%,
 above the Kearl summary's 1.6 wt% gas oil: one shape with one factor per crude cannot give a dilbit's flatter profile.
 Its acid number after the factor is at most 8.1 (reader 20).
+
+## The 700 K sump's heat, traced (follow-up)
+
+Two runs of `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, on commit B's data and on commit A's cut and assay files, with
+a print of the ledger's terms over ticks 3000 to 9000 (kept: `T3_BOTTOM700`) and a temporary print of the residence
+every 300 ticks (not kept).
+
+| Term | A's data | B's data | Change |
+|---|---|---|---|
+| Heat booked (the pin) = moles made at the rig's price less the ledger's energy | 1.033347164e6 J | 1.024019329e6 J | -0.90 % |
+| Moles made | 12.1193380 | 12.0206685 | -0.81 % |
+| Of them hydrogen sulfide | 0.3240847 | 0.2504124 | -22.7 % |
+| Coke fines credited | 0.2866402 kg | 0.2832565 kg | -1.18 % |
+| Feed energy the column took | 1.868670e6 J | 1.842683e6 J | -1.39 % |
+| The last cycle's residence | 3600.0 s | 5286.0 s | |
+
+- **The term that moved** is the cracking's own heat, `x_u heatPerKg(c)` summed over the cracked carriers
+  (`CrackingPlan.apply`, record `thermal_cracking` in the sump, `BottomSite`). The rig prices every product alike per mole, so
+  the booked heat is that sum alone; it has no sulfur or acid term. It fell with the mass cracked (the fines fell alike).
+- **The hydrogen sulfide** fell 22.7 %, near what B's sulfur alone gives: the medium crude's residue cuts went from 4.38, 6.87
+  and 8 (capped) to 3.29, 4.46 and 5.75 wt%, 0.65 to 0.75 of before. It does not enter the booked heat.
+- **Why less was cracked:** the column's cycles take what its feed station holds, and that schedule is unsettled in both
+  runs: residences of 0, 3600, 4253, 1.67e6, 15632 and 5494 s over ticks 5400 to 9000 on B's data, and 4571, 26766, 10452
+  and 3682 s settling to 3600 s from tick 7200 on A's. The two data sets give two different schedules, and the sump
+  converts `1 - exp(-k tau)` of each cycle's bottoms, so the summed cracking differs. What in B's data moves the schedule
+  is not traced (candidate: the stated contents' outlets certify at other slices, as `ColumnTagsTest`'s WP7a note says
+  for a plant whose stated contents replace its start-up stocks). The rig has no walls, so no corrosion term enters.
+- **Verdict:** the move follows from B's data through the rig's feed schedule, not through any sump law; no law is
+  wrong. The pin is fragile: it sums a transient. Proposal for the main thread: pin the heat per kg cracked (or
+  run the rig until its cycles settle) instead of the total over the window.
 
 ## Tests run
 
@@ -160,5 +192,5 @@ Its acid number after the factor is at most 8.1 (reader 20).
 ## What is left
 
 - The batch's final lane over the unrun picks.
-- The cut-into-water share is checked under 1e-5 only at 320 to 393 K on the medium crude.
+- The 700 K rig's heat pin rests on an unsettled feed schedule (below); a steadier pin is the heat per kg cracked.
 - The dilbit's flatter sulfur profile (above) would need a second constant per crude; not proposed.
