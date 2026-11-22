@@ -57,16 +57,21 @@ public final class StreamDoors {
             @Override public void draw(Canvas c, Skin skin, Rect box) {
                 var u = x.units();
                 var solved = x.solved(stream);
-                int top = twoRows(box.w(), keys.size()) ? 40 : 20;
+                int top = 20 * rows(box.w(), keys.size());
                 var below = new Rect(box.x(), box.y() + top, box.w(), box.h() - top);
                 if (view.phase == 4) {
                     var rows = new ArrayList<List<String>>();
                     for (var r : stated) rows.add(List.of(x.t().get("fluid." + r.key()), r.value(), r.unit()));
-                    var table = com.wormzjl.icheme.client.gui.common.DialogColumns.table(List.of(x.t().get("fluid.phase.contents"), x.t().get("fluid.contents_value"), x.t().get("fluid.contents_unit")),
-                            rows, null, box.w() - 2, c.measure());
+                    // Where the rows are taller than the glass, they scroll in the view's own bar.
+                    var header = List.of(x.t().get("fluid.phase.contents"), x.t().get("fluid.contents_value"), x.t().get("fluid.contents_unit"));
+                    var table = com.wormzjl.icheme.client.gui.common.DialogColumns.table(header, rows, null, below.w() - 2, c.measure());
+                    if (table.height() > below.h()) table = com.wormzjl.icheme.client.gui.common.DialogColumns.table(header, rows, null, below.w() - ScrollView.BAR - 4, c.measure());
+                    var scroll = view.glass;
+                    scroll.layout(below, below.right() - ScrollView.BAR, table.height());
                     c.clip(below);
-                    com.wormzjl.icheme.client.gui.common.DialogColumns.draw(c, table, below, 0);
+                    com.wormzjl.icheme.client.gui.common.DialogColumns.draw(c, table, new Rect(below.x(), below.y(), table.height() > below.h() ? below.w() - ScrollView.BAR - 2 : below.w(), below.h()), scroll.offset());
                     c.unclip();
+                    scroll.drawBar(c, skin);
                     return;
                 }
                 if (view.phase == 3) {
@@ -79,14 +84,17 @@ public final class StreamDoors {
                 Door.table(c, below, new int[]{box.w() - 120, 60, 60}, table);
             }
 
+            @Override public @Nullable ScrollView scroll() {
+                return view.phase == 4 ? view.glass : null;
+            }
+
             @Override public List<Door.Slot> slots(Rect box) {
                 var slots = new ArrayList<Door.Slot>();
-                // Where the Contents key would leave a phase key under its 62 px, it stands on a row of its own at the right.
-                boolean two = twoRows(box.w(), keys.size());
-                int n = two ? 4 : keys.size(), tw = (box.w() - 3 * (n - 1)) / n;
-                for (int i = 0; i < keys.size(); i++) {
-                    int col = two && i == 4 ? 3 : i, row = two && i == 4 ? 20 : 0;
-                    slots.add(Door.Slot.key("phase/" + i, new Rect(box.x() + col * (tw + 3), box.y() + row, tw, 16), keys.get(i), i == view.phase));
+                // As many keys a row as keep each at its 62 px; the last row stands at the right (the Contents key under Solid).
+                int n = keys.size(), per = perRow(box.w(), n), tw = (box.w() - 3 * (per - 1)) / per, last = n - (rows(box.w(), n) - 1) * per;
+                for (int i = 0; i < n; i++) {
+                    int row = i / per, col = i % per + (row == rows(box.w(), n) - 1 ? per - last : 0);
+                    slots.add(Door.Slot.key("phase/" + i, new Rect(box.x() + col * (tw + 3), box.y() + 20 * row, tw, 16), keys.get(i), i == view.phase));
                 }
                 return slots;
             }
@@ -96,9 +104,15 @@ public final class StreamDoors {
     /** The narrowest a phase key may be (the owner, 2026-11-04: the names are never shortened). */
     static final int PHASE_KEY = 62;
 
-    /** Whether {@code n} keys (the four phases and Contents) take two rows on a glass {@code w} px wide. */
-    static boolean twoRows(int w, int n) {
-        return n > 4 && (w - 3 * (n - 1)) / n < PHASE_KEY;
+    /** How many of {@code n} keys (the four phases and Contents) stand in a row on a glass {@code w} px wide: each at least {@link #PHASE_KEY}, one at the least. */
+    static int perRow(int w, int n) {
+        return Math.max(1, Math.min(n, (w + 3) / (PHASE_KEY + 3)));
+    }
+
+    /** The rows {@code n} keys take on a glass {@code w} px wide. */
+    static int rows(int w, int n) {
+        int per = perRow(w, n);
+        return (n + per - 1) / per;
     }
 
     /** The phase with the most moles: organic, aqueous or gas; Solid where the stream carries solids and no fluid; organic before a run. */
@@ -288,10 +302,11 @@ public final class StreamDoors {
             return Door.group(x.text("door.group.crude"), new Column.Line(x.text("door.crude.none"), Palette.MUTED),
                     new Column.Buttons(List.of(Door.key("crude/state", x.text("door.crude.state"), !x.editor().locked(), x.text("hint.crude_state")))));
         var reading = CrudeEntries.reading(axis, feed.crude(), moles(x, feed));
-        var rows = new ArrayList<Column.Row>(List.of(new Column.Line(feed.crude().label(), Palette.TEXT)));
+        var rows = new ArrayList<Column.Row>(List.of(new Column.Paragraph(feed.crude().label(), Palette.TEXT)));
         for (var e : CrudeEntries.entries(axis)) {
             String key = "crude/" + e.tag();
-            rows.add(Door.entry(key, x.t().get("fluid.contents_" + e.name()), e.unit()));
+            var entry = Door.entry(key, x.t().get("fluid.contents_" + e.name()), e.unit());
+            rows.add(new Column.Field(entry.key(), entry.label(), entry.unit(), x.t().get("fluid.contents_" + e.name() + ".hint")));
             double v = CrudeEntries.value(reading, e);
             values.put(key, Double.isFinite(v) ? SheetUnits.number(e.digits(), v) : "");
         }

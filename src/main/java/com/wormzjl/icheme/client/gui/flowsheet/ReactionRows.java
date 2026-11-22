@@ -40,7 +40,7 @@ public final class ReactionRows {
             String named = side.isEmpty() ? "" : t.get(KEY + side.substring(0, side.length() - 1)) + ": ";
             Double tau = readings.get(side + SheetReactions.RESIDENCE);
             if (tau != null && Double.isFinite(tau)) rows.add(Door.meter(named + t.get(KEY + (column ? "sump" : "residence")), SheetUnits.number(0, tau), "s"));
-            if (readings.containsKey(side + SheetReactions.NO_RESIDENCE)) rows.add(new Column.Line(named + t.get(KEY + "no_size"), Palette.MUTED));
+            if (readings.containsKey(side + SheetReactions.NO_RESIDENCE)) rows.add(new Column.Paragraph(named + t.get(KEY + "no_size"), Palette.MUTED));
             // The records that ran, then those held back, each by id: the same order on every run.
             var ids = new java.util.TreeSet<String>();
             for (var key : readings.keySet()) {
@@ -51,7 +51,7 @@ public final class ReactionRows {
             for (var id : ids)
                 if (!heldBack.contains(id)) rows.add(Door.meter(named + t.get("assembly.operation.reaction." + id), SheetUnits.number(1, 100 * readings.get(side + SheetReactions.CONVERSION + id)), "%"));
             for (var id : ids)
-                if (heldBack.contains(id)) rows.add(new Column.Line(t.get(KEY + "held", named + t.get("assembly.operation.reaction." + id)), Palette.MUTED));
+                if (heldBack.contains(id)) rows.add(new Column.Paragraph(t.get(KEY + "held", named + t.get("assembly.operation.reaction." + id)), Palette.MUTED));
         }
         return rows;
     }

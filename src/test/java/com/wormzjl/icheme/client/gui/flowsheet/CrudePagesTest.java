@@ -160,6 +160,27 @@ final class CrudePagesTest {
         assertEquals(Set.of(), texts.missing);
     }
 
+    /** 2A: at every glass width the keys keep their 62 px (names never shortened), stand inside the glass and never overlap; the glass's table starts under the last row. */
+    @Test void theGlassKeysWrapAndKeepTheirWidth() {
+        var texts = new SheetFixture.Texts();
+        for (var id : List.of("RESIDUE", "OFFGAS")) {
+            var door = StreamDoors.door(Samples.CRUDE.context(texts), id, new Door.View());
+            for (int w = 130; w <= 600; w += 7) {
+                var box = new com.wormzjl.icheme.client.gui.common.kit.Rect(0, 0, w, 200);
+                var slots = door.glass().slots(box);
+                int bottom = 0;
+                for (var a : slots) {
+                    assertTrue(a.rect().w() >= StreamDoors.PHASE_KEY, id + " at " + w + ": " + a.key() + " " + a.rect().w() + " px");
+                    assertTrue(a.rect().x() >= 0 && a.rect().right() <= w, id + " at " + w + ": " + a.key() + " inside the glass");
+                    for (var b : slots)
+                        if (a != b) assertFalse(a.rect().x() < b.rect().right() && b.rect().x() < a.rect().right() && a.rect().y() < b.rect().bottom() && b.rect().y() < a.rect().bottom(), id + " at " + w + ": " + a.key() + " over " + b.key());
+                    bottom = Math.max(bottom, a.rect().bottom());
+                }
+                assertTrue(bottom <= 20 * StreamDoors.rows(w, slots.size()), id + " at " + w + ": the table starts under the keys");
+            }
+        }
+    }
+
     /** 3A: the mechanism cell carries the pH where the governing stream or spot is wet. */
     @Test void theMechanismCellCarriesThePhWhereWet() {
         var texts = new SheetFixture.Texts();
@@ -182,7 +203,7 @@ final class CrudePagesTest {
         readings.put("shell/" + SheetReactions.NO_RESIDENCE, 1.);
         var rows = ReactionRows.rows(readings, Set.of("surface_coking", "thermal_cracking", "ammonium_chloride"), false, texts);
         var shown = new ArrayList<String>();
-        for (var r : rows) shown.add(r instanceof Column.Reading m ? m.label() + " " + m.value() + " " + m.unit() : ((Column.Line) r).text());
+        for (var r : rows) shown.add(r instanceof Column.Reading m ? m.label() + " " + m.value() + " " + m.unit() : ((Column.Paragraph) r).text());
         assertEquals(List.of("Water pH 1.94 ", "Tube: Residence 31 s", "Tube: Chloride hydrolysis 1.2 %", "Tube: Surface coking: not on a sheet", "Shell: Residence: no size"), shown);
         assertEquals(List.of(), ReactionRows.rows(Map.of("duty", 1.), Set.of(), false, texts), "a unit with no reaction reading: no rows");
         for (var id : List.of("T-101", "H-101", "E-101")) {
@@ -190,7 +211,7 @@ final class CrudePagesTest {
             var door = id.equals("T-101") ? ColumnDoors.door(x, id, new Door.View()) : UnitDoors.door(x, id, new Door.View());
             var group = group(door, "Reactions");
             assertNotNull(group, id + " has its Reactions group");
-            System.out.println("WP8E_REACTIONS " + id + " " + group.rows().stream().map(r -> r instanceof Column.Reading m ? m.label() + " " + m.value() + " " + m.unit() : ((Column.Line) r).text()).toList());
+            System.out.println("WP8E_REACTIONS " + id + " " + group.rows().stream().map(r -> r instanceof Column.Reading m ? m.label() + " " + m.value() + " " + m.unit() : ((Column.Paragraph) r).text()).toList());
             SimulatorColumnsTest.assertDoorFits(texts.measure, door, id + "'s door");
         }
         assertEquals(Set.of(), texts.missing);
