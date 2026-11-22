@@ -27,8 +27,9 @@
     "drain": "icheme:block/equipment_drain",
     "guard": "icheme:block/equipment_guard",
     "particle": "icheme:block/equipment_pipe",
-    "service_case": "icheme:block/control_panel_side",
-    "service_cover": "icheme:block/control_panel_service",
+    "service_case": "icheme:block/equipment_service_case",
+    "service_cover": "icheme:block/equipment_service_door",
+    "valve_positioner_cover": "icheme:block/valve_positioner_cover",
     "instrument_steel": "icheme:block/equipment_pipe",
     "instrument_conduit": "icheme:block/instrument_conduit"
   }

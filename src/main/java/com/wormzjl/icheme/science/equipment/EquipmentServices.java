@@ -520,14 +520,15 @@ public final class EquipmentServices {
     private static void enclosure(Mesh mesh, double[] lo, double[] hi, int face, boolean cover) {
         mesh.box(lo, hi, ALL_FACES, Material.SERVICE_CASE);
         if (cover) {
-            int axis = face == 4 || face == 5 ? 0 : 2;
-            double sign = face == 3 || face == 5 ? 1 : -1;
+            int axis = LineGeometry.axis(face);
+            int side = face & 1;
+            double sign = side == 1 ? 1 : -1;
             var a = plus(lo, new double[] {.025, .025, .025});
             var b = sub(hi, new double[] {.025, .025, .025});
             double at = sign > 0 ? hi[axis] : lo[axis];
             a[axis] = Math.min(at, at + sign * .012);
             b[axis] = Math.max(at, at + sign * .012);
-            mesh.box(a, b, ALL_FACES, Material.SERVICE_COVER);
+            mesh.boxWithCover(a, b, ALL_FACES, 2 * axis + side, Material.SERVICE_COVER);
         }
     }
 

@@ -89,7 +89,10 @@ public final class Mesh {
         TURBINE_CASING(1, Paint.BODY), TURBINE_CASTING(1, Paint.BODY),
         /** The machined screw ring on a heavy-frame combustor end cover. */
         TURBINE_END_COVER(1, -1),
-        BARE_STEELWORK(1, -1);
+        BARE_STEELWORK(1, -1),
+        /** Dedicated outward faces of equipment enclosures. */
+        INSTRUMENT_JUNCTION_COVER(1, Paint.BODY), STACK_SAMPLING_COVER(1, Paint.BODY),
+        VALVE_POSITIONER_COVER(1, -1);
 
         private final double period;
         private final int channel;
@@ -566,9 +569,17 @@ public final class Mesh {
 
     /** Imports the existing polygon's UV frame and normals without inventing another mesh convention. */
     void include(Polygon polygon) {
-        var points=new double[polygon.size()][3];var normals=new double[polygon.size()][3];var uv=new double[polygon.size()][2];
-        for(int i=0;i<points.length;i++){System.arraycopy(polygon.positions(),3*i,points[i],0,3);System.arraycopy(polygon.normals(),3*i,normals[i],0,3);System.arraycopy(polygon.uvs(),2*i,uv[i],0,2);}
-        imported(points,Arrays.copyOf(points,3),Arrays.copyOf(uv,3),Arrays.copyOf(normals,3),polygon.material());
+        var points = new double[polygon.size()][3];
+        var normals = new double[polygon.size()][3];
+        var uv = new double[polygon.size()][2];
+        for (int i = 0; i < points.length; i++) {
+            System.arraycopy(polygon.positions(), 3 * i, points[i], 0, 3);
+            System.arraycopy(polygon.normals(), 3 * i, normals[i], 0, 3);
+            uv[i][0] = polygon.uvs()[2 * i];
+            // Polygons carry atlas V (down); a mesh facet uses V up until it is cut.
+            uv[i][1] = 1 - polygon.uvs()[2 * i + 1];
+        }
+        imported(points, Arrays.copyOf(points, 3), Arrays.copyOf(uv, 3), Arrays.copyOf(normals, 3), polygon.material());
     }
 
     /** {min, max} corners of every facet, {x0, y0, z0, x1, y1, z1}; null when there is none. */
@@ -585,16 +596,21 @@ public final class Mesh {
 
     /** A flat polygon whose front faces along {@code outward}. */
     void flat(List<double[]> polygon, double[] outward, Material material) {
+        flat(polygon, outward, material, null, null);
+    }
+
+    /** A flat polygon with its own texture frame. */
+    void flat(List<double[]> polygon, double[] outward, Material material, Uv u, Uv v) {
         var centroid = new double[3];
         for (var p : polygon)
             for (int a = 0; a < 3; a++) centroid[a] += p[a] / polygon.size();
-        add(polygon, sub(centroid, outward), FLAT, material, null, null);
+        add(polygon, sub(centroid, outward), FLAT, material, u, v);
     }
 
     /**
      * An imported part's convex face {@code corners} ({@link Part}: a triangle, or a quad of two triangles merged because
      * their texture coordinates and normals are one affine field), counter-clockwise seen from outside. Its texture
-     * coordinates (in its material's sprite, 0 to 1, v down) and normals are those of the reference triangle {@code p} at
+     * coordinates (in its material's sprite, 0 to 1, v up) and normals are those of the reference triangle {@code p} at
      * its corners, extended affinely over the face's plane, so a cell's piece of it samples the same texels; drawn as one
      * facet, a quad costs one chunk quad, not two.
      */
@@ -919,9 +935,19 @@ public final class Mesh {
 
     /** An axis-aligned box in the local frame; {@code faces} masks its faces (bits -x, +x, -y, +y, -z, +z). */
     void box(double[] lo, double[] hi, int faces, Material material) {
+        box(lo, hi, faces, material, -1, null);
+    }
+
+    /** A service case with one face using the whole cover sprite upright. {@code coverFace} indexes the box's face bits. */
+    void boxWithCover(double[] lo, double[] hi, int faces, int coverFace, Material cover) {
+        box(lo, hi, faces, Material.SERVICE_CASE, coverFace, cover);
+    }
+
+    private void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
         for (int axis = 0; axis < 3; axis++)
             for (int side = 0; side < 2; side++) {
-                if ((faces & (1 << (2 * axis + side))) == 0) continue;
+                int face = 2 * axis + side;
+                if ((faces & (1 << face)) == 0) continue;
                 int a = (axis + 1) % 3, b = (axis + 2) % 3;
                 double c = side == 0 ? lo[axis] : hi[axis];
                 var polygon = new ArrayList<double[]>(4);
@@ -935,8 +961,19 @@ public final class Mesh {
                 }
                 var outward = new double[3];
                 outward[axis] = side == 0 ? -1 : 1;
-                flat(polygon, outward, material);
+                if (face == coverFace) {
+                    var axes = BOX_UVS[cover.ordinal()][projection(outward)];
+                    flat(polygon, outward, cover, coverCoordinate(lo, hi, axes[0]), coverCoordinate(lo, hi, axes[1]));
+                } else {
+                    flat(polygon, outward, material);
+                }
             }
+    }
+
+    private static Uv coverCoordinate(double[] lo, double[] hi, Uv projection) {
+        var axis = projection.axis();
+        double span = dot(sub(hi, lo), axis);
+        return new Uv(lo, axis, Math.max(0, -span), Math.abs(span));
     }
 
     static final int ALL_FACES = 63;

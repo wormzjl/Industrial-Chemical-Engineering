@@ -1009,9 +1009,9 @@ final class PrimeMoverDesign extends UnitDesign {
                 new double[]{boxX + .065 * rc, bottom, boxZ + .085 * rc}, Mesh.ALL_FACES & ~12, Material.STEELWORK);
         u.mesh.box(new double[]{boxX - halfWidth, bottom, boxZ - halfDepth},
                 new double[]{boxX + halfWidth, top, boxZ + halfDepth}, Mesh.ALL_FACES & ~2, Material.SERVICE_CASE);
-        u.mesh.box(new double[]{boxX + halfWidth, bottom - .012 * rc, boxZ - halfDepth - .012 * rc},
+        u.mesh.boxWithCover(new double[]{boxX + halfWidth, bottom - .012 * rc, boxZ - halfDepth - .012 * rc},
                 new double[]{boxX + halfWidth + .028 * rc, top + .012 * rc, boxZ + halfDepth + .012 * rc},
-                Mesh.ALL_FACES & ~1, Material.SERVICE_COVER);
+                Mesh.ALL_FACES & ~1, 1, Material.INSTRUMENT_JUNCTION_COVER);
 
         double raceway = boxX + .065 * rc;
         compactInstrumentTap(u, turbine, x, y, rc, .22, .38, raceway, top, boxZ - .067 * rc, aero);
@@ -1252,8 +1252,9 @@ final class PrimeMoverDesign extends UnitDesign {
                 new double[]{boxX - .14, boxY + .16, boxZ + .17}, Mesh.ALL_FACES, Material.STEELWORK);
         u.mesh.box(new double[]{boxX - .16, boxY - .29, boxZ - .29},
                 new double[]{boxX + .17, boxTop, boxZ + .29}, Mesh.ALL_FACES & ~2, Material.SERVICE_CASE);
-        u.mesh.box(new double[]{boxX + .17, boxY - .31, boxZ - .31},
-                new double[]{boxX + .21, boxTop + .02, boxZ + .31}, Mesh.ALL_FACES & ~1, Material.SERVICE_COVER);
+        u.mesh.boxWithCover(new double[]{boxX + .17, boxY - .31, boxZ - .31},
+                new double[]{boxX + .21, boxTop + .02, boxZ + .31}, Mesh.ALL_FACES & ~1, 1,
+                Material.INSTRUMENT_JUNCTION_COVER);
         int sides = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
         for (int side : new int[]{-1, 1}) {
             double position = side < 0 ? .10 : .58, z = zc1 + position * span;
@@ -1732,8 +1733,9 @@ final class PrimeMoverDesign extends UnitDesign {
         double cabinetZ = portZ;
         mesh.box(new double[]{wallX - .01, bottom, cabinetZ - .32}, new double[]{wallX + .26, top, cabinetZ + .32},
                 Mesh.ALL_FACES & ~1, Material.SERVICE_CASE);
-        mesh.box(new double[]{wallX + .26, bottom + .04, cabinetZ - .29}, new double[]{wallX + .292, top - .04, cabinetZ + .29},
-                Mesh.ALL_FACES & ~1, Material.SERVICE_COVER);
+        mesh.boxWithCover(new double[]{wallX + .26, bottom + .04, cabinetZ - .29},
+                new double[]{wallX + .292, top - .04, cabinetZ + .29}, Mesh.ALL_FACES & ~1, 1,
+                Material.STACK_SAMPLING_COVER);
         mesh.box(new double[]{wallX + .29, bottom + .42, cabinetZ - .21}, new double[]{wallX + .324, bottom + .56, cabinetZ - .13},
                 Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
 
