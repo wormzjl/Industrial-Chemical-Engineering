@@ -153,6 +153,7 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   reads no film.
 - **Stills** (`StillSizing`): the pot from the constructor's list; the heater at 25 kW/m², the worm at the full boil-up
   plus 20 % at 40 K, the column at an F-factor of 1.5 Pa^0.5; one fill threshold, `BatchStill.FILL`.
+- **Desalters** (`DesalterSizing`): the least plan area on the constructor's grid whose oil layer settles at least 9 at design flow (`DesalterField.numbers`, the field's drops, the run's held state heated by its power); 110 to 150 °C and 3 to 8 % wash water as Should rows; the field's power read against the transformer's rating.
 - **Chimneys** (`ChimneySizing`): the smallest diameter passing `AUTO_SPARE` over the design flow at the form's velocity,
   within 7.5 to 30 m/s and the 100 m/s cap; the GEP height (2.5 times the structure's, at least 10 m) within the form's
   range. **Flares**: the tip that passes the design flow with the spare. **Prime movers** and **vacuum pumps**: the

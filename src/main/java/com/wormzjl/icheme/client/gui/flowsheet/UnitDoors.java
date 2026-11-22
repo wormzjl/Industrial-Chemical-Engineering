@@ -36,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class UnitDoors {
     /** How an entry reads a setting. */
-    private enum Quantity {
+    enum Quantity {
         PRESSURE, TEMPERATURE, MEGAWATT, PLAIN,
         /** A volume stored in m³, shown in litres; a time stored in s, shown in hours; a share stored 0 to 1, shown in percent. */
         LITRES, HOURS, PERCENT
@@ -46,7 +46,7 @@ public final class UnitDoors {
     }
 
     /** One door's rows as they are built: each entry shows its setting and writes it back. */
-    private static final class Rows {
+    static final class Rows {
         final SheetContext x;
         final Flowsheet.Unit unit;
         final List<Column.Row> rows = new ArrayList<>();
@@ -223,6 +223,7 @@ public final class UnitDoors {
                 r.rows.add(phases(x, unit.type(), id));
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
+            case "desalter" -> DesalterDoor.design(r, x, id);
             case "storage_tank" -> {
                 r.group("pressure", r.entry("ambient", x.text("door.ambient"), Quantity.PRESSURE));
                 heat(r);

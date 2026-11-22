@@ -71,7 +71,7 @@ final class PathWalk {
         if (unit == null) return null;
         String port = from.port();
         return switch (unit.type()) {
-            case "pump", "compressor", "steam_turbine", "drum", "storage_tank" -> unit.id();
+            case "pump", "compressor", "steam_turbine", "drum", "desalter", "storage_tank" -> unit.id();
             case "kettle" -> port.equals("tube_out") ? null : unit.id();
             case COLUMN -> port.equals(ColumnUnit.CONDENSER_OUT) || port.equals(ColumnUnit.REBOILER_OUT) || port.startsWith(ColumnUnit.PUMPAROUND) ? null : unit.id();
             case "valve" -> set(unit) ? unit.id() : null;
@@ -126,7 +126,7 @@ final class PathWalk {
                 for (var outlet : wires.getOrDefault(id, Map.of()).entrySet())
                     if (!outlet.getKey().equals("in")) walk(walk, outlet.getValue(), new ArrayList<>(steps), new java.util.HashSet<>(seen), sized, paths);
             }
-            case "drum" -> end(walk, id, params.text("pressure_mode", "inlet").equals("set") ? params.number("pressure") / 1e5 : null, steps, null, paths);
+            case "drum", "desalter" -> end(walk, id, params.text("pressure_mode", "inlet").equals("set") ? params.number("pressure") / 1e5 : null, steps, null, paths);
             case "storage_tank" -> {
                 var report = run.reports().get(id);
                 var held = report == null ? null : report.readings().get("pressure");

@@ -36,8 +36,8 @@ public final class FlowsheetCatalog {
             ENGINE = modelled("combustion_engine"), GAS_TURBINE = modelled("gas_turbine"),
             // The fluid converters (batch 2026-11-12-fluid-conversion): a sheet has no Forge fluid, so they stand on the storage tank's tile, drawn only.
             CONVERTER = drawn("storage_tank"),
-            // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): on the drum's tile, drawn only until its unit (P5).
-            DESALTER = drawn("drum");
+            // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): drawn only on the drum's tile until P5a, its own unit since (DesalterUnit).
+            DESALTER = modelled("desalter");
 
     private FlowsheetCatalog() {
     }
