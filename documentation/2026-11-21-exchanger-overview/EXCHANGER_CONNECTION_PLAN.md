@@ -39,3 +39,8 @@ Use these three details in the exchanger model.
 - Seat the temperature transmitter on a short metal hex union or adapter. In the current model the transmitter centre is 0.18 m outward from the nozzle tap. The wider coupling ends at 0.09 m, leaving 0.025 m of exposed narrow stem before the body’s rear face. The stem and the housing are emitted separately and are designed to meet exactly at that face. Derive the new stem and union geometry from a common rear seating plane and bury the last part of the adapter inside the housing by a small amount. Base the tap on the rendered nozzle diameter so the mount seats at both selectable sizes. Keep the wiring and flange studs clear.
 
 Use the existing nozzle centre, face, and adjacent pipe cell as the assembly datums. Review top and bottom nozzles, both exchanger layouts, and the affected standard and bypass connections at Normal and Low detail before implementation is accepted.
+
+
+### Drawing review
+
+The same-scale comparison uses the 1.5 m × 9 m Standard exchanger's upper tube outlet. Its model and transmitter supply the base geometry. The flange mate and elbow poses are illustrative pipeline geometry that share a flange plane, outlet centreline and endpoint. The proposed collar follows the faceted shell and blends into the nozzle; the short hex union seats into the rear housing. The enlarged close-ups tint those two features for inspection. The section shows each mating interface and the fixed flange plane. Drawings are available in the worktree under [`tmp/exchanger-nozzle-seating/`](../../tmp/exchanger-nozzle-seating/), with no production model edits.
