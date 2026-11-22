@@ -53,15 +53,14 @@ public record ExchangerBypassRoute(List<Pipe> pipes, List<Cell> supports, int va
 
     public Cell feed()      { return pipes.getFirst().cell(); }
     public Cell product()   { return pipes.getLast().cell(); }
-    public Cell split() { return paired() ? feedFace.opposite().from(feed()) : feed(); }
-    public Cell mixer() { return paired() ? productFace.opposite().from(product()) : product(); }
+    public Cell split() { return feedFace.opposite().from(feed()); }
+    public Cell mixer() { return productFace.opposite().from(product()); }
     public Face splitFeedFace() { return feedFace; }
     public Face mixerProductFace() { return productFace; }
     public Cell valve()     { return pipes.get(valveIndex).cell(); }
     public Cell meter()     { return valve(); }
     public Cell valveInlet()  { return valveInlet(valveIndex); }
     public Cell valveOutlet() { return valveOutlet(valveIndex); }
-    public boolean paired() { return exchangerValveIndex >= 0; }
     public Cell exchangerValve() { return pipes.get(exchangerValveIndex).cell(); }
     public Cell exchangerValveInlet() { return valveInlet(exchangerValveIndex); }
     public Cell exchangerValveOutlet() { return valveOutlet(exchangerValveIndex); }
@@ -80,19 +79,17 @@ public record ExchangerBypassRoute(List<Pipe> pipes, List<Cell> supports, int va
         return index >= 0 && (index == valveIndex || index == exchangerValveIndex);
     }
 
-    /** The actuators stand upright. The paired station also leaves a walk-up space at each valve. */
+    /** The actuators stand upright. The station also leaves a walk-up space at each valve. */
     public List<Cell> clearance() {
         var cells = new ArrayList<Cell>();
         var bypassTop = Face.UP.from(valve());
         cells.add(bypassTop);
         cells.add(Face.UP.from(bypassTop));
-        if (paired()) {
-            var exchangerTop = Face.UP.from(exchangerValve());
-            var exchangerAccess = feedFace.from(exchangerValve());
-            var bypassAccess = pipes.get(exchangerValveIndex).facing().opposite().from(valve());
-            cells.addAll(List.of(exchangerTop, Face.UP.from(exchangerTop), exchangerAccess, Face.UP.from(exchangerAccess),
-                    bypassAccess, Face.UP.from(bypassAccess)));
-        }
+        var exchangerTop = Face.UP.from(exchangerValve());
+        var exchangerAccess = feedFace.from(exchangerValve());
+        var bypassAccess = pipes.get(exchangerValveIndex).facing().opposite().from(valve());
+        cells.addAll(List.of(exchangerTop, Face.UP.from(exchangerTop), exchangerAccess, Face.UP.from(exchangerAccess),
+                bypassAccess, Face.UP.from(bypassAccess)));
         return List.copyOf(cells);
     }
 
@@ -148,7 +145,7 @@ public record ExchangerBypassRoute(List<Pipe> pipes, List<Cell> supports, int va
                 for (var polygon : PortMarkings.terminal(mesh, key, face.ordinal(), i == 0))
                     polygons.add(offset(polygon, pipe.cell()));
             }
-            if (paired() && (valve || i == 0 || i == pipes.size() - 1))
+            if (valve || i == 0 || i == pipes.size() - 1)
                 for (var polygon : LineGeometry.exchangerStationFoot(key, detail)) polygons.add(offset(polygon, pipe.cell()));
             if (posts.contains(Face.DOWN.from(pipe.cell())))
                 for (var polygon : LineGeometry.exchangerStationShoe(key, detail)) polygons.add(offset(polygon, pipe.cell()));
@@ -166,22 +163,15 @@ public record ExchangerBypassRoute(List<Pipe> pipes, List<Cell> supports, int va
         var at = pipe.cell();
         int flanges = 0;
         if (at.equals(valveInlet()) || at.equals(valveOutlet())) flanges |= Face.between(at, valve()).bit();
-        if (paired()) {
-            if (at.equals(exchangerValveInlet()) || at.equals(exchangerValveOutlet()))
-                flanges |= Face.between(at, exchangerValve()).bit();
-            if (at.equals(feed())) flanges |= feedFace.bit();
-            if (at.equals(product())) flanges |= productFace.bit();
-            // Every remaining exposed joint is an internal flange where the route meets a vessel nozzle.
-            for (var face : Face.values()) {
-                if ((pipe.joints() & face.bit()) == 0) continue;
-                var neighbour = face.from(at);
-                if (pipes.stream().noneMatch(other -> other.cell().equals(neighbour))) flanges |= face.bit();
-            }
-        } else {
-            if (at.equals(feed())) flanges |= pipe.joints()
-                    & ~(feedFace.bit() | Face.between(at, pipes.get(1).cell()).bit());
-            if (at.equals(product())) flanges |= pipe.joints()
-                    & ~(productFace.bit() | Face.between(at, pipes.get(pipes.size() - 2).cell()).bit());
+        if (at.equals(exchangerValveInlet()) || at.equals(exchangerValveOutlet()))
+            flanges |= Face.between(at, exchangerValve()).bit();
+        if (at.equals(feed())) flanges |= feedFace.bit();
+        if (at.equals(product())) flanges |= productFace.bit();
+        // Every remaining exposed joint is an internal flange where the route meets a vessel nozzle.
+        for (var face : Face.values()) {
+            if ((pipe.joints() & face.bit()) == 0) continue;
+            var neighbour = face.from(at);
+            if (pipes.stream().noneMatch(other -> other.cell().equals(neighbour))) flanges |= face.bit();
         }
         return flanges;
     }
@@ -208,75 +198,7 @@ public record ExchangerBypassRoute(List<Pipe> pipes, List<Cell> supports, int va
         double od = Math.min(nozzles.get(feed.nozzle()).defaultOd(), nozzles.get(product.nozzle()).defaultOd());
         double bore = Math.min(PipeSizes.MAX_BORE, od / 1.1);
         var bounds = shape.frameBox();
-        if (bypass.paired()) return paired(shape, transform, bounds, first, last, bypass.tube(), bore);
-        return legacy(transform, bounds, first, last, feed, product, bypass.tube(), bore);
-    }
-
-    /** The immutable single-valve path and list ordering of previously installed structures. */
-    private static ExchangerBypassRoute legacy(Mesh.Transform transform, double[] bounds, Cell first, Cell last,
-                                               ShapeRasterizer.Port feed, ShapeRasterizer.Port product, boolean tube,
-                                               double bore) {
-        // Keep a free block between the valve body and the pressure shell. A second outboard row
-        // carries the return leg and puts the meter on the accessible side of the valve.
-        int outer = tube ? (int) bounds[3] + 2 : (int) bounds[0] - 3;
-        int near = tube ? outer - 1 : outer + 1;
-        int height = Math.min(first.y(), last.y()) + 1;
-        List<Cell> local = new ArrayList<>();
-        var supports = new LinkedHashSet<Cell>();
-        Cell valve;
-        local.add(first);
-        if (tube) {
-            int behind = first.z() + 2;
-            join(local, new Cell(outer, first.y(), first.z()));
-            join(local, new Cell(outer, height, first.z()));
-            join(local, new Cell(outer, height, behind));
-            valve = new Cell(outer, height, first.z() + 1);
-            join(local, new Cell(near, height, behind));
-            join(local, new Cell(near, last.y(), behind));
-            join(local, new Cell(near, last.y(), last.z()));
-            join(local, last);
-            column(supports, outer, height, first.z());
-            column(supports, outer, height, behind);
-        } else {
-            // The top inlet drops at the far flank. When the shell nozzles share a row, the
-            // outboard jog provides a straight valve span without using either head's pull space.
-            join(local, new Cell(near, first.y(), first.z()));
-            join(local, new Cell(near, height, first.z()));
-            if (first.z() - last.z() >= 2) {
-                join(local, new Cell(near, height, last.z()));
-                valve = new Cell(near, height, (first.z() + last.z()) / 2);
-                for (int z = last.z(); z <= first.z(); z += 4) column(supports, near, height, z);
-                column(supports, near, height, first.z());
-            } else {
-                outer = near - 2;
-                join(local, new Cell(outer, height, first.z()));
-                valve = new Cell(near - 1, height, first.z());
-                join(local, new Cell(outer, last.y(), first.z()));
-                join(local, new Cell(outer, last.y(), last.z()));
-                join(local, new Cell(near, last.y(), last.z()));
-                column(supports, near, height, first.z());
-                column(supports, outer, height, first.z());
-            }
-            join(local, new Cell(near, last.y(), last.z()));
-            join(local, last);
-        }
-        supports.removeAll(local);
-        var cells = local.stream().map(at -> cell(transform.point(centre(at)))).toList();
-        int valveIndex = local.indexOf(valve);
-        Face feedFace = rotated(transform, tube ? Face.WEST : Face.UP);
-        Face productFace = rotated(transform, tube ? Face.UP : Face.EAST);
-        var pipes = new ArrayList<Pipe>();
-        for (int i = 0; i < cells.size(); i++) {
-            var at = cells.get(i);
-            var previous = i == 0 ? feedFace : Face.between(at, cells.get(i - 1));
-            var next = i == cells.size() - 1 ? productFace : Face.between(at, cells.get(i + 1));
-            int joints = previous.bit() | next.bit();
-            if (i == 0) joints |= outward(feed).opposite().bit();
-            if (i == cells.size() - 1) joints |= outward(product).opposite().bit();
-            pipes.add(new Pipe(at, joints, next));
-        }
-        return new ExchangerBypassRoute(pipes, supports.stream().map(at -> cell(transform.point(centre(at)))).toList(),
-                valveIndex, -1, bore, feedFace, productFace);
+        return paired(shape, transform, bounds, first, last, bypass.tube(), bore);
     }
 
     /** Ground-level station on the selected flank with one valved leg into the fixed inlet and a separate return. */

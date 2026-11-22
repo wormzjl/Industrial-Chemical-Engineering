@@ -82,11 +82,6 @@ public final class EquipmentStructure {
         return EquipmentProtection.edit(level, position, () -> level.setBlock(position, state, flags));
     }
 
-    /** Refresh the physical presentation of saved bypass supports as their own chunks become available. */
-    public static void refreshBypassSupports(ServerLevel level, FluidWorldAuthority world, net.minecraft.world.level.chunk.LevelChunk chunk) {
-        EquipmentBypass.refreshSupports(level, world, chunk);
-    }
-
     /** Collision and outline shape of a shell cell: its solid at 1/8 block. Both sides compute the same shape. */
     public static VoxelShape collision(ShapeRasterizer.CellKey key) {
         return SHAPES.computeIfAbsent(key, k -> {
@@ -150,8 +145,7 @@ public final class EquipmentStructure {
             world = FluidWorldAuthority.find(level.getServer()).orElseThrow(() -> new IllegalStateException("The fluid world is unavailable"));
             EquipmentBypass.check(level, world, origin, shape, route, player);
             if (player != null && !EquipmentBypass.hasParts(player, route))
-                throw new IllegalStateException(Component.translatable(route.paired()
-                                ? "message.icheme.equipment.bypass_parts_paired" : "message.icheme.equipment.bypass_parts",
+                throw new IllegalStateException(Component.translatable("message.icheme.equipment.bypass_parts_paired",
                         route.pipes().size(), route.supports().size()).getString());
         }
         if (name.isEmpty() && rows >= shape.sizeY()) name = defaultName(level, origin, shape);

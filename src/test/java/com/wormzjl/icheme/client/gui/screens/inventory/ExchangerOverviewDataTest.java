@@ -86,7 +86,7 @@ class ExchangerOverviewDataTest {
     private static FluidView.Heat shellMenu(FluidView.ExchangerSide tube, FluidView.ExchangerSide shell, FluidView.Port oldNozzle) {
         return new FluidView.Heat("EXCHANGER", "SHELL", true, 424.25, -630_000.0, null, null, null,
                 null, null, null, "none", null, "NONE", List.of(oldNozzle), null, null)
-                .withExchanger(new FluidView.Exchanger(ExchangerBypass.TUBE, tube, shell, HeatUnit.Control.OFF));
+                .withExchanger(new FluidView.Exchanger(ExchangerBypass.TUBE_PAIRED, tube, shell, HeatUnit.Control.OFF));
     }
 
     private static FluidView.Port port(String role, Double temperature, Double pressure, double flow) {

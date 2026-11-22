@@ -58,7 +58,7 @@ public final class FiredHeaters {
         double water=Burners.METHANE_WATER;
         Burners.Fuel fuel=Burners.Fuel.GAS;
         boolean demandSeen;
-        Long radiantIsland,fuelIsland;
+        Long radiantIsland;
         Heater(long burners){this.burners=burners;}
     }
 
@@ -185,7 +185,7 @@ public final class FiredHeaters {
                     }
                 }
                 double fired=joules/seconds,before=h.fired;
-                h.flow=mass/seconds;h.fired=fired;h.fuelIsland=island;
+                h.flow=mass/seconds;h.fired=fired;
                 electric.bookedBurners(h.burners,ElectricStores.burnerDraw(topology.active().get(h.burners),fired),start,end);
                 if(moved(before,fired)&&h.radiantIsland!=null)wake.add(h.radiantIsland);
             } else if(pipe.heat() instanceof FiredCoil coil) {
@@ -211,13 +211,9 @@ public final class FiredHeaters {
         if(!wake.isEmpty())coordinator.shaftsMoved(wake);
     }
 
-    /**
-     * Resolve the receiver's current island after its supply line splits or rejoins. A legacy firebox may be shared, so
-     * use its last booking when known and fall back to the registry on load.
-     */
+    /** Resolve the receiver's current island after its supply line splits or rejoins. */
     private Collection<Long> fuelIslands(Heater h) {
-        var registration=topology.active().get(h.burners);
-        return h.fuelIsland!=null&&registration!=null&&registration.device().fixed()?List.of(h.fuelIsland):islandsOf.apply(h.burners);
+        return islandsOf.apply(h.burners);
     }
     /** Every island holding device {@code id} (the registry's), for {@link #fuelIslands}; none until {@link #islands} is set. */
     private java.util.function.LongFunction<java.util.Collection<Long>> islandsOf=id->List.of();

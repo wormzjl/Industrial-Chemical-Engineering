@@ -263,20 +263,19 @@ class EquipmentShapeCompatTest {
     }
 
     @Test
-    void anOlderConstructorDraftOffersThePairedStationWithoutChangingTheStoredShape() {
+    void obsoleteSingleValveLayoutsAreRefused() {
         var shape = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 6, Heading.EAST, 3);
         var draft = EquipmentConstructorBlockEntity.Design.DEFAULT.landed(new SentDesign(
                 "E-101", "", 1, shape, null));
         var tag = new CompoundTag();
         EquipmentConstructorBlockEntity.writeDesign(tag, draft);
         tag.putString("ExchangerBypass", "SHELL");
-        var repairs = new ArrayList<String>();
-        var normalized = EquipmentConstructorBlockEntity.readDesign(tag, draft, repairs::add);
-        assertTrue(repairs.isEmpty(), repairs.toString());
-        assertEquals(EquipmentShape.ExchangerBypass.SHELL_PAIRED, normalized.exchangerBypass());
-        assertEquals(EquipmentShape.ExchangerBypass.SHELL_PAIRED, normalized.shape(net.minecraft.core.Direction.NORTH).exchangerBypass());
-        var built = shape.withExchangerBypass(EquipmentShape.ExchangerBypass.SHELL);
-        assertEquals(built, EquipmentShellBlockEntity.readShape(saved(built)).shape());
+        assertThrows(IllegalArgumentException.class, () -> EquipmentConstructorBlockEntity.readDesign(tag, draft, ignored -> {}));
+        var built = saved(shape);
+        built.putString("ExchangerBypass", "SHELL");
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(built));
+        built.remove("ExchangerBypass");
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(built));
     }
 
     private static CompoundTag saved(EquipmentShape shape) {
@@ -500,7 +499,11 @@ class EquipmentShapeCompatTest {
     void aColumnsOperatingPointReadsByNameAndAnUnreadableOneIsRepairedAway() {
         var built = everyKind().stream().filter(s -> s.trays() != null && s.trays().operating() != null).findFirst().orElseThrow();
         var tag = saved(built);
-        assertFalse(tag.getCompound("Operating").contains("Hydraulics"));
+        assertTrue(tag.getCompound("Operating").contains("Hydraulics"));
+        assertTrue(tag.getCompound("Operating").getCompound("Hydraulics").isEmpty());
+        var withoutHydraulics = tag.copy();
+        withoutHydraulics.getCompound("Operating").remove("Hydraulics");
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(withoutHydraulics));
         assertNull(EquipmentShellBlockEntity.readShape(tag).shape().trays().operating().hydraulics());
         assertEquals("UNIFORM", tag.getCompound("Operating").getList("PumparoundSplits", net.minecraft.nbt.Tag.TAG_STRING).getString(0), "splits saved by name");
         var split = tag.copy();
@@ -513,7 +516,7 @@ class EquipmentShapeCompatTest {
         assertEquals(1, EquipmentShellBlockEntity.readShape(missing).repairs().size());
         var broken = tag.copy();
         broken.putInt("Operating", 7);
-        assertNull(EquipmentShellBlockEntity.readShape(broken).shape().trays().operating());
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(broken));
         // Without a component design an operating point is refused with it.
         var noComponents = tag.copy();
         noComponents.putInt("Components", 7);
@@ -681,7 +684,7 @@ class EquipmentShapeCompatTest {
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
      * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot).
      */
-    private static final int SHAPE_FIELDS = 17;
+    private static final int SHAPE_FIELDS = 18;
 
     /** A column's components as an image written before the member counts shows them. */
     private static final java.util.regex.Pattern COMPONENTS_BEFORE_UNITS = java.util.regex.Pattern.compile(
@@ -727,11 +730,24 @@ class EquipmentShapeCompatTest {
             for (var file : files.filter(f -> f.getFileName().toString().startsWith("shapes-")).sorted().toList())
                 for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
                     if (line.isBlank()) continue;
-                    var entry = TagParser.parseTag(line);var read = EquipmentShellBlockEntity.readShape(entry.getCompound("Saved"));
+                    var entry = TagParser.parseTag(line);
+                    var tag = entry.getCompound("Saved");
+                    String kind = tag.getString("Kind").toLowerCase(Locale.ROOT);
+                    String bypass = tag.getString("ExchangerBypass");
+                    boolean obsoleteExchanger = kind.equals("exchanger")
+                            && !List.of("NONE", "TUBE_PAIRED", "SHELL_PAIRED").contains(bypass);
+                    boolean obsoleteColumn = kind.equals("column") && (!tag.contains("DesignerSpecs")
+                            || tag.contains("Operating") && !tag.getCompound("Operating").contains("Hydraulics"));
+                    boolean obsoleteTurbine = kind.equals("gas_turbine") && tag.getDouble("TangentLength") < 4;
+                    if (obsoleteExchanger || obsoleteColumn || obsoleteTurbine) {
+                        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(tag), file.toString());
+                        continue;
+                    }
+                    var read = EquipmentShellBlockEntity.readShape(tag);
                     assertNotNull(read.shape(), file + ": " + line);assertTrue(read.repairs().isEmpty(), file + ": " + read.repairs());
                     // A column's length is no fact: it follows its trays and diameter by the current layout rule
                     // (ColumnTrays.tangentLength; batch 2026-10-27-column-sump), and a placed column refreshes to it.
-                    var expected = entry.getString("Expected");
+                    var expected = entry.getString("Expected").replace("exchangerBypass=LEGACY", "exchangerBypass=NONE");
                     if(!expected.contains("towerBank="))expected=expected.substring(0,expected.length()-1)+", towerBank=TowerBank[columns=1, rows=1]]";
                     expected = withUnits(expected);
                     if (!expected.contains("exchangers=Exchangers[") && read.shape().trays() != null && read.shape().trays().components() != null) {
@@ -760,7 +776,7 @@ class EquipmentShapeCompatTest {
                     if (!expected.contains("material=")) expected = expected.substring(0, expected.length() - 1) + ", material=CARBON_STEEL]";
                     // Shape fields 14: a shape saved before the demister has none.
                     if (!expected.contains("demister=")) expected = expected.substring(0, expected.length() - 1) + ", demister=false]";
-                    if (!expected.contains("exchangerBypass=")) expected = expected.substring(0, expected.length() - 1) + ", exchangerBypass=LEGACY]";
+                    if (!expected.contains("exchangerBypass=")) expected = expected.substring(0, expected.length() - 1) + ", exchangerBypass=NONE]";
                     // Shape fields 15: an operating point saved without a clean reference reads as unavailable.
                     if (expected.contains("operating=ColumnOperatingPoint[") && !expected.contains(", hydraulics="))
                         expected = expected.replace("]], connections=", ", hydraulics=null]], connections=");
@@ -798,6 +814,10 @@ class EquipmentShapeCompatTest {
                     String read, reference;
                     switch (entry.getString("Reader")) {
                         case "shell" -> {
+                            for (var tag : List.of(saved, standard)) {
+                                if (tag.getString("Kind").equalsIgnoreCase("exchanger")) tag.putString("ExchangerBypass", "NONE");
+                                if (tag.getString("Kind").equalsIgnoreCase("column")) tag.put("DesignerSpecs", new net.minecraft.nbt.ListTag());
+                            }
                             var shape = EquipmentShellBlockEntity.readShape(saved);
                             assertNotNull(shape.shape(), line);
                             repairs.addAll(shape.repairs());
@@ -807,11 +827,15 @@ class EquipmentShapeCompatTest {
                             reference = twin.shape().toString();
                         }
                         case "column" -> {
+                            saved.put("DesignerSpecs", new net.minecraft.nbt.ListTag());
+                            standard.put("DesignerSpecs", new net.minecraft.nbt.ListTag());
                             read = com.wormzjl.icheme.world.level.block.entity.ColumnDesignTags.read(saved, repairs::add).toString();
                             reference = com.wormzjl.icheme.world.level.block.entity.ColumnDesignTags.read(standard, whole::add).toString();
                             assertThrows(IllegalArgumentException.class, () -> com.wormzjl.icheme.world.level.block.entity.ColumnDesignTags.read(saved));
                         }
                         case "constructor" -> {
+                            saved.putString("ExchangerBypass", "NONE");
+                            standard.putString("ExchangerBypass", "NONE");
                             read = EquipmentConstructorBlockEntity.readDesign(saved, fresh, repairs::add).toString();
                             reference = EquipmentConstructorBlockEntity.readDesign(standard, fresh, whole::add).toString();
                         }

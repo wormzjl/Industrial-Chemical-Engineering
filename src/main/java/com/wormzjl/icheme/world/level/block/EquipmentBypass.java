@@ -17,11 +17,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -44,9 +42,8 @@ final class EquipmentBypass {
     }
 
     private static Map<Item, Integer> parts(ExchangerBypassRoute route) {
-        int valves = route.paired() ? 2 : 1;
-        return Map.of(ModItems.FLUID_PIPE.get(), route.pipes().size(), ModItems.PRESSURE_CONTROL_VALVE.get(), valves,
-                ModItems.FLOWMETER.get(), valves, Blocks.IRON_BARS.asItem(), route.supports().size());
+        return Map.of(ModItems.FLUID_PIPE.get(), route.pipes().size(), ModItems.PRESSURE_CONTROL_VALVE.get(), 2,
+                ModItems.FLOWMETER.get(), 2, Blocks.IRON_BARS.asItem(), route.supports().size());
     }
 
     static boolean hasParts(ServerPlayer player, ExchangerBypassRoute route) {
@@ -73,8 +70,7 @@ final class EquipmentBypass {
         for (var cell : route.pipes()) checkPipeCell(level, world, at(origin, cell.cell()), player);
         for (var cell : route.supports()) EquipmentStructure.checkBuildCell(level, at(origin, cell), player);
         for (var cell : route.clearance()) EquipmentStructure.checkBuildCell(level, at(origin, cell), player);
-        if (route.paired())
-            for (var cell : route.externalPipeCells(shape)) checkPipeCell(level, world, at(origin, cell), player);
+        for (var cell : route.externalPipeCells(shape)) checkPipeCell(level, world, at(origin, cell), player);
     }
 
     private static void checkPipeCell(ServerLevel level, FluidWorldAuthority world, BlockPos position,
@@ -115,11 +111,9 @@ final class EquipmentBypass {
         });
         world.instruments().legacyInstalled(valve, Instrument.Type.PRESSURE_VALVE);
         var meter = world.instruments().installLocalFlowmeter(valve);
-        if (route.paired()) {
-            long exchangerValve = records.get(route.exchangerValveIndex()).device().id();
-            world.instruments().legacyInstalled(exchangerValve, Instrument.Type.PRESSURE_VALVE);
-            world.instruments().installOpenLocalFlowmeter(exchangerValve);
-        }
+        long exchangerValve = records.get(route.exchangerValveIndex()).device().id();
+        world.instruments().legacyInstalled(exchangerValve, Instrument.Type.PRESSURE_VALVE);
+        world.instruments().installOpenLocalFlowmeter(exchangerValve);
         for (var pipe : route.pipes()) {
             var pos = at(origin, pipe.cell());
             if (level.getBlockEntity(pos) instanceof FluidDeviceBlockEntity entity) entity.refreshGeometry(route.bore(), true);
@@ -132,29 +126,6 @@ final class EquipmentBypass {
     private static BlockState supportState(Set<Long> supportCells, BlockPos offset) {
         return ModBlocks.EXCHANGER_PIPE_SUPPORT.get().defaultBlockState()
                 .setValue(ExchangerPipeSupportBlock.BASE, !supportCells.contains(offset.below().asLong()));
-    }
-
-    /** Reproject only recorded iron-bar posts in the chunk that just loaded. The paid parts and ownership stay the same. */
-    static void refreshSupports(ServerLevel level, FluidWorldAuthority world, LevelChunk chunk) {
-        var at = chunk.getPos();
-        String dimension = level.dimension().location().toString();
-        // Fitted support cells can extend a few blocks outside the indexed shell bounds.
-        for (var owner : world.structuresInChunks(dimension, at.x - 1, at.x + 1, at.z - 1, at.z + 1)) {
-            var structure = world.structure(owner);
-            if (structure == null || structure.bypassSupports().isEmpty()) continue;
-            var origin = new BlockPos(owner.x(), owner.y(), owner.z());
-            var supportCells = Set.copyOf(structure.bypassSupports());
-            for (long local : structure.bypassSupports()) {
-                var offset = BlockPos.of(local);
-                var position = origin.offset(offset);
-                if (ChunkPos.asLong(position) != at.toLong()) continue;
-                var old = chunk.getBlockState(position);
-                if (!old.is(Blocks.IRON_BARS)) continue;
-                var support = supportState(supportCells, offset).setValue(ExchangerPipeSupportBlock.WATERLOGGED,
-                        old.getValue(ExchangerPipeSupportBlock.WATERLOGGED));
-                EquipmentStructure.setCell(level, position, support, FLAGS);
-            }
-        }
     }
 
     /** Only physical copies of the constructor's actual pipe identities may be removed with the equipment. */
@@ -175,7 +146,7 @@ final class EquipmentBypass {
     static boolean standsAt(ServerLevel level, BlockPos position, long id) {
         if (id != 0) return level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity && entity.fluidIdentity() == id;
         var state = level.getBlockState(position);
-        return state.is(ModBlocks.EXCHANGER_PIPE_SUPPORT.get()) || state.is(Blocks.IRON_BARS);
+        return state.is(ModBlocks.EXCHANGER_PIPE_SUPPORT.get());
     }
 
     static boolean loadedForRemoval(ServerLevel level, BlockPos shellCell) {

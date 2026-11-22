@@ -220,7 +220,7 @@ class AssemblyWalkerTest {
     }
     @Test
     void aFittedExchangerFeedStationWalkStartsBeyondTheOwnedSplitter() {
-        for(var bypass:List.of(EquipmentShape.ExchangerBypass.TUBE,EquipmentShape.ExchangerBypass.TUBE_PAIRED,
+        for(var bypass:List.of(EquipmentShape.ExchangerBypass.TUBE_PAIRED,
                 EquipmentShape.ExchangerBypass.SHELL_PAIRED))checkExternalFeedStation(bypass);
     }
 
@@ -232,7 +232,7 @@ class AssemblyWalkerTest {
         var route=ExchangerBypassRoute.of(shape);
         for(var pipe:route.pipes()) {
             var cell=pipe.cell();
-            boolean valve=cell.equals(route.valve())||route.paired()&&cell.equals(route.exchangerValve());
+            boolean valve=cell.equals(route.valve())||cell.equals(route.exchangerValve());
             g.pieces.put(ORIGIN.offset(cell.x(),cell.y(),cell.z()),
                     new Piece(true,false,valve?Fitting.CONTROL_VALVE:null,
                             Direction.valueOf(pipe.facing().name()),pipe.joints()));

@@ -57,18 +57,14 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                              BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass) {
     /** Legacy shells predate construction-time bypass piping. New designs make an explicit selection. */
     public enum ExchangerBypass {
-        LEGACY, NONE, TUBE, SHELL, TUBE_PAIRED, SHELL_PAIRED;
+        NONE, TUBE_PAIRED, SHELL_PAIRED;
 
         public boolean fitted() {
-            return this != LEGACY && this != NONE;
+            return this != NONE;
         }
 
         public boolean tube() {
-            return this == TUBE || this == TUBE_PAIRED;
-        }
-
-        public boolean paired() {
-            return this == TUBE_PAIRED || this == SHELL_PAIRED;
+            return this == TUBE_PAIRED;
         }
     }
 
@@ -76,7 +72,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
                           ExchangerType exchangerType, BatchStillOptions still, Metallurgy material, boolean demister) {
         this(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot, outlet,
-                towerBank, duty, exchangerType, still, material, demister, ExchangerBypass.LEGACY);
+                towerBank, duty, exchangerType, still, material, demister, ExchangerBypass.NONE);
     }
 
     public EquipmentShape withExchangerBypass(ExchangerBypass value) {
@@ -653,7 +649,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     public EquipmentShape {
         Objects.requireNonNull(exchangerType, "exchangerType");
         Objects.requireNonNull(exchangerBypass, "exchangerBypass");
-        if (kind != Kind.EXCHANGER && exchangerBypass != ExchangerBypass.LEGACY)
+        if (kind != Kind.EXCHANGER && exchangerBypass != ExchangerBypass.NONE)
             throw new IllegalArgumentException("Only an exchanger has bypass piping");
         Objects.requireNonNull(material, "material");
         if (kind != Kind.EXCHANGER && exchangerType != ExchangerType.STANDARD) throw new IllegalArgumentException("Only exchangers have a crossflow configuration");

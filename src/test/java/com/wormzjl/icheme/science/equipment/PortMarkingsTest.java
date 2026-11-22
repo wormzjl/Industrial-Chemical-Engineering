@@ -117,8 +117,7 @@ class PortMarkingsTest {
     @Test
     void anExchangerMovesOnlyTheFittedPassMarkingsOffItsShell() {
         var direct = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 9, Heading.NORTH, 2);
-        for (var bypass : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL,
-                ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
+        for (var bypass : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
             var fitted = direct.withExchangerBypass(bypass);
             double retained = 0;
             for (int k = 0; k < fitted.nozzles().size(); k++) {
@@ -154,8 +153,7 @@ class PortMarkingsTest {
     void stationPreviewArrowsFollowDesignFlowOnBothTerminalLegs() {
         for (var heading : Heading.values())
             for (var type : ExchangerType.CATALOG)
-                for (var bypass : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL,
-                        ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
+                for (var bypass : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
                     var shape = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 9, heading, 2)
                             .withExchangerType(type).withExchangerBypass(bypass);
                     var route = ExchangerBypassRoute.of(shape);

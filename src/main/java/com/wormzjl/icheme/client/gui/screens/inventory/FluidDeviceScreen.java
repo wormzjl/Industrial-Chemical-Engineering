@@ -170,9 +170,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean fullGlass() { return fullDatasheet() || page == Page.PERFORMANCE; }
     private boolean furnace() { return furnaceOverview != null; }
     private boolean exchanger() { return exchangerOverview != null; }
-    private boolean exchangerFeedPage() {
-        return exchanger() && exchangerOverview.bypass(heat()) != EquipmentShape.ExchangerBypass.LEGACY;
-    }
     private double lastFurnaceTarget;
     private boolean airCooler() { return coolingKind == EquipmentShape.Kind.AIR_COOLER; }
     private VesselOverview.Layout overviewLayout() {
@@ -606,7 +603,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         fields.put("maximumPressureRatio",new NumericDraft(c.maximumPressureRatio()));fields.put("massFlow",new NumericDraft(c.massFlow(),flowRateUnit));
         // A controllable heat side's control (W4): the set point of the other mode starts at 40 °C or 0 kW; no low limit is blank.
         var heat=c.heat();heatMode=heat==null?HeatUnit.Mode.OFF:heat.mode();heatTarget=heatMode==HeatUnit.Mode.OFF
-                ? exchangerFeedPage() ? HeatUnit.Mode.RATIO : HeatUnit.Mode.OUTLET_TEMPERATURE : heatMode;
+                ? exchanger() ? HeatUnit.Mode.RATIO : HeatUnit.Mode.OUTLET_TEMPERATURE : heatMode;
         fields.put("heatTemperature",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE?heat.target():313.15,temperatureUnit));
         fields.put("heatDuty",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.DUTY?heat.target()/1000:0));
         fields.put("heatRatio",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.RATIO?heat.target():1));
@@ -750,7 +747,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             Page target=pages.get(i);var slot=tabSlots.get(i);
             String label = tabs.get(i);
             if (boundaryKind == BoundaryFigure.Kind.GENERATOR && target == Page.COMPOSITION) label = "overview.recipe";
-            if (exchangerFeedPage() && target == Page.CONTROL) label = "overview.exchanger.feed_control";
+            if (exchanger() && target == Page.CONTROL) label = "overview.exchanger.feed_control";
             doorAction(label,slot.x(),29,slot.width(),()->changePage(target)).latched(page == target).active = page != target;
         }
         tabIds=List.copyOf(tabs);tabPages=List.copyOf(pages);
@@ -1908,7 +1905,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     @Override protected void containerTick(){super.containerTick();nameEntry.follow();}
     private FluidGuiLayout.ControlSlots controlSlots(){return FluidGuiLayout.control(imageWidth);}
     private int drawingRight(){return controlSlots().drawingRight();}
-    private HeatControlColumn.Input controlInput(){return new HeatControlColumn.Input(heat(),menu.clientData().controls().heat(),canEdit(),controllable(),heatMode,powerOn,temperatureUnit,pressureUnit,flowRateUnit,deviceMeters().power(),exchangerFeedPage());}
+    private HeatControlColumn.Input controlInput(){return new HeatControlColumn.Input(heat(),menu.clientData().controls().heat(),canEdit(),controllable(),heatMode,powerOn,temperatureUnit,pressureUnit,flowRateUnit,deviceMeters().power(),exchanger());}
     /**
      * The Control column on the GUI kit (batch 2026-10-28-gui-toolkit): placed once from the columns' widths, at compact
      * heights; its fields and buttons are kept at their slots and moved as it scrolls, so a scroll rebuilds nothing. Both
@@ -2057,7 +2054,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             trim = new ExchangerOverview.Trim(installed, canEdit(), trimAutomatic, trimTarget,
                     branch == null ? null : branch.bypassFlow(), branch == null ? null : branch.bypassShare(),
                     branch == null ? null : branch.valvePosition(), ExchangerOverviewData.trimStatus(branch, FluidDeviceScreen::tr),
-                    exchangerOverview.bypass(heat()).paired(), branch == null ? null : branch.exchangerValvePosition());
+                    exchangerOverview.bypass(heat()).fitted(), branch == null ? null : branch.exchangerValvePosition());
         }
         return ExchangerOverview.rows(new ExchangerOverview.Input(side, exchangerOverview.readings(data == null ? null : data.view(), side),
                 trim, temperatureUnit, pressureUnit, flowRateUnit), FluidDeviceScreen::tr);

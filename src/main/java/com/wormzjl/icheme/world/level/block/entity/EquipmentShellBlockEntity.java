@@ -667,7 +667,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      */
     public static void writeShape(CompoundTag tag, EquipmentShape shape) {
         if (shape.kind() == EquipmentShape.Kind.EXCHANGER) tag.putString("ExchangerType", shape.exchangerType().name());
-        if (shape.exchangerBypass() != EquipmentShape.ExchangerBypass.LEGACY)
+        if (shape.kind() == EquipmentShape.Kind.EXCHANGER)
             tag.putString("ExchangerBypass", shape.exchangerBypass().name());
         tag.putString("Kind", shape.kind().name().toLowerCase(Locale.ROOT));
         tag.putDouble("Diameter", shape.diameter());
@@ -709,15 +709,21 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
 
     /**
      * A saved shape read onto the current rules ({@link ShapeRepair}): every field by name, a missing one at its
-     * default, a refused one repaired, a kind this build no longer has named as retired. Never throws.
+     * default, a refused one repaired, a kind this build no longer has named as retired. Throws for unsupported column
+     * and exchanger facts.
      */
     public static ShapeRepair.Read readShape(CompoundTag tag) {
-        var read=ShapeRepair.read(saved(tag));
-        if (read.shape() != null && read.shape().column() && tag.contains(ColumnDesignTags.DESIGNER_SPECS)) {
+        var fields = saved(tag);
+        if (EquipmentShape.Kind.GAS_TURBINE.name().equalsIgnoreCase(fields.kind())) {
+            var design = com.wormzjl.icheme.science.equipment.UnitDesign.of(EquipmentShape.Kind.GAS_TURBINE);
+            if (fields.length() != design.minLength(fields.diameter()) && fields.length() != design.maxLength(fields.diameter()))
+                throw new IllegalArgumentException("Obsolete gas turbine shape");
+        }
+        var read = ShapeRepair.read(fields);
+        if (read.shape() != null && read.shape().column()) {
             var shape = read.shape();
-            var repairs = new java.util.ArrayList<>(read.repairs());
-            var trays = ColumnDesignTags.withSpecs(shape.trays(), tag, repairs::add);
-            read = new ShapeRepair.Read(EquipmentShape.column(shape.diameter(), trays, shape.front(), shape.support()), read.retired(), repairs);
+            var trays = shape.trays().withDesignSpecs(ColumnDesignTags.readSpecs(tag));
+            read = new ShapeRepair.Read(EquipmentShape.column(shape.diameter(), trays, shape.front(), shape.support()), read.retired(), read.repairs());
         }
         if (read.shape() != null && tag.contains("Material")) {
             // Shape fields 13: absent is carbon steel with no repair; a name this build does not have reads carbon steel, a repair.
@@ -740,16 +746,9 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             var type = ShapeRepair.exchangerType("exchanger type", tag.getString("ExchangerType"), repairs::add);
             read = new ShapeRepair.Read(read.shape().withExchangerType(type), read.retired(), repairs);
         }
-        if (read.shape() != null && tag.contains("ExchangerBypass")) {
-            var repairs = new java.util.ArrayList<>(read.repairs());
-            var shape = read.shape();
-            if (shape.kind() == EquipmentShape.Kind.EXCHANGER) {
-                shape = shape.withExchangerBypass(ShapeRepair.exchangerBypass(tag.getString("ExchangerBypass"),
-                        EquipmentShape.ExchangerBypass.NONE, repairs::add));
-            } else {
-                repairs.add("bypass piping on a " + shape.kind().name().toLowerCase(Locale.ROOT) + " -> none");
-            }
-            read = new ShapeRepair.Read(shape, read.retired(), repairs);
+        if (read.shape() != null && read.shape().kind() == EquipmentShape.Kind.EXCHANGER) {
+            var bypass = EquipmentShape.ExchangerBypass.valueOf(tag.getString("ExchangerBypass"));
+            read = new ShapeRepair.Read(read.shape().withExchangerBypass(bypass), read.retired(), read.repairs());
         }
         if (read.shape() != null && read.shape().kind() == EquipmentShape.Kind.BATCH_STILL) {
             // Shape fields 11: a still saved without its options is the default still; a refused field is repaired to its default.

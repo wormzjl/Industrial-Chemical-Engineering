@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule,int fanCount,ExchangerType exchangerType,
                        ExchangerBypass exchangerBypass,Control trim) {
     public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule,int fanCount,ExchangerType exchangerType) {
-        this(unit,side,area,partner,control,transitJoule,fanCount,exchangerType,ExchangerBypass.LEGACY,Control.OFF);
+        this(unit,side,area,partner,control,transitJoule,fanCount,exchangerType,ExchangerBypass.NONE,Control.OFF);
     }
     public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule,int fanCount) {
         this(unit,side,area,partner,control,transitJoule,fanCount,com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD);
@@ -45,7 +45,7 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
         return new HeatUnit(unit,side,area,partner,control,transitJoule,fanCount,exchangerType,exchangerBypass,settings);
     }
     public boolean physicalBypassOnly() {
-        return unit==HeatSides.Unit.EXCHANGER&&exchangerBypass!=ExchangerBypass.LEGACY;
+        return unit==HeatSides.Unit.EXCHANGER;
     }
     public boolean fittedBypass() {
         return isFitted(unit,side,exchangerBypass);
@@ -90,7 +90,7 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     public HeatUnit {
         Objects.requireNonNull(exchangerType);
         Objects.requireNonNull(exchangerBypass);Objects.requireNonNull(trim);
-        if(unit!=HeatSides.Unit.EXCHANGER&&exchangerBypass!=ExchangerBypass.LEGACY
+        if(unit!=HeatSides.Unit.EXCHANGER&&exchangerBypass!=ExchangerBypass.NONE
                 ||!isFitted(unit,side,exchangerBypass)&&!trim.equals(Control.OFF)
                 ||trim.mode()!=Mode.OFF&&trim.mode()!=Mode.OUTLET_TEMPERATURE&&trim.mode()!=Mode.DUTY)
             throw new IllegalArgumentException("Invalid exchanger bypass trim");
@@ -142,17 +142,12 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     }
     /** Whether the player sets this side's control (W4): an exchanger side's, an air cooler's and a kettle's tubes' (W7). */
     public boolean controllable(){return unit==HeatSides.Unit.EXCHANGER||unit==HeatSides.Unit.AIR_COOLER||unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE;}
-    /**
-     * The real lines this side's control asks for (W8, plan section 7): an exchanger side held at an outlet temperature or
-     * a duty has a bypass, one held at a ratio a valve on its feed, a column's water side a valve and a flowmeter on its feed; every other side none. Its exchanger validates them as
-     * an assembly; until they are complete, a bypass control works the side's internal bypass and a ratio holds nothing.
-     */
+    /** External stations used by ratio and column feed control. A constructed thermal bypass is owned by its exchanger. */
     public com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines lines() {
         // A kettle's tubes heating a column's reboiler (W4): a flow station on their feed the column sets; their bypass control is internal.
         if(kettleTubes())return control.mode()==Mode.COLUMN?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED:com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
         if(unit!=HeatSides.Unit.EXCHANGER)return com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
         return switch(control.mode()) {
-            case OUTLET_TEMPERATURE,DUTY->physicalBypassOnly()?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE:com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.BYPASS;
             case RATIO->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.RATIO;
             case COLUMN->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED;
             default->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;

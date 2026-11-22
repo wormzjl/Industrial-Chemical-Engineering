@@ -184,13 +184,6 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         public Design {
             Objects.requireNonNull(exchangerType);
             Objects.requireNonNull(exchangerBypass);
-            // A draft represents a future build. Only already installed shapes retain the single-valve station.
-            exchangerBypass = switch (exchangerBypass) {
-                case LEGACY -> ExchangerBypass.NONE;
-                case TUBE -> ExchangerBypass.TUBE_PAIRED;
-                case SHELL -> ExchangerBypass.SHELL_PAIRED;
-                default -> exchangerBypass;
-            };
             if (material == null) material = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
             if (still == null) still = com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT;
             Objects.requireNonNull(form, "form");
@@ -222,7 +215,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         public EquipmentShape shape(Direction facing) {
             var built = layoutShape(facing);
             return built.withMaterial(built.hasMaterial() ? material : com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).withDemister(built.drum() && demister)
-                    .withExchangerBypass(built.kind() == EquipmentShape.Kind.EXCHANGER ? exchangerBypass : ExchangerBypass.LEGACY);
+                    .withExchangerBypass(built.kind() == EquipmentShape.Kind.EXCHANGER ? exchangerBypass : ExchangerBypass.NONE);
         }
 
         /** This design with the column's side nozzles turned as {@code next}. */
@@ -439,9 +432,9 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
      */
     public static Design readDesign(CompoundTag tag, Design fresh, java.util.function.Consumer<String> repairs) {
         var design=readBaseDesign(tag,fresh,repairs).withName(savedName(tag,repairs));
+        if (design.form().kind() == EquipmentShape.Kind.EXCHANGER || tag.contains("ExchangerBypass"))
+            design = design.withExchangerBypass(ExchangerBypass.valueOf(tag.getString("ExchangerBypass")));
         // The exchanger type by name (shape fields 9): a name this build does not have reads standard, a repair.
-        if (tag.contains("ExchangerBypass")) design = design.withExchangerBypass(ShapeRepair.exchangerBypass(
-                tag.getString("ExchangerBypass"), ExchangerBypass.NONE, repairs));
         if(tag.contains("ExchangerType"))design=design.withExchangerType(ShapeRepair.exchangerType("exchanger type",tag.getString("ExchangerType"),repairs));
         // A batch still's options (W6), as a shell saves them: absent, the default still; a refused field repaired to its default.
         if(tag.contains("Still",net.minecraft.nbt.Tag.TAG_COMPOUND)){var still=tag.getCompound("Still");var list=new java.util.ArrayList<String>();

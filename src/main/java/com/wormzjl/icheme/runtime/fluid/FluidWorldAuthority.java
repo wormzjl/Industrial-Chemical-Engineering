@@ -247,7 +247,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public static void start(MinecraftServer server) {
         if(SERVERS.containsKey(server))throw new IllegalStateException("Duplicate fluid world authority");
         var world=new FluidWorldAuthority(server);SERVERS.put(server,world);
-        world.queueFuelBufferUpgrades();
         // A facts-only restore can drop the queued removal while retaining its intent and the pre-fence stock.
         for(var entry:world.topology.builds().ruptures().entrySet()) {
             var p=entry.getKey();
@@ -750,16 +749,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return new WorldTopologyLedger.Registration(device,spec,revision);
     }
 
-    /** Keep the burner identity and order this one-time change after any edits already saved for it. */
-    private void queueFuelBufferUpgrades() {
-        for(var record:List.copyOf(topology.latest().values())) {
-            var device=record.device();
-            if(!device.burner()||device.bufferedBurner())continue;
-            var replacement=bufferedBurner(device.id(),device.position(),device.ports(),device.heat(),
-                    record.spec().composition(),record.spec().metallurgy(),Math.addExact(record.revision(),1));
-            submit(List.of(new WorldTopologyLedger.Edit(device.id(),replacement)),topology.nextIdentity());
-        }
-    }
     /**
      * Registers a heat-exchanging unit's sides as one ledger event (batch 2026-10-27-heat-exchanger-design): each a heat
      * side at its node with its ports and passage, passive; two sides name each other as partners, so the pair is whole
@@ -2106,14 +2095,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var owned=structure==null?null:ExchangerTrim.Owned.from(origin,structure);
         if(old!=null&&old.shape().exchangerBypass().fitted())
             old.bypassPipes().forEach(exchangerPipeConnections::remove);
-        if(structure!=null&&structure.shape().exchangerBypass().paired())
+        if(structure!=null&&structure.shape().exchangerBypass().fitted())
             structure.bypassPipes().forEach(pipe->exchangerPipeConnections.put(pipe,ExchangerPipeConnection.INTERNAL));
         if(owned!=null) {
             var side=owned.side().tube()?Side.TUBE:Side.SHELL;
             exchangerPipeConnections.put(owned.pipes().getFirst(),
-                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,true),owned.route().feedFace(),owned.route().paired()));
+                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,true),owned.route().feedFace()));
             exchangerPipeConnections.put(owned.pipes().getLast(),
-                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,false),owned.route().productFace(),owned.route().paired()));
+                    ExchangerPipeConnection.encode(ExchangerPlantPorts.Id.at(side,false),owned.route().productFace()));
         }
         var previous=ownedTrim.remove(origin);
         if(previous!=null) {

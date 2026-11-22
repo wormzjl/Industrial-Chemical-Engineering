@@ -56,7 +56,7 @@ record ExchangerTrim(long feed, PhysicalFluidTopology.Direction feedFace, long p
         ExchangerTrim bind(FluidWorldAuthority world,long fitted) {
             long feed=0,product=0,valve=0;
             int cv1=route.exchangerValveIndex();
-            long exchangerValve=cv1<0?0:pipes.get(cv1);
+            long exchangerValve=pipes.get(cv1);
             boolean intact=true;
             for(int i=0;i<pipes.size();i++) {
                 var pipe=route.pipes().get(i);

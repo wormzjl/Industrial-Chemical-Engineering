@@ -85,7 +85,7 @@ class AssemblyStoreTest {
     }
 
     @Test
-    void legacyColumnWatchesRebuildWhileCheckedExchangersSurvive() {
+    void olderAssemblyReportsAreDroppedTogether() {
         var store = new AssemblyStore();
         store.put(COLUMN, Entry.of(report(State.OK), Map.of(PIPE, 1)));
         var slot = new SlotReport(new Slot("exchanger", 0), State.OK, DRUM, AssemblyReport.NONE, "");
@@ -96,7 +96,7 @@ class AssemblyStoreTest {
         var upgraded = AssemblyStore.load(tag);
         assertTrue(upgraded.rebuilding());
         assertNull(upgraded.entry(COLUMN));
-        assertEquals(exchanger, upgraded.entry(DRUM));
+        assertNull(upgraded.entry(DRUM));
         assertTrue(upgraded.mastersAt(PIPE).isEmpty());
     }
 

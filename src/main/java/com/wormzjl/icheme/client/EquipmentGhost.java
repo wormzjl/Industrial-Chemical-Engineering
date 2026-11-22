@@ -346,7 +346,7 @@ public final class EquipmentGhost {
             var bypass = ExchangerBypassRoute.of(key);
             if (bypass != null) for (var cell : bypass.reservedCells())
                 bounds = bounds.minmax(new AABB(cell.x(), cell.y(), cell.z(), cell.x() + 1, cell.y() + 1, cell.z() + 1));
-            var ports = key.exchangerBypass().paired() ? ExchangerPlantPorts.of(key, bypass) : List.<ExchangerPlantPorts.Port>of();
+            var ports = key.exchangerBypass().fitted() ? ExchangerPlantPorts.of(key, bypass) : List.<ExchangerPlantPorts.Port>of();
             return new Footprint(cells, cells.controller(), bounds, bypass, ports);
         });
     }

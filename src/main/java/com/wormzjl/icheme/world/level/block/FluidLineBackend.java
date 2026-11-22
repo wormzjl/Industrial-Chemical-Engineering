@@ -131,7 +131,7 @@ final class FluidLineBackend implements LineBackend {
             if (nozzle == null) return new PortResult(false, null, null);
             var id = ExchangerPlantPorts.Id.of(nozzle.role());
             var shape = shell.shape();
-            if (id != null && shape != null && shape.exchangerBypass().paired() && ExchangerPlantPorts.fitted(shape, id))
+            if (id != null && shape != null && shape.exchangerBypass().fitted() && ExchangerPlantPorts.fitted(shape, id))
                 return new PortResult(true, null, PipeAnchor.Refusal.DEVICE_FACE);
             if (settings.outside() > PipeSizes.outside(shell.largestBore(target.face())) + 1e-9)
                 return new PortResult(true, null, PipeAnchor.Refusal.NOZZLE_SIZE);

@@ -121,7 +121,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     private int serverExchangerConnection = Integer.MIN_VALUE;
 
     public int exchangerConnection() {
-        return ExchangerPipeConnection.paired(exchangerConnectionCode());
+        return exchangerConnectionCode();
     }
 
     private int exchangerConnectionCode() {
@@ -432,16 +432,14 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     @Override public ModelData getModelData() {
         long packed=0;int flanged=0;
         for(int i=0;i<6;i++){packed|=(long)(faces[i]&127)<<(7*i);if((faces[i]&FLANGED)!=0)flanged|=1<<i;}
-        int terminal = ExchangerPipeConnection.terminal(clientExchangerConnection);
-        var face = ExchangerPipeConnection.face(terminal);
+        var face = ExchangerPipeConnection.face(clientExchangerConnection);
         int terminalFaces = face == null ? 0 : 1 << face.ordinal();
-        boolean pairedTerminal = face != null && terminal == clientExchangerConnection;
+        boolean pairedTerminal = face != null;
         boolean stationFoot = pairedTerminal || clientExchangerConnection == ExchangerPipeConnection.INTERNAL
                 && FluidDeviceBlock.hasPressureValve(getBlockState());
-        // The exposed arm remains visible before a plant line is laid. Single-valve stations
-        // retain their normal welded or flanged joints once the plant line is connected.
+        // The exposed arm remains visible before a plant line is laid.
         int endFlanges = pairedTerminal ? terminalFaces : terminalFaces & ~FluidDeviceBlock.connectionMask(getBlockState());
-        var drawn=new Drawn(bore,packed,flanged | endFlanges,spoolEnd(),offsets,paint,secondary,terminalFaces,stationFoot,terminal);
+        var drawn=new Drawn(bore,packed,flanged | endFlanges,spoolEnd(),offsets,paint,secondary,terminalFaces,stationFoot,clientExchangerConnection);
         if(level!=null&&level.isClientSide()&&com.wormzjl.icheme.client.ValveTurns.CLIENT.apart(worldPosition.asLong()))
             return ModelData.builder().with(DRAWN,drawn).with(APART,true).build();
         return ModelData.of(DRAWN,drawn);

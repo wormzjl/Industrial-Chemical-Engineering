@@ -233,7 +233,7 @@ public final class PipeLayingClient {
             return LineLaying.message("exchanger_port", exchanger.label(), LineLaying.message(state), formatBore(bore));
         }
         if (!(entity instanceof EquipmentShellBlockEntity shell)
-                || shell.shape() != null && shell.shape().exchangerBypass().paired()) return null;
+                || shell.shape() != null && shell.shape().exchangerBypass().fitted()) return null;
         var port = shell.port(hit.face());
         var nozzle = shell.nozzleFacing(hit.face());
         if (port == null || nozzle == null) return null;
@@ -267,7 +267,7 @@ public final class PipeLayingClient {
 
     private static @Nullable ExchangerConnectionMarkers.Mark exchangerNozzle(EquipmentShellBlockEntity shell, Direction face) {
         var shape = shell.shape();
-        if (shape == null || !shape.exchangerBypass().paired()) return null;
+        if (shape == null || !shape.exchangerBypass().fitted()) return null;
         var nozzle = shell.nozzleFacing(face);
         var id = nozzle == null ? null : ExchangerPlantPorts.Id.of(nozzle.role());
         return id == null || ExchangerPlantPorts.fitted(shape, id) ? null
@@ -298,7 +298,7 @@ public final class PipeLayingClient {
             double distance = at.getCenter().distanceToSqr(player.position());
             if (distance > PORT_RANGE * PORT_RANGE) continue;
             for (var face : Direction.values()) {
-                if (shell.shape().exchangerBypass().paired()) {
+                if (shell.shape().exchangerBypass().fitted()) {
                     var mark = exchangerNozzle(shell, face);
                     if (mark != null) marks.add(new Mark(at, face, null, distance, mark));
                 } else {

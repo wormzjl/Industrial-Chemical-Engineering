@@ -95,8 +95,9 @@ final class FluidFacts {
      *  material of construction by name, after its members (absent: a clean, new carbon steel column).
      *  30 (batch 2026-11-17-three-phase-separator): a vessel geometry's {@code demister} after its boot length (absent:
      *  none). 34: burner fuel receivers use the established finite vessel records, keyed by burner identity.
-     * 35: heat units carry their built bypass policy and the fitted side's separate trim, absent as LEGACY and OFF. */
-    static final int SCHEMA=35;
+     * 35: heat units carry their built bypass policy and the fitted side's separate trim.
+     * 36: only current exchanger and column shapes and buffered furnace burners are supported. */
+    static final int SCHEMA=36;
     // Schema 31 belongs to the unmerged solute batch. Its additional facts cannot be read on this branch.
     static boolean readsSchema(int schema){return schema>=1 && schema<=SCHEMA && schema!=31;}
     /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 30. */
@@ -373,6 +374,10 @@ final class FluidFacts {
         // Schema 6: the column unit that holds the device (its identity); a record written before it is held by none.
         long suspendedBy=f.count(0);
         required(position,f,"device position");required(kind,f,"device kind");required(facing,f,"device facing");required(geometry,f,"device geometry");required(spec,f,"device spec");
+        if (!heat.isEmpty() && heat.getFirst().unit() == com.wormzjl.icheme.science.equipment.HeatSides.Unit.FIRED_HEATER
+                && heat.getFirst().side() == com.wormzjl.icheme.science.equipment.HeatSides.Side.BURNER
+                && kind != TopologyCompiler.Kind.RESERVOIR)
+            throw f.invalid("registration " + id + ": furnace burner without a fuel receiver");
         if((kind==TopologyCompiler.Kind.PUMP||kind==TopologyCompiler.Kind.COMPRESSOR)&&ports.isEmpty()){
             if(removed==null)throw f.invalid("registration "+id+": a one-block "+kind.name().toLowerCase(Locale.ROOT)+", which this build no longer has");
             removed.add(kind.name().toLowerCase(Locale.ROOT)+" "+id+" at "+position.x()+", "+position.y()+", "+position.z());return null;
@@ -410,8 +415,10 @@ final class FluidFacts {
         required(unit,f,"heat unit");required(side,f,"heat unit side");
         if(fans>HeatUnit.MAXIMUM_FANS)throw f.invalid("heat unit fans "+fans);
         var type=f.name(com.wormzjl.icheme.science.equipment.ExchangerType.class,com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD);
+        boolean exchanger = unit == com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER;
         var bypass=f.name(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.class,
-                com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.LEGACY);
+                exchanger ? null : com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.NONE);
+        if (bypass == null) throw f.invalid("exchanger without a saved bypass layout");
         var trim=f.record(HeatUnit.Control.OFF,q->{
             var mode=q.name(HeatUnit.Mode.class,HeatUnit.Mode.OFF);double target=q.f64(0),lowLimit=q.f64(0),share=q.f64(0);
             return valid(q,"exchanger bypass trim",()->new HeatUnit.Control(mode,target,lowLimit,share));

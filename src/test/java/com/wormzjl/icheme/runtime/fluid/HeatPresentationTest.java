@@ -162,53 +162,6 @@ class HeatPresentationTest {
         assertNull(shown.lines(),"an air cooler has no lines");
     }
 
-    /**
-     * An exchanger's tube side held at an outlet temperature asks for a bypass: its lines list the three parts the design asks
-     * for, each in its report's state, a tee with its temperature and the valve with its flow. On complete lines the bypass
-     * valve acts, its effort the share of the side's feed it passes; on lines not complete the internal bypass acts. The
-     * shell side's ports are listed too, empty while its island has not been read.
-     */
-    @Test void anExchangersLinesCarryEachPartsStateAndStream() {
-        var tube=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.TUBE,DEFINITION.area(),11).withControl(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,330,0,0));
-        var shell=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,DEFINITION.area(),10);
-        var island=bay(new HeatUnit(HeatSides.Unit.AIR_COOLER,HeatSides.Side.PROCESS,DEFINITION.area(),0));var graph=island.graph();
-        var own=graph.pipes().stream().filter(p->p.id()==PhysicalFluidTopology.sideIdentity(10)).findFirst().orElseThrow();
-        double through=island.lastResult().orElseThrow().averageMassFlows()[graph.pipes().indexOf(own)];
-        var registrations=new HashMap<Long,WorldTopologyLedger.Registration>();
-        registrations.put(10L,registration(side(10,DEFINITION.passage(),tube)));
-        registrations.put(11L,registration(side(11,DEFINITION.passage(),shell)));
-        registrations.put(50L,registration(plain(50,12,0,10,Kind.PIPE)));registrations.put(51L,registration(plain(51,13,0,10,Kind.PIPE)));registrations.put(52L,registration(plain(52,14,0,10,Kind.PIPE)));
-        var tee=new FluidView.State(130_000,358.15,1e-3,1,new double[]{1e-3,0,0},new double[3][model.componentCount()],com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,1e-3);
-        var views=Map.of(50L,new FluidView(50,1,0,0,"FULL",tee,0,List.of()),51L,new FluidView(51,1,0,0,"FULL",null,2.0,List.of()),52L,new FluidView(52,1,0,0,"FULL",tee,0,List.of()));
-        long a=net.minecraft.core.BlockPos.asLong(12,0,10),b=net.minecraft.core.BlockPos.asLong(13,0,10),c=net.minecraft.core.BlockPos.asLong(14,0,10);
-        var slots=List.of(new AssemblyReport.SlotReport(ExchangerBlueprint.EXCHANGER,AssemblyReport.State.OK,0,AssemblyReport.NONE,""),
-                new AssemblyReport.SlotReport(ExchangerBlueprint.inletTee(HeatSides.Side.TUBE),AssemblyReport.State.OK,a,AssemblyReport.NONE,""),
-                new AssemblyReport.SlotReport(ExchangerBlueprint.bypassValve(HeatSides.Side.TUBE),AssemblyReport.State.OK,b,AssemblyReport.NONE,""),
-                new AssemblyReport.SlotReport(ExchangerBlueprint.outletTee(HeatSides.Side.TUBE),AssemblyReport.State.OK,c,AssemblyReport.NONE,""));
-        var view=new FluidView.Heat("EXCHANGER","TUBE",true,330,-1e6,null,null,null,null,null,.25);
-        var complete=HeatPresentation.complete(view,10,tube,own.heat(),source(registrations,island,Map.of(10L,new FluidWorldAuthority.Lines(FluidWorldAuthority.Lines.Status.COMPLETE,0,51,slots)),views));
-        assertEquals(List.of("TUBE_INLET","TUBE_OUTLET","SHELL_INLET","SHELL_OUTLET"),complete.ports().stream().map(FluidView.Port::role).toList());
-        assertNull(complete.port("SHELL_INLET").temperature(),"the shell's island is not read");
-        var lines=complete.lines();assertEquals("COMPLETE",lines.status());
-        assertEquals(List.of("tube_inlet_tee","tube_bypass_valve","tube_outlet_tee"),lines.parts().stream().map(FluidView.Part::slot).toList());
-        assertEquals(358.15,lines.part("tube_inlet_tee").temperature());assertNull(lines.part("tube_inlet_tee").massFlow());
-        assertEquals(2.0,lines.part("tube_bypass_valve").massFlow());assertNull(lines.part("tube_bypass_valve").temperature());
-        assertEquals("bypass_valve",complete.actuator());assertEquals(2/(2+through),complete.effort(),1e-12);
-        // Lines short of a part: the internal bypass acts, at the share it holds; the part missing in red, with its detail.
-        var missing=List.of(slots.get(1),new AssemblyReport.SlotReport(ExchangerBlueprint.bypassValve(HeatSides.Side.TUBE),AssemblyReport.State.MISSING,AssemblyReport.NONE,b,"terminal"));
-        var checked=HeatPresentation.complete(view,10,tube,own.heat(),source(registrations,island,Map.of(10L,new FluidWorldAuthority.Lines(FluidWorldAuthority.Lines.Status.CHECKED,2,0,missing)),views));
-        assertEquals("CHECKED",checked.lines().status());assertEquals(2,checked.lines().missing());
-        assertEquals("MISSING",checked.lines().part("tube_bypass_valve").state());assertEquals("terminal",checked.lines().part("tube_bypass_valve").detail());assertEquals(b,checked.lines().part("tube_bypass_valve").at());
-        assertEquals("NOT_VALIDATED",checked.lines().part("tube_outlet_tee").state(),"a slot the report does not hold");
-        assertEquals("bypass",checked.actuator());assertEquals(.25,checked.effort());
-        // The shell side, its own control off, still draws the tube side's lines; its status says it asks for none.
-        var fromShell=HeatPresentation.complete(new FluidView.Heat("EXCHANGER","SHELL",true,300,1e6,null,null,null,null,null,0.0),11,shell,null,
-                source(registrations,island,Map.of(10L,new FluidWorldAuthority.Lines(FluidWorldAuthority.Lines.Status.COMPLETE,0,51,slots)),views));
-        assertEquals("NONE",fromShell.lines().status());assertEquals(3,fromShell.lines().parts().size());assertEquals("OK",fromShell.lines().part("tube_bypass_valve").state());
-        assertEquals(List.of("SHELL_INLET","SHELL_OUTLET","TUBE_INLET","TUBE_OUTLET"),fromShell.ports().stream().map(FluidView.Port::role).toList());
-        // Neither side asks for lines: none.
-        assertNull(HeatPresentation.complete(view,10,tube.withControl(HeatUnit.Control.OFF),own.heat(),source(registrations,island,Map.of(),views)).lines());
-    }
     @Test void fittedSidePublishesItsExactTieInSamplesAndSeparateNozzleSamplesFromEitherMenu() {
         var policy=EquipmentShape.ExchangerBypass.TUBE_PAIRED;
         var trim=new HeatUnit.Control(HeatUnit.Mode.OFF,0,0,.2);

@@ -50,43 +50,6 @@ class EquipmentLayoutGoldenTest {
     }
 
     @Test
-    void fittedBypassesKeepTheExistingNozzlesAndClearTheEquipmentAtEveryHeading() {
-        var design = UnitDesign.of(Kind.EXCHANGER);
-        for (var type : ExchangerType.CATALOG)
-            for (var heading : Heading.values())
-                for (double diameter : new double[]{design.minSize(), design.maxSize()})
-                    for (int length : new int[]{design.minLength(diameter), design.maxLength(diameter)})
-                        for (int height : new int[]{design.minSupport(diameter, length), design.maxSupport()}) {
-                            var legacy = EquipmentShape.unit(Kind.EXCHANGER, diameter, length, heading, height).withExchangerType(type);
-                            assertNull(ExchangerBypassRoute.of(legacy));
-                            assertNull(ExchangerBypassRoute.of(legacy.withExchangerBypass(ExchangerBypass.NONE)));
-                            for (var side : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL)) {
-                                var shape = legacy.withExchangerBypass(side);
-                                var route = ExchangerBypassRoute.of(shape);
-                                var layout = ShapeRasterizer.layout(legacy);
-                                assertEquals(ShapeRasterizer.ports(legacy), ShapeRasterizer.ports(shape));
-                                assertEquals(layout.shell(), ShapeRasterizer.layout(shape).shell());
-                                assertEquals(layout.interior(), ShapeRasterizer.layout(shape).interior());
-                                assertEquals(-1, route.exchangerValveIndex());
-                                var reserved = route.reservedCells();
-                                assertEquals(reserved.size(), new HashSet<>(reserved).size(), shape.toString());
-                                assertTrue(Collections.disjoint(layout.shell(), reserved), shape.toString());
-                                assertTrue(Collections.disjoint(layout.interior(), reserved), shape.toString());
-                                assertTrue(reserved.stream().allMatch(cell -> cell.y() >= 0), shape.toString());
-                                assertTrue(Collections.disjoint(reserved, List.of(route.feedFace().from(route.feed()),
-                                        route.productFace().from(route.product()))), shape.toString());
-                                var valve = route.pipes().get(route.valveIndex());
-                                assertEquals(route.valveOutlet(), valve.facing().from(route.valve()));
-                                assertEquals(route.valveInlet(), valve.facing().opposite().from(route.valve()));
-                                assertEquals(2, Integer.bitCount(valve.joints()), shape.toString());
-                                assertEquals(3, Integer.bitCount(route.pipes().getFirst().joints()), shape.toString());
-                                assertEquals(3, Integer.bitCount(route.pipes().getLast().joints()), shape.toString());
-                                assertEquals(2, Arrays.stream(route.nozzleOutside(shape)).filter(od -> od > 0).count());
-                            }
-                        }
-    }
-
-    @Test
     void pairedStationsFitTheGridWithoutMovingNozzlesOrBlockingPlantConnections() {
         var design = UnitDesign.of(Kind.EXCHANGER);
         for (var type : ExchangerType.CATALOG)
@@ -104,7 +67,6 @@ class EquipmentLayoutGoldenTest {
         var shape = original.withExchangerBypass(side);
         var label = shape.toString();
         var route = ExchangerBypassRoute.of(shape);
-        assertTrue(route.paired(), label);
         var layout = ShapeRasterizer.layout(shape);
         var ports = ShapeRasterizer.ports(shape);
         assertEquals(ShapeRasterizer.ports(original), ports, label);
@@ -213,7 +175,7 @@ class EquipmentLayoutGoldenTest {
     @Test
     void minimumBypassPreviewConnectsTheValveToBothPipeFacesAtBothDetailLevels() {
         var shape = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2);
-        for (var side : List.of(ExchangerBypass.TUBE, ExchangerBypass.SHELL)) {
+        for (var side : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
             var route = ExchangerBypassRoute.of(shape.withExchangerBypass(side));
             var valve = route.valve();
             for (var detail : RenderDetail.values()) {

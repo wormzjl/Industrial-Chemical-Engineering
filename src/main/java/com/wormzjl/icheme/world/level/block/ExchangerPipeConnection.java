@@ -25,25 +25,13 @@ public final class ExchangerPipeConnection {
         return id(code) == null ? null : FACES[(code - 1) % FACES.length];
     }
 
-    public static int encode(ExchangerPlantPorts.Id id, ExchangerBypassRoute.Face face, boolean paired) {
-        return (paired ? 1 : 1 + TERMINAL_CODES) + id.ordinal() * FACES.length + face.ordinal();
-    }
-
-    /** Line-tool and joint behaviour belongs to paired stations only. */
-    public static int paired(int code) {
-        return code <= TERMINAL_CODES ? code : ORDINARY;
-    }
-
-    /** The same plant role and face for both station types when drawing a terminal. */
-    public static int terminal(int code) {
-        if (code > TERMINAL_CODES && code <= 2 * TERMINAL_CODES) return code - TERMINAL_CODES;
-        return id(code) == null ? ORDINARY : code;
+    public static int encode(ExchangerPlantPorts.Id id, ExchangerBypassRoute.Face face) {
+        return 1 + id.ordinal() * FACES.length + face.ordinal();
     }
 
     /** Placement binds the blocks before recording their ownership. Publish the derived tag after both exist. */
     static void sync(ServerLevel level, BlockPos origin, ExchangerBypassRoute route) {
         for (int i = 0; i < route.pipes().size(); i++) {
-            if (!route.paired() && i != 0 && i != route.pipes().size() - 1) continue;
             var at = EquipmentBypass.at(origin, route.pipes().get(i).cell());
             if (level.getBlockEntity(at) instanceof FluidDeviceBlockEntity entity)
                 entity.refreshExchangerConnection();

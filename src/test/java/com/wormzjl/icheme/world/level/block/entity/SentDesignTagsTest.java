@@ -89,7 +89,7 @@ class SentDesignTagsTest {
         assertEquals(specs, read.shape().trays().designSpecs());
 
         saved.remove("DesignerSpecs");
-        assertEquals(ColumnDesignSpecs.EMPTY, EquipmentShellBlockEntity.readShape(saved).shape().trays().designSpecs());
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(saved));
     }
 
     /** A design written with no count and no member is one unit, the block's own; a calculator's untagged design reads with no tag. */
@@ -178,9 +178,16 @@ class SentDesignTagsTest {
                 for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
                     if (line.isBlank()) continue;
                     var entry = TagParser.parseTag(line);
+                    var saved = entry.getCompound("Saved");
                     var list = new ListTag();
-                    list.add(entry.getCompound("Saved"));
+                    list.add(saved);
                     var read = SentDesignTags.read(list);
+                    var shape = saved.getCompound("Shape");
+                    if (shape.getString("Kind").equalsIgnoreCase("exchanger") && !shape.contains("ExchangerBypass")
+                            || shape.getString("Kind").equalsIgnoreCase("column") && !shape.contains("DesignerSpecs")) {
+                        assertFalse(read.whole(), file + ": obsolete design was accepted");
+                        continue;
+                    }
                     assertTrue(read.whole(), file + ": " + read.repairs());
                     // Counts written before the water trim's read one trim shell.
                     var expected = UNITS_BEFORE_TRIM.matcher(entry.getString("Expected")).replaceAll("$1, trim=1]");
@@ -193,7 +200,7 @@ class SentDesignTagsTest {
                     if (!expected.contains("material=")) expected = expected.replaceAll("(still=BatchStillOptions\\[[^\\]]*\\])\\], column=", "$1, material=CARBON_STEEL], column=");
                     // Shape fields 14: a design stored before the demister has none.
                     if (!expected.contains("demister=")) expected = expected.replaceAll("(material=[A-Z_]+)\\], column=", "$1, demister=false], column=");
-                    if (!expected.contains("exchangerBypass=")) expected = expected.replaceAll("(demister=(?:true|false))\\], column=", "$1, exchangerBypass=LEGACY], column=");
+                    if (!expected.contains("exchangerBypass=")) expected = expected.replaceAll("(demister=(?:true|false))\\], column=", "$1, exchangerBypass=NONE], column=");
                     var design = read.designs().getFirst();
                     if (!expected.contains("exchangers=Exchangers[") && design.shape().trays() != null && design.shape().trays().components() != null) {
                         var pattern = java.util.regex.Pattern.compile("(units=Units\\[condenser=\\d+, kettle=\\d+, coolers=\\[[0-9, ]*\\], trim=\\d+\\])\\]");

@@ -16,7 +16,6 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
-import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -62,13 +61,12 @@ public final class ColumnDesignTags {
         int[] trays = tag.getIntArray("Trays");
         if (trays.length > ColumnTrays.MAX_ENCODED) throw new IllegalArgumentException("design trays overlong");
         var operating = savedOperating(tag, "Operating");
-        var layout = withSpecs(ColumnTrays.decode(trays).withComponents(saved(tag).resolve(repairs)), tag, repairs);
+        var layout = ColumnTrays.decode(trays).withComponents(saved(tag).resolve(repairs)).withDesignSpecs(readSpecs(tag));
         return new ColumnDesign(layout.withOperating(operating == null ? null : operating.resolve(layout.trays(), repairs)),
                 tag.getDouble("Diameter"));
     }
 
     static void writeSpecs(CompoundTag tag, ColumnDesignSpecs specs) {
-        if (specs.parts().isEmpty()) return;
         var list = new ListTag();
         var slots = new ArrayList<>(specs.parts().keySet());
         slots.sort(Comparator.comparing(Slot::part).thenComparingInt(Slot::index));
@@ -88,19 +86,9 @@ public final class ColumnDesignTags {
         tag.put(DESIGNER_SPECS, list);
     }
 
-    static ColumnTrays withSpecs(ColumnTrays trays, CompoundTag tag, Consumer<String> repairs) {
-        if (!tag.contains(DESIGNER_SPECS)) return trays;
-        try {
-            return trays.withDesignSpecs(readSpecs(tag));
-        } catch (IllegalArgumentException invalid) {
-            repairs.accept("designer specifications unavailable: " + invalid.getMessage());
-            return trays;
-        }
-    }
-
-    private static ColumnDesignSpecs readSpecs(CompoundTag tag) {
+    static ColumnDesignSpecs readSpecs(CompoundTag tag) {
         if (!(tag.get(DESIGNER_SPECS) instanceof ListTag list) || list.size() > ColumnDesignSpecs.MAX_PARTS)
-            throw new IllegalArgumentException("invalid parts list");
+            throw new IllegalArgumentException("Missing or invalid column designer specifications");
         var parts = new HashMap<Slot, ColumnDesignSpecs.Part>();
         for (var element : list) {
             if (!(element instanceof CompoundTag entry) || !entry.contains("Part", Tag.TAG_STRING)
@@ -146,15 +134,15 @@ public final class ColumnDesignTags {
         var splits = new ListTag();
         for (var p : point.pumparounds()) splits.add(StringTag.valueOf(p.split().name()));
         tag.put("PumparoundSplits", splits);
+        var hydraulics = new CompoundTag();
         if (point.hydraulics() != null) {
             var reference = point.hydraulics();
-            var hydraulics = new CompoundTag();
             hydraulics.putDouble("Diameter", reference.diameter());
             hydraulics.putDouble("TotalPressureDrop", reference.totalPressureDropPascal());
             hydraulics.putDouble("MaximumFloodFraction", reference.maximumFloodFraction());
             hydraulics.putInt("MaximumFloodTray", reference.maximumFloodTray());
-            tag.put("Hydraulics", hydraulics);
         }
+        tag.put("Hydraulics", hydraulics);
         return tag;
     }
 
@@ -167,8 +155,10 @@ public final class ColumnDesignTags {
         if (!parent.contains(key)) return null;
         var tag = parent.contains(key, Tag.TAG_COMPOUND) ? parent.getCompound(key) : new CompoundTag();
         int limit = com.wormzjl.icheme.science.column.v3.V3ComponentBasis.MAX_COMPONENTS + 1;
+        if (!tag.contains("Hydraulics", Tag.TAG_COMPOUND))
+            throw new IllegalArgumentException("Missing column hydraulic reference field");
         var hydraulics = tag.getCompound("Hydraulics");
-        var reference = tag.contains("Hydraulics") ? new ShapeRepair.SavedHydraulics(number(hydraulics, "Diameter"),
+        var reference = !hydraulics.isEmpty() ? new ShapeRepair.SavedHydraulics(number(hydraulics, "Diameter"),
                 number(hydraulics, "TotalPressureDrop"), number(hydraulics, "MaximumFloodFraction"),
                 hydraulics.contains("MaximumFloodTray", Tag.TAG_INT) ? hydraulics.getInt("MaximumFloodTray") : 0) : null;
         return new ShapeRepair.SavedOperating(tag.getString("Package"), tag.getString("Assay"), strings(tag, "Components", limit), readDoubles(tag, "Feed", limit),

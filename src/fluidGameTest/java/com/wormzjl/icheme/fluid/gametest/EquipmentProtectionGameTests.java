@@ -38,70 +38,6 @@ import java.util.function.Consumer;
 public final class EquipmentProtectionGameTests {
     private EquipmentProtectionGameTests() {}
 
-    @GameTest(template = "empty", timeoutTicks = 100, batch = "equipment-exchanger-bypass")
-    public static void exchangerBypassAdmitsTheWholeBuildAndRemovesOnlyItsOriginalPipes(GameTestHelper helper) {
-        var level = helper.getLevel();
-        var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
-        var origin = helper.absolutePos(new BlockPos(8, 8, 8));
-        var shape = EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER, .5, 2, EquipmentShape.Heading.NORTH, 2)
-                .withExchangerType(ExchangerType.CROSSFLOW).withExchangerBypass(EquipmentShape.ExchangerBypass.SHELL);
-        var route = ExchangerBypassRoute.of(shape);
-        var vessel = new EquipmentStructure.Vessel(origin, shape);
-        for (var cell : route.reservedCells()) level.getChunkAt(origin.offset(cell.x(), cell.y(), cell.z()));
-        var player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 7805), "ExchangerFitter"));
-        player.setGameMode(GameType.SURVIVAL);
-        player.setPos(origin.getCenter());
-        var valve = route.valve();
-        var valveAt = origin.offset(valve.x(), valve.y(), valve.z());
-        var keyedOrigin = Positions.of(level, origin);
-        Runnable build = () -> EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, "", Integer.MAX_VALUE, player);
-        level.setBlock(valveAt, Blocks.STONE.defaultBlockState(), 3);
-        helper.assertTrue(refused(build), "A blocked valve refuses the whole build");
-        helper.assertTrue(level.getBlockState(vessel.controller()).isAir() && world.structure(keyedOrigin) == null,
-                "A refusal leaves no equipment cells or construction facts");
-        level.removeBlock(valveAt, false);
-        helper.assertTrue(refused(build), "Missing parts refuse the whole build");
-        player.getInventory().setItem(0, new ItemStack(ModItems.FLUID_PIPE.get(), route.pipes().size()));
-        player.getInventory().setItem(1, new ItemStack(ModItems.PRESSURE_CONTROL_VALVE.get()));
-        player.getInventory().setItem(2, new ItemStack(ModItems.FLOWMETER.get()));
-        player.getInventory().setItem(3, new ItemStack(Blocks.IRON_BARS, route.supports().size()));
-        build.run();
-        var held = world.structure(keyedOrigin);
-        helper.assertTrue(held.bypassPipes().size() == route.pipes().size(), "Every pipe has a saved owned identity");
-        for (var port : ExchangerPlantPorts.of(shape, route)) {
-            if (!ExchangerPlantPorts.fitted(shape, port.id())) continue;
-            var cell = port.cell();
-            var at = origin.offset(cell.x(), cell.y(), cell.z());
-            var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(at);
-            int marker = pipe.getUpdateTag(level.registryAccess()).getByte("PairedExchangerPort");
-            int terminal = ExchangerPipeConnection.terminal(marker);
-            helper.assertTrue(pipe.exchangerConnection() == ExchangerPipeConnection.ORDINARY
-                            && ExchangerPipeConnection.id(terminal) == port.id()
-                            && ExchangerPipeConnection.face(terminal).name().equals(port.face().name()),
-                    "The original single-valve tie carries its decal without paired station attachment rules");
-        }
-        long valveId = held.bypassPipes().get(route.valveIndex());
-        var control = (FlowControl.ControlValve) world.registrations().get(valveId).device().control();
-        helper.assertTrue(FluidDeviceBlock.hasPressureValve(level.getBlockState(valveAt))
-                && held.bypassMeter().equals(control.sensor()) && control.massTarget() == 0,
-                "The fitted valve points down the branch and selects the real installed flowmeter");
-        for (int slot = 0; slot < 4; slot++)
-            helper.assertTrue(player.getInventory().getItem(slot).isEmpty(), "The build uses its actual parts");
-        var replaced = route.pipes().get(1).cell();
-        var replacementAt = origin.offset(replaced.x(), replaced.y(), replaced.z());
-        level.removeBlock(replacementAt, false);
-        level.setBlock(replacementAt, ModBlocks.FLUID_PIPE.get().defaultBlockState(), 3);
-        long replacement = world.at(Positions.of(level, replacementAt)).orElseThrow().device().id();
-        helper.assertTrue(replacement != held.bypassPipes().get(1), "The player pipe has an independent identity");
-        EquipmentDeconstruction.remove(player, level, vessel);
-        helper.assertTrue(level.getBlockState(vessel.controller()).isAir() && level.getBlockState(valveAt).isAir()
-                && world.structure(keyedOrigin) == null, "Deconstruction removes all owned hardware");
-        helper.assertTrue(world.at(Positions.of(level, replacementAt)).orElseThrow().device().id() == replacement,
-                "Deconstruction preserves the replacement");
-        level.removeBlock(replacementAt, false);
-        helper.succeed();
-    }
-
     @GameTest(template = "empty", timeoutTicks = 100, batch = "equipment-exchanger-paired")
     public static void pairedExchangerBuildsBothValvesAndProtectsThePlantConnection(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -145,21 +81,6 @@ public final class EquipmentProtectionGameTests {
                     "Only the lowest segment of each installed station post has a base plate");
             helper.assertTrue(!level.setBlock(at, Blocks.STONE.defaultBlockState(), 3), "The station owns its steel support");
         }
-        // Add one fixture post saved by the previous build and a neighbouring ordinary iron bar.
-        var legacyPost = origin.offset(-2, -1, -2);
-        var unrelatedBar = legacyPost.east();
-        var ironBars = Blocks.IRON_BARS.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true);
-        level.setBlock(legacyPost, ironBars, 3);
-        level.setBlock(unrelatedBar, ironBars, 3);
-        var supportCells = new ArrayList<>(held.bypassSupports());
-        supportCells.add(legacyPost.subtract(origin).asLong());
-        world.structure(keyedOrigin, WorldTopologyLedger.Structure.of(shape, Paint.DEFAULT, "",
-                held.bypassPipes(), held.bypassMeter(), supportCells));
-        EquipmentStructure.refreshBypassSupports(level, world, level.getChunkAt(legacyPost));
-        var projected = level.getBlockState(legacyPost);
-        helper.assertTrue(projected.is(ModBlocks.EXCHANGER_PIPE_SUPPORT.get()) && projected.getValue(ExchangerPipeSupportBlock.BASE)
-                        && projected.getValue(BlockStateProperties.WATERLOGGED) && level.getBlockState(unrelatedBar).is(Blocks.IRON_BARS),
-                "Refreshing a saved iron-bar post preserves its water and leaves ordinary bars alone");
         assertPairedPipeAnchors(helper, origin, shape, route);
         for (int index : new int[]{route.exchangerValveIndex(), route.valveIndex()}) {
             var pipe = route.pipes().get(index);
@@ -184,7 +105,7 @@ public final class EquipmentProtectionGameTests {
         long externalId = world.at(Positions.of(level, firstPipe)).orElseThrow().device().id();
         EquipmentDeconstruction.remove(player, level, vessel);
         helper.assertTrue(world.structure(keyedOrigin) == null, "Deconstruction removes the paired station record");
-        for (long packed : supportCells)
+        for (long packed : held.bypassSupports())
             helper.assertTrue(level.getBlockState(origin.offset(BlockPos.of(packed))).isAir(), "Every owned steel support was removed");
         for (var pipe : route.pipes()) {
             var cell = pipe.cell();
@@ -194,7 +115,6 @@ public final class EquipmentProtectionGameTests {
         helper.assertTrue(world.at(Positions.of(level, firstPipe)).orElseThrow().device().id() == externalId,
                 "The independently installed plant feed pipe remains");
         level.removeBlock(firstPipe, false);
-        level.removeBlock(unrelatedBar, false);
         helper.succeed();
     }
 

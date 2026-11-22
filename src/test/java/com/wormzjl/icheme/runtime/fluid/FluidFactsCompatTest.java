@@ -174,7 +174,7 @@ class FluidFactsCompatTest {
      * Facts schema 30: a spec's demister survives an exact load and a facts-only rebuild, and round-trips the facts record;
      * an image written before it (schema 29) reads every vessel without one.
      */
-    @Test void aDemisterSurvivesBothLoadsAndAnOlderImageReadsNone() throws IOException {
+    @Test void aDemisterSurvivesBothLoads() throws IOException {
         var world=corpusWorld();var saved=image(world);
         assertEquals(1,demisters(world.ledger.snapshot()));
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG))) {
@@ -186,8 +186,6 @@ class FluidFactsCompatTest {
         var section=FluidFacts.section(f->FluidFacts.registration(f,registration));
         var read=FluidFacts.read(section,0,section.length,"a drum with a demister",r->FluidFacts.registration(r,null));
         assertEquals(registration.spec(),read.spec());assertTrue(read.spec().geometry().demister());
-        var older=load(read(CORPUS.resolve("schema-29")),key->key.on(model),CATALOG).world().orElseThrow();
-        assertEquals(0,demisters(older),"a spec written before schema 30 has no demister");
     }
     /**
      * Facts schema 28 (batch 2026-11-15-supercritical-fluids, S8): a plunger pump casing, a PP-10 (10 m³/h at 300 rpm, relief
@@ -216,38 +214,23 @@ class FluidFactsCompatTest {
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG)))
             assertEquals(expected,plungerPumps(restored.world().orElseThrow()),restored.route()+": the plunger pumps as saved");
     }
-    /**
-     * Batch 2026-11-18-water-intake-outfall, option A: a saved gas intake (wet air) and a saved water intake each stand again
-     * as their own block, chosen by {@code FluidWorldAuthority.waterIntake} from their stored contents alone, and no saved
-     * byte of a gas intake moves: the gas intake of an image written before this batch (schema 30) re-encodes to the same
-     * bytes. The gas intake placed today draws the air with carbon dioxide (batch 2026-11-18-co2-column-input): the saved one
-     * keeps its own air, a fact, and the new one differs from it only by the carbon dioxide its nitrogen gave up.
-     */
-    @Test void aSavedGasIntakeAndASavedWaterIntakeStandAgainAsTheirOwnBlocks() throws IOException {
-        var older=load(read(CORPUS.resolve("schema-30")),key->key.on(model),CATALOG).world().orElseThrow();
-        var gas=older.active().values().stream().filter(FluidWorldAuthority::gasIntake).toList();
-        assertEquals(1,gas.size(),"the schema-30 corpus world has one gas intake");
-        var saved=gas.getFirst();
-        assertFalse(FluidWorldAuthority.waterIntake(saved),"wet air stands as the gas intake");
-        var bytes=FluidFacts.section(f->FluidFacts.registration(f,saved));
-        var reread=FluidFacts.read(bytes,0,bytes.length,"a gas intake",r->FluidFacts.registration(r,null));
-        assertArrayEquals(bytes,FluidFacts.section(f->FluidFacts.registration(f,reread)),"a gas intake's record re-encodes byte for byte");
-        var today=Placement.intake(saved.device().id(),saved.device().position(),saved.device().facing(),saved.device().geometry().diameter(),model);
-        assertEquals(saved.device(),today.device(),"the gas intake placed today is the same device");
-        var ids=model.components();double[] was=saved.spec().composition(),now=today.spec().composition();
-        int co2=ids.indexOf("CarbonDioxide"),nitrogen=ids.indexOf("Nitrogen");
-        assertEquals(0,was[co2],"the saved air holds no carbon dioxide");
-        assertTrue(now[co2]>0,"the new air holds carbon dioxide");
-        for(int i=0;i<ids.size();i++)if(i!=co2&&i!=nitrogen)assertEquals(was[i],now[i],"only nitrogen and carbon dioxide move: "+ids.get(i));
-        assertEquals(was[nitrogen],now[nitrogen]+now[co2],1e-15,"the carbon dioxide is nitrogen's");
-        assertTrue(FluidWorldAuthority.gasIntake(today),"the new air stands as the gas intake");
-        var water=Placement.waterIntake(9,saved.device().position(),saved.device().facing(),.05,CATALOG,false);
-        var section=FluidFacts.section(f->FluidFacts.registration(f,water));
-        var back=FluidFacts.read(section,0,section.length,"a water intake",r->FluidFacts.registration(r,null));
-        assertEquals(water.spec(),back.spec());assertEquals(water.device(),back.device());
-        assertTrue(FluidWorldAuthority.waterIntake(back),"stored water stands as the water intake");
+    @Test void gasAndWaterIntakesKeepTheirOwnBlockKindOnRead() {
+        var position = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, -40);
+        var intake = Placement.intake(8, position, Direction.EAST, .05, model);
+        var gasBytes = FluidFacts.section(f -> FluidFacts.registration(f, intake));
+        var gas = FluidFacts.read(gasBytes, 0, gasBytes.length, "gas intake", r -> FluidFacts.registration(r, null));
+        assertTrue(FluidWorldAuthority.gasIntake(gas));
+        assertFalse(FluidWorldAuthority.waterIntake(gas));
+        assertArrayEquals(gasBytes, FluidFacts.section(f -> FluidFacts.registration(f, gas)));
+
+        var water = Placement.waterIntake(9, position, Direction.EAST, .05, CATALOG, false);
+        var waterBytes = FluidFacts.section(f -> FluidFacts.registration(f, water));
+        var back = FluidFacts.read(waterBytes, 0, waterBytes.length, "water intake", r -> FluidFacts.registration(r, null));
+        assertEquals(water.spec(), back.spec());
+        assertEquals(water.device(), back.device());
+        assertTrue(FluidWorldAuthority.waterIntake(back));
         assertFalse(FluidWorldAuthority.gasIntake(back));
-        assertFalse(back.device().generatorEnabled(),"its switch is a saved fact");
+        assertFalse(back.device().generatorEnabled());
     }
     /** Facts schema 27 (batch 2026-11-15-fluid-interfaces, W2): a gas intake, the atmosphere as a generator ({@code ambient}), on a dead-end pipe. */
     private static void intake(EventPathWorld world) {
@@ -291,7 +274,7 @@ class FluidFactsCompatTest {
      * of another material round-trips the facts record; an older image reads every wall new and clean and every spec carbon
      * steel; a damaged entry (a negative loss, a deposit above the cap, a duplicate device) refuses the section.
      */
-    @Test void wallFactsAndMaterialsSurviveBothLoadsAndAnOlderImageReadsNewWalls() throws IOException {
+    @Test void wallFactsAndMaterialsSurviveBothLoads() throws IOException {
         var world=corpusWorld();var saved=image(world);var expected=walls(world.ledger.snapshot());
         assertFalse(expected.isEmpty());
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG)))
@@ -301,9 +284,6 @@ class FluidFactsCompatTest {
         var read=FluidFacts.read(section,0,section.length,"a stainless registration",r->FluidFacts.registration(r,null));
         assertEquals(registration.spec(),read.spec());assertEquals(Metallurgy.STAINLESS_STEEL,read.spec().metallurgy());
         assertNotEquals(registration.spec(),registration.spec().withMetallurgy(Metallurgy.CARBON_STEEL),"the material is part of the spec's identity");
-        var older=load(read(CORPUS.resolve("schema-27")),key->key.on(model),CATALOG).world().orElseThrow();
-        assertTrue(older.integrity().isEmpty(),"a world written before schema 29 has new, clean walls");
-        assertTrue(older.active().values().stream().allMatch(r->r.spec().metallurgy()==Metallurgy.CARBON_STEEL),"a spec written before schema 29 is carbon steel");
         // The section alone: a valid entry reads; a damaged one refuses as its neighbours do.
         var good=FluidFacts.section(f->new IntegritySection().write(f,world.ledger.snapshot()));
         var builder=FluidFacts.World.builder();FluidFacts.read(good,0,good.length,"walls",r->{new IntegritySection().read(r,builder);return null;});
@@ -322,16 +302,13 @@ class FluidFactsCompatTest {
      * rebuild; a unit written before them (schema 27) is a clean, new carbon steel column; a material this build does not
      * know refuses the section.
      */
-    @Test void aColumnsWearSurvivesBothLoadsAndAnOlderImageReadsACleanCarbonSteelColumn() throws IOException {
+    @Test void aColumnsWearSurvivesBothLoads() throws IOException {
         var world=corpusWorld();var saved=image(world);var unit=world.ledger.columns().values().iterator().next();
         assertEquals(.6,unit.trayFouling(),0);assertEquals(1.25,unit.wallLoss(),0);assertEquals(Metallurgy.STAINLESS_STEEL,unit.material());
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG))) {
             var back=restored.world().orElseThrow().columns().get(unit.id());
             assertEquals(.6,back.trayFouling(),0,restored.route().toString());assertEquals(1.25,back.wallLoss(),0);assertEquals(Metallurgy.STAINLESS_STEEL,back.material());
         }
-        var older=load(read(CORPUS.resolve("schema-27")),key->key.on(model),CATALOG).world().orElseThrow();
-        assertFalse(older.columns().isEmpty());
-        for(var u:older.columns().values()){assertEquals(0,u.trayFouling(),0);assertEquals(0,u.wallLoss(),0);assertEquals(Metallurgy.CARBON_STEEL,u.material());}
         // The section alone: the unit reads back; its material renamed to one this build does not know refuses it.
         var good=FluidFacts.section(f->new ColumnFacts().write(f,world.ledger.snapshot()));
         var builder=FluidFacts.World.builder();FluidFacts.read(good,0,good.length,"columns",r->{new ColumnFacts().read(r,builder);return null;});
@@ -356,7 +333,7 @@ class FluidFactsCompatTest {
      * open, not rigid and without a gas blanket, while it stays built closed; its registration round-trips the facts record;
      * and the schema-25 image, written before the field, reads every vessel whole.
      */
-    @Test void aBreachedVesselSurvivesBothLoadsAndAnOlderImageReadsWhole() throws IOException {
+    @Test void aBreachedVesselSurvivesBothLoads() throws IOException {
         var world=corpusWorld();var saved=image(world);var active=world.ledger.snapshot().active();
         var registration=active.values().stream().filter(r->r.spec().breached()).findFirst().orElseThrow();long id=registration.device().id();
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG))) {
@@ -369,8 +346,6 @@ class FluidFactsCompatTest {
         var read=FluidFacts.read(section,0,section.length,"a breached registration",r->FluidFacts.registration(r,null));
         assertEquals(registration.spec(),read.spec());assertTrue(read.spec().breached());
         assertNotEquals(registration.spec(),registration.spec().withBreached(false),"the breach is part of the spec's identity");
-        var older=load(read(CORPUS.resolve("schema-25")),key->key.on(model),CATALOG).world().orElseThrow();
-        assertTrue(older.active().values().stream().noneMatch(r->r.spec().breached()),"a spec written before schema 26 is whole");
     }
     /** The vessels {@link #phases} fills: nitrogen over water, oil over water under their gas, boiling water, and oil over water in a blanketed drum with a pressure safety valve. */
     private long wetNitrogen,oilOverWater,boiling,guardedOil;
@@ -1312,12 +1287,11 @@ class FluidFactsCompatTest {
         assertEquals(1, reopened.committedRemovals.stream().filter(ids -> ids.contains(ordinary)).count());
     }
 
-    @Test void pendingRupturesSurviveRestartAndOldSavesHaveNone() throws IOException {
+    @Test void pendingRupturesSurviveRestart() throws IOException {
         var saved=image(corpusWorld());
         var position=new PhysicalFluidTopology.Position(EventPathWorld.DIM,3000,64,3000);
         var exact=load(saved,key->key.on(model),CATALOG).world().orElseThrow().builds().ruptures();
         assertEquals(2,exact.get(position).size());
-        assertTrue(load(read(CORPUS.resolve("schema-32")),key->key.on(model),CATALOG).world().orElseThrow().builds().ruptures().isEmpty());
     }
 
     @Test void aFurnaceReceiverKeepsItsChargeOnBothCheckpointRoutes() {
@@ -1343,32 +1317,20 @@ class FluidFactsCompatTest {
         }
     }
 
-    @Test void aLegacyBurnerUpgradesAtTheSameIdentityAfterAnEarlierEdit() {
-        var world = new EventPathWorld();
-        var nitrogen = FluidDeviceSpec.nitrogen(CATALOG).composition();
-        long id = world.ledger.nextIdentity();
-        var cell = new PhysicalFluidTopology.Position(EventPathWorld.DIM,2,64,0);
-        var inlet = new PhysicalFluidTopology.Port(cell,Direction.WEST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.VESSEL);
-        var heat = new HeatUnit(HeatSides.Unit.FIRED_HEATER,HeatSides.Side.BURNER,100,id+1);
-        var legacy = PhysicalFluidTopology.Device.builder(id,cell,Kind.VOID,Direction.NORTH,
-                new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),FlowControl.ControlValve.burner())
-                .ports(List.of(inlet)).heat(heat).build();
-        var spec = new FluidDeviceSpec(1,Burners.AIR,Burners.PRESSURE,nitrogen);
-        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(legacy,spec,0))),id+1,null);
-        world.runTo(20);
-        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(legacy,spec,1))),world.ledger.nextIdentity(),null);
-        var saved = load(image(world), key -> key.on(model), CATALOG);
-        assertEquals(FluidCheckpointStore.Route.EXACT, saved.route(), saved.reason());
-        var resumed = new EventPathWorld(1,saved.world().orElseThrow(),saved.checkpoint().islands());
-        assertEquals(1, resumed.ledger.events().size(), "the earlier edit survives restart");
-        var receiver = FluidWorldAuthority.bufferedBurner(id,cell,List.of(inlet),heat,nitrogen,Metallurgy.CARBON_STEEL,2);
-        resumed.registry.submit(List.of(new WorldTopologyLedger.Edit(id,receiver)),resumed.ledger.nextIdentity(),null);
-        resumed.runTo(40);
-        assertEquals(receiver, resumed.ledger.active().get(id), "the retained burner carries the new receiver");
-        assertTrue(resumed.ledger.events().isEmpty());
-        var restored = load(image(resumed), key -> key.on(model), CATALOG);
-        var inventory = assertInstanceOf(PassiveNetwork.Inventory.class, contents(restored.checkpoint()).get(id));
-        assertTrue(inventory.holdsNoAmounts(), "the upgrade creates no fuel");
+    @Test void aSavedFurnaceFireboxWithoutAReceiverIsRefused() {
+        long id = 1;
+        var cell = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 2, 64, 0);
+        var inlet = new PhysicalFluidTopology.Port(cell, Direction.WEST, PassiveNetwork.PhasePort.BULK,
+                PhysicalFluidTopology.ConnectionRole.VESSEL);
+        var burner = PhysicalFluidTopology.Device.builder(id, cell, Kind.VOID, Direction.NORTH,
+                        new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0),
+                        FlowControl.ControlValve.burner())
+                .ports(List.of(inlet)).heat(new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.BURNER, 100, id + 1)).build();
+        var registration = new WorldTopologyLedger.Registration(burner, FluidDeviceSpec.nitrogen(CATALOG), 0);
+        var section = FluidFacts.section(f -> FluidFacts.registration(f, registration));
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> FluidFacts.read(section, 0, section.length, "old firebox", r -> FluidFacts.registration(r, null)));
+        assertTrue(error.getMessage().contains("furnace burner without a fuel receiver"), error.getMessage());
     }
 
     /** A fresh receiver filled from a methane source, then isolated and saved with its internal valve shut. */
@@ -1397,7 +1359,7 @@ class FluidFactsCompatTest {
 
     void writeExchangerBypassFixture(Path target) throws IOException {
         write(image(exchangerBypassWorld(List.of(EquipmentShape.ExchangerBypass.NONE,
-                EquipmentShape.ExchangerBypass.TUBE,EquipmentShape.ExchangerBypass.SHELL))),target);
+                EquipmentShape.ExchangerBypass.TUBE_PAIRED,EquipmentShape.ExchangerBypass.SHELL_PAIRED))),target);
     }
 
     /** The installed bypass policies and their durable trim and ownership facts. */
@@ -1432,7 +1394,7 @@ class FluidFactsCompatTest {
                     var at=new PhysicalFluidTopology.Position(origin.dimension(),origin.x()+cell.x(),origin.y()+cell.y(),origin.z()+cell.z());
                     FlowControl law=new FlowControl.Passive();
                     if(cell.equals(route.valve()))law=new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,meter,1);
-                    if(route.paired()&&cell.equals(route.exchangerValve()))
+                    if(cell.equals(route.exchangerValve()))
                         law=new FlowControl.ControlValve(FlowControl.ValveSource.VOLUME_FLOW,200_000,0,.5,new UUID(2,policy.ordinal()),1);
                     var device=PhysicalFluidTopology.Device.builder(next,at,Kind.PIPE,Direction.valueOf(pipe.facing().name()),
                             new PipeResistance.Geometry(1,route.bore(),PipeResistance.DEFAULT_ROUGHNESS_METRES,0),law)
@@ -1448,30 +1410,6 @@ class FluidFactsCompatTest {
         }
         world.runTo(630);
         return world;
-    }
-
-    @Test void anExchangerKeepsItsFittedTrimAndFeedSettingThroughBothLoadRoutes() throws IOException {
-        var fixture=CORPUS.resolve("schema-35");
-        if(!Files.isDirectory(fixture))return; // The general corpus gate writes the missing fixture.
-        var installed=read(fixture);
-        for(var data:List.of(installed,edited(installed,core->core.putInt("StateFormat",Integer.MAX_VALUE)))) {
-            var saved=load(data,key->key.on(model),CATALOG).world().orElseThrow();
-            var heat=saved.active().values().stream().map(r->r.device().heat()).filter(h->h!=null&&h.fittedBypass()).toList();
-            assertEquals(2,heat.size());
-            for(var side:heat) {
-                var unit=(HeatSide)side.heatSide();
-                assertEquals(0,unit.bypass());
-                assertNull(unit.control());
-                if(side.side()==HeatSides.Side.TUBE) {
-                    assertEquals(HeatUnit.Mode.RATIO,side.control().mode());
-                    assertEquals(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,320,289,.25),side.trim());
-                } else assertEquals(new HeatUnit.Control(HeatUnit.Mode.DUTY,25000,0,.4),side.trim());
-            }
-            assertEquals(2,saved.builds().structures().values().stream().filter(s->s.bypassMeter()!=null&&!s.bypassPipes().isEmpty()).count());
-        }
-        var legacy=load(read(CORPUS.resolve("schema-33")),key->key.on(model),CATALOG).world().orElseThrow();
-        assertTrue(legacy.active().values().stream().map(r->r.device().heat()).filter(Objects::nonNull)
-                .allMatch(h->h.exchangerBypass()==EquipmentShape.ExchangerBypass.LEGACY&&h.trim().equals(HeatUnit.Control.OFF)));
     }
 
     @Test void pairedExchangerPoliciesKeepBothRegisteredValvesAndIndependentTrimThroughBothLoads() throws IOException {
@@ -1490,7 +1428,7 @@ class FluidFactsCompatTest {
             int count=0;
             for(var structure:saved.builds().structures().values()) {
                 var policy=structure.shape().exchangerBypass();
-                if(!policy.paired())continue;
+                if(!policy.fitted())continue;
                 count++;
                 var route=com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.of(structure.shape());
                 assertEquals(route.pipes().size(),structure.bypassPipes().size());
@@ -1499,7 +1437,8 @@ class FluidFactsCompatTest {
                 var bypass=assertInstanceOf(FlowControl.ControlValve.class,controls.getFirst());
                 var passage=assertInstanceOf(FlowControl.ControlValve.class,controls.getLast());
                 assertEquals(structure.bypassMeter(),bypass.sensor());
-                assertEquals(new UUID(2,policy.ordinal()),passage.sensor());
+                assertNotNull(passage.sensor());
+                assertNotEquals(bypass.sensor(),passage.sensor());
                 assertEquals(FlowControl.ValveSource.VOLUME_FLOW,passage.source());
                 var fitted=units.stream().filter(u->u.exchangerBypass()==policy&&u.fittedBypass()).findFirst().orElseThrow();
                 assertEquals(policy.tube()?HeatUnit.Mode.OUTLET_TEMPERATURE:HeatUnit.Mode.DUTY,fitted.trim().mode());
@@ -1525,7 +1464,19 @@ class FluidFactsCompatTest {
         try(var images=Files.list(CORPUS)) {
             for(var folder:images.sorted().toList()) {
                 var image=read(folder);var expected=new Properties();try(var in=Files.newBufferedReader(folder.resolve("expected.properties"))){expected.load(in);}
-                var rebuilt=load(edited(image,core->core.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG);
+                var factsOnly=edited(image,core->core.putInt("StateFormat",Integer.MAX_VALUE));
+                if (folder.getFileName().toString().equals("schema-35")) {
+                    var refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(factsOnly,key->key.on(model),CATALOG));
+                    assertTrue(refusal.getMessage().contains("unknown ExchangerBypass"),refusal.getMessage());
+                    continue;
+                }
+                String heat=expected.getProperty("heatSides","");
+                if (heat.contains(":EXCHANGER:") && !heat.contains(":bypass=")) {
+                    var refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(factsOnly,key->key.on(model),CATALOG));
+                    assertTrue(refusal.getMessage().contains("exchanger without a saved bypass layout"),refusal.getMessage());
+                    continue;
+                }
+                var rebuilt=load(factsOnly,key->key.on(model),CATALOG);
                 assertEquals(FluidCheckpointStore.Route.FACTS,rebuilt.route(),folder.toString());
                 var ledger=rebuilt.world().orElseThrow();
                 printRestated(folder.getFileName().toString(),image,rebuilt);

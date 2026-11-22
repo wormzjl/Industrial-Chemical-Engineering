@@ -31,7 +31,7 @@ final class ExchangerOverviewData {
 
     ExchangerBypass bypass(@Nullable FluidView.Heat heat) {
         if (heat != null && heat.exchanger() != null) return heat.exchanger().bypass();
-        return shape == null ? ExchangerBypass.LEGACY : shape.exchangerBypass();
+        return shape == null ? ExchangerBypass.NONE : shape.exchangerBypass();
     }
 
     @Nullable Side fittedSide(@Nullable FluidView.Heat heat) {
@@ -56,7 +56,7 @@ final class ExchangerOverviewData {
         var connections = new ArrayList<ExchangerFigure.Connection>(PORTS.length);
         var sources = new ArrayList<OverviewSample>(PORTS.length);
         var installed = fittedSide(heat);
-        boolean paired = bypass(heat).paired();
+        boolean paired = bypass(heat).fitted();
         for (var id : PORTS) {
             String key = id.role().name();
             String shortKey = key.toLowerCase(Locale.ROOT);

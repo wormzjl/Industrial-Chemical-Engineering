@@ -226,24 +226,22 @@ public final class AssemblyStore extends SavedData {
         var store = new AssemblyStore();
         try {
             int format = tag.getInt("format");
-            if (format != 2 && format != FORMAT) throw new IllegalArgumentException("state format " + format + ": this build reads " + FORMAT);
+            if (format != FORMAT) throw new IllegalArgumentException("state format " + format + ": this build reads " + FORMAT);
             var list = tag.getList("entries", Tag.TAG_COMPOUND);
             if (list.size() > MAX_MASTERS) throw new IllegalArgumentException("too many assemblies: " + list.size());
             for (int i = 0; i < list.size(); i++) {
                 var e = list.getCompound(i);
                 long master = e.getLong("master");
                 if (store.entries.containsKey(master)) throw new IllegalArgumentException("two entries of master " + master);
-                var entry = read(e);
-                if (format == 2 && entry.column()) store.rebuild = true;
-                else store.put(master, entry);
+                store.put(master, read(e));
             }
-            store.rebuild |= tag.getBoolean("rebuild");
+            store.rebuild = tag.getBoolean("rebuild");
         } catch (RuntimeException dropped) {
             IChemE.LOGGER.warn("assembly_store status=STATE_DROPPED detail={}", dropped.getMessage());
             store = new AssemblyStore();
             store.rebuild = true;
         }
-        store.setDirty(tag.getInt("format") == 2);
+        store.setDirty(false);
         return store;
     }
 
