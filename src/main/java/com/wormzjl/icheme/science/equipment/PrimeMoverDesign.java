@@ -23,6 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
+    private static final int TURBINE_LAYOUT_REVISION = 9;
     private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
     private static final double CYLINDER_BANK_ANGLE = Math.toRadians(25);
     /** The fuel line's speed at the rated fuel, m/s: a liquid's 1.5, a gas's 20 at its supply's pressure. */
@@ -39,7 +40,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : 8));
+                family == PrimeMover.Family.ENGINE ? 6 : TURBINE_LAYOUT_REVISION));
         this.family = family;
     }
 
@@ -537,7 +538,13 @@ final class PrimeMoverDesign extends UnitDesign {
         }
     }
 
-    /** The round exhaust outlet meets an open rectangular diffuser at the adapter plate. */
+    private record CasingRun(double start, double end, double startRadius, double endRadius) {
+        double radiusAtFraction(double fraction) {
+            return startRadius + (endRadius - startRadius) * fraction;
+        }
+    }
+
+    /** The round exhaust outlet meets the open rectangular duct at the adapter plate. */
     private static void exhaustOutlet(ProcessUnit u, Frame casing, int sides, double radius, double roundZ,
                                       double half, double ductZ) {
         var rectangle = new double[sides][];
@@ -554,8 +561,31 @@ final class PrimeMoverDesign extends UnitDesign {
             var b = casing.at(2 * Math.PI * next / sides, radius, ductZ);
             u.mesh.flat(List.of(rectangle[i], rectangle[next], b, a), casing.axis(), Material.FLANGE);
         }
-        u.mesh.prism(casing, radius, ductZ, roundZ, sides, Material.CLADDING);
+        u.mesh.prism(casing, radius, ductZ, roundZ, sides, Material.MACHINE);
         u.solids.add(Solid.rod(casing.origin(), 2, ductZ, roundZ, radius, 0));
+    }
+
+    /** Draw the mating flanges, then give the split ledge its start at the diffuser-side flange. */
+    private static CasingRun exhaustCasingJoint(Mesh mesh, Frame casing, CasingRun diffuser, int sides,
+            double rc, double splitWidth) {
+        double station = diffuser.start(), radius = diffuser.startRadius();
+        double halfWidth = .055 + .025 * rc, halfGap = .009 + .002 * rc;
+        double outletFace = station - halfWidth, diffuserFace = station + halfWidth;
+        double rim = radius + 1.4 * splitWidth, gasket = rim - .022 * rc;
+        double diffuserFaceRadius = diffuser.radiusAtFraction(halfWidth / (diffuser.end() - station));
+        mesh.prism(casing, rim, outletFace, station - halfGap, sides, Material.MACHINE);
+        mesh.prism(casing, gasket, station - halfGap, station + halfGap, sides, Material.FLANGE);
+        mesh.prism(casing, rim, station + halfGap, diffuserFace, sides, Material.MACHINE);
+        mesh.annulus(casing, radius, rim, outletFace, sides, -1, Material.MACHINE);
+        mesh.annulus(casing, gasket, rim, station - halfGap, sides, 1, Material.MACHINE);
+        mesh.annulus(casing, gasket, rim, station + halfGap, sides, -1, Material.MACHINE);
+        mesh.annulus(casing, diffuserFaceRadius, rim, diffuserFace, sides, 1, Material.MACHINE);
+        int boltCount = 4 * Math.clamp((int) Math.round(2 * radius), 2, 6);
+        // The paired faces share one bolt circle. Relief nuts keep the flange profile visible at low cost.
+        double boltSizeBasis = Math.min(2 * radius, .68);
+        mesh.bolts(casing, boltSizeBasis, radius, rim, outletFace, -1, boltCount, Material.BOLT);
+        mesh.bolts(casing, boltSizeBasis, radius, rim, diffuserFace, 1, boltCount, Material.BOLT);
+        return new CasingRun(diffuserFace, diffuser.end(), diffuserFaceRadius, diffuser.endRadius());
     }
 
     /** A ring of bolted combustion cans and the external gas distribution from the skid's fuel valve. */
@@ -745,15 +775,20 @@ final class PrimeMoverDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, exhaustRadius, 0));
         // The split flange along both sides at the shaft, its bolt row on top.
         double th = .08 + .04 * s, e = .1 * rc, stud = .03 + .01 * s;
-        double[][] runs = {{zg0, exhaustRadius, zt0, rc}, {zt0, rc, zt1, rc}, {zt1, .9 * rc, zc1, .9 * rc}, {zc1, .75 * rc, zi0, .62 * rc}};
+        var diffuserLedge = exhaustCasingJoint(u.mesh, along, new CasingRun(zg0, zt0, exhaustRadius, rc), casingSides, rc, e);
+        var runs = List.of(diffuserLedge, new CasingRun(zt0, zt1, rc, rc),
+                new CasingRun(zt1, zc1, .9 * rc, .9 * rc), new CasingRun(zc1, zi0, .75 * rc, .62 * rc));
         for (int side = -1; side <= 1; side += 2)
-            for (int i = 0; i < runs.length; i++) {
-                var run = runs[i];
-                // The diffuser and turbine flange meet at equal radius; the smaller flange starts behind each casing step.
-                ProcessUnit.ledge(u.mesh, ax, side, run[0], run[1], run[2], run[3], ys - th / 2, ys + th / 2, e, i == 0, i != 0, Material.MACHINE);
-                int studs = Math.max(1, (int) Math.floor((run[2] - run[0]) / .35));
+            for (int i = 0; i < runs.size(); i++) {
+                var run = runs.get(i);
+                // The circular flange closes the diffuser ledge. The turbine ledge meets it at the other end.
+                ProcessUnit.ledge(u.mesh, ax, side, run.start(), run.startRadius(), run.end(), run.endRadius(),
+                        ys - th / 2, ys + th / 2, e, false, i != 0, Material.MACHINE);
+                double span = run.end() - run.start();
+                int studs = Math.max(1, (int) Math.floor(span / .35));
                 for (int k = 0; k < studs; k++) {
-                    double t = (k + .5) / studs, z = run[0] + (run[2] - run[0]) * t, x = ax + side * (run[1] + (run[3] - run[1]) * t + .55 * e);
+                    double t = (k + .5) / studs;
+                    double z = run.start() + span * t, x = ax + side * (run.radiusAtFraction(t) + .55 * e);
                     u.mesh.box(new double[]{x - stud, ys + th / 2, z - stud}, new double[]{x + stud, ys + th / 2 + 2 * stud + .02, z + stud}, Mesh.ALL_FACES & ~4, Material.BOLT);
                 }
             }
