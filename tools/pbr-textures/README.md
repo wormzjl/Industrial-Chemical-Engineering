@@ -130,3 +130,14 @@ the outward face once. The stack sampler latch is modeled separately.
 ```powershell
 python -I -B tools/pbr-textures/enclosure_textures.py src/main/resources/assets/icheme/textures/block
 ```
+
+
+### Gas turbine heat-recovery jacketing
+
+`recovery_textures.py` generates an opaque, tileable rolled metal jacket and an airtight service hatch.
+Each 64 × 64 albedo has matching LabPBR maps. The hatch face uses one sprite per opening and leaves the
+visible frame depth to the model.
+
+```powershell
+python -I -B tools/pbr-textures/recovery_textures.py src/main/resources/assets/icheme/textures/block
+```

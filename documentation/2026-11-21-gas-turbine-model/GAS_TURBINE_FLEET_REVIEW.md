@@ -61,3 +61,14 @@ The native mesh export verified all 32 turbine variants, including all 16 matchi
 | Next | Coupling hood | Its slots establish the open guard shape. Use formed steel with folded-edge relief and a restrained warning stripe on the outer service face. Keep the openings and exposed shaft modeled. |
 
 The standard steelwork, grating, open guard geometry, live connection arrows, and shared fastener and pipe finishes already communicate their roles. The list above records texture candidates for a later pass.
+
+
+## Heat-recovery casing in layout revision 17
+
+- [CEM Engineering's K+S Windsor Salt installation photo](https://cemeng.ca/wp-content/uploads/2020/06/KS-Windsor-Salt-2-Web.jpg) shows a 3.5 MW Solar turbine and Rentech steam generator on their supporting steel, connected by distinct exhaust ductwork.
+- [Victory Energy's Horizon gallery](https://victoryenergy.com/heat-recovery/gt-hrsg-power-utility/#gallery) shows shop-built modules and staged delivery. [Industrial boiler shop photo at West Ells, page 7](https://sunshineoilsands.com/uploads/files/West%20Ells%20Update_12_10_12.pdf#page=7) shows rectangular casings and their external cylindrical header connections before the ducts are installed.
+- [Innovative Steam Technologies' Big Hanaford installation photo](https://otsg.com/ist-uploads/2015/04/2015-TransAlta-Corporation.pdf#page=1) shows the sequence of duct, plenum, rectangular once-through steam generator, outlet hood and stack. [Mitsubishi Power's Yoshinoura photo](https://power.mhi.com/products/boilers/lineup/hrsg/img/index_im09.jpg) is a larger horizontal-flow example, with the structural steel and access equipment visible around the casing.
+
+The optional heat-recovery module now has recessed corrugated metal jacketing between dark bare-steel rails and stiffeners. Two to six side bays scale with the casing length. The six smaller ratings use one low service hatch, and each heavy-frame model uses two. Hatch hinges, clamp dogs and gasket use a dedicated relief texture. Two flanged penetrations tie each of the existing roof headers into the roof. The roof ports and flush stack joint follow the existing IChemE layout.
+
+Java 21 compilation and offline export covered 32 meshes and 64 placements. Both render details retain the framing and hatches. All 16 direct-stack meshes and all 16 stacks on recovery units match the previous geometry. The external dimensions, shaft and process interfaces, and stack mouth coordinates match on all 64 placements. The recessed hatch layout frees two shell cells on the 130 MW recovery unit in each orientation. Updated the five turbine layout reference rows for revision 17. Added 113–143 native facets per recovery mesh depending on rating. The eight 64 × 64 texture files match a clean regeneration. Model test suites and in-game checks remain with the owner.
