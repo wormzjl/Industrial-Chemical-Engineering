@@ -162,3 +162,11 @@ The updated fuel-tube leads follow the resized shoulder and retain the 35° cove
 The scratch model compiled and exported at both detail levels in both layouts. The eight exports retain the same 104 injector fitting positions and axes. Across the 64 placements, bounding boxes, external process ports, mechanical shafts and stack-mouth coordinates match the preceding preview. The 16 heavy-frame shell signatures change. The 130 MW model adds 675 Normal or 381 Low faces, and the 300 MW model adds 681 Normal or 385 Low faces.
 
 The comparison, airflow diagram, full package and detail-level render sheets are in `tmp/gas-turbine-compressor-preview/`.
+
+## Smaller compressor previews
+
+The six smaller ratings use the [case profiles in the model plan](GAS_TURBINE_MODEL_PLAN.md#compressor-proposals-for-the-six-smaller-ratings). IND‑1 and IND‑5 use shorter flanged casings. IND‑15 and IND‑30 have split castings, with a separate inlet frame on IND‑30. AE‑35 has a slender case with two formed service tubes. AE‑50 has a low-pressure inlet module, a narrower high-pressure section and an interstage bleed valve. The compressor cases narrow in the direction of airflow before their separate combustor shoulders. The 50 MW preview shows a 2.55 m bare inlet diameter and a 1.57 m bare high-pressure discharge diameter.
+
+The offline source compiled and was exported for both routes and both detail levels. The comparison of 32 exported views found matching visible bounds and process and shaft coordinates. The eight HD‑130 and HD‑300 meshes match the previous heavy-frame preview. Compared with the earlier model, the six smaller previews add 32–358 faces at Normal and 32–202 at Low. Narrow service tubing accounts for 180 of the additional faces on AE‑35 at Normal and 88 at Low. These counts describe the preview mesh. The model suite and the game client are reserved for the owner's checks.
+
+The elevation sheet compares all six ratings at one scale. The close-up sheet pairs the previous casing with the revised Normal and Low meshes. The package sheet shows IND‑5 and AE‑50 with Direct stack and Heat recovery. The images and source overlay are in `tmp/gas-turbine-small-compressor-preview/`.
