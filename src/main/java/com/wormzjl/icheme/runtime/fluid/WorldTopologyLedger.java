@@ -692,17 +692,27 @@ public final class WorldTopologyLedger {
     /**
      * A batch still dismantled: what its head held leaves the world, booked as destroyed material, as a removed vessel's
      * contents are, the accounts' tags by tag id (WP7b); the heat left in its burning item goes with it, booked nowhere (it
-     * never entered the fluid world). An account that holds moles with no tags stated is refused: its owner states them
-     * first ({@code Stills.explicit}), so no default profile is dropped.
+     * never entered the fluid world). {@code leaving} is the stored still with every account's tags stated
+     * ({@code Stills.explicit}); it is booked, and the stored unit is only removed. Its pot has already left the registry,
+     * so no registration is asked for. A {@code leaving} that is null, of another id, or of other head or vent moles or
+     * energy than the stored unit's is refused (IllegalArgumentException); one with an account that holds moles with no
+     * tags stated is refused too (IllegalStateException), so no default profile is dropped. Returns the booked unit, or
+     * null when no still is stored at {@code id}.
      */
-    public StillUnit removeStill(long id) {
-        owned();var unit=stills.get(id);if(unit==null)return null;
-        if(unit.implicitTags())throw new IllegalStateException("Batch still "+id+" leaves with an account of no tags stated on moles held");
-        stills.remove(id);
+    public StillUnit removeStill(long id,StillUnit leaving) {
+        owned();var stored=stills.get(id);if(stored==null)return null;
+        if(leaving==null||leaving.id()!=id||!sameAccount(stored.head(),leaving.head())||!sameAccount(stored.venting(),leaving.venting()))
+            throw new IllegalArgumentException("Batch still "+id+" leaves with other facts than its stored ones");
+        if(leaving.implicitTags())throw new IllegalStateException("Batch still "+id+" leaves with an account of no tags stated on moles held");
+        stills.remove(id);var unit=leaving;
         var moles=destroyed.moles();double energy=destroyed.totalEnergy();var tags=new TreeMap<>(destroyed.tagMasses());
         for(var a:new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account[]{unit.head(),unit.venting()}){var n=a.moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=a.energy();}
         bookTags(tags,unit.headTags());bookTags(tags,unit.ventingTags());
         destroyed=new MaterialTotal(moles,energy,destroyed.solidMasses(),tags);version++;return unit;
+    }
+    /** The same moles, bit for bit, and the same energy: an account's tags may differ, its material may not. */
+    private static boolean sameAccount(com.wormzjl.icheme.science.plant.column.ColumnCycle.Account a,com.wormzjl.icheme.science.plant.column.ColumnCycle.Account b) {
+        return Arrays.equals(a.moles(),b.moles())&&Double.compare(a.energy(),b.energy())==0;
     }
     /** The fluid converters (batch 2026-11-12-fluid-conversion): a copy, by their vessels' identities. */
     public Map<Long,ConverterUnit> converters(){owned();return Map.copyOf(converters);}
