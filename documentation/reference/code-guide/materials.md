@@ -208,13 +208,17 @@ library added for other compounds moves no identity of a view without them. Assa
   `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
   a column's parts.
 - A crude's contents (plan 5.1, D13): a tag's `distribution` (`TagKind.Distribution`) is `profile` (the default: a factor
-  on the cuts' default profile, `ContentProfile.contents`, a target fitted by `ContentProfile.fit`) or `even` (salt and
-  hydrolysable chloride: dispersed brine belongs to no boiling range, so a target stands at `min(cap, target / W)` on every
-  cut the crude holds, `W` the cuts' summed mass share, `ContentProfile.even`; no profile, no factor). The one rule serves
+  on the cuts' default profile, `ContentProfile.contents`, a target fitted by `ContentProfile.fit`) or `holdup` (salt and
+  hydrolysable chloride: dispersed brine belongs to the oil as a whole, so a target stands at `min(cap, target * h / H)` on
+  every cut the crude holds, `h` the cut's holdup weight and `H` the cuts' summed mass share times their weights,
+  `ContentProfile.holdup`; no profile, no factor). The weight is the cut content block's `holdup_weight`
+  (`MaterialCatalog.holdupWeights`, `TagModel.holdupAt`; 1 where absent), written by `tools/crude-grades/content-profile.mjs`
+  from viscosity and oil-water tension: a construction, not a measurement. The one rule serves
   `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil). Where a carrier's liquid is gone
-  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it. An `even` tag stranded on the
-  heaviest cut stays even in a vessel: `TagTransport.strand` pools it off every cut and every carrier without liquid (not
-  the water while it holds liquid) and spreads it over the cuts with liquid by their liquid mass (`TagModel.spread`).
+  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it. A `holdup` tag stranded on the
+  heaviest cut keeps its weights in a vessel: `TagTransport.strand` pools it off every cut and every carrier without liquid
+  (not the water while it holds liquid) and spreads it over the cuts with liquid by liquid mass times weight
+  (`TagModel.cutWeights`, `TagModel.spread`).
   The `sulfur` and `acid` tags' default profile is each cut's `corrosion` block (`sulfur_mass_percent / 100`,
   `acid_number * 1e-3`; `corrosion-form-r3`, smooth forms of the mid boiling point scaled to the medium crude,
   `tools/fouling-corrosion/cut-forms.mjs`); each assay states its own whole-crude sulfur and acid number as targets.

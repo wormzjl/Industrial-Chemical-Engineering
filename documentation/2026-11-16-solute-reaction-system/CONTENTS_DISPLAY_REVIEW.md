@@ -202,6 +202,104 @@ The brine's salt on the water:
 `SimulatorRender.java -Donly=even`: the RESIDUE door with its lightest shown cut hovered (crude_pc04, 182.9 to 231.5 °C).
 The hover reads salt 59.0 PTB, the stream's 1.24e-4 kg/kg on a lighter oil, where it read about 4e4 PTB before.
 
+## The holdup weight
+
+The owner approved it on 2026-11-22, as the second step of the re-spread. The owner said: "salt content is correlated to
+water holdup and emulsification, and this can be correlated to viscosity and surface tension". On the spread over the
+cuts: "even it has no proof but at least there is some sort of distribution". Approved for the spread of salt and
+hydrolysable chloride only. Not approved: a crude's default salt, or the desalter's drop size; nothing is built there.
+
+**Not data.** No measurement of salt per cut exists. The weight combines named open pieces in a form of the main
+thread's choosing, and no data stands behind the combination.
+
+**The form.** `h = ln(1 + mu_cut / mu_water) / sigma_ow^1.2` at 393.15 K (the desalter's design point), divided by
+crude_pc12's. The pieces:
+- `mu_cut`: the cut record's own liquid viscosity table at 393.15 K, read as the game reads it (`evalTable`).
+- `sigma_ow = sigma_water - sigma_cut`: Antonoff's rule.
+- `sigma_cut`: Brock and Bird (1955), from the record's pr78 Tc and Pc and its Tb.
+- Water at 393.15 K: 0.2321 mPa s and 54.96 mN/m (IAPWS formulations). The mod's water viscosity record (IAPWS SR6-08)
+  ends at 383.15 K, so the constant is used.
+- Why this shape: Stokes settling goes as d²/mu, and a Hinze (1955) drop goes as d ~ sigma^0.6, so holdup goes as
+  mu / sigma^1.2. Taken linearly, the viscosity's five decades would put all the salt on crude_pc12. So the viscosity
+  enters by its logarithm, as an oil's viscosity blends by the logarithm of its cuts'.
+
+The tool writes the weights (`tools/crude-grades/content-profile.mjs`, `content-profile-r3`). The main thread's expected
+values agree within 1 % (crude_pc12's factor 5.50 against 5.51).
+
+| cut | mu mPa s | sigma mN/m | sigma_ow mN/m | holdup_weight | medium crude salt mg/kg, by mass | by the weight |
+|---|---|---|---|---|---|---|
+| crude_pc01 | 0.1520 | 9.19 | 45.77 | 0.016327 | 77.78 | 6.99 |
+| crude_pc02 | 0.2157 | 13.25 | 41.71 | 0.0238173 | 77.78 | 10.19 |
+| crude_pc03 | 0.3056 | 16.09 | 38.87 | 0.0331253 | 77.78 | 14.18 |
+| crude_pc04 | 0.4374 | 18.25 | 36.71 | 0.0447404 | 77.78 | 19.15 |
+| crude_pc05 | 0.6487 | 19.94 | 35.02 | 0.0596027 | 77.78 | 25.51 |
+| crude_pc06 | 0.9922 | 21.27 | 33.69 | 0.0778707 | 77.78 | 33.33 |
+| crude_pc07 | 1.562 | 22.37 | 32.59 | 0.0996414 | 77.78 | 42.65 |
+| crude_pc08 | 2.895 | 23.52 | 31.44 | 0.132298 | 77.78 | 56.62 |
+| crude_pc09 | 7.556 | 24.95 | 30.01 | 0.188939 | 77.78 | 80.87 |
+| crude_pc10 | 37.50 | 26.97 | 27.99 | 0.297754 | 77.78 | 127.44 |
+| crude_pc11 | 314.4 | 29.68 | 25.28 | 0.47664 | 77.78 | 204.01 |
+| crude_pc12 | 2.270e4 | 34.86 | 20.10 | 1 | 77.78 | 428.01 |
+
+**What changed.**
+- **Data.** Each cut's `content` block gains `holdup_weight` (dimensionless, crude_pc12 = 1, six significant digits).
+  `MaterialCatalog.Content.holdupWeight` reads it; absent, it reads 1, so a record without it spreads by mass alone.
+  `MaterialCatalog.holdupWeights` gives the weights on the conserved axis (1 for the water and for a compound with no
+  record). `TagModel` appends `holdup`, with `holdupAt` and `withHoldup`; its old constructors give all 1s.
+  `FluidThermodynamics.tagModel` sets the weights.
+- **Names.** `TagKind.Distribution.EVEN` is now `HOLDUP`, JSON `"holdup"`. It was this batch's own unreleased name.
+  `salt.json` and `hydrolysable_chloride.json` move to r3, with their source texts restated.
+- **The rule, one function.** `ContentProfile.holdup` (was `even`): `row[c] = min(cap, target * h[c] / H)`, with `H` the
+  sum of `share * h` over the carrying cuts. With all weights 1 it gives the old row to the bit; the old test's numbers
+  stand as that case.
+- **Users.** `MaterialCatalog.assayContent`, `SheetTags.crude` and `CrudeEntries` (the name only). The re-spread's
+  weights become `TagModel.cutWeights`: mass times weight, used by `TagSplit.split` and `TagTransport.strand`.
+- `DesalterUnit.land` and the world's salt law take a uniform share off every oil carrier, so placement moves none of
+  their totals. `SaltEntry.reading` sums salt times each carrier's drawn share, the same on every carrier of a liquid
+  draw.
+
+**What did not move** (step 1, then step 2; every value is the same in both):
+- The engine desalter: 45.740 PTB in, 4.717 out.
+- The sheet desalter: 45.74 in, 4.53 out.
+- RESIDUE: 67.248 PTB. The column's bottoms: 160.32 PTB (`CONTENTS_COLUMN`).
+- The drum: product 45.0 PTB and inventory 44.2 PTB; hydrolysable chloride 15.3 and 15.2 mg/kg.
+- Each assay's reached salt and hydrolysable chloride (`MaterialSoluteTest`, within 1e-12 of the target).
+- Hydrogen chloride made behind the desalter, 0.000570782 kg/s, and 0.00241839 without it. No stored old value exists for
+  these two: the first-order passage takes the same share X on every carrier, so its total is the same by construction.
+- The T-101 bottom carbon steel rate: 0.41273273021111645 mm/y, bit-identical to step 1's.
+
+**What moved** (per-cut values only; old, then new):
+- Medium crude salt per cut: 77.78 mg/kg on each cut, to 6.99 to 428.01 (the table).
+- RESIDUE salt per cut: 1.24423e-4 kg/kg on each cut (step 1), to 7.67e-6 (crude_pc01), 2.10e-5 (pc04), 2.24e-4 (pc11)
+  and 4.70e-4 (pc12).
+- The RESIDUE crude_pc04 hover: 59.0 PTB, to 10.0.
+- The drum (render): crude_pc02 salt 7.81e-5 kg/kg, to 1.29e-5 (hover 6.8 PTB); crude_pc11 2.58e-4.
+- Pins restated:
+  - `MaterialSoluteTest` case 5 (`target / W` becomes `target * h / H`) and the two revisions (r2 becomes r3);
+  - `SheetSpeciationTest` (one content per kg becomes one per kg and weight);
+  - the re-spread tests in `TagSplitTest` and `TagTransportTest` (per kg becomes per kg and weight);
+  - `CrudePagesTest`'s paste test.
+
+**Tests.**
+- New: `ContentProfileTest.aHoldupTagStandsInTheRatioOfItsWeights` (ratio, whole and cap) and
+  `MaterialSoluteTest.theCutsHoldupWeightsSpreadTheMediumCrudesSalt` (the twelve weights present, rising, crude_pc12's 1;
+  the medium crude's salt by them, its whole what the assay reached).
+- New: a `holdup_weight` of 0 or below is refused.
+
+**Runs.**
+- `affected.mjs select --since 307795310` picked 1042 entries, because `MaterialCatalog` and the cut records load
+  everywhere.
+- I narrowed them to the picks whose test source names the tags, the contents or the changed classes: 133 entries, 77
+  classes, 764 tests (713 `test`, 51 `holdGates`). Two failed, both pins of the rule (`SheetSpeciationTest`,
+  `MaterialSoluteTest`'s revisions).
+- After the fixes, `SheetSpeciationTest`, `MaterialSoluteTest` and `SampleMaterialsTest` pass.
+- Not run: the column gates and the rest of the 1042 picks. They read no salt or hydrolysable chloride per cut, and every
+  total stays.
+
+**Renders.** In `tmp/contents-display/`, light and dark:
+- `vessel-overview-built-drum-contents-hover{,-light-cut,-minimum}.png`;
+- `even-respread-residue-light-cut{,-dark}.png` (also in `tmp/even-respread/render/`).
+
 ## Left
 
 - Column streams: the Operation page's compositions are the solver's published fractions (`OperationView.Composition`);
