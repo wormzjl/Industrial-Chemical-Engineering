@@ -51,3 +51,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Installed the full-bore exhaust joint and casing finish in the game model, updated placement revision 9 and drew the native 50 MW joint.
 - 2026-11-22. Installed the eight final casing profiles, heavy fuel and access details, and native relief textures. Compared 64 placements and recorded layout revision 10.
 - 2026-11-22. Previewed a rounded full-bore exhaust adapter, plant-standard support steelwork and compact casing service details. Compared 32 offline meshes and 64 placement combinations.
+- 2026-11-22. Previewed a continuous 50 MW compressor taper and swept injectors, tapered compact combustor adapters, paintable casing relief, and brushed steel recovery enclosures and stacks. All 64 placement records match the preceding preview.
