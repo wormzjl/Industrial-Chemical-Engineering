@@ -85,7 +85,7 @@ public final class Mesh {
         MOTOR_LOUVRE(1, Paint.BODY),
         /** Pleated aluminium fins and horizontal tubes in a combustion engine's end radiator. */
         RADIATOR_CORE(1, -1),
-        /** Painted gas turbine casing, with or without the heavy-frame relief atlas. */
+        /** Paintable gas turbine skins with the relief atlas, and plain turbine fittings. */
         TURBINE_CASING(1, Paint.BODY), TURBINE_CASTING(1, Paint.BODY),
         /** The machined screw ring on a heavy-frame combustor end cover. */
         TURBINE_END_COVER(1, -1);

@@ -15,6 +15,9 @@ import static com.wormzjl.icheme.science.equipment.PrimeMoverDesign.up;
 
 /** Exhaust stacks fed by a rectangular duct, optionally downstream of heat recovery. */
 final class TurbineExhaustDesign {
+    /** Unpainted brushed-metal sheet, using the seamless stainless texture. */
+    private static final Material EXHAUST_SKIN = Material.STAINLESS_LINE;
+
     private TurbineExhaustDesign() {}
 
     static void buildAttached(ProcessUnit u, TurbineDimensions dimensions, double ax, double neck, double diffuserHalf,
@@ -57,11 +60,11 @@ final class TurbineExhaustDesign {
             double casingBottom = fullRecovery ? foundation : deck;
             loft(u, across(ax - diffuserHalf, ys - diffuserHalf, ax + diffuserHalf, ys + diffuserHalf, neck),
                     across(ax - boilerHalf, deck, ax + boilerHalf, boilerRoof, inletEnd),
-                    new double[]{ax, (ys + boilerRoof) / 2, (neck + inletEnd) / 2}, Material.CLADDING);
+                    new double[]{ax, (ys + boilerRoof) / 2, (neck + inletEnd) / 2}, EXHAUST_SKIN);
             u.solids.add(Solid.box(new double[]{ax - diffuserHalf, ys - diffuserHalf, inletEnd},
                     new double[]{ax + diffuserHalf, ys + diffuserHalf, neck}));
             u.box(new double[]{ax - boilerHalf, casingBottom, casingStart}, new double[]{ax + boilerHalf, boilerRoof, inletEnd},
-                    Mesh.ALL_FACES & ~(16 | 32), Material.TOWER_PANEL, true);
+                    Mesh.ALL_FACES & ~(16 | 32), EXHAUST_SKIN, true);
             if (!fullRecovery)
                 breechOpening(u.mesh, ax, breechStart, boilerHalf, deck, boilerRoof, breechHalf, breechFloor, breechRoof, 16);
             for (int side : new int[]{-1, 1}) {
@@ -76,7 +79,7 @@ final class TurbineExhaustDesign {
         } else {
             loft(u, across(ax - diffuserHalf, ys - diffuserHalf, ax + diffuserHalf, ys + diffuserHalf, neck),
                     across(ax - breechHalf, breechFloor, ax + breechHalf, breechRoof, breechStart),
-                    new double[]{ax, (ys + (breechFloor + breechRoof) / 2) / 2, (neck + breechStart) / 2}, Material.CLADDING);
+                    new double[]{ax, (ys + (breechFloor + breechRoof) / 2) / 2, (neck + breechStart) / 2}, EXHAUST_SKIN);
             double half = Math.min(diffuserHalf, breechHalf);
             u.solids.add(Solid.box(new double[]{ax - half, Math.max(ys - diffuserHalf, breechFloor), breechStart},
                     new double[]{ax + half, Math.min(ys + diffuserHalf, breechRoof), neck}));
@@ -96,7 +99,7 @@ final class TurbineExhaustDesign {
             double mouthHeight = largest ? stackTop + 3 : stackTop;
             double stackBase = heavyStackConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
                     housingHalfDepth, stackRadius, breechStart, breechHalf, breechFloor, breechRoof, collarBase, fullRecovery);
-            PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, mouthHeight, 0);
+            stack(u, vertical, stackRadius, stackBase, mouthHeight, sides);
             double ring = mouthHeight - 2;
             double rearClearance = stackZ - Math.floor(plinthBack + 1e-9);
             heavyStackAccess(u, ax, stackZ, housingHalf, housingRoof, stackRadius, collarBase, stackBase,
@@ -126,13 +129,26 @@ final class TurbineExhaustDesign {
         pipework.prism(vertical, anchorRadius, foundation, anchorTop, sides, Material.FLANGE);
         pipework.annulus(vertical, barrelRadius, anchorRadius, anchorTop, sides, 1, Material.FLANGE);
         sideEntry(u.mesh, vertical, sides, barrelRadius, anchorTop, barrelTop, breechStart, breechHalf, breechFloor, breechRoof);
-        pipework.frustum(vertical, barrelRadius, stackRadius, barrelTop, stackBase, sides, Material.PIPE);
+        pipework.frustum(vertical, barrelRadius, stackRadius, barrelTop, stackBase, sides, EXHAUST_SKIN);
         u.solids.add(Solid.rod(vertical.origin(), 1, foundation, anchorTop, anchorRadius, 0));
         u.solids.add(Solid.rod(vertical.origin(), 1, anchorTop, barrelTop, barrelRadius, 0));
         u.solids.add(Solid.cone(vertical.origin(), 1, barrelTop, stackBase, barrelRadius, stackRadius, 0));
         double ductEnd = stackZ + Math.sqrt(barrelRadius * barrelRadius - breechHalf * breechHalf);
         u.solids.add(Solid.box(new double[]{ax - breechHalf, breechFloor, ductEnd}, new double[]{ax + breechHalf, breechRoof, breechStart}));
-        PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, stackTop, 0);
+        stack(u, vertical, stackRadius, stackBase, stackTop, sides);
+    }
+
+    /** Open stack barrel, rim and recessed liner, with its smoke mouth at the rim height. */
+    private static void stack(ProcessUnit u, Frame vertical, double radius, double bottom, double top, int sides) {
+        var pipework = u.mesh.pipework();
+        pipework.prism(vertical, radius, bottom, top, sides, EXHAUST_SKIN);
+        u.solids.add(Solid.rod(vertical.origin(), 1, bottom, top, radius, 0));
+        double lip = Math.min(.5, 1.2 * radius);
+        pipework.ring(vertical, .96 * radius, radius + .03 + .02 * radius, top - .1, top + .02,
+                sides, 3, Material.FLANGE);
+        pipework.bore(vertical, .96 * radius, top - .1 - lip, top - .1, sides, Material.OPENING);
+        pipework.disc(vertical, .96 * radius, top - .1 - lip, sides, 1, Material.OPENING);
+        u.mouth("stack_top_0", vertical.origin()[0], vertical.origin()[2], .92 * radius, top);
     }
 
     /** The heavy frame's outlet housing supports a square-to-round transition and the barrel's flanged collar. */
@@ -144,17 +160,17 @@ final class TurbineExhaustDesign {
         double face = z + halfDepth;
         if (!fullRecovery) {
             u.box(new double[]{x - breechHalf, breechFloor, face}, new double[]{x + breechHalf, breechRoof, breechStart},
-                    Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING, true);
+                    Mesh.ALL_FACES & ~(16 | 32), EXHAUST_SKIN, true);
             breechOpening(u.mesh, x, face, halfWidth, foundation, roof, breechHalf, breechFloor, breechRoof, 32);
         }
         u.box(new double[]{x - halfWidth, foundation, z - halfDepth}, new double[]{x + halfWidth, roof, face},
-                Mesh.ALL_FACES & ~(4 | 8 | 32), Material.TOWER_PANEL, true);
+                Mesh.ALL_FACES & ~(4 | 8 | 32), EXHAUST_SKIN, true);
 
         double collarTop = collarBase + .38 * stackRadius;
         double collarRadius = 1.05 * stackRadius, flangeRadius = 1.16 * stackRadius;
         double flangeTop = collarBase + .07 * stackRadius;
         u.transition(1, x - halfWidth, x + halfWidth, z - halfDepth, face, roof,
-                x, z, collarRadius, collarBase, sides, Material.CLADDING, false);
+                x, z, collarRadius, collarBase, sides, EXHAUST_SKIN, false);
         stiffenTransition(u.mesh, vertical, halfWidth, halfDepth, roof, collarBase, collarRadius);
         // The cone stays inside the blended rectangular and round sections.
         u.solids.add(Solid.cone(vertical.origin(), 1, roof, collarBase, Math.min(halfWidth, halfDepth), collarRadius, 0));
@@ -162,7 +178,7 @@ final class TurbineExhaustDesign {
         var pipework = u.mesh.pipework();
         pipework.hoop(vertical, collarRadius, flangeRadius, collarBase, flangeTop, sides, Material.FLANGE);
         pipework.bolts(vertical, 2 * stackRadius, collarRadius, flangeRadius, flangeTop, 1, 8, Material.BOLT);
-        pipework.prism(vertical, collarRadius, flangeTop, collarTop, sides, Material.PIPE);
+        pipework.prism(vertical, collarRadius, flangeTop, collarTop, sides, EXHAUST_SKIN);
         pipework.annulus(vertical, stackRadius, collarRadius, collarTop, sides, 1, Material.FLANGE);
         u.solids.add(Solid.rod(vertical.origin(), 1, collarBase, flangeTop, flangeRadius, 0));
         u.solids.add(Solid.rod(vertical.origin(), 1, flangeTop, collarTop, collarRadius, 0));
@@ -282,7 +298,7 @@ final class TurbineExhaustDesign {
             double low = beads[i - 1], high = beads[i];
             loft(u, across(x - half - low, bottom, x + half + low, roof + low, z + stations[i - 1]),
                     across(x - half - high, bottom, x + half + high, roof + high, z + stations[i]),
-                    new double[]{x, (roof + bottom) / 2, z + (stations[i - 1] + stations[i]) / 2}, Material.STAINLESS);
+                    new double[]{x, (roof + bottom) / 2, z + (stations[i - 1] + stations[i]) / 2}, EXHAUST_SKIN);
         }
     }
 
@@ -291,7 +307,7 @@ final class TurbineExhaustDesign {
                 new double[]{0, 1, 0});
         mesh.cylinder(frame, .155, radius - .09, radius + .035, 10, Material.FLANGE);
         mesh.cylinder(frame, .091, radius + .025, radius + .27, 8, Material.INSTRUMENT_STEEL);
-        mesh.cylinder(frame, .130, radius + .26, radius + .35, 8, Material.STAINLESS);
+        mesh.cylinder(frame, .130, radius + .26, radius + .35, 8, EXHAUST_SKIN);
     }
 
     /** Cabinet, external raceway and a junction below the sampling fittings. */
@@ -355,7 +371,7 @@ final class TurbineExhaustDesign {
                     lo[axis] += side < 0 ? -outer : inner;
                     hi[axis] += side < 0 ? -inner : outer;
                     int back = 1 << (2 * axis + (side < 0 ? 1 : 0));
-                    mesh.box(lo, hi, Mesh.ALL_FACES & ~back, Material.CLADDING);
+                    mesh.box(lo, hi, Mesh.ALL_FACES & ~back, EXHAUST_SKIN);
                 }
             }
         }
@@ -364,10 +380,10 @@ final class TurbineExhaustDesign {
     /** Close the end wall around the rectangular breeching opening. */
     private static void breechOpening(Mesh mesh, double x, double z, double half, double bottom, double top,
                                        double openingHalf, double openingBottom, double openingTop, int face) {
-        mesh.box(new double[]{x - half, bottom, z}, new double[]{x + half, openingBottom, z}, face, Material.TOWER_PANEL);
-        mesh.box(new double[]{x - half, openingTop, z}, new double[]{x + half, top, z}, face, Material.TOWER_PANEL);
-        mesh.box(new double[]{x - half, openingBottom, z}, new double[]{x - openingHalf, openingTop, z}, face, Material.TOWER_PANEL);
-        mesh.box(new double[]{x + openingHalf, openingBottom, z}, new double[]{x + half, openingTop, z}, face, Material.TOWER_PANEL);
+        mesh.box(new double[]{x - half, bottom, z}, new double[]{x + half, openingBottom, z}, face, EXHAUST_SKIN);
+        mesh.box(new double[]{x - half, openingTop, z}, new double[]{x + half, top, z}, face, EXHAUST_SKIN);
+        mesh.box(new double[]{x - half, openingBottom, z}, new double[]{x - openingHalf, openingTop, z}, face, EXHAUST_SKIN);
+        mesh.box(new double[]{x + openingHalf, openingBottom, z}, new double[]{x + half, openingTop, z}, face, EXHAUST_SKIN);
     }
 
     /** Cut an opening in the upstream (+Z) half of the barrel. The duct shares each cut edge with the barrel. */
@@ -395,7 +411,7 @@ final class TurbineExhaustDesign {
             for (double y : new double[]{floor, roof}) {
                 mesh.flat(List.of(new double[]{cutA[0], y, start}, new double[]{cutB[0], y, start},
                                 atHeight(cutB, y), atHeight(cutA, y)),
-                        new double[]{0, y == floor ? -1 : 1, 0}, Material.CLADDING);
+                        new double[]{0, y == floor ? -1 : 1, 0}, EXHAUST_SKIN);
             }
             if (a[0] <= left) ductSide(mesh, cutA, start, floor, roof, -1);
             if (b[0] >= right) ductSide(mesh, cutB, start, floor, roof, 1);
@@ -404,12 +420,12 @@ final class TurbineExhaustDesign {
 
     private static void barrelPanel(Mesh mesh, Mesh.Radial shading, double[] a, double[] b, double bottom, double top) {
         mesh.add(List.of(atHeight(a, bottom), atHeight(b, bottom), atHeight(b, top), atHeight(a, top)),
-                shading.centre(), shading, Material.PIPE, null, null);
+                shading.centre(), shading, EXHAUST_SKIN, null, null);
     }
 
     private static void ductSide(Mesh mesh, double[] edge, double start, double floor, double roof, int side) {
         mesh.flat(List.of(new double[]{edge[0], floor, start}, new double[]{edge[0], roof, start},
-                        atHeight(edge, roof), atHeight(edge, floor)), new double[]{side, 0, 0}, Material.CLADDING);
+                        atHeight(edge, roof), atHeight(edge, floor)), new double[]{side, 0, 0}, EXHAUST_SKIN);
     }
 
     private static double[] atX(double[] a, double[] b, double x) {
