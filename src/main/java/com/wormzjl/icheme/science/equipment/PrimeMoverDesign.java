@@ -668,7 +668,7 @@ final class PrimeMoverDesign extends UnitDesign {
             // Keep a straight lead past the union before returning to the header at its same-clocked vertex.
             var lead = fitting.along(unionEnd + 6.5 * branchRadius);
             var takeoff = ring.at(phi, ringRadius, 0);
-            bentInjectorTube(pipework, branchRadius, branchSides, 2.5 * branchRadius,
+            bentTube(pipework, branchRadius, branchSides, 2.5 * branchRadius, Material.STAINLESS_LINE,
                     fitting.along(unionEnd - .005), lead, takeoff);
         }
         double valveX = combustorFuelValve(u, x, y, rc, width, deck, fuelZ, fuelDiameter);
@@ -748,11 +748,12 @@ final class PrimeMoverDesign extends UnitDesign {
         pipework.prism(union, unionRadius, .073 * coverRadius, unionEnd, 6, Material.FLANGE);
         pipework.disc(union, unionRadius, unionEnd, 6, 1, Material.FLANGE);
         var overRim = plus(face.along(.145 * coverRadius), towardsRim, 1.24 * coverRadius);
-        bentInjectorTube(pipework, tubeRadius, sides, .18 * coverRadius, takeoff, gap, overRim, union.along(unionEnd));
+        bentTube(pipework, tubeRadius, sides, .18 * coverRadius, Material.STAINLESS_LINE,
+                takeoff, gap, overRim, union.along(unionEnd));
     }
 
     /** Round the turns and carry the same pipe section through each straight and bend. */
-    private static void bentInjectorTube(Mesh pipework, double tubeRadius, int sides, double bend, double[]... points) {
+    private static void bentTube(Mesh pipework, double tubeRadius, int sides, double bend, Material material, double[]... points) {
         var start = points[0];
         var direction = Mesh.unit(Mesh.sub(points[1], start));
         var rim = Mesh.unit(Mesh.cross(direction, Mesh.sub(points[2], points[1])));
@@ -771,17 +772,17 @@ final class PrimeMoverDesign extends UnitDesign {
             var radial = Mesh.cross(direction, binormal);
             var arcStart = plus(points[i], direction, -trim);
             pipework.prism(new Frame(start, direction, rim), tubeRadius, 0,
-                    Mesh.dot(Mesh.sub(arcStart, start), direction), sides, Material.STAINLESS_LINE);
+                    Mesh.dot(Mesh.sub(arcStart, start), direction), sides, material);
             var arc = new Frame(plus(arcStart, radial, -radius), binormal, radial);
             double phase = DeterministicMath.atan2(Mesh.dot(rim, binormal), Mesh.dot(rim, radial));
-            pipework.torus(arc, radius, tubeRadius, 0, angle, segments, sides, phase, Material.STAINLESS_LINE);
+            pipework.torus(arc, radius, tubeRadius, 0, angle, segments, sides, phase, material);
             start = plus(points[i], next, trim);
             rim = plus(times(Mesh.cross(next, binormal), DeterministicMath.cos(phase)),
                     binormal, DeterministicMath.sin(phase));
             direction = next;
         }
         pipework.prism(new Frame(start, direction, rim), tubeRadius, 0,
-                Mesh.dot(Mesh.sub(points[points.length - 1], start), direction), sides, Material.STAINLESS_LINE);
+                Mesh.dot(Mesh.sub(points[points.length - 1], start), direction), sides, material);
     }
 
     /** The original grid nozzle enters the outside of the fuel valve housing. */
@@ -947,7 +948,7 @@ final class PrimeMoverDesign extends UnitDesign {
         double from = body.station(.15), to = body.station(.53), standOff = body.radiusAt(to) + .13 * rc;
         int sides = mesh.detail() == RenderDetail.LOW ? 4 : 6;
         for (double angle : new double[]{Math.toRadians(40), Math.toRadians(55)})
-            bentInjectorTube(mesh.pipework(), .021 * rc, sides, .09 * rc,
+            bentTube(mesh.pipework(), .021 * rc, sides, .09 * rc, Material.STAINLESS_LINE,
                     casing.at(angle, body.radiusAt(from) - .055 * rc, from), casing.at(angle, standOff, from),
                     casing.at(angle, standOff, to), casing.at(angle, body.radiusAt(to) - .055 * rc, to));
     }
@@ -1022,15 +1023,17 @@ final class PrimeMoverDesign extends UnitDesign {
         double shell = x + Math.sqrt(radius * radius - h * h);
         var tap = Frame.of(new double[]{shell, tapY, z}, 0, 1);
         double fitting = (aero ? .061 : .077) * rc, tube = (aero ? .025 : .032) * rc;
+        // Bury each socket opening inside even the four-sided Low-detail tube.
+        double bore = .70 * tube;
         int sides = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
         u.mesh.prism(tap, fitting, -.14 * rc, .060 * rc, 6, Material.INSTRUMENT_STEEL);
         u.mesh.annulus(tap, .70 * fitting, fitting, .060 * rc, 6, 1, Material.INSTRUMENT_STEEL);
         u.mesh.prism(tap, .70 * fitting, .060 * rc, .113 * rc, 6, Material.INSTRUMENT_STEEL);
-        u.mesh.annulus(tap, tube, .70 * fitting, .113 * rc, 6, 1, Material.INSTRUMENT_STEEL);
+        u.mesh.annulus(tap, bore, .70 * fitting, .113 * rc, 6, 1, Material.INSTRUMENT_STEEL);
         var gland = Frame.of(new double[]{raceway, boxTop, glandZ}, 1, 1);
         u.mesh.prism(gland, 1.5 * tube, 0, .037 * rc, 6, Material.INSTRUMENT_STEEL);
-        u.mesh.annulus(gland, tube, 1.5 * tube, .037 * rc, 6, 1, Material.INSTRUMENT_STEEL);
-        u.pipe(tube, sides, aero ? Material.STAINLESS_LINE : Material.INSTRUMENT_CONDUIT, false,
+        u.mesh.annulus(gland, bore, 1.5 * tube, .037 * rc, 6, 1, Material.INSTRUMENT_STEEL);
+        bentTube(u.mesh.pipework(), tube, sides, .15, aero ? Material.STAINLESS_LINE : Material.INSTRUMENT_CONDUIT,
                 tap.along(.11 * rc), new double[]{raceway, tapY, z},
                 new double[]{raceway, tapY, glandZ}, gland.along(.035 * rc));
     }
@@ -1242,7 +1245,7 @@ final class PrimeMoverDesign extends UnitDesign {
                     .092, 0, .19, 8, Material.INSTRUMENT_STEEL);
             u.mesh.cylinder(Frame.of(new double[]{wall + .18, tapY, z}, 0, 1),
                     .068, 0, .12, 6, Material.INSTRUMENT_STEEL);
-            u.pipe(.032, sides, Material.INSTRUMENT_CONDUIT, false,
+            bentTube(u.mesh.pipework(), .032, sides, .15, Material.INSTRUMENT_CONDUIT,
                     new double[]{wall + .29, tapY, z}, new double[]{racewayX, tapY, z},
                     new double[]{racewayX, y + .17 * rc, z}, new double[]{racewayX, y + .17 * rc, glandZ},
                     new double[]{racewayX, boxTop, glandZ});
