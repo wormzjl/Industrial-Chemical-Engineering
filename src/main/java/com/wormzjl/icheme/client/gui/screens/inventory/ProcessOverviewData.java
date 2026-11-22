@@ -1,15 +1,18 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.gui.common.ConverterDoor;
+import com.wormzjl.icheme.client.gui.common.DeviceMeters;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Kind;
 import com.wormzjl.icheme.client.gui.common.RotatingOverview;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
+import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import java.util.ArrayList;
@@ -21,12 +24,16 @@ import org.jetbrains.annotations.Nullable;
 
 /** Uses the built pipe contacts and the menu's last publication. */
 final class ProcessOverviewData {
+    static final String CAPTURED = "captured_solids";
+    static final String THROUGHFLOW = "throughput";
+
     record Overview(ProcessEquipmentFigure.Input figure, List<OverviewSample> sources) {}
 
     private record Connection(String key, Role role, @Nullable BlockPos cell, @Nullable Direction face) {
         boolean inlet() {
             return switch (role) {
-                case SUCTION, STEAM, FUEL, FEEDWATER, PROCESS_INLET -> true;
+                case SUCTION, STEAM, FUEL, FEEDWATER, PROCESS_INLET, MOTIVE, CHARGE, FEED,
+                     TUBE_INLET, SHELL_INLET, WATER_INLET -> true;
                 default -> false;
             };
         }
@@ -41,20 +48,25 @@ final class ProcessOverviewData {
     private final Kind kind;
     private final List<Connection> connections;
     private final double designSpeed;
+    private final boolean passage;
 
-    private ProcessOverviewData(Kind kind, List<Connection> connections, double designSpeed) {
+    private ProcessOverviewData(Kind kind, List<Connection> connections, double designSpeed, boolean passage) {
         this.kind = kind;
         this.connections = List.copyOf(connections);
         this.designSpeed = designSpeed;
+        this.passage = passage;
     }
 
-    static @Nullable ProcessOverviewData of(EquipmentStructure.Vessel vessel) {
+    static @Nullable ProcessOverviewData of(EquipmentStructure.Vessel vessel, BlockPos position) {
         var shape = vessel.shape();
         var kind = switch (shape.kind()) {
             case FLUID_CONVERTER, GAS_CONVERTER -> Kind.CONVERTER;
             case PUMP, PLUNGER_PUMP -> Kind.PUMP;
             case STEAM_TURBINE -> Kind.EXPANDER;
             case COMBUSTION_ENGINE, GAS_TURBINE -> Kind.ENGINE;
+            case KETTLE -> Kind.KETTLE;
+            case BATCH_STILL -> Kind.STILL;
+            case EJECTOR -> Kind.EJECTOR;
             default -> shape.kind().mover() ? Kind.COMPRESSOR : null;
         };
         if (kind == null) return null;
@@ -67,22 +79,49 @@ final class ProcessOverviewData {
             if (face != null) connections.add(new Connection(port.nozzle() + "/" + face.name(),
                     nozzles.get(port.nozzle()).role(), at, face));
         }
-        return new ProcessOverviewData(kind, connections, kind == Kind.CONVERTER ? 0 : UnitDesign.designSpeed(shape));
+        Role passageInlet = kind == Kind.KETTLE ? Role.TUBE_INLET : kind == Kind.STILL ? Role.WATER_INLET : null;
+        boolean passage = connections.stream().anyMatch(port -> port.role() == passageInlet && position.equals(port.cell()));
+        return new ProcessOverviewData(kind, connections, rotating(kind) ? UnitDesign.designSpeed(shape) : 0, passage);
     }
 
     static @Nullable ProcessOverviewData of(TopologyCompiler.Kind topology) {
         var kind = switch (topology) {
             case PUMP -> Kind.PUMP;
             case COMPRESSOR -> Kind.COMPRESSOR;
+            case RESERVOIR -> Kind.RESERVOIR;
+            case FILTER -> Kind.FILTER;
+            case VALVE -> Kind.VALVE;
+            case PIPE -> Kind.PIPE;
+            case DIVERTER_VALVE -> Kind.DIVERTER;
+            case EJECTOR -> Kind.EJECTOR;
             default -> null;
         };
-        return kind == null ? null : new ProcessOverviewData(kind, List.of(
-                new Connection("suction", Role.SUCTION, null, null),
-                new Connection("discharge", Role.DISCHARGE, null, null)), 0);
+        if (kind == null) return null;
+        if (rotating(kind)) return nominal(kind, Role.SUCTION, Role.DISCHARGE);
+        if (kind == Kind.EJECTOR) return nominal(kind, Role.SUCTION, Role.MOTIVE, Role.DISCHARGE);
+        return nominal(kind);
+    }
+
+    private static ProcessOverviewData nominal(Kind kind, Role... roles) {
+        var connections = new ArrayList<Connection>();
+        for (var role : roles) connections.add(new Connection(role.name(), role, null, null));
+        return new ProcessOverviewData(kind, connections, 0, false);
     }
 
     static ProcessOverviewData converter() {
-        return new ProcessOverviewData(Kind.CONVERTER, List.of(), 0);
+        return nominal(Kind.CONVERTER);
+    }
+
+    static ProcessOverviewData safetyValve() {
+        return nominal(Kind.SAFETY_VALVE);
+    }
+
+    static ProcessOverviewData kettle() {
+        return nominal(Kind.KETTLE, Role.TUBE_INLET, Role.TUBE_OUTLET, Role.FEED, Role.VAPOUR_OUTLET, Role.LIQUID_OUTLET);
+    }
+
+    static ProcessOverviewData still() {
+        return nominal(Kind.STILL, Role.CHARGE, Role.DRAIN, Role.WATER_INLET, Role.WATER_OUTLET, Role.DISTILLATE, Role.VENT);
     }
 
     boolean isConverter() {
@@ -93,37 +132,101 @@ final class ProcessOverviewData {
         return kind == Kind.PUMP || kind == Kind.COMPRESSOR;
     }
 
+    boolean isRotating() {
+        return rotating(kind);
+    }
+
+    private static boolean rotating(Kind kind) {
+        return switch (kind) {
+            case PUMP, COMPRESSOR, EXPANDER, ENGINE -> true;
+            default -> false;
+        };
+    }
+
+    boolean isSafetyValve() {
+        return kind == Kind.SAFETY_VALVE;
+    }
+
+    boolean isReservoir() {
+        return kind == Kind.RESERVOIR;
+    }
+
+    boolean isDiverter() {
+        return kind == Kind.DIVERTER;
+    }
+
+    boolean hasInventory() {
+        return isConverter() || isReservoir() || kind == Kind.KETTLE || kind == Kind.STILL;
+    }
+
     double designSpeed() {
         return designSpeed;
     }
 
-    Overview view(@Nullable FluidNetwork.MenuData data, @Nullable ConverterDoor.Input tanks, Texts texts, Texts names) {
+    Overview view(@Nullable FluidNetwork.MenuData data, @Nullable ConverterDoor.Input tanks,
+                  @Nullable String diverterOutlet, double denseWeight, Texts texts, Texts names) {
         var view = data == null ? null : data.view();
         var sources = new ArrayList<OverviewSample>();
-        if (isConverter()) {
+        var heat = view == null ? null : view.heat();
+        boolean kettleTubes = kind == Kind.KETTLE && (heat == null ? passage : "TUBE".equals(heat.side()));
+        boolean condenser = kind == Kind.STILL && (heat == null ? passage : "WATER".equals(heat.side()));
+        boolean inventory = hasInventory() && !kettleTubes && !condenser;
+        if (inventory) {
             sources.add(new OverviewSample(VesselOverviewData.INVENTORY, VesselOverviewData.INVENTORY,
-                    texts.get("overview.process_inventory"), true, view != null && view.tank() != null, null));
-        } else if (view != null) {
-            var stream = throughFlow(view);
-            if (stream != null) sources.add(new OverviewSample("throughput", "throughput", texts.get("throughput"), false, true, stream));
+                    texts.get(isConverter() ? "overview.process_inventory" : "overview.inventory"),
+                    true, view != null && view.tank() != null, null));
+        }
+        if (kind == Kind.FILTER) {
+            sources.add(new OverviewSample(CAPTURED, CAPTURED, texts.get("overview.captured_solids"),
+                    true, view != null && view.filter() != null, null));
+        }
+        if (kind == Kind.PIPE || kind == Kind.VALVE || kind == Kind.DIVERTER || kind == Kind.FILTER || isSafetyValve() || isRotating()) {
+            var stream = view == null ? null : throughFlow(view, !isRotating());
+            if (!isRotating() || stream != null)
+                sources.add(new OverviewSample(THROUGHFLOW, THROUGHFLOW,
+                        texts.get(isRotating() ? "throughput" : "overview.line_stream"), false, stream != null, stream));
         }
 
         var readings = view == null ? List.<FluidView.VesselNozzle>of()
-                : isConverter() && view.tank() != null ? view.tank().nozzles() : view.boundaryNozzles();
+                : view.tank() != null ? view.tank().nozzles() : view.boundaryNozzles();
         var ports = new ArrayList<ProcessEquipmentFigure.Port>();
+        if (isReservoir()) for (var reading : readings) {
+            String face = reading.face().name().toLowerCase(Locale.ROOT);
+            String key = "face/" + face;
+            String label = texts.get("overview.face." + face);
+            VesselOverviewData.addSources(sources, key, label, reading, texts);
+            ports.add(new ProcessEquipmentFigure.Port(key, label, label,
+                    reading.entering() != null, flowing(reading), nozzleStatus(reading, texts)));
+        }
         for (var connection : connections) {
+            if (kind == Kind.KETTLE) {
+                boolean tube = connection.role() == Role.TUBE_INLET || connection.role() == Role.TUBE_OUTLET;
+                if (tube != kettleTubes) continue;
+            }
+            if (kind == Kind.STILL) {
+                boolean water = connection.role() == Role.WATER_INLET || connection.role() == Role.WATER_OUTLET;
+                if (water != condenser) continue;
+            }
             var reading = readings.stream().filter(connection::matches).findFirst().orElse(null);
             String label = names.get("vessel.role." + connection.role().name().toLowerCase(Locale.ROOT));
-            VesselOverviewData.addSources(sources, connection.key(), label, reading, texts);
-            boolean flowing = reading != null && (reading.entering() != null || reading.leaving() != null);
-            String status = texts.get(flowing ? "flowing" : reading == null ? "overview.waiting"
-                    : !reading.connected() ? "overview.unconnected" : reading.sampled() ? "overview.no_flow" : "overview.waiting");
+            var port = publishedPort(view, connection.role(), condenser);
+            boolean flowing = flowing(reading);
+            String status = nozzleStatus(reading, texts);
+            if (port != null && (reading == null || !reading.sampled())) {
+                sources.add(new OverviewSample(connection.key(), connection.key(), label, false, true, port));
+                flowing = port.massFlow() != 0;
+                status = texts.get(flowing ? "flowing" : "overview.no_flow");
+            } else VesselOverviewData.addSources(sources, connection.key(), label, reading, texts);
             String shortLabel = texts.get("overview.process." + switch (connection.role()) {
                 case DRAIN, BOTTOM -> "drain";
-                case VAPOUR_OUTLET -> "gas";
+                case VAPOUR_OUTLET, VENT -> "gas";
+                case CHARGE -> "charge";
                 case FUEL -> "fuel";
-                case FEEDWATER -> "water";
-                case STEAM -> "steam";
+                case FEEDWATER, WATER_INLET -> "water";
+                case WATER_OUTLET -> "water_out";
+                case STEAM, MOTIVE -> "steam";
+                case SUCTION -> kind == Kind.EJECTOR ? "suction" : "inlet";
+                case DISTILLATE -> "product";
                 default -> connection.inlet() ? "inlet" : "outlet";
             });
             ports.add(new ProcessEquipmentFigure.Port(connection.key(), shortLabel, label, connection.inlet(), flowing, status));
@@ -131,6 +234,7 @@ final class ProcessOverviewData {
 
         ProcessEquipmentFigure.Tank forge = null, process = null;
         int direction = 0;
+        String running = null;
         if (isConverter()) {
             forge = tank("forge", tanks == null ? null : tanks.forge(), tanks == null ? null : tanks.fluid(), texts);
             process = tank("process", tanks == null ? null : tanks.process(), null, texts);
@@ -139,10 +243,66 @@ final class ProcessOverviewData {
                 case "to_forge" -> -1;
                 default -> 0;
             };
+        } else if (inventory) {
+            process = inventoryTank(view, denseWeight, texts);
+        } else if (isRotating()) {
+            String rpm = RotatingOverview.speed(view, designSpeed);
+            if (!"—".equals(rpm)) running = rpm + " rpm";
+        } else if (isSafetyValve() && view != null && view.relief() != null) {
+            running = texts.get(view.relief().open() ? "relief_discharge.open" : "relief_discharge.piped");
+        } else if (kind == Kind.FILTER && view != null && view.filter() != null) {
+            running = DeviceMeters.value(view.filter().loading() * 100) + "%";
+        } else if (kind == Kind.VALVE && data != null && data.valve() != null) {
+            running = DeviceMeters.value(data.valve().opening() * 100) + "%";
+        } else if (isDiverter()) {
+            running = diverterOutlet;
         }
-        String rpm = RotatingOverview.speed(view, designSpeed);
-        String speed = "—".equals(rpm) ? null : rpm + " rpm";
-        return new Overview(new ProcessEquipmentFigure.Input(kind, ports, forge, process, direction, speed), List.copyOf(sources));
+        return new Overview(new ProcessEquipmentFigure.Input(kind, ports, forge, process, direction, running), List.copyOf(sources));
+    }
+
+    private @Nullable FluidView.Port publishedPort(@Nullable FluidView view, Role role, boolean condenser) {
+        if (view == null || !(view.intervalSeconds() > 0)) return null;
+        if (view.heat() != null) {
+            if (kind == Kind.KETTLE || condenser) return view.heat().port(role.name());
+        }
+        if (kind == Kind.EJECTOR && role == Role.SUCTION) {
+            long suction = PhysicalFluidTopology.ejectorIdentity(view.identity());
+            for (var transfer : view.pipeHistory()) {
+                if (transfer.pipeId() != suction) continue;
+                // This accepted transport is from the suction node to the mixer.
+                var state = view.state();
+                return stream(role.name(), transfer.forward(), null, view.intervalSeconds(),
+                        state == null ? null : state.temperature(), state == null ? null : state.pressure());
+            }
+        }
+        return null;
+    }
+
+    private static boolean flowing(@Nullable FluidView.VesselNozzle reading) {
+        return reading != null && (reading.entering() != null || reading.leaving() != null);
+    }
+
+    private static String nozzleStatus(@Nullable FluidView.VesselNozzle reading, Texts texts) {
+        return texts.get(flowing(reading) ? "flowing" : reading == null ? "overview.waiting"
+                : !reading.connected() ? "overview.unconnected" : reading.sampled() ? "overview.no_flow" : "overview.waiting");
+    }
+
+    private ProcessEquipmentFigure.Tank inventoryTank(@Nullable FluidView view, double denseWeight, Texts texts) {
+        var tank = view == null ? null : view.tank();
+        var state = view == null ? null : view.state();
+        var still = view == null ? null : view.still();
+        double share = still != null ? still.filled() : tank == null ? Double.NaN
+                : state == null ? 0 : tank.level(state, denseWeight) / tank.levelHeight();
+        String label = texts.get(switch (kind) {
+            case KETTLE -> "overview.kettle_pool";
+            case STILL -> "overview.still_pot";
+            default -> "overview.inventory";
+        });
+        String fill = Double.isFinite(share) ? DeviceMeters.value(100 * share) + "%" : "—";
+        double[] volumes = state == null ? new double[3] : state.phaseVolumes();
+        return new ProcessEquipmentFigure.Tank(label, share, fill,
+                List.of(label, texts.get(Double.isFinite(share) ? "overview.fill_height" : "overview.waiting", fill)),
+                volumes[0], volumes[1]);
     }
 
     private static ProcessEquipmentFigure.Tank tank(String key, @Nullable ConverterDoor.Tank tank, @Nullable String fluid, Texts texts) {
@@ -155,19 +315,43 @@ final class ProcessOverviewData {
                 Double.isFinite(share) ? Math.round(100 * share) + "%" : "—", details);
     }
 
-    private static @Nullable FluidView.Port throughFlow(FluidView view) {
+    private @Nullable FluidView.Port throughFlow(FluidView view, boolean withLineConditions) {
         var transport = view.pipeInfo();
         double seconds = view.intervalSeconds();
-        if (transport == null || transport.connections().isEmpty() || !(seconds > 0)) return null;
-        var contents = transport.contents();
+        if (!(seconds > 0)) return null;
+        if (transport == null || transport.connections().isEmpty()) {
+            if (isDiverter() && view.pipeHistory().size() == 1) {
+                var flow = view.pipeHistory().getFirst();
+                return stream(THROUGHFLOW, flow.forward(), flow.reverse(), seconds, null, null);
+            }
+            return null;
+        }
+        var reading = withLineConditions ? transport.reading() : null;
+        return stream(THROUGHFLOW, transport.contents(), null, seconds, reading == null ? null : reading.temperature(),
+                reading == null ? null : reading.pressure());
+    }
+
+    private static FluidView.Port stream(String role, PipeTransfer.Stream contents, @Nullable PipeTransfer.Stream reverse, double seconds,
+                                         @Nullable Double temperature, @Nullable Double pressure) {
         var moles = contents.phaseMoles();
         var volumes = contents.phaseVolumes();
+        double mass = contents.massKg();
+        var solids = contents.solids();
+        if (reverse != null) {
+            mass += reverse.massKg();
+            var reverseMoles = reverse.phaseMoles();
+            var reverseVolumes = reverse.phaseVolumes();
+            for (int phase = 0; phase < moles.length; phase++) {
+                for (int component = 0; component < moles[phase].length; component++)
+                    moles[phase][component] += reverseMoles[phase][component];
+                volumes[phase] += reverseVolumes[phase];
+            }
+            solids = solids.plus(reverse.solids());
+        }
         for (int phase = 0; phase < moles.length; phase++) {
             for (int component = 0; component < moles[phase].length; component++) moles[phase][component] /= seconds;
             volumes[phase] /= seconds;
         }
-        // This aggregate is not a sample at any single port.
-        return new FluidView.Port("throughput", null, null, contents.massKg() / seconds, moles, volumes,
-                contents.solids().scale(1 / seconds));
+        return new FluidView.Port(role, temperature, pressure, mass / seconds, moles, volumes, solids.scale(1 / seconds));
     }
 }

@@ -179,7 +179,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (exchanger()) return ExchangerOverview.layout(imageWidth, imageHeight);
         if (furnace()) return FurnaceOverview.layout(imageWidth, imageHeight);
         if (coolingOverview != null) return CoolingOverview.layout(imageWidth, imageHeight);
-        if (processOverview != null && !processOverview.isConverter()) return RotatingOverview.layout(imageWidth, imageHeight);
+        if (processOverview != null && processOverview.isRotating()) return RotatingOverview.layout(imageWidth, imageHeight);
         return boundaryKind == null ? VesselOverview.layout(imageWidth, imageHeight) : BoundaryOverview.layout(imageWidth, imageHeight);
     }
     private boolean overviewReadingsShown() { return !overviewLayout().compact() || overviewShowReadings; }
@@ -277,13 +277,18 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         vesselOverview = vessel != null && VesselOverview.supports(vessel.shape().kind())
                 ? new VesselOverviewData(vessel, FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText) : null;
         boundaryKind = BoundaryOverviewData.kind(block, vessel);
-        if (vessel != null) processOverview = ProcessOverviewData.of(vessel);
+        if (vessel != null) processOverview = ProcessOverviewData.of(vessel, position);
         else if (block instanceof FluidDeviceBlock device) {
-            var kind=FluidDeviceBlock.hasPump(state)?TopologyCompiler.Kind.PUMP
-                    :FluidDeviceBlock.hasCompressor(state)?TopologyCompiler.Kind.COMPRESSOR:device.kind();
-            processOverview=ProcessOverviewData.of(kind);
+            var kind = FluidDeviceBlock.hasPump(state) ? TopologyCompiler.Kind.PUMP
+                    : FluidDeviceBlock.hasCompressor(state) ? TopologyCompiler.Kind.COMPRESSOR
+                    : FluidDeviceBlock.hasFilter(state) ? TopologyCompiler.Kind.FILTER
+                    : FluidDeviceBlock.hasPressureValve(state) ? TopologyCompiler.Kind.VALVE : device.kind();
+            boolean safetyValve = kind == TopologyCompiler.Kind.PIPE
+                    && level.getBlockEntity(position) instanceof com.wormzjl.icheme.runtime.instrument.Instrument.Holder holder
+                    && holder.instruments().safetyValve();
+            processOverview = safetyValve ? ProcessOverviewData.safetyValve() : ProcessOverviewData.of(kind);
         }
-        if(processOverview!=null&&!processOverview.isConverter())overviewShowReadings=true;
+        if(processOverview!=null&&processOverview.isRotating())overviewShowReadings=true;
         var kind = vessel == null ? null : vessel.shape().kind();
         if (kind != null && CoolingOverview.supports(kind)) {
             setCooling(kind, vessel);
@@ -346,6 +351,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(data==null||fixed()||page==Page.PERFORMANCE)return false;
         if(processOverview!=null&&page==Page.DATASHEET)return false;
         if(furnace())return page==Page.OVERVIEW&&burners();
+        if(valveOnly())return page==Page.OVERVIEW&&relief();
         if(exchanger()&&page==Page.OVERVIEW)return acceptedTrim != null;
         if(coolingOverview!=null){
             return page==Page.OVERVIEW&&(airCooler()&&controllable()
@@ -459,7 +465,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A drum with an accessory page: one with either valve. */
     private boolean accessory(){return tank()&&(blanket()||relief());}
     /** A pipe's pressure safety valve: the pipe's screen is the valve's own, its one page (owner: "PSV on pipe get a standalone GUI"). */
-    private boolean valveOnly(){return pipe()&&relief();}
+    private boolean valveOnly(){return processOverview != null && processOverview.isSafetyValve();}
     /** The page a heat unit's screen opens on: the one last chosen this client session (the side selector keeps it). */
     private static Page preferredHeatPage=Page.OVERVIEW;
     private boolean heatPageSet;
@@ -488,14 +494,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         refreshReplies();
         identifyEquipment();
         var data=menu.clientData();if(data==null)return;
-        if (processOverview == null && boundaryKind == null) {
-            processOverview = converter() != null && !hopper()
-                    ? ProcessOverviewData.converter() : ProcessOverviewData.of(data.kind());
-            if (processOverview != null) {
-                if (!processOverview.isConverter()) overviewShowReadings=true;
-                rebuildNext = true;
-            }
-        }
         boolean performance = curve();
         if (hasPerformance != performance) {
             hasPerformance = performance;
@@ -532,6 +530,20 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 jumpToSamplePending = true;
             }
         }
+        if (!hasEquipmentOverview() && !hopper()) {
+            processOverview = heat() != null && unitKind() == Unit.KETTLE ? ProcessOverviewData.kettle()
+                    : still() != null || heat() != null && unitKind() == Unit.STILL ? ProcessOverviewData.still()
+                    : converter() != null ? ProcessOverviewData.converter() : ProcessOverviewData.of(data.kind());
+            if (processOverview != null) {
+                if (processOverview.isRotating()) overviewShowReadings = true;
+                rebuildNext = true;
+            }
+        }
+        if (pipe() && valveOnly() != relief()) {
+            processOverview = relief() ? ProcessOverviewData.safetyValve() : ProcessOverviewData.of(data.kind());
+            page = Page.OVERVIEW;
+            rebuildNext = true;
+        }
         // The legacy side selector opens the other heat side on the same tab.
         if(!heatPageSet&&data.view().heat()!=null){heatPageSet=true;if(!airCooler()&&!furnace()&&!exchanger()&&page==Page.OVERVIEW&&preferredHeatPage==Page.CONTROL){page=Page.CONTROL;rebuildNext=true;}}
         boolean connected=pipe()&&data.view().pipeInfo().connections().size()>1;
@@ -544,7 +556,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             if (!hasBlanket && !hasRelief && page == Page.ACCESSORY) page = Page.OVERVIEW;
             rebuildNext = true;
         }
-        if(valveOnly()&&page!=Page.ACCESSORY){page=Page.ACCESSORY;rebuildNext=true;}
         // An initially empty publication must not leave a newly flowing void on an absent default phase.
         // Once the player chooses a phase, retain that choice across later publications.
         if(!hasEquipmentOverview()&&!phaseSelected){
@@ -711,11 +722,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if(generator()&&canEdit()){tabs.add("composition");pages.add(Page.COMPOSITION);tabs.add("solids");pages.add(Page.SOLIDS);}
         if(pipe()&&data.view().pipeInfo().connections().size()>1){tabs.add("connections");pages.add(Page.CONNECTIONS);}
-        if(tank()&&vesselOverview==null&&coolingOverview==null&&processOverview==null){tabs.add("outlets");pages.add(Page.OUTLETS);}
+        if(tank()&&vesselOverview==null&&coolingOverview==null&&(processOverview==null||processOverview.isReservoir())){
+            tabs.add("outlets");
+            pages.add(Page.OUTLETS);
+        }
         if(hasPerformance){tabs.add("performance");pages.add(Page.PERFORMANCE);}
         if(datasheet!=null){tabs.add("datasheet");pages.add(Page.DATASHEET);}
         if(vesselOverview==null&&accessory()&&tabs.size()<4){tabs.add("accessory");pages.add(Page.ACCESSORY);}
-        if(valveOnly()){tabs.clear();pages.clear();tabs.add("safety_valve");pages.add(Page.ACCESSORY);}
+        if(valveOnly()){tabs.clear();pages.clear();tabs.add("safety_valve");pages.add(Page.OVERVIEW);}
         var tabSlots=FluidGuiLayout.tabs(imageWidth,tabs.size());
         for(int i=0;i<tabs.size();i++){
             Page target=pages.get(i);var slot=tabSlots.get(i);
@@ -1189,8 +1203,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if (processOverview != null) {
             if (processModel == null || newView) {
-                if (processOverview.isConverter() && data != null) vesselInventoryDense = dense(metersFor(data, null));
+                if (processOverview.hasInventory() && data != null) vesselInventoryDense = dense(metersFor(data, null));
                 processModel = processOverview.view(data, converter() == null ? null : converterInput(),
+                        processOverview.isDiverter() ? diverterOutlet() : null, vesselInventoryDense.weight(),
                         FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText);
                 updateSampleCards(processModel.sources());
             }
@@ -1247,6 +1262,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private @Nullable VesselComposition readSample(OverviewSample source) {
         var data = menu.clientData();
         if (data == null || !source.sampled()) return null;
+        if (source.key().equals(ProcessOverviewData.CAPTURED)) {
+            var filter = data.view().filter();
+            return filter == null ? null : VesselComposition.captured(filter.captured());
+        }
         if (source.inventory()) {
             var state = data.view().state();
             return state == null ? VesselComposition.emptyInventory()
@@ -1360,6 +1379,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                         overviewPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
                         this::overviewComponentName, order, compact);
                 if (exchanger()) return card.withHeaderColour(ExchangerFigure.colour(ExchangerOverviewData.side(option.key())));
+                if (processOverview != null && option.sampled() && option.key().equals(ProcessOverviewData.THROUGHFLOW))
+                    return card.withHeaderHint(tr("throughput.hint"));
                 return coolingTower && option.inventory() ? card.withoutPressure() : card;
             }).toList();
             overviewCardWidth = overviewTable.w();
@@ -1658,11 +1679,20 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** The accessory page's column: a group per fitted valve. */
     private List<com.wormzjl.icheme.client.gui.common.kit.Column.Row> accessoryRows(){
         var data=menu.clientData();var state=data.view().state();var rows=new ArrayList<com.wormzjl.icheme.client.gui.common.kit.Column.Row>();
-        String pressure=pressureValue(state==null?null:state.pressure());
+        var line = valveOnly() ? data.view().pipeInfo().reading() : null;
+        Double protectedPressure = state == null ? null : state.pressure();
+        if (line != null) protectedPressure = line.pressure();
+        String pressure = pressureValue(protectedPressure);
         List<com.wormzjl.icheme.client.gui.common.kit.Column.Row> blanket=blanket()?DeviceColumn.blanketValve(canEdit(),pressureUnit.symbol(),pressureValue(data.controls().blanket()),pressure,FluidDeviceScreen::tr):List.of(),relief=List.of();
         if(relief()){var reading=data.view().relief();
             relief=DeviceColumn.reliefValve(canEdit(),pressureUnit.symbol(),pressureValue(data.controls().relief()),blanket()?null:pressure,
-                    reading==null?"—":value(flowRateUnit.display(reading.massFlow())),flowRateUnit.unit("kg"),reading==null||reading.open(),FluidDeviceScreen::tr);}
+                    reading==null?"—":value(flowRateUnit.display(reading.massFlow())),flowRateUnit.unit("kg"),reading!=null&&reading.open(),FluidDeviceScreen::tr);
+            if (reading == null) {
+                var group = (Column.Group) relief.getFirst();
+                var available = group.rows().subList(0, group.rows().size() - 1);
+                relief = List.of(new Column.Group(group.title(), group.hint(), available));
+            }
+        }
         rows.addAll(DeviceColumn.accessories(blanket,relief));
         return rows;
     }
@@ -1908,13 +1938,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The device's page's column's rows, placed from x 10 to {@code FluidGuiLayout.side}. */
     private List<Column.Row> deviceRows(){
-        if(equipmentOverviewPage()&&processOverview!=null&&!processOverview.isConverter()) {
+        if(equipmentOverviewPage()&&processOverview!=null&&processOverview.isRotating()) {
             var data=menu.clientData();
             return data==null?RotatingOverview.waitingRows(processOverview.isMover(),pressureUnit,FluidDeviceScreen::tr)
                     :RotatingOverview.rows(deviceInput(),data.view(),pressureUnit,processOverview.designSpeed(),overviewLayout().compact(),FluidDeviceScreen::tr);
         }
         if(menu.clientData()==null)return BoundaryOverview.waitingRows(boundaryKind,temperatureUnit,pressureUnit,flowRateUnit,FluidDeviceScreen::tr);
-        if (equipmentOverviewPage() && processOverview != null) {
+        if (equipmentOverviewPage() && processOverview != null && processOverview.isConverter()) {
             if (converter() == null)
                 return BoundaryOverview.waitingRows(null, temperatureUnit, pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
             var meters = deviceMeters();
@@ -1922,6 +1952,28 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var wall = meters.wall(FluidDeviceScreen::assemblyText);
             if (wall != null) rows.add(DeviceColumn.integrity(wall, FluidDeviceScreen::tr));
             return rows;
+        }
+        if (equipmentOverviewPage() && processOverview != null) {
+            var rows = new ArrayList<Column.Row>();
+            if (valveOnly()) rows.addAll(accessoryRows());
+            else rows.addAll(DeviceColumn.rows(deviceInput(), FluidDeviceScreen::tr));
+            if (processOverview.isDiverter()) {
+                String route = diverterOutlet();
+                rows.add(new Column.Group(tr("overview.diverter_route"), null,
+                        List.of(new Column.Paragraph(route == null ? tr("overview.waiting") : route, MUTED,
+                                tr("overview.diverter_route.hint")))));
+            }
+            var filter = menu.clientData().view().filter();
+            if (filter != null && !filter.captured().empty()) {
+                var sizes = new ArrayList<Column.Row>();
+                for (var particle : filter.captured().oneSizePerSolid().populations()) {
+                    sizes.add(new Column.Reading("particle:" + particle.material().id(), solidName(particle.material()),
+                            number(particle.size().diameterMetres() * 1e6), "µm", null));
+                }
+                rows.add(new Column.Group(tr("overview.particle_size"), null, sizes));
+            }
+            rows.addAll(instrumentRows());
+            return VesselOverview.alignedUnits(rows);
         }
         if (equipmentOverviewPage() && exchanger()) return exchangerRows();
         if (equipmentOverviewPage() && furnace()) {
@@ -1951,10 +2003,29 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             return VesselOverview.rows(meters, settings, meters.wall(FluidDeviceScreen::assemblyText), FluidDeviceScreen::tr);
         }
         var rows=new ArrayList<>(page==Page.ACCESSORY?accessoryRows():DeviceColumn.rows(deviceInput(),FluidDeviceScreen::tr));
+        rows.addAll(instrumentRows());
+        return rows;
+    }
+
+    private @Nullable String diverterOutlet() {
+        var level = minecraft.level;
+        if (level == null) return null;
+        var state = level.getBlockState(menu.position());
+        if (!(state.getBlock() instanceof FluidDeviceBlock block) || block.kind() != TopologyCompiler.Kind.DIVERTER_VALVE)
+            return null;
+        var inlet = com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(state.getValue(FluidDeviceBlock.FACING).name());
+        for (var outlet : com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.diverterOutlets(inlet)) {
+            var side = net.minecraft.core.Direction.valueOf(outlet.name());
+            if (state.getValue(FluidDeviceBlock.connection(side)))
+                return tr("overview.face." + outlet.name().toLowerCase(Locale.ROOT));
+        }
+        return null;
+    }
+
+    private List<Column.Row> instrumentRows() {
         var ids=new ArrayList<>(com.wormzjl.icheme.client.InstrumentRenderer.identities(minecraft.level,menu.position()));
         if(menu.clientData().valve()!=null)ids.add(String.format(Locale.ROOT,"CV-%04d",menu.identity()));
-        rows.addAll(DeviceColumn.instrumentIds(ids,FluidDeviceScreen::tr));
-        return rows;
+        return DeviceColumn.instrumentIds(ids,FluidDeviceScreen::tr);
     }
     /**
      * The door columns' fields and buttons, kept at their slots and moved as the view scrolls, so a scroll rebuilds

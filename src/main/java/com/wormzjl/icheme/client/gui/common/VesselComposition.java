@@ -73,6 +73,10 @@ public record VesselComposition(Kind kind, double temperature, double pressure, 
         return new VesselComposition(Kind.INVENTORY, Double.NaN, Double.NaN, new Contents(List.of(), 0, 0), Map.of(), List.of());
     }
 
+    public static VesselComposition captured(SolidInventory solids) {
+        return from(Kind.INVENTORY, new double[0][], Double.NaN, Double.NaN, List.of(), List.of(), solids, -1);
+    }
+
     public static VesselComposition stream(double[][] phaseMolarRates, @Nullable Double temperature, @Nullable Double pressure,
                                            List<String> components, List<Double> molecularWeights) {
         return stream(phaseMolarRates, temperature, pressure, components, molecularWeights, SolidInventory.EMPTY);

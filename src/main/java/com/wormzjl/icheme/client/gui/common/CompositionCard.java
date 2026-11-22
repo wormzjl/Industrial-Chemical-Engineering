@@ -39,6 +39,11 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         return new CompositionCard<>(key, title, phases, selectedPhase, phaseNotice, copy, table, extraTables);
     }
 
+    public CompositionCard<K, P> withHeaderHint(String hint) {
+        var title = new Header(header.name(), header.quantity(), header.temperature(), header.pressure(), header.reference(), header.rgb(), hint);
+        return new CompositionCard<>(key, title, phases, selectedPhase, phaseNotice, copy, table, extraTables);
+    }
+
     /** A null phase identifies the whole sample. The order of this list is the displayed order. */
     public record Phase<P>(@Nullable P phase, String name, String percentage, String hint, boolean available) {
         String inlineLabel() {

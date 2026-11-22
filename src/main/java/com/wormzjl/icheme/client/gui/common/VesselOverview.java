@@ -91,7 +91,7 @@ public final class VesselOverview {
         return new Column.Group(base.title(), base.hint(), condition);
     }
 
-    static List<Column.Row> alignedUnits(List<Column.Row> rows) {
+    public static List<Column.Row> alignedUnits(List<Column.Row> rows) {
         return rows.stream().map(row -> row instanceof Column.Group group
                 ? new Column.Group(group.title(), group.hint(), group.rows(), UNIT_WIDTH, true) : row).toList();
     }
