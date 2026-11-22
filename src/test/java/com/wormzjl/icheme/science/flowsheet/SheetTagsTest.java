@@ -177,7 +177,7 @@ final class SheetTagsTest {
      * water carrier leaves with the water's liquid moles (all but the share dissolved in the oil by the water outlet), the salt
      * on a cut by the oil outlet, none in the vapour; a water that leaves wholly as vapour strands its salt onto the heaviest cut
      * that holds liquid; a STAY tag on a carrier wholly vapour leaves with it; a bound tag goes with its carrier's moles. (No
-     * crude by factors holds salt: the tag is placed on the heaviest cut, with no default profile.)
+     * crude by factors holds salt: the tag is spread evenly over the cuts by its target, with no default profile.)
      */
     @Test void aVesselSendsEachTagByTheNetworksRule() {
         int salt = tag("salt"), sulfur = tag("sulfur"), asphaltenes = tag("asphaltenes"), w = AXIS.size() - 1;

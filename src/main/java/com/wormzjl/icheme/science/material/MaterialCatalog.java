@@ -1192,6 +1192,7 @@ public final class MaterialCatalog {
         if(ion==TagKind.Ion.NONE&&o.has("ion"))throw new IllegalArgumentException("ion: expected cation or anion, got none");
         if(ion!=TagKind.Ion.NONE&&!carriers.contains(TagKind.Carrier.WATER))throw new IllegalArgumentException("ion: only a tag the water carries has an ion");
         var distribution=o.has("distribution")?TagKind.parse(TagKind.Distribution.class,"distribution",text(o,"distribution")):TagKind.Distribution.PROFILE;
+        if(distribution==TagKind.Distribution.EVEN&&!carriers.contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException("distribution: even needs the carrier pseudocomponents");
         double maximum=positive(o,"maximum_per_kg_carrier");
         if(maximum>1)throw new IllegalArgumentException("maximum_per_kg_carrier: must be at most 1");
         var hazard=o.has("hazard")?Optional.of(readHazard(object(o,"hazard"))):Optional.<Hazard>empty();
@@ -2201,8 +2202,9 @@ public final class MaterialCatalog {
     /**
      * An assay's {@code content} block (plan 5.1): exactly one of {@code factors} (tag id to a factor on the default profile,
      * at least 0, only tags with the distribution {@code profile}; an absent tag has factor 1) or {@code targets} (whole-crude
-     * values, here converted to kg per kg of crude by tag id; an absent key leaves its tag at factor 1, or at 0 for a
-     * {@code heaviest_cut} tag). Exactly one map is non-null.
+     * values, here converted to kg per kg of crude by tag id; an absent key leaves its tag at factor 1, or at 0 for an
+     * {@code even} tag, whose target stands at one content on every cut, {@link ContentProfile#even}). Exactly one map is
+     * non-null.
      */
     private record ContentSpec(Map<String,Double> factors,Map<String,Double> targets) {
         /** A target key: its tag and its scale to kg per kg of crude. */
@@ -2300,12 +2302,9 @@ public final class MaterialCatalog {
         var x=MaterialPresets.moleFractions(p,assayId);var w=new double[size];double total=0;
         for(int i=0;i<x.length;i++)total+=x[i]*p.properties().get(i).molecularWeight();
         for(int i=0;i<x.length;i++)w[axis.indexOf(p.components().get(i))]=x[i]*p.properties().get(i).molecularWeight()/total;
-        // Each cut's lower bound (0 K for the open lightest cut), NaN for a compound that is no cut and for the water.
-        var lower=new double[size];
-        for(int k=0;k<size;k++) {
-            var name=names.get(axis.get(k));
-            lower[k]=k<size-1&&name!=null&&name.kind().equals("petroleum_fraction")?(name.lowerKelvin()==null?0:name.lowerKelvin()):Double.NaN;
-        }
+        // The cuts: the carriers of an even tag (a compound that is no cut and the water carry none).
+        var cuts=new boolean[size];
+        for(int k=0;k<size-1;k++){var name=names.get(axis.get(k));cuts[k]=name!=null&&name.kind().equals("petroleum_fraction");}
         var profile=contentProfile(p.id());int n=tags.size();
         var factors=new double[n];var caps=new double[n];var reached=new double[n];var capped=new boolean[n];
         for(int t=0;t<n;t++) {
@@ -2320,17 +2319,11 @@ public final class MaterialCatalog {
             }
         }
         var unbounded=ContentProfile.contents(profile,factors,caps);
-        int heaviest=ContentProfile.heaviest(w,lower);
         for(int t=0;t<n;t++) {
             var tag=tags.get(t);
-            if(tag.distribution()==TagKind.Distribution.HEAVIEST_CUT) {
-                Arrays.fill(unbounded[t],0);
-                double target=spec.targets()==null?0:spec.targets().getOrDefault(tag.id(),0.);
-                if(target>0&&heaviest<0)capped[t]=true;
-                else if(target>0) {
-                    double asked=target/w[heaviest];
-                    unbounded[t][heaviest]=Math.min(caps[t],asked);capped[t]=asked>caps[t];
-                }
+            if(tag.distribution()==TagKind.Distribution.EVEN) {
+                var even=ContentProfile.even(w,cuts,spec.targets()==null?0:spec.targets().getOrDefault(tag.id(),0.),caps[t]);
+                unbounded[t]=even.row();capped[t]=even.capped();
                 reached[t]=ContentProfile.whole(unbounded[t],w);
             } else if(spec.targets()==null||!spec.targets().containsKey(tag.id())) reached[t]=ContentProfile.whole(unbounded[t],w);
         }

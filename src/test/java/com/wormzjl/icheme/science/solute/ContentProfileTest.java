@@ -63,21 +63,28 @@ class ContentProfileTest {
         relative(target, fit.reached(), 1e-12, "reached");
     }
 
-    /** Case 4: the heaviest cut that holds 1 %; else the largest share; -1 without a cut. */
-    @Test void theHeaviestCutHoldsOnePercent() {
-        double nan = Double.NaN;
-        double[] lower = {nan, 0, 400, 600, 800, nan};
-        // The heaviest cut holds 0.4 %: the next cut below it that holds 1 % carries the salt.
-        assertEquals(3, ContentProfile.heaviest(new double[]{.5, .2, .196, .1, .004, 0}, lower));
-        assertEquals(2, ContentProfile.heaviest(new double[]{.5, .2, .29, .006, .004, 0}, lower));
-        // No cut holds 1 %: the largest share; a tie goes to the heavier cut.
-        assertEquals(2, ContentProfile.heaviest(new double[]{.97, .005, .009, .008, .008, 0}, lower));
-        assertEquals(4, ContentProfile.heaviest(new double[]{.97, .006, .004, .008, .008, .004}, lower));
-        // No cut at all (only the light end and the water), or every cut empty.
-        assertEquals(-1, ContentProfile.heaviest(new double[]{.9, 0, 0, 0, 0, .1}, lower));
-        assertEquals(-1, ContentProfile.heaviest(new double[]{1, 0}, new double[]{nan, nan}));
-        // A cut without a lower bound is the lightest (0 K).
-        assertEquals(1, ContentProfile.heaviest(new double[]{.5, .5, 0, 0, 0, 0}, lower));
+    /** Case 4: an even tag stands at target / W on every cut with a share, W their summed share; capped at the cap; none without a cut. */
+    @Test void anEvenTagStandsAtOneContentOnEveryCut() {
+        boolean[] cuts = {false, true, true, true, true, false};
+        double[] w = {.025, .2, .3, .275, .2, 0};
+        var even = ContentProfile.even(w, cuts, 75.83e-6, CAP);
+        double content = 75.83e-6 / (.2 + .3 + .275 + .2);
+        assertArrayEquals(new double[]{0, content, content, content, content, 0}, even.row());
+        assertFalse(even.capped());
+        relative(75.83e-6, ContentProfile.whole(even.row(), w), 1e-15, "whole");
+        // A cut with no share carries none; the light end and the water never do.
+        var gap = ContentProfile.even(new double[]{.1, .5, 0, .4, 0, 0}, cuts, 1e-4, CAP);
+        assertArrayEquals(new double[]{0, 1e-4 / .9, 0, 1e-4 / .9, 0, 0}, gap.row());
+        // A huge target: every cut at the cap, the whole below the target.
+        var capped = ContentProfile.even(w, cuts, 1, CAP);
+        assertTrue(capped.capped());
+        assertArrayEquals(new double[]{0, CAP, CAP, CAP, CAP, 0}, capped.row());
+        // No target, or no cut that holds a share.
+        assertArrayEquals(new double[6], ContentProfile.even(w, cuts, 0, CAP).row());
+        assertFalse(ContentProfile.even(w, cuts, 0, CAP).capped());
+        var none = ContentProfile.even(new double[]{.9, 0, 0, 0, 0, .1}, cuts, 1e-4, CAP);
+        assertArrayEquals(new double[6], none.row());
+        assertTrue(none.capped());
     }
 
     /** Case 5: two crudes blend by mass; per compound the amounts add, and the blend's whole value is the mass-weighted mean. */
@@ -115,7 +122,9 @@ class ContentProfileTest {
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.fit(P, W, .01, 0));
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.contents(new double[][]{badProfile}, new double[]{1}, new double[]{CAP}));
         assertThrows(IllegalArgumentException.class, () -> ContentProfile.contents(new double[][]{P}, new double[]{Double.NaN}, new double[]{CAP}));
-        assertThrows(IllegalArgumentException.class, () -> ContentProfile.heaviest(badShare, new double[W.length]));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.even(badShare, new boolean[W.length], .01, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.even(W, new boolean[W.length], Double.NaN, CAP));
+        assertThrows(IllegalArgumentException.class, () -> ContentProfile.even(W, new boolean[W.length], .01, 0));
     }
 
     // ---------------- the sum groups' bound (WP3b) ----------------

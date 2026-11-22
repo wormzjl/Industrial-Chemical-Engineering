@@ -210,6 +210,7 @@ final class DesalterUnitTest {
         double[] in = chlorine(feed), out = chlorine(oil), gone = chlorine(brine);
         System.out.printf(Locale.ROOT, "WP6 P5b %s: N %.3f, W %.4f, E %.4f, X salt %.4f, X hyd %.4f; Cl on the oil in %.6g kg/s, out %.6g, removed %.6g (reading %.6g of %.6g); Cl on the brine %.6g%n",
                 where, law.number(), law.wash(), law.meeting(), law.salt(), law.hydrolysable(), in[0], out[0], in[0] - out[0], readings.get("chloride_removed"), readings.get("chloride_in"), gone[1]);
+        System.out.printf(Locale.ROOT, "WP6 P5b %s: chlorine on the brine's cuts %.3g kg/s, %.3g of what entered on the oil%n", where, gone[0], in[0] > 0 ? gone[0] / in[0] : 0);
         System.out.printf(Locale.ROOT, "WP6 P5b %s, PTB on the standard volume: salt in %.2f (salt tag %.2f), out %.2f (salt tag %.2f), removed %.1f %% (reading %.1f %%)%n", where,
                 ptb(feed, in[0]), ptb(feed, saltIn), ptb(oil, out[0]), ptb(oil, oilShare(oil, "salt")), 100 * (1 - out[0] / in[0]), 100 * readings.getOrDefault("salt_removed", Double.NaN));
         // Chlorine closes over the unit: what the feed carried on every carrier, on the two outlets.
@@ -219,7 +220,8 @@ final class DesalterUnitTest {
         if (readings.get("water_in_oil") == 0 && saltIn > 0) {
             assertEquals(law.salt(), 1 - oilShare(oil, "salt") / saltIn, .01 * law.salt() + 1e-12, where + ": X salt");
             assertEquals(law.hydrolysable(), 1 - oilShare(oil, "hydrolysable_chloride") / hydIn, .01 * law.hydrolysable() + 1e-12, where + ": X hydrolysable");
-            assertEquals(1 - out[0] / in[0], readings.get("salt_removed"), 1e-9, where + ": the door's Removed");
+            // What stays on the oil carriers is on both outlets: a cut the brine dissolved carries its share there.
+            assertEquals(1 - (out[0] + gone[0]) / in[0], readings.get("salt_removed"), 1e-9, where + ": the door's Removed");
         }
         return law;
     }

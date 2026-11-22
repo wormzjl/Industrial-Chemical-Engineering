@@ -202,8 +202,12 @@ class SaltEntryEngineTest {
         // The oil the vessel holds is still settling: what it lost over the last interval is the rest, exactly.
         for (int t : new int[]{SALT, HYDROLYSABLE}) {
             double x = t == SALT ? xs : xh, fed = oilTag(last, FEED, 1, t), lost = vesselOil(before, t) - vesselOil(last, t);
-            assertEquals(fed * (1 - x), oilTag(last, OIL_OUT, -1, t) - lost, 1e-9 * fed, "the oil's " + t + ": what stays on it at entry leaves, less what the vessel lost");
-            System.out.printf(Locale.ROOT, "P3B_DESIGN tag %d: fed %.6e kg, out %.6e kg, the vessel's oil lost %.6e kg (%.3f %% of the fed)%n", t, fed, oilTag(last, OIL_OUT, -1, t), lost, 100 * lost / fed);
+            // What stays on the oil carriers leaves on them: with the oil, and on the cuts the brine dissolved (a dissolved tag
+            // goes with its carrier's liquid, each liquid by its moles), which counts with the brine and is under 1e-5 of it.
+            double cuts = oilTag(last, BRINE_OUT, -1, t);
+            assertEquals(fed * (1 - x), oilTag(last, OIL_OUT, -1, t) + cuts - lost, 1e-9 * fed, "the oil's " + t + ": what stays on it at entry leaves, less what the vessel lost");
+            assertTrue(cuts < 1e-5 * fed, "the share on the brine's cuts: " + cuts / fed);
+            System.out.printf(Locale.ROOT, "P3B_DESIGN tag %d: fed %.6e kg, out %.6e kg, on the brine's cuts %.3e kg (%.3g of the fed), the vessel's oil lost %.6e kg (%.3f %% of the fed)%n", t, fed, oilTag(last, OIL_OUT, -1, t), cuts, cuts / fed, lost, 100 * lost / fed);
         }
         assertEquals(1 - xs, salt, .02 * (1 - xs), "the salt on the oil out");
         assertEquals(1 - xh, hydrolysable, .02 * (1 - xh), "the hydrolysable chloride on the oil out");
