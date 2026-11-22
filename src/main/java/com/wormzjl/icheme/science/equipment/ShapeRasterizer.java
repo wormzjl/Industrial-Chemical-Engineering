@@ -1541,16 +1541,17 @@ public final class ShapeRasterizer {
                 // The neck's taper into the flange: a weld-neck hub.
                 if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
                 pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
-                m.annulus(f, hubR, flange, length - t, sides, -1, Material.FLANGE);
+                Material flangeFinish = shape.kind() == EquipmentShape.Kind.EXCHANGER ? Material.SHELL : Material.FLANGE;
+                m.annulus(f, hubR, flange, length - t, sides, -1, flangeFinish);
                 m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
-                m.prism(f, flange, length - t, length, sides, Material.FLANGE);
+                m.prism(f, flange, length - t, length, sides, flangeFinish);
                 if (code == 0 && root != null && root.openWhenUnconnected()) {
                     double bore = .86 * r;
-                    m.annulus(f, bore, flange, length, sides, 1, Material.FLANGE);
+                    m.annulus(f, bore, flange, length, sides, 1, flangeFinish);
                     pipework.bore(f, bore, neckStart, length, sides, Material.OPENING);
                     pipework.disc(f, bore, neckStart, sides, 1, Material.OPENING);
                 } else {
-                    m.annulus(f, 0, flange, length, sides, 1, Material.FLANGE);
+                    m.annulus(f, 0, flange, length, sides, 1, flangeFinish);
                 }
                 if (nozzle.riser() > 0) {
                     // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
