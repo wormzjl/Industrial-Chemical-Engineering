@@ -19,7 +19,7 @@ Status words:
 | [2026-11-21-equipment-sizing-overviews/](2026-11-21-equipment-sizing-overviews/README.md) | Single-dimension sizing, equipment Overviews, compressor startup and cooler fan motion | In progress since 2026-11-21 |
 | [2026-11-21-equipment-default-gui/](2026-11-21-equipment-default-gui/README.md) | Immediate equipment screens before the first process reading | In progress since 2026-11-21 |
 | [2026-11-21-tower-inlet-model/](2026-11-21-tower-inlet-model/README.md) | Factory instrument and wiring removal on both cooling tower models | In progress since 2026-11-21 |
-| [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Exchanger Overview, bypass stations and nozzle joint references | In progress, updated 2026-11-22 |
+| [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Exchanger Overview, bypass stations, nozzle joints and instrument wiring | In progress, updated 2026-11-22 |
 | [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | In progress since 2026-11-21 |
 | [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge, firing load and coil duty | In progress since 2026-11-21 |
 | [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower basin readings and electrical displays | In progress since 2026-11-20 |
