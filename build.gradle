@@ -537,7 +537,7 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
          'assets/icheme/models/block/local_controller.json',
          'assets/icheme/models/block/alarm_beacon*.json', 'assets/icheme/models/item/alarm_beacon.json', 'assets/icheme/blockstates/alarm_beacon.json',
          'assets/icheme/textures/block/dcs_*.png', 'assets/icheme/textures/block/control_panel_*.png',
-         'assets/icheme/textures/block/controller_front.png',
+         'assets/icheme/textures/block/controller_front.png', 'assets/icheme/textures/block/local_controller_*.png',
          'assets/icheme/textures/block/pump_casting.png', 'assets/icheme/textures/block/equipment_steelwork.png'])
 
 // The slow gates (3 s or more each): the everyday `test` leaves them out and `holdGates` runs them. `slowGates` runs those

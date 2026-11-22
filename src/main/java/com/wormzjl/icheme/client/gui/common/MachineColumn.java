@@ -121,9 +121,12 @@ public final class MachineColumn {
                     position("power:on", t.get(KEY + on), t.get(KEY + on + ".hint"), in.running(), in.canEdit())));
             if (in.tripped() && in.canEdit())
                 control.add(new Column.Buttons(List.of(new Column.Button("reset", t.get(KEY + "reset"), true, t.get(KEY + "reset.hint")))));
+            // A prime mover holds its set speed alone (owner P11: no other duty, and never above its rated speed).
+            if (in.kind() == Kind.PRIME_MOVER && in.canEdit() && in.mode() == Mode.SPEED)
+                control.add(speedField(in, t));
             rows.add(new Column.Group(title, null, control));
         }
-        if (in.canEdit()) rows.addAll(settings(in, t));
+        if (in.canEdit() && in.kind() != Kind.PRIME_MOVER) rows.addAll(settings(in, t));
         // From here the texts follow the plant: these groups hold no widget.
         if (!in.shaft().isEmpty()) rows.add(new Column.Group(t.get(KEY + "shaft"), null, meters(in.shaft(), t)));
         var supply = meters(in.supply(), t);
@@ -141,14 +144,13 @@ public final class MachineColumn {
             var keys = new ArrayList<Column.Button>();
             boolean motor=in.kind()==Kind.MOTOR;
             if(motor)regulate.add(new Column.Buttons(List.of(position("mode:manual",t.get(KEY+"mode.manual"),t.get(KEY+"regulate.speed.hint"),in.mode()==Mode.SPEED,true),position("mode:auto",t.get(KEY+"mode.auto"),t.get(KEY+"auto.hint"),in.mode()!=Mode.SPEED,true))));
-            // A prime mover holds its set speed alone (owner P11: no other duty, and never above its rated speed).
-            if(in.kind()!=Kind.PRIME_MOVER&&(!motor||in.mode()!=Mode.SPEED)){
+            if (!motor || in.mode() != Mode.SPEED) {
                 for(var m:Mode.values())if(!motor||m!=Mode.SPEED)
                     keys.add(position("regulate:"+m.name().toLowerCase(Locale.ROOT),t.get(KEY+"regulate."+m.name().toLowerCase(Locale.ROOT)),t.get(KEY+"regulate."+m.name().toLowerCase(Locale.ROOT)+".hint"),in.mode()==m,true));
                 regulate.add(new Column.Buttons(keys));
             }
             // Flow and pressure targets are the casing's own set points: their keys' hovers say so (panel rule 1).
-            if (in.mode() == Mode.SPEED) regulate.add(new Column.Field("speed", t.get(KEY + "speed"), in.kind().speedUnit(), t.get(KEY + "speed." + (in.kind()==Kind.MOTOR?"motor":in.kind()==Kind.PRIME_MOVER?"prime_mover":in.kind().speedUnit().replace("%", "share")) + ".hint")));
+            if (in.mode() == Mode.SPEED) regulate.add(speedField(in, t));
             rows.add(new Column.Group(t.get(KEY + "regulate"), t.get(KEY + "regulate.hint"), regulate));
         }
         if (in.kind() == Kind.CREATIVE_MOTOR || in.kind() == Kind.MOTOR)
@@ -158,6 +160,15 @@ public final class MachineColumn {
         if (in.kind() == Kind.GEARBOX)
             rows.add(new Column.Group(t.get(KEY + "ratio"), null, List.of(new Column.Field("ratio", t.get(KEY + "ratio"), "", t.get(KEY + "ratio.hint")))));
         return rows;
+    }
+
+    private static Column.Field speedField(Input in, HeatControlColumn.Texts t) {
+        String hint = switch (in.kind()) {
+            case MOTOR -> "motor";
+            case PRIME_MOVER -> "prime_mover";
+            default -> in.kind().speedUnit().replace("%", "share");
+        };
+        return new Column.Field("speed", t.get(KEY + "speed"), in.kind().speedUnit(), t.get(KEY + "speed." + hint + ".hint"));
     }
 
     private static List<Column.Row> meters(List<Meter> meters, HeatControlColumn.Texts t) {

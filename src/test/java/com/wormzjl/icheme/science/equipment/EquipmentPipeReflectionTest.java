@@ -38,7 +38,8 @@ class EquipmentPipeReflectionTest {
                 body++;
             }
         }
-        assertArrayEquals(new int[]{pipes, fittings, cladding, other}, pipework);
+        String counts = java.util.Arrays.toString(pipework) + ", body " + body;
+        assertArrayEquals(new int[]{pipes, fittings, cladding, other}, pipework, counts);
         assertEquals(pipes, millPipes, "the pipework mark survives texture tiling");
         assertEquals(bodyWithoutPipework, body);
     }

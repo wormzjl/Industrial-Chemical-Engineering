@@ -399,7 +399,7 @@ class ProcessUnitTest {
                 Map.entry(Kind.PLUNGER_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
-                Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+")),
+                Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),
                 Map.entry(Kind.GAS_TURBINE, Map.of(Role.FUEL, "0+", Role.STEAM, "1+", Role.FEEDWATER, "1+")),
                 // A flare stack's vent gas towards the front (batch 2026-11-09-flare-stack).
                 Map.entry(Kind.FLARE_STACK, Map.of(Role.FLARE_GAS, "2-")),

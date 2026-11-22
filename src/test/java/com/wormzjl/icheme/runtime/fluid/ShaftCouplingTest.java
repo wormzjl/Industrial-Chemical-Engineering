@@ -258,6 +258,8 @@ class ShaftCouplingTest {
         var base = line();
         var graph = new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withControl(
                 new FlowControl.Turbine(com.wormzjl.icheme.science.machine.SteamTurbine.rated(1e6)))));
+        rig.coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph,
+                new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
         var plan = trains.plans(1, graph).get(1L);
         assertNotNull(plan, "no external speed sensor or valve is required");
         assertEquals(ShaftPlan.Kind.GOVERNOR, plan.kind());

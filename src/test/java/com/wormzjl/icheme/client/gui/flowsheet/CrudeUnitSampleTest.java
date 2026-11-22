@@ -1234,17 +1234,13 @@ class CrudeUnitSampleTest {
         void theResiduesPathIsTheProbes() {
             var residue = proposal.paths().stream().filter(p -> p.start().equals("T-101") && p.end().equals("RESIDUE")).findFirst().orElseThrow();
             assertEquals(List.of("S-9", "E-101", "S-10", "E-102", "RESIDUE"), residue.steps().stream().map(PressurePath.Step::item).toList());
-            // E-102: 0.22 bar on three 6 × 12 m bays in series since the larger bays (batch 2026-11-15-equipment-visual-design), not 0.045;
-            // 0.084 on two trains of three 5.5 × 9 m bays since the design deposit (WP5 of batch 2026-11-16-fouling-corrosion);
-            // 0.029 on six trains of four 4.0 × 5 m bays since the viscous film (D13); 0.050 on three trains of four 5.5 × 6 m bays
-            // since the halved end deposits (D14); 0.108 on six trains of four 2.0 × 9 m bays since the conductive film (D15).
-            // E-101 0.064 before D13, 0.014 before D14, 0.132 before D15.
-            double[] lost = {.005, .058, .093, .108, .16};
+            // With catalog bays, E-102 drops about 0.056 bar at the coupled operating flow.
+            double[] lost = {.005, .058, .093, .0564, .16};
             for (int i = 0; i < lost.length; i++) assertEquals(lost[i], residue.steps().get(i).lost(), HUNDREDTH, residue.steps().get(i).item());
             assertEquals(.48, residue.head(), HUNDREDTH);
             assertEquals(2.21, residue.to(), HUNDREDTH);
             assertEquals(.98, residue.available(), HUNDREDTH);
-            assertEquals(.425, residue.lost(), HUNDREDTH, "0.44 before the conductive film (D15); 0.30 before the halved end deposits (D14); 0.41 before the viscous film (D13); 0.550 before the design deposit (WP5)");
+            assertEquals(.373, residue.lost(), HUNDREDTH);
             assertFalse(residue.set());
             assertSame(com.wormzjl.icheme.science.flowsheet.sizing.Rating.NONE, residue.rating());
         }

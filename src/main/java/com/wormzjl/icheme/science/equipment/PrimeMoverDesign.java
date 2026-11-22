@@ -839,7 +839,7 @@ final class PrimeMoverDesign extends UnitDesign {
         // Retain the rail-side web and diagonal collision volumes under the new pedestal skin.
         u.solids.add(Solid.box(new double[]{rail - web, base, z - depth + .04},
                 new double[]{rail + web, head, z + depth - .04}));
-        double dx = shoe - rail, dy = seat - base, run = Math.hypot(dx, dy);
+        double dx = shoe - rail, dy = seat - base, run = DeterministicMath.hypot(dx, dy);
         u.solids.add(Solid.block(new double[]{(rail + shoe) / 2, (base + seat) / 2, z},
                 new double[]{dx / 2, dy / 2, 0}, new double[]{web * dy / run, -web * dx / run, 0},
                 new double[]{0, 0, web}));
@@ -1346,7 +1346,7 @@ final class PrimeMoverDesign extends UnitDesign {
         int maxRows = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
         int rows = Math.clamp((int) Math.round(bankHeight / .38), 3, maxRows);
         double pitch = bankHeight / rows, drop = .60 * pitch, run = projection - .025;
-        double thickness = (.012 + .02 * pitch) / Math.hypot(run, drop);
+        double thickness = (.012 + .02 * pitch) / DeterministicMath.hypot(run, drop);
         double x = (left + right) / 2;
         double[] span = {(right - left) / 2, 0, 0}, normal = {0, run * thickness, drop * thickness};
         double[] slope = {0, -.5 * drop, .5 * run};
@@ -1657,7 +1657,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 back += (collarRadius - halfWidth) * (y - roof) / (collarBase - roof);
             else if (y >= collarBase) {
                 double skin = y <= flangeTop ? 1.16 * radius : y <= collarTop ? collarRadius : radius;
-                back = Math.sqrt(skin * skin - Access.LADDER_HALF * Access.LADDER_HALF) * Math.cos(Math.PI / sides);
+                back = Math.sqrt(skin * skin - Access.LADDER_HALF * Access.LADDER_HALF) * DeterministicMath.cos(Math.PI / sides);
             }
             for (double side : new double[]{-1, 1}) {
                 double railZ = z + side * Access.LADDER_HALF;
@@ -1668,9 +1668,9 @@ final class PrimeMoverDesign extends UnitDesign {
 
         double width = Math.ceil((Access.GAP + Access.PLAYER + Access.RAIL_BAND) * 20) / 20;
         double edge = radius + width, level = ring - Access.DECK;
-        double angle = Math.PI, clear = Math.asin((Access.WALK_THROUGH + .06) / rungOut);
+        double angle = Math.PI, clear = DeterministicMath.asin((Access.WALK_THROUGH + .06) / rungOut);
         // Close the deck at the back of the placement envelope, leaving full walking width on both sides.
-        double rearAngle = Math.asin(Math.min(1, (rearClearance - .12) / edge));
+        double rearAngle = DeterministicMath.asin(Math.min(1, (rearClearance - .12) / edge));
         var nearDeck = new Access.Arc(x, z, radius, -rearAngle, angle - clear, edge, Access.Arc.step(edge));
         var farDeck = new Access.Arc(x, z, radius, angle + clear, angle + rearAngle, edge, Access.Arc.step(edge));
         u.platform(nearDeck, level, width, true, false);
@@ -1759,7 +1759,7 @@ final class PrimeMoverDesign extends UnitDesign {
     }
 
     private static void samplingPort(Mesh mesh, double x, double z, double radius, double angle, double y) {
-        var frame = new Frame(new double[]{x, y, z}, new double[]{Math.cos(angle), 0, Math.sin(angle)},
+        var frame = new Frame(new double[]{x, y, z}, new double[]{DeterministicMath.cos(angle), 0, DeterministicMath.sin(angle)},
                 new double[]{0, 1, 0});
         mesh.cylinder(frame, .155, radius - .09, radius + .035, 10, Material.FLANGE);
         mesh.cylinder(frame, .091, radius + .025, radius + .27, 8, Material.INSTRUMENT_STEEL);
@@ -1771,7 +1771,7 @@ final class PrimeMoverDesign extends UnitDesign {
                                       double radius, double foundation, double collarBase, double collarTop, double ring,
                                       double angle) {
         double bundle = radius + .17;
-        double portX = x + bundle * Math.cos(angle), portZ = z + bundle * Math.sin(angle);
+        double portX = x + bundle * DeterministicMath.cos(angle), portZ = z + bundle * DeterministicMath.sin(angle);
         double wallX = x + halfWidth, bottom = foundation + .63, top = bottom + .89;
         double cabinetZ = portZ;
         mesh.box(new double[]{wallX - .01, bottom, cabinetZ - .32}, new double[]{wallX + .26, top, cabinetZ + .32},
@@ -1813,9 +1813,9 @@ final class PrimeMoverDesign extends UnitDesign {
     /** The safety gate opens toward the ring, leaving the ladder landing clear. */
     private static void landingGate(Mesh mesh, Access.Arc deck, double ring, double rungOut, double clear) {
         var hinge = deck.at(0, rungOut - deck.wall() + .03, ring);
-        double opening = 2 * rungOut * Math.sin(clear);
+        double opening = 2 * rungOut * DeterministicMath.sin(clear);
         double swing = deck.from() + Math.toRadians(125);
-        double dx = opening * Math.cos(swing), dz = opening * Math.sin(swing);
+        double dx = opening * DeterministicMath.cos(swing), dz = opening * DeterministicMath.sin(swing);
         var latch = new double[]{hinge[0] + dx, ring, hinge[2] + dz};
         for (var end : new double[][]{hinge, latch})
             mesh.bar(atHeight(end, ring + .08), atHeight(end, ring + 1.07), .075, new double[]{dx, 0, dz}, Material.GUARD);
