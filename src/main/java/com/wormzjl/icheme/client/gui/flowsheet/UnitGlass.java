@@ -101,6 +101,8 @@ final class UnitGlass {
     }
 
     private static void table(Canvas c, SheetContext x, Flowsheet.Unit unit, Rect box) {
+        // A door too short for the table under the sketch (the least window): the sketch alone; the Streams tab holds the table.
+        if (box.h() == 0) return;
         var cells = new ArrayList<Cell>();
         for (var stream : x.streams(unit.id(), true)) cells.add(new Cell(StreamDoors.portName(x, stream.to().port()) + " " + stream.name(), x.props(stream)));
         for (var stream : x.streams(unit.id(), false)) cells.add(new Cell(StreamDoors.portName(x, stream.from().port()) + " " + stream.name(), x.props(stream)));
@@ -164,14 +166,14 @@ final class UnitGlass {
                 p.square(gx, MID, SheetLayout.PORT, PortColours.CONNECTED);
                 p.tag(unit.name(), out.size() > 1 ? gx - 8 : gx + symbol.w / 2, out.size() > 1 ? gy + symbol.h + 12 : gy - 8, .5f, Palette.TEXT, 0xFF10181D);
                 c.hLine(box.x() + 2, box.right() - 2, box.y() + SKETCH, Palette.LINE);
-                var rest = new Rect(box.x(), box.y() + SKETCH + 3, box.w(), box.h() - SKETCH - 3);
+                var rest = new Rect(box.x(), box.y() + SKETCH + 3, box.w(), Math.max(0, box.h() - SKETCH - 3));
                 if (unit.type().equals("splitter")) split(c, skin, x, unit, rest);
                 else table(c, x, unit, rest);
             }
 
             @Override public List<Door.Slot> slots(Rect box) {
                 if (!unit.type().equals("splitter")) return List.of();
-                var rest = new Rect(box.x(), box.y() + SKETCH + 3, box.w(), box.h() - SKETCH - 3);
+                var rest = new Rect(box.x(), box.y() + SKETCH + 3, box.w(), Math.max(0, box.h() - SKETCH - 3));
                 var slots = new ArrayList<Door.Slot>();
                 boolean flows = mode(unit).equals("flows");
                 int i = 0, y = rest.y() + 18;

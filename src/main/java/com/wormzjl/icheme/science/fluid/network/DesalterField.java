@@ -41,6 +41,9 @@ public final class DesalterField {
     /**
      * The water layer's share of a steady desalter's volume (WP6 P5): its brine outlet drains the water from the bottom, so
      * the oil fills the vessel down to a thin water layer. A sheet holds no vessel state; this is the layering it settles on.
+     * {@link Separation#numbers} gives no number for a layer of no volume. On the default 3.5 by 16 m vessel the oil
+     * layer's plan area is 60.49 m² at 5 %, 60.77 m² at 1 % (its number 0.3 % higher); the water layer's is 25.3 and
+     * 14.8 m², so the brine's own number falls with the share.
      */
     public static final double WATER_LAYER=.05;
 

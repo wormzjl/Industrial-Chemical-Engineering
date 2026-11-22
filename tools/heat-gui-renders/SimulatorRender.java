@@ -381,12 +381,21 @@ public final class SimulatorRender {
     private static FlowsheetRun tourRun;
 
     private static void door(GuiPrototypes.Door d, Door door) {
+        door(d, door, false);
+    }
+
+    /** {@link #door(GuiPrototypes.Door, Door)}; with {@code scrolls} its columns scroll in their view as the screen's do ({@code GuiPrototypes.doorColumn}), at the end where the page asks. */
+    private static void door(GuiPrototypes.Door d, Door door, boolean scrolls) {
         var box = DoorFrame.back(d.c, d.skin, door, d.w, d.h);
         d.skin.iconKey(d.c, com.wormzjl.icheme.client.gui.common.CalculatorColumn.theme(d.w), Skin.Icon.THEME, false);
         var tabs = DoorFrame.tabs(door, d.w);
         for (int i = 0; i < door.tabs().size(); i++) d.skin.button(d.c, tabs.get(i), door.tabs().get(i).text(), SimulatorPage.press(door.tabs().get(i)), false);
         var areas = DoorFrame.areas(door, d.w, d.h);
         for (int i = 0; i < areas.size(); i++) {
+            if (scrolls) {
+                GuiPrototypes.doorColumn(d, DoorFrame.columns(door, d.w).get(i), areas.get(i), door.values(), "door " + d.w + " by " + d.h);
+                continue;
+            }
             d.c.clip(areas.get(i));
             rows(d, DoorFrame.columns(door, d.w).get(i), areas.get(i).x(), areas.get(i).y(), areas.get(i).w(), door.values());
             d.c.unclip();
@@ -1033,7 +1042,18 @@ public final class SimulatorRender {
         System.out.printf("desalter: run %s, readings %s, size %s, %s%n", run.status(), run.reports().get("V-101").readings(), unit == null ? "unsized" : unit.size(), unit == null ? "" : unit.rating().readings());
         var finished = new SimulatorHost.Finished(all.sheet(), all.run(), 1);
         var host = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true), null);
-        sheet(out, "desalter-door", DW, DH, List.of("The desalter's Design tab", "Its Streams tab"), List.of(unit(sheet, run, "V-101", 0), unit(sheet, run, "V-101", 1)));
+        // The least window, 464 by 254: the door column scrolls in its view, opened and at its end (references/fit-and-scale.md).
+        for (var skin : SKINS) {
+            var pages = new ArrayList<BufferedImage>();
+            var names = new ArrayList<String>();
+            for (int tab = 0; tab < 2; tab++)
+                for (boolean end : new boolean[]{false, true}) {
+                    var door = unitDoor(new Scene(sheet, run, 3.6, new Host(false, null)), "V-101", tab);
+                    pages.add(GuiPrototypes.render(new GuiPrototypes.Prototype("desalter-door", SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H, (d, s) -> d.c.batch(() -> door(d, door, true)), true), skin, end));
+                    names.add((tab == 0 ? "The desalter's Design tab" : "Its Streams tab") + (end ? ", scrolled to its end" : ", opened") + (skin == PanelSkin.LIGHT ? " (light door)" : " (dark door)"));
+                }
+            SimulatorPrototypes.stack(out.resolve("desalter-door" + (skin == PanelSkin.LIGHT ? "" : "-dark") + ".png"), names, pages, List.of());
+        }
         sheet(out, "desalter-sizing", W, H, List.of("Size all: Auto proposes the desalter"), List.of(sized(host, s -> s.sizing.unit = "V-101")));
     }
 
