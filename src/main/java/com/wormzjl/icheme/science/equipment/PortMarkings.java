@@ -38,14 +38,15 @@ public final class PortMarkings {
 
     /**
      * The stream direction at {@code role} on a {@code kind}: a role named an inlet or an outlet by its name, the feeds,
-     * returns and suctions in, the products, draws and discharges out. A drum's side connections take its feed (owner
-     * answer Q3); a storage tank's or sphere's ports serve either way.
+     * returns and suctions in, the products, draws and discharges out. A gas turbine's heat-recovery coil supplies steam.
+     * A drum's side connections take its feed (owner answer Q3); a storage tank's or sphere's ports serve either way.
      */
     public static Flow flow(Kind kind, Role role) {
         if (kind.storage()) return Flow.NONE;
         return switch (role) {
             case SIDE -> kind == Kind.DRUM ? Flow.IN : Flow.NONE;
-            case HOT_WATER_INLET, FEED, REFLUX, RETURN, STEAM, VAPOUR_RETURN, TUBE_INLET, SHELL_INLET, PROCESS_INLET, SUCTION, MOTIVE, FUEL, CONVECTION_INLET, RADIANT_INLET,
+            case STEAM -> kind == Kind.GAS_TURBINE ? Flow.OUT : Flow.IN;
+            case HOT_WATER_INLET, FEED, REFLUX, RETURN, VAPOUR_RETURN, TUBE_INLET, SHELL_INLET, PROCESS_INLET, SUCTION, MOTIVE, FUEL, CONVECTION_INLET, RADIANT_INLET,
                  NITROGEN, COOLANT_INLET, REGENERATION_INLET, HYDROGEN, QUENCH, CATALYST_INLET, AIR, OXIDANT, WATER, CUTTING_WATER, SOLIDS_INLET, FEEDWATER, FLARE_GAS,
                  CHARGE, WATER_INLET, STACK_GAS -> Flow.IN;
             case COLD_WATER_OUTLET, VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, DRAW, PUMPAROUND_DRAW, BOTTOMS, TUBE_OUTLET, SHELL_OUTLET, PROCESS_OUTLET, DISCHARGE, CONVECTION_OUTLET,
