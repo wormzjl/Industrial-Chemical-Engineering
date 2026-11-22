@@ -285,7 +285,7 @@ class GuidePageTest {
         for (var step : GuideFile.load().chapter("crude").steps()) assertTrue(crude.anchors().containsKey("media:crude/" + step.id()), step.id());
         var terms = new java.util.ArrayList<String>();
         for (var row : crude.rows()) for (var l : row.lines()) for (var u : l.underlines()) if (!terms.contains(u.term())) terms.add(u.term());
-        assertEquals(List.of("hydrocarbon", "gas", "naphtha", "kerosene", "diesel", "gas_oil", "residue", "still"), terms, "every term underlined, in order");
+        assertEquals(List.of("hydrocarbon", "gas", "naphtha", "kerosene", "diesel", "gas_oil", "residue", "contents", "salt", "hydrolysable_chloride", "still"), terms, "every term underlined, in order");
         var first = crude.rows().getFirst();
         var underline = first.lines().stream().flatMap(l -> l.underlines().stream()).findFirst().orElseThrow();
         var line = first.lines().stream().filter(l -> !l.underlines().isEmpty()).findFirst().orElseThrow();

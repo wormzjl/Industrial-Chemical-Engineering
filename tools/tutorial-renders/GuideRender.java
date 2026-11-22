@@ -62,6 +62,10 @@ public final class GuideRender {
             PhotoRender.render(out);
             return;
         }
+        if (args.length > 1 && args[1].equals("solute")) {
+            SoluteRender.render(out);
+            return;
+        }
         if (args.length > 1 && args[1].equals("p6")) {
             CoverageRender.render(out);
             return;

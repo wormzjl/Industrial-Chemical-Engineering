@@ -81,7 +81,7 @@ final class CoverageRender {
         System.out.println("P6 TOURS: " + sheets + " sheets");
     }
 
-    private static Page device(DeviceTourTest.Sample sample, int w, int h, Measure m) {
+    static Page device(DeviceTourTest.Sample sample, int w, int h, Measure m) {
         var frame = new LinkedHashMap<>(DeviceTour.frame(w, h, sample.tabs(), sample.tab(), sample.legend(),
                 sample.apply(), sample.copy(), false));
         frame.putAll(DeviceTourTest.panes(sample, w, h));
