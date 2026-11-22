@@ -26,3 +26,16 @@ The constructor ghost, pipe-laying overlay and Overview use the same role names,
 ## Drawing and save compatibility
 
 The installed drawings use the production geometry and the same port data as the pipe tool. The labelled renderer writes under `tmp/exchanger-trim-installed/`. See [equipment drawings](../../tools/equipment-drawings/README.md) for the command. The short shell layouts can take a clearance jog around the saddle, and elevated shell returns run outboard before dropping. For the 0.5 m × 2 m example, scaling reduces the tube flange span from 8 m to 5 m and the Crossflow shell flange span from 9 m to 5 m. The original nozzle coordinates and all three 1.5 m × 9 m reference station endpoints are preserved. Existing installed single-valve stations retain their layout, while an older constructor draft resolves to the paired layout for a new build.
+
+
+## Proposed nozzle root and transmitter seat
+
+The exchanger uses the generic radial nozzle for all four body connections. The lower end of the straight nozzle neck is buried in the curved shell. Its outer flange has a weld-neck hub, but the shell end has no visible transition. The reported connection shows the vertical pipe running directly into the shell, with the elbow and instrument crowded beside the outer flange. A shell-conforming reinforcement collar and a separate nozzle neck make the load-bearing root legible. [Bharat Petroleum shell-and-tube exchanger specification](https://www.bharatpetroleum.in/pdf/s%26t%20exchanger.pdf)
+
+Use these three details in the exchanger model.
+
+- Form a low contoured collar that follows the native shell or channel curvature and blends into the selected nozzle diameter. Give the collar the adjacent shell finish, with a subtle beveled edge. Keep the root footprint clear of the adjacent body flange and saddle, including the small layouts and both vertical nozzle directions.
+- Keep the equipment flange and mating pipe flange at their existing connection plane. Where there is room in the existing pipe cell, show a short parallel-sided spool before the bend so the flange and elbow read as separate pieces. Keep the flow arrow on a readable straight surface clear of the sensor take-off, following the existing plant-facing decal rules for bypass stations.
+- Seat the temperature transmitter on a short metal hex union or adapter. In the current model the transmitter centre is 0.18 m outward from the nozzle tap. The wider coupling ends at 0.09 m, leaving 0.025 m of exposed narrow stem before the body’s rear face. The stem and the housing are emitted separately and are designed to meet exactly at that face. Derive the new stem and union geometry from a common rear seating plane and bury the last part of the adapter inside the housing by a small amount. Base the tap on the rendered nozzle diameter so the mount seats at both selectable sizes. Keep the wiring and flange studs clear.
+
+Use the existing nozzle centre, face, and adjacent pipe cell as the assembly datums. Review top and bottom nozzles, both exchanger layouts, and the affected standard and bypass connections at Normal and Low detail before implementation is accepted.
