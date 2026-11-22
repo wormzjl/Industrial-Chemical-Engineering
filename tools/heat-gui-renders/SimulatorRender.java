@@ -1431,6 +1431,7 @@ public final class SimulatorRender {
         var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
         }, null, FlowsheetSolver.Progress.NONE);
         System.out.printf("wp8e sample: %s, log %s%n", run.status(), run.log());
+        wp8eCrude(sheet);
         var thermo = new FlowThermo(FluidThermodynamics.forNetwork(CATALOG, NETWORK), CATALOG, NETWORK, () -> {
         });
         var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
@@ -1470,6 +1471,30 @@ public final class SimulatorRender {
             }
         // The doors at the simulator's door size, where each column shows whole (the Crude group stands mid-column at the least windows).
         sheet(out, "wp8e-door", DW, DH, titles, doors);
+    }
+
+    /** Prints the CRUDE feed's salt and hydrolysable chloride per kg of oil, the Crude group's Salt (the Contents' PTB), and what typing 45.7 PTB writes. */
+    private static void wp8eCrude(Flowsheet sheet) {
+        var axis = com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(CATALOG, FLUIDS.model());
+        var feed = sheet.streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
+        var moles = new double[FLUIDS.axis().size()];
+        for (var e : feed.amounts().entrySet()) moles[FLUIDS.axis().indexOf(e.getKey())] = e.getValue();
+        var salt = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
+        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, feed.crude(), moles, salt, 45.7))) {
+            var model = axis.tags();
+            var tags = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(model, crude, moles);
+            double oil = 0, s = 0, h = 0;
+            int ts = model.indexOf("salt"), th = model.indexOf("hydrolysable_chloride");
+            for (int c = 0; c < moles.length; c++) {
+                if (c == model.water()) continue;
+                oil += moles[c] * model.molarMassAt(c);
+                s += tags.get(ts, c);
+                h += tags.get(th, c);
+            }
+            var r = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.reading(axis, crude, moles);
+            System.out.printf(java.util.Locale.ROOT, "wp8e CRUDE targets %s factors %s: salt %.4g kg/kg oil (%.1f mg/kg), hydrolysable_chloride %.4g kg/kg (%.1f mg/kg); Contents salt %.2f PTB, hydrolysable %.1f mg/kg%n",
+                    crude.targets(), crude.factors(), s / oil, 1e6 * s / oil, h / oil, 1e6 * h / oil, r.salt(), r.hydrolysableChloride());
+        }
     }
 
     /** {@link #scrolledDoor}, then the glass's own keys (a stream's phase keys) as the screen places them on the panel skin's glass. */
