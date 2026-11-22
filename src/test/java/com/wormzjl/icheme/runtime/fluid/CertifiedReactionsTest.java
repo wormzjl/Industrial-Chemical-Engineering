@@ -166,6 +166,13 @@ class CertifiedReactionsTest {
         var readSteady = saveAndLoad(certify(hydrolysing(), salted), washing, ahead).certificate().orElseThrow().saved().orElseThrow();
         assertEquals(salted, readSteady.plan(), "the wash is not saved");
         assertTrue(readSteady.plan().washIds().isEmpty());
+
+        // WP6 P3b: a vessel's salt entry (plan kind 7) reads back bit for bit, its infinite settling number among them.
+        var entered = salted.withEntries(Map.of(VESSEL, new TagPlan.Entry(.6429, .1745, 2.35, .0496), 99L, new TagPlan.Entry(.92, .92, Double.POSITIVE_INFINITY, .05)));
+        var readEntry = saveAndLoad(certify(hydrolysing(), salted), entered, ahead).certificate().orElseThrow().saved().orElseThrow();
+        assertEquals(entered, readEntry.plan(), "the entries read back");
+        assertEquals(entered.entry(VESSEL), readEntry.plan().entry(VESSEL));
+        assertEquals(Double.POSITIVE_INFINITY, readEntry.plan().entry(99L).number());
     }
     /** The hydrolysis plan with a salt term on heat side pipe 99 (K at 393.15 K, 1.5 bar). */
     private static TagPlan withSalt(List<Reaction> records) {
