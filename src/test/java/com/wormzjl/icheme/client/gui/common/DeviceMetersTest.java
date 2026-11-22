@@ -353,60 +353,6 @@ class DeviceMetersTest {
         assertTrue(none.stream().noneMatch(m -> m.key().equals("ua")), "no UA known, no meter");
     }
 
-    /**
-     * WP9 P2 of batch 2026-11-16-solute-reaction-system (owner's pick B): a vessel's Contents table from its view's contents,
-     * in a fixed order with fixed units: the five oil rows, the pH with free water, an optional row only above 0. The key is
-     * off where the vessel shows none (empty or gas alone) or a port's stream is shown; no tank, no key.
-     */
-    @Test
-    void aVesselsContentsReadInFixedUnitsTheOptionalRowsOnlyAbove0() {
-        java.util.function.BiFunction<FluidView.Contents, FluidView.Port, DeviceMeters> meters = (c, port) -> new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR,
-                new FluidView(2, 1, 0, 0, "FULL", null, 0, List.of(), null, 1, List.of(), null, null, List.of(), new FluidView.Tank(2, false, 0, 0, 4.0, 101325.0, 120000.0)).withContents(c),
-                AXIS, WEIGHTS, true, null, false, List.of()), port, PhaseRatioBasis.MOLAR, TemperatureUnit.KELVIN, PressureUnit.KILOPASCAL, FlowRateUnit.PER_HOUR, true, T);
-        // The medium crude with free water (WP9 P1's numbers): wt% to 0.01, mg/kg and PTB to 0.1, the pH to 0.01 with no unit;
-        // resins 0 and no other optional row: none shown.
-        var wet = meters.apply(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 0.0, null, null, null, null, 45.7, 2.56, true), null);
-        assertEquals(List.of(meter("contents_sulfur", "1.50", "wt%", "contents_sulfur.hint"), meter("contents_nickel", "15.0", "mg/kg", "contents_nickel.hint"),
-                meter("contents_vanadium", "40.0", "mg/kg", "contents_vanadium.hint"), meter("contents_asphaltenes", "4.00", "wt%", "contents_asphaltenes.hint"),
-                meter("contents_salt", "45.7", "PTB", "contents_salt.hint"), meter("contents_ph", "2.56", "", "contents_ph.hint")), wet.contents());
-        assertTrue(wet.contentsKey());
-        assertNull(wet.contentsOff());
-        assertTrue(wet.contentsStated());
-        // Every optional row above 0, after the pH, in the table's order.
-        var all = meters.apply(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, 0.4, 15.2, 0.8, 0.45, 45.7, 2.56, true), null).contents();
-        assertEquals(List.of("contents_sulfur", "contents_nickel", "contents_vanadium", "contents_asphaltenes", "contents_salt", "contents_ph", "contents_resins",
-                "contents_acid", "contents_hydrolysable", "contents_fines", "contents_cracked"), all.stream().map(DeviceColumn.Meter::key).toList());
-        assertEquals(meter("contents_acid", "0.45", "mg/g", "contents_acid.hint"), all.get(7), "mg KOH per g, shown as mg/g");
-        // A default-profile stock shows its numbers; the table says they are its defaults.
-        var stock = meters.apply(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 45.7, null, false), null);
-        assertEquals(5, stock.contents().size());
-        assertFalse(stock.contentsStated());
-        // Water alone: its pH alone.
-        assertEquals(List.of(meter("contents_ph", "7.00", "", "contents_ph.hint")),
-                meters.apply(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, true), null).contents());
-        // Empty or gas alone (no contents): the key off, saying why; a port's stream shown: off, saying where to read them.
-        var empty = meters.apply(null, null);
-        assertEquals(List.of(), empty.contents());
-        assertEquals("contents.off", empty.contentsOff());
-        var port = new FluidView.Port("INLET", 300.0, 101325.0, 1.0, new double[][]{{1, 0}, {0, 0}, {0, 0}}, new double[]{0.001, 0, 0});
-        var shown = meters.apply(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 45.7, null, true), port);
-        assertEquals(List.of(), shown.contents());
-        assertEquals("contents.off_port", shown.contentsOff());
-        // A generator (WP9 P4) has the key, with its own contents: the medium crude's assay; a generator of gas has it off.
-        java.util.function.Function<FluidView.Contents, DeviceMeters> generator = c -> new DeviceMeters(new DeviceMeters.Data(Kind.GENERATOR,
-                new FluidView(2, 1, 0, 0, "READY", null, 0, List.of()).withContents(c), AXIS, WEIGHTS, true, null, false, List.of()), null, PhaseRatioBasis.MOLAR,
-                TemperatureUnit.KELVIN, PressureUnit.KILOPASCAL, FlowRateUnit.PER_HOUR, true, T);
-        var crude = generator.apply(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 45.7, null, true));
-        assertTrue(crude.contentsKey());
-        assertNull(crude.contentsOff());
-        assertEquals(List.of("1.50", "15.0", "40.0", "4.00", "45.7"), crude.contents().stream().map(DeviceColumn.Meter::value).toList());
-        assertEquals("contents.off", generator.apply(null).contentsOff());
-        // A device that is no tank has no key.
-        var pipe = new DeviceMeters(new DeviceMeters.Data(Kind.PIPE, new FluidView(2, 1, 0, 0, "FULL", null, 0, List.of()), AXIS, WEIGHTS, true, null, false, List.of()),
-                null, PhaseRatioBasis.MOLAR, TemperatureUnit.KELVIN, PressureUnit.KILOPASCAL, FlowRateUnit.PER_HOUR, true, T);
-        assertFalse(pipe.contentsKey());
-    }
-
     @Test
     void theMetersNameNoMinecraftClass() throws Exception {
         var source = Files.readString(Path.of("src/main/java/com/wormzjl/icheme/client/gui/common/DeviceMeters.java"));

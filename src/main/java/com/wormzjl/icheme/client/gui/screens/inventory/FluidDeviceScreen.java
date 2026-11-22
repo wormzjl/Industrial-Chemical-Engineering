@@ -502,7 +502,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean tank(){return menu.clientData()!=null&&menu.clientData().kind()==TopologyCompiler.Kind.RESERVOIR;}
     // A heat unit's Overview has its stream switch and the stream's line above the phase tabs (HEAT_GUI_PLAN.md section 2).
     private int tableTop(){return page==Page.OVERVIEW?(heat()!=null?164:130):page==Page.COMPOSITION?166:page==Page.CONNECTIONS?116:page==Page.OUTLETS||page==Page.DATASHEET?100:142;}
-    private int rowHeight(){return page==Page.OVERVIEW&&phase==4?com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH:page==Page.OVERVIEW||page==Page.CONNECTIONS?18:page==Page.OUTLETS?24:page==Page.DATASHEET?com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH:25;}
+    private int rowHeight(){return page==Page.OVERVIEW||page==Page.CONNECTIONS?18:page==Page.OUTLETS?24:page==Page.DATASHEET?com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH:25;}
     private int visibleRows(){return Math.max(1,(imageHeight-64-tableTop())/rowHeight());}
     private void refresh(){
         refreshReplies();
@@ -825,29 +825,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var tab=button(DeviceColumn.phaseTab(key,w,measure,FluidDeviceScreen::tr),tableX()+i*(w+4),tabsY,w,()->{phase=selected;phaseSelected=true;scroll.reset();rebuild();});
             tab.active=phase!=i;tab.setTooltip(Tooltip.create(Component.literal(tr("phase."+key))));
         }
-        if(phase==4)contentsGlass();else configureScroll(phase==3?shownSolids().size():present().size());
-    }
-    /** A vessel's Contents table on the glass (WP9 P2): its rows under their header, the default stock's note last; scrolled a line at a time. */
-    private com.wormzjl.icheme.client.gui.common.DialogColumns.Glass contentsGlass(){
-        var meters=deviceMeters();var rows=new ArrayList<List<String>>();
-        for(var r:meters.contents())rows.add(List.of(tr(r.key()),r.value(),r.unit()));
-        var glass=com.wormzjl.icheme.client.gui.common.DialogColumns.table(List.of(tr("phase.contents"),tr("contents_value"),tr("contents_unit")),rows,
-                meters.contentsStated()?null:tr("contents.default_hint"),tableWidth()-1,GuiCanvas.measure(font));
-        int shown=contentsLines();scroll.configure(leftPos+imageWidth-16,topPos+tableTop()-16,shown*com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH,shown,glass.lines().size());
-        return glass;
-    }
-    /** The Contents table's lines on the glass: from the phase tables' header down to their foot. */
-    private int contentsLines(){return Math.max(1,(imageHeight-64-tableTop()+16)/com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH);}
-    private void renderContentsTable(GuiGraphics g,int mx,int my){
-        int x=tableX(),w=tableWidth(),pitch=com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH;var glass=contentsGlass();var meters=deviceMeters();
-        var canvas=new GuiCanvas(g,font,leftPos,topPos);var box=new Rect(x-3,tableTop()-18,w-1,contentsLines()*pitch+2);
-        canvas.clip(box);com.wormzjl.icheme.client.gui.common.DialogColumns.draw(canvas,glass,box,scroll.value()*pitch);canvas.unclip();
-        // A row's name gives its hover (the pH's says it is the wall's acid-side pH); the header gives the table's.
-        if(mx<x||mx>=x+w/2||my<box.y()+2||my>=box.bottom())return;
-        int line=(my-box.y()-2)/pitch+scroll.value();if(line>=glass.lines().size())return;
-        var at=glass.lines().get(line);var rows=meters.contents();
-        if(at.header())hovered=tr(meters.contentsStated()?"contents.hint":"contents.default_hint");
-        else if(at.entry()>=0&&at.entry()<rows.size())hovered=rows.get(at.entry()).hint();
+        configureScroll(phase==3?shownSolids().size():present().size());
     }
     private void configureScroll(int size){scroll.configure(leftPos+imageWidth-16,topPos+tableTop(),imageHeight-64-tableTop(),visibleRows(),size);}
     private void openTemplates(){
@@ -879,7 +857,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();var state=data==null?null:data.view().state();
         if(state==null)return;
         var pos=menu.position();
-        var held=com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.vessel(trFlowsheet("clipboard.tank",pos.getX(),pos.getY(),pos.getZ()),data.components(),state.phaseMoles(),state.temperature(),state.pressure());
+        var held=com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.vessel(trFlowsheet("clipboard.tank",pos.getX(),pos.getY(),pos.getZ()),data.components(),state.phaseMoles(),state.temperature(),state.pressure())
+                .withTags(com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.tags(data.view().contents()));
         com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.copy(held);
         message=trFlowsheet("door.copied",held.amounts().size(),temperatureValue(state.temperature()),temperatureUnit.symbol(),pressureValue(state.pressure()),pressureUnit.symbol());
     }
@@ -1408,6 +1387,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var card = OperationReadouts.vesselCard(option.key(), option.label(), option.inventory(), sample(option),
                         overviewPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
                         this::overviewComponentName, order, compact);
+                var contents = overviewContents(option);
+                card = card.withContents(ContentsTable.table(contents, FluidDeviceScreen::tr),
+                        id -> ContentsTable.carrierHint(contents, id, overviewComponentName(id), FluidDeviceScreen::tr));
                 if (exchanger()) return card.withHeaderColour(ExchangerFigure.colour(ExchangerOverviewData.side(option.key())));
                 if (processOverview != null && option.sampled() && option.key().equals(ProcessOverviewData.THROUGHFLOW))
                     return card.withHeaderHint(tr("throughput.hint"));
@@ -1431,8 +1413,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (hit != null && !hit.hint().isBlank()) hovered = hit.hint();
         else if (bounds.contains(hoverX, hoverY)) {
             String hint = overviewCards.headerHint((int)overviewScroll.contentY(hoverY) - overviewTable.y());
+            if (hint == null) hint = overviewCards.rowHint(overviewTable, overviewScroll.offset(), hoverX, hoverY);
             if (hint != null) hovered = hint;
         }
+    }
+
+    /**
+     * The contents of what {@code option} shows, where they are the stock's own: a vessel's inventory, a line's stream (its
+     * junction's stock), a generator's feed. Null for a port's sample and the captured solids: the view states no tags for them.
+     */
+    private FluidView.@Nullable Contents overviewContents(OverviewSample option) {
+        var data = menu.clientData();
+        var contents = data == null ? null : data.view().contents();
+        if (contents == null || option.key().equals(ProcessOverviewData.CAPTURED)) return null;
+        if (option.inventory() || option.key().equals(ProcessOverviewData.THROUGHFLOW)) return contents;
+        return boundaryKind == BoundaryFigure.Kind.GENERATOR && !option.key().endsWith("/in") ? contents : null;
     }
 
     private void renderBoundaryFigure(GuiCanvas canvas, @Nullable OverviewSample source,
@@ -1581,9 +1576,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         String name = currentName();
         if (name.isBlank()) name = title.getString();
         name += " · " + source.label();
+        var contents = overviewContents(source);
         minecraft.keyboardHandler.setClipboard(SheetClipboard.vesselCompositionJson(name, sample,
-                OperationReadouts.componentOrder(MaterialRuntime.active())));
-        var held = SheetClipboard.vesselComposition(name, sample);
+                OperationReadouts.componentOrder(MaterialRuntime.active()), contents));
+        var held = SheetClipboard.vesselComposition(name, sample, contents);
         if (held != null) SheetClipboard.copy(held);
         message = tr("overview.copied");
     }
@@ -1860,7 +1856,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             text(g,line,x,105,TEXT,w);
             if(mx>=x&&mx<x+w&&my>=103&&my<114)hovered=tr("stream.hint");
         }
-        if(phase==4){renderContentsTable(g,mx,my);return;}
         if(phase==3){
             boolean rates=transport()&&menu.clientData().view().filter()==null;
             double perInterval=transportMultiplier(rates);

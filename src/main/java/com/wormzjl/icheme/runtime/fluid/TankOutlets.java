@@ -130,9 +130,13 @@ public final class TankOutlets {
      * What vessel {@code node} holds ({@link FluidView.Contents}, WP9 P1), from its committed stock: its tags (null: its default
      * contents), its moles, its state's oil liquid and aqueous liquid, water's product at its temperature. Read at the island's
      * bucket, as {@code carried} is: no flash, no solve. Null for an empty vessel, one with neither an oil liquid nor free water,
-     * and where {@code axis} is null.
+     * and where {@code axis} is null. No carriers ({@link FluidView.Contents#carriers}).
      */
     public static FluidView.Contents contents(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Axis axis,PassiveNetwork.Reservoir node) {
+        return contents(axis,node,null);
+    }
+    /** As {@link #contents(com.wormzjl.icheme.science.solute.StockContents.Axis,PassiveNetwork.Reservoir)}, with each carrier's own tags named by {@code components} (the stock's order; null: none). */
+    public static FluidView.Contents contents(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Axis axis,PassiveNetwork.Reservoir node,@org.jetbrains.annotations.Nullable List<String> components) {
         if(axis==null||node.empty())return null;
         var inventory=node.inventory();var state=node.state();
         if(inventory.moles().length!=axis.tags().carrierCount()||state.componentCount()!=axis.tags().carrierCount())return null;
@@ -142,7 +146,9 @@ public final class TankOutlets {
         int water=axis.tags().water();
         var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),inventory.moles(),oil,state.labelVolume(FluidThermodynamics.OIL),
                 aqueous,Math.max(0,a[water])*axis.tags().molarMassAt(water),axis.kw(state.temperature()));
-        return FluidView.Contents.of(com.wormzjl.icheme.science.solute.StockContents.of(axis,stock));
+        var view=FluidView.Contents.of(com.wormzjl.icheme.science.solute.StockContents.of(axis,stock));
+        if(view==null||components==null)return view;
+        return view.withCarriers(FluidView.Contents.carriers(axis,com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock),components));
     }
     /** The same condensed head used by bottom/overflow hydraulic ports; no flash or process advancement. */
     private static double bottomHead(FluidThermodynamics model,PassiveNetwork.Reservoir tank){

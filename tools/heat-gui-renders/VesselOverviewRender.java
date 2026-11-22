@@ -59,6 +59,12 @@ final class VesselOverviewRender {
                 (d, s) -> draw(d, drum(false, false), false, false, true), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "dense-composition", 620, 160,
                 (d, s) -> drawDenseComposition(d)));
+        // The whole stream's Contents under the inventory's composition, and the heavy cut's row hovered (CONTENTS_DISPLAY_REVIEW.md).
+        for (boolean compact : new boolean[]{false, true})
+            out.add(sheet("drum-contents" + (compact ? "-minimum" : ""), compact, (d, s) -> drawContents(d, null)));
+        out.add(sheet("drum-contents-hover", false, (d, s) -> drawContents(d, "crude_pc06")));
+        out.add(sheet("drum-contents-hover-minimum", true, (d, s) -> drawContents(d, "Water")));
+        out.add(new GuiPrototypes.Prototype(PREFIX + "drum-contents-tall", 720, 720, (d, s) -> drawContents(d, null), true));
         out.add(sheet("drum-unsettled", false, (d, s) -> draw(d, drum(true, true), false, false, false)));
         out.add(sheet("drum-accessories-minimum", true, (d, s) -> draw(d, drum(false, false), false, true, false)));
         return out;
@@ -148,7 +154,18 @@ final class VesselOverviewRender {
                 .withIntegrity(new FluidView.Integrity(used, .08, "uniform", 10_800.0, "carbon_steel"), null);
     }
 
+    /** The boot drum of the medium crude with its Contents, as {@link #draw} lays it out; {@code hover} a hovered row's component. */
+    private static void drawContents(GuiPrototypes.Door d, String hover) {
+        var s = drum(false, false);
+        draw(d, s, false, false, false, false);
+        drawComposition(d, s, VesselOverview.layout(d.w, d.h), false, false, CRUDE_CONTENTS, hover);
+    }
+
     private static void draw(GuiPrototypes.Door d, Sample s, boolean feed, boolean showReadings, boolean mass) {
+        draw(d, s, feed, showReadings, mass, true);
+    }
+
+    private static void draw(GuiPrototypes.Door d, Sample s, boolean feed, boolean showReadings, boolean mass, boolean composition) {
         d.title(s.title());
         d.name(s.tag(), false);
         d.tabs(0, "Overview", "Datasheet");
@@ -177,7 +194,7 @@ final class VesselOverviewRender {
             VesselFigure.draw(d.c, VesselFigure.layout(d.well(places.figure()), figure, d.m),
                     feed ? new VesselFigure.Target(NOZZLE, "feed") : null);
         }
-        drawComposition(d, s, places, feed, mass);
+        if (composition) drawComposition(d, s, places, feed, mass);
     }
 
     private static String metres(double value) {
@@ -220,6 +237,27 @@ final class VesselOverviewRender {
     }
 
     private static void drawComposition(GuiPrototypes.Door d, Sample s, VesselOverview.Layout places, boolean feed, boolean mass) {
+        drawComposition(d, s, places, feed, mass, null, null);
+    }
+
+    /**
+     * The drum's inventory of the medium crude (CONTENTS_DISPLAY_REVIEW.md): the whole stream's Contents (sulfur 1.50 wt%,
+     * nickel 15.0 and vanadium 40.0 mg/kg, asphaltenes 4.00 wt%, salt 45.7 PTB, the water's pH 6.20), and each cut's own tags:
+     * the light cut little sulfur, the heavy cut the metals, the asphaltenes and the salt; the water its ammonium and salt.
+     */
+    static final FluidView.Contents CRUDE_CONTENTS = new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 45.7, 6.2, true).withCarriers(List.of(
+            new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 2e-5), new FluidView.Contents.Tag("salt", 8e-5))),
+            new FluidView.Contents.Carrier("crude_pc02", List.of(new FluidView.Contents.Tag("sulfur", .004))),
+            new FluidView.Contents.Carrier("crude_pc04", List.of(new FluidView.Contents.Tag("sulfur", .012), new FluidView.Contents.Tag("nickel", 2e-6))),
+            new FluidView.Contents.Carrier("crude_pc06", List.of(new FluidView.Contents.Tag("sulfur", .027), new FluidView.Contents.Tag("nickel", 4.5e-5),
+                    new FluidView.Contents.Tag("vanadium", 1.2e-4), new FluidView.Contents.Tag("asphaltenes", .11), new FluidView.Contents.Tag("salt", 1.4e-5)))));
+
+    /**
+     * The composition glass, the inventory card with {@code contents} under its composition (null: none); where {@code hover}
+     * names a component, its row's hover drawn as the game draws it.
+     */
+    private static void drawComposition(GuiPrototypes.Door d, Sample s, VesselOverview.Layout places, boolean feed, boolean mass,
+                                        FluidView.Contents contents, String hover) {
         var outer = places.composition();
         var glass = d.well(outer);
         boolean compact = places.compact();
@@ -236,8 +274,10 @@ final class VesselOverviewRender {
         var words = GuiPrototypes.DIALOG;
         var cards = new ArrayList<CompositionCard<String, CompositionPhase>>();
         var inventory = VesselComposition.inventory(s.view().state(), COMPONENTS, WEIGHTS);
+        java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> t.get(key, args);
         cards.add(OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true, inventory, null,
-                units, words, names, order, compact));
+                units, words, names, order, compact).withContents(com.wormzjl.icheme.client.gui.common.ContentsTable.table(contents, tr),
+                id -> com.wormzjl.icheme.client.gui.common.ContentsTable.carrierHint(contents, id, names.apply(id), tr)));
         for (var marker : s.markers()) {
             if (marker.part() != NOZZLE) continue;
             String label = marker.tooltip().getFirst();
@@ -250,10 +290,29 @@ final class VesselOverviewRender {
         var reading = CompositionCard.layout(cards, table.w(), d.m, compact || CompositionCard.compactFor(table.w()));
         var scroll = scroll(d, bounds, reading.height());
         if (feed && !d.end) scroll.scrollTo(reading.headerOffset("feed", table.h()));
+        // A Contents sheet opens on the Contents heading, or on the hovered row.
+        if (contents != null && !d.end) {
+            String target = hover != null ? com.wormzjl.icheme.client.gui.common.ContentsTable.carrierHint(contents, hover, names.apply(hover), tr) : t.get("contents.hint");
+            var full = new Rect(table.x(), 0, table.w(), reading.height());
+            for (int y = 0; y < reading.height(); y++)
+                if (target.equals(reading.rowHint(full, 0, table.x() + 20, y))) {
+                    scroll.scrollTo(Math.max(0, y - (hover != null ? 12 : 4)));
+                    break;
+                }
+        }
         d.c.clip(bounds);
         reading.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
+        if (hover != null) {
+            String wanted = com.wormzjl.icheme.client.gui.common.ContentsTable.carrierHint(contents, hover, names.apply(hover), tr);
+            for (int y = table.y(); y < table.bottom() && wanted != null; y++)
+                if (wanted.equals(reading.rowHint(table, scroll.offset(), table.x() + 20, y))) {
+                    d.c.outline(table.x() + 6, y - 1, table.w() - 12, 12, Palette.ACCENT);
+                    GuiPrototypes.hover(d, wanted, table.x() + 40, y + 14);
+                    break;
+                }
+        }
         int y = outer.y() + 6, left = outer.x() + 7, right = outer.right() - 7;
         EquipmentOverviewPrototypes.tab(d, new Rect(left, y, 18, 16), "‹", false);
         EquipmentOverviewPrototypes.tab(d, new Rect(right - 18, y, 18, 16), "›", false);

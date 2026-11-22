@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.science.solute;
 
 import com.wormzjl.icheme.science.reaction.Reaction;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
@@ -176,6 +178,45 @@ public final class StockContents {
         double s = 0;
         for (int c = 0; c < held.carriers(); c++) if (axis.oil()[c]) s += amount(held.get(t, c));
         return s;
+    }
+
+    /**
+     * One carrier's own tags (the composition's hover and the copy, batch 2026-11-16-solute-reaction-system): {@code carrier} on
+     * the axis, and per tag of the model kg of tag per kg of the carrier (0 where it carries none).
+     */
+    public record Carried(int carrier, double[] kgPerKg) {
+        public Carried { kgPerKg = kgPerKg.clone(); }
+        @Override public double[] kgPerKg() { return kgPerKg.clone(); }
+        /** Tag {@code t}'s kg per kg of the carrier. */
+        public double at(int t) { return kgPerKg[t]; }
+    }
+
+    /**
+     * Each carrier's own tags in {@code stock}, as {@link #of} reads them (its default contents where it states no tags): the
+     * carriers above {@link #TRACE} of the stock's mass that carry a tag, in axis order. Account tags are bookkeeping and stay
+     * out (0). Empty where {@link #of} would read nothing.
+     */
+    public static List<Carried> carriers(Axis axis, Stock stock) {
+        if (of(axis, stock) == null) return List.of();
+        var model = axis.tags();
+        var moles = stock.moles();
+        var held = stock.tags() != null ? stock.tags() : model.defaults(moles);
+        double mass = 0;
+        for (int c = 0; c < moles.length; c++) mass += amount(moles[c]) * model.molarMassAt(c);
+        var out = new ArrayList<Carried>();
+        for (int c = 0; c < moles.length; c++) {
+            double kg = amount(moles[c]) * model.molarMassAt(c);
+            if (!(kg > TRACE * mass)) continue;
+            var per = new double[model.tagCount()];
+            boolean any = false;
+            for (int t = 0; t < per.length && t < held.tags(); t++) {
+                if (model.accountAt(t)) continue;
+                double v = amount(held.get(t, c)) / kg;
+                if (v > 0 && Double.isFinite(v)) { per[t] = v; any = true; }
+            }
+            if (any) out.add(new Carried(c, per));
+        }
+        return List.copyOf(out);
     }
 
     private static double amount(double x) {

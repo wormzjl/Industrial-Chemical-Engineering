@@ -150,44 +150,43 @@ final class CrudePagesTest {
         assertNotEquals(before, after, "the whole-crude value moves with the cuts; the factor is what the file keeps");
     }
 
-    /** 2A: a stream that states its contents has a Contents key last; one that states none has no key. */
-    @Test void aStreamWithContentsHasAContentsKey() {
+    /**
+     * The owner's 2026-11-22 pick: a stream that states its contents shows them under its composition, after its component
+     * rows under a Contents heading, and a cut's row hovers its own tags; the phase keys stay four. A stream that states
+     * none shows no Contents.
+     */
+    @Test void aStreamWithContentsShowsThemUnderItsComposition() {
         var texts = new SheetFixture.Texts();
         for (var id : List.of("RESIDUE", "WATER")) {
-            var view = new Door.View();
-            var door = StreamDoors.door(Samples.CRUDE.context(texts), id, view);
+            var x = Samples.CRUDE.context(texts);
+            var stream = x.editor().stream(id);
+            var door = StreamDoors.door(x, id, new Door.View());
             var keys = door.glass().slots(new com.wormzjl.icheme.client.gui.common.kit.Rect(0, 0, 400, 200)).stream().map(Door.Slot::key).toList();
-            assertEquals("phase/4", keys.getLast(), id + ": the Contents key last");
-            var meters = StreamContents.meters(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get(id), texts);
-            assertFalse(meters.isEmpty());
-            System.out.println("WP8E_CONTENTS " + id + " " + meters.stream().map(m -> m.key() + " " + m.value() + " " + m.unit()).toList());
-            var plain = StreamDoors.door(Samples.PLAIN.context(texts), id, new Door.View());
-            assertTrue(plain.glass().slots(new com.wormzjl.icheme.client.gui.common.kit.Rect(0, 0, 400, 200)).stream().noneMatch(s -> s.key().equals("phase/4")), id + " without tags: no key");
-        }
-        var water = StreamContents.meters(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get("WATER"), texts);
-        assertTrue(water.stream().anyMatch(m -> m.key().equals("contents_ph")), "the sour water's pH");
-        assertEquals(Set.of(), texts.missing);
-    }
-
-    /** 2A: at every glass width the keys keep their 62 px (names never shortened), stand inside the glass and never overlap; the glass's table starts under the last row. */
-    @Test void theGlassKeysWrapAndKeepTheirWidth() {
-        var texts = new SheetFixture.Texts();
-        for (var id : List.of("RESIDUE", "OFFGAS")) {
-            var door = StreamDoors.door(Samples.CRUDE.context(texts), id, new Door.View());
-            for (int w = 130; w <= 600; w += 7) {
-                var box = new com.wormzjl.icheme.client.gui.common.kit.Rect(0, 0, w, 200);
-                var slots = door.glass().slots(box);
-                int bottom = 0;
-                for (var a : slots) {
-                    assertTrue(a.rect().w() >= StreamDoors.PHASE_KEY, id + " at " + w + ": " + a.key() + " " + a.rect().w() + " px");
-                    assertTrue(a.rect().x() >= 0 && a.rect().right() <= w, id + " at " + w + ": " + a.key() + " inside the glass");
-                    for (var b : slots)
-                        if (a != b) assertFalse(a.rect().x() < b.rect().right() && b.rect().x() < a.rect().right() && a.rect().y() < b.rect().bottom() && b.rect().y() < a.rect().bottom(), id + " at " + w + ": " + a.key() + " over " + b.key());
-                    bottom = Math.max(bottom, a.rect().bottom());
-                }
-                assertTrue(bottom <= 20 * StreamDoors.rows(w, slots.size()), id + " at " + w + ": the table starts under the keys");
+            assertEquals(List.of("phase/0", "phase/1", "phase/2", "phase/3"), keys, id + ": the phase keys alone");
+            for (int phase = 0; phase < 4; phase++) {
+                var rows = StreamDoors.rows(x, stream, phase);
+                int heading = rows.cells().stream().map(r -> r[0]).toList().indexOf(texts.get("fluid.contents_heading"));
+                assertTrue(heading > 0 && rows.headings().contains(heading), id + " phase " + phase + ": a Contents heading under the table");
+                assertTrue(rows.cells().size() > heading + 1, id + ": its rows");
             }
+            var contents = StreamContents.contents(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get(id));
+            // The residue's cuts carry its tags; the sour water's pH is its acid compound's, no tag on the water itself.
+            if (id.equals("RESIDUE")) assertFalse(contents.carriers().isEmpty(), id + ": its carriers' own tags");
+            System.out.println("CONTENTS_DISPLAY " + id + " " + com.wormzjl.icheme.client.gui.common.ContentsTable.rows(contents) + " carriers " + contents.carriers().size());
+            var plain = Samples.PLAIN.context(texts);
+            var none = StreamDoors.rows(plain, plain.editor().stream(id), 0);
+            assertFalse(none.cells().stream().anyMatch(r -> r[0].equals(texts.get("fluid.contents_heading"))), id + " without tags: no Contents");
         }
+        // The residue's heaviest cut hovers its own sulfur, as the whole residue's sulfur row names it.
+        var x = Samples.CRUDE.context(texts);
+        var rows = StreamDoors.rows(x, x.editor().stream("RESIDUE"), 0);
+        var hints = rows.hints().stream().filter(h -> h.contains(texts.get("fluid.contents_sulfur"))).toList();
+        assertFalse(hints.isEmpty(), "a cut's own sulfur");
+        int y = rows.top(1);
+        assertEquals(rows.hints().get(1).isEmpty() ? null : rows.hints().get(1), rows.hintAt(y), "the first component row's hover at its height");
+        var water = StreamContents.contents(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get("WATER"));
+        assertTrue(com.wormzjl.icheme.client.gui.common.ContentsTable.rows(water).stream().anyMatch(r -> r.key().equals("ph")), "the sour water's pH");
+        assertEquals(Set.of(), texts.missing);
     }
 
     /** 3A: the mechanism cell carries the pH where the governing stream or spot is wet. */

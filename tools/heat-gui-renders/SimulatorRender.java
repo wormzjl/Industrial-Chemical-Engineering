@@ -1452,17 +1452,23 @@ public final class SimulatorRender {
         var rows = MaterialRuntime.with(CATALOG, NETWORK, () -> com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.rate(all.sheet(), all.run(), thermo, all.sized()));
         var finished = new SimulatorHost.Finished(all.sheet(), all.run(), 3.6);
         var host = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true, rows), null);
-        java.util.function.Function<String, Door.View> contents = id -> {
+        // The whole stream's Contents under its composition (CONTENTS_DISPLAY_REVIEW.md): opened on its phase, at the end its glass scrolled to the Contents.
+        java.util.function.BiFunction<String, Integer, BiConsumer<GuiPrototypes.Door, Skin>> contents = (id, phase) -> (d, skin) -> {
             var view = new Door.View();
-            view.phase = 4;
+            view.phase = phase;
             view.phasePicked = true;
-            return view;
+            var door = StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), id, view);
+            if (d.end) {
+                slottedDoor(d, door);
+                view.glass.scrollTo(Integer.MAX_VALUE);
+            }
+            slottedDoor(d, door);
         };
-        var titles = List.of("CRUDE: the Crude group", "RESIDUE: the Contents key", "WATER: the Contents key", "H-101: the Reactions group", "T-101: the Reactions group");
+        var titles = List.of("CRUDE: the Crude group", "RESIDUE: its Contents under the composition", "WATER: its Contents under the composition", "H-101: the Reactions group", "T-101: the Reactions group");
         List<BiConsumer<GuiPrototypes.Door, Skin>> doors = List.of(
                 (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "CRUDE", new Door.View())),
-                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "RESIDUE", contents.apply("RESIDUE"))),
-                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "WATER", contents.apply("WATER"))),
+                contents.apply("RESIDUE", 0),
+                contents.apply("WATER", 1),
                 (d, skin) -> scrolledDoor(d, UnitDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "H-101", new Door.View())),
                 (d, skin) -> scrolledDoor(d, ColumnDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "T-101", new Door.View())));
         BiConsumer<GuiPrototypes.Door, Skin> materials = scene(host.rated().sheet(), host.finished().run(), host.finished().seconds(), host, s -> {

@@ -219,4 +219,30 @@ class StockContentsTest {
         var gas = new double[MODEL.componentCount()];gas[component("Nitrogen")] = 1;
         assertNull(TankOutlets.contents(AXIS, new FluidDeviceSpec(1, 298.15, 101325, gas).initialize(device, MODEL, () -> {})), "a gas: none, the key off");
     }
+    /**
+     * Each carrier's own tags (the composition's hover and the copy, CONTENTS_DISPLAY_REVIEW.md): kg of each tag per kg of its
+     * carrier, named by component id; summed back over the oil's carriers they give the whole stream's sulfur exactly. Account
+     * tags stay out. Without the component names, no carriers.
+     */
+    @Test
+    void eachCarriersOwnTagsSumToTheWholeStreams() {
+        var device = PhysicalFluidTopology.Device.builder(1, new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0), TopologyCompiler.Kind.GENERATOR,
+                PhysicalFluidTopology.Direction.EAST, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive()).build();
+        var crude = new FluidDeviceSpec(1, 300, 5e5, preset().moleFractions()).withContents(preset().contents()).initialize(device, MODEL, () -> {});
+        assertTrue(TankOutlets.contents(AXIS, crude).carriers().isEmpty(), "no names, no carriers");
+        var view = TankOutlets.contents(AXIS, crude, MODEL.components());
+        assertFalse(view.carriers().isEmpty());
+        var model = MODEL.tagModel();var moles = crude.inventory().moles();
+        double sulfurKg = 0, oilKg = 0;
+        for (int c = 0; c < moles.length; c++) {
+            if (!AXIS.oil()[c]) continue;
+            double kg = Math.max(0, moles[c]) * model.molarMassAt(c);
+            oilKg += kg;
+            var carrier = view.carrier(MODEL.components().get(c));
+            if (carrier != null) sulfurKg += carrier.kgPerKg("sulfur") * kg;
+        }
+        assertEquals(view.sulfur(), 100 * sulfurKg / oilKg, 1e-6 * view.sulfur(), "the cuts' own sulfur sums to the stream's");
+        for (var carrier : view.carriers())
+            for (var tag : carrier.tags()) assertFalse(model.accountAt(model.indexOf(tag.id())), tag.id() + ": an account tag");
+    }
 }

@@ -148,7 +148,6 @@ public final class GuiPrototypes {
         out.addAll(blanketValve());
         out.addAll(reliefValve());
         out.addAll(integrity());
-        out.addAll(ContentsPrototypes.contents());
         out.addAll(DesalterPrototypes.all());
         out.addAll(OperationPrototypes.reactions());
         out.addAll(pollutionMap());

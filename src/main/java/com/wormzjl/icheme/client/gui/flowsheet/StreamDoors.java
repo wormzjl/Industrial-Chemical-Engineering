@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.ContentsTable;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
@@ -46,46 +47,38 @@ public final class StreamDoors {
      * The phase keys, then the phase's table: its components, or on the Solid key the solids the run carries (the owner,
      * 2026-11-04, "Fill Solid key, drop tab"). Until the player picks a key, the door shows the phase that holds the most (the
      * owner: OFFGAS, 99.6 % gas, opened on a trace liquid's composition; "The largest phase"). A stream that states its contents
-     * (tags) has a Contents key last (WP8e, the owner's pick 2A): the table a vessel's page shows ({@link StreamContents}).
+     * (tags) has the whole stream's Contents under the table (the owner, 2026-11-22: "show the whole stream content below the
+     * composition"), and a component row's hover names that carrier's own tags ({@link ContentsTable}). Where the rows are
+     * taller than the glass, they scroll in the view's own bar.
      */
     static Door.Glass contents(SheetContext x, Flowsheet.Stream stream, Door.View view) {
-        var keys = new ArrayList<>(phaseKeys(x, stream));
-        var stated = StreamContents.meters(x.fluids().model(), x.solved(stream), x.t());
-        if (!stated.isEmpty()) keys.add(x.t().get("fluid.phase.contents"));
+        var keys = phaseKeys(x, stream);
         if (!view.phasePicked || view.phase >= keys.size()) view.phase = largest(x, stream);
         return new Door.Glass() {
             @Override public void draw(Canvas c, Skin skin, Rect box) {
-                var u = x.units();
-                var solved = x.solved(stream);
-                int top = 20 * rows(box.w(), keys.size());
-                var below = new Rect(box.x(), box.y() + top, box.w(), box.h() - top);
-                if (view.phase == 4) {
-                    var rows = new ArrayList<List<String>>();
-                    for (var r : stated) rows.add(List.of(x.t().get("fluid." + r.key()), r.value(), r.unit()));
-                    // Where the rows are taller than the glass, they scroll in the view's own bar.
-                    var header = List.of(x.t().get("fluid.phase.contents"), x.t().get("fluid.contents_value"), x.t().get("fluid.contents_unit"));
-                    var table = com.wormzjl.icheme.client.gui.common.DialogColumns.table(header, rows, null, below.w() - 2, c.measure());
-                    if (table.height() > below.h()) table = com.wormzjl.icheme.client.gui.common.DialogColumns.table(header, rows, null, below.w() - ScrollView.BAR - 4, c.measure());
-                    var scroll = view.glass;
-                    scroll.layout(below, below.right() - ScrollView.BAR, table.height());
-                    c.clip(below);
-                    com.wormzjl.icheme.client.gui.common.DialogColumns.draw(c, table, new Rect(below.x(), below.y(), table.height() > below.h() ? below.w() - ScrollView.BAR - 2 : below.w(), below.h()), scroll.offset());
-                    c.unclip();
-                    scroll.drawBar(c, skin);
-                    return;
-                }
-                if (view.phase == 3) {
-                    Door.table(c, below, new int[]{box.w() - 120, 60, 60}, solidRows(x, solved));
-                    return;
-                }
-                var table = new ArrayList<String[]>();
-                table.add(new String[]{x.text("label.component"), x.text("label.mole_percent"), u.molesUnit()});
-                for (var part : StreamProps.parts(solved, x.fluids(), view.phase)) if (part.percent() >= .005) table.add(new String[]{part.name(), SheetUnits.number(2, part.percent()), u.moles(part.moles())});
-                Door.table(c, below, new int[]{box.w() - 120, 60, 60}, table);
+                var below = below(box);
+                var rows = rows(x, stream, view.phase);
+                var scroll = view.glass;
+                scroll.layout(below, below.right() - ScrollView.BAR, rows.height());
+                int w = rows.height() > below.h() ? below.w() - ScrollView.BAR - 2 : below.w();
+                c.clip(below);
+                rows.draw(c, new Rect(below.x(), below.y(), w, below.h()), scroll.offset());
+                c.unclip();
+                scroll.drawBar(c, skin);
+            }
+
+            @Override public @Nullable String hint(Rect box, double hx, double hy) {
+                var below = below(box);
+                if (!below.contains(hx, hy)) return null;
+                return rows(x, stream, view.phase).hintAt((int) Math.floor(hy - below.y()) + view.glass.offset());
+            }
+
+            private Rect below(Rect box) {
+                return new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20);
             }
 
             @Override public @Nullable ScrollView scroll() {
-                return view.phase == 4 ? view.glass : null;
+                return view.glass;
             }
 
             @Override public List<Door.Slot> slots(Rect box) {
@@ -109,18 +102,85 @@ public final class StreamDoors {
         };
     }
 
-    /** The narrowest a phase key may be (the owner, 2026-11-04: the names are never shortened). */
-    static final int PHASE_KEY = 62;
-
-    /** How many of {@code n} keys (the four phases and Contents) stand in a row on a glass {@code w} px wide: each at least {@link #PHASE_KEY}, one at the least. */
-    static int perRow(int w, int n) {
-        return Math.max(1, Math.min(n, (w + 3) / (PHASE_KEY + 3)));
+    /** The glass's rows: the phase's (or the solids') table, then the whole stream's Contents, each row with its hover. */
+    static Rows rows(SheetContext x, Flowsheet.Stream stream, int phase) {
+        var u = x.units();
+        var solved = x.solved(stream);
+        var contents = StreamContents.contents(x.fluids().model(), solved);
+        java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> x.t().get("fluid." + key, args);
+        var cells = new ArrayList<String[]>();
+        var hints = new ArrayList<String>();
+        var headings = new java.util.HashSet<Integer>();
+        headings.add(0);
+        if (phase == 3) {
+            for (var row : solidRows(x, solved)) {
+                cells.add(row);
+                hints.add("");
+            }
+        } else {
+            cells.add(new String[]{x.text("label.component"), x.text("label.mole_percent"), u.molesUnit()});
+            hints.add("");
+            for (var part : StreamProps.parts(solved, x.fluids(), phase)) {
+                if (part.percent() < .005) continue;
+                cells.add(new String[]{part.name(), SheetUnits.number(2, part.percent()), u.moles(part.moles())});
+                var hint = ContentsTable.carrierHint(contents, part.id(), part.name(), tr);
+                hints.add(hint == null ? "" : hint);
+            }
+        }
+        var rows = ContentsTable.rows(contents);
+        if (!rows.isEmpty()) {
+            headings.add(cells.size());
+            cells.add(new String[]{tr.apply("contents_heading", new Object[0]), tr.apply("contents_value", new Object[0]), tr.apply("contents_unit", new Object[0])});
+            hints.add(tr.apply(contents.stated() ? "contents.hint" : "contents.default_hint", new Object[0]));
+            for (var row : rows) {
+                cells.add(new String[]{tr.apply("contents_" + row.key(), new Object[0]), row.value(), row.unit()});
+                hints.add(tr.apply("contents_" + row.key() + ".hint", new Object[0]));
+            }
+        }
+        return new Rows(cells, hints, headings);
     }
 
-    /** The rows {@code n} keys take on a glass {@code w} px wide. */
-    static int rows(int w, int n) {
-        int per = perRow(w, n);
-        return (n + per - 1) / per;
+    /** Rows of three cells on 12 px; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP} above it. */
+    record Rows(List<String[]> cells, List<String> hints, java.util.Set<Integer> headings) {
+        static final int PITCH = 12, HEADING_GAP = 6;
+
+        /** Row {@code row}'s text top from the table's top. */
+        int top(int row) {
+            int y = 2;
+            for (int r = 1; r <= row; r++) y += PITCH + (headings.contains(r) ? HEADING_GAP : 0);
+            return y;
+        }
+
+        int height() {
+            return top(cells.size()) + 2;
+        }
+
+        @Nullable String hintAt(int y) {
+            for (int r = 0; r < cells.size(); r++) {
+                int top = top(r) - 1;
+                if (y >= top && y < top + PITCH) return hints.get(r).isEmpty() ? null : hints.get(r);
+            }
+            return null;
+        }
+
+        void draw(Canvas c, Rect box, int offset) {
+            var m = c.measure();
+            int[] widths = {box.w() - 120, 60, 60};
+            for (int r = 0; r < cells.size(); r++) {
+                int y = box.y() + top(r) - offset;
+                if (y + 10 < box.y()) continue;
+                if (y >= box.bottom()) break;
+                boolean heading = headings.contains(r);
+                int x = box.x() + 3;
+                for (int i = 0; i < widths.length; i++) {
+                    String cell = m.cut(cells.get(r)[i], widths[i] - 4);
+                    int colour = heading ? Palette.MUTED : i == 0 ? Palette.TEXT : Palette.ACCENT;
+                    c.text(cell, i == 0 ? x : x + widths[i] - 4 - m.width(cell), y, colour);
+                    x += widths[i];
+                }
+                if (heading) c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
+            }
+        }
     }
 
     /** The phase with the most moles: organic, aqueous or gas; Solid where the stream carries solids and no fluid; organic before a run. */
@@ -386,7 +446,8 @@ public final class StreamDoors {
         var solved = x.solved(stream);
         boolean set = stream.feed() != null && stream.from() == null;
         if (!set && solved == null) return null;
-        var held = set ? SheetClipboard.feed(x.text("door.clipboard_stream", stream.name()), stream.feed()) : SheetClipboard.stream(x.text("door.clipboard_stream", stream.name()), solved, x.fluids().axis());
+        var held = set ? SheetClipboard.feed(x.text("door.clipboard_stream", stream.name()), stream.feed()) : SheetClipboard.stream(x.text("door.clipboard_stream", stream.name()), solved, x.fluids().axis())
+                .withTags(SheetClipboard.tags(StreamContents.contents(x.fluids().model(), solved)));
         SheetClipboard.copy(held);
         return x.text("door.copied", held.amounts().size(), u.t(held.temperature()), u.temperature().symbol(), u.p(held.pressure()), u.pressure().symbol());
     }

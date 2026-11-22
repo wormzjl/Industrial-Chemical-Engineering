@@ -266,9 +266,49 @@ public final class ResultsPage {
             if (used) comp.add(cells);
         }
         table(c, box, comp, x0, y, cell);
+        y += comp.size() * ROW;
+        // The whole streams' Contents under their composition (the owner, 2026-11-22), a row per reading any of them states.
+        var contents = contentsRows(x, solved);
+        if (!contents.isEmpty()) {
+            y += 4;
+            if (y < box.bottom()) c.hLine(box.x() + 2, box.right() - 12, y, Palette.LINE);
+            y += 4;
+            if (y + 10 < box.bottom()) c.text(x.t().get("fluid.contents_heading"), x0, y, Palette.MUTED);
+            y += ROW;
+            table(c, box, contents, x0, y, cell);
+            y += contents.size() * ROW;
+        }
         var view = new ScrollView();
-        view.layout(box, box.right() - ScrollView.BAR, y + comp.size() * ROW - box.y());
+        view.layout(box, box.right() - ScrollView.BAR, y - box.y());
         view.drawBar(c, skin);
+    }
+
+    /** The picked streams' Contents rows, "Sulfur (wt%)" and each stream's value ("" where it states none), in the vessel's row order. */
+    static List<String[]> contentsRows(SheetContext x, List<@Nullable FlowStream> solved) {
+        var values = new java.util.LinkedHashMap<String, String[]>();
+        var units = new java.util.HashMap<String, String>();
+        for (var key : List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "ph", "resins", "acid", "hydrolysable", "fines", "cracked"))
+            values.put(key, null);
+        for (int k = 0; k < solved.size(); k++) {
+            for (var row : com.wormzjl.icheme.client.gui.common.ContentsTable.rows(StreamContents.contents(x.fluids().model(), solved.get(k)))) {
+                var cells = values.get(row.key());
+                if (cells == null) {
+                    cells = new String[solved.size() + 1];
+                    java.util.Arrays.fill(cells, "");
+                    values.put(row.key(), cells);
+                }
+                cells[k + 1] = row.value();
+                units.put(row.key(), row.unit());
+            }
+        }
+        var rows = new ArrayList<String[]>();
+        values.forEach((key, cells) -> {
+            if (cells == null) return;
+            String label = x.t().get("fluid.contents_" + key);
+            cells[0] = units.get(key).isEmpty() ? label : label + " (" + units.get(key) + ")";
+            rows.add(cells);
+        });
+        return rows;
     }
 
     private static String stateOf(SheetContext x, @Nullable Flowsheet.Stream in, @Nullable Flowsheet.Stream out) {

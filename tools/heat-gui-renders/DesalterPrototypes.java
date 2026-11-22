@@ -140,28 +140,34 @@ final class DesalterPrototypes {
             d.status(status, word == null ? Palette.ACCENT : Palette.WARN);
             if (group) desaltingInView(d, rows, t.get("device_group.desalting"));
             else GuiPrototypes.device(d, input, rows, Map.of());
-            // The glass: the vessel's Contents table, its key latched.
+            // The glass: the vessel's composition with the whole stream's Contents under it (CONTENTS_DISPLAY_REVIEW.md); the
+            // cut carries the oil's sulfur and metals, the water the salt the wash took.
             int x = FluidGuiLayout.side(w) + 24, tw = w - x - 22;
-            var keys = DeviceColumn.glassKeys(tw, true, -1, true, null, d.m, t);
-            for (int i = 0; i < keys.size(); i++) {
-                var key = keys.get(i);
-                d.skin.button(d.c, new Rect(x + key.x(), 82, key.w(), 18), key.label(), i == 4 ? Skin.Press.CURRENT : Skin.Press.REST, false);
-            }
-            List<List<String>> table = new ArrayList<>();
-            for (var r : meters.contents()) table.add(List.of(t.get(r.key()), r.value(), r.unit()));
-            var glass = DialogColumns.table(List.of(t.get("phase.contents"), t.get("contents_value"), t.get("contents_unit")), table, null, tw - 1, d.m);
-            int lines = Math.max(1, (h - 64 - 130 + 16) / DialogColumns.PITCH);
-            var box = new Rect(x - 3, 130 - 18, tw - 1, lines * DialogColumns.PITCH + 2);
-            int offset = d.end ? Math.max(0, glass.lines().size() - lines) * DialogColumns.PITCH : 0;
+            var ids = List.of("crude_pc04", "Water");
+            double oilVolume = 1.54 * s.oil(), waterVolume = 1.54 * s.water();
+            var state = new FluidView.State(800000, 393.15, 154, oilVolume * 850 + waterVolume * 998, new double[]{oilVolume, waterVolume, 154 - oilVolume - waterVolume},
+                    new double[][]{{oilVolume * 850 / .189, 0}, {0, waterVolume * 998 / .018}, {0, 0}}, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 154);
+            var inventory = com.wormzjl.icheme.client.gui.common.VesselComposition.inventory(state, ids, List.of(.189, .018));
+            var held = contents.withCarriers(List.of(new FluidView.Contents.Carrier("crude_pc04", List.of(new FluidView.Contents.Tag("sulfur", .015),
+                    new FluidView.Contents.Tag("nickel", 1.5e-5), new FluidView.Contents.Tag("vanadium", 4e-5), new FluidView.Contents.Tag("asphaltenes", .04))),
+                    new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("salt", 3e-4)))));
+            java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> t.get(key, args);
+            java.util.function.Function<String, String> names = id -> id.equals("Water") ? "Water" : "Crude cut 4";
+            var units = new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(DisplayUnit.TemperatureUnit.CELSIUS, DisplayUnit.PressureUnit.BAR, DisplayUnit.FlowRateUnit.PER_HOUR);
+            var card = com.wormzjl.icheme.client.gui.common.OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true, inventory, null, units,
+                    GuiPrototypes.DIALOG, names, java.util.Comparator.comparing(ids::indexOf), false)
+                    .withContents(com.wormzjl.icheme.client.gui.common.ContentsTable.table(held, tr),
+                            id -> com.wormzjl.icheme.client.gui.common.ContentsTable.carrierHint(held, id, names.apply(id), tr));
+            var box = d.well(new Rect(x - 3, 82, tw + 3, h - 82 - 40));
+            var table = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
+            var reading = com.wormzjl.icheme.client.gui.common.CompositionCard.layout(List.of(card), table.w(), d.m);
+            var bar = new ScrollView();
+            bar.layout(box, box.right() - ScrollView.BAR, reading.height());
+            while (d.end && bar.offset() < bar.max()) bar.wheel(box.x() + 2, box.y() + 2, -1);
             d.c.clip(box);
-            DialogColumns.draw(d.c, glass, box, offset);
+            reading.draw(d.c, table, bar.offset(), d.m, d.skin, null);
             d.c.unclip();
-            if (glass.lines().size() > lines) {
-                var bar = new ScrollView();
-                bar.layout(new Rect(box.x(), box.y(), box.w() + 13, box.h()), w - 16, glass.lines().size() * DialogColumns.PITCH);
-                while (d.end && bar.offset() < bar.max()) bar.wheel(box.x() + 2, box.y() + 2, -1);
-                bar.drawBar(d.c, d.skin);
-            }
+            bar.drawBar(d.c, d.skin);
             d.footer(2, "Close", "Mole", "°C", "bar", "/h");
         }, !group);
     }

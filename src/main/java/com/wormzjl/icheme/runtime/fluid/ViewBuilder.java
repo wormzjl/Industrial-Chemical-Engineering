@@ -48,6 +48,10 @@ final class ViewBuilder {
         return new FluidView.Pump(finite(s.available()),finite(s.required()),finite(s.gas()),Math.clamp(h,0,1),curve,finite(life));
     }
     private static Double finite(double value){return Double.isFinite(value)?value:null;}
+    /** Whether a device's node shows its stock's contents: a vessel, a generator, and a junction (a pipe's, a filter's, a heat side's). */
+    static boolean contentsNode(TopologyCompiler.Kind kind,PassiveNetwork.Reservoir node){
+        return kind==TopologyCompiler.Kind.RESERVOIR||kind==TopologyCompiler.Kind.GENERATOR||node.junction();
+    }
     /**
      * Batch still {@code pot}'s page (W6), a read: the engine's cached view, the player's settings, what a data-network
      * controller holds instead (where {@code Stills.firing} or {@code Stills.reflux} differs from the setting), and a solid
@@ -382,8 +386,10 @@ final class ViewBuilder {
         if(desalter!=null&&view.tank()!=null)view=view.withTank(view.tank().withDesalter(desalter));
         // What the stock holds (WP9 P1, P4): a vessel's committed stock; a generator's fixed node, its contents per mole on the
         // state its spec was flashed to at its set temperature and pressure (what it sends out). The node's own state: no flash here.
-        if((registration.device().kind()==TopologyCompiler.Kind.RESERVOIR||registration.device().kind()==TopologyCompiler.Kind.GENERATOR)&&nodeIndex>=0)
-            view=view.withContents(TankOutlets.contents(authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex)));
+        // A pipe's, a filter's or a heat side's junction too: the tags pass a junction at its own stock's share per carrier, so its
+        // stock's are what it passes. Each with its carriers' own tags (the composition's hover and copy). A sink or a port has none.
+        if(nodeIndex>=0&&contentsNode(registration.device().kind(),snapshot.graph().reservoirs().get(nodeIndex)))
+            view=view.withContents(TankOutlets.contents(authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex),authority.componentNames));
         if(registration.device().kind()==TopologyCompiler.Kind.PIPE||registration.device().filter()||registration.device().actuator()||registration.device().kind()==TopologyCompiler.Kind.HEAT_SIDE)
             view=view.withPipeInfo(PipePresentation.withBulkSpeed(
                 PipePresentation.inspect(registration.device(),snapshot.graph(),mappings,history,seconds,authority.componentNames.size()),
