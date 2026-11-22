@@ -63,6 +63,8 @@ final class TurbineExhaustDesign {
                     new double[]{ax + diffuserHalf, ys + diffuserHalf, neck}));
             u.box(new double[]{ax - boilerHalf, foundation, casingStart}, new double[]{ax + boilerHalf, boilerRoof, inletEnd},
                     Mesh.ALL_FACES & ~(16 | 32), EXHAUST_SKIN, true);
+            u.mesh.box(new double[]{ax - boilerHalf, foundation, inletEnd}, new double[]{ax + boilerHalf, deck, inletEnd},
+                    32, EXHAUST_SKIN);
             waterPort(u, Role.STEAM, ax, Math.floor(inletEnd - .8) + .5, boilerHalf, boilerRoof, header, steamSize);
             waterPort(u, Role.FEEDWATER, ax, feedZ, boilerHalf, boilerRoof, header, feedSize);
             u.driverBase(ax - boilerHalf - .18, ax + boilerHalf + .18, plinthBack, inletEnd, foundation, 0);
@@ -118,18 +120,23 @@ final class TurbineExhaustDesign {
             return;
         }
 
+        double anchorRadius = lowerRadius + anchorLip;
         double footHalf = Math.min(.09, .16 * breechHalf);
+        // Place the inner corners clear of the full anchor flange, while the feet bear on the duct floor.
+        double innerFoot = breechHalf - 2 * footHalf;
+        double footClearance = anchorRadius + .04;
+        double footBack = Math.max(padInlet - .24,
+                stackZ + Math.sqrt(footClearance * footClearance - innerFoot * innerFoot));
         for (int side : new int[]{-1, 1}) {
             double postX = ax + side * (breechHalf - footHalf);
-            u.box(new double[]{postX - footHalf, foundation, padInlet - .24},
-                    new double[]{postX + footHalf, breechFloor, padInlet - .06},
+            u.box(new double[]{postX - footHalf, foundation, footBack},
+                    new double[]{postX + footHalf, breechFloor, footBack + 2 * footHalf},
                     Mesh.ALL_FACES & ~(4 | 8), Material.STEELWORK, true);
         }
 
         double anchorTop = foundation + Math.max(.09, .04 * stackRadius);
         double barrelTop = breechRoof + Math.max(.14, .10 * lowerRadius);
         double stackBase = barrelTop + Math.max(.56, 3 * (lowerRadius - upperRadius));
-        double anchorRadius = lowerRadius + anchorLip;
         var pipework = u.mesh.pipework();
         pipework.prism(vertical, anchorRadius, foundation, anchorTop, sides, Material.FLANGE);
         pipework.annulus(vertical, lowerRadius, anchorRadius, anchorTop, sides, 1, Material.FLANGE);
@@ -224,9 +231,9 @@ final class TurbineExhaustDesign {
         var farDeck = new Access.Arc(x, z, radius, angle + clear, angle + rearAngle, edge, Access.Arc.step(edge));
         u.platform(nearDeck, level, width, true, false);
         u.platform(farDeck, level, width, false, true);
-        // This shorter sector reaches the rung plane but leaves the space in front of the climber open below it.
+        // The ring brackets at both joins also support the shorter threshold sector.
         var threshold = new Access.Arc(x, z, radius, angle - clear, angle + clear, rungOut, Access.Arc.step(rungOut));
-        u.platform(threshold, level, rungOut - radius, Access.BRACKETS | Access.WALL_EDGE, false, false);
+        u.platform(threshold, level, rungOut - radius, Access.WALL_EDGE, false, false);
         double guardAngle = Access.RAIL_BAND / rungOut;
         for (double end : new double[]{farDeck.from(), nearDeck.to()}) {
             double guardWall = rungOut - .12;
@@ -269,7 +276,7 @@ final class TurbineExhaustDesign {
         double portAngle = Math.toRadians(-29);
         samplingPort(mesh, x, z, radius, portAngle, ring + 1.00);
         samplingPort(mesh, x, z, radius, Math.toRadians(18), ring + .86);
-        instrumentRun(mesh, x, z, halfWidth, halfDepth, roof, radius, foundation,
+        instrumentRun(mesh, x, z, halfWidth, roof, radius, foundation,
                 collarBase, collarTop, ring, portAngle);
 
         // A short exposed liner nests inside the existing mouth's bore. The full outlet stays open.
@@ -316,10 +323,13 @@ final class TurbineExhaustDesign {
     }
 
     /** Cabinet, external raceway and a junction below the sampling fittings. */
-    private static void instrumentRun(Mesh mesh, double x, double z, double halfWidth, double halfDepth, double roof,
+    private static void instrumentRun(Mesh mesh, double x, double z, double halfWidth, double roof,
                                       double radius, double foundation, double collarBase, double collarTop, double ring,
                                       double angle) {
-        double wallX = x + halfWidth, cabinetZ = z - .39 * halfDepth, bottom = foundation + .63, top = bottom + .89;
+        double bundle = radius + .17;
+        double portX = x + bundle * Math.cos(angle), portZ = z + bundle * Math.sin(angle);
+        double wallX = x + halfWidth, bottom = foundation + .63, top = bottom + .89;
+        double cabinetZ = portZ;
         mesh.box(new double[]{wallX - .01, bottom, cabinetZ - .32}, new double[]{wallX + .26, top, cabinetZ + .32},
                 Mesh.ALL_FACES & ~1, Material.SERVICE_CASE);
         mesh.box(new double[]{wallX + .26, bottom + .04, cabinetZ - .29}, new double[]{wallX + .292, top - .04, cabinetZ + .29},
@@ -327,18 +337,32 @@ final class TurbineExhaustDesign {
         mesh.box(new double[]{wallX + .29, bottom + .42, cabinetZ - .21}, new double[]{wallX + .324, bottom + .56, cabinetZ - .13},
                 Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
 
-        double c = Math.cos(angle), s = Math.sin(angle);
-        double bundle = radius + .17, portX = x + bundle * c, portZ = z + bundle * s;
         double boxY = ring + .64;
         mesh.box(new double[]{portX - .109, boxY - .119, portZ - .08}, new double[]{portX + .109, boxY + .119, portZ + .08},
                 Mesh.ALL_FACES, Material.INSTRUMENT_STEEL);
+        double collarRadius = 1.05 * radius, rise = collarBase - roof;
+        double ribHeight = stiffenerHeight(collarRadius);
+        double standOff = stiffenerProjection(collarRadius) + (halfWidth - collarRadius) * ribHeight / rise + .09;
+        double shoulderStart = wallX + standOff;
+        double shoulderEnd = x + Math.max(collarRadius + standOff, 1.16 * radius + .09);
+        // Follow the outside of the ribs, then turn in above the collar towards the sampling port.
         mesh.rail(List.of(new double[]{wallX + .13, top, cabinetZ},
-                        new double[]{wallX + .13, roof + .07, cabinetZ},
-                        new double[]{x + (1.05 * radius + .22) * c, collarBase + .02, z + (1.05 * radius + .22) * s},
-                        new double[]{portX, collarTop + .10, portZ}, new double[]{portX, boxY - .1, portZ}),
-                .073, new double[]{-s, 0, c}, 3, Material.INSTRUMENT_CONDUIT);
+                        new double[]{wallX + .13, roof - .35, portZ},
+                        new double[]{shoulderStart, roof, portZ},
+                        new double[]{shoulderEnd, collarBase, portZ},
+                        new double[]{shoulderEnd, collarTop + .10, portZ},
+                        new double[]{portX, collarTop + .60, portZ},
+                        new double[]{portX, boxY - .1, portZ}),
+                .073, new double[]{0, 0, 1}, 3, Material.INSTRUMENT_CONDUIT);
+        for (double fraction : new double[]{.32, .52}) {
+            double y = roof + fraction * rise;
+            double skin = wallX + fraction * (x + collarRadius - wallX);
+            double conduit = shoulderStart + fraction * (shoulderEnd - shoulderStart);
+            mesh.bar(new double[]{skin - .02, y, portZ}, new double[]{conduit, y, portZ},
+                    .051, new double[]{0, 1, 0}, Material.STEELWORK);
+        }
         mesh.bar(new double[]{portX, boxY + .07, portZ},
-                new double[]{portX, ring + .98, portZ}, .041, new double[]{-s, 0, c}, Material.INSTRUMENT_CONDUIT);
+                new double[]{portX, ring + .98, portZ}, .041, new double[]{0, 0, 1}, Material.INSTRUMENT_CONDUIT);
     }
 
     /** The safety gate opens toward the ring, leaving the ladder landing clear. */
@@ -359,7 +383,7 @@ final class TurbineExhaustDesign {
     /** Horizontal stiffeners fit across the flat main panels of the transition, between its tapered corners. */
     private static void stiffenTransition(Mesh mesh, Frame vertical, double halfWidth, double halfDepth,
                                           double bottom, double top, double radius) {
-        double rise = top - bottom, height = .07 + .015 * radius, projection = .07 + .035 * radius;
+        double rise = top - bottom, height = stiffenerHeight(radius), projection = stiffenerProjection(radius);
         for (double fraction : new double[]{.20, .42, .64}) {
             double y = bottom + rise * fraction, upper = fraction + height / rise;
             for (int axis : new int[]{0, 2}) {
@@ -380,6 +404,14 @@ final class TurbineExhaustDesign {
                 }
             }
         }
+    }
+
+    private static double stiffenerHeight(double radius) {
+        return .07 + .015 * radius;
+    }
+
+    private static double stiffenerProjection(double radius) {
+        return .07 + .035 * radius;
     }
 
     /** Close the end wall around the rectangular breeching opening. */
