@@ -109,9 +109,9 @@ The `_flat` albedos have the same pixels, a neutral normal map and the bare iron
 ### Heavy gas turbine relief
 
 `turbine_relief.py` uses NumPy and Pillow to write four maps each for the 1024 × 512 casing atlas and the 256 × 256
-machined end cover. The reinforced casing has shallow diffuser ribs, two oval inspection pads and two cast
-mounting lands with recessed fasteners. Its neutral paint uses seamless circumferential cast grain. The atlas
-unwraps from exhaust to inlet along the horizontal axis and wraps around the shaft along the vertical axis.
+machined end cover. The reinforced casing has two oval inspection pads and two cast mounting lands with
+recessed fasteners. Its neutral paint uses seamless circumferential cast grain. The atlas unwraps from exhaust to
+inlet along the horizontal axis and wraps around the shaft along the vertical axis.
 The machined cover has a bare-steel finish and stretches once across the disc in both render detail levels.
 
 ```

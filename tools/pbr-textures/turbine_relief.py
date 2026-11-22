@@ -35,16 +35,6 @@ STATION_RADIUS = (
     (1.000000000, 0.8800),
 )
 
-# Each rib specifies its start U, end U, center V, half-width in V, and lift in mm.
-# The ribs leave room for the horizontal casing splits at V = 0 and V = .5.
-RIBS = (
-    (.079, .217, .603, .0130, 32),
-    (.099, .219, .636, .0095, 25),
-    (.079, .217, .897, .0130, 32),
-    (.099, .219, .864, .0095, 25),
-    (.100, .211, .394, .0120, 19),
-    (.100, .211, .106, .0120, 19),
-)
 INSPECTION_PADS = ((.790, .587), (.790, .913))
 
 
@@ -104,20 +94,6 @@ class CasingAtlas:
         self.smoothness = np.full(shape, CASTING_SMOOTHNESS, dtype=np.float32)
         self.f0 = np.full(shape, CAST[1], dtype=np.uint8)
         self.cavity = np.zeros(shape, dtype=np.float32)
-
-    def add_diffuser_ribs(self):
-        for start, end, azimuth, width, lift in RIBS:
-            progress = np.clip((self.u - start) / (end - start), 0, 1)
-            # The broader end feathers into the thicker diffuser wall. The distal
-            # end runs out into the casting without a rim or a line around the case.
-            envelope = smoothstep(progress, 0, .25) * (1 - smoothstep(progress, .62, 1))
-            center = azimuth + .003 * (progress - .5) * (1 if azimuth < .75 else -1)
-            cross = abs(lap(self.v - center))
-            foot = envelope * taper(cross, width * (1 - .29 * progress), .68 * width)
-            crest = envelope * taper(cross, .48 * width, .41 * width)
-            self.height += lift * (.47 * foot + .53 * crest)
-            self.albedo += 1.45 * foot + 2.0 * crest
-            self.smoothness += 5 * foot
 
     def add_inspection_pad(self, u, v):
         # Low oval boss and a narrower recessed cover. The small counterbores give
@@ -264,7 +240,6 @@ def write_maps(output, name, maps):
 def main(output):
     output.mkdir(parents=True, exist_ok=True)
     casing = CasingAtlas()
-    casing.add_diffuser_ribs()
     for u, v in INSPECTION_PADS:
         casing.add_inspection_pad(u, v)
     casing.add_reinforced_pads()
