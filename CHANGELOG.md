@@ -15,6 +15,27 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Added
+
+- Crude cuts and water carry solute contents: sulfur, nitrogen, nickel, vanadium, asphaltenes, resins, salt, hydrolysable chloride, acid number and coke fines. They move with their carrier through pipes, vessels, columns and stills with exact conservation, and each bundled crude states its own (`935d5f5ee`, `cdcff26c9`, `d221a38de`, `35088e153`, `0700cd05b`, `d5f278fcb`, `2026-11-16-solute-reaction-system`).
+- Added the electric desalter as an equipment kind and as a simulator unit: wash water, an electric field, salt in and out and the share removed. At 5 % wash water and 120 °C the default vessel removes 90.1 % of the medium crude's salt (`c02701d2a`, `92d7dd75f`, `38f9f9342`, `1dff47b6c`, `0813b2d33`, `7dcba8508`, `89f757e3b`, `2026-11-16-solute-reaction-system`).
+- Equipment transforms what it carries: hydrolysable chloride becomes hydrogen chloride in fired heaters and columns, a column's sour water takes the acid and base gases and reads its pH, hot surfaces and a hot column bottom crack and coke, and ethane, propane and the butanes crack in a fired coil (`20a83ce63`, `0134101a1`, `806d8bbf1`, `e1c8acc8c`, `8968845fd`, `18a18d381`, `02a02bc7c`, `2026-11-16-solute-reaction-system`).
+- A column's wall is judged per part, with its mechanism, from the sulfur, acid number and sour water of the stream at that part (`f0f63bf94`, `d16cb16fb`, `a855a3f3d`, `ccc100e4f`, `2026-11-16-solute-reaction-system`).
+- Every composition shows the stream's Contents under it: vessel inventories and nozzles, pipes, generators, column product streams, simulator streams and results. A component's row shows that cut's own contents on its hover. Copying a stream carries its contents, and pasting it into a simulator feed restores them cut by cut (`8f86b4409`, `4c58d6d3a`, `f8bac4bad`, `9f171af41`, `2026-11-16-solute-reaction-system`).
+- The process simulator carries contents: a feed's crude states them, heat sides and a column's bottom react, a desalter splits the salt, and the Materials page reads each stream's own contents (`f2dbc2432`, `234a9c7fb`, `f8bac4bad`, `2026-11-16-solute-reaction-system`).
+- A solid-fuel still's burners and a generator's releases are booked by the burn law (`4c58d6d3a`, `5e3e879f5`, `2026-11-16-solute-reaction-system`).
+
+### Changed
+
+- Sulfur and acid number per cut follow forms of the boiling point, with sulfur fitted to public assay sheets; salt and hydrolysable chloride are spread over a crude's cuts by mass and a holdup weight from each cut's viscosity and oil-water tension, and are spread again over the liquid that keeps them after a column or in a vessel (`0700cd05b`, `d5f278fcb`, `cc4877606`, `2026-11-16-solute-reaction-system`).
+- Contents use one metric unit per tag on every screen: wt% for sulfur, nitrogen, asphaltenes and resins, mg/kg for the rest, salt in mg of sodium chloride per kg of oil. No imperial unit remains in the game's texts (`cc4877606`, `2026-11-16-solute-reaction-system`).
+- The fluid save's facts schema is 37 and the network protocol `icheme-27` (`56562cdc0`, `cc4877606`, `2026-11-16-solute-reaction-system`).
+
+### Fixed
+
+- A rigid vessel whose liquid no longer fills it opens a gas space at the closure; a vanishing phase leaves the closure before its Newton step; a fluid trace's step floor is relative to its node (`b0e7bee9c`, `2fbd6bea4`, `b1336536b`, `2026-11-16-solute-reaction-system`).
+- A node without a layout reads no bundle, a reaction site that arrives on an island rebuilds its plan, and a certificate ends where its replay makes an exchange due (`86a9855f7`, `96960d24c`, `6825fd3f1`, `2026-11-16-solute-reaction-system`).
+
 ## [0.36.0] - 2026-11-22
 
 ### Added
