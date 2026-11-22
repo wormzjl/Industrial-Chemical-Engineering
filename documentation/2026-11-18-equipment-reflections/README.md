@@ -37,6 +37,8 @@ B is a view-dependent reflection pass in the mod's own shader over the chunk-mes
 
 - 2026-11-20 — Combined closely spaced bottom access levels where one clear ladder flight reaches the next landing. C-101 now has four landings and four manways. Compared both render detail levels, checked the layout refresh with all 15 process pipes attached and passed 429 selected tests.
 
+- 2026-11-22 — Replaced the shared paintable shell and head albedos with finer satin grain at 32 texels/m, matching the laid pipe's texel density. Both albedos average grey 236 and the matching flat maps retain the satin-paint finish. The exchanger channel cover, casing flanges and equipment-side nozzle flanges use the same body paint and finish as the shell. The pipe-run flange and the dark fasteners use their own finishes. Compiled the two changed model classes, verified the generated sprites and compared matched Normal and Low software renders. Minecraft and model test suites are reserved for the owner.
+
 ## Documents
 
 - [COLUMN_LOWER_ACCESS_REVIEW.md](COLUMN_LOWER_ACCESS_REVIEW.md) records the lower landing change, the before-and-after drawings and the saved-layout refresh.
