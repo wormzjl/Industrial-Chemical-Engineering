@@ -12,7 +12,7 @@ import java.util.*;
 
 class LineToolSessionTest {
     @Test
-    void allMediaShareOnePendingCommandAndRetainARefusalUntilTheAimMoves() {
+    void allMediaRetainACurrentRefusalUntilTheAimMoves() {
         for (int mode = 0; mode < 3; mode++) {
             var adapter = new Adapter();
             var session = new LineToolSession<String, String, Plan>(adapter);
@@ -22,10 +22,9 @@ class LineToolSessionTest {
             adapter.aim = "b";
             session.tick(context);
             session.press(context, false);
-            session.press(context, false);
             assertEquals(1, adapter.lays);
             int searches = adapter.searches;
-            session.answered(Component.literal("permission changed"), false);
+            session.accept(session.pendingTickets().getFirst(), Component.literal("permission changed"), false);
             for (int i = 0; i < 40; i++) session.tick(context);
             session.press(context, false);
             assertEquals(searches, adapter.searches);
@@ -36,33 +35,38 @@ class LineToolSessionTest {
             assertNull(session.view().refusal());
             session.press(context, false);
             assertEquals(2, adapter.lays);
-            session.answered(Component.literal("laid"), true);
+            session.accept(session.pendingTickets().getFirst(), Component.literal("laid"), true);
             assertNull(session.view().start());
         }
     }
 
     @Test
-    void anOldReplyCannotClearANewStartAfterCancellationOrADimensionChange() {
+    void independentRoutesCanBeSubmittedAndLateRepliesLeaveTheNewDraftIntact() {
         var adapter = new Adapter();
         var session = new LineToolSession<String, String, Plan>(adapter);
         var context = context(0, false, "world");
         session.press(context, false);
         adapter.aim = "b";
         session.press(context, false);
-        session.press(context(0, true, "world"), false);
-        assertNull(session.view().start());
-        session.answered(Component.literal("old refusal"), false);
+        var first = session.pendingTickets().getFirst();
         adapter.aim = "c";
         session.press(context, false);
         assertEquals("c", session.view().start());
         adapter.aim = "d";
         session.press(context, false);
+        assertEquals(2, adapter.lays);
+        var second = session.pendingTickets().getLast();
+        assertNotEquals(first, second);
+        adapter.aim = "e";
+        session.press(context, false);
+        session.accept(second, Component.literal("newer success"), true);
+        session.accept(first, Component.literal("old refusal"), false);
+        assertEquals("e", session.view().start());
+        assertNull(session.view().refusal());
         session.tick(context(0, false, "other world"));
         assertNull(session.view().start());
-        session.answered(Component.literal("old success"), true);
-        assertNull(session.view().start());
         session.press(context(0, false, "other world"), false);
-        assertEquals("d", session.view().start());
+        assertEquals("e", session.view().start());
     }
 
     @Test

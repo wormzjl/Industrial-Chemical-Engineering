@@ -16,6 +16,7 @@ This file holds the core of each subject. The full rules are in `documentation/r
 
 - The engine publishes snapshots, acknowledgements and status changes on its own schedule, about every 5 s of online time. A client gets data only on its own request; opening a GUI replays the last snapshot, and a replay only reads cached data.
 - Player inputs and network changes are queued engine events. Packet handlers, block-entity loads and menu opens never force a process update.
+- User interactions respond immediately and never wait for an engine update or an earlier acknowledgement. Submit process-changing actions to the server queue, show them as pending, and keep accepting valid input. Apply queued actions in order and report their outcomes on the engine's normal schedule.
 - Do not calculate process state on Minecraft's tick loop. No wall-clock or offline advancement.
 - Read `rules/engine-schedule.md` before you write code that sends process data to a client, handles a player input or runs on the tick.
 

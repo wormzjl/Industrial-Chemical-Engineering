@@ -22,6 +22,8 @@ Industrial Chemical Engineering (IChemE, formerly CreateChemE) is a Java 21 addo
 
 Both systems share a material catalog loaded from the datapack (components, datasets, methods, packages, presets) and a Peng–Robinson 1978 kernel; a package is a method plus a compound list, and the fluid network, the simulator and a built column each run on views of the network package `icheme:refinery` restricted to the compounds they hold. The column takes only views without crystals or a reference spine. Package data are identified by declared revisions, never by content hashes. Both route all transcendental math through `DeterministicMath`, so results are bitwise identical on every JDK.
 
+Built exchangers can include one constructed bypass station with separate valves on the through and bypass legs. Gas turbine packages include a direct stack or optional steam heat recovery. The column's Operation screen and equipment Overviews use published process readings and shared phase composition cards. The installed equipment supplies the initial Overview before the first publication. See [client-screens.md](client-screens.md) and [runtime-presentation.md](runtime-presentation.md).
+
 ```mermaid
 flowchart LR
     P[Player: place / edit / open GUI] --> Q[Server: queued engine event]

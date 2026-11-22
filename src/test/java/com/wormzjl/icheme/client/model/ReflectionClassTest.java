@@ -14,37 +14,54 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The gloss pass's one material table ({@link ReflectionClass}): which materials it draws in which class, and the
- * LabPBR maps {@code tools/pbr-textures} writes from the same numbers (batch 2026-11-18-equipment-reflections).
+ * Equipment finish routing and the LabPBR maps written by {@code tools/pbr-textures}.
  */
 class ReflectionClassTest {
     private static final Path DIR = Path.of("src/main/resources/assets/icheme/textures/block");
     private static final Path SHELL = Path.of("src/main/resources/assets/icheme/models/block/equipment_shell.json");
     /** The relief sprites keep their own LabPBR maps ({@code EquipmentTexturesTest}). */
-    private static final Set<String> RELIEF = Set.of("equipment_bolt_face", "motor_louvre", "equipment_cladding", "painted_cladding");
+    private static final Set<String> RELIEF = Set.of("heat_recovery_panel", "heat_recovery_hatch", "equipment_bolt_face", "motor_louvre", "equipment_cladding", "painted_cladding",
+            "turbine_casing_relief", "turbine_end_cover_relief");
 
     @Test
-    void theClassesAreTheGlossTable() {
-        // F0 (the sheen's share head-on), the highlight's power and strength (section 13)
-        double[][] table = {{.05, 120, .9}, {.20, 60, .8}, {.20, 30, .5}, {.10, 15, .2}};
-        var classes = new ReflectionClass[]{ReflectionClass.PAINT, ReflectionClass.STEEL, ReflectionClass.CLADDING, ReflectionClass.GALVANISED};
+    void theClassesUseTheSatinFinishTable() {
+        // Head-on sheen, grazing gain, highlight power and strength, LabPBR smoothness and F0.
+        double[][] table = {
+                {.11, .24, 36, .24, 94, 13},
+                {.37, .24, 22, .32, 80, 230},
+                {.37, .24, 22, .32, 66, 232},
+                {.07, .12, 15, .10, 42, 230},
+                {.08, .16, 18, .16, 54, 13},
+                {.37, .24, 22, .32, 80, 234}
+        };
+        var classes = ReflectionClass.values();
+        assertEquals(table.length, classes.length);
         for (int i = 0; i < classes.length; i++) {
-            assertEquals(table[i][0], classes[i].f0, classes[i].name());
-            assertEquals(table[i][1], classes[i].exponent, classes[i].name());
-            assertEquals(table[i][2], classes[i].strength, classes[i].name());
+            var type = classes[i];
+            assertEquals(table[i][0], type.sheen, type.name());
+            assertEquals(table[i][1], type.grazingGain, type.name());
+            assertEquals(table[i][2], type.exponent, type.name());
+            assertEquals(table[i][3], type.strength, type.name());
+            assertEquals((int) table[i][4], type.labSmoothness(), type.name());
+            assertEquals((int) table[i][5], type.labF0(), type.name());
         }
     }
 
     @Test
-    void theSheensBodiesArePaintAndTheBareSteelIsSteel() {
+    void eachMaterialUsesItsOwnFinish() {
         var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
-                Mesh.Material.AC_HEADER, Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT,
-                Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL);
+                Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
+                Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE);
+        var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
+                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING);
         var steel = EnumSet.of(Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
-                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL);
+                Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE,
+                Mesh.Material.TURBINE_END_COVER, Mesh.Material.HEAT_RECOVERY_PANEL, Mesh.Material.HEAT_RECOVERY_HATCH);
         for (var m : Mesh.Material.values()) {
-            var expected = painted.contains(m) ? ReflectionClass.PAINT : steel.contains(m) ? ReflectionClass.STEEL : m == Mesh.Material.CLADDING ? ReflectionClass.CLADDING
-                    : m == Mesh.Material.GRATING ? ReflectionClass.GALVANISED : null;
+            var expected = painted.contains(m) ? ReflectionClass.PAINT : cast.contains(m) ? ReflectionClass.CAST
+                    : steel.contains(m) ? ReflectionClass.STEEL : m == Mesh.Material.CLADDING ? ReflectionClass.CLADDING
+                    : m == Mesh.Material.GRATING ? ReflectionClass.GALVANISED
+                    : m == Mesh.Material.COPPER_LINE ? ReflectionClass.COPPER : null;
             assertEquals(expected, ReflectionClass.of(m), m.name());
         }
         assertNull(ReflectionClass.of(Mesh.Material.GLASS));
@@ -52,14 +69,7 @@ class ReflectionClassTest {
     }
 
     @Test
-    void labPbrMapsCarryTheSameSmoothnessAndF0() throws IOException {
-        assertEquals(115, ReflectionClass.PAINT.labSmoothness());
-        assertEquals(13, ReflectionClass.PAINT.labF0());
-        assertEquals(104, ReflectionClass.STEEL.labSmoothness());
-        assertEquals(230, ReflectionClass.STEEL.labF0());
-        assertEquals(232, ReflectionClass.CLADDING.labF0());
-        assertEquals(75, ReflectionClass.GALVANISED.labSmoothness());
-        assertEquals(230, ReflectionClass.GALVANISED.labF0());
+    void labPbrMapsUseTheBodyFinishesAndPreserveTheFittingMaps() throws IOException {
         String json = Files.readString(SHELL);
         int checked = 0;
         for (var m : Mesh.Material.values()) {
@@ -73,15 +83,39 @@ class ReflectionClassTest {
             var albedo = ImageIO.read(DIR.resolve(sprite + ".png").toFile());
             var flat = ImageIO.read(DIR.resolve(sprite + "_flat.png").toFile());
             assertEquals(albedo.getWidth(), specular.getWidth(), sprite);
+            assertEquals(albedo.getHeight(), specular.getHeight(), sprite);
+            int smoothness = switch (m) {
+                case PIPE, FLANGE, BOLT -> 104;
+                case PUMP_JOINT -> 115;
+                default -> type.labSmoothness();
+            };
             for (int y = 0; y < specular.getHeight(); y++)
                 for (int x = 0; x < specular.getWidth(); x++) {
-                    int s = specular.getRGB(x, y);
-                    assertEquals(type.labSmoothness(), s >> 16 & 255, sprite + "_flat_s smoothness");
-                    assertEquals(type.labF0(), s >> 8 & 255, sprite + "_flat_s F0");
+                    assertSpecular(smoothness, type.labF0(), specular.getRGB(x, y), sprite);
                     assertEquals(albedo.getRGB(x, y), flat.getRGB(x, y), sprite + "_flat is the sprite itself (no relief)");
                 }
             checked++;
         }
-        assertEquals(21, checked, "every plain sprite the pass draws");
+        assertEquals(26, checked, "every plain material, including the flange that shares the shell sprite");
+    }
+
+    @Test
+    void claddingMapsPreservePaintAluminiumAndStraps() throws IOException {
+        String json = Files.readString(SHELL);
+        assertTrue(Pattern.compile("\"cladding_flat\"\\s*:\\s*\"icheme:block/painted_cladding_flat\"").matcher(json).find());
+        var painted = ImageIO.read(DIR.resolve("painted_cladding_flat_s.png").toFile());
+        var bare = ImageIO.read(DIR.resolve("equipment_cladding_flat_s.png").toFile());
+        int smoothness = ReflectionClass.CLADDING.labSmoothness();
+        for (int y = 0; y < painted.getHeight(); y++)
+            for (int x = 0; x < painted.getWidth(); x++) {
+                assertSpecular(smoothness, 10, painted.getRGB(x, y), "painted_cladding");
+                if (y == 0 || y == 32) assertSpecular(153, 230, bare.getRGB(x, y), "cladding strap");
+                else assertSpecular(smoothness, ReflectionClass.CLADDING.labF0(), bare.getRGB(x, y), "equipment_cladding");
+            }
+    }
+
+    private static void assertSpecular(int smoothness, int f0, int specular, String sprite) {
+        assertEquals(smoothness, specular >> 16 & 255, sprite + "_flat_s smoothness");
+        assertEquals(f0, specular >> 8 & 255, sprite + "_flat_s F0");
     }
 }

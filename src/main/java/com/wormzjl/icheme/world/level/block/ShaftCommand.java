@@ -72,22 +72,30 @@ public final class ShaftCommand {
         }
         ShaftUnit.Settings next;
         try {
-            next = change.apply(view.settings());
+            next = change.apply(world.shafts().projectedSettings(unit));
         } catch (IllegalArgumentException invalid) {
             context.getSource().sendFailure(Component.literal(invalid.getMessage()));
             return 0;
         }
-        world.shafts().queue(new ShaftTrains.Configure(unit, next));
-        context.getSource().sendSuccess(() -> Component.literal("Queued settings for shaft unit " + unit), false);
-        return 1;
+        return queue(context.getSource(), world, unit, new ShaftTrains.Configure(unit, next), "settings");
     }
 
     private static int reset(CommandContext<CommandSourceStack> context) {
         var world = FluidWorldAuthority.find(context.getSource().getServer()).orElse(null);
         if (world == null) return 0;
         long unit = LongArgumentType.getLong(context, "unit");
-        world.shafts().queue(new ShaftTrains.Reset(unit));
-        context.getSource().sendSuccess(() -> Component.literal("Queued a reset for shaft unit " + unit), false);
+        return queue(context.getSource(), world, unit, new ShaftTrains.Reset(unit), "reset");
+    }
+
+    private static int queue(CommandSourceStack source, FluidWorldAuthority world, long unit, ShaftTrains.Event event, String action) {
+        if (!world.shafts().queue(event, refusal -> world.publishOperatorReply(() -> {
+            if (refusal == null) source.sendSuccess(() -> Component.literal("Applied " + action + " to shaft unit " + unit), false);
+            else source.sendFailure(Component.literal("Shaft unit " + unit + ": " + refusal));
+        }))) {
+            source.sendFailure(Component.literal("The shaft queue is full"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Queued " + action + " for shaft unit " + unit), false);
         return 1;
     }
 }

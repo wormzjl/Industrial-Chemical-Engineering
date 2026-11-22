@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * See {@code documentation/fluid-followups/FLUID_PLACEMENT_REVIEW.md}.
  */
 class PhysicalRegistryTest {
+    private static final int BATCH_SIZE = 1024;
     private static final String DIM="minecraft:overworld";
     private static final int Y=64;
     private final FluidThermodynamics model=FluidTestSupport.networkModel();
@@ -53,7 +54,7 @@ class PhysicalRegistryTest {
         void remove(long id){queueRemove(id);apply();}
         /** Rest line n of a grid of 16 columns 6 blocks apart and rows 2 blocks apart (WP5's rest1000 layout); returns its ids. */
         long[] queueLine(int n){int x=16+6*(n%16),z=16+2*(n/16);long[] ids=new long[5];String layout="RPPPR";for(int i=0;i<5;i++)ids[i]=queue(x+i,z,layout.charAt(i)=='R'?Kind.RESERVOIR:Kind.PIPE);return ids;}
-        void lines(int count){for(int n=0;n<count;n++){queueLine(n);if(registry.unapplied()>=FluidWorldAuthority.APPLY_BATCH)apply();}apply();}
+        void lines(int count){for(int n=0;n<count;n++){queueLine(n);if(registry.unapplied()>=BATCH_SIZE)apply();}apply();}
         long owner(long device){return Objects.requireNonNull(registry.owner(device),"device "+device+" has no island");}
         /** The device's island on the world list (an island carries its own compounds; zero compounds are inert). */
         IslandCoordinator.Snapshot island(long device){return onWorld(coordinator.observe(owner(device)));}
@@ -82,6 +83,25 @@ class PhysicalRegistryTest {
         var result=new HashMap<Set<PhysicalFluidTopology.Position>,IslandCoordinator.Snapshot>();
         for(var island:w.coordinator.observe()){var positions=new HashSet<PhysicalFluidTopology.Position>();for(long id:w.registry.members(island.id()))positions.add(at(w,id));result.put(Set.copyOf(positions),island);}
         return result;
+    }
+
+    @Test void aHeldPipeIsReportedAtItsOwnContactsWithinTheIsland() {
+        var w = new World(0);
+        long drum = w.queue(0, 0, Kind.RESERVOIR);
+        long pipe = w.queue(1, 0, Kind.PIPE);
+        long otherTank = w.queue(2, 0, Kind.RESERVOIR);
+        long heldPipe = w.ledger.nextIdentity();
+        var candidate = w.record(heldPipe, 3, 0, Kind.PIPE, PhysicalFluidTopology.Direction.EAST);
+        var held = new WorldTopologyLedger.Registration(candidate.device().withHeld(true), candidate.spec(), 0);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(heldPipe, held)), heldPipe+1, null);
+        w.apply();
+
+        assertEquals(w.owner(drum), w.owner(otherTank), "The connected tanks share the same hydraulic island");
+        var notices = w.registry.heldBeside(List.of(held));
+        assertEquals(List.of(heldPipe), notices.get(otherTank));
+        assertEquals(List.of(heldPipe), notices.get(heldPipe));
+        assertFalse(notices.containsKey(drum));
+        assertFalse(notices.containsKey(pipe));
     }
 
     @Test void anEventTouchingOneIslandCompilesAndReplacesOnlyThatIsland() {
@@ -380,7 +400,7 @@ class PhysicalRegistryTest {
         var w=new World(0);int lines=0;
         FluidRuntimeDiagnostics.ENABLED=true;
         for(int size:new int[]{500,2_000,5_000}) {
-            for(;lines*5<size;lines++){w.queueLine(lines);if(w.registry.unapplied()>=FluidWorldAuthority.APPLY_BATCH)w.apply();}w.apply();
+            for(;lines*5<size;lines++){w.queueLine(lines);if(w.registry.unapplied()>=BATCH_SIZE)w.apply();}w.apply();
             assertEquals(size,w.ledger.active().size());
             for(int i=0;i<80;i++) {
                 FluidRuntimeDiagnostics.reset();long pipe=w.place(17,15,Kind.PIPE);

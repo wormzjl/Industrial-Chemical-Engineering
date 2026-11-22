@@ -3,8 +3,9 @@ package com.wormzjl.icheme.client.model;
 /**
  * How far the reflection pass pulls its vertices towards the eye so its depth test (LEQUAL, no depth write) passes on
  * the chunk mesh it lies on and fails behind anything in front (batch 2026-11-18-equipment-reflections,
- * REFLECTION_PASS_REVIEW.md section 4). The vertex shader moves each vertex along its view ray by
- * {@code pull(z, tan)} metres; the renderer passes the constants below as uniforms. No Minecraft class.
+ * REFLECTION_PASS_REVIEW.md section 4). The vertex shader biases clip-space z by the depth change of pulling the vertex
+ * {@code pull(z, tan)} metres towards the eye. It keeps the vertex's screen coordinates and clip-space w, including when
+ * a facet crosses the camera or near plane. The renderer passes the constants below as uniforms. No Minecraft class.
  *
  * <p>The same surface reaches the depth buffer by two routes: the chunk mesh (vanilla: float positions from the section
  * origin plus a float {@code ChunkOffset}; Sodium 0.6: positions truncated to 32/2^20 block, about 0.03 mm, plus a float
@@ -45,5 +46,11 @@ public final class ReflectionDepth {
     public static double pull(double z, double tan) {
         double t = Math.min(Math.max(tan, 0), TAN_CAP);
         return (POSITION + SNAP * z) * (1 + t) + QUANTUM * z * z;
+    }
+
+    /** The shader's clip-space depth adjustment for Minecraft's perspective projection. */
+    static float biasedClipZ(float clipZ, float clipW, float projectionOffset, float pull) {
+        if (clipZ <= -clipW) return clipZ;
+        return Math.max(-clipW, clipZ + projectionOffset * pull / (clipW - pull));
     }
 }

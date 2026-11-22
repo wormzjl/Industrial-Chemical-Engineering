@@ -559,11 +559,11 @@ final class GrateBoilerDesign extends UnitDesign {
             }
             double rdc = .1 + .01 * w;
             for (double x : new double[]{s0 + .3, s1 - .3}) {
-                u.mesh.prism(Frame.of(new double[]{x, 0, zs}, 1, 1), rdc, yR, yS - .8 * rs, 12, Material.PIPE);
+                u.mesh.pipework().prism(Frame.of(new double[]{x, 0, zs}, 1, 1), rdc, yR, yS - .8 * rs, 12, Material.PIPE);
                 u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, zs}, 1, yR, yS - .8 * rs, rdc, 0));
             }
             var header = Frame.of(new double[]{fx1 + .17, feedwaterHeight(), 0}, 2, 1);
-            u.mesh.cylinder(header, .12, zb + .3, zb + dp - .3, 12, Material.PIPE);
+            u.mesh.pipework().cylinder(header, .12, zb + .3, zb + dp - .3, 12, Material.PIPE);
         }
 
         /** A back-pass unit's drum's line along x over the back pass: a cell centre. */
@@ -614,13 +614,14 @@ final class GrateBoilerDesign extends UnitDesign {
 
         /** A spring safety valve on the drum's top at (x, z) over {@code y}: its body, bonnet and lever, the vent pipe up to its silencer. */
         void safetyValve(double x, double z, double y) {
+            var pipework = u.mesh.pipework();
             var up = Frame.of(new double[]{x, 0, z}, 1, 1);
-            u.mesh.cylinder(up, .11, y - .05, y + .05, 10, Material.FLANGE);
-            u.mesh.prism(up, .09, y + .05, y + .4, 10, Material.MACHINE);
-            u.mesh.cylinder(up, .05, y + .4, y + .7, 8, Material.MACHINE);
-            u.mesh.prism(up, .06, y + .4, y + 2.1, 8, Material.PIPE);
-            u.mesh.cylinder(up, .2, y + 2.1, y + 2.9, 12, Material.CLADDING);
-            u.mesh.prism(up, .06, y + 2.9, y + 3.2, 8, Material.PIPE);
+            pipework.cylinder(up, .11, y - .05, y + .05, 10, Material.FLANGE);
+            pipework.prism(up, .09, y + .05, y + .4, 10, Material.MACHINE);
+            pipework.cylinder(up, .05, y + .4, y + .7, 8, Material.MACHINE);
+            pipework.prism(up, .06, y + .4, y + 2.1, 8, Material.PIPE);
+            pipework.cylinder(up, .2, y + 2.1, y + 2.9, 12, Material.CLADDING);
+            pipework.prism(up, .06, y + 2.9, y + 3.2, 8, Material.PIPE);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, y - .05, y + 2.1, .11, 0));
             u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, y + 2.1, y + 2.9, .2, 0));
         }

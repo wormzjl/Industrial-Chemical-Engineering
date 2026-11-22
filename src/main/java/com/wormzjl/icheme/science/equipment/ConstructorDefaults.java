@@ -24,7 +24,7 @@ public final class ConstructorDefaults {
         int length = design.defaultLength(diameter);
         // Keep intentional proportions and counts (beds, stages, throws); otherwise start a length
         // inside its range.
-        if (design.lengthInMetres() && (length == low || length == high))
+        if (!design.fixedProportions() && design.lengthInMetres() && (length == low || length == high))
             length = low + ((high - low) / design.lengthStep() + 1) / 2 * design.lengthStep();
         // A kind that states its own starting second size keeps it (an air cooler's bay).
         if (design.startLength(diameter) > 0) length = design.startLength(diameter);

@@ -19,6 +19,10 @@ The pipe laying tool selects Fluid, Data or Power. These modes share the interac
 | Process registration vs structural network | `FluidWorldAuthority` / `DataBus` and FE power grid | Necessary medium-specific facts, not separate routing rules |
 | Packet bounds, request correlation and replies | `network/LineNetwork` | One set of line packets for all three modes |
 
+Metallic pipe arms, elbows, reducers, tees, spool flanges, inline fittings and fluid rack lanes share the equipment satin renderer. The renderer reads the same geometry keys as the chunk model. [Client rendering](client-rendering.md) covers paint, lighting and invalidation.
+
+A centred 90-degree elbow fits a circular sweep between its two ends. Wide flanged elbows shorten the drawn weld neck to keep the curve tangent to both legs. The flange face and its mating diameter stay at the block boundary. Oversized legacy lines taper within the fitting where a full-width bend cannot fit in one block.
+
 ## End-to-end flow
 
 1. `LineToolSession` arbitrates the held hand/mode and one action per press. First click selects an anchor; a changed aim or periodic recheck builds a preview. Shift cancels a selection, otherwise dismantles one selected block/lane, or opens settings. Leaving the tool, world/mode changes or moving 96 blocks from the start clears the session. HUD cadence is 5 ticks; unchanged aims recheck every 20.
@@ -111,4 +115,4 @@ Change workflow in `LineToolSession`, command/admission in `LineLaying`/`LinePla
 
 Offline render/probe tools live under `tools/pipe-laying-renders`, `tools/pipe-laying-system` and `tools/simulator-sizing`; generated evidence remains local.
 
-**Snapshot:** `2f86539b0`, 2026-11-09 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `3d5e4f3bc`, 2026-11-20 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

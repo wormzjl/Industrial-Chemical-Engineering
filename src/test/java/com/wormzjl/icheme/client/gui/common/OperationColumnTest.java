@@ -1,45 +1,67 @@
 package com.wormzjl.icheme.client.gui.common;
 
+import com.google.gson.JsonParser;
+import com.wormzjl.icheme.client.PortColours;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.StreamKey;
+import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.fluid.state.ParticleSize;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
+import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Duty;
 import com.wormzjl.icheme.science.plant.column.OperationView.DutyKind;
+import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
+import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
+import com.wormzjl.icheme.science.plant.column.OperationView.Fraction;
+import com.wormzjl.icheme.science.plant.column.OperationView.PhaseShare;
+import com.wormzjl.icheme.science.plant.column.OperationView.ReadingSource;
 import com.wormzjl.icheme.science.plant.column.OperationView.Phase;
 import com.wormzjl.icheme.science.plant.column.OperationView.Stream;
+import com.wormzjl.icheme.science.plant.column.OperationView.StreamState;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.plant.column.SplitTable.PortIndex;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * The column's Operation tab (batch 2026-10-28-column-operation, C7; owner's choice B): every text it names has its English
- * line; the door column and the glass's tables fit at every width the page takes, with no text cut, plates in one line,
- * widgets at least 40 px and boxes in line; at its design size the usual column needs no bar; the switch and Apply follow
- * the column and a command awaiting its answer; Apply sends the set points shown, in SI, whatever the client's units.
- */
+/** The placed column's shared settings, separate readouts, and exact SI command drafts. */
 public class OperationColumnTest {
     private static final Measure M = Measure.fixed(6);
-    /** The Operation page's image heights: the 1366 by 768 window's at scale 2, its design size's, the 1920 by 1080 window's at the minimum scale. */
-    private static final int[] HEIGHTS = {344, 368, 524};
+    private static final int[] HEIGHTS = {224, 254, 344, 524};
     private static final List<OperationColumn.Units> UNITS = List.of(new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_HOUR),
             new OperationColumn.Units(TemperatureUnit.KELVIN, PressureUnit.PASCAL, FlowRateUnit.PER_MINUTE),
-            new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_SECOND));
+            new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_SECOND, true));
 
     /** A design's set points: {@code steam} inlets, {@code draws}, {@code pumparounds}, a reboiler where {@code reboiler}. */
     public static Setpoints setpoints(int steam, int draws, int pumparounds, boolean reboiler) {
@@ -53,13 +75,18 @@ public class OperationColumnTest {
     /** A running column on {@code s}: every port, every duty, limited by its condenser, a solve in flight. */
     public static OperationView running(Setpoints s, Phase phase) {
         var streams = new ArrayList<Stream>();
-        streams.add(new Stream(Port.FEED, 0, 28.7, 613.15, 240000, .35, .62));
-        for (int j = 0; j < s.steamPerFeed().length; j++) streams.add(new Stream(Port.STEAM, j, 1.4, 673.15, 350000, .3, .41));
-        streams.add(new Stream(Port.OFF_GAS, 0, .5, 318.15, 130000, .48, .22));
-        streams.add(new Stream(Port.SOUR_WATER, 0, 1.5, 318.15, 130000, .4, Double.NaN));
-        streams.add(new Stream(Port.DISTILLATE, 0, 7.5, 318.15, 130000, .51, .57));
-        for (int j = 0; j < s.drawsPerFeed().length; j++) streams.add(new Stream(Port.DRAW, j, 4.4, 463.15, 162000, .55, .46));
-        streams.add(new Stream(Port.BOTTOMS, 0, 10.8, 604.15, 195000, 1.2, 1));
+        streams.add(new Stream(Port.FEED, 0, 26.7, 2.25, s.feedRate(), 2.75, 613.15, 240000, .35));
+        for (int j = 0; j < s.steamPerFeed().length; j++) {
+            double target = s.steamPerFeed()[j] * s.feedRate();
+            streams.add(new Stream(Port.STEAM, j, 1.4, 1.4 * .018015, target, target * .018015, 673.15, 350000, .3));
+        }
+        streams.add(new Stream(Port.OFF_GAS, 0, .5, .021, .8, Double.NaN, 318.15, 130000, .48));
+        streams.add(new Stream(Port.SOUR_WATER, 0, 1.5, .027, Double.NaN, Double.NaN, 318.15, 130000, .4));
+        streams.add(new Stream(Port.DISTILLATE, 0, 7.5, .78, 8.25, .88, 318.15, 130000, .51));
+        for (int j = 0; j < s.drawsPerFeed().length; j++) {
+            streams.add(new Stream(Port.DRAW, j, 4.4, .65, s.drawsPerFeed()[j] * s.feedRate(), .72, 463.15, 162000, .55));
+        }
+        streams.add(new Stream(Port.BOTTOMS, 0, 10.8, 1.5, 12.5, 1.8, 604.15, 195000, 1.2));
         var duties = new ArrayList<Duty>();
         duties.add(new Duty(DutyKind.CONDENSER, 0, -7.32e6, -8.51e6));
         if (s.reboilerPerFeed() != 0) duties.add(new Duty(DutyKind.REBOILER, 0, 1.2e6, 1.4e6));
@@ -68,7 +95,7 @@ public class OperationColumnTest {
         var conditions = List.of(new Condition.Active(Condition.COOLING_SHORT, .86), new Condition.Active(Condition.STEAM_SHORT, .9, 0, Condition.RULE_A),
                 new Condition.Active(Condition.SOLVE_REFUSED, "the composition solve failed (test), the table of 30 s ago kept"));
         return new OperationView(phase, conditions, .86, DriftBands.Trigger.COMPOSITION, "LIMITED: condenser, 86 %", true, true, s, null, streams, duties,
-                new OperationView.Solve(DriftBands.Trigger.ENTHALPY, true, 4321), OperationView.Trays.NONE, WEAR);
+                new OperationView.Solve(DriftBands.Trigger.ENTHALPY, OperationView.Solve.Route.WARM, 4321), OperationView.Trays.NONE, WEAR);
     }
 
     /** A running column's trays and wall (WP8): fouled to 0.35 (86 % of their capacity), 72 % of the wall left at 0.42 mm/y. */
@@ -98,8 +125,10 @@ public class OperationColumnTest {
             if (c.rank != Condition.Rank.TRIP) conditions.add(switch (c) {
                 case FLOODING -> new Condition.Active(c, .8, 27, "");
                 case HIGH_LOAD -> new Condition.Active(c, 1, 27, "tray 28 at 100 % of flood");
+                case ADVISORY -> new Condition.Active(c, "Warning: water carry-over at tray 8");
                 case SETPOINT_REFUSED -> new Condition.Active(c, "the setpoint solve failed (no convergence), the table of 5 s ago kept");
-                case STEAM_SHORT, PUMPAROUND_SHORT, PRODUCT_FULL, NO_POWER, UNMETERED -> new Condition.Active(c, .95, 1, "");
+                case PRODUCT_FULL -> new Condition.Active(c, .95, 1, "", new PortIndex(Port.SOUR_WATER, 0));
+                case STEAM_SHORT, PUMPAROUND_SHORT, NO_POWER, UNMETERED -> new Condition.Active(c, .95, 1, "");
                 default -> new Condition.Active(c, c.rank == Condition.Rank.LIMIT ? .9 : 0);
             });
         double[] steam = s.steamPerFeed().clone(), draws = s.drawsPerFeed().clone(), pa = s.pumparoundsPerFeed().clone();
@@ -108,7 +137,7 @@ public class OperationColumnTest {
         for (int j = 0; j < pa.length; j++) pa[j] /= 2;
         var accepted = new Setpoints(s.designFeedRate(), s.feedRate(), s.condenserTemperature(), s.refluxRatio(), s.reboilerPerFeed() * 2, steam, draws, pa);
         return new OperationView(Phase.LIMITED, conditions, .8, null, "LIMITED: flooding, 80 %", true, true, s, accepted, base.streams(), base.duties(), base.solve(),
-                new OperationView.Trays(18_400, .87, 21_300, 1.25, 28), base.wear());
+                new OperationView.Trays(18_400, 1.25, 21_300, .87, 28, 12), base.wear());
     }
 
     /** The designs drawn: the smallest, the usual crude column, the largest the calculator builds. */
@@ -138,316 +167,1013 @@ public class OperationColumnTest {
         for (var in : inputs()) {
             OperationColumn.rows(in, t);
             OperationColumn.status(in.view(), t);
-            OperationColumn.ports(in.view(), in.units(), t);
-            OperationColumn.duties(in.view(), t);
-            OperationColumn.solve(in.view(), t);
-            OperationColumn.tables(in.view(), in.units(), t);
+            OperationColumn.clean(in, t);
+            for (var page : Page.values()) OperationReadouts.layout(page, in.view(), in.units(), t, 260, M);
         }
-        for (var limit : Condition.values())
-            if (limit.rank == Condition.Rank.LIMIT)
-                OperationColumn.status(new OperationView(Phase.LIMITED, List.of(new Condition.Active(limit, .5)), .5, null, "", true, true, setpoints(1, 1, 1, false), null, List.of(), List.of(), null), t);
+        for (var phase : Phase.values()) {
+            var conditions = Arrays.stream(Condition.values()).map(c -> new Condition.Active(c, .5, 0, "")).toList();
+            var view = new OperationView(phase, conditions, .5, null, "", true, true,
+                    designs().getFirst(), null, List.of(), List.of(), null);
+            for (var page : Page.values()) OperationReadouts.layout(page, view, UNITS.getFirst(), t, 260, M);
+        }
+        for (var limit : Condition.values()) {
+            if (limit.rank == Condition.Rank.LIMIT) {
+                var view = new OperationView(Phase.LIMITED, List.of(new Condition.Active(limit, .5)), .5,
+                        null, "", true, true, designs().getFirst(), null, List.of(), List.of(), null);
+                OperationColumn.status(view, t);
+            }
+        }
         for (var trigger : DriftBands.Trigger.values()) OperationColumn.trigger(trigger, t);
-        OperationColumn.conditions(new OperationView(Phase.UPSET, java.util.Arrays.stream(Condition.values()).map(c -> new Condition.Active(c, 0, 0, "")).toList(), 0, null, "", true, true,
-                setpoints(1, 1, 1, false), null, List.of(), List.of(), null), t);
-        OperationColumn.solve(new OperationView(Phase.RUNNING, List.of(), 1, null, "", true, true, setpoints(1, 1, 1, false), null, List.of(), List.of(),
-                new OperationView.Solve(null, false, 30)), t);
-        for (var in : inputs()) OperationColumn.footerButtons(in, true, t);
+        for (var material : com.wormzjl.icheme.science.integrity.Metallurgy.values()) {
+            var view = stopped(designs().getFirst(), new OperationView.Wear(.4, .07, 12.34, material));
+            OperationReadouts.layout(Page.INTEGRITY, view, UNITS.getFirst(), t, 260, M);
+        }
+        OperationReadouts.tabs(OperationColumn.layout(304, 224), Page.BASIC_INFO, false, t, M);
+        OperationColumn.footerButtons(true, t);
+        for (String key : List.of("group.control", "group.control.hint", "off", "on", "hint.invalid")) {
+            t.get(OperationColumn.KEY + key);
+        }
         t.get("assembly.operation");
         assertEquals(Set.of(), t.missing);
-        assertTrue(t.asked.size() > 60, "the cases ask for the tab's texts: " + t.asked.size());
+        assertTrue(t.asked.size() > 60, "the cases ask for the readouts' texts");
     }
 
-    /** A plate in one line, no text cut, widgets at least 40 px inside their rows, one per key, boxes and units in line. */
-    private static void assertFits(Column column, String at) {
-        var bounds = column.bounds();
-        for (var p : column.rows()) {
-            assertTrue(p.rect().x() >= bounds.x() && p.rect().right() <= bounds.right(), at);
-            for (var text : p.texts()) assertTrue(M.width(text) <= p.rect().w(), at + ": a text cut: " + text);
-            for (var s : p.slots().values()) assertTrue(s.inside(p.rect()) && s.w() >= 40, at + ": a widget " + s);
-            if (p.row() instanceof Column.Group g) assertEquals(1, p.texts().size(), at + ": a plate in one line: " + g.title());
+    private static void assertSettingsFit(List<Column.Row> rows, Rect area) {
+        var column = Column.place(rows, area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT);
+        assertEquals(1, rows.size(), "one setpoint group");
+        assertEquals(1, column.rows().getFirst().texts().size(), "the group plate is one line");
+        var slots = column.slots();
+        int boxX = slots.values().iterator().next().x();
+        var fields = ((Column.Group) rows.getFirst()).rows();
+        for (int i = 0; i < fields.size(); i++) {
+            var row = column.rows().get(i + 1);
+            var box = row.slots().values().iterator().next();
+            assertTrue(row.rect().inside(column.bounds()));
+            assertTrue(box.inside(row.rect()));
+            assertEquals(Column.BOX, box.w());
+            assertEquals(boxX, box.x(), "the values line up down the panel");
+            String expectedUnit = fields.get(i) instanceof Column.Field field ? field.unit() : ((Column.Reading) fields.get(i)).unit();
+            assertEquals(expectedUnit, row.texts().getLast(), "the unit stays after the value");
+            assertTrue(M.width(expectedUnit) <= row.rect().right() - box.right() - 3);
+            for (var text : row.texts()) assertTrue(M.width(text) <= row.rect().w(), "text outside row: " + text);
         }
-        column.slots();
-        DeviceColumnTest.assertInLine(column, at);
     }
 
     @Test
-    void theDoorAndTheGlassFitAtEveryWidthThePageTakes() {
+    void theSettingsTheSelectorAndTheReadoutTabsFitAtEveryImageWidth() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        // The page's image is at least the design width less 16 px: its scale always holds 464 GUI px across.
-        for (int width = 448; width <= 760; width += 7)
+        var samples = inputs().stream().map(in -> OperationColumn.rows(in, t)).distinct().toList();
+        for (int width = 304; width <= 760; width += 7) {
             for (int height : HEIGHTS) {
-                String at = width + " by " + height;
-                var area = AssemblyColumn.area(width, height);
-                var glass = AssemblyColumn.glass(width, height, true);
-                int inside = glass.w() - 4;
-                for (var in : inputs())
-                    for (boolean bar : new boolean[]{false, true}) {
-                        int w = bar ? area.w() - ScrollView.BAR - 4 : area.w();
-                        assertFits(Column.place(OperationColumn.rows(in, t), area.x(), area.y(), w, M, Column.Metrics.COMPACT), at + (bar ? " narrowed " : " ") + in.view().phase());
-                    }
-                // Every material's name in the integrity table's heading (layout B), beside the cases' tables.
-                var tables = new ArrayList<List<String[]>>();
-                for (var in : inputs()) tables.addAll(OperationColumn.tables(in.view(), in.units(), t));
-                for (var material : com.wormzjl.icheme.science.integrity.Metallurgy.values())
-                    tables.add(OperationColumn.wear(stopped(designs().get(1), new OperationView.Wear(.4, .07, 12.34, material)), t));
-                for (var table : tables) {
-                        for (int room : new int[]{inside, inside - ScrollView.BAR - 2}) {
-                            int[] widths = OperationColumn.widths(table, room, M);
-                            assertEquals(room, java.util.Arrays.stream(widths).sum(), at + ": the table across the glass");
-                            for (var row : table) for (int i = 0; i < row.length; i++) assertTrue(M.width(row[i]) + OperationColumn.PAD <= widths[i], at + ": a cell cut: " + row[i]);
-                        }
-                    }
-                var status = AssemblyColumn.display(width);
-                for (var in : inputs()) assertTrue(M.width(OperationColumn.status(in.view(), t).text()) <= status.w(), at + ": the status cut: " + OperationColumn.status(in.view(), t).text());
-                // Every limit naming a two-digit member, with rule A's note: the longest status lines.
-                for (var limit : Condition.values())
-                    if (limit.rank == Condition.Rank.LIMIT)
-                        for (String note : new String[]{"", Condition.RULE_A}) {
-                            var text = OperationColumn.status(new OperationView(Phase.LIMITED, List.of(new Condition.Active(limit, .45, 11, note)), .45, null, "", true, true, setpoints(1, 1, 1, false), null, List.of(), List.of(), null), t).text();
-                            assertTrue(M.width(text) <= status.w(), at + ": the status cut: " + text);
-                        }
-                // The footer: Close, Clean, Apply where the column has a unit (layout B), Close and Apply where it has none.
-                for (var in : List.of(new OperationColumn.Input(stopped(designs().get(1)), false, UNITS.getFirst()),
-                        new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", designs().get(1), true), false, UNITS.getFirst()))) {
-                    var keys = OperationColumn.footerButtons(in, true, t);
-                    var footer = AssemblyColumn.footer(width, height, keys.size());
-                    for (int i = 0; i < keys.size(); i++) assertTrue(M.width(keys.get(i).text()) <= footer.get(i).w() - 6, at + ": a footer key " + keys.get(i).key());
+                var frame = new Rect(0, 0, width, height);
+                var layout = OperationColumn.layout(width, height);
+                var selector = layout.selector();
+                assertEquals(RotarySwitch.WIDTH, selector.w());
+                assertEquals(RotarySwitch.HEIGHT, selector.h());
+                assertTrue(layout.control().inside(frame));
+                assertTrue(selector.inside(layout.control()));
+                assertTrue(layout.settings().inside(frame));
+                assertTrue(layout.glass().inside(frame));
+                assertTrue(layout.navigation().inside(frame));
+                assertFalse(layout.control().overlaps(layout.glass()));
+                assertFalse(layout.control().overlaps(layout.navigation()));
+                assertFalse(layout.navigation().overlaps(layout.glass()));
+                if (!layout.compact()) {
+                    assertFalse(layout.settings().overlaps(layout.glass()));
+                    assertTrue(layout.control().bottom() <= layout.settings().y());
                 }
+                for (var page : Page.values()) {
+                    var tabs = OperationReadouts.tabs(layout, page, false, t, M);
+                    assertEquals(layout.compact() ? 6 : 5, tabs.size());
+                    assertEquals("readout:" + page.name().toLowerCase(java.util.Locale.ROOT),
+                            tabs.stream().filter(tab -> tab.button().latched()).map(tab -> tab.button().key()).findFirst().orElseThrow());
+                    assertEquals(1, tabs.stream().filter(tab -> tab.button().latched()).count());
+                    for (int i = 0; i < tabs.size(); i++) {
+                        var tab = tabs.get(i);
+                        assertTrue(tab.slot().inside(layout.navigation()));
+                        assertTrue(tab.slot().w() >= 40);
+                        assertTrue(M.width(tab.button().text()) + 6 <= tab.slot().w());
+                        assertNotNull(tab.button().hint());
+                        assertNotEquals(tab.button().latched(), tab.button().active());
+                        for (int j = 0; j < i; j++) assertFalse(tab.slot().overlaps(tabs.get(j).slot()));
+                    }
+                }
+                if (layout.compact()) {
+                    var settings = OperationReadouts.tabs(layout, Page.BASIC_INFO, true, t, M);
+                    assertEquals("settings", settings.getLast().button().key());
+                    assertEquals(List.of("settings"), settings.stream().filter(tab -> tab.button().latched()).map(tab -> tab.button().key()).toList());
+                }
+                if (height == HEIGHTS[0]) for (var rows : samples) {
+                    var area = layout.settings();
+                    assertSettingsFit(rows, area);
+                    assertSettingsFit(rows, new Rect(area.x(), area.y(), area.w() - ScrollView.BAR - 4, area.h()));
+                }
+                var footer = FluidGuiLayout.footer(width);
+                var actions = OperationColumn.footerButtons(true, t);
+                assertEquals(6, footer.size(), "two actions and four display keys");
+                assertEquals(List.of("close", "apply"), actions.stream().map(Column.Button::key).toList());
+                for (int i = 0; i < actions.size(); i++) assertTrue(M.width(actions.get(i).text()) + 6 <= footer.get(i).width());
             }
-        // At 1920 by 1080 and 2560 by 1440 (scale 3 and 4: 640 by 360 GUI px, the image 624 by 344) the usual column's door and tables fit: no bar.
-        var usual = new OperationColumn.Input(running(designs().get(1), Phase.LIMITED), false, UNITS.getFirst());
-        var area = AssemblyColumn.area(624, 344);
-        // The door (Control and the set points; the integrity on the glass, layout B) in one view.
-        var doorRows = OperationColumn.rows(usual, t);
-        assertEquals(2, doorRows.size(), "Control and the set points only");
-        int tall = Column.place(doorRows, area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT).bounds().h();
-        assertTrue(tall <= area.h(), "the usual door in one view: " + tall + " in " + area.h());
-        // The tables of before (the ports, the duties, the last solve) stay in one view; the conditions and the set points'
-        // absolute values (W7) follow under them, where the glass scrolls.
-        var before = OperationColumn.tables(usual.view(), UNITS.getFirst(), t).subList(0, 3);
-        int first = OperationColumn.PITCH * before.stream().mapToInt(List::size).sum() + 2 * OperationColumn.TABLE_GAP + 3 * 2;
-        assertTrue(first <= AssemblyColumn.glass(624, 344, true).h() - 4, "the usual tables on the glass: " + first);
-        // The integrity table (layout B, 2026-11-16) comes fourth, under the last solve, where the glass scrolls: the usual
-        // column's first four tables take 272 px of a 231 px glass (measured 2026-11-16; the three take 214).
-        assertEquals("Corrosion", OperationColumn.tables(usual.view(), UNITS.getFirst(), t).get(3).getFirst()[0]);
-    }
-
-    private static Map<String, Column.Button> buttons(List<Column.Row> rows) {
-        var out = new LinkedHashMap<String, Column.Button>();
-        for (var b : ConstructorColumn.buttons(rows)) out.put(b.key(), b);
-        return out;
+        }
+        assertTrue(OperationColumn.layout(304, 224).compact());
+        assertFalse(OperationColumn.layout(464, 254).compact());
     }
 
     @Test
-    void theSwitchAndApplyFollowTheColumn() {
+    void everyReadoutDrawsInsideItsGlassAndScrollsWhenItNeedsRoom() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var view = loaded(designs().getLast());
+        for (var size : List.of(new Rect(0, 0, 304, 224), new Rect(0, 0, 464, 254), new Rect(0, 0, 624, 344))) {
+            var glass = OperationColumn.layout(size.w(), size.h()).glass();
+            int width = glass.w() - 12 - ScrollView.BAR - 2;
+            var box = new Rect(glass.x() + 6, glass.y() + 6, width, glass.h() - 13);
+            for (var page : Page.values()) {
+                var reading = OperationReadouts.layout(page, view, UNITS.getFirst(), t, width, M);
+                var content = new Rect(box.x(), box.y(), width, reading.height());
+                var painted = new Painted(content);
+                reading.draw(painted, content, 0, M);
+                assertFalse(painted.words.isEmpty());
+                var scroll = new ScrollView();
+                scroll.layout(box, box.right(), reading.height());
+                assertEquals(Math.max(0, reading.height() - box.h()), scroll.max());
+                if (size.w() == 304 && page == Page.BASIC_INFO) assertTrue(scroll.max() > 0);
+            }
+        }
+    }
+
+    private static Column.Group settings(OperationColumn.Input in, HeatControlColumn.Texts t) {
+        return (Column.Group) OperationColumn.rows(in, t).getFirst();
+    }
+
+    @Test
+    void theSharedSettingsHaveOneGroupAndApplyFollowsTheColumn() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var u = UNITS.getFirst();
         var s = designs().get(1);
-        // Running: On latched, Off acts; the set points are entries.
-        var run = OperationColumn.rows(new OperationColumn.Input(running(s, Phase.RUNNING), false, u), t);
-        assertTrue(buttons(run).get("start").latched() && !buttons(run).get("start").active() && buttons(run).get("stop").active());
-        var entries = ((Column.Group) run.get(1)).rows();
-        assertTrue(entries.stream().allMatch(r -> r instanceof Column.Field), "entries where the column takes set points");
+        var view = running(s, Phase.RUNNING);
+        var editor = new OperationColumn.Input(view, false, u);
+        var entries = settings(editor, t).rows().stream().map(r -> (Column.Field) r).toList();
         assertEquals(List.of("feed", "condenser", "reflux", "steam:0", "draw:0", "draw:1", "pumparound:0", "pumparound:1"),
-                entries.stream().map(r -> ((Column.Field) r).key()).toList(), "no reboiler entry where the design has none");
-        // A command awaiting its answer: nothing acts.
-        var pending = OperationColumn.rows(new OperationColumn.Input(running(s, Phase.RUNNING), true, u), t);
-        assertFalse(buttons(pending).get("start").active() || buttons(pending).get("stop").active());
-        assertFalse(OperationColumn.applies(new OperationColumn.Input(running(s, Phase.RUNNING), true, u), Map.of()));
-        // Never run: Off latched, On acts; the set points are the design's meters, and Apply is off.
-        var idle = new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", s), false, u);
-        var rows = OperationColumn.rows(idle, t);
-        assertTrue(buttons(rows).get("stop").latched() && buttons(rows).get("start").active());
-        assertTrue(((Column.Group) rows.get(1)).rows().stream().allMatch(r -> r instanceof Column.Reading));
-        assertFalse(OperationColumn.applies(idle, Map.of()));
-        // Apply acts while every entry reads as a number.
-        var editor = new OperationColumn.Input(running(s, Phase.RUNNING), false, u);
+                entries.stream().map(Column.Field::key).toList(), "no reboiler entry where the design has none");
+        assertEquals(List.of("kmol/h", "°C", "mol/mol", "mol/mol", "mol/mol", "mol/mol", "kJ/mol", "kJ/mol"),
+                entries.stream().map(Column.Field::unit).toList());
         assertTrue(OperationColumn.applies(editor, Map.of()));
         assertFalse(OperationColumn.applies(editor, Map.of("reflux", "-")));
-        // The status once: the limit and its share, and the failure before rule A and the solve in flight.
-        assertEquals("Limited: condenser, 86 % of the feed; last solve failed",
-                OperationColumn.status(running(s, Phase.LIMITED), t).text());
-        assertEquals("LIMITED: condenser, 86 %", OperationColumn.status(running(s, Phase.LIMITED), t).hint(), "the engine's line in the hover");
+        assertTrue(OperationColumn.applies(new OperationColumn.Input(view, true, u), Map.of()));
+
+        var idle = new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", s, true), false, u);
+        assertTrue(settings(idle, t).rows().stream().allMatch(Column.Field.class::isInstance));
+        assertTrue(OperationColumn.applies(idle, Map.of()));
+        var vacuum = new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s, false), false, u);
+        assertTrue(settings(vacuum, t).rows().stream().allMatch(Column.Reading.class::isInstance));
+        assertFalse(OperationColumn.applies(vacuum, Map.of()));
     }
 
     @Test
-    void applySendsTheSetPointsShownInSi() {
-        for (var s : designs())
+    void applyingUnchangedRoundedTextPreservesExactSiAcrossAllUnits() {
+        for (var s : designs()) {
+            var expected = new ArrayList<>(List.of(s.feedRate(), s.condenserTemperature(), s.refluxRatio(), s.reboilerPerFeed()));
+            for (double v : s.steamPerFeed()) expected.add(v);
+            for (double v : s.drawsPerFeed()) expected.add(v);
+            for (double v : s.pumparoundsPerFeed()) expected.add(v);
+            assertEquals(expected, OperationColumn.payload(s, Map.of()));
             for (var u : UNITS) {
-                var values = OperationColumn.parse(s, Map.of(), u);
-                assertNotNull(values);
-                double[] expected = new double[4 + s.steamPerFeed().length + s.drawsPerFeed().length + s.pumparoundsPerFeed().length];
-                expected[0] = s.feedRate();
-                expected[1] = s.condenserTemperature();
-                expected[2] = s.refluxRatio();
-                expected[3] = s.reboilerPerFeed();
-                int k = 4;
-                for (double v : s.steamPerFeed()) expected[k++] = v;
-                for (double v : s.drawsPerFeed()) expected[k++] = v;
-                for (double v : s.pumparoundsPerFeed()) expected[k++] = v;
-                assertEquals(expected.length, values.size());
-                for (int i = 0; i < expected.length; i++)
-                    assertEquals(expected[i], values.get(i), 0, u + ": value " + i + " of " + values);
-                // A typed feed in the client's units arrives in mol/s; an untouched text sends the set point exactly.
-                var typed = new HashMap<String, String>();
-                typed.put("feed", "1");
-                assertEquals(u.time().perSecond(1000), OperationColumn.parse(s, typed, u).getFirst(), 1e-12);
+                assertEquals(expected, OperationColumn.parse(s, OperationColumn.values(s, u), u), "unchanged rounded text in " + u);
+                assertEquals(u.time().perSecond(1000), OperationColumn.parse(s, Map.of("feed", "1"), u).getFirst(), 1e-12);
             }
+        }
         assertNull(OperationColumn.parse(designs().get(1), Map.of("draw:1", ""), UNITS.getFirst()), "an empty entry sends nothing");
     }
 
     @Test
-    void theTablesShowEveryPortAndDuty() {
+    void editedDraftsRetainExactSiAndInvalidDraftsRetainTheirOriginalUnit() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        var view = running(designs().get(2), Phase.RUNNING);
+        var s = designs().getLast();
+        var original = UNITS.getFirst();
+        var metric = UNITS.get(1);
+        var mass = UNITS.get(2);
+        var feed = OperationColumn.Draft.edit("feed", "100.123456789", original);
+        var condenser = OperationColumn.Draft.edit("condenser", "43.567841", original);
+        var energy = OperationColumn.Draft.edit("reboiler", "25.678975", original);
+        var drafts = Map.of("feed", feed, "condenser", condenser, "reboiler", energy);
+        assertEquals("1.67", feed.show("feed", metric));
+        assertEquals("0.03", feed.show("feed", mass));
+        assertEquals("100.123456789", feed.show("feed", original));
+        assertEquals("316.7", condenser.show("condenser", metric));
+        var payload = OperationColumn.payload(s, drafts);
+        assertNotNull(payload);
+        assertEquals(original.time().perSecond(100.123456789 * 1000), payload.get(0).doubleValue());
+        assertEquals(original.temperature().kelvin(43.567841), payload.get(1).doubleValue());
+        assertEquals(s.refluxRatio(), payload.get(2).doubleValue());
+        assertEquals(25.678975 * 1000, payload.get(3).doubleValue());
+        assertEquals(s.steamPerFeed()[0], payload.get(4).doubleValue());
+
+        var incomplete = OperationColumn.Draft.edit("feed", "-", original);
+        var invalid = Map.of("feed", incomplete);
+        var input = new OperationColumn.Input(running(s, Phase.RUNNING), false, mass);
+        var entries = (Column.Group) OperationColumn.rows(input, t, invalid).getFirst();
+        var field = (Column.Field) entries.rows().getFirst();
+        assertEquals("-", incomplete.show("feed", mass));
+        assertEquals("kmol/h", field.unit());
+        assertTrue(field.hint().contains("previous unit until corrected"));
+        assertNull(OperationColumn.payload(s, invalid));
+        var valid = (Column.Group) OperationColumn.rows(input, t, drafts).getFirst();
+        assertEquals("kmol/s", ((Column.Field) valid.rows().getFirst()).unit(), "Mass only changes the readings");
+    }
+
+    private static String[] labelled(List<String[]> rows, String title) {
+        return rows.stream().filter(row -> row[0].equals(title)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void thePortsCompareMolarAndMassFlowsAndMarkExpectedOrUnavailableRates() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var view = running(designs().getLast(), Phase.RUNNING);
         var u = UNITS.getFirst();
         var ports = OperationColumn.ports(view, u, t);
         assertEquals(1 + view.streams().size(), ports.size());
-        assertArrayEquals(new String[]{"Port", "kmol/h", "°C", "bar", "Fill %", "Open %"}, ports.getFirst());
-        assertArrayEquals(new String[]{"Feed", "103.3", "340.0", "2.40", "35", "62"}, ports.get(1));
-        assertEquals("Steam 2", ports.get(3)[0], "steam inlets numbered where there are two");
-        assertEquals("—", ports.get(5)[5], "an opening the valve does not read");
-        assertEquals("Draw 1", ports.get(7)[0]);
+        assertArrayEquals(new String[]{"Port", "Set / expected", "Actual", "°C", "bar", "Fill %"}, ports.getFirst());
+        assertArrayEquals(new String[]{"Feed", "103.3", "96.1", "340.0", "2.40", "35"}, labelled(ports, "Feed"));
+        assertEquals("5.2", labelled(ports, "Steam 2")[1], "an inlet target has no expectation mark");
+        assertEquals("16.0", labelled(ports, "Draw 1")[1], "a side draw target has no expectation mark");
+        assertEquals("~29.7", labelled(ports, "Distillate")[1]);
+        assertEquals("~2.9", labelled(ports, "Off-gas")[1]);
+        assertEquals("—", labelled(ports, "Aqueous phase")[1]);
+        assertEquals("120", labelled(ports, "Bottoms")[5], "buffer fill is shown independently of flow");
+
+        var mass = new OperationColumn.Units(u.temperature(), u.pressure(), u.time(), true);
+        var massPorts = OperationColumn.ports(view, mass, t);
+        assertEquals("kg/h", mass.flow());
+        assertArrayEquals(new String[]{"Feed", "9900.0", "8100.0", "340.0", "2.40", "35"}, labelled(massPorts, "Feed"));
+        assertEquals("~3168.0", labelled(massPorts, "Distillate")[1]);
+        assertEquals("—", labelled(massPorts, "Off-gas")[1], "no mass expectation without its mass basis");
+        assertEquals("75.6", labelled(massPorts, "Off-gas")[2], "actual mass is available separately");
+
         var duties = OperationColumn.duties(view, t);
-        assertArrayEquals(new String[]{"Duty", "Booked MW", "Asked MW"}, duties.getFirst());
-        assertArrayEquals(new String[]{"Condenser", "-7.32", "-8.51"}, duties.get(1));
+        assertArrayEquals(new String[]{"Duty", "Asked MW", "Booked MW"}, duties.getFirst());
+        assertArrayEquals(new String[]{"Condenser", "-8.51", "-7.32"}, duties.get(1));
         assertEquals("Pumparound 4", duties.getLast()[0]);
-        // An air condenser's fans (U2) draw power, not heat: their row reads kW, which its name says.
-        var fans = new OperationView(Phase.RUNNING, List.of(), 1, null, "", true, true, setpoints(1, 1, 1, false), null, List.of(),
+        var fans = new OperationView(Phase.RUNNING, List.of(), 1, null, "", true, true, designs().getFirst(), null, List.of(),
                 List.of(new Duty(DutyKind.FANS, 0, 144700, 361200)), null);
-        assertArrayEquals(new String[]{"Air fans, kW", "144.7", "361.2"}, OperationColumn.duties(fans, t).get(1));
-        var solve = OperationColumn.solve(view, t);
-        assertArrayEquals(new String[]{"Last solve", "Warm route"}, solve.get(0));
-        assertArrayEquals(new String[]{"Age (play)", "72 min"}, solve.get(2));
-        var none = OperationColumn.solve(OperationView.idle(Phase.STOPPED, "STOPPED", designs().get(1)), t);
-        assertEquals(1, none.size());
-        // The glass's tables lie under one another, inside its box.
-        var box = new Rect(0, 0, 400, OperationColumn.height(view, UNITS.getFirst(), t));
-        assertTrue(box.h() > OperationColumn.PITCH * ports.size());
+        assertArrayEquals(new String[]{"Air fans, kW", "361.2", "144.7"}, OperationColumn.duties(fans, t).get(1));
+        var painted = draw(Page.BASIC_INFO, view, mass, t);
+        assertTrue(painted.has("Port flow (kg/h)") && painted.has("Duty"));
+        assertFalse(painted.has("Limiting tray") || painted.has("Last solve"));
     }
 
-    /**
-     * The glass (W7): the duties with the trays beside them, live and at the set feed; every condition in its rank's colour
-     * with its share and its member; each ratio entry's absolute value at the set feed, with the accepted one beside it where
-     * the applied set points were refused, and the accepted value and the reason on the entry.
-     */
     @Test
-    void theGlassShowsTheConditionsTheTraysAndTheSetPointsAtTheSetFeed() {
+    void installedCoolingAndEjectorUseTheBasicInfoReadout() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var units = UNITS.getLast();
+        var base = loaded(designs().getLast());
+        assertFalse(draw(Page.BASIC_INFO, base, units, t).has("Steam ejector"));
+        var ejector = new OperationView.Ejector(22_500, 105_000, 530_000, .4, 22.2);
+        var view = base.withReadings(List.of(), new OperationView.AirCondenser(-260_000), ejector);
+        assertArrayEquals(new String[]{"Air cooler", "—", "-0.26"}, OperationColumn.duties(view, t).getLast());
+        assertArrayEquals(new String[]{"Suction pressure", "22.5 kPa"}, OperationColumn.ejector(ejector, units, t).get(1));
+        assertArrayEquals(new String[]{"Motive flow", "0.4 kg/s"}, OperationColumn.ejector(ejector, units, t).getLast());
+        assertArrayEquals(new String[]{"Motive flow", "—"}, OperationColumn.ejector(OperationView.Ejector.UNKNOWN, units, t).getLast());
+        assertTrue(draw(Page.BASIC_INFO, view, units, t).has("Steam ejector"));
+        assertFalse(draw(Page.HYDRAULICS, view, units, t).has("Steam ejector"));
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void eachCompositionGroupShowsItsOwnStreamsAndUsesTheSelectedBasis() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var mole = UNITS.getFirst();
+        var mass = UNITS.getLast();
+        var samples = List.of(new OperationView.Fraction("Methane", .8, .3), new OperationView.Fraction("Ethane", .2, .7));
+        var view = loaded(designs().getLast()).withReadings(List.of(
+                new OperationView.Composition(OperationView.CompositionKind.FEED, 0, samples),
+                new OperationView.Composition(OperationView.CompositionKind.SOUR_WATER, 0, samples),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW, 1, samples),
+                new OperationView.Composition(OperationView.CompositionKind.STRIPPING_STEAM, 0, samples),
+                new OperationView.Composition(OperationView.CompositionKind.CONDENSER_WATER_OUT, 0, List.of())),
+                null, null);
+        var input = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.INPUT);
+        assertTrue(input.has("Feed") && input.has("Mole %") && input.has("80.000"));
+        assertTrue(input.y("Methane") < input.y("Ethane"));
+        assertFalse(input.has("Aqueous phase") || input.has("Stripping steam 1"));
+        var output = draw(Page.COMPOSITIONS, view, mass, t, InformationDetail.NORMAL, Group.OUTPUT);
+        assertTrue(output.has("Aqueous phase") && output.has("Mass %") && output.has("70.000"));
+        assertTrue(output.y("Methane") < output.y("Ethane"), "changing the basis keeps the boiling-point order");
+        assertTrue(draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.PA).has("PA 2 draw"));
+        var utilities = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.UTILITIES);
+        assertTrue(utilities.has("Stripping steam 1") && utilities.has("Cooling water outlet")
+                && utilities.has("Composition unavailable"));
+
+        var well = OperationReadouts.compositionWell(OperationColumn.layout(304, 224).glass());
+        var tabs = OperationReadouts.compositionTabs(well, Group.UTILITIES, t, M);
+        assertEquals(List.of("Input", "Output", "PA", "Utilities"), tabs.stream().map(tab -> tab.button().text()).toList());
+        for (var tab : tabs) {
+            assertTrue(tab.slot().inside(well));
+            assertFalse(tab.slot().overlaps(OperationReadouts.compositionScroll(well)));
+        }
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void crudeCompositionShowsEachCutRangeBesideItsShareInBothDetailModes() {
+        var catalog = MaterialCatalog.bundled();
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var feed = new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of(
+                new OperationView.Fraction("crude_pc01", .30, .20),
+                new OperationView.Fraction("crude_pc02", .29, .30),
+                new OperationView.Fraction("crude_pc12", .39, .49),
+                new OperationView.Fraction("Methane", .02, .01)),
+                new StreamState(633.25, 250100, ReadingSource.NOZZLE, List.of(), 710, 27));
+        var view = loaded(designs().getLast()).withReadings(List.of(feed), null, null);
+        int width = 420;
+        for (var detail : InformationDetail.values()) {
+            var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, width, M,
+                    detail, Group.INPUT, id -> ProcessUi.materialName(catalog.name(id), InformationDetail.NORMAL));
+            var box = new Rect(0, 0, width, reading.height());
+            var painted = new Painted(box);
+            reading.draw(painted, box, 0, M);
+
+            assertEquals(painted.y("20.000"), painted.y("Crude oil, NBP below 84.3°C"));
+            assertEquals(painted.y("30.000"), painted.y("Crude oil, NBP 84.3–134.5°C"));
+            assertEquals(painted.y("49.000"), painted.y("Crude oil, NBP above 750.0°C"));
+            assertFalse(painted.words.stream().anyMatch(word -> word.text().contains("(estimated)")));
+            assertEquals(painted.y("1.000"), painted.y("Methane"));
+            assertTrue(painted.y("Methane") < painted.y("Crude oil, NBP below 84.3°C"));
+            assertTrue(painted.y("Crude oil, NBP below 84.3°C") < painted.y("Crude oil, NBP 84.3–134.5°C"));
+            assertTrue(painted.y("Crude oil, NBP 84.3–134.5°C") < painted.y("Crude oil, NBP above 750.0°C"));
+            assertEquals(painted.y("Methane"), painted.y("0.270"));
+            assertEquals(painted.y("Crude oil, NBP below 84.3°C"), painted.y("5.400"));
+        }
+    }
+
+    @Test
+    void compositionFramesKeepConditionsPhasesAndComponentsWithTheirOwnStreams() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var diagram = AssemblyDiagram.of(ColumnTrays.simple(20, 10).withComponents(
+                new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(), false, false)));
+        var samples = List.of(
+                new Composition(CompositionKind.OFF_GAS, 0, List.of(new Fraction("Methane", 1, 1)),
+                        new StreamState(332.15, 250_000, ReadingSource.NOZZLE, List.of(new PhaseShare(FluidPhase.VAPOR, 1, 1)))),
+                new Composition(CompositionKind.DISTILLATE, 0, List.of(new Fraction("Hexane", .8, .9), new Fraction("Water", .2, .1)),
+                        new StreamState(353.15, 244_000, ReadingSource.NOZZLE, List.of(
+                                new PhaseShare(FluidPhase.VAPOR, .20, .06), new PhaseShare(FluidPhase.ORGANIC, .65, .91),
+                                new PhaseShare(FluidPhase.AQUEOUS, .15, .03)))),
+                new Composition(CompositionKind.BOTTOMS, 0, List.of(new Fraction("Gas oil", 1, 1)),
+                        new StreamState(573.15, Double.NaN, ReadingSource.COLUMN_CYCLE, List.of())));
+        var view = loaded(designs().getLast()).withReadings(samples, null, null);
+        for (int width : List.of(200, 280, 420)) {
+            var mass = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, width, M, InformationDetail.NORMAL,
+                    Group.OUTPUT, Function.identity(), diagram);
+            var box = new Rect(0, 0, width, mass.height());
+            var painted = new Painted(box);
+            mass.draw(painted, box, 0, M);
+            assertTrue(painted.has("59.0 °C") && painted.has("250.0 kPa") && painted.has("100%"));
+            assertTrue(painted.has("80.0 °C") && painted.has("244.0 kPa") && painted.has("91%") && painted.has("3%"));
+            assertTrue(painted.has("Ref.") && painted.has("300.0 °C") && painted.has("—"));
+            assertTrue(painted.has("Phase split unavailable"));
+            assertTrue(painted.y("Off-gas") < painted.y("Methane") && painted.y("Methane") + 12 < painted.y("Distillate"));
+            assertEquals("Last accepted port transfer.", mass.streamHint(painted.y("Distillate")));
+            assertEquals("Last booked column cycle. Ref. shows the model conditions.", mass.streamHint(painted.y("Bottoms")));
+            assertTrue(painted.fills.contains(0xff000000 | PortColours.assembly(diagram, ColumnBlueprint.RECEIVER, Role.VAPOUR_OUTLET, 0)));
+            assertTrue(painted.fills.contains(0xff000000 | PortColours.assembly(diagram, ColumnBlueprint.RECEIVER, Role.LIQUID_OUTLET, 0)));
+        }
+        var mole = draw(Page.COMPOSITIONS, view, UNITS.getFirst(), t, InformationDetail.NORMAL, Group.OUTPUT);
+        assertTrue(mole.has("65%") && mole.has("15%") && mole.has("100%"));
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void compositionReadingsShareCenteredColumnsWithinTheHeader() {
+        var inventory = new CompositionCard.Header("Inventory", "284.599 kg", "25.7 °C", "102.9 kPa", "", -1, "");
+        var outlet = new CompositionCard.Header("Outlet", "1.0 kg/s", "0.9 °C", "—", "", -1, "");
+        var copy = new CompositionCard.Copy("Copy", "Copy composition", true);
+        var table = CompositionTable.message("No components");
+        var cards = List.of(
+                new CompositionCard<String, CompositionPhase>("inventory", inventory, List.of(), null, "", copy, table, List.of()),
+                new CompositionCard<String, CompositionPhase>("outlet", outlet, List.of(), null, "", copy, table, List.of()));
+        for (int width : List.of(132, 237, 301, 420)) {
+            var layout = CompositionCard.layout(cards, width, M);
+            var box = new Rect(0, 0, width, layout.height());
+            var painted = new Painted(box);
+            layout.draw(painted, box, 0, M, Skin.PLAIN, null);
+
+            var first = List.of(inventory.quantity(), inventory.temperature(), inventory.pressure()).stream().map(painted::word).toList();
+            var second = List.of(outlet.quantity(), outlet.temperature(), outlet.pressure()).stream().map(painted::word).toList();
+            for (int i = 0; i < first.size(); i++)
+                assertEquals(first.get(i).x() + M.width(first.get(i).text()), second.get(i).x() + M.width(second.get(i).text()));
+
+            var quantity = first.getFirst();
+            var pressure = first.getLast();
+            int summaryRight = pressure.x() + M.width(pressure.text());
+            var title = painted.word(inventory.name());
+            var copyLabel = painted.word("Copy");
+            var action = layout.actionAt(box, 0, copyLabel.x(), copyLabel.y());
+            assertEquals("inventory", action.key());
+            if (width >= 301) {
+                assertEquals(title.y(), quantity.y());
+                assertTrue(title.x() + M.width(title.text()) < quantity.x());
+                assertTrue(summaryRight < action.slot().x());
+            } else {
+                assertTrue(title.y() < quantity.y());
+            }
+            if (width == 132) {
+                assertTrue(quantity.y() < pressure.y());
+            } else {
+                assertEquals(quantity.y(), pressure.y());
+                if (width != 301) assertTrue(Math.abs(quantity.x() + summaryRight - width) <= 1);
+            }
+        }
+    }
+
+    @Test
+    void compositionSelectionUsesPhaseFractionsAndFallsBackWhenThatPhaseDisappears() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var key = new StreamKey(CompositionKind.FEED, 0);
+        var bulk = List.of(new Fraction("Methane", .6, .2), new Fraction("N-decane", .255, .603),
+                new Fraction("N-pentane", .045, .067), new Fraction("Water", .1, .13));
+        var phases = List.of(
+                new PhaseShare(FluidPhase.VAPOR, .6, .2, List.of(new Fraction("Methane", 1, 1))),
+                new PhaseShare(FluidPhase.ORGANIC, .3, .67, List.of(new Fraction("N-decane", .85, .9), new Fraction("N-pentane", .15, .1))),
+                new PhaseShare(FluidPhase.AQUEOUS, .1, .13));
+        var view = loaded(designs().getLast()).withReadings(List.of(new Composition(key.kind(), key.index(), bulk,
+                new StreamState(365.15, 250_000, ReadingSource.NOZZLE, phases, 100, 5))), null, null);
+        for (var units : List.of(UNITS.getFirst(), UNITS.getLast())) {
+            for (int width : List.of(200, 272, 420)) {
+                boolean compact = width == 272;
+                var whole = OperationReadouts.layout(Page.COMPOSITIONS, view, units, t, width, M, InformationDetail.NORMAL,
+                        Group.INPUT, Function.identity(), null, Map.of(), compact);
+                var overview = paint(whole, width);
+                assertTrue(overview.has("Component") && overview.has("Methane"));
+                assertTrue(overview.has(units.mass() ? "67%" : "30%"));
+                assertTrue(overview.has(units.mass() ? "5.000 kg/s" : "360.000 kmol/h"));
+                assertFalse(overview.fills.contains(Palette.TEAL));
+                int phaseTop = overview.action(whole, "Whole stream").slot().y();
+                assertNotNull(whole.streamHint(phaseTop - 4));
+                for (int y = phaseTop - 3; y < phaseTop; y++) {
+                    assertNull(whole.streamHint(y));
+                    assertNull(whole.actionAt(new Rect(0, 0, width, whole.height()), 0, 7, y));
+                }
+                var organic = overview.action(whole, "Organic phase");
+                assertEquals(key, organic.stream());
+                assertEquals(CompositionPhase.ORGANIC, organic.phase());
+                assertTrue(organic.active());
+                var aqueous = overview.action(whole, "Aqueous phase");
+                assertFalse(aqueous.active());
+                assertTrue(aqueous.hint().contains("Phase composition unavailable"));
+                if (compact) {
+                    assertTrue(overview.y("Whole stream") < overview.y("Aqueous phase"));
+                    assertEquals(overview.y("Organic phase"), overview.y(units.mass() ? "67%" : "30%"));
+                }
+
+                var selected = OperationReadouts.layout(Page.COMPOSITIONS, view, units, t, width, M, InformationDetail.NORMAL,
+                        Group.INPUT, Function.identity(), null, Map.of(key, CompositionPhase.ORGANIC), compact);
+                var inset = paint(selected, width);
+                assertTrue(inset.hasStartingWith("Organic phase") && inset.has("N-pentane"));
+                assertTrue(inset.has(units.mass() ? "90.000" : "85.000"));
+                assertTrue(inset.has(units.mass() ? "10.000" : "15.000"));
+                assertFalse(inset.has("Methane"));
+                assertTrue(inset.y("N-pentane") < inset.y("N-decane"), "known boiling point before an unknown component");
+                assertEquals(inset.y("N-pentane"), inset.y(units.mass() ? "0.335" : "16.200"));
+                assertEquals(inset.y("N-decane"), inset.y(units.mass() ? "3.015" : "91.800"));
+                assertTrue(inset.fills.contains(Palette.TEAL));
+                assertTrue(inset.action(selected, "Whole stream").active());
+                assertFalse(inset.action(selected, "Organic phase").active());
+                assertEquals(overview.action(whole, "Copy"), inset.action(selected, "Copy"));
+
+                int viewportHeight = 38;
+                int offset = selected.revealOffset(key, 0, viewportHeight);
+                assertTrue(offset > 0);
+                assertTrue(inset.y("N-pentane") + OperationColumn.PITCH <= offset + viewportHeight);
+                assertEquals(offset, selected.revealOffset(key, offset, viewportHeight));
+                var tab = organic.slot();
+                var scrolled = new Rect(5, 10, width, viewportHeight);
+                assertEquals(organic, whole.actionAt(scrolled, tab.y(), scrolled.x() + tab.x(), scrolled.y()));
+                assertNull(whole.actionAt(scrolled, tab.bottom(), scrolled.x() + tab.x(), scrolled.y() - 1));
+            }
+        }
+        assertTrue(key.phaseAvailable(view, CompositionPhase.ORGANIC));
+        var next = view.withReadings(List.of(new Composition(key.kind(), key.index(), bulk,
+                new StreamState(369.15, 245_000, ReadingSource.NOZZLE, List.of()))), null, null);
+        assertFalse(key.phaseAvailable(next, CompositionPhase.ORGANIC));
+        var refreshed = OperationReadouts.layout(Page.COMPOSITIONS, next, UNITS.getFirst(), t, 272, M,
+                InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, Map.of(key, CompositionPhase.ORGANIC), true);
+        var fallback = paint(refreshed, 272);
+        assertTrue(fallback.has("Component") && fallback.has("Methane") && fallback.has("Phase split unavailable"));
+        assertFalse(fallback.fills.contains(Palette.TEAL));
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void columnFeedAndVesselNozzleDrawTheSameCompositionAtTheSameWidth() {
+        var vapor = new Fraction("Methane", 1, 1);
+        var water = new Fraction("Water", 1, 1);
+        var fractions = List.of(new Fraction("Methane", .25, .08 / .38), new Fraction("Water", .75, .30 / .38));
+        var state = new StreamState(313.15, 225_000, ReadingSource.NOZZLE, List.of(
+                new PhaseShare(FluidPhase.VAPOR, .25, .08 / .38, List.of(vapor)),
+                new PhaseShare(FluidPhase.AQUEOUS, .75, .30 / .38, List.of(water))), 20, .38);
+        var feed = new Composition(CompositionKind.FEED, 0, fractions, state);
+        var column = loaded(designs().getLast()).withReadings(List.of(feed), null, null);
+        var vessel = VesselComposition.stream(new double[][]{{0, 0}, {0, 15}, {5, 0}}, 313.15, 225_000.0,
+                List.of("Methane", "Water"), List.of(.016, .020));
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        var units = UNITS.getLast();
+        var key = new StreamKey(CompositionKind.FEED, 0);
+        for (int width : List.of(172, 420)) {
+            boolean compact = CompositionCard.compactFor(width);
+            for (var selections : List.of(Map.<StreamKey, CompositionPhase>of(), Map.of(key, CompositionPhase.VAPOR))) {
+                var selected = selections.get(key);
+                var columnReading = OperationReadouts.layout(Page.COMPOSITIONS, column, units, words, width, M,
+                        InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, selections, compact);
+                var vesselReading = OperationReadouts.vesselComposition("Feed", false, vessel, selected, units, words,
+                        width, M, Function.identity(), compact, true);
+                var columnCard = paint(columnReading, width);
+                var vesselCard = paint(vesselReading, width);
+                assertEquals(columnReading.height(), vesselReading.height());
+                assertEquals(columnCard.words, vesselCard.words);
+                assertEquals(columnCard.fills, vesselCard.fills);
+                assertEquals(columnCard.action(columnReading, "Vapor").slot(), vesselCard.action(vesselReading, "Vapor").slot());
+                assertEquals(columnCard.action(columnReading, "Copy").slot(), vesselCard.action(vesselReading, "Copy").slot());
+                assertEquals(selected == null, vesselCard.action(vesselReading, "Vapor").active());
+                if (compact) assertEquals(vesselCard.y("Vapor"), vesselCard.y("21.1%"));
+                else assertTrue(vesselCard.y("Vapor") < vesselCard.y("21.1%"));
+            }
+        }
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
+    void denseCompositionKeepsOnePhaseAcrossStorageRowsAndCopiesItsIdentity() {
+        var model = DenseLabel.model(MaterialCatalog.bundled());
+        var axis = List.of("CarbonDioxide");
+        var weights = List.of(model.molecularWeight(model.components().indexOf(axis.getFirst())));
+        var fraction = new Fraction(axis.getFirst(), 1, 1);
+        var key = new StreamKey(CompositionKind.FEED, 0);
+        var view = loaded(designs().getLast());
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        var order = OperationReadouts.componentOrder(MaterialCatalog.bundled());
+        double temperature = 310;
+        for (var storage : List.of(FluidPhase.VAPOR, FluidPhase.ORGANIC)) {
+            int row = storage == FluidPhase.VAPOR ? 2 : 0;
+            double pressure = row == 2 ? 8_000_000 : 9_000_000;
+            double moles = 2;
+            double mass = moles * weights.getFirst();
+            double[] volumes = new double[3];
+            volumes[row] = 0.0002;
+            double[][] amounts = new double[3][1];
+            amounts[row][0] = moles;
+            var state = new FluidView.State(pressure, temperature, volumes[row], mass, volumes, amounts, SolidInventory.EMPTY, 1);
+            var inventory = VesselComposition.inventory(state, axis, weights, model);
+            var reading = DenseLabel.read(model, axis, temperature, pressure, volumes, amounts);
+            assertEquals(row, reading.row());
+            assertEquals(inventory, VesselComposition.inventoryReading(state, axis, weights, reading));
+            var nozzlePort = new FluidView.Port("feed", temperature, pressure, mass, amounts, volumes);
+            var nozzle = VesselComposition.stream(nozzlePort, axis, weights, model);
+            assertEquals(List.of(CompositionPhase.DENSE), inventory.availablePhases());
+            assertEquals(List.of(CompositionPhase.DENSE), nozzle.availablePhases());
+
+            var feed = new Composition(CompositionKind.FEED, 0, List.of(fraction), new StreamState(temperature, pressure,
+                    ReadingSource.NOZZLE, List.of(new PhaseShare(storage, 1, 1, List.of(fraction))), moles, mass));
+            var column = view.withReadings(List.of(feed), null, null);
+            assertTrue(key.phaseAvailable(column, CompositionPhase.DENSE));
+            assertFalse(key.phaseAvailable(column, CompositionPhase.from(storage)));
+            for (int width : List.of(172, 420)) {
+                boolean compact = CompositionCard.compactFor(width);
+                var whole = OperationReadouts.vesselComposition("Inventory", true, inventory, null, UNITS.getLast(), words,
+                        width, M, Function.identity(), compact);
+                var wholeCard = paint(whole, width);
+                assertTrue(wholeCard.has("100%"));
+                assertEquals(CompositionPhase.DENSE, wholeCard.action(whole, "Dense fluid").phase());
+                var vesselSelected = OperationReadouts.vesselComposition("Feed", false, nozzle, CompositionPhase.DENSE,
+                        UNITS.getLast(), words, width, M, Function.identity(), compact);
+                var columnSelected = OperationReadouts.layout(Page.COMPOSITIONS, column, UNITS.getLast(), words, width, M,
+                        InformationDetail.NORMAL, Group.INPUT, Function.identity(), null, Map.of(key, CompositionPhase.DENSE), compact);
+                assertEquals(paint(vesselSelected, width).words, paint(columnSelected, width).words);
+                var selected = paint(columnSelected, width);
+                if (!compact) assertTrue(selected.has("Dense fluid composition"));
+                assertFalse(selected.has("Vapor") || selected.has("Organic phase"));
+                assertFalse(selected.action(columnSelected, "Dense fluid").active());
+                assertTrue(selected.action(columnSelected, "Copy").active());
+            }
+            for (var sample : List.of(inventory, nozzle)) {
+                var json = JsonParser.parseString(SheetClipboard.vesselCompositionJson("CO2", sample, order)).getAsJsonObject();
+                var phases = json.getAsJsonArray("phases");
+                assertEquals(1, phases.size());
+                var dense = phases.get(0).getAsJsonObject();
+                assertEquals("DENSE", dense.get("phase").getAsString());
+                assertEquals(1, dense.get("mole_fraction").getAsDouble());
+                assertEquals(1, dense.get("mass_fraction").getAsDouble());
+                String quantity = sample.kind() == VesselComposition.Kind.INVENTORY ? "molar_amount_mol" : "molar_flow_mol_s";
+                assertEquals(moles, dense.get(quantity).getAsDouble());
+                assertEquals(temperature, json.get("temperature_kelvin").getAsDouble());
+                assertEquals(pressure, json.get("pressure_pascal").getAsDouble());
+            }
+        }
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
+    void compositionKeepsReportedPhasesWithMixedRowsOrMissingConditions() {
+        var model = DenseLabel.model(MaterialCatalog.bundled());
+        var axis = List.of("CarbonDioxide");
+        var weights = List.of(.04401);
+        var fraction = new Fraction(axis.getFirst(), 1, 1);
+        var vapor = new PhaseShare(FluidPhase.VAPOR, 1, 1, List.of(fraction));
+        var organic = new PhaseShare(FluidPhase.ORGANIC, .5, .5, List.of(fraction));
+        var mixedVapor = new PhaseShare(FluidPhase.VAPOR, .5, .5, List.of(fraction));
+        for (var state : List.of(
+                new StreamState(310, 100_000, ReadingSource.NOZZLE, List.of(vapor)),
+                new StreamState(310, Double.NaN, ReadingSource.NOZZLE, List.of(vapor)),
+                new StreamState(310, 8_000_000, ReadingSource.SOLVED, List.of(vapor)),
+                new StreamState(310, 8_000_000, ReadingSource.NOZZLE, List.of(organic, mixedVapor)))) {
+            var feed = new Composition(CompositionKind.FEED, 0, List.of(fraction), state);
+            var sample = ColumnComposition.of(feed);
+            assertNull(sample.detail(CompositionPhase.DENSE));
+            assertNotNull(sample.detail(CompositionPhase.VAPOR));
+            if (state.phases().size() == 2) assertNotNull(sample.detail(CompositionPhase.ORGANIC));
+        }
+        var mixed = new FluidView.Port("feed", 310.0, 8_000_000.0, .08802,
+                new double[][]{{1}, {0}, {1}}, new double[]{0, 0, .0002});
+        assertEquals(List.of(CompositionPhase.VAPOR, CompositionPhase.ORGANIC),
+                VesselComposition.stream(mixed, axis, weights, model).availablePhases());
+        var unknown = new FluidView.Port("feed", 310.0, null, .04401,
+                new double[][]{{0}, {0}, {1}}, new double[]{0, 0, .0002});
+        assertEquals(List.of(CompositionPhase.VAPOR), VesselComposition.stream(unknown, axis, weights, model).availablePhases());
+    }
+
+    @Test
+    void aNarrowCompositionTableStacksItsPhaseHeadingAsAWhole() {
+        var rows = List.of(new String[]{"Vapor composition", "Mole %", "kmol/min"},
+                new String[]{"Methane", "100.000", "123456.000"});
+        int width = 126;
+        var table = CompositionTable.place(rows, width, M, true, new int[0], List.of());
+        var box = new Rect(0, 0, width, table.height());
+        var painted = new Painted(box);
+        table.draw(painted, box, 0, M, true);
+        assertTrue(painted.word("Vapor composition").y() < painted.word("Mole %").y());
+        assertTrue(painted.word("Mole %").y() < painted.word("Methane").y());
+    }
+
+    @Test
+    void vesselCardsListInventoryAndAllLocalDirectionsWithIndependentCopyAndPhaseControls() {
+        var ids = List.of("Water", "Methane");
+        var weights = List.of(.018, .016);
+        var stock = new FluidView.State(100_000_000, 330, 2, .028, new double[]{0, 1, 1},
+                new double[][]{{0, 0}, {1, 0}, {0, .625}}, SolidInventory.EMPTY, 3);
+        var inventory = VesselComposition.inventory(stock, ids, weights);
+        var entering = VesselComposition.stream(new double[][]{{0, 0}, {0, 0}, {0, 2}}, 330.0, 100_000_000.0, ids, weights);
+        var leaving = VesselComposition.stream(new double[][]{{0, 0}, {3, 0}, {0, 0}}, 330.0, 100_000_000.0, ids, weights);
+        var idle = VesselComposition.stream(new double[3][2], null, null, ids, weights);
+        var order = CompositionTable.componentOrder(MaterialCatalog.bundled());
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        var units = UNITS.get(1);
+        var keys = List.of("inventory", "nozzle/in", "nozzle/out", "idle", "waiting");
+        for (int width : List.of(132, 220, 420)) {
+            boolean compact = CompositionCard.compactFor(width);
+            var cards = List.of(
+                    OperationReadouts.vesselCard(keys.get(0), "Inventory", true, inventory, null,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(1), "In · Side", false, entering, CompositionPhase.VAPOR,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(2), "Out · Side", false, leaving, null,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(3), "Idle", false, idle, null,
+                            units, texts, Function.identity(), order, compact),
+                    OperationReadouts.vesselCard(keys.get(4), "Waiting", false, null, null,
+                            units, texts, Function.identity(), order, compact));
+            var layout = CompositionCard.layout(cards, width, M, compact);
+            var viewport = new Rect(0, 0, width, layout.height());
+            var painted = new Painted(viewport);
+            layout.draw(painted, viewport, 0, M, Skin.PLAIN, null);
+            var copies = painted.words.stream().filter(word -> word.text().equals("Copy"))
+                    .map(word -> layout.actionAt(viewport, 0, word.x(), word.y())).toList();
+            assertEquals(keys, copies.stream().map(CompositionCard.Action::key).toList());
+            assertTrue(copies.subList(0, 4).stream().allMatch(CompositionCard.Action::active));
+            assertFalse(copies.getLast().active());
+            assertTrue(painted.has("0.120 kmol/min") && painted.has("0.180 kmol/min") && painted.has("0.000 kmol/min"));
+            assertTrue(painted.has("No components"));
+            assertEquals("Composition unavailable", copies.getLast().hint());
+            assertTrue(painted.has("Composition unavailable") || painted.has("Composition") && painted.has("unavailable"));
+            var inlet = painted.words.stream().filter(word -> word.text().equals("Vapor"))
+                    .filter(word -> word.y() >= layout.headerOffset("nozzle/in", 48)).findFirst().orElseThrow();
+            var outlet = painted.words.stream().filter(word -> word.text().equals("Aqueous phase"))
+                    .filter(word -> word.y() >= layout.headerOffset("nozzle/out", 48)).findFirst().orElseThrow();
+            assertFalse(layout.actionAt(viewport, 0, inlet.x(), inlet.y()).active());
+            assertTrue(layout.actionAt(viewport, 0, outlet.x(), outlet.y()).active());
+
+            var outletCopy = copies.get(2).slot();
+            var window = new Rect(0, 0, width, 48);
+            int jump = layout.headerOffset("nozzle/out", window.h());
+            assertEquals("nozzle/out", layout.actionAt(window, jump, outletCopy.x(), outletCopy.y() - jump).key());
+        }
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    @Test
+    void vesselInventoryKeepsAmountsAndMassOnlySolidsWithTheSharedCard() {
+        var dust = new SolidMaterial("test:dust", "1", 1200, 820);
+        var solids = new SolidInventory(List.of(
+                new SolidInventory.Population(dust, ParticleSize.micrometres("100"), 1.5),
+                new SolidInventory.Population(dust, ParticleSize.micrometres("250"), .5)));
+        var state = new FluidView.State(200_000, 313.15, 2, 4.64, new double[]{.8, .2, 1},
+                new double[][]{{0, 0, 10}, {50, 0, 0}, {0, 40, 0}}, solids, 3);
+        var sample = VesselComposition.inventory(state, List.of("Water", "Methane", "N-decane"), List.of(.020, .016, .10));
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (int width : List.of(172, 280)) {
+            var whole = OperationReadouts.vesselComposition("Inventory", true, sample, null, UNITS.getFirst(),
+                    words, width, M, Function.identity(), width == 172);
+            var painted = paint(whole, width);
+            assertTrue(painted.has("0.100 kmol") && painted.has("40.0 °C") && painted.has("2.00 bar"));
+            assertTrue(painted.y("Methane") < painted.y("Water"));
+            assertEquals(painted.y("Methane"), painted.y("40.000"));
+            assertEquals(painted.y("Water"), painted.y("50.000"));
+            assertEquals(painted.y("N-decane"), painted.y("10.000"));
+            assertEquals(painted.y("test:dust"), painted.y("2.000"));
+            assertTrue(painted.y("Solids") < painted.y("test:dust"));
+            var organic = painted.action(whole, "Organic phase");
+            assertEquals(CompositionPhase.ORGANIC, organic.phase());
+            assertTrue(organic.active());
+
+            var phase = OperationReadouts.vesselComposition("Inventory", true, sample, organic.phase(), UNITS.getLast(),
+                    words, width, M, Function.identity(), width == 172);
+            var selected = paint(phase, width);
+            assertTrue(selected.has("4.640 kg") && selected.has("N-decane"));
+            assertEquals(selected.y("N-decane"), selected.y("1.000"));
+            assertFalse(selected.has("Methane") || selected.has("Water") || selected.has("test:dust"));
+            assertTrue(selected.action(phase, "Whole inventory").active());
+            assertTrue(selected.action(phase, "Copy").active());
+        }
+        var order = OperationReadouts.componentOrder(MaterialCatalog.bundled());
+        var exported = JsonParser.parseString(SheetClipboard.vesselCompositionJson("Inventory", sample, order)).getAsJsonObject();
+        assertEquals(100, exported.get("molar_amount_mol").getAsDouble());
+        assertEquals(4.64, exported.get("mass_kg").getAsDouble(), 1e-12);
+        assertFalse(exported.has("mass_flow_kg_s"));
+        var components = exported.getAsJsonArray("components");
+        var methane = components.get(0).getAsJsonObject();
+        assertEquals("Methane", methane.get("id").getAsString());
+        assertEquals(.4, methane.get("mole_fraction").getAsDouble(), 1e-12);
+        assertEquals(.64 / 4.64, methane.get("mass_fraction").getAsDouble(), 1e-12);
+        assertEquals(3, exported.getAsJsonArray("phases").size());
+        var solid = exported.getAsJsonArray("solids").get(0).getAsJsonObject();
+        assertEquals("test:dust", solid.get("id").getAsString());
+        assertEquals(2, solid.get("mass_kg").getAsDouble());
+        assertFalse(solid.has("molar_amount_mol") || solid.has("mole_fraction"));
+        assertEquals(Map.of("Water", 50.0, "Methane", 40.0, "N-decane", 10.0),
+                SheetClipboard.vesselComposition("Inventory", sample).amounts());
+        var empty = OperationReadouts.vesselComposition("Inventory", true, VesselComposition.emptyInventory(), null,
+                UNITS.getLast(), words, 172, M, Function.identity(), true);
+        var emptyCard = paint(empty, 172);
+        assertTrue(emptyCard.has("0.000 kg") && emptyCard.has("No components") && emptyCard.action(empty, "Copy").active());
+        double stock = 22578.284;
+        var stockState = new FluidView.State(200_000, 313.15, 2, stock, new double[]{0, 2, 0},
+                new double[][]{{0}, {stock / .02}, {0}}, SolidInventory.EMPTY, 3);
+        var stockSample = VesselComposition.inventory(stockState, List.of("Water"), List.of(.02));
+        var compact = OperationReadouts.vesselComposition("Inventory", true, stockSample, null, UNITS.getLast(), words,
+                144, M, Function.identity(), true, false);
+        var compactCard = paint(compact, 144);
+        assertTrue(compactCard.has("Name") && compactCard.has("22578 kg") && compactCard.has("22578"));
+        assertFalse(compactCard.has("40.0 °C") || compactCard.has("200.0 kPa"));
+        assertEquals("Temperature 40.0 °C · Pressure 200.0 kPa", compact.streamHint(compactCard.y("Inventory")));
+        var stockJson = JsonParser.parseString(SheetClipboard.vesselCompositionJson("Inventory", stockSample, order)).getAsJsonObject();
+        assertEquals(stock, stockJson.get("mass_kg").getAsDouble(), 1e-9);
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
+    void vesselNozzleKeepsIndependentConditionsAndDistinguishesIdleFromUnavailable() {
+        var axis = List.of("Water", "Methane");
+        var weights = List.of(.020, .016);
+        var dust = new SolidMaterial("test:dust", "1", 1200, 820);
+        var solids = new SolidInventory(List.of(new SolidInventory.Population(dust, ParticleSize.micrometres("100"), .25)));
+        var stream = VesselComposition.stream(new double[][]{{0, 0}, {10, 0}, {0, 5}}, null, 125_000.0, axis, weights, solids);
+        var words = new HeatControlColumnTest.Recording("gui.icheme.");
+        int width = 172;
+        var units = UNITS.get(1);
+        assertEquals(List.of(CompositionPhase.VAPOR, CompositionPhase.AQUEOUS), stream.availablePhases());
+        var vapor = OperationReadouts.vesselComposition("Outlet", false, stream, CompositionPhase.VAPOR, units,
+                words, width, M, Function.identity(), true);
+        var drawn = paint(vapor, width);
+        assertTrue(drawn.has("0.900 kmol/min") && drawn.has("125000 Pa") && drawn.has("—"));
+        assertEquals(drawn.y("Methane"), drawn.y("0.300"));
+        assertFalse(drawn.has("Water") || drawn.has("test:dust"));
+        var compact = OperationReadouts.vesselComposition("Outlet", false, stream, CompositionPhase.VAPOR, units,
+                words, width, M, Function.identity(), true, false);
+        var compactCard = paint(compact, width);
+        assertTrue(compact.height() < vapor.height());
+        assertEquals(compactCard.y("Methane"), compactCard.y("0.300"));
+        assertFalse(compactCard.has("Whole stream"));
+        assertTrue(compactCard.has("125000 Pa"));
+        assertTrue(compactCard.action(compact, "Copy").active());
+
+        var idle = VesselComposition.stream(new double[3][axis.size()], 313.15, null, axis, weights);
+        var idleRead = OperationReadouts.vesselComposition("Outlet", false, idle, null, units,
+                words, width, M, Function.identity(), true);
+        var idleCard = paint(idleRead, width);
+        assertTrue(idleCard.has("0.000 kmol/min") && idleCard.has("313.2 K"));
+        assertTrue(idleCard.has("No components") && idleCard.action(idleRead, "Copy").active());
+        var unavailable = OperationReadouts.vesselComposition("Outlet", false, null, null, units,
+                words, width, M, Function.identity(), true);
+        var missingCard = paint(unavailable, width);
+        assertFalse(missingCard.has("0.000 kmol/min") || missingCard.action(unavailable, "Copy").active());
+        assertTrue(missingCard.has("Composition unavailable"));
+
+        var order = OperationReadouts.componentOrder(MaterialCatalog.bundled());
+        var exported = JsonParser.parseString(SheetClipboard.vesselCompositionJson("Outlet", stream, order)).getAsJsonObject();
+        assertEquals(15, exported.get("molar_flow_mol_s").getAsDouble());
+        assertEquals(.53, exported.get("mass_flow_kg_s").getAsDouble(), 1e-12);
+        assertEquals(.25, exported.getAsJsonArray("solids").get(0).getAsJsonObject().get("mass_flow_kg_s").getAsDouble());
+        assertEquals(125_000, exported.get("pressure_pascal").getAsDouble());
+        assertFalse(exported.has("temperature_kelvin"));
+        assertFalse(exported.has("molar_amount_mol"));
+        assertEquals(2, exported.getAsJsonArray("components").size());
+        assertTrue(words.missing.isEmpty(), words.missing.toString());
+    }
+
+    @Test
+    void pumparoundCardsPairNozzleColoursAndKeepUnavailableReturnsInactive() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var trays = new ColumnTrays(20, 10, List.of(), List.of(),
+                List.of(new ColumnTrays.Pumparound(8, 6), new ColumnTrays.Pumparound(15, 13)),
+                new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD,
+                        List.of(ColumnComponents.Pump.STANDARD, ColumnComponents.Pump.STANDARD), false, false));
+        var diagram = AssemblyDiagram.of(trays);
+        var components = List.of(new Fraction("Gas oil", 1, 1));
+        var solvedDraw = new Composition(CompositionKind.PUMPAROUND_DRAW, 0, components,
+                new StreamState(463.15, 263_000, ReadingSource.SOLVED,
+                        List.of(new PhaseShare(FluidPhase.ORGANIC, 1, 1, components))));
+        var acceptedReturn = new Composition(CompositionKind.PUMPAROUND_RETURN, 1, components,
+                new StreamState(433.15, 252_000, ReadingSource.NOZZLE,
+                        List.of(new PhaseShare(FluidPhase.ORGANIC, 1, 1, components))));
+        var view = loaded(designs().getLast()).withReadings(List.of(acceptedReturn,
+                new Composition(CompositionKind.PUMPAROUND_DRAW, 1, components),
+                new Composition(CompositionKind.PUMPAROUND_RETURN, 0, List.of()), solvedDraw,
+                new Composition(CompositionKind.CONDENSER_WATER_IN, 0, components)), null, null);
+        var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, 272, M, InformationDetail.NORMAL,
+                Group.PA, Function.identity(), diagram, Map.of(), true);
+        var painted = paint(reading, 272);
+        assertTrue(painted.y("PA 1 draw") < painted.y("PA 1 return"));
+        assertTrue(painted.y("PA 1 return") < painted.y("PA 2 draw"));
+        assertTrue(painted.y("PA 2 draw") < painted.y("PA 2 return"));
+        assertTrue(painted.has("Ref.") && painted.has("190.0 °C") && painted.has("263.0 kPa"));
+        assertTrue(painted.has("160.0 °C") && painted.has("252.0 kPa"));
+        assertTrue(painted.has("No process return sample"));
+        assertFalse(painted.has("Cooling water inlet"));
+        var copies = painted.words.stream().filter(word -> word.text().equals("Copy"))
+                .map(word -> reading.actionAt(painted.box, 0, word.x(), word.y())).toList();
+        assertTrue(copies.stream().allMatch(OperationReadouts.StreamAction::copy));
+        assertEquals(List.of(true, false, true, true), copies.stream().map(OperationReadouts.StreamAction::active).toList());
+        assertEquals(new StreamKey(CompositionKind.PUMPAROUND_RETURN, 0), copies.get(1).stream());
+        assertEquals("No process return sample", copies.get(1).hint());
+        assertEquals(acceptedReturn, copies.get(3).stream().sample(view));
+        for (int index = 0; index < trays.pumparounds().size(); index++) {
+            int drawColour = PortColours.assembly(diagram, ColumnBlueprint.COLUMN, Role.PUMPAROUND_DRAW, index);
+            int returnColour = PortColours.assembly(diagram, ColumnBlueprint.COLUMN, Role.RETURN, index);
+            assertNotEquals(drawColour, returnColour);
+            assertTrue(drawColour >= 0 && painted.fills.contains(0xff000000 | drawColour));
+            assertTrue(returnColour >= 0 && painted.fills.contains(0xff000000 | returnColour));
+        }
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    @Test
+    void hydraulicsReportsSeparateDesignAndActualValuesWithoutInventingAMissingReference() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var u = UNITS.getFirst();
         var s = designs().get(1);
         var view = loaded(s);
-        var duties = OperationColumn.duties(view, u, t);
-        assertArrayEquals(new String[]{"Tray drop, bar", "0.18", "0.21"}, duties.get(duties.size() - 2));
-        assertArrayEquals(new String[]{"Flood %, tray 28", "87", "125"}, duties.getLast());
-        assertEquals(OperationColumn.duties(running(s, Phase.RUNNING), t).size(), OperationColumn.duties(running(s, Phase.RUNNING), u, t).size(), "no tray rows without hydraulics");
-        var conditions = OperationColumn.conditions(view, t);
-        assertEquals(1 + java.util.Arrays.stream(Condition.values()).filter(c -> c.rank != Condition.Rank.TRIP).count(), conditions.size(), "a header and every condition but the trips");
-        var byName = new HashMap<String, String[]>();
-        for (var row : conditions) byName.put(row[0], row);
+        var hydraulics = OperationColumn.hydraulics(view, u, t);
+        assertArrayEquals(new String[]{"Hydraulics", "Design", "Actual"}, hydraulics.getFirst());
+        assertArrayEquals(new String[]{"Total tray pressure drop", "0.21 bar", "0.18 bar"}, hydraulics.get(1));
+        assertArrayEquals(new String[]{"Peak tray flooding", "87 %", "125 %"}, hydraulics.get(2));
+        assertArrayEquals(new String[]{"Limiting tray", "12", "28"}, hydraulics.getLast());
+        var withoutDesign = new OperationView(Phase.RUNNING, List.of(), 1, null, "", true, true, s, null, List.of(), List.of(), null,
+                OperationView.Trays.NONE.withActual(14_300, .76, 3));
+        var missing = OperationColumn.hydraulics(withoutDesign, u, t);
+        assertArrayEquals(new String[]{"Total tray pressure drop", "—", "0.14 bar"}, missing.get(1));
+        assertArrayEquals(new String[]{"Peak tray flooding", "—", "76 %"}, missing.get(2));
+        assertArrayEquals(new String[]{"Limiting tray", "—", "3"}, missing.getLast());
+        var painted = draw(Page.HYDRAULICS, view, u, t);
+        assertTrue(painted.has("Flooding") && painted.has("High load"));
+        assertFalse(painted.has("Duty") || painted.has("Solve refused"));
+    }
+
+    @Test
+    void integritySeparatesTrayCapacityAndCorrosionAndPlacesCleaningWithTheTrays() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var u = UNITS.getFirst();
+        var s = designs().get(1);
+        var running = running(s, Phase.RUNNING);
+        var stopped = stopped(s);
+        var idle = OperationView.idle(Phase.STOPPED, "STOPPED", s, true);
+        assertArrayEquals(new String[]{"Fouling", ""}, OperationColumn.fouling(running, t).getFirst());
+        assertArrayEquals(new String[]{"Tray stack capacity", "86 %"}, OperationColumn.fouling(running, t).getLast());
+        var corrosion = OperationColumn.corrosion(running, t);
+        assertArrayEquals(new String[]{"Corrosion", ""}, corrosion.getFirst());
+        assertArrayEquals(new String[]{"Shell material", "Carbon steel"}, corrosion.get(1));
+        assertArrayEquals(new String[]{"Wall allowance left", "72 %"}, corrosion.get(2));
+        assertArrayEquals(new String[]{"Wall loss rate", "0.42 mm/y"}, corrosion.get(3));
+        assertArrayEquals(new String[]{"Tray stack capacity", "—"}, OperationColumn.fouling(idle, t).getLast());
+
+        var drawn = draw(Page.INTEGRITY, stopped, u, t);
+        assertTrue(drawn.y("Fouling") < drawn.y("Corrosion"));
+        assertTrue(drawn.y("Trays fouled") < drawn.y("Corrosion"));
+        assertTrue(drawn.y("Weeping") > drawn.y("Corrosion"));
+        assertFalse(drawn.has("Last solve"));
+        var integrity = OperationReadouts.layout(Page.INTEGRITY, stopped, u, t, 420, M);
+        var box = new Rect(0, 0, 420, integrity.height());
+        var clean = integrity.cleanSlot(box, 0, 54);
+        assertNotNull(clean);
+        assertTrue(clean.inside(box));
+        assertTrue(clean.y() > drawn.y("Tray stack capacity") && clean.bottom() < drawn.y("Corrosion"));
+        assertEquals(clean.moved(0, -30), integrity.cleanSlot(box, 30, 54));
+        for (var page : Page.values()) {
+            var reading = OperationReadouts.layout(page, idle, u, t, 420, M);
+            assertNull(reading.cleanSlot(box, 0, 54), "without a placed unit no readout has Clean");
+            if (page != Page.INTEGRITY) {
+                var other = OperationReadouts.layout(page, stopped, u, t, 420, M);
+                assertNull(other.cleanSlot(box, 0, 54), page + " has no Clean action");
+            }
+        }
+        assertTrue(OperationColumn.clean(new OperationColumn.Input(stopped, false, u), t).active());
+        assertTrue(OperationColumn.clean(new OperationColumn.Input(stopped, true, u), t).active());
+        assertFalse(OperationColumn.clean(new OperationColumn.Input(running, false, u), t).active());
+        assertTrue(OperationColumn.clean(new OperationColumn.Input(running, true, u), false, t).active(), "Stop then Clean can be queued");
+        assertFalse(OperationColumn.clean(new OperationColumn.Input(idle, false, u), t).active());
+    }
+
+    @Test
+    void solverGroupsTheAcceptedTablePendingWorkRefusalsAndSetpointDifferences() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var u = UNITS.getFirst();
+        var s = designs().get(1);
+        var view = loaded(s);
+        var solving = running(s, Phase.RUNNING);
+        var solve = OperationColumn.solve(solving, t);
+        assertArrayEquals(new String[]{"Initialization", "Warm route"}, solve.get(1));
+        assertArrayEquals(new String[]{"Trigger", "Feed temperature"}, solve.get(2));
+        assertArrayEquals(new String[]{"Age (play)", "72 min"}, solve.get(3));
+        assertArrayEquals(new String[]{"Pending solve", "Feed composition"}, solve.get(4));
+        var idle = OperationView.idle(Phase.STOPPED, "STOPPED", s);
+        assertArrayEquals(new String[]{"Initialization", "None yet"}, OperationColumn.solve(idle, t).get(1));
+        var restored = new OperationView(Phase.RUNNING, List.of(), 1, null, "", true, true, s, null, List.of(), List.of(),
+                new OperationView.Solve(null, OperationView.Solve.Route.RESTORED, 30));
+        assertArrayEquals(new String[]{"Initialization", "Restored"}, OperationColumn.solve(restored, t).get(1));
+        assertArrayEquals(new String[]{"Trigger", "—"}, OperationColumn.solve(restored, t).get(2));
+
+        var differences = OperationColumn.differences(view, u, t);
+        assertArrayEquals(new String[]{"Set point", "Requested", "Accepted"}, differences.getFirst());
+        assertArrayEquals(new String[]{"Steam", "0.0500 mol/mol", "0.1000 mol/mol"}, labelled(differences, "Steam"));
+        assertArrayEquals(new String[]{"Pumparound 1", "-63.00 kJ/mol", "-31.50 kJ/mol"}, labelled(differences, "Pumparound 1"));
+        assertTrue(differences.stream().noneMatch(row -> row[0].equals("Reflux ratio")));
+
+        var painted = draw(Page.SOLVER, view, u, t);
+        assertTrue(painted.has("Last solve") && painted.has("Set points refused") && painted.has("Advisory"));
+        assertFalse(painted.has("Flooding") || painted.has("Tray stack capacity") || painted.has("Duty"));
+        for (var page : List.of(Page.BASIC_INFO, Page.HYDRAULICS, Page.INTEGRITY)) {
+            assertFalse(draw(page, view, u, t).has("Set points refused"), "refusals stand on Solver");
+        }
+        var entries = settings(new OperationColumn.Input(view, false, u), t).rows().stream().map(r -> (Column.Field) r).toList();
+        var steam = entries.stream().filter(f -> f.key().equals("steam:0")).findFirst().orElseThrow();
+        assertTrue(steam.hint().contains("Accepted: 0.1000 mol/mol") && steam.hint().contains("Refused: the setpoint solve failed (no convergence)"));
+        var reflux = entries.stream().filter(f -> f.key().equals("reflux")).findFirst().orElseThrow();
+        assertFalse(reflux.hint().contains("Accepted"));
+    }
+
+    @Test
+    void conditionRowsKeepTheirShareMemberAndSeverity() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var view = loaded(designs().get(1));
+        var conditions = OperationColumn.conditions(view.conditions(), t);
+        assertEquals(1 + Arrays.stream(Condition.values()).filter(c -> c.rank != Condition.Rank.TRIP).count(), conditions.size());
         assertArrayEquals(new String[]{"Condition", "Share", "At"}, conditions.getFirst());
-        assertArrayEquals(new String[]{"Flooding", "80 %", "Tray 28"}, byName.get("Flooding"));
-        assertArrayEquals(new String[]{"High load", "100 %", "Tray 28"}, byName.get("High load"));
-        assertArrayEquals(new String[]{"Set points refused", "—", "—"}, byName.get("Set points refused"));
-        assertArrayEquals(new String[]{"Steam short", "95 %", "Steam 2"}, byName.get("Steam short"));
-        assertEquals("95 %", byName.get("Pumparound cooling short")[1], "the share of its duty a short cooler takes");
-        assertEquals(List.of(), OperationColumn.conditions(OperationView.idle(Phase.STOPPED, "STOPPED", s), t), "no table where nothing holds");
+        assertArrayEquals(new String[]{"Flooding", "80 %", "Tray 28"}, labelled(conditions, "Flooding"));
+        assertArrayEquals(new String[]{"High load", "100 %", "Tray 28"}, labelled(conditions, "High load"));
+        assertArrayEquals(new String[]{"Set points refused", "—", "—"}, labelled(conditions, "Set points refused"));
+        assertArrayEquals(new String[]{"Steam short", "95 %", "Steam 2"}, labelled(conditions, "Steam short"));
+        assertArrayEquals(new String[]{"Outlet full", "95 %", "Aqueous phase"}, labelled(conditions, "Outlet full"));
+        assertEquals("95 %", labelled(conditions, "Pumparound cooling short")[1]);
+        assertEquals(List.of(), OperationColumn.conditions(List.of(), t));
         assertEquals(Palette.RED, OperationColumn.colour(Condition.Rank.TRIP));
         assertEquals(Palette.WARN, OperationColumn.colour(Condition.Rank.LIMIT));
         assertEquals(Palette.MUTED, OperationColumn.colour(Condition.Rank.NOTICE));
-        // At the set feed of 28.7 mol/s: steam 0.05 mol/mol is 93 kg/h, a draw 0.155 mol/mol is 16.0 kmol/h, a pumparound -63 kJ/mol is -1.81 MW.
-        var absolutes = OperationColumn.absolutes(view, u, t);
-        assertArrayEquals(new String[]{"Set point", "Requested", "Accepted"}, absolutes.getFirst());
-        assertArrayEquals(new String[]{"Steam, kg/h", "93", "186"}, absolutes.get(1));
-        assertArrayEquals(new String[]{"Draw 1, kmol/h", "16.0", "32.0"}, absolutes.get(2));
-        assertArrayEquals(new String[]{"Pumparound 1, MW", "-1.81", "-0.90"}, absolutes.get(4));
-        assertArrayEquals(new String[]{"Set point", "At set feed"}, OperationColumn.absolutes(running(s, Phase.RUNNING), u, t).getFirst(), "one value where nothing was refused");
-        assertEquals(List.of(), OperationColumn.absolutes(running(setpoints(0, 0, 0, false), Phase.RUNNING), u, t), "no table without a ratio entry");
-        // The entry whose requested value the table in force does not hold shows the accepted one and the refusal's reason.
-        var rows = OperationColumn.rows(new OperationColumn.Input(view, false, u), t);
-        var steam = ((Column.Group) rows.get(1)).rows().stream().map(r -> (Column.Field) r).filter(f -> f.key().equals("steam:0")).findFirst().orElseThrow();
-        assertTrue(steam.hint().contains("Accepted: 0.1000 mol/mol") && steam.hint().contains("Refused: the setpoint solve failed (no convergence)"), steam.hint());
-        var reflux = ((Column.Group) rows.get(1)).rows().stream().map(r -> (Column.Field) r).filter(f -> f.key().equals("reflux")).findFirst().orElseThrow();
-        assertFalse(reflux.hint().contains("Accepted"), "an entry the table holds says nothing more");
     }
 
-    /** The DCS's column page (W6.2) places the same door in the console's page column: it fits there at every console size, narrowed for a bar too. */
     @Test
-    void theDoorFitsTheDcsColumnPage() {
+    void theSharedSettingsFitTheDcsColumnPage() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        for (int width = 300; width <= 760; width += 23)
+        var samples = inputs().stream().map(in -> OperationColumn.rows(in, t)).distinct().toList();
+        for (int width = 300; width <= 760; width += 23) {
             for (int height = 240; height <= 520; height += 70) {
-                var layout = ControlColumns.layout(width, height, true);
-                var area = layout.areas().getLast();
-                for (var in : inputs())
-                    for (boolean bar : new boolean[]{false, true}) {
-                        int w = bar ? area.w() - ScrollView.BAR - 4 : area.w();
-                        assertFits(Column.place(OperationColumn.rows(in, t), area.x(), area.y(), w, M, Column.Metrics.COMPACT), "DCS " + width + " by " + height + (bar ? " narrowed" : ""));
-                    }
+                var area = ControlColumns.layout(width, height, true).areas().getLast();
+                var narrowed = new Rect(area.x(), area.y(), area.w() - ScrollView.BAR - 4, area.h());
+                for (var settings : samples) {
+                    assertSettingsFit(settings, area);
+                    assertSettingsFit(settings, narrowed);
+                }
             }
+        }
     }
 
-    /** Before the first run a column that can run takes set points (W7): entries and Apply; a vacuum column keeps the design's meters. */
     @Test
-    void aColumnThatNeverRanTakesSetPoints() {
-        var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        var u = UNITS.getFirst();
-        var s = designs().get(1);
-        var idle = new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", s, true), false, u);
-        assertTrue(((Column.Group) OperationColumn.rows(idle, t).get(1)).rows().stream().allMatch(r -> r instanceof Column.Field));
-        assertTrue(OperationColumn.applies(idle, Map.of()));
-        var vacuum = new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s, false), false, u);
-        assertTrue(((Column.Group) OperationColumn.rows(vacuum, t).get(1)).rows().stream().allMatch(r -> r instanceof Column.Reading));
-        assertFalse(OperationColumn.applies(vacuum, Map.of()));
-    }
-
-    private static Map<String, Column.Button> footer(OperationColumn.Input in, HeatControlColumn.Texts t) {
-        var out = new LinkedHashMap<String, Column.Button>();
-        for (var b : OperationColumn.footerButtons(in, true, t)) out.put(b.key(), b);
-        return out;
-    }
-
-    /**
-     * WP8 of batch 2026-11-16-fouling-corrosion, layout B (owner, 2026-11-16): the integrity as a table on the glass after the
-     * last solve, the material in its heading, the trays' capacity and the wall left in %, the rate in mm/y; Clean on the
-     * footer between Close and Apply, acting only while the column stands and no command waits. The door holds neither. A
-     * column with no unit has no table and no Clean.
-     */
-    @Test
-    void theIntegrityGroupShowsTheWearAndCleanActsOnlyWhileTheColumnStands() {
-        var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        var u = UNITS.getFirst();
-        var s = designs().get(1);
-        var running = new OperationColumn.Input(running(s, Phase.RUNNING), false, u);
-        var wear = OperationColumn.wear(running.view(), t);
-        assertArrayEquals(new String[]{"Corrosion", "Carbon steel"}, wear.get(0));
-        assertArrayEquals(new String[]{"Tray capacity", "86 %"}, wear.get(1));
-        assertArrayEquals(new String[]{"Corrosion allowance left", "72 %"}, wear.get(2));
-        assertArrayEquals(new String[]{"Corrosion rate", "0.42 mm/y"}, wear.get(3));
-        assertSame(wear.getFirst()[0], OperationColumn.tables(running.view(), u, t).get(3).getFirst()[0], "the integrity fourth, after the last solve");
-        assertArrayEquals(wear.get(1), OperationColumn.tables(running.view(), u, t).get(3).get(1));
-        var idle = new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", s, true), false, u);
-        assertEquals(List.of(), OperationColumn.wear(idle.view(), t), "a column with no unit has no table");
-        // The door: Control and the set points only.
-        var run = OperationColumn.rows(running, t);
-        assertFalse(buttons(run).containsKey("clean"), "no Clean on the door");
-        assertTrue(run.stream().noneMatch(r -> r instanceof Column.Group g && g.title().equals("Integrity")), "no Integrity group on the door");
-        // The footer: Close, Clean, Apply.
-        assertEquals(List.of("close", "clean", "apply"), List.copyOf(footer(running, t).keySet()));
-        assertFalse(footer(running, t).get("clean").active(), "a running column is not cleaned");
-        assertTrue(footer(new OperationColumn.Input(stopped(s), false, u), t).get("clean").active(), "a column that stands is cleaned");
-        assertFalse(footer(new OperationColumn.Input(stopped(s), true, u), t).get("clean").active(), "not while a command waits");
-        assertEquals(List.of("close", "apply"), List.copyOf(footer(idle, t).keySet()), "a column with no unit has nothing to clean");
-        var conditions = OperationColumn.conditions(stopped(s), t);
-        assertEquals("Trays fouled", conditions.get(1)[0]);
-        assertEquals("60 %", conditions.get(1)[1], "the trays' capacity left");
-        assertEquals("Weeping", conditions.get(2)[0]);
-        assertEquals(Set.of(), t.missing);
-    }
-
-    /** The status reads the binding condition (W1): the lowest LIMIT names the limit, a refused set point reads as a refused solve, a rule A steam as every input cut. */
-    @Test
-    void theStatusReadsTheBindingCondition() {
+    void theStatusReadsTheBindingConditionAndRetainsTheEngineLine() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var s = setpoints(1, 1, 1, false);
         var feed = new OperationView(Phase.LIMITED, List.of(new Condition.Active(Condition.FEED_SHORT, .5), new Condition.Active(Condition.PRODUCT_FULL, .8, 2, "")), .5, null,
@@ -455,16 +1181,148 @@ public class OperationColumnTest {
         assertEquals("Limited: feed, 50 % of the feed", OperationColumn.status(feed, t).text());
         var refused = new OperationView(Phase.RUNNING, List.of(new Condition.Active(Condition.SETPOINT_REFUSED, "the setpoint solve failed (x), the table of 5 s ago kept")), 1, null,
                 "RUNNING", true, true, s, s, List.of(), List.of(), null);
-        assertEquals("Running; last solve failed", OperationColumn.status(refused, t).text());
+        assertEquals("Running", OperationColumn.status(refused, t).text());
         var ruleA = new OperationView(Phase.LIMITED, List.of(new Condition.Active(Condition.STEAM_SHORT, .3, 0, Condition.RULE_A)), .3, null,
                 "LIMITED: steam, 30 %", true, true, s, null, List.of(), List.of(), null);
         assertEquals("Limited: steam (Steam 1), 30 % of the feed, every input cut", OperationColumn.status(ruleA, t).text());
-        var outlet = new OperationView(Phase.LIMITED, List.of(new Condition.Active(Condition.PRODUCT_FULL, .45, 2, "")), .45, null,
-                "LIMITED: outlet, 45 %", true, true, s, null, List.of(), List.of(), null);
-        assertEquals("Limited: outlet (Product 3), 45 % of the feed", OperationColumn.status(outlet, t).text(), "the full outlet named as the conditions table names it");
+        var outlets = Map.of(new PortIndex(Port.OFF_GAS, 0), "Off-gas", new PortIndex(Port.SOUR_WATER, 0), "Aqueous phase",
+                new PortIndex(Port.DISTILLATE, 0), "Distillate", new PortIndex(Port.DRAW, 1), "Draw 2", new PortIndex(Port.BOTTOMS, 0), "Bottoms");
+        for (var entry : outlets.entrySet()) {
+            var condition = new Condition.Active(Condition.PRODUCT_FULL, .45, 2, "", entry.getKey());
+            var outlet = new OperationView(Phase.LIMITED, List.of(condition), .45, null,
+                    "LIMITED: outlet, 45 %", true, true, s, null, List.of(), List.of(), null);
+            assertEquals("Limited: outlet (" + entry.getValue() + "), 45 % of the feed", OperationColumn.status(outlet, t).text());
+            assertArrayEquals(new String[]{"Outlet full", "45 %", entry.getValue()}, OperationColumn.conditions(List.of(condition), t).getLast());
+        }
         var solving = new OperationView(Phase.RUNNING, List.of(new Condition.Active(Condition.OFF_TABLE, "composition")), 1, DriftBands.Trigger.COMPOSITION,
                 "RE-SOLVING: composition; RUNNING", true, true, s, null, List.of(), List.of(), null);
-        assertTrue(OperationColumn.status(solving, t).text().startsWith("Running; solving: "), OperationColumn.status(solving, t).text());
-        assertEquals(Set.of(), t.missing);
+        assertEquals("Running", OperationColumn.status(solving, t).text());
+        var limited = OperationColumn.status(running(s, Phase.LIMITED), t);
+        assertEquals("Limited: condenser, 86 % of the feed, every input cut", limited.text());
+        assertEquals("LIMITED: condenser, 86 %", limited.hint());
+    }
+
+    @Test
+    void solverReadoutAndStatusHoverRespectTheInformationLevel() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var conditions = List.of(
+                new Condition.Active(Condition.SETPOINT_REFUSED, "Setpoints refused: old table remains"),
+                new Condition.Active(Condition.ADVISORY, "THERMAL_FIT: ideal gas heat capacity; valid to 900 K"),
+                new Condition.Active(Condition.ADVISORY, "Warning: predicted tray flooding"),
+                new Condition.Active(Condition.ADVISORY, "Warning: tray 8 uses continued properties outside the package data range"));
+        String engine = ColumnStatus.line(true, conditions, 1, Double.NaN, Double.NaN);
+        var view = new OperationView(Phase.RUNNING, conditions, 1, null, engine, true, true,
+                setpoints(1, 1, 1, false), null, List.of(), List.of(), null);
+
+        assertEquals("RUNNING; Setpoints refused: old table remains; Warning: predicted tray flooding",
+                OperationColumn.status(view, t, InformationDetail.NORMAL).hint());
+        assertEquals(engine, OperationColumn.status(view, t, InformationDetail.DETAILED).hint());
+        var normal = draw(Page.SOLVER, view, UNITS.getFirst(), t, InformationDetail.NORMAL);
+        var detailed = draw(Page.SOLVER, view, UNITS.getFirst(), t, InformationDetail.DETAILED);
+        for (var painted : List.of(normal, detailed)) {
+            assertTrue(painted.has(conditions.get(0).text()));
+            assertTrue(painted.has(conditions.get(2).text()));
+        }
+        assertFalse(normal.has(conditions.get(1).text()));
+        assertTrue(detailed.has(conditions.get(1).text()));
+        assertFalse(normal.hasStartingWith("Warning: tray 8 uses continued properties"));
+        assertTrue(detailed.hasStartingWith("Warning: tray 8 uses continued properties"));
+    }
+
+    @Test
+    void normalStatusHidesAnAdvisoryTruncatedByTheWire() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        String note = "THERMAL_FIT: heat capacity model; analytic enthalpy relative to 298.15 K";
+        var conditions = List.of(new Condition.Active(Condition.ADVISORY, note));
+        String engine = "RUNNING; cooling water 10 kg/s; THERMAL_FIT: heat capacity model; analytic";
+        var view = new OperationView(Phase.RUNNING, conditions, 1, null, engine, true, true,
+                setpoints(0, 0, 0, false), null, List.of(), List.of(), null);
+        assertEquals("RUNNING; cooling water 10 kg/s", OperationColumn.status(view, t, InformationDetail.NORMAL).hint());
+        assertEquals(engine, OperationColumn.status(view, t, InformationDetail.DETAILED).hint());
+    }
+
+    private static Painted draw(Page page, OperationView view, OperationColumn.Units units, HeatControlColumn.Texts t) {
+        return draw(page, view, units, t, InformationDetail.NORMAL);
+    }
+
+    private static Painted draw(Page page, OperationView view, OperationColumn.Units units, HeatControlColumn.Texts t, InformationDetail detail) {
+        return draw(page, view, units, t, detail, Group.INPUT);
+    }
+
+    private static Painted draw(Page page, OperationView view, OperationColumn.Units units,
+                                HeatControlColumn.Texts t, InformationDetail detail, Group group) {
+        int width = 420;
+        return paint(OperationReadouts.layout(page, view, units, t, width, M, detail, group), width);
+    }
+
+    private static Painted paint(OperationReadouts.Reading reading, int width) {
+        var box = new Rect(0, 0, width, reading.height());
+        var painted = new Painted(box);
+        reading.draw(painted, box, 0, M);
+        return painted;
+    }
+
+    private record Word(String text, int x, int y) {
+    }
+
+    private static final class Painted implements Canvas {
+        private final Rect box;
+        private final List<Word> words = new ArrayList<>();
+        private final Set<Integer> fills = new HashSet<>();
+
+        private Painted(Rect box) {
+            this.box = box;
+        }
+
+        private boolean has(String text) {
+            return words.stream().anyMatch(word -> word.text().equals(text));
+        }
+
+        private boolean hasStartingWith(String text) {
+            return words.stream().anyMatch(word -> word.text().startsWith(text));
+        }
+
+        private Word word(String text) {
+            return words.stream().filter(word -> word.text().equals(text)).findFirst().orElseThrow();
+        }
+
+        private int y(String text) {
+            return word(text).y();
+        }
+
+        private OperationReadouts.StreamAction action(OperationReadouts.Reading reading, String label) {
+            var word = word(label);
+            return reading.actionAt(box, 0, word.x(), word.y());
+        }
+
+        @Override
+        public Measure measure() {
+            return M;
+        }
+
+        @Override
+        public void text(String text, int x, int y, int argb) {
+            assertTrue(new Rect(x, y, M.width(text), M.height()).inside(box), text + " leaves " + box);
+            words.add(new Word(text, x, y));
+        }
+
+        @Override
+        public void text(String text, float x, float y, float scale, int argb) {
+            fail("Readout text uses the player's font size");
+        }
+
+        @Override
+        public void fill(int x0, int y0, int x1, int y1, int argb) {
+            assertTrue(new Rect(x0, y0, x1 - x0, y1 - y0).inside(box), "a table rule leaves " + box);
+            fills.add(argb);
+        }
+
+        @Override
+        public void clip(Rect area) {
+        }
+
+        @Override
+        public void unclip() {
+        }
     }
 }

@@ -17,6 +17,23 @@ import static org.junit.jupiter.api.Assertions.*;
  * makes it new and it runs again. Fed at the atmosphere it is clean (σ near 6) and keeps its health.
  */
 class MachineHealthTest {
+    @Test void gasTurbineBooksBothFuelContaminantsOnlyForAcceptedExposure() {
+        var rig = new Rig(101325);
+        var fuelHealth = new MachineHealth(new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG)), device -> null, rig.coordinator, device -> device == 1,
+                device -> FlowControl.ControlValve.engine(), () -> new Wear.Settings(true, 1, 1));
+        fuelHealth.turbineFuel(1, 0, 20, 1, 0);
+        double oneSecond = rig.coordinator.time().seconds(20);
+        assertEquals(1 - oneSecond / 3600, fuelHealth.health(1), 1e-12);
+        assertEquals("LIQUID IN FUEL", fuelHealth.status(1));
+        fuelHealth.turbineFuel(1, 20, 40, 0, 1);
+        assertEquals(1 - 2 * oneSecond / 3600, fuelHealth.health(1), 1e-12);
+        assertEquals("SOLIDS IN FUEL", fuelHealth.status(1));
+        fuelHealth.turbineFuel(1, 40, 60, 0, 0);
+        assertEquals(1 - 2 * oneSecond / 3600, fuelHealth.facts().get(1L), 1e-12);
+        assertEquals("", fuelHealth.status(1));
+    }
+
+
     private final FluidThermodynamics model = FluidTestSupport.networkModel();
     private static final PipeResistance.Geometry FAT = new PipeResistance.Geometry(1, .1, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0);
     /** The pump's set flow, m³/s: its NPSH3 is 1.68 m at the 2-pole speed (Npsh.forDuty). */

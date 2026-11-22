@@ -35,7 +35,8 @@ public final class StillDoor {
      * A solid still's fuel slot as shown: the item's name (null for an empty slot), its count, and the fire left at the
      * firing it runs at (minutes, "—" while out), its hover's heat (GJ).
      */
-    public record Fuel(@Nullable String item, String count, String left, String heat) {
+    public record Fuel(@Nullable String item, String count, String left, String heat, boolean loadPending) {
+        public Fuel(@Nullable String item,String count,String left,String heat){this(item,count,left,heat,false);}
     }
 
     /**
@@ -52,28 +53,30 @@ public final class StillDoor {
         var rows = new ArrayList<Column.Row>();
         String heater = in.heater().key();
         var firing = new ArrayList<Column.Row>();
-        firing.add(new Column.Buttons(List.of(
+        String firingTitle = t.get("still_group.firing." + heater);
+        firing.add(new Column.Selector(firingTitle,
                 position("still_firing:off", t.get("heat_switch.off"), t.get("still_firing.off.hint." + heater), !in.firing(), in.canEdit()),
-                position("still_firing:on", t.get("heat_switch.on"), t.get("still_firing.on.hint." + heater), in.firing(), in.canEdit()))));
+                position("still_firing:on", t.get("heat_switch.on"), t.get("still_firing.on.hint." + heater), in.firing(), in.canEdit())));
         if (in.canEdit())
             firing.add(new Column.Field("stillFiring", t.get("still_field.firing." + heater), "%", t.get("still_field.firing." + heater + ".hint")));
         if (in.heldFiring() != null) firing.add(new Column.Paragraph(t.get("still_held", in.heldFiring() + " %"), Palette.ACCENT, t.get("still_held.hint")));
-        rows.add(new Column.Group(t.get("still_group.firing." + heater), t.get("still_group.firing." + heater + ".hint"), firing));
+        rows.add(new Column.Group(firingTitle, t.get("still_group.firing." + heater + ".hint"), firing));
         if (in.column()) {
             var valve = new ArrayList<Column.Row>();
-            valve.add(new Column.Buttons(List.of(
+            String refluxTitle = t.get("still_group.reflux");
+            valve.add(new Column.Selector(refluxTitle,
                     position("still_reflux:closed", t.get("still_reflux.closed"), t.get("still_reflux.closed.hint"), !in.open(), in.canEdit()),
-                    position("still_reflux:open", t.get("still_reflux.open"), t.get("still_reflux.open.hint"), in.open(), in.canEdit()))));
+                    position("still_reflux:open", t.get("still_reflux.open"), t.get("still_reflux.open.hint"), in.open(), in.canEdit())));
             if (in.canEdit()) valve.add(new Column.Field("stillReflux", t.get("still_field.reflux"), "", t.get("still_field.reflux.hint")));
             if (in.heldReflux() != null) valve.add(new Column.Paragraph(t.get("still_held", in.heldReflux()), Palette.ACCENT, t.get("still_held.hint")));
-            rows.add(new Column.Group(t.get("still_group.reflux"), t.get("still_group.reflux.hint"), valve));
+            rows.add(new Column.Group(refluxTitle, t.get("still_group.reflux.hint"), valve));
         }
         var fuel = in.fuel();
         if (fuel != null) {
             var slot = new ArrayList<Column.Row>();
             slot.add(new Column.Buttons(List.of(
                     new Column.Button("still_fuel:load", t.get("still_fuel.load"), in.canEdit(), t.get("still_fuel.load.hint")),
-                    new Column.Button("still_fuel:unload", t.get("still_fuel.unload"), in.canEdit() && fuel.item() != null, t.get("still_fuel.unload.hint")))));
+                    new Column.Button("still_fuel:unload", t.get("still_fuel.unload"), in.canEdit() && (fuel.item() != null || fuel.loadPending()), t.get("still_fuel.unload.hint")))));
             // What the slot holds follows the player's loading and the fire; the screen rebuilds when the item changes.
             slot.add(fuel.item() == null ? new Column.Line(t.get("still_fuel.empty"), Palette.MUTED) : new Column.Paragraph(fuel.item(), Palette.TEXT, null));
             slot.add(new Column.Reading("still:fuel_count", t.get("still_fuel.count"), fuel.count(), "", t.get("still_fuel.count.hint")));

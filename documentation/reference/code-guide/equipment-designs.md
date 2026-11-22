@@ -14,7 +14,7 @@ Up: [code guide](README.md). Shapes, cells and collision: [equipment-geometry.md
 
 Every kind but the drum and the column has one design, a `UnitDesign`, found by `UnitDesign.of(kind)`. A design states its constant sizes, constructor rows and moving parts in one `Sizes` record, its declared layout revision with them; it overrides only what it computes, and its `build` draws the unit with the shared kit, `ProcessUnit`. A design uses the kit, never another design's file. Machines carry a design point (`MachineDuty`), a fact of their shape. A column is laid out by its trays (`ColumnTrays`) and dressed by `ColumnStructure` (cladding, platforms, ladders, davit, process nozzles); its component design (`ColumnComponents`) says what its plant needs, and `ColumnDesign` is what a process simulator saves or sends. `UnitRatings` holds the datasheet and sizing ratings the kit, the designs, `HeatSides`, `UnitDesign` and the sizing classes share.
 
-The cabin and vertical heaters use braced supports and an underfloor fuel manifold with joined corners. The manifold uses the plain pipe finish.
+The cabin and vertical heaters use braced supports and an underfloor fuel manifold with joined corners. Its metal pipes and fittings share the native pipeline satin pass.
 
 ## Class map
 
@@ -54,7 +54,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `MotorDesign`, `GearboxDesign` | Motor and generator (terminal box = FE port); a parallel-shaft gearbox | 223, 161 |
 | `VacuumPumpDesign`, `EjectorDesign` | Liquid ring and dry screw vacuum pumps (models from `VacuumPump`); a steam ejector | 286, 119 |
 | `PlungerPumpDesign` | A triplex plunger pump (models from `PlungerPump`, size the model's number): a monoblock on its base with its power end, cradle, cover, dampener and riser | 224 |
-| `PrimeMoverDesign` | A combustion engine or a gas turbine package (models from `PrimeMover`), its own exhaust stack and coil | 563 |
+| `PrimeMoverDesign` | V-bank combustion engines with end radiators and guarded animated fans. Exposed gas turbine packages have an integral stack and optional steam heat recovery. Both exhaust layouts use the same stack geometry for a given duty. | |
 | **Other units** | | |
 | `BatchStillDesign`, `BatchStillOptions` | A batch still (`StillPlan`, `FUEL_BORE`) and its options, a fact of its shape | 475, 107 |
 | `FlareStackDesign`, `ChimneyDesign` | An elevated flare by its tip; a steel stack or a brick chimney | 81, 159 |
@@ -93,7 +93,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 - Sound (`UnitDesign.soundGain`): a running loop's gain over the size range times the speed share to `SPEED_EXPONENT`; `soundPitch` from the rpm over the loop's (`PUMP_LOOP_RPM`, `MOTOR_LOOP_RPM`).
 - Air cooler bays (`AirCoolerDesign`, `UnitRatings`): face = `finWidth` (bay - 0.22 m, - 0.12 m more with two bundles above `ONE_BUNDLE` 3 m) × (length - 1 - header); 1 to 3 fans (`fans`); a width's lengths run from `minLength` to `maxLength`, every one with fans over `FAN_COVERAGE` (1.5 m to 6 m long, 2 m to 9, 2.5 m to 10, 3 m and wider to `MAX_BAY_LENGTH` 12); least support max(3, ceil(0.6 D + 0.2 + 0.4 D + 0.35 min(D, 0.9))), default max(4, least); a bay longer than `POST_SPAN` 6 m has a post line at its middle; a two-bundle bay's posts and beams are `WIDE_POST` 0.3 m; fans above `SPEED_FAN` 2.35 m turn at its tip speed (`fanSpeed`).
 - Motion (`ProcessUnit`): `FAN_SPEED`, `PUMP_SPEED`, `CRANK_SPEED`; `MOTION_PERIOD` holds whole turns of every speed. Kinds whose `moves` is true have parts the client turns ([client-rendering.md](client-rendering.md)).
-- `ConverterDesign.rated` is one tank's volume in `TURNOVER` seconds.
+- The converter's tank width sets shell height to 1.2 times the width, rounded to a whole metre with a 2 m minimum. `ConverterDesign.rated` is one tank's volume in `TURNOVER` seconds. In the constructor, an air cooler's bay width also sets its two-to-one bay length and default fan support. New vertical and cabin heaters also follow one constructor dimension. Their derived radiant heights and lengths are shared with Auto and Manual simulator sizing. Existing shape records keep their explicit dimensions.
 - Machine design point lists: `MachineDuty.POWERS`, `MOTOR_POWERS` (IEC), `EXHAUSTS`; `speed` is 50 Hz synchronous.
 - Machine size limits (kW in the code): `MachineDuty.MAX_GENERATOR` 400 MW (`GENERATOR_POWERS`); `MachineDuty.MAX_TURBINE` 300 MW (`TURBINE_POWERS`, from 55 kW), one casing to `SteamTurbineDesign.SINGLE_CASING` 45 MW and tandem casings above. A turbine expands straight through its sections (`SteamTurbineDesign.front`, `sections`; batch 2026-11-15-equipment-visual-design): HP or VHP steam through HP, MP and LP, MP through MP and LP, LP (`MachineDuty.Steam.LP`, 4.5 bar) through LP, to an exhaust of `MachineDuty.TURBINE_EXHAUSTS` (10 to 350 kPa, below the LP header); a saved back pressure keeps loading with fewer sections by the same rule. Up to 45 MW the sections are barrels of one casing (`SteamTurbineTrain.barrelStart`, each as long as its share of `drops`); above it, separate casings on one shaft joined by crossover legs. An LP-class turbine above 45 MW has no HP steam chest or trip-and-throttle valve: a single flow is an inlet belt and a casing flaring to 0.6 Dc with the exhaust hood (`SteamTurbineTrain.hood`: a ribbed box under an arched cover) at the rear only, a double flow the hood over its whole length; one inlet riser with a butterfly valve on the shaft line and a short exhaust neck on the hood's top (`SteamTurbineDesign.lpNozzles`). A unit's cells are the cells its facets reach, so a drawing change can move a layout row although no solid changed; a two-pole generator above `ProcessUnit.TURBO_GENERATOR` 20 MW is drawn as a turbo-generator.
 
@@ -129,4 +129,4 @@ Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe 
 - `withTrays` and `withFeed` drop a column's components; `withComponents(null)` drops its operating point.
 - New kinds join the simulator (`FlowsheetCatalog`), the reference items and pages (`EquipmentInfoCoverageTest`, `GuideCoverageTest`, [tutorial.md](tutorial.md)); a renamed kind needs a `ShapeRepair` alias and an item alias.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `2ecd25052`, 2026-11-22.

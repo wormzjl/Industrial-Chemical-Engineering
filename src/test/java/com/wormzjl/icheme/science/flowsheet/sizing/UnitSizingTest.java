@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.flowsheet.sizing;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 import com.wormzjl.icheme.science.machine.Npsh;
 import org.junit.jupiter.api.Test;
@@ -290,17 +291,20 @@ final class UnitSizingTest {
 
     private static List<AirCoolerSizing.Size> banks() {
         var sizes = new ArrayList<AirCoolerSizing.Size>();
-        for (var bay : ProcessUnit.bays())
-            for (int parallel = 1; parallel <= 6; parallel++) for (int series = 1; series <= 4; series++) sizes.add(new AirCoolerSizing.Size(bay[0], (int) bay[1], new ProcessUnit.Bank(parallel, series), 1));
+        for (double width : UnitDesign.of(EquipmentShape.Kind.AIR_COOLER).sizes())
+            for (int parallel = 1; parallel <= 6; parallel++) for (int series = 1; series <= 4; series++)
+                sizes.add(new AirCoolerSizing.Size(width, (int) Math.round(2 * width), new ProcessUnit.Bank(parallel, series), 1));
         return sizes;
     }
 
     @Test void anAirCoolerTakesTheLeastFaceWithinItsDrop() {
         var choice = AirCoolerSizing.auto(E_102);
         var size = choice.size();
+        assertEquals(2 * size.width(), size.length());
         assertEquals(Lamp.GREEN, choice.rating().lamp());
         assertEquals(AirCoolerSizing.rate(E_102, size), choice.rating(), "Fixed reads the same limits");
         for (var other : banks()) {
+            assertNotNull(UnitSize.built(other), other.toString());
             if (other.surface() < SPARE * E_102.needed()) continue;
             if (other.face() < size.face()) assertNotEquals(Lamp.GREEN, AirCoolerSizing.rate(E_102, other).lamp(), other.toString());
             if (other.face() == size.face()) assertTrue(other.bank().bays() >= size.bank().bays(), "its fewest bays");
@@ -308,7 +312,7 @@ final class UnitSizingTest {
     }
 
     @Test void oneStepDownFailsItsSurfaceAndAThickLiquidItsDrop() {
-        var down = AirCoolerSizing.rate(E_102, new AirCoolerSizing.Size(2, 5, new ProcessUnit.Bank(5, 4), 1));
+        var down = AirCoolerSizing.rate(E_102, new AirCoolerSizing.Size(2, new ProcessUnit.Bank(5, 4), 1));
         assertEquals(Lamp.RED, down.lamp());
         assertSame(Limit.AIR_COOLER_SURFACE, down.closest().limit());
         var thick = new AirCoolerSizing.Load(liquid(150, 800, .2), 400, 45, null, 0);
@@ -352,11 +356,11 @@ final class UnitSizingTest {
     @Test void aHeaterTakesTheLeastDutyThatHoldsTheSpare() {
         var load = new HeaterSizing.Load(86.2, null);
         var choice = HeaterSizing.auto(load, null);
-        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12, 45), choice.size(), "11 × 41 m held the bare 86.2 MW before S4c");
+        assertEquals(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12, 48), choice.size(), "11 × 45 m does not hold the spare");
         assertTrue(choice.size().held() >= SPARE * load.duty());
         assertEquals(Lamp.GREEN, choice.rating().lamp());
         assertEquals(HeaterSizing.rate(load, choice.size()), choice.rating(), "Fixed reads the same limits");
-        var down = HeaterSizing.rate(load, new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 40));
+        var down = HeaterSizing.rate(load, new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 10));
         assertEquals(Lamp.RED, down.lamp(), "one step under the bare need's least");
         assertSame(Limit.HEATER_DUTY, down.closest().limit());
     }
@@ -382,14 +386,14 @@ final class UnitSizingTest {
     }
 
     @Test void aHeaterReadsItsSpareOnlyOnceThePathGivesIt() {
-        var size = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 41);
+        var size = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11);
         assertNull(HeaterSizing.rate(new HeaterSizing.Load(86.2, null), size).reading(Limit.HEATER_SPARE));
         assertEquals(Lamp.RED, HeaterSizing.rate(new HeaterSizing.Load(86.2, -.1), size).lamp());
         assertEquals(Lamp.GREEN, HeaterSizing.rate(new HeaterSizing.Load(86.2, 0.), size).lamp());
     }
 
     @Test void aHeaterTheConstructorRefusesIsRed() {
-        var rating = HeaterSizing.rate(new HeaterSizing.Load(86.2, null), new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11.5, 41));
+        var rating = HeaterSizing.rate(new HeaterSizing.Load(86.2, null), new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11.5));
         assertEquals(Lamp.RED, rating.lamp());
         assertSame(Limit.UNIT_SHAPE, rating.closest().limit());
     }
@@ -486,7 +490,7 @@ final class UnitSizingTest {
 
     /** A Fixed size between the need and the spare holds the need, so its lamp is green; the spare is only Auto's order. */
     @Test void aFixedSizeBetweenTheNeedAndTheSpareIsGreen() {
-        var heater = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11, 41);
+        var heater = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11);
         assertTrue(heater.held() >= 86.2 && heater.held() < SPARE * 86.2);
         assertEquals(Lamp.GREEN, HeaterSizing.rate(new HeaterSizing.Load(86.2, null), heater).lamp());
         var between = exchangers().stream().filter(size -> size.surface() >= E_101.needed() && size.surface() < SPARE * E_101.needed() && ExchangerSizing.rate(E_101, size).lamp() == Lamp.GREEN).findFirst();
@@ -495,10 +499,9 @@ final class UnitSizingTest {
     }
 
     private static List<HeaterSizing.Size> verticals() {
-        var design = com.wormzjl.icheme.science.equipment.UnitDesign.of(EquipmentShape.Kind.VERTICAL_HEATER);
         var sizes = new ArrayList<HeaterSizing.Size>();
         for (double size : UnitSize.grid(EquipmentShape.Kind.VERTICAL_HEATER))
-            for (int length = design.minLength(size); length <= design.maxLength(size); length++) sizes.add(new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, size, length));
+            sizes.add(new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, size));
         sizes.sort(java.util.Comparator.comparingDouble(HeaterSizing.Size::held));
         return sizes;
     }

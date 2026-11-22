@@ -21,6 +21,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
@@ -29,13 +30,18 @@ import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerType;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,15 +75,33 @@ public final class GuiPrototypes {
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        // The scrollbar state and context sheets use the shipped panel kit.
+        if (System.getProperty("only", "").startsWith("scrollbar")) {
+            ScrollbarRender.sheets(out);
+            return;
+        }
         // The valve's Sensor option sheets alone (they need no material catalog).
         if (System.getProperty("only", "").startsWith("valve-sensor")) {
             valveSensorSheets(out);
             return;
         }
-        // The pollution map sheets alone need no material catalog either.
-        var all = System.getProperty("only", "").startsWith("pollution-map") ? pollutionMap() : prototypes();
+        if (System.getProperty("only", "").startsWith("column-operation-design")) {
+            ColumnOperationDesign.render(out);
+            return;
+        }
+        String only = System.getProperty("only", "");
+        // A focused render can skip the unrelated equipment fixtures.
+        List<Prototype> all;
+        if (only.startsWith("pollution-map")) all = pollutionMap();
+        else if (only.startsWith("boundary-overview-built")) all = BoundaryOverviewRender.sheets();
+        else if (only.startsWith("process-equipment-overview-")) all = ProcessEquipmentOverviewRender.sheets();
+        else if (only.startsWith("cooling-overview-built")) all = CoolingOverviewRender.sheets();
+        else if (only.startsWith("furnace-overview-built")) all = FurnaceOverviewRender.sheets();
+        else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
+        else if (only.startsWith("exchanger-overview")) all = ExchangerOverviewPrototypes.sheets();
+        else all = prototypes();
         for (var p : all) {
-            if (!p.file().startsWith(System.getProperty("only", ""))) continue;
+            if (!p.file().startsWith(only)) continue;
             var titles = new ArrayList<>(List.of("Light panel (3a)", "Dark panel (3c)"));
             var pages = new ArrayList<>(List.of(render(p, PanelSkin.LIGHT, false), render(p, PanelSkin.DARK, false)));
             if (p.scrolls()) {
@@ -97,6 +121,14 @@ public final class GuiPrototypes {
         out.addAll(List.of(pipelineTool(), gauge(), thermometer(), vessel(), unit()));
         out.addAll(alarmBeacons());
         out.addAll(OperationPrototypes.operation());
+        out.addAll(EquipmentOverviewPrototypes.sheets());
+        out.addAll(StorageOverviewPrototypes.sheets());
+        out.addAll(VesselOverviewRender.sheets());
+        out.addAll(BoundaryOverviewRender.sheets());
+        out.addAll(ProcessEquipmentOverviewRender.sheets());
+        out.addAll(CoolingOverviewRender.sheets());
+        out.addAll(FurnaceOverviewRender.sheets());
+        out.addAll(ExchangerOverviewPrototypes.sheets());
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
@@ -106,10 +138,10 @@ public final class GuiPrototypes {
         out.addAll(plunger());
         out.addAll(createCoupling());
         out.addAll(controlPanels());
-        out.addAll(firedHeater());
         out.addAll(separator());
         out.addAll(separation());
         out.addAll(flareStack());
+        out.addAll(heaterConstructors());
         out.addAll(batchStill());
         out.addAll(fluidConverter());
         out.addAll(blanketValve());
@@ -242,7 +274,7 @@ public final class GuiPrototypes {
                 new Still("batch-still-electric-dry", StillDoor.Heater.ELECTRIC, false, null, null, "BOIL DRY", Palette.RED,
                         List.of(meter("still_pot_temperature", "236.0", "°C"), new DeviceColumn.Meter("still_head_temperature", "198.3", "°C", TEXTS.get("still_head_temperature.hint")),
                                 new DeviceColumn.Meter("still_level", "0.03", "m", TEXTS.get("still_level.hint", "4.0")), new DeviceColumn.Meter("still_heat", "0.0", "kW", TEXTS.get("still_heat.hint", "32.0", "100.0"))),
-                        new DeviceColumn.Power("0.0", "0", "100")));
+                        new DeviceColumn.Power("0.0", "0")));
         for (var s : stills) {
             var door = StillDoor.rows(new StillDoor.Input(s.heater(), true, true, s.column(), true, s.held(), null, s.fuel()), TEXTS);
             var input = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
@@ -301,27 +333,24 @@ public final class GuiPrototypes {
         return out;
     }
 
-    /**
-     * A fired heater's radiant coil page on a short fuel supply (batch 2026-11-09-furnace-fuel-power): its coil rows, then
-     * the burners' fuel flow, the heat fired against the heat asked for, and the combustion-air fans' draw.
-     */
-    static List<Prototype> firedHeater() {
-        var input = new DeviceColumn.Input(Kind.HEAT_SIDE, true, true, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                phases("volume", 0, 1, 0, 0), List.of(meter("temperature", "50.0", "°C"), meter("throughput", "1995.0", "kmol/h"),
-                meter("outlet_temperature", "112.4", "°C"), new DeviceColumn.Meter("duty", "1598.0", "kW", TEXTS.get("duty.fired")),
-                meter("set_temperature", "170.0", "°C"), new DeviceColumn.Meter("duty_available", "3500.0", "kW", TEXTS.get("duty_available.hint")),
-                new DeviceColumn.Meter("fuel_flow", "204.1", "kg/h", TEXTS.get("fuel_flow.hint", "50.0 MJ/kg")),
-                new DeviceColumn.Meter("fuel_fired", "2836.0", "kW", TEXTS.get("fuel_fired.hint", "6213.0 kW")),
-                new DeviceColumn.Meter("burner_fans", "2.3", "kW", TEXTS.get("burner_fans.hint"))));
-        return List.of(devicePage("fired-heater-low-fuel", WINDOW[0], WINDOW[1], input, (d, s) -> {
-            d.title("Fired heater, radiant coil");
-            d.name("H-101", true);
-            d.tabs(0, "Overview", "Control", "Datasheet");
-            d.status(Door.tr("gui.icheme.fluid.flowing") + " · LOW FUEL", Palette.RED);
-            var box = device(d, input, DeviceColumn.rows(input, TEXTS), Map.of());
-            contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol/h"}, new String[]{"Water", "100.0", "1995"}));
-            d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-        }));
+    private static List<Prototype> heaterConstructors() {
+        var out = new ArrayList<Prototype>();
+        for (var form : List.of(VesselPlacement.Form.VERTICAL_HEATER, VesselPlacement.Form.CABIN_HEATER)) {
+            var sizes = com.wormzjl.icheme.science.equipment.ConstructorDefaults.sizes(form);
+            var design = UnitDesign.of(form.kind());
+            var outlet = new ConstructorColumn.Outlet(1, 0, STANDING);
+            var page = ConstructorColumn.design(new ConstructorColumn.Design(form, sizes.diameter(), sizes.length(),
+                    design.defaultSupport(sizes.diameter(), sizes.length()), 0, 0, 0, ProcessUnit.Bank.ONE,
+                    null, outlet, 16, com.wormzjl.icheme.science.equipment.TowerBank.ONE), DIALOG);
+            var shape = EquipmentShape.unit(form.kind(), sizes.diameter(), sizes.length(), EquipmentShape.Heading.NORTH, 3);
+            var held = design.held(shape);
+            String status = DIALOG.get(CONSTRUCTOR + held.key(), held.args());
+            String type = form == VesselPlacement.Form.VERTICAL_HEATER ? "vertical" : "cabin";
+            String title = form == VesselPlacement.Form.VERTICAL_HEATER ? "Vertical heater" : "Cabin heater";
+            out.add(new Prototype("equipment-constructor-heater-" + type, 464, 254,
+                    (d, theme) -> constructorDoor(d, page, title, "change", status, Palette.ACCENT, Map.of()), true));
+        }
+        return out;
     }
 
     /** Two raised alarms (batch 2026-11-09-furnace-fuel-power): the alarms group is last on a DCS's controller list and a controller box's loop page. */
@@ -481,7 +510,7 @@ public final class GuiPrototypes {
     /** The contents' phase tabs as the device screen names them ({@code DeviceColumn.phaseKey}, the dense row's "Dense"), then the table. */
     static void denseContents(Door d, Rect box, int phase, int dense, List<String[]> table) {
         int n = 4, tw = (box.w() - 3 * (n - 1)) / n;
-        for (int i = 0; i < n; i++) d.skin.button(d.c, new Rect(box.x() + i * (tw + 3), box.y(), tw, 16), TEXTS.get("phase_tab." + DeviceColumn.phaseKey(i, false, dense)), i == phase ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        for (int i = 0; i < n; i++) d.skin.button(d.c, new Rect(box.x() + i * (tw + 3), box.y(), tw, 16), DeviceColumn.phaseTab(DeviceColumn.phaseKey(i, dense), tw, d.c.measure(), TEXTS), i == phase ? Skin.Press.CURRENT : Skin.Press.REST, false);
         d.table(new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20), new int[]{box.w() - 120, 60, 60}, table);
     }
 
@@ -642,6 +671,9 @@ public final class GuiPrototypes {
             } else if (p.row() instanceof Column.Wide wide) {
                 var r=p.slots().get(wide.key());
                 if(view.visible(r))d.skin.field(d.c,view.onScreen(r),drafts.getOrDefault(wide.key(),""),"",false);
+            } else if (p.row() instanceof Column.Selector selector) {
+                var r = p.slots().get(selector.key());
+                if (view.visible(r)) drawSelector(d, selector, view.onScreen(r));
             } else if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) {
                     var r = p.slots().get(spec.key());
@@ -1047,6 +1079,13 @@ public final class GuiPrototypes {
     static final ColumnTrays ASSEMBLY = new ColumnTrays(20, 10, List.of(6), List.of(), List.of(new ColumnTrays.Pumparound(8, 6)),
             new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, true));
 
+    static final ColumnTrays SIZED_ASSEMBLY = ASSEMBLY.withDesignSpecs(new ColumnDesignSpecs(Map.of(
+            ColumnBlueprint.REFLUX_PUMP, new ColumnDesignSpecs.Part(EquipmentShape.Kind.PUMP, null, Metallurgy.STAINLESS_STEEL,
+                    Map.of(Value.COUNT, 1., Value.DISCHARGE_BORE, .15, Value.DESIGN_FLOW, 152.4, Value.HEAD, 42.1,
+                            Value.NPSH, 2.8, Value.SPEED, 2950., Value.SHAFT_POWER, 21.8e3, Value.MOTOR_RATING, 30e3)),
+            ColumnBlueprint.CONDENSER, new ColumnDesignSpecs.Part(EquipmentShape.Kind.EXCHANGER, ExchangerType.CROSSFLOW,
+                    Metallurgy.STAINLESS_STEEL, Map.of(Value.COUNT, 1., Value.DIAMETER, 2., Value.TUBE_LENGTH, 6., Value.TOTAL_AREA, 1800.)))));
+
     /**
      * S3b: the same column asking for three condenser shells, two kettles and two shells on its PA cooler. Two condenser shells
      * stand in parallel (a count fault), the kettles are in place, and one PA cooler shell is another size.
@@ -1093,7 +1132,9 @@ public final class GuiPrototypes {
     /** Nothing selected after a check; then the reflux pump selected while the next check is queued; then S3b's members in parallel, the condenser selected. */
     static List<Prototype> assembly() {
         return List.of(new Prototype("assembly", 464, 254, (d, s) -> assemblyDoor(d, null, false)),
-                new Prototype("assembly-selected", 464, 254, (d, s) -> assemblyDoor(d, ColumnBlueprint.REFLUX_PUMP, true)),
+                new Prototype("assembly-selected", 464, 254, (d, s) -> assemblyDoor(d, SIZED_ASSEMBLY, assemblyReport(), ColumnBlueprint.REFLUX_PUMP, true), true),
+                new Prototype("assembly-selected-small", 320, 240, (d, s) -> assemblyDoor(d, SIZED_ASSEMBLY, assemblyReport(), ColumnBlueprint.REFLUX_PUMP, false), true),
+                new Prototype("assembly-condenser-specs", 464, 254, (d, s) -> assemblyDoor(d, SIZED_ASSEMBLY, assemblyReport(), ColumnBlueprint.CONDENSER, false), true),
                 // At a 1600 by 900 window's size, where the block's labels draw (scale 0.5 and up).
                 new Prototype("assembly-wide", 760, 400, (d, s) -> assemblyDoor(d, ASSEMBLY, assemblyReport(), ColumnBlueprint.REFLUX_PUMP, false)),
                 new Prototype("assembly-member-counts", 760, 400, (d, s) -> assemblyDoor(d, COUNTED, countedReport(), ColumnBlueprint.CONDENSER, false)),
@@ -1159,15 +1200,12 @@ public final class GuiPrototypes {
         // The door column, narrowed for its bar where it is taller than its area (KitDoor).
         String name = selected == null ? null : AssemblyColumn.text(diagram.part(selected).name(), t);
         // N1 (the owner 2026-11-03): a player who may build names the column in the title strip, sent with the footer's Apply.
-        var rows = AssemblyColumn.rows(AssemblyColumn.input(slots.size(), report, queued, name, selected != null), t);
-        var door = AssemblyColumn.area(d.w, d.h);
-        int tall = Column.place(rows, door.x(), door.y(), door.w(), d.m, Column.Metrics.COMPACT).bounds().h();
-        d.column(rows, door.x(), door.y(), tall > door.h() ? door.w() - ScrollView.BAR - 4 : door.w(), Map.of());
+        var spec = selected == null ? null : trays.designSpecs().parts().get(selected);
+        var rows = AssemblyColumn.rows(AssemblyColumn.input(slots.size(), report, queued, name, spec), t);
+        doorColumn(d, rows, AssemblyColumn.area(d.w, d.h), Map.of(), selected == null ? "assembly" : "assembly selected");
         var footer = AssemblyColumn.footer(d.w, d.h, 3);
         var keys = AssemblyColumn.footerButtons(true, t);
         for (int i = 0; i < keys.size(); i++) d.skin.button(d.c, footer.get(i), keys.get(i).text(), keys.get(i).key().equals("apply") ? Skin.Press.PRIMARY : Skin.Press.REST, false);
-        if (d.skin == PanelSkin.LIGHT)
-            System.out.printf(java.util.Locale.ROOT, "%-24s column %3d px in a %d px view%n", "assembly" + (selected == null ? "" : " selected"), tall, door.h());
     }
 
     // ---- The equipment constructor: the shipped ConstructorColumn on its door left of the world (GUI_REVIEW.md order 3) ----
@@ -1448,6 +1486,9 @@ public final class GuiPrototypes {
             if (p.row() instanceof Column.Field f) {
                 var r = p.slots().get(f.key());
                 if (view.visible(r)) d.skin.field(d.c, view.onScreen(r), drafts.getOrDefault(f.key(), ""), "", false);
+            } else if (p.row() instanceof Column.Selector selector) {
+                var r = p.slots().get(selector.key());
+                if (view.visible(r)) drawSelector(d, selector, view.onScreen(r));
             } else if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) {
                     var r = p.slots().get(spec.key());
@@ -1464,6 +1505,10 @@ public final class GuiPrototypes {
     }
 
     /** A composition on the glass: the phase tabs latched, the table. */
+    private static void drawSelector(Door d, Column.Selector selector, Rect slot) {
+        RotarySwitch.draw(d.c, d.skin, slot, selector.state(false), selector.off().text(), selector.on().text(), false);
+    }
+
     static void contents(Door d, Rect box, int phase, List<String[]> table) {
         String[] phases = {"Org", "Aq", "Gas", "Solid"};
         int n = phases.length, tw = (box.w() - 3 * (n - 1)) / n;
@@ -2016,6 +2061,7 @@ public final class GuiPrototypes {
             for (var p : column.rows()) {
                 if (p.row() instanceof Column.Field f) skin.field(c, p.slots().get(f.key()), values.getOrDefault(f.key(), ""), "off", false);
                 else if (p.row() instanceof Column.Wide wide) skin.field(c, p.slots().get(wide.key()), values.getOrDefault(wide.key(), ""), "", false);
+                else if (p.row() instanceof Column.Selector selector) drawSelector(this, selector, p.slots().get(selector.key()));
                 else if (p.row() instanceof Column.Buttons b)
                     for (var spec : b.buttons())
                         skin.button(c, p.slots().get(spec.key()), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);

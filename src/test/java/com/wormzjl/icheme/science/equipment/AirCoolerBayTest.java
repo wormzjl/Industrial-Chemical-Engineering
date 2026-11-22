@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.equipment;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.client.model.ReflectionMesh;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
@@ -14,6 +15,63 @@ import org.junit.jupiter.api.Test;
  */
 class AirCoolerBayTest {
     private static final UnitDesign DESIGN = UnitDesign.of(Kind.AIR_COOLER);
+
+    @Test
+    void connectedNecksKeepTheirFullSeatInsideTheHeader() {
+        for (var bank : new ProcessUnit.Bank[]{ProcessUnit.Bank.ONE, new ProcessUnit.Bank(2, 2)}) {
+            var shape = EquipmentShape.designed(Kind.AIR_COOLER, 3, 4, Heading.EAST, 4, bank, 0);
+            double bottom = shape.support() - .05, top = bottom + ProcessUnit.HEADER_HEIGHT;
+            double stub = .1 + .04 * 3;
+            for (int k = 0; k < shape.nozzles().size(); k++) {
+                var nozzle = shape.nozzles().get(k);
+                boolean inlet = nozzle.role() == EquipmentShape.Role.PROCESS_INLET;
+                double radius = nozzle.defaultOd() / 2;
+                double seat = inlet ? (bank.parallel() == 1 ? top - .03 : top + .1 + radius) : bottom + .05 + stub / 2;
+                var centre = shape.transform().point(nozzle.base());
+                for (double outside : new double[]{0, .125, PipeSizes.MAX_OUTSIDE}) {
+                    var sizes = new double[shape.nozzles().size()];
+                    sizes[k] = outside;
+                    double first = Double.POSITIVE_INFINITY, seatRadius = 0;
+                    for (var cell : ShapeRasterizer.nozzleCells(shape, k)) {
+                        long codes = ShapeRasterizer.cellCodes(shape, cell, sizes);
+                        var key = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z(), codes);
+                        // LOW keeps just the nozzle in the chunk mesh, separate from the fixed header.
+                        for (var polygon : ShapeRasterizer.chunkSurface(key, RenderDetail.LOW)) {
+                            if (polygon.material() != Mesh.Material.PIPE) continue;
+                            var points = polygon.positions();
+                            for (int i = 0; i < points.length; i += 3) {
+                                double y = cell.y() + points[i + 1];
+                                first = Math.min(first, nozzle.sign() * y);
+                                if (Math.abs(y - seat) < 1e-7)
+                                    seatRadius = Math.max(seatRadius, Math.hypot(cell.x() + points[i] - centre[0],
+                                            cell.z() + points[i + 2] - centre[2]));
+                            }
+                        }
+                    }
+                    String port = bank + " " + nozzle.role() + " connected OD " + outside;
+                    assertEquals(nozzle.sign() * seat, first, 1e-7, port);
+                    assertEquals(radius, seatRadius, 1e-7, port);
+                }
+            }
+        }
+    }
+
+    @Test
+    void fixedProcessPipesAndFlangeHardwareReflectAtBothDetailLevels() {
+        var shape = EquipmentShape.designed(Kind.AIR_COOLER, 3, 4, Heading.NORTH, 4, new ProcessUnit.Bank(2, 2), 0);
+        for (var detail : RenderDetail.values()) {
+            var all = ShapeRasterizer.renderBody(shape, detail);
+            var bodyWithoutRuns = ShapeRasterizer.renderBody(shape, detail, false);
+            var reflected = ReflectionMesh.polygons(shape, detail);
+            assertTrue(reflected.stream().anyMatch(p -> p.material() == Mesh.Material.AC_HEADER));
+            var nut = detail == RenderDetail.LOW ? Mesh.Material.BOLT_FACE : Mesh.Material.BOLT;
+            for (var material : new Mesh.Material[]{Mesh.Material.PIPE, Mesh.Material.FLANGE, nut}) {
+                long count = all.stream().filter(p -> p.material() == material).count();
+                assertTrue(count > bodyWithoutRuns.stream().filter(p -> p.material() == material).count(), material.toString());
+                assertEquals(count, reflected.stream().filter(p -> p.material() == material).count(), material.toString());
+            }
+        }
+    }
 
     @Test
     void theLargerBaysRateAsThePlanSays() {

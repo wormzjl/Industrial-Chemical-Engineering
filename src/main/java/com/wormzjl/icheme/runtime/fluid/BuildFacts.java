@@ -65,12 +65,22 @@ final class BuildFacts implements FactsSection {
         net.minecraft.nbt.CompoundTag tag;
         try{tag=net.minecraft.nbt.TagParser.parseTag(text);}
         catch(com.mojang.brigadier.exceptions.CommandSyntaxException invalid){throw q.invalid("structure at "+origin+": its shape does not read: "+invalid.getMessage());}
-        var read=com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity.readShape(tag);
+        var read=valid(q,"structure shape at "+origin,
+                ()->com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity.readShape(tag));
         if(read.retired()!=null){warn("structure at "+origin+" is a retired "+read.retired()+"; the registry drops it");return null;}
         if(read.shape()==null)throw q.invalid("structure at "+origin+": no shape");
         for(var repair:read.repairs())IChemE.LOGGER.warn("equipment_compat kind={} at={} repair={}",read.shape().kind().name().toLowerCase(Locale.ROOT),origin,repair);
         var paint=valid(q,"structure paint at "+origin,()->new com.wormzjl.icheme.science.equipment.Paint(body,structure));
         if(!name.isEmpty()&&!WorldTopologyLedger.named(name))throw q.invalid("structure name at "+origin);
-        return WorldTopologyLedger.Structure.of(read.shape(),paint,name);
+        if (!read.shape().exchangerBypass().fitted() && !tag.contains("BypassPipes")
+                && !tag.contains("BypassMeter") && !tag.contains("BypassSupports"))
+            return WorldTopologyLedger.Structure.of(read.shape(),paint,name);
+        if (!tag.contains("BypassPipes", net.minecraft.nbt.Tag.TAG_LONG_ARRAY) || !tag.hasUUID("BypassMeter")
+                || !tag.contains("BypassSupports", net.minecraft.nbt.Tag.TAG_LONG_ARRAY))
+            throw q.invalid("structure at "+origin+": incomplete bypass ownership");
+        var pipes = Arrays.stream(tag.getLongArray("BypassPipes")).boxed().toList();
+        var supports = Arrays.stream(tag.getLongArray("BypassSupports")).boxed().toList();
+        if (pipes.isEmpty()) throw q.invalid("structure at "+origin+": missing owned bypass pipes");
+        return valid(q,"bypass ownership at "+origin,()->WorldTopologyLedger.Structure.of(read.shape(),paint,name,pipes,tag.getUUID("BypassMeter"),supports));
     }
 }

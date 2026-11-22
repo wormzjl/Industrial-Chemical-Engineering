@@ -53,6 +53,47 @@ class InstrumentWiringTest {
     }
 
     @Test
+    void aBranchAndATrayCoverAPaintedFlowArrowWhereTheyCrossIt() {
+        double[] positions = {.1, .75, .25, .1, .75, .75, .9, .75, .75, .9, .75, .25};
+        double[] normals = {0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+        var carrier = List.of(new Mesh.Polygon(positions, new double[8], normals, Mesh.Material.FLANGE));
+        var stencil = PortMarkings.fitting(carrier, 5, -.35, .35);
+        assertEquals(4, stencil.size());
+        double stencilTop = stencil.stream().mapToDouble(p -> p.positions()[1]).max().orElseThrow();
+        for (boolean tray : new boolean[]{false, true}) {
+            var wire = InstrumentWiring.paint(carrier, new double[]{.5, .75, .3}, new double[]{.5, .75, .7},
+                    tray ? InstrumentWiring.TRAY : InstrumentWiring.BRANCH, 0, tray);
+            assertFalse(wire.isEmpty());
+            for (var polygon : InstrumentWiring.atlas(wire)) {
+                var corners = polygon.positions();
+                for (int y = 1; y < corners.length; y += 3)
+                    assertTrue(corners[y] > stencilTop, "The ribbon must cover the highest part of the flow arrow");
+            }
+        }
+    }
+
+    @Test
+    void bothCoolingTowersHaveNoInstrumentModelsOrWiring() {
+        var induced = EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, 8, 2,
+                EquipmentShape.Heading.NORTH, 0).withTowerBank(new TowerBank(2, 2));
+        var natural = EquipmentShape.unit(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, 40, 52,
+                EquipmentShape.Heading.EAST, 0);
+        for (var shape : List.of(induced, natural)) {
+            assertTrue(EquipmentInstruments.of(shape).probes().isEmpty());
+            assertFalse(EquipmentInstruments.automatic(shape.kind()));
+            for (var detail : RenderDetail.values()) {
+                var drawing = ShapeRasterizer.instrumentWiring(shape, Set.of(), detail);
+                assertTrue(drawing.polygons().isEmpty());
+                assertTrue(drawing.runs().isEmpty());
+                assertTrue(drawing.unresolved().isEmpty());
+                assertTrue(ShapeRasterizer.renderPreview(shape, detail).stream().noneMatch(polygon ->
+                        polygon.material() == Mesh.Material.INSTRUMENT_STEEL
+                                || polygon.material() == Mesh.Material.INSTRUMENT_CONDUIT));
+            }
+        }
+    }
+
+    @Test
     void aBaselineSegmentCarriesTheCablesJoinedBeyondIt() {
         // Joins at 1, 2, 3, 7 and 9 m; the exit at 4.5 m.
         double[] joins = {1, 2, 3, 7, 9};

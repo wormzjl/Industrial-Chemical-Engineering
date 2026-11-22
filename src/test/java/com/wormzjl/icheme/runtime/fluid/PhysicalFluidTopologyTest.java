@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
@@ -18,6 +19,57 @@ class PhysicalFluidTopologyTest {
                 kind==Kind.PUMP?new FlowControl.Pump(.00001,500000):kind==Kind.COMPRESSOR?new FlowControl.Compressor(.00001,3):kind==Kind.VALVE?new FlowControl.PressureValve(150000):new FlowControl.Passive()).build();
     }
     private PassiveNetwork.Reservoir reservoir(long id){return new PassiveNetwork.Reservoir(id,0,model.initialNitrogenCharge(1,298.15,101325,()->{}));}
+    @Test void burnerReceiverAcceptsFuelInEitherRunOrderAndKeepsItsOwnValveWithoutAFeed(){
+        long burnerId=2,pipeBlockId=3,sinkId=PhysicalFluidTopology.burnerSinkIdentity(burnerId);
+        var position=new PhysicalFluidTopology.Position("minecraft:overworld",2,0,0);
+        var bore=new PipeResistance.Geometry(1,.08,.000045,0);
+        var valve=FlowControl.ControlValve.burner();
+        var port=new PhysicalFluidTopology.Port(position,WEST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.VESSEL);
+        var heat=new HeatUnit(HeatSides.Unit.FIRED_HEATER,HeatSides.Side.BURNER,20,10);
+        var receiver=PhysicalFluidTopology.Device.builder(burnerId,position,Kind.RESERVOIR,NORTH,bore,valve).ports(List.of(port)).heat(heat).build();
+        var stock=Map.of(burnerId,reservoir(burnerId),sinkId,nitrogenAt(sinkId,0,PassiveNetwork.NodeKind.VOID,Burners.PRESSURE));
+
+        var disconnectedTopology=PhysicalFluidTopology.compile(List.of(receiver),stock);
+        var disconnected=disconnectedTopology.islands().getFirst().graph();
+        var burnerPipe=disconnected.pipes().getFirst();
+        assertEquals(1,disconnected.pipes().size());
+        assertEquals(valve,burnerPipe.control());
+        assertEquals(bore.area(),burnerPipe.controlArea());
+        assertEquals(burnerId,disconnected.reservoirs().get(burnerPipe.first()).id());
+        assertEquals(sinkId,disconnected.reservoirs().get(burnerPipe.second()).id());
+        assertFalse(burnerPipe.blocked(1));
+        assertTrue(burnerPipe.blocked(-1));
+        int isolatedReceiver=burnerPipe.first();
+        assertTrue(TankOutlets.of(model,disconnected,isolatedReceiver,null,disconnectedTopology.tankFaces().getOrDefault(burnerId,Map.of())).isEmpty(),
+                "the internal firebox valve has no outlet row");
+        assertEquals(stock.get(burnerId).state().pressure(),TankOutlets.tank(model,disconnected,isolatedReceiver,null).topPressure());
+
+        for(long supplyId:List.of(1L,4L)) {
+            var supplied=new HashMap<>(stock);
+            supplied.put(supplyId,nitrogenAt(supplyId,0,PassiveNetwork.NodeKind.GENERATOR,400_000));
+            var compiled=PhysicalFluidTopology.compile(List.of(receiver,at(pipeBlockId,1,0,0,Kind.PIPE,NORTH),
+                    at(supplyId,0,0,0,Kind.GENERATOR,NORTH)),supplied);
+            var graph=compiled.islands().getFirst().graph();
+            var inlet=pipeOf(compiled,graph,pipeBlockId);
+            double charging=graph.reservoirs().get(inlet.first()).id()==supplyId?1:-1;
+            assertInstanceOf(FlowControl.Passive.class,inlet.control());
+            assertFalse(inlet.blocked(charging));
+            assertTrue(inlet.blocked(-charging));
+            assertTrue(graph.pipes().stream().anyMatch(p->p.id()==burnerPipe.id()&&p.control().equals(valve)));
+            int receiverNode=charging>0?inlet.second():inlet.first();
+            var outlets=TankOutlets.of(model,graph,receiverNode,null,compiled.tankFaces().get(burnerId));
+            assertEquals(1,outlets.size(),"only the physical fuel nozzle has an outlet row");
+            assertEquals(inlet.id(),outlets.getFirst().pipeId());
+            assertEquals(WEST,outlets.getFirst().face());
+            assertThrows(IllegalStateException.class,()->TankOutlets.of(model,graph,receiverNode,null,Map.of()),
+                    "a missing face on the connected fuel nozzle is refused");
+        }
+
+        var held=PhysicalFluidTopology.compile(List.of(receiver.withHeld(true)),stock).islands().getFirst().graph().pipes().getFirst();
+        assertEquals(burnerPipe.id(),held.id());
+        assertTrue(held.blocked(1));
+        assertTrue(held.blocked(-1));
+    }
     @Test void valveCharacteristicKeepsTheRegisteredBoreAcrossNarrowerRuns(){
         var valve=device(3,2,0,Kind.VALVE,EAST);
         valve=PhysicalFluidTopology.Device.builder(valve.id(),valve.position(),valve.kind(),valve.facing(),new PipeResistance.Geometry(1,.08,.000045,0),valve.control()).build();
@@ -51,6 +103,13 @@ class PhysicalFluidTopologyTest {
             var mapping=compiled.pipeViews().get(100L).getFirst();
             assertEquals(reversed?PhysicalFluidTopology.opposite(direction):direction,mapping.flowDirection(),direction+" reversed="+reversed);
             assertEquals(1,compiled.pipeViews().get(100L).size());
+            var contacts = compiled.islands().getFirst().boundaryContacts();
+            assertEquals(Map.of(
+                    new PhysicalFluidTopology.BoundaryEnd(source, mapping.pipeId()),
+                    new PhysicalFluidTopology.Contact(devices.getFirst().position(), direction),
+                    new PhysicalFluidTopology.BoundaryEnd(sink, mapping.pipeId()),
+                    new PhysicalFluidTopology.Contact(devices.getLast().position(), PhysicalFluidTopology.opposite(direction))),
+                    contacts, "each end of the same pipe keeps its own outward contact");
         }
         assertNull(new PhysicalFluidTopology.View(0,9,true).flowDirection(),"synthetic views do not invent world geometry");
     }

@@ -41,6 +41,8 @@ public final class IslandClock {
     public long committedTick(){return committedTick;}
     public long retryAtTick(){return retryAtTick;}
     public boolean busy(){return outstanding!=null;}
+    long admittedThrough(){return outstanding==null?committedTick:outstanding.endTick();}
+
     public Snapshot snapshot(){return new Snapshot(online(),committedTick,retryAtTick,cadenceTicks);}
     /** The epoch tick at which this clock's online time reads {@code onlineTick}. */
     public long epochTickAt(long onlineTick){return Math.addExact(onlineTick,base);}

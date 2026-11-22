@@ -126,7 +126,6 @@ public final class EquipmentInstruments {
 
     public static boolean automatic(EquipmentShape.Kind kind) {
         return kind.mover()
-                || kind.coolingTower()
                 || switch (kind) {
                     case COLUMN,
                                     EXCHANGER,
@@ -472,67 +471,6 @@ public final class EquipmentInstruments {
                                     axis,
                                     null));
                 }
-            }
-            case INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> {
-                var tower = north.coolingTower();
-                boolean natural = kind == EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER;
-                var hot =
-                        north.nozzles().stream()
-                                .filter(n -> n.role() == EquipmentShape.Role.HOT_WATER_INLET)
-                                .findFirst()
-                                .orElseThrow();
-                var at =
-                        plus(
-                                north.transform().point(hot.face()),
-                                scale(north.transform().direction(hot.direction()), -.35));
-                var tap = surface.ray(1, at, 1, Set.of(Material.PIPE));
-                points.add(
-                        new Probe(
-                                "temperature_inlet",
-                                Quantity.TEMPERATURE,
-                                plus(tap, new double[] {0, .25, 0}),
-                                tap,
-                                new double[] {1, 0, 0},
-                                true,
-                                false,
-                                false,
-                                null,
-                                null));
-                double lx = natural ? tower.width() / 2 + .5 : tower.width() * tower.columns() / 2,
-                        lz = natural ? tower.width() + .84 : tower.width() * tower.rows() + .34;
-                var wall = natural ? Set.of(Material.CONCRETE) : Set.of(Material.TOWER_PANEL);
-                var bottom =
-                        surface.ray(
-                                2,
-                                north.transform().point(new double[] {lx - .8, .60, 0}),
-                                1,
-                                wall);
-                points.add(
-                        new Probe(
-                                "temperature_basin",
-                                Quantity.TEMPERATURE,
-                                plus(bottom, new double[] {0, 0, .20}),
-                                bottom,
-                                new double[] {0, 0, 1},
-                                false,
-                                false,
-                                false,
-                                null,
-                                null));
-                var centre = north.transform().point(new double[] {lx, 1, lz});
-                var levelTap = surface.ray(2, centre, 1, wall);
-                points.add(
-                        new Probe(
-                                "level_body",
-                                Quantity.LEVEL,
-                                centre,
-                                levelTap,
-                                new double[] {0, 0, 1},
-                                false,
-                                false,
-                                true,
-                                null,
-                                null));
             }
             default -> {}
         }

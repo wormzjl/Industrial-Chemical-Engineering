@@ -4,6 +4,8 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen;
 import com.wormzjl.icheme.client.gui.screens.VesselScreen;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
+import com.wormzjl.icheme.client.model.ExchangerPipeSupportModel;
+import com.wormzjl.icheme.client.model.FluidDeviceModel;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
 import net.minecraft.core.BlockPos;
 import com.wormzjl.icheme.registry.ModBlocks;
@@ -35,7 +37,8 @@ public final class EquipmentClient {
     @SubscribeEvent
     public static void registerGeometryLoaders(ModelEvent.RegisterGeometryLoaders event) {
         event.register(EquipmentShellModel.LOADER_ID, EquipmentShellModel.LOADER);
-        event.register(com.wormzjl.icheme.client.model.FluidDeviceModel.LOADER_ID, com.wormzjl.icheme.client.model.FluidDeviceModel.LOADER);
+        event.register(ExchangerPipeSupportModel.LOADER_ID, ExchangerPipeSupportModel.LOADER);
+        event.register(FluidDeviceModel.LOADER_ID, FluidDeviceModel.LOADER);
         event.register(com.wormzjl.icheme.client.model.ConduitModel.LOADER_ID,com.wormzjl.icheme.client.model.ConduitModel.LOADER);
         event.register(com.wormzjl.icheme.client.model.PipeRackModel.LOADER_ID, com.wormzjl.icheme.client.model.PipeRackModel.LOADER);
         event.register(com.wormzjl.icheme.client.model.ShaftModel.LOADER_ID, com.wormzjl.icheme.client.model.ShaftModel.LOADER);
@@ -44,13 +47,15 @@ public final class EquipmentClient {
     @SubscribeEvent
     public static void renderConfigReloaded(net.neoforged.fml.event.config.ModConfigEvent.Reloading event) {
         if (event.getConfig().getSpec() != ClientConfig.SPEC) return;
-        if (ClientConfig.renderDetail() == EquipmentShellModel.detail() && !EquipmentShellModel.variantChanged()) return;
+        if (ClientConfig.renderDetail() == EquipmentShellModel.detail() && !EquipmentShellModel.variantChanged()
+                && !FluidDeviceModel.variantChanged()) return;
         var client = net.minecraft.client.Minecraft.getInstance();
         client.execute(() -> {
             if (ClientConfig.renderDetail() != EquipmentShellModel.detail()) client.reloadResourcePacks();
             // pbr_textures under a shader pack, or the reflection pass's mode, switch or strength (0 or not), moves the shell
-            // cells' variant (RELIEF_SPRITES_PLAN.md 4.2; ShellVariant.REFLECTED): re-mesh them once.
-            else if (EquipmentShellModel.variantChanged() && client.levelRenderer != null) client.levelRenderer.allChanged();
+            // cells' or inline fittings' variant: re-mesh them once.
+            else if ((EquipmentShellModel.variantChanged() || FluidDeviceModel.variantChanged())
+                    && client.levelRenderer != null) client.levelRenderer.allChanged();
         });
     }
 

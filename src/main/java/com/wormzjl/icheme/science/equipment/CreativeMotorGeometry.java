@@ -1,12 +1,24 @@
 package com.wormzjl.icheme.science.equipment;
 
+import java.util.List;
+
 /**
- * The creative motor's data socket (PUMP_SPEED_SHUT_VALVE_REVIEW.md, part C; owner: "creative motor should be controllable by
- * data as well"): the gland on its terminal box, in sixteenths of a block for the model facing north (its shaft out of the
- * north face), turned with the block's facing. The model is the main thread's; this class holds the one point both read.
+ * The creative motor's exposed shaft and the data socket on its terminal box.
  */
 public final class CreativeMotorGeometry {
     private CreativeMotorGeometry() {}
+
+    /** The shared shaft profile between the bearing shield and the output block face. */
+    public static List<Mesh.Polygon> shaft(int axis, int sign) {
+        double length = 4 / 16.0;
+        double start = sign < 0 ? 0 : 1 - length;
+        return ShaftGeometry.polygons(axis, 3).stream().map(polygon -> {
+            var positions = polygon.positions().clone();
+            for (int i = axis; i < positions.length; i += 3)
+                positions[i] = start + length * positions[i];
+            return new Mesh.Polygon(positions, polygon.uvs(), polygon.normals(), polygon.material());
+        }).toList();
+    }
 
     /** The socket's centre, x, y, z in sixteenths, facing north: the centre of the terminal box's lid (the box x 5..11, y 12.5..16,
      * z 6..11). */

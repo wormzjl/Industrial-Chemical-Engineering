@@ -32,7 +32,8 @@ Under `src/main/java/com/wormzjl/icheme/runtime/fluid/`. Lines at `d6f721b94`.
 | [`FiredHeaters`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FiredHeaters.java) | A radiant coil's demand at commit; the fuel valve's target and the coil's limit at dispatch | 225 |
 | [`Flares`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Flares.java) | A flare's tip plan at dispatch; what it received, burnt and released at commit | 144 |
 | [`Chimneys`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Chimneys.java) | A chimney's span readings (flow, solids, gas temperature, exit velocity, opacity, status) from each committed or replayed span | 96 |
-| [`PrimeMovers`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/PrimeMovers.java) | The fuel and exhaust coupling between a combustion engine's or gas turbine's train, its fuel island and its steam coil's island | 232 |
+| [`PrimeMovers`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/PrimeMovers.java) | Couples delivered fuel, shaft work and exhaust. The gas turbine package has a direct stack or an installed steam coil. Accepted gas drives the turbine and admitted liquid or solids contribute to inlet damage. | |
+| [`ExhaustRecovery`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ExhaustRecovery.java) | Accounts for offered and accepted exhaust heat across the fuel and water/steam islands. | |
 | [`ShaftTrains`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftTrains.java) | The `Shafts` hook: shaft trains and their drivers (`plans`, `booked`, `decide`, `held`), `Event`, `Hold` ([shaft-trains.md](shaft-trains.md)) | 1317 |
 | [`ShaftUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftUnit.java) | A shaft unit's facts and `Settings`; its driver's `State` | 90 |
 | [`ElectricStores`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ElectricStores.java) | Motors', generators' and fans' electric stores and FE ports: `draw`, `member`, `plans` | 607 |
@@ -76,6 +77,8 @@ Each unit on the coordinator's hooks ([runtime-engine.md](runtime-engine.md)):
 
 **Fired heaters** (`FiredHeaters`, on the shaft-train hooks): at a radiant coil's commit or replay its demand, the heat that holds its set point at its design duty; at dispatch the fuel valve's mass target (`ShaftPlan.Kind.FUEL`) and the coil's limit (`BURNERS`) from what the fuel line delivered and what the fans' store holds. **Flares** (`Flares`): the plan is open, or shut while solids arrive; at booking the flame holds while the gas burns and leaves no faster than `Flare.stableVelocity`; it reads every run into its tip, a safety valve's included. **Chimneys** (`Chimneys`): a passive one-port VOID at its stack's top off the port lane; the form is held in the device facing. **Prime movers** (`PrimeMovers`): the fuel enters a void behind a planned mass valve (`ValveSource.ENGINE`, `ShaftPlan.Kind.FUEL`); the coil registers as heat unit `PRIME_MOVER`.
 
+A fired heater's fuel receiver is a closed reservoir at the burner registration. The inlet prevents reverse flow. The internal burner valve consumes fuel at the rated target while there is enough pressure head, and the firebox's accepted component transfers determine the heat fired. The receiver volume scales to 60 process seconds at full firing on methane at the reference fill conditions in `Burners`. The same vessel ledger stores its charge through unloading, isolation and restart.
+
 **Heat units** (`HeatUnit.Mode`: OFF, OUTLET_TEMPERATURE, DUTY, FIRING, RATIO, COLUMN, saved by name). COLUMN is the water side of a column's condenser or a kettle's tube side (`kettleTubes`): it asks for FEED lines, a valve and a flowmeter on its feed; until they are complete the water flows as its line lets it.
 
 **Time** ([fluid-interval.md](fluid-interval.md), `SimulationTime`): in process time are the ports' and shafts' bookings, pump wear (`MachineHealth.book`), the stills' and columns' windows as counts of cycles (`Stills.HOLD_CYCLES`, `REFILL_CYCLES`), the electric stores (one FE carries `joulesPerFE × factor` J).
@@ -113,4 +116,4 @@ Each unit on the coordinator's hooks ([runtime-engine.md](runtime-engine.md)):
 - **The running column and the coupling date theirs as the still does**: `IslandCoordinator.through` materialises a certified island to the cycle's tick, `ExchangerCoupling.reads` to the slice start; the column's wakes and the coupling's (`ExchangerCoupling.dated`) act as of their ticks through `movedAt`; a refused column solve is held and asked again (`Run.heldJob`) ([column-run.md](column-run.md), [heat-units.md](heat-units.md)). A reader that needs no replay uses `reached`.
 - **`NO_DRIVER`**: `startColumn` refuses a column whose machines have no driver while `energy.machinesNeedPower` is on.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `2ecd25052`, 2026-11-22.

@@ -3,6 +3,7 @@ package com.wormzjl.icheme.runtime.fluid;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * A tank's outlet lines (plan 4.3 under decision D11): read-only presentation of committed data, built in the view on the
@@ -14,7 +15,7 @@ import java.util.*;
 public final class TankOutlets {
     private TankOutlets() {}
     /**
-     * The outlets of node {@code node} of {@code graph}, one per connection with an end there, in connection order.
+     * The physical outlets of node {@code node} of {@code graph}, in connection order.
      * {@code result} (null: no interval completed) is the last interval's; a connection it has no transfer for reads as no
      * flow. {@code faces} is the tank's connections by face as the compile of {@code graph} recorded them
      * ({@link PhysicalFluidTopology.Compiled#tankFaces()}); a connection without one means the two disagree and is refused.
@@ -24,6 +25,9 @@ public final class TankOutlets {
         var tank=graph.reservoirs().get(node);var outlets=new ArrayList<FluidView.Outlet>();
         double[] weights=model.molecularWeights();double seconds=result==null?0:result.advancedSeconds();
         for(var pipe:graph.pipes()) {
+            // The buffered receiver's valve to its internal firebox has no physical nozzle.
+            if(pipe.first()==node&&pipe.control() instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER
+                    &&graph.reservoirs().get(pipe.second()).id()==PhysicalFluidTopology.burnerSinkIdentity(tank.id()))continue;
             for(int end=0;end<2;end++) {
                 if((end==0?pipe.first():pipe.second())!=node)continue;
                 var port=end==0?pipe.firstPort():pipe.secondPort();
@@ -44,6 +48,66 @@ public final class TankOutlets {
         }
         return List.copyOf(outlets);
     }
+    /** Each registered nozzle, paired to the accepted stream only where the compiled pipe ends at its exact contact. */
+    static List<FluidView.VesselNozzle> nozzles(PhysicalFluidTopology.Device tank,int node,FluidWorldAuthority.ViewIndex index,
+                                               Map<Long,PhysicalFluidTopology.Contact> contacts,Predicate<PhysicalFluidTopology.Contact> attached) {
+        if(tank.ports().isEmpty())return List.of();
+        var graph=index.snapshot.graph();
+        var pipesByContact=new HashMap<PhysicalFluidTopology.Contact,PassiveNetwork.Pipe>();
+        for(int edge:index.incident(node)) {
+            var pipe=graph.pipes().get(edge);
+            var contact=contacts.get(pipe.id());
+            if(contact!=null)pipesByContact.put(contact,pipe);
+        }
+        var readings=new ArrayList<FluidView.VesselNozzle>();
+        for(var port:tank.ports()) {
+            var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
+            var pipe=pipesByContact.get(contact);
+            boolean connected=pipe!=null&&pipe.id()!=PhysicalFluidTopology.reliefIdentity(tank.id())||attached.test(contact);
+            readings.add(nozzleSample(contact, connected, port.port(), node, index, pipe, true));
+        }
+        return List.copyOf(readings);
+    }
+
+    static FluidView.VesselNozzle nozzleSample(PhysicalFluidTopology.Contact contact, boolean connected,
+                                                PassiveNetwork.PhasePort port, int node, FluidWorldAuthority.ViewIndex index,
+                                                PassiveNetwork.Pipe pipe, boolean pressureAtContact) {
+        if (pipe == null) return unavailable(contact, connected);
+        double seconds = index.snapshot.lastResult().map(PassiveIntervalSolver.Result::advancedSeconds).orElse(0.0);
+        var transfers = seconds > 0 ? index.transfers.get(pipe.id()) : null;
+        if (transfers == null || transfers.isEmpty()) return unavailable(contact, connected);
+        boolean first = pipe.first() == node;
+        var transfer = transfers.getFirst();
+        var observation = index.observation(pipe.id());
+        return new FluidView.VesselNozzle(contact.cell(), contact.direction(), connected, true,
+                directionalSample(port, first ? transfer.reverse() : transfer.forward(), seconds, observation, !first, first, pressureAtContact),
+                directionalSample(port, first ? transfer.forward() : transfer.reverse(), seconds, observation, first, first, pressureAtContact));
+    }
+
+    static FluidView.VesselNozzle unavailable(PhysicalFluidTopology.Contact contact, boolean connected) {
+        return new FluidView.VesselNozzle(contact.cell(), contact.direction(), connected, false, null, null);
+    }
+
+    private static FluidView.Port directionalSample(PassiveNetwork.PhasePort port,PipeTransfer.Stream stream,double seconds,
+                                                    PassiveStepSolver.PipeObservation observation,boolean forward,boolean first,
+                                                    boolean pressureAtContact) {
+        if(!(stream.massKg()>0))return null;
+        var moles=stream.phaseMoles();
+        var volumes=stream.phaseVolumes();
+        for(int p=0;p<moles.length;p++) {
+            for(int c=0;c<moles[p].length;c++)moles[p][c]/=seconds;
+            volumes[p]/=seconds;
+        }
+        Double temperature=null,pressure=null;
+        if(observation!=null&&observation.flowing()&&(forward?observation.massFlow()>0:observation.massFlow()<0)) {
+            temperature=positive(observation.temperature());
+            if (pressureAtContact) pressure=positive(first?observation.firstPressure():observation.secondPressure());
+        }
+        return new FluidView.Port(port.name(),temperature,pressure,stream.massKg()/seconds,moles,volumes,stream.solids().scale(1/seconds));
+    }
+
+    private static Double positive(double value){return Double.isFinite(value)&&value>0?value:null;}
+
     /** The vessel's geometry and what it gave the atmosphere over the last interval ({@link FluidView.Tank}): the mass of
      * the VENT and SPILL boundary transfers booked at it, over the interval's seconds; none without an interval. */
     public static FluidView.Tank tank(FluidThermodynamics model,PassiveNetwork.Reservoir tank,PassiveIntervalSolver.Result result) {
@@ -80,6 +144,13 @@ public final class TankOutlets {
         }
         rates[0]=Math.max(0,rates[0]);rates[1]=Math.max(0,rates[1]);
         return rates;
+    }
+    /** The release rates reported on a status line, in kg/s. */
+    static String releaseLine(double vent, double spill) {
+        var line = new StringJoiner("; ");
+        if (vent > 0) line.add(String.format(Locale.ROOT, "venting %.3g kg/s", vent));
+        if (spill > 0) line.add(String.format(Locale.ROOT, "spilling %.3g kg/s", spill));
+        return line.toString();
     }
     /** The phase that carried the most mass in what a connection drew, or {@link FluidView.Outlet#NONE} if it drew none. */
     static int leading(PipeTransfer.Stream stream,double[] weights) {

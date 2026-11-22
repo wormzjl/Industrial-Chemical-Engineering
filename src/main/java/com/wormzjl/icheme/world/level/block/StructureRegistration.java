@@ -205,7 +205,7 @@ final class StructureRegistration {
         var placing = new ArrayList<FluidWorldAuthority.UnitSide>();
         for (int i = 0; i < sides.size(); i++) {
             var side = sides.get(i);
-            placing.add(new FluidWorldAuthority.UnitSide(Positions.of(level, nodes.get(i)), sidePorts(level, vessel, side), side.passage(), new HeatUnit(unit, side.side(), side.area(), 0).withFans(HeatSides.fans(shape)).withExchangerType(shape.exchangerType())));
+            placing.add(new FluidWorldAuthority.UnitSide(Positions.of(level, nodes.get(i)), sidePorts(level, vessel, side), side.passage(), new HeatUnit(unit, side.side(), side.area(), 0).withFans(HeatSides.fans(shape)).withExchangerType(shape.exchangerType()).withExchangerBypass(shape.exchangerBypass())));
         }
         // A kettle's shell (W7): a closed vessel at its pool's node, its phase ports the drum's, its surface its tubes'.
         var pool = HeatSides.pool(shape.kind()) ? new FluidWorldAuthority.UnitVessel(Positions.of(level, nodes.get(sides.size())), ports(level, vessel), shape.volume(), shape.levelHeight(),
@@ -291,7 +291,8 @@ final class StructureRegistration {
             var node = nodes.get(i);
             var device = record.device();
             // An air cooler's fans follow the drawing (W5), as its surface does.
-            var moved = device.withPlacement(Positions.of(level, node), sidePorts(level, vessel, side)).withGeometry(side.passage()).withHeat(device.heat().withArea(side.area()).withFans(HeatSides.fans(vessel.shape())));
+            var moved = device.withPlacement(Positions.of(level, node), sidePorts(level, vessel, side)).withGeometry(side.passage()).withHeat(device.heat().withArea(side.area()).withFans(HeatSides.fans(vessel.shape()))
+                    .withExchangerBypass(vessel.shape().exchangerBypass()));
             if (!moved.equals(device)) world.edit(device.id(), record.revision(), moved, record.spec());
             for (var other : nodes)
                 if (!other.equals(node) && level.getBlockEntity(other) instanceof EquipmentShellBlockEntity stale && stale.fluidIdentity() == device.id()) stale.releaseIdentity();
@@ -647,7 +648,9 @@ final class StructureRegistration {
         }
         var device = record.device();
         var spec = record.spec();
-        var nozzles = ports(level, vessel);
+        // The engine's exhaust fitting must not become a second inlet to its fuel void during a layout refresh.
+        boolean engine = vessel.shape().kind() == EquipmentShape.Kind.COMBUSTION_ENGINE;
+        var nozzles = engine ? rolePorts(level, vessel, EquipmentShape.Role.FUEL) : ports(level, vessel);
         // A fitted gas blanketing valve (batch 2026-11-11-gas-blanketing) keeps its set pressure, its inlet where the layout now puts it.
         var valve = spec.blanket() > 0 ? com.wormzjl.icheme.runtime.instrument.InstrumentHosts.BlanketValve.of(level, vessel.origin(), vessel.shape()) : null;
         if (valve != null) { nozzles = new ArrayList<>(nozzles); nozzles.add(valve.port()); }
@@ -655,7 +658,7 @@ final class StructureRegistration {
         var relief = fittedRelief(level, vessel, record);
         if (relief != null) { nozzles = new ArrayList<>(nozzles); nozzles.add(relief.port()); }
         world.edit(device.id(), record.revision(), device.withPlacement(Positions.of(level, node), nozzles),
-                vessel.shape().kind().mover() || vessel.shape().kind() == EquipmentShape.Kind.FLARE_STACK || vessel.shape().kind().chimney() ? spec : new FluidDeviceSpec(vessel.shape().volume(), spec.temperature(), spec.pressure(), spec.composition(), spec.solids(), vessel.shape().levelHeight(), open(vessel), vessel.shape().fluidGeometry(),spec.tower(), valve == null ? 0 : spec.blanket(), relief == null ? 0 : spec.relief(), null).withBreached(spec.breached()).withMetallurgy(vessel.shape().material()));
+                engine || vessel.shape().kind().mover() || vessel.shape().kind() == EquipmentShape.Kind.FLARE_STACK || vessel.shape().kind().chimney() ? spec : new FluidDeviceSpec(vessel.shape().volume(), spec.temperature(), spec.pressure(), spec.composition(), spec.solids(), vessel.shape().levelHeight(), open(vessel), vessel.shape().fluidGeometry(),spec.tower(), valve == null ? 0 : spec.blanket(), relief == null ? 0 : spec.relief(), null).withBreached(spec.breached()).withMetallurgy(vessel.shape().material()));
         if (oldNode != null && !oldNode.equals(node) && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == device.id()) old.releaseIdentity();
         if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity && entity.fluidIdentity() != device.id()) entity.bindIdentity(device.id());
         ShaftParts.structure(level, vessel.origin(), vessel.shape(), device.id());

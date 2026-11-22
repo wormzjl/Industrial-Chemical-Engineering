@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.runtime.control.ConverterCommands;
 import com.wormzjl.icheme.science.fluid.conversion.ConversionLaws;
 import com.wormzjl.icheme.science.fluid.conversion.ConversionRules;
 import com.wormzjl.icheme.science.fluid.conversion.ConversionRule;
@@ -241,6 +242,27 @@ class ConvertersTest {
         set(c,id,ConverterUnit.Mode.OFF,.8,.05);
         assertArrayEquals(new double[]{.9,.1,.7,Double.NaN},rig.unit().thresholds(),0);
         assertEquals(Converters.Direction.NONE,c.direction(id),"off converts in no direction");
+    }
+
+    @Test void localAndDcsConverterEditsDrainInReceiptOrderWithTheirOwnResults() throws IOException {
+        var rig = rig(2000);
+        var converters = rig.converters;
+        long id = rig.vessel;
+        var results = new ArrayList<String>();
+        var off = new ConverterCommands.Command(id, ConverterCommands.Action.SET_MODE, ConverterUnit.Mode.OFF, List.of());
+        var balance = new ConverterCommands.Command(id, ConverterCommands.Action.SET_MODE, ConverterUnit.Mode.BALANCE, List.of());
+        assertNull(converters.queue(id, off::settings, () -> null,
+                refusal -> results.add("DCS " + refusal + " " + rig.unit().mode())));
+        var local = new Converters.Settings(ConverterUnit.Mode.TO_FORGE, .8, .05, new double[]{.9, .1, .7, Double.NaN});
+        assertNull(converters.queue(id, local, refusal -> results.add("Local " + refusal + " " + rig.unit().mode())));
+        assertNull(converters.queue(id, balance::settings, () -> "NO DATA LINK",
+                refusal -> results.add("DCS " + refusal + " " + rig.unit().mode())));
+
+        assertTrue(results.isEmpty());
+        converters.applyQueued();
+        assertEquals(List.of("DCS null TO_FORGE", "Local null TO_FORGE", "DCS NO DATA LINK TO_FORGE"), results);
+        assertEquals(ConverterUnit.Mode.TO_FORGE, rig.unit().mode());
+        assertArrayEquals(local.thresholds(), rig.unit().thresholds());
     }
 
     /**

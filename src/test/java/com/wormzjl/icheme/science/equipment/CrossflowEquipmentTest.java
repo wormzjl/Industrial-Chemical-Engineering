@@ -295,6 +295,7 @@ class CrossflowEquipmentTest {
                 if (!expected.contains("material=")) expected = expected.substring(0, expected.length() - 1) + ", material=CARBON_STEEL]";
                 // An image before shape fields 14 reads no demister.
                 if (!expected.contains("demister=")) expected = expected.substring(0, expected.length() - 1) + ", demister=false]";
+                if (!expected.contains("exchangerBypass=")) expected = expected.substring(0, expected.length() - 1) + ", exchangerBypass=NONE]";
                 assertEquals(expected, read.toString(), file.toString());
             }
     }

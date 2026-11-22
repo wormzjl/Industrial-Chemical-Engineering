@@ -5,8 +5,10 @@ import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.assembly.ExchangerBlueprint;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.AirCooled;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.HeatLaw;
 import com.wormzjl.icheme.science.fluid.network.HeatSide;
+import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import java.util.ArrayList;
@@ -31,6 +33,10 @@ final class HeatPresentation {
         /** The island device {@code device} belongs to, as last presented, or null for none. */
         @Nullable IslandCoordinator.Snapshot island(long device);
         @Nullable FluidWorldAuthority.Lines lines(long side);
+        default @Nullable ExchangerTrim trim(long side){return null;}
+        default List<PhysicalFluidTopology.View> pipeViews(long device){return List.of();}
+        default @Nullable FluidView.Integrity wall(long side){return null;}
+        default @Nullable Double fouling(long side){return null;}
         @Nullable WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position);
         /** The view of a device on an exchanger's lines (a tee, a valve, a metered pipe), for the stream at it. */
         FluidView view(long device);
@@ -51,6 +57,7 @@ final class HeatPresentation {
         String actuator;Double effort;
         var reported=source.lines(id);boolean complete=reported!=null&&reported.status()==FluidWorldAuthority.Lines.Status.COMPLETE;
         switch(unit.unit()) {
+            case PRIME_MOVER->{actuator="none";effort=null;}
             case FIRED_HEATER->{actuator="burners";effort=heat.maximumWatt()!=null&&heat.maximumWatt()>0?Math.clamp(Math.abs(heat.heatWatt())/heat.maximumWatt(),0,1):null;}
             // The louvers and fans: one effort, the air's share of full fans (the owner's test of 2026-10-28).
             case AIR_COOLER->{actuator="louvers";effort=law instanceof AirCooled cooled?cooled.draught():heat.fans();}
@@ -65,10 +72,106 @@ final class HeatPresentation {
                     double bypassed=valve==null||valve.massFlow()==null?0:Math.abs(valve.massFlow()),through=inlet==null?0:Math.abs(inlet.massFlow());
                     effort=bypassed+through>0?bypassed/(bypassed+through):null;
                 }
+                else if(unit.physicalBypassOnly()){actuator=unit.fittedBypass()?"bypass_valve":"none";effort=null;}
                 else{actuator="bypass";effort=heat.bypass();}
             }
         }
-        return heat.with(actuator,effort,limit,ports,lines);
+        heat=heat.with(actuator,effort,limit,ports,lines);
+        if(unit.unit()!=HeatSides.Unit.EXCHANGER)return heat;
+        var own=exchangerSide(id,unit,source);
+        var otherHeat=partner==null?null:partner.device().heat();
+        var other=otherHeat==null?null:exchangerSide(unit.partner(),otherHeat,source);
+        boolean tube=unit.side()==HeatSides.Side.TUBE;
+        var settings=unit.fittedBypass()?unit.trim():otherHeat!=null&&otherHeat.fittedBypass()?otherHeat.trim():null;
+        return heat.withExchanger(new FluidView.Exchanger(unit.exchangerBypass(),tube?own:other,tube?other:own,settings));
+    }
+
+    /** The two plant nozzles are distinct from a fitted bypass's tees. Read all from this side's one accepted interval. */
+    private static FluidView.ExchangerSide exchangerSide(long id,HeatUnit unit,Source source) {
+        var island=source.island(id);
+        var result=island==null?null:island.lastResult().orElse(null);
+        FluidView.Port nozzleIn=null,nozzleOut=null,inlet=null,outlet=null;
+        Double duty=null,flow=null,share=null,opening=null,exchangerOpening=null,ua=null,uaClean=null;
+        var wall=source.wall(id);
+        String status=unit.fittedBypass()?"UNAVAILABLE":"NONE";
+        if(result!=null&&result.advancedSeconds()>0) {
+            var graph=island.graph();
+            var roles=roles(unit.side());
+            double[] flows=result.averageMassFlows();
+            long identity=PhysicalFluidTopology.sideIdentity(id);
+            for(int i=0;i<graph.pipes().size();i++) {
+                var pipe=graph.pipes().get(i);
+                if(pipe.id()!=identity)continue;
+                nozzleIn=port(roles[0],graph.reservoirs().get(pipe.first()),flows[i],source);
+                nozzleOut=port(roles[1],graph.reservoirs().get(pipe.second()),flows[i],source);
+                duty=ExchangerCoupling.heat(result,identity)/result.advancedSeconds();
+                if(pipe.heat() instanceof HeatSide law&&law.conductance()!=null) {
+                    ua=law.conductance().ua();
+                    uaClean=law.conductance().clean();
+                }
+                break;
+            }
+            if(unit.fittedBypass()) {
+                var trim=source.trim(id);
+                if(trim!=null) {
+                    inlet=tie(roles[0],trim.feed(),trim.feedFace(),true,graph,flows,source);
+                    outlet=tie(roles[1],trim.product(),trim.productFace(),false,graph,flows,source);
+                    var bypassValve=valveReading(trim.valve(),graph,result,flows);
+                    var passageValve=valveReading(trim.exchangerValve(),graph,result,flows);
+                    if(bypassValve!=null) {
+                        flow=bypassValve.flow();
+                        opening=bypassValve.opening();
+                    }
+                    if(passageValve!=null)exchangerOpening=passageValve.opening();
+                    Double feed=inlet==null?null:inlet.massFlow();
+                    double passage=nozzleIn==null?0:nozzleIn.massFlow();
+                    boolean reversed=feed!=null&&feed<0||flow!=null&&flow<0||passage<0||outlet!=null&&outlet.massFlow()<0
+                            ||passageValve!=null&&passageValve.flow()<0;
+                    if(feed!=null&&feed>0&&flow!=null&&!reversed&&flow<=feed)share=flow/feed;
+                    if(reversed)status="REVERSED";
+                    else if(trim.available()&&feed!=null&&outlet!=null&&flow!=null&&(trim.exchangerValve()==0||passageValve!=null)) {
+                        if(feed==0)status="DRY";
+                        else if(opening!=null&&opening>=1)status="FULLY_OPEN";
+                        else if(opening!=null&&opening==0)status="FULLY_CLOSED";
+                        else if(flow==0)status="DRY";
+                        else status="READY";
+                    }
+                }
+            } else {
+                inlet=nozzleIn;
+                outlet=nozzleOut;
+            }
+        }
+        return new FluidView.ExchangerSide(inlet,outlet,nozzleIn,nozzleOut,duty,source.fouling(id),ua,uaClean,
+                wall,flow,share,opening,status,exchangerOpening);
+    }
+
+    private record ValveReading(double flow,@Nullable Double opening) {}
+
+    private static @Nullable ValveReading valveReading(long id,PassiveNetwork graph,PassiveIntervalSolver.Result result,double[] flows) {
+        if(id==0)return null;
+        for(int i=0;i<graph.pipes().size();i++) {
+            var pipe=graph.pipes().get(i);
+            if(graph.reservoirs().get(pipe.first()).id()!=id||!(pipe.control() instanceof FlowControl.ControlValve))continue;
+            Double opening=null;
+            var mode=result.endpointModes().get(i);
+            if(mode==FlowControl.Mode.CLOSED)opening=0.0;
+            else if(mode==FlowControl.Mode.VALVE_OPEN)opening=1.0;
+            else if(mode==FlowControl.Mode.VALVE_REGULATING)
+                for(var observation:result.observations())if(observation.pipe()==pipe.id()&&observation.density()>0) {
+                    opening=FlowControl.opening(result.endpointFlows()[i],result.endpointHeads()[i],observation.density(),pipe.controlArea());
+                    break;
+                }
+            return new ValveReading(flows[i],opening);
+        }
+        return null;
+    }
+
+    /** Follow the exact local tee leg rather than adding interval flows from the body and branch. */
+    private static @Nullable FluidView.Port tie(String role,long tee,PhysicalFluidTopology.Direction face,boolean inlet,
+                                                 PassiveNetwork graph,double[] flows,Source source) {
+        var tie=ExchangerTrim.tie(tee,face,inlet,graph,source.pipeViews(tee));
+        return tie==null?null:port(role,graph.reservoirs().get(tie.node()),tie.flow().flow(graph,flows),source);
     }
 
     /** The nozzle roles of a side's inlet and outlet. */
@@ -96,13 +199,21 @@ final class HeatPresentation {
         var island=source.island(id);
         if(unit.pool())return island==null?List.of():poolPorts(id,island,source);
         var roles=roles(unit.side());
-        if(island==null)return List.of(empty(roles[0],0,components),empty(roles[1],0,components));
+        boolean furnace=unit.unit()==HeatSides.Unit.FIRED_HEATER;
+        var result=island==null?null:island.lastResult().orElse(null);
+        // The furnace's list distinguishes an unavailable interval from an accepted zero on either coil.
+        if(furnace&&(result==null||!(result.advancedSeconds()>0)))return List.of();
+        if(island==null)return unmeasured(roles,components);
         var graph=island.graph();int in=-1,pipe=-1;
         for(int i=0;i<graph.reservoirs().size();i++)if(graph.reservoirs().get(i).id()==id)in=i;
         for(int i=0;i<graph.pipes().size();i++)if(graph.pipes().get(i).id()==PhysicalFluidTopology.sideIdentity(id))pipe=i;
-        if(in<0||pipe<0)return List.of(empty(roles[0],0,components),empty(roles[1],0,components));
-        double flow=island.lastResult().map(r->r.averageMassFlows()).orElse(new double[graph.pipes().size()])[pipe];
+        if(in<0||pipe<0)return furnace?List.of():unmeasured(roles,components);
+        double flow=result==null?0:result.averageMassFlows()[pipe];
         return List.of(port(roles[0],graph.reservoirs().get(in),flow,source),port(roles[1],graph.reservoirs().get(graph.pipes().get(pipe).second()),flow,source));
+    }
+
+    private static List<FluidView.Port> unmeasured(String[] roles,int components) {
+        return List.of(empty(roles[0],0,components),empty(roles[1],0,components));
     }
 
     private static FluidView.Port empty(String role,double flow,int components){return new FluidView.Port(role,null,null,flow,new double[3][components],new double[3]);}

@@ -51,7 +51,7 @@ class StillDoorTest {
             meters.add(new DeviceColumn.Meter(key, temperature, key.endsWith("temperature") ? "°C" : key.equals("still_level") ? "m" : key.equals("still_heat") ? "kW" : "kg/min", "a hint"));
         var device = new DeviceColumn.Input(Kind.RESERVOIR, in.canEdit(), false, true, "kPa", "°C", "/min", DeviceColumn.Valve.NONE, null, false,
                 new DeviceColumn.Level(0.43, "212.0", "500.0"), null, StillDoor.rows(in, t), new DeviceColumn.Phases("volume", new double[]{1, 0, 2, 0}, false, "Phase fractions."), meters,
-                null, in.heater() == StillDoor.Heater.ELECTRIC ? new DeviceColumn.Power("35.6", "711", "80") : null);
+                null, in.heater() == StillDoor.Heater.ELECTRIC ? new DeviceColumn.Power("35.6", "711") : null);
         return DeviceColumn.rows(device, t);
     }
 
@@ -70,13 +70,23 @@ class StillDoorTest {
     void theGroupsShowWhatTheStillHas() {
         var texts = new HeatControlColumnTest.Recording();
         for (var c : cases()) {
-            var keys = widgets(Column.place(StillDoor.rows(c.in(), texts), 10, 74, FluidGuiLayout.side(464) - 10, M, Column.Metrics.COMPACT)).keySet();
-            assertTrue(keys.containsAll(List.of("still_firing:off", "still_firing:on")), c.name());
+            var rows = StillDoor.rows(c.in(), texts);
+            var column = Column.place(rows, 10, 74, FluidGuiLayout.side(464) - 10, M, Column.Metrics.COMPACT);
+            var keys = widgets(column).keySet();
+            assertTrue(keys.contains("still_firing:on"), c.name());
             assertEquals(c.in().canEdit(), keys.contains("stillFiring"), c.name() + ": the firing's entry for an editor");
             assertEquals(c.in().column(), keys.contains("still_reflux:open"), c.name() + ": the reflux valve with a column only");
             assertEquals(c.in().column() && c.in().canEdit(), keys.contains("stillReflux"), c.name());
             assertEquals(c.in().heater() == StillDoor.Heater.SOLID, keys.contains("still_fuel:load"), c.name() + ": the fuel slot on a solid fire only");
-            var rows = StillDoor.rows(c.in(), texts);
+            var firing = assertInstanceOf(Column.Selector.class, ((Column.Group) rows.getFirst()).rows().getFirst());
+            assertEquals(c.in().firing(), firing.on().latched(), c.name());
+            assertEquals(c.in().canEdit(), firing.target().active(), c.name());
+            if (c.in().column()) {
+                var reflux = assertInstanceOf(Column.Selector.class, ((Column.Group) rows.get(1)).rows().getFirst());
+                assertEquals(List.of("Closed", "Open"), List.of(reflux.off().text(), reflux.on().text()));
+                assertEquals(c.in().open(), reflux.on().latched(), c.name());
+                assertEquals(c.in().canEdit(), reflux.target().active(), c.name());
+            }
             boolean held = rows.stream().flatMap(r -> ((Column.Group) r).rows().stream()).anyMatch(r -> r instanceof Column.Paragraph p && p.text().startsWith("Controller"));
             assertEquals(c.in().heldFiring() != null, held, c.name() + ": a controller's hold is said");
         }
@@ -136,7 +146,8 @@ class StillDoorTest {
     private static Map<String, Rect> widgets(Column column) {
         var out = new LinkedHashMap<String, Rect>();
         for (var p : column.rows())
-            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons || p.row() instanceof Column.Setting) out.putAll(p.slots());
+            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons || p.row() instanceof Column.Selector || p.row() instanceof Column.Setting)
+                out.putAll(p.slots());
         return out;
     }
 }

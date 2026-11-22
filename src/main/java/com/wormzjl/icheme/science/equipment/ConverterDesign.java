@@ -42,7 +42,7 @@ final class ConverterDesign extends UnitDesign {
         super(new Sizes(1, 20, 1,
                 2, 24,
                 0, 0,
-                Orientation.VERTICAL, "converter.diameter", "converter.shell", null, false,
+                Orientation.VERTICAL, "converter.diameter", null, null, false,
                 1));
         this.gas = gas;
     }
@@ -60,6 +60,11 @@ final class ConverterDesign extends UnitDesign {
     /** The rated flow of a process tank of {@code volume} m³, L per second of process time. */
     static double rated(double volume) {
         return 1000 * volume / TURNOVER;
+    }
+
+    @Override
+    public boolean fixedProportions() {
+        return true;
     }
 
     /** A new converter's shells: 1.2 D, within their range. */
@@ -268,6 +273,7 @@ final class ConverterDesign extends UnitDesign {
 
     /** The process fluid's vessel at (x, z), from {@code base} to its tangent line {@code top}: a liquid converter's tank or a gas converter's pressure vessel. */
     private void vessel(ProcessUnit u, double x, double z, double r, int n, double base, double top) {
+        var pipework = u.mesh.pipework();
         var axis = new double[]{x, 0, z};
         var up = Frame.of(axis, 1, 1);
         if (gas) {
@@ -286,9 +292,9 @@ final class ConverterDesign extends UnitDesign {
             u.mesh.head(up, r, top, r / 2, n, Material.HEAD);
             u.solids.add(ProcessUnit.Solid.rod(axis, 1, top, crown, .7 * r, 0));
             double stub = crown + ProcessUnit.clamp(.3 * r, .15, .3);
-            u.mesh.prism(up, fitting, crown - .05, stub, 12, Material.PIPE);
-            u.mesh.cylinder(up, 1.6 * fitting, stub, stub + .05, 12, Material.FLANGE);
-            u.mesh.flangeBolts(up, 2 * fitting, fitting, 1.6 * fitting, stub + .05, 1, Material.BOLT);
+            pipework.prism(up, fitting, crown - .05, stub, 12, Material.PIPE);
+            pipework.cylinder(up, 1.6 * fitting, stub, stub + .05, 12, Material.FLANGE);
+            pipework.flangeBolts(up, 2 * fitting, fitting, 1.6 * fitting, stub + .05, 1, Material.BOLT);
             u.solids.add(ProcessUnit.Solid.rod(axis, 1, crown - .05, stub + .05, 1.6 * fitting, 0));
         } else {
             // A cone roof over a rim angle, the open vent under its weather cap at the apex.
@@ -299,10 +305,10 @@ final class ConverterDesign extends UnitDesign {
             u.mesh.annulus(up, 0, tip, crown, n, 1, Material.HEAD);
             u.solids.add(ProcessUnit.Solid.rod(axis, 1, top, crown, r / 2, 0));
             double neck = crown + ProcessUnit.clamp(.25 * 2 * r, .2, .4), cap = neck + 1.5 * fitting;
-            u.mesh.prism(up, fitting, crown - .02, neck, 12, Material.PIPE);
-            u.mesh.frustum(up, 2 * fitting, .4 * fitting, neck, cap, 12, Material.FLANGE);
-            u.mesh.annulus(up, 0, 2 * fitting, neck, 12, -1, Material.FLANGE);
-            u.mesh.annulus(up, 0, .4 * fitting, cap, 12, 1, Material.FLANGE);
+            pipework.prism(up, fitting, crown - .02, neck, 12, Material.PIPE);
+            pipework.frustum(up, 2 * fitting, .4 * fitting, neck, cap, 12, Material.FLANGE);
+            pipework.annulus(up, 0, 2 * fitting, neck, 12, -1, Material.FLANGE);
+            pipework.annulus(up, 0, .4 * fitting, cap, 12, 1, Material.FLANGE);
         }
     }
 

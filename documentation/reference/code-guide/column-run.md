@@ -218,6 +218,13 @@ ceiling alone bounds it; the reboiler's side reads `ExchangerRelay.Read.heating`
 bottoms' temperature plus the approach. A kettle's tube side takes `HeatUnit.Mode.COLUMN`, and the column sets its feed
 valve to heatRate/(h(inlet) − h(floor)).
 
+**PA composition readouts.** The draw card uses the accepted solved tray's organic liquid. For an attached single cooler,
+`ExchangerCoupling.booked` can retain a modeled process outlet temperature from the same dispatched curve, circulation and
+accepted utility heat. `ColumnOperation` publishes it only with the matching draw curve and bulk composition. The PA return
+card labels this reference and leaves pressure and phases unavailable. Zero accepted heat leaves the modeled temperature
+at the inlet value. Replay can retain the last matched reference for the same draw curve. Phase selection and Copy use
+the scheduled snapshot, with no process command.
+
 **The members' power.** `ColumnStarts` collects the air condenser's fan sides and the movers of `REFLUX_PUMP` and each
 `pumparoundPump(i)`; `startColumn` keeps those it holds (`ColumnUnit.Members`). While `energy.machinesNeedPower` is on,
 a member pump whose casing's train has no driver refuses Start (`ColumnPower.undriven`, `Refusal.NO_DRIVER`). Each
@@ -236,12 +243,12 @@ coefficients; the denominator the reference's `alpha` × design feed rate, feed 
 and pressures and temperatures stay the table's; `DIFFERENTIAL` (`COLUMN:differential`, channel
 `differential_pressure`) reads the live drop. `FluidWorldAuthority.columnInstrument` is read-only.
 
-**The tab.** `AssemblyNetwork.Host.view` adds `AssemblyService.operation(level, origin, refusal, opening)` unless the
-column has no design; the view is `ColumnOperation.view` (a read of the last cycle), else the saved design's set points;
-`NOT_READY` "a vacuum column cannot run yet" for a column with an ejector. Each station shows its rate, temperature,
-pressure, fill and the valve's opening (`FluidNetwork.opening`, a stored read that advances no island); duties booked
-against the table at the set feed (an air condenser adds a FANS duty); `Solve` the trigger, warm or cold, the age; the
-run's `conditions`, `accepted` and `Trays`. Start, Stop and Apply are `OperationPayload` commands on the presentation
+**The tab.** `AssemblyNetwork.Host.view` reads `AssemblyService.operation`, which projects the last cached cycle
+and the saved design. The snapshot includes actual port rates and buffer fill, requested inlet and draw rates,
+and expected product rates at the set feed from the last accepted split. Both flow bases use component amounts.
+Hydraulics compares the final cycle's drop and fouling-adjusted flooding to the optional clean reference at the built
+diameter. The solve metadata records its trigger, route and age since acceptance. Checkpoint replays without an original
+route report Restored. Start, Stop and Apply are sequenced `OperationPayload` commands on the presentation
 bucket; `AssemblyService.setpoints` clamps the feed to the design rate and refuses a wrong count;
 `FluidWorldAuthority.editColumn` queues a set point and calls `ColumnOperation.edited`. A column that never ran gets a
 stopped unit with no stations when its set points are applied. A linked DCS addresses the same operations by saved host
@@ -322,4 +329,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `6ecad1e2d`, 2026-11-21.

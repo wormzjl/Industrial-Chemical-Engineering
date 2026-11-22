@@ -12,15 +12,33 @@ import static org.junit.jupiter.api.Assertions.*;
  * The reflection pass's depth pull ({@link ReflectionDepth}) measured on a test scene: one plane drawn by the chunk mesh's
  * route (cut at every block, float positions from the section origin plus a float chunk offset; or Sodium 0.6's 20-bit
  * positions plus a float region offset) and by the pass's route (the whole facet, float positions from a 32-block region
- * corner plus a float offset, pulled along the view ray), projected in float as the shaders do, each vertex snapped to
- * 1/256 px, depth interpolated per pixel and rounded to 24 bits. The pass must pass LEQUAL on every pixel. Prints the
- * raw deficit and the pull per case (REFLECTION_PASS_REVIEW.md section 4).
+ * corner plus a float offset, with a clip-space depth bias), projected and clipped in float as the shaders do, each
+ * vertex snapped to 1/256 px, depth interpolated per pixel and rounded to 24 bits. The pass must pass LEQUAL on its own
+ * surface. Prints the raw deficit and the pull per case (REFLECTION_PASS_REVIEW.md section 4).
  */
 class ReflectionDepthTest {
     private static final int W = 1920, H = 1080;
     private static final double FOV = Math.toRadians(70), FAR = 512;
     /** A camera far from the origin, so the offsets' float rounding counts. */
     private static final double[] CAMERA = {12345.678, 71.234, -9876.543};
+
+    private record ClipVertex(float x, float y, float z, float w) {
+        float nearDistance() {
+            return z + w;
+        }
+
+        ClipVertex atNearPlane(ClipVertex other) {
+            float t = nearDistance() / (nearDistance() - other.nearDistance());
+            float nearW = w + (other.w - w) * t;
+            return new ClipVertex(x + (other.x - x) * t, y + (other.y - y) * t, -nearW, nearW);
+        }
+
+        Vertex screen() {
+            double px = Math.round(((x / w) * .5 + .5) * W * 256) / 256.0;
+            double py = Math.round(((y / w) * .5 + .5) * H * 256) / 256.0;
+            return new Vertex(px, py, (z / w) * .5 + .5);
+        }
+    }
 
     private record Vertex(double x, double y, double depth) {}
 
@@ -52,24 +70,23 @@ class ReflectionDepthTest {
             }
         }
 
-        /** A camera-relative float position through the model-view and projection in float, pulled by {@code pull} m; snapped window x, y and depth. */
-        Vertex project(float qx, float qy, float qz, double pull) {
+        /** A camera-relative position through the model-view and projection in float, with the reflection depth bias. */
+        ClipVertex project(float qx, float qy, float qz, double pull) {
             float ex = mv[0] * qx + mv[1] * qy + mv[2] * qz, ey = mv[3] * qx + mv[4] * qy + mv[5] * qz, ez = mv[6] * qx + mv[7] * qy + mv[8] * qz;
-            if (pull > 0) {
-                float s = (float) (1 - pull / -ez);
-                ex *= s;
-                ey *= s;
-                ez *= s;
-            }
             float n = (float) ReflectionDepth.NEAR, far = (float) FAR;
-            float cx = f / aspect * ex, cy = f * ey, cz = (far + n) / (n - far) * ez + 2 * far * n / (n - far), cw = -ez;
-            double x = Math.round(((cx / cw) * .5 + .5) * W * 256) / 256.0, y = Math.round(((cy / cw) * .5 + .5) * H * 256) / 256.0;
-            return new Vertex(x, y, (cz / cw) * .5 + .5);
+            float offset = 2 * far * n / (n - far), cw = -ez;
+            float cz = (far + n) / (n - far) * ez + offset;
+            if (pull > 0) cz = ReflectionDepth.biasedClipZ(cz, cw, offset, (float) pull);
+            return new ClipVertex(f / aspect * ex, f * ey, cz, cw);
         }
     }
 
     private static double[] cross(double[] a, double[] b) {
         return new double[]{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    }
+
+    private static double[] subtract(double[] a, double[] b) {
+        return new double[]{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
     }
 
     private static double[] unit(double[] a) {
@@ -109,8 +126,20 @@ class ReflectionDepthTest {
         return out;
     }
 
-    private static List<Triangle> fan(List<Vertex> v, List<Triangle> out) {
-        for (int i = 1; i + 1 < v.size(); i++) out.add(new Triangle(v.get(0), v.get(i), v.get(i + 1)));
+    /** Triangulate first, then clip each triangle against the near plane before dividing by w. */
+    private static List<Triangle> fan(List<ClipVertex> vertices, List<Triangle> out) {
+        for (int i = 1; i + 1 < vertices.size(); i++) {
+            var triangle = List.of(vertices.getFirst(), vertices.get(i), vertices.get(i + 1));
+            var visible = new ArrayList<Vertex>(4);
+            var previous = triangle.getLast();
+            for (var vertex : triangle) {
+                boolean inside = vertex.nearDistance() >= 0;
+                if (inside != (previous.nearDistance() >= 0)) visible.add(previous.atNearPlane(vertex).screen());
+                if (inside) visible.add(vertex.screen());
+                previous = vertex;
+            }
+            for (int j = 1; j + 1 < visible.size(); j++) out.add(new Triangle(visible.getFirst(), visible.get(j), visible.get(j + 1)));
+        }
         return out;
     }
 
@@ -127,7 +156,7 @@ class ReflectionDepthTest {
                 section[i] = Math.floor(Math.floor(c[i]) / 16) * 16;
                 region[i] = Math.floor(section[i] / (i == 1 ? 64 : 128)) * (i == 1 ? 64 : 128);
             }
-            var v = new ArrayList<Vertex>();
+            var v = new ArrayList<ClipVertex>();
             for (var p : piece) {
                 float[] q = new float[3];
                 for (int i = 0; i < 3; i++) {
@@ -146,11 +175,11 @@ class ReflectionDepthTest {
         return out;
     }
 
-    /** The pass's triangles: the whole facet from its region corner, pulled by {@link ReflectionDepth#pull} (or not, {@code pulled} false). */
+    /** The pass's triangles from the region corner, with the depth bias when {@code pulled} is true. */
     private static List<Triangle> pass(List<double[]> facet, double[] normal, View view, boolean pulled) {
         double[] corner = new double[3];
         for (int i = 0; i < 3; i++) corner[i] = i == 1 ? 0 : Math.floor(facet.get(0)[i] / 32) * 32;
-        var v = new ArrayList<Vertex>();
+        var v = new ArrayList<ClipVertex>();
         for (var p : facet) {
             float[] q = new float[3];
             for (int i = 0; i < 3; i++) q[i] = (float) (p[i] - corner[i]) + (float) (corner[i] - CAMERA[i]);
@@ -229,6 +258,48 @@ class ReflectionDepthTest {
                 }
         System.out.print(report);
         assertEquals(0, failing, "pixels where the pass would fail its depth test on its own surface\n" + report);
+    }
+
+    @Test
+    void nearPlaneCrossingsKeepTheirCoverageAndRespectAnOccluder() {
+        var view = new View(0, 0);
+        double foregroundDepth = view.project(0, 0, -.1f, 0).screen().depth;
+        double clearGapDepth = view.project(0, 0, -.102f, 0).screen().depth;
+        // At the configured range and capped slope, the bias can only move clipping inward by about one millimetre.
+        double possibleClipLoss = view.project(0, 0, -.0511f, 0).screen().depth;
+        // The first case crosses the eye plane. The second has a vertex 0.5 mm in front of the eye.
+        for (var first : new double[][]{{.1, -.07, .08}, {.08, -.005, -.0005}}) {
+            var second = new double[]{.27, .12, -.44};
+            var third = new double[]{-.26, .05, -.24};
+            double[] normal = unit(cross(subtract(second, first), subtract(third, first)));
+            var facet = new ArrayList<double[]>();
+            for (var relative : List.of(first, second, third)) {
+                facet.add(new double[]{CAMERA[0] + relative[0], CAMERA[1] + relative[1], CAMERA[2] + relative[2]});
+            }
+            var raw = pass(facet, normal, view, false);
+            var biased = pass(facet, normal, view, true);
+            int visible = 0, gone = 0, occluded = 0;
+            for (int py = 2; py < H; py += 4) {
+                for (int px = 2; px < W; px += 4) {
+                    double x = px + .5, y = py + .5;
+                    double before = depthAt(raw, x, y), after = depthAt(biased, x, y);
+                    if (Double.isNaN(before)) {
+                        assertTrue(Double.isNaN(after), "the reflection must not cover new pixels");
+                        continue;
+                    }
+                    visible++;
+                    if (Double.isNaN(after)) {
+                        assertTrue(before <= possibleClipLoss, "coverage loss deeper than the near-plane margin");
+                        gone++;
+                    } else if (before > clearGapDepth) {
+                        assertTrue(after > foregroundDepth, "reflection passed the foreground plane");
+                        occluded++;
+                    }
+                }
+            }
+            assertTrue(visible > 5_000 && occluded > 1_000, "both the clipped surface and the occluder must be sampled");
+            assertTrue(gone * 100 < visible, "the near-plane bias may remove only a narrow strip");
+        }
     }
 
     @Test

@@ -59,7 +59,7 @@ public final class IChemE {
     private static final ModConfigSpec.DoubleValue WEAR_CAVITATION_HOURS, WEAR_DRY_MINUTES;
     private static final ModConfigSpec.BooleanValue CORROSION_ENABLED, CORROSION_EXTERNAL, EROSION_ENABLED, FOULING_ENABLED;
     private static final ModConfigSpec.DoubleValue CORROSION_YEAR_HOURS, FOULING_TIME_HOURS;
-    private static final ModConfigSpec.BooleanValue POLLUTION_ENABLED, POLLUTION_EFFECTS, POLLUTION_PARTICLES;
+    private static final ModConfigSpec.BooleanValue POLLUTION_ENABLED, POLLUTION_EFFECTS;
     private static final ModConfigSpec.BooleanValue POLLUTION_GROUND_GROWTH, POLLUTION_GROUND_WATER, POLLUTION_GROUND_BLOCKS;
     private static final ModConfigSpec.DoubleValue POLLUTION_HALF_LIFE_OPEN_MINUTES, POLLUTION_HALF_LIFE_ENCLOSED_MINUTES, POLLUTION_CUTOFF, POLLUTION_RISE_SHARE;
     private static final ModConfigSpec.IntValue POLLUTION_MAX_ACTIVE_CUBES;
@@ -235,11 +235,9 @@ public final class IChemE {
                 .defineInRange("maxActiveCubes", 8192, 64, 262_144);
         POLLUTION_RISE_SHARE = builder.comment("Share of a cube's pollution carried to the cube above every 20 process seconds, on top of the spread to its six faces: polluted air tends to rise. 0 spreads it the same way in every direction. Captured on server start.")
                 .defineInRange("riseShare", 0.12, 0.0, 0.5);
-        // WP5: what the field does to living things, and the clouds players see.
+        // WP5: what the field does to living things.
         POLLUTION_EFFECTS = builder.comment("Whether pollution gives status effects and damage to players and mobs. Captured on server start.")
                 .define("effects", true);
-        POLLUTION_PARTICLES = builder.comment("Whether polluted cubes show coloured particles to players within 48 blocks: green toxic, yellow corrosive, grey particulate, pale orange combustible. Captured on server start.")
-                .define("particles", true);
         // WP6a: a flammable cube (combustible index at least 1, the LFL) explodes at a flame, with a chain into flammable neighbours.
         POLLUTION_EXPLOSIONS = builder.comment("Whether a cube whose combustible gas reaches its lower flammability limit explodes at an ignition source (fire, a torch, a lit furnace, a burning mob, an explosion, a flare, a firing burner or engine), and its flammable neighbours after it. False: flammable cubes never ignite. Captured on server start.")
                 .define("explosions", true);
@@ -449,11 +447,6 @@ public final class IChemE {
     /** Whether water over polluted ground harms swimmers (G4; true before the config loads). */
     public static boolean pollutionGroundWater() {
         return !CONFIG_SPEC.isLoaded() || POLLUTION_GROUND_WATER.get();
-    }
-
-    /** Whether polluted cubes show particles to players nearby (WP5; true before the config loads). */
-    public static boolean pollutionParticles() {
-        return !CONFIG_SPEC.isLoaded() || POLLUTION_PARTICLES.get();
     }
 
     /** The pollution field's settings: the defaults with the config's half-lives (process minutes), cutoff and cube cap; the defaults before the config loads. */

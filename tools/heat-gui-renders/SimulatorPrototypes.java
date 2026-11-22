@@ -893,7 +893,7 @@ public final class SimulatorPrototypes {
 
     /** The phase split by mole, as the shipped pages draw it. */
     static Column.Group phases(double organic, double aqueous, double gas, double solid) {
-        return new Column.Group("Phases", null, List.of(new Column.Split(List.of(share("Organic", organic, 0xFFD0A85A), share("Aqueous", aqueous, 0xFF3377FF), share("Gas", gas, 0xFFF0F0F0), share("Solid", solid, 0xFF72828C)), null)));
+        return new Column.Group("Phases", null, List.of(new Column.Split(List.of(share("Organic", organic, 0xFFD0A85A), share("Aqueous phase", aqueous, 0xFF3377FF), share("Gas", gas, 0xFFF0F0F0), share("Solid", solid, 0xFF72828C)), null)));
     }
 
     static Column.Group nameGroup() {
@@ -1167,7 +1167,7 @@ public final class SimulatorPrototypes {
     static void connections(GuiPrototypes.Door d, Rect box) {
         String[][] rows = {{"Feed, tray 38", "S-7", "359.5 °C", ""}, {"Steam, tray 42", "STEAM", "260.0 °C", ""}, {"Condenser in", "CWS", "30.0 °C", "39.23 MW"}, {"Condenser out", "CWR", "39.9 °C", ""},
                 {"PA 1 in", "S-1", "25.1 °C", "12.84 MW"}, {"PA 1 out", "S-2", "67.9 °C", ""}, {"PA 2 in", "S-2", "67.9 °C", "17.89 MW"}, {"PA 2 out", "S-3", "122.0 °C", ""}, {"PA 3 in", "S-3", "122.0 °C", "11.20 MW"},
-                {"PA 3 out", "S-4", "153.3 °C", ""}, {"Overhead", "OFFGAS", "59.0 °C", ""}, {"Distillate", "NAPHTHA", "59.0 °C", ""}, {"Free water", "WATER", "59.0 °C", ""}, {"Draw 1, tray 11", "KERO", "140.1 °C", ""},
+                {"PA 3 out", "S-4", "153.3 °C", ""}, {"Overhead", "OFFGAS", "59.0 °C", ""}, {"Distillate", "NAPHTHA", "59.0 °C", ""}, {"Aqueous phase", "WATER", "59.0 °C", ""}, {"Draw 1, tray 11", "KERO", "140.1 °C", ""},
                 {"Draw 2, tray 19", "S-8", "213.4 °C", ""}, {"Draw 3, tray 29", "AGO", "273.8 °C", ""}, {"Bottoms", "S-9", "300.2 °C", ""}};
         int x0 = box.x() + 4, y = box.y() + 4;
         String[] head = {"Connection point", "Stream", "Temperature", "Heat"};
@@ -1340,7 +1340,7 @@ public final class SimulatorPrototypes {
         int gap = 4, n = 4, w = (d.w - 10 - (n - 1) * gap) / n;
         var overhead = Point.vapour("Overhead");
         var distillate = Point.liquid("Distillate");
-        var water = Point.liquid("Free water");
+        var water = Point.liquid("Aqueous phase");
         var bottoms = Point.liquid("Bottoms");
         var feed = Point.bulk("Feed");
         var in = Point.bulk("Condenser in").marked();

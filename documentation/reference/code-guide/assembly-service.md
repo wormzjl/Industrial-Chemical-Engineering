@@ -35,13 +35,14 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 |---|---|---|
 | [`runtime/assembly/AssemblyService`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyService.java) | Static, one queue per server: `designed(shape)`, `view`, `watched`, `entry` (reads), `holder`, `cellOf`, `request`, `validate`, `tick`; the reverts `edited` (with `redesigned`), `placed`, `removed`, `chunkLoaded`, `controllerLoaded`, `metered`; `published`; the `walks(server)` counter; for a column's run `start`, `stop`, `setpoints`, `operation`, `dismantled` | 515 |
 | [`runtime/assembly/AssemblyStore`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyStore.java) | Per-level `SavedData` `DATA_NAME` (`icheme_assemblies`), `FORMAT`, state: `Entry(status, report, codes, changedAt)`, `Status` NOT_VALIDATED, CHECKED, COMPLETE; indexes by position and by chunk (`mastersAt`, `mastersInChunk`); `put`, `revert`, `forget`, `taken(except)`, `rebuilding()`; bounds `MAX_MASTERS`, `MAX_SLOTS`, `MAX_PORTS`, `MAX_FOOTPRINT` | 292 |
-| [`runtime/assembly/AssemblyPresentation`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyPresentation.java) | The column screens' sessions on a `PresentationMailbox`: `open`, `validate`, `act` (Start, Stop or Apply, queued as Validate is), `close` (a command queued before still runs), `tick`; `Host` | 101 |
+| [`runtime/assembly/AssemblyPresentation`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyPresentation.java) | Column screen subscriptions, cached replay, scheduled views and forced publication of command replies | |
+| [`runtime/fluid/ColumnOperatorQueue`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperatorQueue.java) | Shared Assembly and DCS operator queue. Dispatches one action per physical column per scheduled bucket after the ledger and cleaning drains. | |
 | [`runtime/assembly/AssemblyWatch`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyWatch.java) | The laying tool's watch within `RANGE`: `start`, `stop`, `tick`; `Host` | 81 |
 | `runtime/assembly/ColumnStarts` (pp) | `build(level, world, origin)` gives a `Built(request, refusal)`: the boundary valves of a complete report as `FluidWorldAuthority.PortSpot`s, the design's set points, the nozzles, the condenser's water sides, the air condenser's bare tube, the members (`ColumnUnit.Members`) and the shape's material of construction | 151 |
 | `runtime/assembly/ExchangerLines` (pp) | `design(world, origin)` reads each side's registered control. `publish(world, origin, entry)` resolves the valve and its signal and sets each side's `FluidWorldAuthority.Lines`. | |
-| [`network/AssemblyNetwork`](../../../src/main/java/com/wormzjl/icheme/network/AssemblyNetwork.java) | The packets on `NetworkProtocol.VERSION` (main thread); `open(player, vessel, cell)`, `target`, `closed`, `datasheet`, `presentationTick`, `forget`; the `VIEW` codec, `encodeOperation`/`decodeOperation` (also read by the DCS's column page); `Action` START, STOP, APPLY, CLEAN (a stopped column's trays, answered by a chat line); `REFUSALS` (each server's last refused Start per master, until the next press, not saved) | 612 |
+| [`network/AssemblyNetwork`](../../../src/main/java/com/wormzjl/icheme/network/AssemblyNetwork.java) | The packets on `NetworkProtocol.VERSION` (main thread); `open(player, vessel, cell)`, `target`, `closed`, `datasheet`, `presentationTick`, `forget`; the `VIEW` codec, `encodeOperation`/`decodeOperation` (also read by the DCS's column page), including booked compositions and condenser and ejector readings; `Action` START, STOP, APPLY, CLEAN (a stopped column's trays, answered by a chat line); `REFUSALS` (each server's last refused Start per master, until the next press, not saved) | 612 |
 | [`world/inventory/AssemblyMenu`](../../../src/main/java/com/wormzjl/icheme/world/inventory/AssemblyMenu.java) | Menu `assembly`: origin, cell (a shell cell of the column), anchor, reach (`REACH` plus the clicked structure's largest size), selected member; client `view()`/`accept`; `removed` ends the session | 102 |
-| [`client/gui/screens/inventory/AssemblyScreen`](../../../src/main/java/com/wormzjl/icheme/client/gui/screens/inventory/AssemblyScreen.java) | The column's screen on the kit's door and glass: the drawing beside the parts list, Check parts, Open unit, Datasheet, the column's name in the title strip (saved by `EquipmentNetwork.rename`); tabs Structure and Operation (`OperationColumn`, when the report is complete and the view has an operation); its help tours (`LINES_STEP`) | 685 |
+| [`client/gui/screens/inventory/AssemblyScreen`](../../../src/main/java/com/wormzjl/icheme/client/gui/screens/inventory/AssemblyScreen.java) | The column's screen on the kit's door and glass: the drawing beside the parts list, Check parts, design specs for the selected member, Datasheet, the column's name in the title strip (saved by `EquipmentNetwork.rename`); tabs Structure and Operation (`OperationColumn`, when the report is complete and the view has an operation); its help tours (`LINES_STEP`) | 685 |
 | [`client/gui/flowsheet/AssemblyBlock`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/AssemblyBlock.java) | The drawing: the simulator's column block (`ColumnBlock` of a `ColumnDoor` built from the trays by `params`), each part a slot of `ColumnBlueprint`; `fit(box)`, `draw(canvas, box, report, selected, name, texts)`, `part(x, y)`. No Minecraft classes | 146 |
 | [`client/gui/common/AssemblyDiagram`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/AssemblyDiagram.java) | Minecraft-free parts and ports of a column's assembly: `Part(slot, name, where, wanted)` per slot, `Port(slot, role, ordinal, partner)` in a fixed order (ordinal -1: any of that role); `of(trays)`, `part(slot)`; texts under `KEY` | 182 |
 | [`client/gui/common/AssemblyColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/AssemblyColumn.java) | The door and the parts list of the column's screen | 291 |
@@ -57,18 +58,18 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    fake player opens nothing.
 2. **Open.** The menu opens; the session subscribes and gets the stored view at once (`AssemblyService.view`:
    NO_DESIGN for a column without components, NOT_VALIDATED with no entry, else the entry). Nothing is walked.
-3. **Check.** `icheme:assembly_validate` → `AssemblyPresentation.validate` queues one command (a second before the
-   bucket is refused). On the bucket, `AssemblyService.validate` runs the check ([machine-assemblies.md](machine-assemblies.md)),
+3. **Check.** `icheme:assembly_validate` submits a sequenced command to `ColumnOperatorQueue`. On its bucket,
+   `AssemblyService.validate` runs the check ([machine-assemblies.md](machine-assemblies.md)),
    each master at most once, and `AssemblyStore.put` keeps the entry; every open screen of that master gets the view,
    other sessions only when it changed. An exchanger side's Check lines: `icheme:fluid_check_lines` →
    `FluidNetwork.checkLines` → `AssemblyService.request` at the side's cell, run on the next server tick; after it
    `ExchangerLines.publish`.
 4. **Revert.** A change a report relied on → its entry NOT_VALIDATED with `changedAt` and the place of the change; the
    screens show it at the next bucket (table below).
-5. **Start, Stop, Apply.** `icheme:assembly_operation` → `AssemblyPresentation.act`, queued as Validate is →
-   `AssemblyService.start` (→ `ColumnStarts.build` → `FluidWorldAuthority.startColumn`), `stop`, `setpoints`; every open
-   screen of the column gets the answer. The DCS routes its queued commands through the same service at the column's
-   saved master position. [Wired control and FE power](wired-control-power.md#a-column-on-the-dcs).
+5. **Operation.** `icheme:assembly_operation` joins the same queue and dispatches `AssemblyService.start`, `stop`,
+   `setpoints` or `clean`. The initiating menu receives sequenced replies. Other open menus receive the published
+   column state. DCS Start, Stop and Apply join the same queue at the built master position.
+   [Wired control and FE power](wired-control-power.md#a-column-on-the-dcs).
 
 ## Contracts
 
@@ -76,14 +77,15 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 | Path | Trigger | Reverts | Log `reason=` |
 |---|---|---|---|
-| `edited` | each `FluidWorldAuthority.DeviceChange` of a queued edit (`FluidWorldAuthority.listen`, registered in `IChemE`) | a report with that position coded, when the code changed; a COMPLETE report whose coded block a new device stands beside; an exchanger whose side's control now asks for other lines forgets its entry and its sides' lines (`redesigned`, log `assembly status=REDESIGNED`) | `changed`, `branch` |
+| `edited` | each queued `FluidWorldAuthority.DeviceChange` | A structural change at a watched block or a new connection into a complete column's internal piping. Complete exchanger reports also watch adjacent placements. An exchanger control redesign clears its old lines. | `changed`, `branch` |
 | `metered` | `InstrumentService` installs or removes a flowmeter on a pipe | a report with that position coded | `flowmeter` |
-| `placed` | `EquipmentStructure.place` and the end of a refresh | a COMPLETE report coding a shell cell of the structure or the block in front of a nozzle; a new designed column gets a NOT_VALIDATED entry | `structure` |
+| `placed` | `EquipmentStructure.place` and the end of a refresh | A complete column report holding the member, overlapping an occupied shell cell, or connected to the new nozzle through a watched pipe face. A new designed column starts NOT_VALIDATED. | `structure` |
 | `removed` | a dismantle and the start of a refresh | the column's own entry is forgotten; a report holding the structure, or coding its cells or nozzle blocks | `removed` |
 | `chunkLoaded` | a chunk with coded blocks loads (after `FluidWorldAuthority.loadedChunk`) | the next tick compares each coded block with what stands there (reads only) | `chunk_load` |
 
 - A CHECKED report reverts only at a block or part it found: an addition beside it does not revert it, because the
   player is building. A COMPLETE one reverts on any structural change it relied on, a new branch included.
+- For a column the structural watch follows member-to-member piping and each external line through its boundary valve. A pipe on the plant side can be disconnected, extended or rerouted while the column keeps its report. A new branch must join an inward pipe through compatible faces. Chunk-load comparisons also ignore the valve's exterior joint bit. Explicit Check parts still checks where an outside line ends.
 - Log line: `assembly status=REVERTED master=… was=… at=… reason=…`.
 - `tick` (from `IChemE`'s server tick, after `FluidWorldAuthority.tick`) runs the queued chunk checks, then the queued
   requests, one validation per master per round. Nothing runs when nothing is queued.
@@ -211,14 +213,12 @@ saves. The same run builds `HeatExchangerReviewWorld` (batch `review-heat`, [hea
   as its controller loads). Never put a fact in it.
 - **Only a check walks.** A screen open, a watch, a chunk load or an edit never walks: a chunk load compares codes, an
   edit looks up one index.
-- **Open unit and Datasheet replace the column's screen.** `openOwn` opens the member's fluid menu or sends its
-  datasheet, closing the column's menu and its session first.
+- **Structure reads the Process Designer’s saved member specs** by assembly slot. The footer Datasheet opens the column’s sheet.
 - Should two reports hold one unit (one validated while the other was reverted), a click opens the least master's
-  screen (`holder`). `cellOf` looks for a loaded shell cell among the report's coded nozzles: a member whose cells are
-  not loaded cannot be opened from the list.
+  screen (`holder`). `cellOf` looks for a loaded shell cell among the report's coded nozzles.
 - **An exchanger's lines are derived state.** `AssemblyService.publishExchanger` updates the runtime binding and
   records which reports depend on the data bus. `refreshExchangerSignals` revisits those reports when the topology
   revision changes.
 - **A vacuum column does not start** in the world (`Refusal.VACUUM`), though its assembly checks.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `2ecd25052`, 2026-11-22.

@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.AssemblyView;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.BlockPos;
@@ -36,10 +37,11 @@ class AssemblyNetworkCodecTest {
     private static AssemblyView roundTrip(AssemblyView view) {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            var payload = new AssemblyNetwork.StatePayload(7, view);
+            var payload = new AssemblyNetwork.StatePayload(7, view, List.of());
             AssemblyNetwork.StatePayload.STREAM_CODEC.encode(buffer, payload);
             var read = AssemblyNetwork.StatePayload.STREAM_CODEC.decode(buffer);
             assertEquals(7, read.container());
+            assertTrue(read.replies().isEmpty());
             assertEquals(0, buffer.readableBytes());
             return read.view();
         } finally {
@@ -97,14 +99,61 @@ class AssemblyNetworkCodecTest {
         assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length + 1)), "trailing bytes read as none");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            for (var payload : List.of(new AssemblyNetwork.OperationPayload(3, AssemblyNetwork.Action.APPLY, List.of(33.3, 318.15, 2.5, 0.0, .05, -63000.0)),
-                    new AssemblyNetwork.OperationPayload(3, AssemblyNetwork.Action.START, List.of()), new AssemblyNetwork.OperationPayload(3, AssemblyNetwork.Action.STOP, List.of()))) {
+            var answered = new AssemblyNetwork.StatePayload(7, complete.withOperation(loaded), List.of(
+                    new AssemblyNetwork.Reply(14, "Column command queue is busy"), new AssemblyNetwork.Reply(12, ""),
+                    new AssemblyNetwork.Reply(13, "No steam inlet")));
+            AssemblyNetwork.StatePayload.STREAM_CODEC.encode(buffer, answered);
+            assertEquals(answered, AssemblyNetwork.StatePayload.STREAM_CODEC.decode(buffer));
+            for (var payload : List.of(new AssemblyNetwork.OperationPayload(3, 1, AssemblyNetwork.Action.APPLY, List.of(33.3, 318.15, 2.5, 0.0, .05, -63000.0)),
+                    new AssemblyNetwork.OperationPayload(3, 2, AssemblyNetwork.Action.START, List.of()),
+                    new AssemblyNetwork.OperationPayload(3, 3, AssemblyNetwork.Action.STOP, List.of()))) {
                 AssemblyNetwork.OperationPayload.STREAM_CODEC.encode(buffer, payload);
                 assertEquals(payload, AssemblyNetwork.OperationPayload.STREAM_CODEC.decode(buffer));
             }
+            var check = new AssemblyNetwork.ValidatePayload(3, 4);
+            AssemblyNetwork.ValidatePayload.STREAM_CODEC.encode(buffer, check);
+            assertEquals(check, AssemblyNetwork.ValidatePayload.STREAM_CODEC.decode(buffer));
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();
+        }
+    }
+
+    @Test void compositionsAndAuxiliaryReadingsCrossWithOrWithoutAnAcceptedSolve() {
+        var points = com.wormzjl.icheme.client.gui.common.OperationColumnTest.setpoints(2, 4, 4, true);
+        var idle = OperationView.idle(OperationView.Phase.NOT_READY, "waiting", points);
+        var running = com.wormzjl.icheme.client.gui.common.OperationColumnTest.loaded(points);
+        var fluids = List.of(
+                new OperationView.Composition(OperationView.CompositionKind.FEED, 0, List.of(
+                        new OperationView.Fraction("Nitrogen", .60, .68),
+                        new OperationView.Fraction("Water", .40, .32)),
+                        new OperationView.StreamState(325.15, 125_000, OperationView.ReadingSource.NOZZLE, List.of(
+                                new OperationView.PhaseShare(OperationView.FluidPhase.VAPOR, .75, .82, List.of(
+                                        new OperationView.Fraction("Nitrogen", .80, .83),
+                                        new OperationView.Fraction("Water", .20, .17))),
+                                new OperationView.PhaseShare(OperationView.FluidPhase.AQUEOUS, .25, .18, List.of(
+                                        new OperationView.Fraction("Water", 1, 1)))), 12.345678901, .296123456)),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW, 2, List.of()),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_RETURN, 2, List.of()),
+                new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_RETURN, 3, List.of(
+                        new OperationView.Fraction("N-pentane", 1, 1)),
+                        new OperationView.StreamState(340, Double.NaN, OperationView.ReadingSource.COOLER_MODEL, List.of(), 36.1, 2.6)),
+                new OperationView.Composition(OperationView.CompositionKind.SOUR_WATER, 0, List.of(),
+                        new OperationView.StreamState(Double.NaN, Double.NaN, OperationView.ReadingSource.NOZZLE, List.of(), 0, 0)),
+                new OperationView.Composition(OperationView.CompositionKind.DRAW, 1, List.of(
+                        new OperationView.Fraction("pentane", 1, 1)),
+                        new OperationView.StreamState(370, Double.NaN, OperationView.ReadingSource.COLUMN_CYCLE, List.of(
+                                new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, 1, 1)))),
+                new OperationView.Composition(OperationView.CompositionKind.EJECTOR_MOTIVE, 0, List.of(
+                        new OperationView.Fraction("water", 1, 1))));
+        var ejector = new OperationView.Ejector(18_000, 112_000, 670_000, .25, 13.88);
+        for (var snapshot : List.of(
+                idle.withReadings(fluids, OperationView.AirCondenser.UNKNOWN, OperationView.Ejector.UNKNOWN),
+                running.withReadings(fluids, new OperationView.AirCondenser(-260_000), ejector))) {
+            assertEquals(snapshot, roundTrip(AssemblyView.NO_DESIGN.withOperation(snapshot)).operation());
+            var bytes = AssemblyNetwork.encodeOperation(snapshot);
+            assertEquals(snapshot, AssemblyNetwork.decodeOperation(bytes));
+            assertNull(AssemblyNetwork.decodeOperation(java.util.Arrays.copyOf(bytes, bytes.length - 1)));
         }
     }
 

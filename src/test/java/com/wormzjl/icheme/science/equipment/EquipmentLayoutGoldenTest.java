@@ -1,8 +1,13 @@
 package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Face;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Pipe;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer.Cell;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -29,6 +34,178 @@ class EquipmentLayoutGoldenTest {
      */
     private static final String REVISION = " | revision ";
 
+    @Test void gasTurbinePackagesHaveTheirOwnFuelShaftAndOptionalWaterConnections() {
+        for (double model : UnitDesign.of(Kind.GAS_TURBINE).sizes()) {
+            for (var heading : Heading.values()) {
+                for (int route : List.of(TurbineExhaustLayout.PACKAGE_STACK, TurbineExhaustLayout.PACKAGE_RECOVERY)) {
+                    var turbine = EquipmentShape.unit(Kind.GAS_TURBINE, model, route, heading, 0);
+                    boolean recovery = TurbineExhaustLayout.recoveryPackage(turbine);
+                    var roles = turbine.nozzles().stream().map(EquipmentShape.Nozzle::role).collect(java.util.stream.Collectors.toSet());
+                    assertEquals(recovery ? Set.of(Role.FUEL, Role.FEEDWATER, Role.STEAM) : Set.of(Role.FUEL), roles);
+                    assertEquals(1, ShapeRasterizer.shafts(turbine).size());
+                    assertEquals(recovery ? 2 : 1, ShapeRasterizer.fluidCells(turbine).size());
+                }
+            }
+        }
+    }
+
+    @Test
+    void pairedStationsFitTheGridWithoutMovingNozzlesOrBlockingPlantConnections() {
+        var design = UnitDesign.of(Kind.EXCHANGER);
+        for (var type : ExchangerType.CATALOG)
+            for (var heading : Heading.values())
+                for (double diameter : design.sizes())
+                    for (int length : new int[]{design.minLength(diameter), design.maxLength(diameter)})
+                        for (int height : new int[]{design.minSupport(diameter, length), design.maxSupport()}) {
+                            var legacy = EquipmentShape.unit(Kind.EXCHANGER, diameter, length, heading, height).withExchangerType(type);
+                            for (var side : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED))
+                                assertPairedStation(legacy, side);
+                        }
+    }
+
+    private static void assertPairedStation(EquipmentShape original, ExchangerBypass side) {
+        var shape = original.withExchangerBypass(side);
+        var label = shape.toString();
+        var route = ExchangerBypassRoute.of(shape);
+        var layout = ShapeRasterizer.layout(shape);
+        var ports = ShapeRasterizer.ports(shape);
+        assertEquals(ShapeRasterizer.ports(original), ports, label);
+        var reserved = route.reservedCells();
+        var plant = route.externalPipeCells(shape);
+        assertEquals(reserved.size(), new HashSet<>(reserved).size(), label);
+        assertEquals(4, new HashSet<>(plant).size(), label);
+        assertTrue(Collections.disjoint(reserved, plant), label);
+        for (var cells : List.of(reserved, plant)) {
+            assertTrue(Collections.disjoint(layout.shell(), cells), label);
+            assertTrue(Collections.disjoint(layout.interior(), cells), label);
+            assertTrue(cells.stream().allMatch(cell -> cell.y() >= 0), label);
+        }
+        var byCell = new HashMap<Cell, Pipe>();
+        for (var pipe : route.pipes()) byCell.put(pipe.cell(), pipe);
+        assertEquals(2, Integer.bitCount(byCell.get(route.feed()).joints()), label);
+        assertEquals(2, Integer.bitCount(byCell.get(route.product()).joints()), label);
+        assertEquals(3, Integer.bitCount(byCell.get(route.split()).joints()), label);
+        assertEquals(3, Integer.bitCount(byCell.get(route.mixer()).joints()), label);
+        for (var valve : List.of(byCell.get(route.valve()), byCell.get(route.exchangerValve()))) {
+            assertEquals(0, valve.cell().y(), label);
+            assertNotEquals(Face.UP, valve.facing(), label);
+            assertNotEquals(Face.DOWN, valve.facing(), label);
+            assertEquals(valve.facing().bit() | valve.facing().opposite().bit(), valve.joints(), label);
+            assertTrue(byCell.containsKey(valve.facing().from(valve.cell())), label);
+            assertTrue(byCell.containsKey(valve.facing().opposite().from(valve.cell())), label);
+        }
+
+        // The only open joints belong to the two fitted nozzle tie-ins and the two station flanges.
+        var external = new HashSet<Cell>();
+        for (var pipe : route.pipes()) {
+            for (var face : Face.values()) {
+                if ((pipe.joints() & face.bit()) == 0) continue;
+                var neighbour = face.from(pipe.cell());
+                if (byCell.containsKey(neighbour))
+                    assertNotEquals(0, byCell.get(neighbour).joints() & face.opposite().bit(), label);
+                else
+                    external.add(neighbour);
+            }
+        }
+        var expected = new HashSet<>(plant.subList(0, 2));
+        var od = route.nozzleOutside(shape);
+        for (var port : ports) {
+            var role = shape.nozzles().get(port.nozzle()).role();
+            boolean fitted = side.tube() ? role == EquipmentShape.Role.TUBE_INLET || role == EquipmentShape.Role.TUBE_OUTLET
+                    : role == EquipmentShape.Role.SHELL_INLET || role == EquipmentShape.Role.SHELL_OUTLET;
+            if (fitted) {
+                var at = NozzlePorts.front(port);
+                assertTrue(byCell.containsKey(at), label);
+                expected.add(port.cell());
+                assertTrue(od[port.nozzle()] > 0, label);
+            } else {
+                assertTrue(plant.contains(NozzlePorts.front(port)), label);
+                assertEquals(0, od[port.nozzle()], label);
+            }
+        }
+        assertEquals(expected, external, label);
+    }
+
+    @Test
+    void northFacingReferenceStationsMatchTheApprovedPlantPipeCells() {
+        var standard = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 9, Heading.NORTH, 2);
+        var crossflow = standard.withExchangerType(ExchangerType.CROSSFLOW);
+        var tubeStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.TUBE_PAIRED));
+        var shellStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
+        var crossflowStation = ExchangerBypassRoute.of(crossflow.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
+        assertEquals(List.of(new Cell(4, 0, -1), new Cell(4, 0, 8), new Cell(3, 0, 1), new Cell(4, 0, 4)),
+                stationCells(tubeStation));
+        assertEquals(List.of(new Cell(-3, 0, 11), new Cell(-3, 0, 1), new Cell(-2, 0, 9), new Cell(-3, 0, 6)),
+                stationCells(shellStation));
+        assertEquals(List.of(new Cell(-3, 0, 8), new Cell(-3, 0, -1), new Cell(-2, 0, 6), new Cell(-3, 0, 3)),
+                stationCells(crossflowStation));
+    }
+
+    @Test
+    void foldedStationEnvelopesScaleWithTubeLength() {
+        int[] lengths = {2, 5, 9, 12};
+        int[] spans = {2, 3, 5, 7};
+        for (int i = 0; i < lengths.length; i++) {
+            var standard = EquipmentShape.unit(Kind.EXCHANGER, .5, lengths[i], Heading.NORTH, 2);
+            var crossflow = standard.withExchangerType(ExchangerType.CROSSFLOW);
+            var tubeStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.TUBE_PAIRED));
+            var crossflowStation = ExchangerBypassRoute.of(crossflow.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
+            assertStationSpan(tubeStation, spans[i]);
+            assertStationSpan(crossflowStation, spans[i]);
+            int returnSupportRow = tubeStation.split().z() + spans[i] / 2;
+            assertFalse(tubeStation.supports().isEmpty());
+            assertTrue(tubeStation.supports().stream().allMatch(cell -> cell.z() == returnSupportRow));
+        }
+        var shortStandard = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2)
+                .withExchangerBypass(ExchangerBypass.SHELL_PAIRED);
+        assertStationSpan(ExchangerBypassRoute.of(shortStandard), 2);
+    }
+
+    private static void assertStationSpan(ExchangerBypassRoute route, int span) {
+        assertEquals(span, Math.abs(route.split().z() - route.mixer().z()));
+        assertEquals(span + 2, Math.abs(route.feed().z() - route.product().z()));
+        assertEquals(span + 4, Math.abs(route.feedFace().from(route.feed()).z() - route.productFace().from(route.product()).z()));
+    }
+
+    private static List<Cell> stationCells(ExchangerBypassRoute route) {
+        return List.of(route.feedFace().from(route.feed()), route.productFace().from(route.product()),
+                route.exchangerValve(), route.valve());
+    }
+
+    @Test
+    void minimumBypassPreviewConnectsTheValveToBothPipeFacesAtBothDetailLevels() {
+        var shape = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2);
+        for (var side : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
+            var route = ExchangerBypassRoute.of(shape.withExchangerBypass(side));
+            var valve = route.valve();
+            for (var detail : RenderDetail.values()) {
+                var preview = route.preview(detail);
+                for (var adjacent : List.of(route.valveInlet(), route.valveOutlet())) {
+                    int axis = valve.x() != adjacent.x() ? 0 : 2;
+                    double centre = (axis == 0 ? valve.x() : valve.z()) + .5;
+                    double direction = (axis == 0 ? adjacent.x() : adjacent.z()) > centre ? 1 : -1;
+                    double joint = centre + direction * .5;
+                    assertTrue(preview.stream().filter(polygon -> polygon.material() == Mesh.Material.OPENING)
+                            .anyMatch(polygon -> crossesValveFlangeSeam(polygon, axis, joint, direction)),
+                            side + " " + detail + " " + adjacent);
+                }
+            }
+        }
+    }
+
+    private static boolean crossesValveFlangeSeam(Mesh.Polygon polygon, int axis, double joint, double direction) {
+        boolean atJoint = false;
+        boolean insideValve = false;
+        var positions = polygon.positions();
+        for (int vertex = axis; vertex < positions.length; vertex += 3) {
+            double distanceIn = (joint - positions[vertex]) * direction;
+            if (distanceIn < -1e-8 || distanceIn > PipeSizes.FLANGE_SEAM) return false;
+            atJoint |= Math.abs(distanceIn) < 1e-8;
+            insideValve |= distanceIn > 1e-8;
+        }
+        return atJoint && insideValve;
+    }
+
     /** Each kind at its smallest, middle and largest size, facing north. */
     static List<EquipmentShape> shapes() {
         var shapes = new ArrayList<EquipmentShape>();
@@ -39,6 +216,8 @@ class EquipmentLayoutGoldenTest {
             }
         for (double diameter : sizes(EquipmentShape.MIN_DIAMETER, EquipmentShape.MAX_COLUMN_DIAMETER))
             shapes.add(EquipmentShape.column(diameter, ColumnTrays.simple(20, 10), Heading.NORTH, EquipmentShape.minimumSkirt(diameter)));
+        // The low-feed tower consolidates its two lowest manway landings without moving a process port.
+        shapes.add(EquipmentShape.column(7.5, ColumnTrays.simple(40, 37), Heading.NORTH, 4));
         for (var kind : Kind.values()) {
             if (!kind.designed()) continue;
             if (kind == Kind.AIR_COOLER) {
@@ -70,8 +249,9 @@ class EquipmentLayoutGoldenTest {
         for (double model : new double[]{1, 3}) shapes.add(EquipmentShape.unit(Kind.LIQUID_RING_PUMP, model, 2, Heading.NORTH, 0));
         // A plunger pump's second model (batch 2026-11-15-supercritical-fluids, S8): the loop above takes 1, 3 and 4.
         shapes.add(EquipmentShape.unit(Kind.PLUNGER_PUMP, 2, 1, Heading.NORTH, 0));
-        // A gas turbine with its steam coil (batch 2026-11-10-prime-movers): its smallest and largest models.
-        for (double model : new double[]{1, 9}) shapes.add(EquipmentShape.unit(Kind.GAS_TURBINE, model, 2, Heading.NORTH, 0));
+        var turbineDesign = UnitDesign.of(Kind.GAS_TURBINE);
+        for (double model : new double[]{turbineDesign.minSize(), turbineDesign.maxSize()})
+            shapes.add(EquipmentShape.unit(Kind.GAS_TURBINE, model, TurbineExhaustLayout.PACKAGE_RECOVERY, Heading.NORTH, 0));
         // Steam turbines above one casing (owner P12): HP to vacuum at 300 MW (HP, MP, double-flow LP), HP to the MP header at
         // 150 MW (HP, MP), MP to vacuum at 80 MW (MP, LP), VHP into the LP header at 60 MW (HP, MP).
         for (var duty : List.of(MachineDuty.turbine(300000, MachineDuty.Steam.HP, 10), MachineDuty.turbine(150000, MachineDuty.Steam.HP, 1000),
@@ -96,7 +276,8 @@ class EquipmentLayoutGoldenTest {
         var layout = ShapeRasterizer.layout(shape);
         // Shape fields 13: a carbon steel shape prints as it did before the material (which places no cell).
         // Shape fields 14: a shape without a demister prints as it did before the field (a pad places no cell).
-        var printed = shape.toString().replace(", demister=false]", "]").replace(", material=CARBON_STEEL]", "]").replace(", baseSpeed=0.0]","]");
+        var printed = shape.toString().replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
+                .replace(", material=CARBON_STEEL]", "]").replace(", baseSpeed=0.0]","]");
         // Shape fields 11: a shape with the default still options prints as it did before they existed.
         if (shape.still().equals(BatchStillOptions.DEFAULT)) printed = printed.replace(", still=" + BatchStillOptions.DEFAULT + "]", "]");
         if (shape.exchangerType() == ExchangerType.STANDARD) printed = printed.replace(", exchangerType=STANDARD]", "]").replaceAll(", exchangers=Exchangers\\[condenser=STANDARD, trim=STANDARD, coolers=\\[[A-Z, ]*\\]\\]", "");

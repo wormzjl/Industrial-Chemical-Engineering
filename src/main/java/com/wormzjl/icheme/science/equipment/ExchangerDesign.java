@@ -39,7 +39,8 @@ final class ExchangerDesign extends UnitDesign {
     @Override
     public List<Line> datasheet(EquipmentShape shape) {
         double d = shape.diameter(), tubes = shape.tangentLength();
-        return List.of(new Line("shell", size(d)), new Line("tubes", number(tubes), number(UnitRatings.tubeSurface(d, tubes))));
+        return List.of(new Line("shell", size(d)), new Line("tubes", number(tubes), number(UnitRatings.tubeSurface(d, tubes))),
+                new Line("exchanger_bypass." + shape.exchangerBypass().name().toLowerCase(java.util.Locale.ROOT)));
     }
 
     /**
@@ -56,14 +57,14 @@ final class ExchangerDesign extends UnitDesign {
         double channel = .5 * d + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5;
         double c0 = zn - channel / 2 - .08, ch1 = zn + channel / 2, s0 = ch1 + .1, s1 = s0 + .95 * u.shape.tangentLength(), end = s1 + .1;
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.ring(f, 0, 1.1 * r, c0, c0 + .08, n, 3, Material.FLANGE);
+        u.mesh.ring(f, 0, 1.1 * r, c0, c0 + .08, n, 3, Material.BODY_FLANGE);
         u.mesh.bolts(f, d, r, 1.1 * r, c0, -1, bolts, Material.BOLT);
         u.mesh.prism(f, r, c0 + .08, ch1, n, Material.SHELL);
-        u.mesh.ring(f, r, 1.1 * r, ch1, s0, n, 3, Material.FLANGE);
+        u.mesh.ring(f, r, 1.1 * r, ch1, s0, n, 3, Material.BODY_FLANGE);
         u.mesh.bolts(f, d, r, 1.1 * r, ch1, -1, bolts, Material.BOLT);
         u.mesh.bolts(f, d, r, 1.1 * r, s0, 1, bolts, Material.BOLT);
         u.mesh.prism(f, r, s0, s1, n, Material.SHELL);
-        u.mesh.ring(f, r, 1.08 * r, s1, end, n, 3, Material.FLANGE);
+        u.mesh.ring(f, r, 1.08 * r, s1, end, n, 3, Material.BODY_FLANGE);
         u.mesh.bolts(f, d, r, 1.08 * r, s1, -1, bolts, Material.BOLT);
         u.mesh.bolts(f, d, r, 1.08 * r, end, 1, bolts, Material.BOLT);
         u.mesh.head(f, r, end, d / 4, n, Material.HEAD);

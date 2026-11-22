@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.column.v3.V3TrayHydraulics;
 import com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsSummary;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
@@ -175,6 +176,18 @@ public final class ColumnSizing {
         /** How many solves the trials took. */
         public int solves() {
             return solves;
+        }
+
+        /** Attach the accepted result for the chosen size, using only trials the sizing already ran. */
+        Size withDesignHydraulics(Size size) {
+            var layout = size.layout();
+            var point = layout.operating();
+            if (point == null) return size;
+            double diameter = size.diameter();
+            var summary = done.getOrDefault(diameter, Optional.empty()).orElse(null);
+            var reference = summary == null ? null : DesignHydraulics.matching(point.input(layout, diameter), load.solved().withColumnDiameter(diameter), summary);
+            var withReference = point.withHydraulics(reference);
+            return withReference == point ? size : new Size(diameter, layout.withOperating(withReference));
         }
     }
 

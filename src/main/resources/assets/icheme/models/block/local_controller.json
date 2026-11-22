@@ -4,9 +4,9 @@
     "particle": "icheme:block/pump_casting",
     "case": "icheme:block/pump_casting",
     "metal": "icheme:block/equipment_steelwork",
-    "side": "icheme:block/control_panel_side",
+    "side": "icheme:block/local_controller_case",
     "rear": "icheme:block/control_panel_rear",
-    "door": "icheme:block/control_panel_service",
+    "door": "icheme:block/local_controller_service",
     "front": "icheme:block/controller_front"
   },
   "elements": [

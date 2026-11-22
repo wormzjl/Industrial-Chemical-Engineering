@@ -69,11 +69,11 @@ public final class PipelineToolItem extends Item {
                     if (line) {
                         // A pipe beside a nozzle takes at most what the nozzle takes (NozzleBore); a rack lane meets no nozzle.
                         int pipes = world.resizeLine(device.id(), settings.diameter(), d -> d.position().lane() > 0 ? PipeSizes.MAX_BORE
-                                : EquipmentShellBlockEntity.largestBoreBeside(level, new BlockPos(d.position().x(), d.position().y(), d.position().z()), d.joints()));
-                        player.displayClientMessage(pipes == PhysicalRegistry.LANE_TOO_NARROW ? Component.translatable("item.icheme.pipeline_tool.lane_too_narrow", Double.toString(settings.diameter()))
+                                : EquipmentShellBlockEntity.largestBoreBeside(level, new BlockPos(d.position().x(), d.position().y(), d.position().z()), d.joints()),
+                                (event, count) -> reportResize(serverPlayer, world, event, count, settings.diameter()));
+                        if (pipes < 0) player.displayClientMessage(pipes == PhysicalRegistry.LANE_TOO_NARROW ? Component.translatable("item.icheme.pipeline_tool.lane_too_narrow", Double.toString(settings.diameter()))
                                 : pipes == PhysicalRegistry.NOZZLE_TOO_SMALL ? Component.translatable("item.icheme.pipeline_tool.nozzle_too_small", Double.toString(settings.diameter()))
-                                : pipes < 0 ? Component.translatable("item.icheme.pipeline_tool.line_too_long", FluidWorldAuthority.LINE_LIMIT)
-                                : Component.translatable("item.icheme.pipeline_tool.line_resized", pipes, Double.toString(settings.diameter())), true);
+                                : Component.translatable("item.icheme.pipeline_tool.line_too_long", FluidWorldAuthority.LINE_LIMIT), true);
                         return;
                     }
                     var geometry = device.geometry();
@@ -82,12 +82,21 @@ public final class PipelineToolItem extends Item {
                         player.displayClientMessage(Component.translatable("item.icheme.pipeline_tool.nozzle_too_small", Double.toString(settings.diameter())), true);
                         return;
                     }
-                    var resized = new PipeResistance.Geometry(geometry.length(), settings.diameter(), geometry.roughness(), geometry.minorLoss());
-                    world.edit(device.id(), record.revision(), device.withGeometry(resized), record.spec());
+                    var resized = new PipeResistance.Geometry(geometry.length(), settings.diameter(), geometry.roughness(), geometry.minorLoss(), geometry.channels());
+                    var event = world.edit(device.id(), record.revision(), device.withGeometry(resized), record.spec());
+                    if (event != null) reportResize(serverPlayer, world, event, 1, settings.diameter());
                 });
             });
         }
         return InteractionResult.sidedSuccess(level.isClientSide());
+    }
+
+    private static void reportResize(ServerPlayer player, FluidWorldAuthority world,
+            com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Event event, int count, double bore) {
+        player.displayClientMessage(Component.translatable("item.icheme.pipeline_tool.line_resize_queued", count, Double.toString(bore)), true);
+        world.afterDeviceEvent(event, () -> world.publishOperatorReply(() -> {
+            if (!player.hasDisconnected()) player.sendSystemMessage(Component.translatable("item.icheme.pipeline_tool.line_resized", count, Double.toString(bore)));
+        }));
     }
 
     private static InteractionResult configure(Player player, InteractionHand hand) {

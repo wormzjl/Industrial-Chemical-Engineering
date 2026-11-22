@@ -1,11 +1,21 @@
 package com.wormzjl.icheme.science.flowsheet.sizing;
 
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.column.v3.V3TestInputs;
+import com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsSummary;
 import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
+import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerType;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.NozzleBore;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowThermo;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
@@ -29,6 +39,8 @@ import com.wormzjl.icheme.science.material.MaterialRuntime;
 import org.junit.jupiter.api.Test;
 
 import com.wormzjl.icheme.science.machine.CentrifugalCompressor;
+import com.wormzjl.icheme.science.machine.Motor;
+import com.wormzjl.icheme.science.machine.VacuumPump;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -44,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * S2's gate on real runs (batch 2026-11-02-process-simulator, {@code SIZING_PLAN.md} sections 3.5 and 3.11): the door's surface against
@@ -59,6 +72,73 @@ final class SheetSizingTest {
     private static final List<String> AXIS = MODEL.components();
     private static final int WATER = AXIS.size() - 1, NITROGEN = AXIS.indexOf(FluidMaterialCatalog.NITROGEN);
     private static final double[] DRY_CRUDE = dryCrude();
+
+    @Test
+    void columnDesignUsesTheKnownCleanResultAtTheSelectedDiameter() {
+        var accepted = V3TestInputs.methaneCduInput().withColumnDiameter(8);
+        var layout = ColumnDesign.layout(accepted, ColumnComponents.Choices.DEFAULT);
+        var summary = new V3TrayHydraulicsSummary(8, 23_000, 575, .72, 13, true, 0, 240, 460);
+        var load = new ColumnSizing.Load(accepted, layout, 8, summary, 0, 0, 1.2);
+        var trials = new ColumnSizing.Trials(load, CATALOG, () -> fail("saving the design does not solve"), null);
+
+        var known = trials.withDesignHydraulics(load.size(8));
+        var reference = known.layout().operating().hydraulicsAt(8);
+        assertNotNull(reference);
+        assertEquals(23_000, reference.totalPressureDropPascal());
+        assertEquals(.72, reference.maximumFloodFraction(), "the clean result keeps the original feed, without sizing spare");
+        assertEquals(14, reference.maximumFloodTray());
+        var resized = trials.withDesignHydraulics(new ColumnSizing.Size(7.5, known.layout()));
+        assertNull(resized.layout().operating().hydraulics());
+        assertEquals(0, trials.solves());
+    }
+
+    @Test
+    void sendToBlockKeepsTheDesignSpecificationsByAssemblySlot() {
+        var choices = new ColumnComponents(ColumnComponents.Condenser.AIR_THEN_WATER, ColumnComponents.Pump.STANDARD,
+                List.of(ColumnComponents.Pump.STANDARD, ColumnComponents.Pump.STANDARD), true, true,
+                new ColumnComponents.Units(2, 1, List.of(1, 1), 3)).withVacuum(ColumnComponents.Vacuum.DRY_SCREW);
+        var layout = new ColumnTrays(20, 10, List.of(), List.of(), List.of(
+                new ColumnTrays.Pumparound(8, 6), new ColumnTrays.Pumparound(14, 11)), choices);
+        var params = new Params(JsonParser.parseString("""
+                {"stages":20,"feed_stage":10,"top_pressure":70000,"stage_drop":500,"condenser_temperature":330,"reflux":1.2,"reboiler_duty":2000000,
+                 "pumparounds":[{"id":"upper","draw_tray":8,"return_tray":6,"duty":-180000},
+                                {"id":"lower","draw_tray":14,"return_tray":11,"duty":-350000}]}
+                """).getAsJsonObject());
+        var sheet = new Flowsheet(new Flowsheet.Basis(PACKAGE, "test", AXIS),
+                List.of(new Flowsheet.Unit("tower", "column", "T-201", 0, 0, params)), List.of(), FlowsheetSolver.Settings.DEFAULT);
+        var units = new LinkedHashMap<String, SheetSizing.SizedUnit>();
+        units.put("tower", new SheetSizing.SizedUnit(new ColumnSizing.Size(6, layout), Rating.NONE));
+        units.put("tower/condenser", new SheetSizing.SizedUnit(new AirCoolerSizing.Size(3, 6, ProcessUnit.Bank.ONE, 2), Rating.NONE));
+        units.put("tower/trim", new SheetSizing.SizedUnit(new ExchangerSizing.Size(false, 3, 2, 6, ExchangerType.CROSSFLOW), Rating.NONE));
+        units.put("tower/receiver", new SheetSizing.SizedUnit(new DrumSizing.Size(UnitType.LYING_DRUM, 3, 6, true, true), Rating.NONE));
+        units.put("tower/reboiler", new SheetSizing.SizedUnit(new ExchangerSizing.Size(true, 1, 2, 6), Rating.NONE));
+        var vacuum = new VacuumPumpSizing.Size(VacuumPump.Type.DRY_SCREW, 1);
+        units.put("tower/vacuum_pump", new SheetSizing.SizedUnit(vacuum, Rating.NONE));
+        var pump = new PumpSizing.Size(.15);
+        // The physical duties are independent of the names and ordinal positions of the two loops.
+        units.put("tower/pa lower pump", new SheetSizing.SizedUnit(pump, new PumpSizing.Duty(152.4, 42.1, 21800, 2.8, 30000).on(Rating.NONE)));
+        units.put("tower/pa upper pump", new SheetSizing.SizedUnit(pump, new PumpSizing.Duty(71.2, 30.3, 8120, 2.1, 11000).on(Rating.NONE)));
+
+        var sent = SheetSizing.designs(sheet, new SheetSizing.Sized(Map.of(), units, List.of())).getFirst();
+        var specs = sent.column().trays().designSpecs();
+        assertEquals(specs, sent.shape().trays().designSpecs());
+        var parts = specs.parts();
+        assertEquals(6, parts.get(ColumnBlueprint.COLUMN).values().get(Value.DIAMETER), 1e-12);
+        assertEquals(2, parts.get(ColumnBlueprint.CONDENSER).values().get(Value.COUNT), 1e-12);
+        assertEquals(ExchangerType.CROSSFLOW, parts.get(ColumnBlueprint.TRIM_CONDENSER).exchangerType());
+        assertEquals(3, parts.get(ColumnBlueprint.TRIM_CONDENSER).values().get(Value.COUNT), 1e-12);
+        assertEquals(1, parts.get(ColumnBlueprint.RECEIVER).values().get(Value.DEMISTER), 1e-12);
+        assertEquals(2, parts.get(ColumnBlueprint.REBOILER).values().get(Value.BUNDLE_DIAMETER), 1e-12);
+        assertEquals(11000, parts.get(ColumnBlueprint.pumparoundPump(1)).values().get(Value.MOTOR_RATING), 1e-12);
+        var lower = parts.get(ColumnBlueprint.pumparoundPump(2)).values();
+        assertEquals(152.4, lower.get(Value.DESIGN_FLOW), 1e-12);
+        assertEquals(21800, lower.get(Value.SHAFT_POWER), 1e-12);
+        assertEquals(30000, lower.get(Value.MOTOR_RATING), 1e-12);
+        double vacuumMotor = Motor.ratingFor(UnitDesign.vacuumPump(vacuum.shape()).maximumShaftPower());
+        assertEquals(vacuumMotor, parts.get(ColumnBlueprint.VACUUM_PUMP).values().get(Value.MOTOR_RATING), 1e-12);
+        assertFalse(parts.containsKey(ColumnBlueprint.WATER_PUMP), "the designer supplied no duty for that pump");
+        assertFalse(parts.containsKey(ColumnBlueprint.FEED_VALVE), "a fitting with no designer sizing");
+    }
 
     private static double[] dryCrude() {
         var crude = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.worldCrude();

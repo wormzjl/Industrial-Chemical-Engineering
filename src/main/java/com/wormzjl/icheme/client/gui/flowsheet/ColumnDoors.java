@@ -19,6 +19,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
 import com.wormzjl.icheme.science.column.v3.V3ColumnTemplate;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
@@ -55,6 +56,15 @@ public final class ColumnDoors {
      */
     public static @Nullable V3ColumnInput input(SheetContext x, String id) {
         return input(x, id, ColumnDoor.of(x.editor().unit(id).params()));
+    }
+
+    /** The current accepted clean hydraulics when it describes the exact design being saved. */
+    public static @Nullable DesignHydraulics designHydraulics(SheetContext x, String id, V3ColumnInput design) {
+        var display = display(x, id);
+        if (display == null) return null;
+        var inspection = display.inspection().orElse(null);
+        if (inspection == null || !inspection.audit().accepted()) return null;
+        return DesignHydraulics.matching(design, inspection.input(), display.trayHydraulics().orElse(null));
     }
 
     private static @Nullable V3ColumnInput input(SheetContext x, String id, ColumnDoor door) {

@@ -152,6 +152,23 @@ public abstract class UnitDesign {
         return minLength(size);
     }
 
+    /** A new design derives its second size from its main size. */
+    public boolean fixedProportions() {
+        return false;
+    }
+
+    /** Air coolers and fired heaters are built at the catalog length, including imported and fixed designs. */
+    public static void requireCatalogLength(Kind kind, double size, double length) {
+        switch (kind) {
+            case AIR_COOLER, VERTICAL_HEATER, CABIN_HEATER -> {
+                int expected = of(kind).defaultLength(size);
+                if (length != expected)
+                    throw new IllegalArgumentException(kind + " length must be " + expected + " m at size " + size + " m");
+            }
+            default -> {}
+        }
+    }
+
     /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's sizes. */
     public double startSize() {
         var all = sizes();

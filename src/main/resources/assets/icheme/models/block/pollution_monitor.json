@@ -4,8 +4,8 @@
     "particle": "icheme:block/pump_casting",
     "case": "icheme:block/pump_casting",
     "metal": "icheme:block/equipment_steelwork",
-    "side": "icheme:block/control_panel_side",
-    "rear": "icheme:block/control_panel_rear",
+    "side": "icheme:block/pollution_monitor_case",
+    "rear": "icheme:block/pollution_monitor_case",
     "front": "icheme:block/pollution_monitor_front",
     "lamp": "icheme:block/pollution_monitor_lamp_dark"
   },

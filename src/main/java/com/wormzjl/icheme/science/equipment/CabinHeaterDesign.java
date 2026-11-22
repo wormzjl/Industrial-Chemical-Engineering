@@ -23,13 +23,25 @@ final class CabinHeaterDesign extends UnitDesign {
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
-                Orientation.HORIZONTAL, "radiant_width", "radiant_length", "heater_floor", false,
+                Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
                 1));
     }
 
     @Override
     public int minLength(double size) {
         return Math.max(6, (int) Math.ceil(1.2 * size - 1e-9));
+    }
+
+    @Override
+    public boolean fixedProportions() {
+        return true;
+    }
+
+    /** Keep the 4 × 6 m starter and the 11 × 45 m crude example on the width grid. */
+    @Override
+    public int defaultLength(double size) {
+        int length = minLength(minSize()) + (int) Math.round(5.5 * (size - minSize()));
+        return Math.min(maxLength(size), length);
     }
 
     @Override

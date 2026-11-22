@@ -130,7 +130,7 @@ public final class TutorialUnitGameTests {
     }
 
     static OperationView view(CrudeUnitPlant.Rig rig) {
-        return rig.plant.world.columnView(rig.plant.position(rig.plant.column.origin()), id -> Double.NaN);
+        return rig.plant.world.columnView(rig.plant.position(rig.plant.column.origin()));
     }
 
     static double feed(OperationView view) {

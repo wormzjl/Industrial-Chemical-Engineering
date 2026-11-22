@@ -15,14 +15,17 @@ class MaterialHazardTest {
     private static final String WORLD="icheme:refinery";
     private static final String H2S="properties/chemsep_hydrogen_sulfide.json";
     private static final String METHANE="properties/tjl20_methane.json";
-    /** The IDLH, ppm, of each compound of the world list that has one, as read from its NIOSH page on 2026-11-15. */
+    /** The acute health references, ppm, for the world list. */
     private static final Map<String,Double> TOXIC=Map.ofEntries(
             Map.entry("HydrogenSulfide",100.),Map.entry("CarbonMonoxide",1200.),Map.entry("MethylMercaptan",150.),
-            Map.entry("EthylMercaptan",500.),Map.entry("Benzene",500.),Map.entry("Toluene",500.),Map.entry("Ethylbenzene",800.),
-            Map.entry("O-xylene",900.),Map.entry("M-xylene",900.),Map.entry("P-xylene",900.),Map.entry("N-hexane",1100.),
-            Map.entry("Cyclohexane",1300.),Map.entry("N-pentane",1500.),Map.entry("N-butane",1600.),Map.entry("Butadiene",2000.),
-            Map.entry("Propane",2100.),Map.entry("Ethanol",3300.),Map.entry("CarbonDioxide",40000.),
+            Map.entry("EthylMercaptan",500.),Map.entry("Benzene",500.),Map.entry("Toluene",500.),Map.entry("Ethylbenzene",1800.),
+            Map.entry("O-xylene",900.),Map.entry("M-xylene",900.),Map.entry("P-xylene",900.),Map.entry("N-hexane",2500.),
+            Map.entry("Cyclohexane",3000.),Map.entry("N-pentane",200000.),Map.entry("N-butane",53000.),Map.entry("Butadiene",22000.),
+            Map.entry("Propane",33000.),Map.entry("Ethanol",10000.),Map.entry("CarbonDioxide",40000.),
             Map.entry("CarbonylSulfide",150.));
+    private static final Set<String> FINAL_AEGL=Set.of("Propane","N-butane");
+    private static final Set<String> INTERIM_AEGL=Set.of("Butadiene","Ethylbenzene");
+    private static final Set<String> HEALTH_ESTIMATES=Set.of("Cyclohexane","N-hexane","Ethanol");
     /** GHS H314 compounds (owner decision): the corrosive channel. */
     private static final Map<String,Double> CORROSIVE=Map.of("SulfurDioxide",100.,"Ammonia",300.);
 
@@ -66,8 +69,8 @@ class MaterialHazardTest {
     }
 
     /**
-     * The data gate: every compound of the world list with an IDLH carries it on its channel, the cuts carry the naphtha
-     * value as an estimate, carbonyl sulfide its AEGL-3 as an estimate, and nothing else has one; every record cites a source.
+     * The data gate: each reference is on the right channel and cites its health basis. The cuts carry a naphtha
+     * estimate, and compounds without a reference have no record.
      */
     @Test void theWorldListCarriesTheHazardsOfItsCompounds() {
         var catalog=MaterialCatalog.bundled();var world=catalog.requirePackage(WORLD);int records=0;
@@ -75,8 +78,8 @@ class MaterialHazardTest {
             var h=catalog.hazard(WORLD,component);
             if(component.startsWith("crude_pc")) {
                 var cut=h.orElseThrow(()->new AssertionError(component+" has no hazard"));records++;
-                assertEquals(MaterialCatalog.Hazard.Channel.TOXIC,cut.channel(),component);assertEquals(1100,cut.referencePpm(),component);
-                assertTrue(cut.estimated(),component);assertEquals("npg-idlh-naphtha-r1",cut.revision(),component);
+                assertEquals(MaterialCatalog.Hazard.Channel.TOXIC,cut.channel(),component);assertEquals(4000,cut.referencePpm(),component);
+                assertTrue(cut.estimated(),component);assertEquals("niosh-health-naphtha-r2",cut.revision(),component);
                 assertTrue(cut.source().contains("Petroleum distillates (naphtha)"),component);
                 continue;
             }
@@ -88,6 +91,16 @@ class MaterialHazardTest {
             assertFalse(record.source().isBlank(),component);
             if(component.equals("CarbonylSulfide")) {
                 assertTrue(record.estimated());assertEquals("aegl3-60min-r1",record.revision());assertTrue(record.source().contains("AEGL-3"));
+            } else if(FINAL_AEGL.contains(component)||INTERIM_AEGL.contains(component)) {
+                assertEquals(INTERIM_AEGL.contains(component),record.estimated(),component);
+                assertEquals("aegl3-60min-r2",record.revision(),component);
+                assertTrue(record.source().contains("AEGL-3 for 60 min"),component);
+            } else if(HEALTH_ESTIMATES.contains(component)) {
+                assertTrue(record.estimated(),component);assertEquals("niosh-health-r2",record.revision(),component);
+                assertTrue(record.source().contains("on a health basis"),component);
+            } else if(component.equals("N-pentane")) {
+                assertTrue(record.estimated(),component);assertEquals("pac3-29a-r2",record.revision(),component);
+                assertTrue(record.source().contains("PAC-3"),component);
             } else {
                 assertFalse(record.estimated(),component);assertEquals("npg-idlh-r1",record.revision(),component);
                 assertTrue(record.source().contains("NIOSH Pocket Guide")&&record.source().contains("https://www.cdc.gov/niosh/npg/"),component);

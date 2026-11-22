@@ -21,7 +21,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 /**
- * Client-thread-only requested operating states of the movers, and their sources for the one loop budget
+ * Client-thread-only operating states for movers and air-cooler fans, and the movers' sources for the loop budget
  * ({@code FxSounds}, batch 2026-11-10-custom-shader-system, PROCESS_SOUNDS_REVIEW.md S4 A): the watch stays here, the
  * loops are the budget's ({@link #emitters}). No process state is inferred on client ticks.
  */
@@ -39,7 +39,8 @@ public final class MoverSounds {
     private static Target target(BlockEntity entity) {
         if(entity==null||entity.isRemoved()||!(entity instanceof FluidView.Receiver receiver)||receiver.fluidIdentity()<=0)return null;
         if(entity instanceof EquipmentShellBlockEntity shell) {
-            var shape=shell.shape();if(shape==null||!shape.kind().mover())return null;
+            var shape=shell.shape();
+            if(shape==null||!(shape.kind().mover()||shape.kind()==EquipmentShape.Kind.AIR_COOLER))return null;
             var cell=ShapeRasterizer.fluidCell(shape);var origin=shell.origin();
             if(cell==null||origin==null||!origin.offset(cell.x(),cell.y(),cell.z()).equals(shell.getBlockPos()))return null;
         }else if(!(entity instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity)
@@ -61,12 +62,20 @@ public final class MoverSounds {
         if(Minecraft.getInstance().getConnection()!=null)FluidNetwork.request(FluidNetwork.Watch.MOVERS,List.of(),gone);
     }
     public static void clear(){STATES.clear();WATCHED.clear();CELLS.clear();world=null;age=0;}
-    /** Unknown or stopped movers are drawn at rest. Non-mover units keep their existing cosmetic animation. */
-    public static boolean running(EquipmentShellBlockEntity shell) {
-        if(shell.shape()==null||!shell.shape().kind().mover())return true;
-        var cell=ShapeRasterizer.fluidCell(shell.shape());var level=shell.getLevel();var origin=shell.origin();if(level==null||cell==null||origin==null)return false;
-        var entity=level.getBlockEntity(origin.offset(cell.x(),cell.y(),cell.z()));var target=target(entity);
-        var state=target==null?null:STATES.get(target);return state!=null&&state.running();
+    /** Unknown or stopped movers and fans rest. Leave other cosmetic motion at its authored speed. */
+    public static double motionScale(EquipmentShellBlockEntity shell) {
+        var shape=shell.shape();
+        if(shape==null)return 0;
+        boolean cooler=shape.kind()==EquipmentShape.Kind.AIR_COOLER;
+        if(!cooler&&!shape.kind().mover())return 1;
+        var cell=ShapeRasterizer.fluidCell(shape);
+        var level=shell.getLevel();
+        var origin=shell.origin();
+        if(level==null||cell==null||origin==null)return 0;
+        var target=target(level.getBlockEntity(origin.offset(cell.x(),cell.y(),cell.z())));
+        var state=target==null?null:STATES.get(target);
+        if(state==null||!state.running())return 0;
+        return cooler?state.speed():1;
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         var mc=Minecraft.getInstance();
@@ -75,7 +84,9 @@ public final class MoverSounds {
             STATES.clear();WATCHED.clear();
             CELLS.removeIf(cell->cell.getLevel()!=mc.level);world=mc.level;age=0;
         }
-        if(mc.level==null||mc.player==null||mc.getConnection()==null||age++%20!=0)return;
+        if(mc.level==null||mc.player==null||mc.getConnection()==null)return;
+        int tick=age++;
+        if(tick%20!=0)return;
         var point=mc.player.position();var near=new ArrayList<Target>();
         for(var cell:List.copyOf(CELLS)) {
             var target=target(cell);
@@ -83,7 +94,10 @@ public final class MoverSounds {
         }
         near.sort(Comparator.comparingDouble((Target t)->t.position().distToCenterSqr(point)).thenComparingLong(Target::identity));
         var wanted=new LinkedHashSet<Target>();for(var target:near){if(wanted.size()>=FluidNetwork.MAXIMUM_WATCHED)break;wanted.add(target);}
-        var unwatch=WATCHED.stream().filter(t->!wanted.contains(t)).toList();var watch=wanted.stream().filter(t->!WATCHED.contains(t)).toList();
+        var unwatch=WATCHED.stream().filter(t->!wanted.contains(t)).toList();
+        // A watch opened while registration is queued may need to be sent again.
+        boolean retry=tick%100==0;
+        var watch=wanted.stream().filter(t->!WATCHED.contains(t)||retry&&!STATES.containsKey(t)).toList();
         WATCHED.removeAll(unwatch);unwatch.forEach(MoverSounds::drop);WATCHED.addAll(watch);FluidNetwork.request(FluidNetwork.Watch.MOVERS,watch,unwatch);
     }
     /**
@@ -99,6 +113,8 @@ public final class MoverSounds {
             var target=e.getKey();var state=e.getValue();
             if(!state.running()||!WATCHED.contains(target)||!valid(target))continue;
             var shell=level.getBlockEntity(target.position()) instanceof EquipmentShellBlockEntity s&&s.shape()!=null?s:null;
+            // Air coolers already publish their fan sound through the noise watch.
+            if(shell!=null&&shell.shape().kind()==EquipmentShape.Kind.AIR_COOLER)continue;
             double speed=speed(state);
             float gain=shell!=null?UnitDesign.soundGain(shell.shape(),speed):UnitDesign.leastGain(speed);
             float pitch=shell!=null?UnitDesign.soundPitch(shell.shape(),speed):state.rpm()>0?UnitDesign.soundPitch(speed*state.rpm(),UnitDesign.PUMP_LOOP_RPM):1;

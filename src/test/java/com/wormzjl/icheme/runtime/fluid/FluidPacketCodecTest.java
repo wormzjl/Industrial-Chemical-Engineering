@@ -2,7 +2,15 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.google.gson.Gson;
 import com.wormzjl.icheme.network.FluidNetwork;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
+import com.wormzjl.icheme.science.fluid.state.ParticleSize;
+import com.wormzjl.icheme.science.material.MaterialAxis;
+import com.wormzjl.icheme.science.machine.CentrifugalCompressor;
+import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import io.netty.buffer.Unpooled;
@@ -13,6 +21,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluidPacketCodecTest {
+    @Test void constructedCompressorsPublishSetFlowInsteadOfCapacity() {
+        var cell = new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0);
+        var geometry = new PipeResistance.Geometry(1, .05, .000045, 0);
+        var ports = List.of(
+                new PhysicalFluidTopology.Port(cell, PhysicalFluidTopology.Direction.WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.SUCTION),
+                new PhysicalFluidTopology.Port(cell, PhysicalFluidTopology.Direction.EAST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.DISCHARGE));
+        var spec = FluidDeviceSpec.nitrogen();
+        var law = new CentrifugalCompressor(40, 23_000, .75);
+        for (double target : new double[]{0, 2.5, FlowControl.Mover.MAXIMUM_VOLUME_FLOW}) {
+            for (var control : List.of(new FlowControl.Machine(law, 0, true, target, 0),
+                    new FlowControl.Compressor(8, 2.5, true, target, 0))) {
+                var device = PhysicalFluidTopology.Device.builder(7, cell, TopologyCompiler.Kind.COMPRESSOR,
+                        PhysicalFluidTopology.Direction.EAST, geometry, control).ports(ports).build();
+                var form = FluidNetwork.Controls.from(new WorldTopologyLedger.Registration(device, spec, 3));
+                assertEquals(target, form.volumeFlow());
+                assertFalse(form.fixedMover());
+            }
+        }
+        var fixed = new FlowControl.Machine(new CentrifugalCompressor(1, 23_000, .75), 1, true);
+        var pipe = PhysicalFluidTopology.Device.builder(8, cell, TopologyCompiler.Kind.PIPE,
+                PhysicalFluidTopology.Direction.EAST, geometry, fixed).build();
+        var form = FluidNetwork.Controls.from(new WorldTopologyLedger.Registration(pipe, spec, 3));
+        assertTrue(form.fixedMover());
+        assertEquals(1, form.volumeFlow());
+    }
+
     @Test void basinDisplayPacketsRetainLevelAndAcceptedFanSpeed(){
         var from=new TankDisplay(.5f,.5f,2,0,0xff77aacc,.2f);
         var to=new TankDisplay(1,1,2,0,0xff77aacc,.8f);
@@ -35,6 +69,38 @@ class FluidPacketCodecTest {
             assertThrows(RuntimeException.class,()->FluidNetwork.EditPayload.STREAM_CODEC.encode(buffer,new FluidNetwork.EditPayload(5,BlockPos.ZERO,1,0,"x".repeat(FluidNetwork.MAX_EDIT_JSON+1))));
         } finally {buffer.release();}
     }
+    @Test void thermalTrimCommandRetainsItsMenuIdentityAndEverySetting() {
+        var command=new FluidNetwork.TrimPayload(8,new BlockPos(-30,60,350),91,42,56,
+                HeatUnit.Mode.OUTLET_TEMPERATURE,310,290,.25);
+        var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            FluidNetwork.TrimPayload.STREAM_CODEC.encode(buffer,command);
+            assertEquals(command,FluidNetwork.TrimPayload.STREAM_CODEC.decode(buffer));
+            assertEquals(0,buffer.readableBytes());
+        } finally {buffer.release();}
+    }
+
+    @Test void pairedExchangerPublishesBothOpeningsAndTheMixedProduct() {
+        var base=generatorMenu("");
+        var rates=new double[3][base.components().size()];
+        var mixed=new FluidView.Port("TUBE_OUTLET",318.0,110_000.0,10,rates,new double[3]);
+        var body=new FluidView.Port("TUBE_OUTLET",343.0,115_000.0,6,rates,new double[3]);
+        var side=new FluidView.ExchangerSide(null,mixed,null,body,1000.0,null,null,null,null,4.0,.4,.75,"READY",.35);
+        var exchanger=new FluidView.Exchanger(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.TUBE_PAIRED,
+                side,null,new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,318,0,.4));
+        var heat=new FluidView.Heat("EXCHANGER","TUBE",true,343,1000,null,null,null,null,null,0.0).withExchanger(exchanger);
+        var live=new FluidNetwork.LiveData(base.view().withHeat(heat),base.controls(),"");
+        String json=new Gson().toJson(live);
+        var decoded=FluidNetwork.decodeLive(json).view().heat().exchanger();
+        assertEquals(exchanger.bypass(),decoded.bypass());
+        assertEquals(318,decoded.tube().outlet().temperature());
+        assertEquals(343,decoded.tube().nozzleOutlet().temperature());
+        assertEquals(.35,decoded.tube().exchangerValvePosition());
+        assertEquals(.75,decoded.tube().valvePosition());
+        assertThrows(RuntimeException.class,()->FluidNetwork.decodeLive(json.replace("\"exchangerValvePosition\":0.35",
+                "\"exchangerValvePosition\":1.35")));
+    }
+
     @Test void nonfiniteOutOfDomainAndMalformedCompositionControlsCannotReachAnApply() {
         double[] n=new double[com.wormzjl.icheme.science.material.MaterialTestBasis.NETWORK+1];n[com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN]=1;
         assertThrows(IllegalArgumentException.class,()->new FluidNetwork.Controls(Double.NaN,101325,.05,.000045,.01,500000,n));
@@ -122,6 +188,134 @@ class FluidPacketCodecTest {
         }finally{buffer.release();}
     }
 
+    @Test void vesselNozzleRatesAndExactContactsRoundTripAndRequireTheMenuAxis() {
+        var base=generatorMenu("");
+        int count=base.components().size();
+        double[][] incoming=new double[3][count],outgoing=new double[3][count];
+        incoming[2][0]=5;
+        outgoing[1][count-1]=3;
+        var solids=new SolidInventory(List.of(new SolidInventory.Population(new SolidMaterial("icheme:sand","1",2500,800),
+                ParticleSize.micrometres("30"),.2)));
+        var enter=new FluidView.Port("BULK",320.,125000.,1,incoming,new double[]{0,0,.4});
+        var leave=new FluidView.Port("BULK",null,null,2,outgoing,new double[]{0,.002,0},solids);
+        var first=new PhysicalFluidTopology.Position("minecraft:overworld",1,2,3);
+        var next=new PhysicalFluidTopology.Position("minecraft:overworld",1,4,3);
+        var face=PhysicalFluidTopology.Direction.EAST;
+        var nozzles=List.of(new FluidView.VesselNozzle(first,face,true,true,enter,leave),
+                new FluidView.VesselNozzle(next,face,true,true,null,null));
+        var tank=new FluidView.Tank(5,false,0,0,10,null,null).withNozzles(nozzles);
+        var data=new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",null,0,List.of()).withTank(tank),
+                base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights());
+        var gson=new Gson();
+        String json=gson.toJson(live(data));
+        var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,new FluidNetwork.LivePayload(3,9,json));
+            var decoded=FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer);
+            var joined=FluidNetwork.MenuData.of(data.staticData(4),FluidNetwork.decodeLive(decoded.json()));
+            var received=joined.view().tank().nozzles();
+            assertEquals(List.of(first,next),received.stream().map(FluidView.VesselNozzle::cell).toList());
+            assertEquals(face,received.getFirst().face());
+            assertEquals(320,received.getFirst().entering().temperature());
+            assertEquals(125000,received.getFirst().entering().pressure());
+            assertArrayEquals(incoming[2],received.getFirst().entering().phaseMoles()[2]);
+            assertArrayEquals(outgoing[1],received.getFirst().leaving().phaseMoles()[1]);
+            assertEquals(solids,received.getFirst().leaving().solids());
+            assertNull(received.getFirst().leaving().temperature());
+            assertTrue(received.get(1).sampled());
+            assertNull(received.get(1).leaving());
+
+            var root=com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+            var encodedNozzles=root.getAsJsonObject("view").getAsJsonObject("tank").getAsJsonArray("nozzles");
+            encodedNozzles.get(0).getAsJsonObject().getAsJsonObject("entering").getAsJsonArray("phaseMoles").get(2).getAsJsonArray().add(1);
+            assertThrows(RuntimeException.class,()->FluidNetwork.MenuData.of(data.staticData(4),FluidNetwork.decodeLive(root.toString())));
+            encodedNozzles.add(encodedNozzles.get(0).deepCopy());
+            assertThrows(RuntimeException.class,()->FluidNetwork.decodeLive(root.toString()));
+        }finally{buffer.release();}
+    }
+
+    @Test void exactBoundaryRatesAndAvailabilityRoundTripAndValidateTheMenuAxis() {
+        var base = generatorMenu("");
+        int count = base.components().size();
+        double[][] rates = new double[3][count];
+        rates[2][0] = 3;
+        var solids = new SolidInventory(List.of(new SolidInventory.Population(new SolidMaterial("icheme:sand", "1", 2500, 800),
+                ParticleSize.micrometres("30"), .2)));
+        var stream = new FluidView.Port("BULK", 317., null, .6, rates, new double[]{0, 0, .025}, solids);
+        var cell = new PhysicalFluidTopology.Position("minecraft:overworld", 10, 20, 30);
+        var moving = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.WEST, true, true, null, stream);
+        var idle = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.NORTH, true, true, null, null);
+        var waiting = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.UP, true, false, null, null);
+        var contacts = List.of(moving, idle, waiting);
+        var view = base.view().withBoundaryNozzles(contacts).withStatus("READY");
+        var live = new FluidNetwork.LiveData(view, base.controls(), "");
+        var gson = new Gson();
+        String encoded = gson.toJson(live);
+        var received = FluidNetwork.MenuData.of(base.staticData(0), FluidNetwork.decodeLive(encoded)).view().boundaryNozzles();
+        assertEquals(3, received.size());
+        var outlet = received.getFirst();
+        assertEquals(cell, outlet.cell());
+        assertEquals(moving.face(), outlet.face());
+        assertTrue(outlet.connected());
+        assertTrue(outlet.sampled());
+        assertNull(outlet.entering());
+        assertEquals(317., outlet.leaving().temperature());
+        assertNull(outlet.leaving().pressure());
+        assertEquals(.6, outlet.leaving().massFlow());
+        assertArrayEquals(rates[2], outlet.leaving().phaseMoles()[2]);
+        assertEquals(solids, outlet.leaving().solids());
+        assertEquals(idle, received.get(1));
+        assertEquals(waiting, received.get(2));
+        assertThrows(IllegalArgumentException.class, () -> view.withBoundaryNozzles(List.of(moving, moving)));
+
+        var malformed = com.google.gson.JsonParser.parseString(encoded).getAsJsonObject();
+        var encodedNozzles = malformed.getAsJsonObject("view").getAsJsonArray("boundaryNozzles");
+        encodedNozzles.get(0).getAsJsonObject().getAsJsonObject("leaving").getAsJsonArray("phaseMoles").get(2).getAsJsonArray().add(1);
+        assertThrows(IllegalArgumentException.class,
+                () -> FluidNetwork.MenuData.of(base.staticData(0), FluidNetwork.decodeLive(malformed.toString())));
+        encodedNozzles.add(encodedNozzles.get(0).deepCopy());
+        assertThrows(RuntimeException.class, () -> FluidNetwork.decodeLive(malformed.toString()));
+    }
+
+    @Test void fullyFittedDrumLiveDataFitsBelowTheClientboundPacketLimit() {
+        int count=MaterialAxis.MAX_CONSERVED_COMPONENTS;
+        var amounts=new double[3][count];
+        for(var phase:amounts)Arrays.fill(phase,1.2345678901234567e-123);
+        var populations=new ArrayList<SolidInventory.Population>();
+        for(int i=0;i<SolidInventory.MAXIMUM_POPULATIONS;i++) {
+            var material=new SolidMaterial("icheme:"+"s".repeat(110)+i,"r".repeat(128),2500,800);
+            populations.add(new SolidInventory.Population(material,ParticleSize.micrometres("3.123456789012345678901234567890"),1e-3));
+        }
+        var solids=new SolidInventory(populations);
+        var sample=new FluidView.Port("BULK",320.,125000.,1,amounts,new double[]{.1,.2,.3},solids);
+        var nozzles=new ArrayList<FluidView.VesselNozzle>();
+        // Six configurable side connections, two fixed outlets, a boot drain and two accessories.
+        for(int i=0;i<EquipmentShape.MAX_CONNECTIONS+5;i++) {
+            var cell=new PhysicalFluidTopology.Position("minecraft:overworld",1,2*i,3);
+            nozzles.add(new FluidView.VesselNozzle(cell,PhysicalFluidTopology.Direction.EAST,true,true,sample,sample));
+        }
+        var state=new FluidView.State(125000,320,1,1,new double[]{.1,.2,.3},amounts,solids,10);
+        var tank=new FluidView.Tank(5,false,0,0,10,125000.,130000.).withNozzles(nozzles);
+        var view=new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(tank);
+        var fractions=new double[count];
+        fractions[0]=1;
+        var controls=new FluidNetwork.Controls(320,125000,.05,.000045,.01,500000,fractions);
+        String json=new Gson().toJson(new FluidNetwork.LiveData(view,controls,""));
+        var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            assertTrue(json.length()>FluidNetwork.MAX_JSON,"fixture exceeds the static JSON bound");
+            var packet=new FluidNetwork.LivePayload(3,9,json);
+            FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,packet);
+            assertTrue(buffer.readableBytes()<1048576);
+            assertEquals(packet,FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer));
+            buffer.clear();
+            buffer.writeVarInt(3);
+            buffer.writeLong(9);
+            buffer.writeVarInt(FluidNetwork.MAX_LIVE_JSON_BYTES+1);
+            assertThrows(io.netty.handler.codec.DecoderException.class,()->FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer));
+        }finally{buffer.release();}
+    }
+
     /** A vessel's carry-over crosses with its tank (icheme-7, batch 2026-11-17-three-phase-separator); none decodes as null. */
     @Test void aTanksCarryOverRoundTripsAndAShareAboveOneIsRejected() {
         var base=generatorMenu("");int count=base.components().size();double[][] amounts=new double[3][count];amounts[0][0]=1000;
@@ -161,10 +355,10 @@ class FluidPacketCodecTest {
      * the live payload as a solid with its crystal record and comes back equal; a crystal made of a component off the
      * menu's axis is refused. fluid-14 adds a tank's capacity and paired pressures; fluid-16 a heat unit's ports, lines and
      * actuator and a pipe's line reading (the heat GUI). */
-    @Test void theProtocolIsFluidNineteenWithDistinctStaticAndLivePayloads() {
+    @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-9",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-26",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -183,6 +377,22 @@ class FluidPacketCodecTest {
         assertEquals("component_3",copy.view().state().solids().crystals().getFirst().material().crystal().component());
         assertTrue(assertThrows(IllegalArgumentException.class,()->tank.apply("CarbonDioxide")).getMessage().contains("off the fluid axis"));
     }
+    @Test void furnaceFuelReceiverPressureRoundTripsAsPresentEmptyOrUnavailable() {
+        var base = generatorMenu("");
+        var heat = new FluidView.Heat("FIRED_HEATER", "RADIANT", true, 450, 0,
+                null, null, 0.0, 500.0, null, null);
+        for (Double pressure : java.util.Arrays.asList(375_000.0, 0.0, null)) {
+            var fuel = new FluidView.Fuel(0, 0, 0, 0, 0, List.of(), pressure);
+            var view = base.view().withHeat(heat.withFuel(fuel));
+            var data = new FluidNetwork.MenuData(TopologyCompiler.Kind.HEAT_SIDE, view, base.controls(),
+                    base.components(), base.presets(), "", base.materialNames(), base.molecularWeights());
+            var copy = FluidNetwork.decodeLive(new Gson().toJson(live(data)));
+            assertEquals(fuel, copy.view().heat().fuel());
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new FluidView.Fuel(0, 0, 0, 0, 0, List.of(), -1.0));
+    }
+
     /** fluid-18 (W7): a casing's Drive and a fan unit's Power ride the live payload and come back as sent; a bad one is refused. */
     @Test void aCasingsDriveAndAFanUnitsPowerRoundTripTheLivePayload() {
         var base=generatorMenu("");
@@ -238,11 +448,12 @@ class FluidPacketCodecTest {
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
         // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion).
-        assertEquals("icheme-9",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-26",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);
-        var state=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(3,view,2,"");
+        var state=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(3,view,List.of(
+                new MachinePresentation.Reply(1,"refused"),new MachinePresentation.Reply(2,"")));
         var unread=new MachineView(8,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR,"OFF SPEED",0,0,0,0,ShaftUnit.Settings.DEFAULT,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,false,Double.NaN,Double.NaN,"",0,Double.NaN,Double.NaN,Double.NaN,null);
         // W6b: a Create coupling's view carries its Create side; it round-trips, NaN impact included.
@@ -260,11 +471,11 @@ class FluidPacketCodecTest {
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try{
             com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,state);assertEquals(state,com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));
-            var copy=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(1,unread,0,"refused");
+            var copy=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(1,unread,List.of(new MachinePresentation.Reply(1,"refused")));
             com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,copy);
             var back=com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer);
-            assertTrue(Double.isNaN(back.view().storeShare())&&Double.isNaN(back.view().storeSeconds()));assertEquals("refused",back.refusal());
-            for(var v:new MachineView[]{coupling,unsent}){var p=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(5,v,0,"");com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,p);assertEquals(p,com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));}
+            assertTrue(Double.isNaN(back.view().storeShare())&&Double.isNaN(back.view().storeSeconds()));assertEquals(copy.replies(),back.replies());
+            for(var v:new MachineView[]{coupling,unsent}){var p=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(5,v,List.of());com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,p);assertEquals(p,com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));}
             com.wormzjl.icheme.network.MachineNetwork.EditPayload.STREAM_CODEC.encode(buffer,edit);assertEquals(edit,com.wormzjl.icheme.network.MachineNetwork.EditPayload.STREAM_CODEC.decode(buffer));
             com.wormzjl.icheme.network.MachineNetwork.OpenDriverPayload.STREAM_CODEC.encode(buffer,open);assertEquals(open,com.wormzjl.icheme.network.MachineNetwork.OpenDriverPayload.STREAM_CODEC.decode(buffer));
             // A negative speed on the wire is refused at decode.
@@ -276,6 +487,20 @@ class FluidPacketCodecTest {
             buffer.writeDouble(Double.NaN);buffer.writeDouble(Double.NaN);buffer.writeUtf("");buffer.writeDouble(0);for(int i=0;i<3;i++)buffer.writeDouble(Double.NaN);buffer.writeBoolean(false);buffer.writeVarInt(0);buffer.writeUtf("");
             assertThrows(io.netty.handler.codec.DecoderException.class,()->com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));
         }finally{buffer.release();}
+    }
+
+    @Test void fluidRepliesKeepEachCommandAndOutcome() {
+        var sent = new FluidNetwork.RepliesPayload(5, 17, List.of(
+                new FluidPresentation.Reply(1, FluidPresentation.ReplyState.QUEUED, "120"),
+                new FluidPresentation.Reply(2, FluidPresentation.ReplyState.REFUSED, "changed externally"),
+                new FluidPresentation.Reply(1, FluidPresentation.ReplyState.APPLIED, "")));
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            FluidNetwork.RepliesPayload.CODEC.encode(buffer, sent);
+            assertEquals(sent, FluidNetwork.RepliesPayload.CODEC.decode(buffer));
+        } finally {
+            buffer.release();
+        }
     }
     /** The static part carries the axis, presets, names and kind only; the live part the view, controls and reply only; joined they are the menu state. */
     @Test void theStaticAndLivePayloadsSplitAndRejoinIntoTheSameMenuState() {
@@ -412,7 +637,7 @@ class FluidPacketCodecTest {
         object.remove("maximumPressureRatio");
         assertThrows(RuntimeException.class,()->gson.fromJson(object.toString(),FluidNetwork.Controls.class),"an absent ratio is refused");
     }
-    /** A tank's outlet lines round-trip on the live payload; only a tank lists outlets, at most six, with finite values. */
+    /** A tank's outlet lines round-trip on the live payload; only a tank lists outlets, bounded by the physical port limit, with finite values. */
     @Test void aTanksOutletsRoundTripAndAreBounded() {
         var base=generatorMenu("");
         var outlets=List.of(new FluidView.Outlet(11,PhysicalFluidTopology.Direction.UP,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,.002,.07,2,0),
@@ -423,7 +648,7 @@ class FluidPacketCodecTest {
         var copy=FluidNetwork.MenuData.of(data.staticData(0),FluidNetwork.decodeLive(new Gson().toJson(live(data))));
         assertEquals(outlets,copy.view().outlets());
         assertThrows(IllegalArgumentException.class,()->new FluidNetwork.MenuData(TopologyCompiler.Kind.GENERATOR,view,base.controls(),base.components(),base.presets(),"",base.materialNames(),base.molecularWeights()));
-        assertThrows(IllegalArgumentException.class,()->base.view().withOutlets(java.util.Collections.nCopies(7,outlets.getFirst())));
+        assertThrows(IllegalArgumentException.class,()->base.view().withOutlets(java.util.Collections.nCopies(FluidView.MAXIMUM_OUTLETS+1,outlets.getFirst())));
         assertThrows(IllegalArgumentException.class,()->new FluidView.Outlet(1,PhysicalFluidTopology.Direction.DOWN,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.LIQUID,Double.NaN,0,1,0));
         assertThrows(IllegalArgumentException.class,()->new FluidView.Outlet(1,PhysicalFluidTopology.Direction.DOWN,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.LIQUID,1,1,3,0));
         assertThrows(IllegalArgumentException.class,()->new FluidView.Outlet(1,PhysicalFluidTopology.Direction.DOWN,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.LIQUID,1,1,1,-1));

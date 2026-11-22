@@ -375,10 +375,10 @@ public final class ResultsPage {
             for (var tear : loop.tears()) tears.add(NoteText.subject(tear, sheet));
             lines.add(new Line(x.text(loop.closed() ? "results.loop_closed" : "results.loop_open", String.join(", ", tears), loop.passes()), Palette.TEXT));
         }
-        lines.add(new Line(x.state().status(x.t(), x.units(), false).text(), Palette.TEXT));
+        lines.add(new Line(x.state().status(x.t(), x.units(), false, x.informationDetail()).text(), Palette.TEXT));
         var checked = checked(x, run, sheet);
         if (checked != null) lines.add(new Line(x.text("log.checked", checked), Palette.TEXT));
-        for (var note : NoteText.all(run)) lines.add(new Line(NoteText.text(note, x.t(), sheet, x.units()), note.severity() == Note.Severity.ERROR ? Palette.RED : note.severity() == Note.Severity.WARNING ? Palette.WARN : Palette.TEXT));
+        for (var note : NoteText.all(run)) lines.add(new Line(NoteText.text(note, x.t(), sheet, x.units(), x.informationDetail()), note.severity() == Note.Severity.ERROR ? Palette.RED : note.severity() == Note.Severity.WARNING ? Palette.WARN : Palette.TEXT));
         return lines;
     }
 

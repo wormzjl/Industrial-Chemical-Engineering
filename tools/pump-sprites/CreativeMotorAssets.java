@@ -10,7 +10,8 @@ import javax.imageio.ImageIO;
  * The creative motor's block model and its sprites (batch 2026-11-16-review-plant-sizing; owner, 2026-11-18: "C: round, marked"): an
  * eight-sided finned frame from four crossed boxes, a ringed fan cowl, two feet on a base, the terminal box with the
  * creative plate (the creative power block's teal frame and yellow bolt) on its lid and on both flanks, the shaft stub on
- * the facing side. Fins, bolts and the grille are in the sprites, not in boxes. Deterministic: no random numbers.
+ * the facing side. The inventory model includes the stub. The placed model uses the body alone so the client can
+ * draw the turning shaft. Fins, bolts and the grille are in the sprites, not in boxes. Deterministic: no random numbers.
  *
  * <pre>
  * java -Djava.awt.headless=true tools/pump-sprites/CreativeMotorAssets.java src/main/resources/assets/icheme
@@ -35,7 +36,10 @@ public final class CreativeMotorAssets {
         textures();
         for (var t : TEXTURES.entrySet()) ImageIO.write(t.getValue(), "png", new File(assets, "textures/block/" + t.getKey() + ".png"));
         TEXTURES.put("shaft_steel", ImageIO.read(new File(assets, "textures/block/shaft_steel.png")));
-        var boxes = model();
+        var body = model();
+        Files.writeString(new File(assets, "models/block/creative_motor_body.json").toPath(), json(body));
+        var boxes = new ArrayList<>(body);
+        boxes.add(shaft());
         Files.writeString(new File(assets, "models/block/creative_motor.json").toPath(), json(boxes));
         if (args.length < 2) return;
         var out = new File(args[1]); out.mkdirs();
@@ -158,7 +162,6 @@ public final class CreativeMotorAssets {
             list.add(face(box("plate", 2.9, 6, 6, 3, 10, 10, 0, "creative_motor_plate", "creative_motor_plate", "creative_motor_plate", "west"), "west", "creative_motor_plate", 0, 0, 16, 16));
             list.add(face(box("plate", 13, 6, 6, 13.1, 10, 10, 0, "creative_motor_plate", "creative_motor_plate", "creative_motor_plate", "east"), "east", "creative_motor_plate", 0, 0, 16, 16));
         }
-        list.add(shaft());
         return list;
     }
 

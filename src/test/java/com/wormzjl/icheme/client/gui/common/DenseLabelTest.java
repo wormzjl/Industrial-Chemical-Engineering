@@ -98,14 +98,14 @@ class DenseLabelTest {
     @Test void theColumnNamesTheDenseSlotItsLevelAndThePumpsHead() {
         var texts = new HeatControlColumnTest.Recording();
         for (int row : new int[]{0, 2}) {
-            var group = (Column.Group) DeviceColumn.phases(new DeviceColumn.Phases("volume", row == 0 ? new double[]{1, 0, 0, 0} : new double[]{0, 0, 1, 0}, false, "Phase fractions.", false, row), texts);
+            var group = (Column.Group) DeviceColumn.phases(new DeviceColumn.Phases("volume", row == 0 ? new double[]{1, 0, 0, 0} : new double[]{0, 0, 1, 0}, false, "Phase fractions.", row, 0), texts);
             var split = (Column.Split) group.rows().get(1);
             assertEquals("Dense", split.shares().get(row).label(), "the slot " + row + " that holds it");
             assertEquals(row == 0 ? "Vapor" : "Organic", split.shares().get(2 - row).label(), "the other slot keeps its name");
         }
-        assertEquals("Dense fluid", texts.get("phase." + DeviceColumn.phaseKey(2, false, 2)));
-        assertEquals("Dense", texts.get("phase_tab." + DeviceColumn.phaseKey(0, false, 0)));
-        assertEquals("Vapor", texts.get("phase." + DeviceColumn.phaseKey(2, false, -1)));
+        assertEquals("Dense fluid", texts.get("phase." + DeviceColumn.phaseKey(2, 2)));
+        assertEquals("Dense", texts.get("phase_tab." + DeviceColumn.phaseKey(0, 0)));
+        assertEquals("Vapor", texts.get("phase." + DeviceColumn.phaseKey(2, -1)));
         var head = DeviceColumn.suction(new DeviceColumn.Suction("—", "—", "99.6", "100.0", "—", true), texts);
         var reading = (Column.Reading) ((Column.Group) head.getFirst()).rows().get(2);
         assertEquals("Head share", reading.label());

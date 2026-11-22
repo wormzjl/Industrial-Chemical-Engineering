@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * A machine's own page (batch 2026-11-03-rotating-machinery, W7, owner decision D31: option A): the door column of a motor,
  * a steam turbine's drive, a generator, a gearbox or a creative motor, on the device page's frame. Rows with widgets come
  * first (Off and On, the drive, what it regulates and its set point, a limit or a ratio), then what the plant reads (the
- * governor, the shaft, the supply). Minecraft-free, so the gates and the render tool place the rows the screen draws.
+ * shaft, the supply and the governor). Minecraft-free, so the gates and the render tool place the rows the screen draws.
  */
 public final class MachineColumn {
     /** The keys' prefix under {@code gui.icheme.}. */
@@ -95,10 +95,10 @@ public final class MachineColumn {
     /**
      * What the page shows: its kind; whether this client edits; the switch's position (drafted); a motor's drive (variable or
      * fixed, the design's); what a variable driver regulates (drafted); whether it stands tripped (Reset shows, reading A94);
-     * the governor line of a turbine (or null); the shaft's and the supply's meters; how long the store lasts (or null).
+     * the governor line of a turbine (or null), and the shaft and supply meters.
      */
     public record Input(Kind kind, boolean canEdit, boolean running, boolean variable, Mode mode, boolean tripped, @Nullable String governor,
-                        List<Meter> shaft, List<Meter> supply, @Nullable String lasts) {
+                        List<Meter> shaft, List<Meter> supply) {
         public Input {
             shaft = List.copyOf(shaft);
             supply = List.copyOf(supply);
@@ -116,20 +116,23 @@ public final class MachineColumn {
             var control = new ArrayList<Column.Row>();
             // A turbine's switch is its trip and run (plan section 3); the others' Off and On.
             String off = in.kind() == Kind.STEAM_TURBINE ? "trip" : "off", on = in.kind() == Kind.STEAM_TURBINE ? "run" : "on";
-            control.add(new Column.Buttons(List.of(position("power:off", t.get(KEY + off), t.get(KEY + off + ".hint"), !in.running(), in.canEdit()),
-                    position("power:on", t.get(KEY + on), t.get(KEY + on + ".hint"), in.running(), in.canEdit()))));
+            String title = t.get(KEY + "control");
+            control.add(new Column.Selector(title, position("power:off", t.get(KEY + off), t.get(KEY + off + ".hint"), !in.running(), in.canEdit()),
+                    position("power:on", t.get(KEY + on), t.get(KEY + on + ".hint"), in.running(), in.canEdit())));
             if (in.tripped() && in.canEdit())
                 control.add(new Column.Buttons(List.of(new Column.Button("reset", t.get(KEY + "reset"), true, t.get(KEY + "reset.hint")))));
-            rows.add(new Column.Group(t.get(KEY + "control"), null, control));
+            // A prime mover holds its set speed alone (owner P11: no other duty, and never above its rated speed).
+            if (in.kind() == Kind.PRIME_MOVER && in.canEdit() && in.mode() == Mode.SPEED)
+                control.add(speedField(in, t));
+            rows.add(new Column.Group(title, null, control));
         }
-        if (in.canEdit()) rows.addAll(settings(in, t));
+        if (in.canEdit() && in.kind() != Kind.PRIME_MOVER) rows.addAll(settings(in, t));
         // From here the texts follow the plant: these groups hold no widget.
-        if (in.governor() != null)
-            rows.add(new Column.Group(t.get(KEY + "governor"), t.get(KEY + "governor.hint"), List.of(new Column.Line(in.governor(), Palette.TEXT))));
         if (!in.shaft().isEmpty()) rows.add(new Column.Group(t.get(KEY + "shaft"), null, meters(in.shaft(), t)));
         var supply = meters(in.supply(), t);
-        if (in.lasts() != null) supply.add(new Column.Line(t.get(KEY + "store_lasts", in.lasts()), Palette.TEXT));
         if (!supply.isEmpty()) rows.add(new Column.Group(t.get(KEY + "supply"), null, supply));
+        if (in.governor() != null)
+            rows.add(new Column.Group(t.get(KEY + "governor"), t.get(KEY + "governor.hint"), List.of(new Column.Line(in.governor(), Palette.TEXT))));
         return rows;
     }
 
@@ -141,14 +144,13 @@ public final class MachineColumn {
             var keys = new ArrayList<Column.Button>();
             boolean motor=in.kind()==Kind.MOTOR;
             if(motor)regulate.add(new Column.Buttons(List.of(position("mode:manual",t.get(KEY+"mode.manual"),t.get(KEY+"regulate.speed.hint"),in.mode()==Mode.SPEED,true),position("mode:auto",t.get(KEY+"mode.auto"),t.get(KEY+"auto.hint"),in.mode()!=Mode.SPEED,true))));
-            // A prime mover holds its set speed alone (owner P11: no other duty, and never above its rated speed).
-            if(in.kind()!=Kind.PRIME_MOVER&&(!motor||in.mode()!=Mode.SPEED)){
+            if (!motor || in.mode() != Mode.SPEED) {
                 for(var m:Mode.values())if(!motor||m!=Mode.SPEED)
                     keys.add(position("regulate:"+m.name().toLowerCase(Locale.ROOT),t.get(KEY+"regulate."+m.name().toLowerCase(Locale.ROOT)),t.get(KEY+"regulate."+m.name().toLowerCase(Locale.ROOT)+".hint"),in.mode()==m,true));
                 regulate.add(new Column.Buttons(keys));
             }
             // Flow and pressure targets are the casing's own set points: their keys' hovers say so (panel rule 1).
-            if (in.mode() == Mode.SPEED) regulate.add(new Column.Field("speed", t.get(KEY + "speed"), in.kind().speedUnit(), t.get(KEY + "speed." + (in.kind()==Kind.MOTOR?"motor":in.kind()==Kind.PRIME_MOVER?"prime_mover":in.kind().speedUnit().replace("%", "share")) + ".hint")));
+            if (in.mode() == Mode.SPEED) regulate.add(speedField(in, t));
             rows.add(new Column.Group(t.get(KEY + "regulate"), t.get(KEY + "regulate.hint"), regulate));
         }
         if (in.kind() == Kind.CREATIVE_MOTOR || in.kind() == Kind.MOTOR)
@@ -158,6 +160,15 @@ public final class MachineColumn {
         if (in.kind() == Kind.GEARBOX)
             rows.add(new Column.Group(t.get(KEY + "ratio"), null, List.of(new Column.Field("ratio", t.get(KEY + "ratio"), "", t.get(KEY + "ratio.hint")))));
         return rows;
+    }
+
+    private static Column.Field speedField(Input in, HeatControlColumn.Texts t) {
+        String hint = switch (in.kind()) {
+            case MOTOR -> "motor";
+            case PRIME_MOVER -> "prime_mover";
+            default -> in.kind().speedUnit().replace("%", "share");
+        };
+        return new Column.Field("speed", t.get(KEY + "speed"), in.kind().speedUnit(), t.get(KEY + "speed." + hint + ".hint"));
     }
 
     private static List<Column.Row> meters(List<Meter> meters, HeatControlColumn.Texts t) {
@@ -175,7 +186,7 @@ public final class MachineColumn {
 
     /**
      * The page of {@code v} for an editor ({@code canEdit}) or a reader, with the drafted switch and mode: the meters in the
-     * units the plan names (rpm, kW, FE/t, %), the store's time at the current draw (reading A92).
+     * units the plan names (rpm, kW, FE/t, and the turbine's steam units).
      */
     public static Input input(MachineView v, boolean canEdit, boolean running, Mode mode, HeatControlColumn.Texts t) {
         var kind = java.util.Objects.requireNonNull(Kind.of(v.kind()), "A machine page for a shaft part with none");
@@ -186,14 +197,12 @@ public final class MachineColumn {
         var shaft = new ArrayList<Meter>();
         var supply = new ArrayList<Meter>();
         shaft.add(new Meter("speed", whole(v.speed()), "rpm", null));
-        if (kind == Kind.GEARBOX) shaft.add(new Meter("ratio_now", v.ratio() > 0 ? Format.number(v.ratio()) : "—", "", t.get(KEY + "ratio_now.hint")));
         shaft.add(new Meter("power", Format.number(v.shaftPower() / 1000), "kW", null));
+        if (kind == Kind.GEARBOX) shaft.add(new Meter("ratio_now", v.ratio() > 0 ? Format.number(v.ratio()) : "—", "", t.get(KEY + "ratio_now.hint")));
         if (kind == Kind.MOTOR || kind == Kind.GENERATOR) {
             supply.add(new Meter(kind == Kind.MOTOR ? "electric" : "output", Format.number(v.electricPower() / 1000), "kW", null));
             supply.add(new Meter(kind == Kind.MOTOR ? "draw" : "give", whole(v.energyPerTick()), "FE/t", t.get(KEY + "fe.hint")));
-            if (Double.isFinite(v.storeShare())) supply.add(new Meter("store", whole(100 * v.storeShare()), "%", t.get(KEY + "store.hint")));
         }
-        String lasts = kind == Kind.MOTOR && Double.isFinite(v.storeSeconds()) ? duration(v.storeSeconds(), t) : null;
         // A turbine's supply is its steam: flow, inlet and exhaust pressure (plan section 3).
         if (kind == Kind.STEAM_TURBINE) {
             supply.add(new Meter("steam_flow", Format.number(v.steamFlow()), "kg/s", null));
@@ -203,6 +212,11 @@ public final class MachineColumn {
         // A prime mover's supply is its fuel, its exhaust its stack's (batch 2026-11-10-prime-movers).
         var fuel = v.fuel();
         if (kind == Kind.PRIME_MOVER && fuel != null) {
+            if (!fuel.engine()) {
+                shaft.set(1, new Meter("delivered_shaft", Format.number(fuel.delivered() / 1000), "kW", null));
+                shaft.add(new Meter("available_shaft", Format.number(fuel.available() / 1000), "kW", null));
+                shaft.add(new Meter("health", Format.number(100 * fuel.health()), "%", null));
+            }
             supply.add(new Meter("fuel_heat", Format.number(fuel.fired() / 1e6), "MW", t.get(KEY + "fuel_heat.hint")));
             supply.add(new Meter("fuel_flow", Format.number(fuel.fuelFlow()), "kg/s", null));
             supply.add(new Meter("fuel_supply", Double.isFinite(fuel.supply()) ? Format.number(fuel.supply() / 1e5) : "—", "bar", t.get(KEY + "fuel_supply.hint", Format.number(fuel.required() / 1e5))));
@@ -214,7 +228,7 @@ public final class MachineColumn {
         }
         String governor = kind == Kind.STEAM_TURBINE ? v.governor().isEmpty()
                 ? t.get(KEY + "governor.internal") : t.get(KEY + "governed", v.governor()) : null;
-        return new Input(kind, canEdit, running, v.variable(), mode, v.trip() != ShaftTrain.Trip.NONE && v.trip().latched(), governor, shaft, supply, lasts);
+        return new Input(kind, canEdit, running, v.variable(), mode, v.trip() != ShaftTrain.Trip.NONE && v.trip().latched(), governor, shaft, supply);
     }
 
     /**
@@ -232,7 +246,8 @@ public final class MachineColumn {
 
     /** Whether the status word {@code status} shows in the warning tone: a trip, a failed machine, no power, a limit. */
     public static boolean warns(String status) {
-        return status.startsWith("TRIPPED") || status.startsWith("FAILED") || status.contains("NO POWER") || status.contains("LIMITED") || status.contains("NO DATA LINK") || status.contains("MULTIPLE DUTIES") || status.contains("NO DUTY TARGET");
+        return status.startsWith("TRIPPED") || status.startsWith("FAILED") || status.contains("NO POWER") || status.contains("LIMITED") || status.contains("NO DATA LINK") || status.contains("MULTIPLE DUTIES") || status.contains("NO DUTY TARGET")
+                || status.contains("IN FUEL") || status.contains("EXHAUST DISCONNECTED");
     }
 
     /**
@@ -244,15 +259,7 @@ public final class MachineColumn {
         var shaft = List.of(new Meter("create_speed", whole(createRpm), "rpm", t.get(KEY + "create_speed.hint")),
                 new Meter("train_speed", whole(trainRpm), "rpm", t.get(KEY + "train_speed.hint")), new Meter("power", Format.number(power / 1000), "kW", null));
         var supply = List.of(new Meter("stress", whole(stress), "su", t.get(KEY + "stress.hint")), new Meter("spare", whole(spare), "su", t.get(KEY + "spare.hint")));
-        return new Input(Kind.CREATE_COUPLING, canEdit, createRpm > 0, false, Mode.SPEED, false, null, shaft, supply, null);
-    }
-
-    /** {@code seconds} as a player reads a time: {@code 6 min 10 s}, {@code 2 h 5 min}, {@code 40 s}. */
-    public static String duration(double seconds, HeatControlColumn.Texts t) {
-        long s = Math.round(Math.max(0, seconds));
-        if (s >= 3600) return t.get(KEY + "hours", s / 3600, s % 3600 / 60);
-        if (s >= 60) return t.get(KEY + "minutes", s / 60, s % 60);
-        return t.get(KEY + "seconds", s);
+        return new Input(Kind.CREATE_COUPLING, canEdit, createRpm > 0, false, Mode.SPEED, false, null, shaft, supply);
     }
 
     private static String whole(double value) {

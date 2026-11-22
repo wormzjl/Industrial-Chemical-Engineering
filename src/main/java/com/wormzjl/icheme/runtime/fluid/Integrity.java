@@ -243,7 +243,7 @@ public final class Integrity {
         if (r == null) return null;
         var d = r.device();
         if (!constructed(r)) return null;
-        if (d.kind() == TopologyCompiler.Kind.RESERVOIR) return r.spec().open() || r.spec().tower() != null || d.stillPot() ? null : Kind.VESSEL;
+        if (d.kind() == TopologyCompiler.Kind.RESERVOIR) return r.spec().open() || r.spec().tower() != null || d.stillPot() || d.burner() ? null : Kind.VESSEL;
         if (d.kind() == TopologyCompiler.Kind.HEAT_SIDE && d.heat() != null) return Kind.HEAT_SIDE;
         return MachineHealth.pump(r) ? Kind.MACHINE : null;
     }
@@ -677,7 +677,7 @@ public final class Integrity {
         for (long id : devices) if (!idle(id, active.get(id))) return Outcome.NOT_IDLE;
         for (long id : devices) {
             var r = active.get(id);
-            if (r != null && r.device().kind() == TopologyCompiler.Kind.RESERVOIR && !empty(id)) return Outcome.NOT_EMPTY;
+            if (r != null && r.device().kind() == TopologyCompiler.Kind.RESERVOIR && !r.device().burner() && !empty(id)) return Outcome.NOT_EMPTY;
         }
         return null;
     }

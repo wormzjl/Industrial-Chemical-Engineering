@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -180,7 +181,21 @@ class SimulatorColumnsTest {
                 ResultsPage.status(x, state);
             }
             var basis = new Rect(10, SimulatorFrame.DOOR_TOP, SimulatorFrame.BASIS_DOOR - 10, 400);
-            assertFits(m, SimulatorFrame.doorColumn(BasisPage.rows(x), SimulatorFrame.BASIS_DOOR, m), basis, "basis");
+            var normal = BasisPage.rows(x);
+            var detailedContext = new SheetContext(x.editor(), x.state(), x.units(), x.t(), x.m(), x.fluids(), x.host(),
+                    x.differing(), InformationDetail.DETAILED);
+            var detailed = BasisPage.rows(detailedContext);
+            assertFits(m, SimulatorFrame.doorColumn(normal, SimulatorFrame.BASIS_DOOR, m), basis, "basis in normal mode");
+            assertFits(m, SimulatorFrame.doorColumn(detailed, SimulatorFrame.BASIS_DOOR, m), basis, "basis in detailed mode");
+            assertEquals(List.of(x.text("basis.package"), x.text("basis.solver")),
+                    normal.stream().map(row -> assertInstanceOf(Column.Group.class, row).title()).toList());
+            assertEquals(List.of("tolerance", "passes"), SimulatorPage.keys(normal));
+            assertEquals(normal, detailed.subList(0, normal.size()), "detail keeps package and solver rows in their existing places");
+            var model = assertInstanceOf(Column.Group.class, detailed.getLast());
+            assertEquals(x.text("basis.model"), model.title());
+            assertEquals(List.of(x.text("basis.eos"), x.text("basis.water"), x.fluids().pack().revision()),
+                    model.rows().stream().map(row -> assertInstanceOf(Column.Line.class, row).text()).toList());
+            assertEquals(normal.size() + 1, detailed.size());
         }
         assertEveryLineThere(texts);
     }

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.world.level.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,7 +30,13 @@ public final class EquipmentProtection {
      */
     public static boolean mayReplace(
             Level level, BlockPos position, BlockState before, BlockState after) {
-        return level.isClientSide() || before == after || !cell(before) || editing(level, position);
+        if (level.isClientSide() || before == after || editing(level, position)) return true;
+        if (cell(before)) return false;
+        if (before.getBlock() instanceof ExchangerPipeSupportBlock)
+            return after.is(before.getBlock()) && before.getValue(ExchangerPipeSupportBlock.BASE) == after.getValue(ExchangerPipeSupportBlock.BASE);
+        return !(level instanceof net.minecraft.server.level.ServerLevel server
+                && before.is(net.minecraft.world.level.block.Blocks.IRON_BARS) && !after.is(before.getBlock())
+                && EquipmentBypass.ownedSupport(server, position));
     }
 
     static boolean editing(Level level, BlockPos position) {
@@ -56,6 +63,8 @@ public final class EquipmentProtection {
 
     static boolean playerRemoval(
             Level level, BlockPos position, Player player, BooleanSupplier remove) {
-        return player.isCreative() && edit(level, position, remove::getAsBoolean);
+        if (!player.isCreative()) return false;
+        if (level instanceof ServerLevel server && !EquipmentBypass.loadedForRemoval(server, position)) return false;
+        return edit(level, position, remove::getAsBoolean);
     }
 }

@@ -311,7 +311,7 @@ final class FixedBedGasifierDesign extends UnitDesign {
             var up = Frame.of(new double[]{a, 0, c}, 1, 1);
             int nc = ProcessUnit.sides(2 * st.rChute), nl = ProcessUnit.sides(2 * st.rAl);
             double s = st.s, rv = st.rChute + .12;
-            u.mesh.prism(up, st.rChute, 1.3, s, nc, Material.PIPE);
+            u.mesh.pipework().prism(up, st.rChute, 1.3, s, nc, Material.PIPE);
             flanged(up, rv, s, s + st.valve, nl);
             u.mesh.frustum(up, st.rChute + .05, st.rAl, s + st.valve, st.y1, nl, Material.SHELL);
             u.mesh.prism(up, st.rAl, st.y1, st.y2, nl, Material.SHELL);
@@ -352,9 +352,10 @@ final class FixedBedGasifierDesign extends UnitDesign {
          * top (the lower's face the part under it); it encloses its inside.
          */
         void flanged(Frame up, double r, double y0, double y1, int n) {
-            u.mesh.prism(up, r, y0 + .06, y1 - .06, n, Material.MACHINE);
-            for (double y : new double[]{y0, y1 - .06}) u.mesh.cylinder(up, r + .07, y, y + .06, n, Material.FLANGE);
-            u.mesh.bolts(up, Math.min(1, 2 * r), r, r + .07, y1, 1, Material.BOLT);
+            var pipework = u.mesh.pipework();
+            pipework.prism(up, r, y0 + .06, y1 - .06, n, Material.MACHINE);
+            for (double y : new double[]{y0, y1 - .06}) pipework.cylinder(up, r + .07, y, y + .06, n, Material.FLANGE);
+            pipework.bolts(up, Math.min(1, 2 * r), r, r + .07, y1, 1, Material.BOLT);
             inside(y0, y1, r, r);
         }
 
@@ -549,8 +550,8 @@ final class FixedBedGasifierDesign extends UnitDesign {
             }
             // The safety valve and its vent stack.
             var sv = Frame.of(new double[]{xd, 0, zd0 + .5 * ld}, 1, 1);
-            u.mesh.cylinder(sv, .06 + .01 * d, yd + rd - .05, yd + rd + .3, 8, Material.FLANGE);
-            u.mesh.cylinder(sv, .04 + .01 * d, yd + rd + .3, yd + rd + 1.6, 8, Material.PIPE);
+            u.mesh.pipework().cylinder(sv, .06 + .01 * d, yd + rd - .05, yd + rd + .3, 8, Material.FLANGE);
+            u.mesh.pipework().cylinder(sv, .04 + .01 * d, yd + rd + .3, yd + rd + 1.6, 8, Material.PIPE);
             // Risers from the jacket's top into the drum, a downcomer from its back end to the jacket's bottom.
             double rr = .04 + .01 * d, yr = st.yt - .3;
             for (double z : new double[]{zd0 + .25 * ld, zd0 + .75 * ld}) {
@@ -583,15 +584,16 @@ final class FixedBedGasifierDesign extends UnitDesign {
 
         /** The raw gas duct from the vessel's east side to the wash cooler, its spray stubs; the wash cooler and its lugs. */
         void washCooler() {
+            var pipework = u.mesh.pipework();
             double rw = washRadius(), top = washTop(), bottom = washBottom(), rg = st.rGas, y = st.yGas;
             int n = ProcessUnit.sides(2 * rw), ng = ProcessUnit.sides(2 * rg);
             var duct = Frame.of(new double[]{0, y, c}, 0, 1);
-            u.mesh.prism(duct, rg, a + st.ro - .1, xw - .5 * rw, ng, Material.CLADDING);
-            u.mesh.ring(duct, rg, rg + .07, a + st.ro, a + st.ro + .07, ng, 3, Material.FLANGE);
-            u.mesh.ring(duct, rg, rg + .07, a + st.ro + .07, a + st.ro + .14, ng, 3, Material.FLANGE);
+            pipework.prism(duct, rg, a + st.ro - .1, xw - .5 * rw, ng, Material.CLADDING);
+            pipework.ring(duct, rg, rg + .07, a + st.ro, a + st.ro + .07, ng, 3, Material.FLANGE);
+            pipework.ring(duct, rg, rg + .07, a + st.ro + .07, a + st.ro + .14, ng, 3, Material.FLANGE);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{0, y, c}, 0, a + st.ro, xw - .5 * rw, rg + .07, 0));
             for (double x : new double[]{(a + st.ro + xw) / 2 - .4, (a + st.ro + xw) / 2 + .4})
-                u.mesh.cylinder(Frame.of(new double[]{x, 0, c}, 1, 1), .03 + .005 * d, y + rg - .05, y + rg + .3, 8, Material.PIPE);
+                pipework.cylinder(Frame.of(new double[]{x, 0, c}, 1, 1), .03 + .005 * d, y + rg - .05, y + rg + .3, 8, Material.PIPE);
             var up = Frame.of(new double[]{xw, 0, c}, 1, 1);
             u.mesh.prism(up, rw, bottom, top, n, Material.CLADDING);
             u.mesh.head(up, rw, top, rw / 2, n, Material.CLADDING);

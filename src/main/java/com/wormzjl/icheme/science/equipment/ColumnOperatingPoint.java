@@ -6,9 +6,11 @@ import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
+import com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsSummary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A column design's operating point (batch 2026-10-28-column-operation, plan section 12, decision D7 of the 2026-10-26
@@ -21,12 +23,42 @@ import java.util.Objects;
  * @param feed          the feed's component molar flows, mol/s, on {@code components}
  * @param stageDrop     the prescribed tray pressure drop, Pa (the calculator's; with a diameter the hydraulics replace it)
  * @param reboilerDuty  W, positive into the column
+ * @param hydraulics    the clean hydraulic reference of this design, when available
  */
 public record ColumnOperatingPoint(String packageId, String assayId, List<String> components, List<Double> feed, double feedTemperature,
                                    double topPressure, double stageDrop, double condenserTemperature, double refluxRatio, double reboilerDuty,
-                                   List<Steam> steam, List<Double> draws, List<Pumparound> pumparounds) {
+                                   List<Steam> steam, List<Double> draws, List<Pumparound> pumparounds, @Nullable DesignHydraulics hydraulics) {
     /** Longest package, assay and component id the point keeps. */
     public static final int MAX_ID = 128;
+
+    /** An accepted clean tray stack. The limiting tray uses the display count, in which the condenser is tray 1. */
+    public record DesignHydraulics(double diameter, double totalPressureDropPascal, double maximumFloodFraction, int maximumFloodTray) {
+        public DesignHydraulics {
+            if (!Double.isFinite(diameter) || diameter < EquipmentShape.MIN_DIAMETER || diameter > EquipmentShape.MAX_COLUMN_DIAMETER
+                    || diameter * 2 != Math.rint(diameter * 2)
+                    || !Double.isFinite(totalPressureDropPascal) || totalPressureDropPascal < 0
+                    || !Double.isFinite(maximumFloodFraction) || maximumFloodFraction < 0
+                    || maximumFloodTray < 2 || maximumFloodTray > ColumnTrays.MAX_TRAYS + 1)
+                throw new IllegalArgumentException("Invalid clean design hydraulics");
+        }
+
+        /** The accepted summary when it matches the entire design input at the diameter the constructor will build. */
+        public static @Nullable DesignHydraulics matching(V3ColumnInput design, V3ColumnInput accepted, @Nullable V3TrayHydraulicsSummary summary) {
+            double built = ColumnDesign.builtDiameter(design.columnDiameterMetres());
+            if (summary == null || !design.usesTrayHydraulics() || summary.columnDiameterMetres() != built || summary.maximumFloodTray() > design.stageCount()
+                    || design.returnsRefluxFreeWater() || !design.withColumnDiameter(built).equals(accepted))
+                return null;
+            return new DesignHydraulics(built, summary.totalPressureDropPascal(), summary.maximumFloodFraction(), summary.maximumFloodTray() + 1);
+        }
+    }
+
+    /** An operating point with no accepted clean hydraulic reference. */
+    public ColumnOperatingPoint(String packageId, String assayId, List<String> components, List<Double> feed, double feedTemperature,
+                                double topPressure, double stageDrop, double condenserTemperature, double refluxRatio, double reboilerDuty,
+                                List<Steam> steam, List<Double> draws, List<Pumparound> pumparounds) {
+        this(packageId, assayId, components, feed, feedTemperature, topPressure, stageDrop, condenserTemperature, refluxRatio, reboilerDuty,
+                steam, draws, pumparounds, null);
+    }
 
     /** A steam feed's rate, mol/s, and temperature, K. */
     public record Steam(double flow, double temperature) {
@@ -83,10 +115,22 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
                 input.pumparounds().stream().map(p -> new Pumparound(p.dutyWatts(), p.split())).toList());
     }
 
-    /** Whether this point fits the lists of {@code trays}: one steam, draw and pumparound value per entry. */
+    /** The same operating point with its clean reference replaced. A null reference means no accepted comparison. */
+    public ColumnOperatingPoint withHydraulics(@Nullable DesignHydraulics next) {
+        if (Objects.equals(hydraulics, next)) return this;
+        return new ColumnOperatingPoint(packageId, assayId, components, feed, feedTemperature, topPressure, stageDrop, condenserTemperature,
+                refluxRatio, reboilerDuty, steam, draws, pumparounds, next);
+    }
+
+    /** A clean reference for this exact built diameter. */
+    public @Nullable DesignHydraulics hydraulicsAt(double builtDiameter) {
+        return hydraulics != null && hydraulics.diameter() == builtDiameter ? hydraulics : null;
+    }
+
+    /** Whether the setpoints and, when present, the limiting tray fit {@code trays}. */
     public boolean fits(ColumnTrays trays) {
         return steam.size() == trays.steam().size() && draws.size() == trays.draws().size() && pumparounds.size() == trays.pumparounds().size()
-                && trays.feed() <= trays.trays() + 1;
+                && trays.feed() <= trays.trays() + 1 && (hydraulics == null || hydraulics.maximumFloodTray() <= trays.trays() + 1);
     }
 
     /** The calculator input of this point on {@code trays} at {@code diameter}, m. */

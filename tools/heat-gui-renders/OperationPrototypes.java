@@ -1,47 +1,158 @@
+import com.wormzjl.icheme.client.gui.common.CompositionPhase;
 import com.wormzjl.icheme.client.gui.common.AssemblyColumn;
-import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
+import com.wormzjl.icheme.client.gui.common.AssemblyDiagram;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.Group;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.Page;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts.StreamKey;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
-import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.science.plant.column.ColumnStatus;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
+import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
+import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
+import com.wormzjl.icheme.science.plant.column.OperationView.Fraction;
+import com.wormzjl.icheme.science.plant.column.OperationView.FluidPhase;
+import com.wormzjl.icheme.science.plant.column.OperationView.PhaseShare;
+import com.wormzjl.icheme.science.plant.column.OperationView.ReadingSource;
+import com.wormzjl.icheme.science.plant.column.OperationView.StreamState;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.plant.column.SplitTable.PortIndex;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
-/**
- * The column's Operation tab (batch 2026-10-28-column-operation, C7; the owner chose layout B on 2026-10-29), drawn through
- * the shipped {@link OperationColumn} in the assembly screen's frame ({@link AssemblyColumn}): the status once, the ports,
- * duties and last solve on the HMI glass, Control and the set points on the door, Close and Apply on the footer. At the
- * 1920 by 1080 window's size (scale 3 for the page's 360 px design height: 640 by 360 GUI px, the image 624 by 344), and at
- * a narrow window's (1024 by 768, scale 2: the image 496 by 368), where the largest design's door scrolls. The data are
- * illustrative: a crude column at 86 % of its feed, its cooling water short.
- */
+/** The placed-column screen through its shipped layout and painters, with illustrative operating data. */
 final class OperationPrototypes {
     private OperationPrototypes() {
     }
 
-    static final OperationColumn.Units UNITS = new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_HOUR);
+    static final OperationColumn.Units UNITS = new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE);
 
     static List<GuiPrototypes.Prototype> operation() {
-        return List.of(new GuiPrototypes.Prototype("operation-1920x1080", 624, 344, (d, s) -> door(d, crude(1, 2, 2))),
-                new GuiPrototypes.Prototype("operation-narrow-largest", 496, 368, (d, s) -> door(d, crude(2, 4, 4)), true),
-                new GuiPrototypes.Prototype("operation-flooding", 624, 344, (d, s) -> door(d, flooding()), true),
-                new GuiPrototypes.Prototype("operation-integrity-stopped", 624, 344, (d, s) -> door(d, stopped())));
+        return List.of(
+                new GuiPrototypes.Prototype("operation-basic-info", 624, 344, (d, s) -> door(d, withReadings(), Page.BASIC_INFO, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-basic-info-mass", 464, 254, (d, s) -> door(d, crude(2, 3, 3), Page.BASIC_INFO, false, false,
+                        new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)), true),
+                new GuiPrototypes.Prototype("operation-outlet-limit", 464, 254, (d, s) -> door(d, outletLimited(), Page.BASIC_INFO, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-outlet-limit-narrow", 304, 224, (d, s) -> door(d, outletLimited(), Page.BASIC_INFO, false, false, UNITS), true),
+                crudeCuts("operation-compositions-crude-cuts", 464, 254),
+                crudeCuts("operation-compositions-crude-cuts-minimum", 304, 224),
+                composition("operation-compositions-input", 464, 254, Group.INPUT, UNITS),
+                composition("operation-compositions-input-minimum", 304, 224, Group.INPUT, UNITS),
+                phaseInspection("operation-compositions-phase", 464, 254),
+                phaseInspection("operation-compositions-phase-minimum", 304, 224),
+                composition("operation-compositions-output-mass", 464, 254, Group.OUTPUT,
+                        new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true)),
+                composition("operation-compositions-stream-sections", 624, 360, Group.OUTPUT,
+                        new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true)),
+                composition("operation-compositions-stream-sections-minimum", 304, 224, Group.OUTPUT, UNITS),
+                composition("operation-compositions-pa", 464, 254, Group.PA, UNITS),
+                new GuiPrototypes.Prototype("operation-compositions-pa-pair", 624, 344,
+                        (d, s) -> door(d, pairedPumparound(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.PA), true),
+                composition("operation-compositions-utilities-minimum", 304, 224, Group.UTILITIES, UNITS),
+                new GuiPrototypes.Prototype("operation-hydraulics", 624, 344, (d, s) -> door(d, flooding(), Page.HYDRAULICS, false, false, UNITS)),
+                new GuiPrototypes.Prototype("operation-integrity-stopped", 624, 344, (d, s) -> door(d, stopped(), Page.INTEGRITY, false, false, UNITS)),
+                solver("operation-solver", 464, 254, InformationDetail.NORMAL),
+                solver("operation-solver-detailed", 464, 254, InformationDetail.DETAILED),
+                solver("operation-solver-narrow", 320, 240, InformationDetail.NORMAL),
+                solver("operation-solver-narrow-detailed", 320, 240, InformationDetail.DETAILED),
+                new GuiPrototypes.Prototype("operation-minimum-basic-info", 304, 224, (d, s) -> door(d, crude(2, 4, 4), Page.BASIC_INFO, false, true, UNITS), true),
+                new GuiPrototypes.Prototype("operation-minimum-settings", 304, 224, (d, s) -> door(d, stopped(), Page.BASIC_INFO, true, true, UNITS), true));
     }
 
-    /** A crude column with {@code steam} inlets, {@code draws} and {@code pumparounds}, at 86 % of its 120 kmol/h feed. */
+    private static GuiPrototypes.Prototype solver(String name, int width, int height, InformationDetail detail) {
+        return new GuiPrototypes.Prototype(name, width, height,
+                (d, s) -> door(d, solverAdvisories(), Page.SOLVER, false, false, UNITS, detail), true);
+    }
+
+    private static GuiPrototypes.Prototype composition(String name, int width, int height, Group group, OperationColumn.Units units) {
+        return new GuiPrototypes.Prototype(name, width, height,
+                (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, units, InformationDetail.NORMAL, group), true);
+    }
+
+    private static GuiPrototypes.Prototype phaseInspection(String name, int width, int height) {
+        var selection = Map.of(new StreamKey(CompositionKind.FEED, 0), CompositionPhase.ORGANIC);
+        return new GuiPrototypes.Prototype(name, width, height,
+                (d, s) -> door(d, withReadings(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.INPUT, selection), true);
+    }
+
+    private static GuiPrototypes.Prototype crudeCuts(String name, int width, int height) {
+        return new GuiPrototypes.Prototype(name, width, height, (d, s) -> {
+            var feed = List.of(
+                    new Fraction("crude_pc12", .26, .50), new Fraction("crude_pc02", .35, .30),
+                    new Fraction("crude_pc01", .37, .199), new Fraction("Methane", .02, .001));
+            var state = new StreamState(633.25, 250_100, ReadingSource.NOZZLE, List.of(), 710, 164);
+            var view = crude(2, 3, 3).withReadings(List.of(new Composition(CompositionKind.FEED, 0, feed, state)), null, null);
+            var units = new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true);
+            door(d, view, Page.COMPOSITIONS, false, false, units, InformationDetail.DETAILED, Group.INPUT);
+        }, true);
+    }
+
+    private static OperationView withReadings() {
+        var feed = List.of(new Fraction("crude_pc01", .316, .224), new Fraction("crude_pc02", .284, .272),
+                new Fraction("crude_pc04", .20, .221), new Fraction("crude_pc06", .15, .253), new Fraction("Water", .05, .03));
+        var water = List.of(new Fraction("Water", 1, 1));
+        var pumparound = List.of(new Fraction("crude_pc04", .65, .58), new Fraction("crude_pc06", .35, .42));
+        var feedState = new StreamState(353.15, 250_000, ReadingSource.NOZZLE, List.of(
+                new PhaseShare(FluidPhase.VAPOR, .13, .06, List.of(new Fraction("crude_pc01", 1, 1))),
+                new PhaseShare(FluidPhase.ORGANIC, .82, .91, List.of(
+                        new Fraction("crude_pc01", .186 / .82, .164 / .91),
+                        new Fraction("crude_pc02", .284 / .82, .272 / .91),
+                        new Fraction("crude_pc04", .20 / .82, .221 / .91),
+                        new Fraction("crude_pc06", .15 / .82, .253 / .91))),
+                new PhaseShare(FluidPhase.AQUEOUS, .05, .03, water)), 710, 164);
+        return crude(2, 3, 3).withReadings(List.of(
+                new Composition(CompositionKind.FEED, 0, feed, feedState),
+                new Composition(CompositionKind.OFF_GAS, 0, List.of(new Fraction("Methane", .75, .615),
+                        new Fraction("Ethane", .25, .385)), state(332.15, 250_000, FluidPhase.VAPOR, 50, .975)),
+                new Composition(CompositionKind.SOUR_WATER, 0, water, state(332.15, 250_000, FluidPhase.AQUEOUS, 300, 5.405)),
+                new Composition(CompositionKind.DISTILLATE, 0,
+                        List.of(new Fraction("crude_pc01", .98, .975), new Fraction("crude_pc02", .02, .025)),
+                        state(332.15, 250_000, FluidPhase.ORGANIC, 105, 8.58)),
+                new Composition(CompositionKind.PUMPAROUND_DRAW, 0, pumparound,
+                        new StreamState(463.15, 263_000, ReadingSource.SOLVED,
+                                List.of(new PhaseShare(FluidPhase.ORGANIC, 1, 1, pumparound)), 670, 139)),
+                new Composition(CompositionKind.PUMPAROUND_RETURN, 0, List.of()),
+                new Composition(CompositionKind.STRIPPING_STEAM, 0, water, state(673.15, 350_000, FluidPhase.VAPOR, 320, 5.765)),
+                new Composition(CompositionKind.STRIPPING_STEAM, 1, water,
+                        new StreamState(668.15, Double.NaN, ReadingSource.COLUMN_CYCLE, List.of())),
+                new Composition(CompositionKind.CONDENSER_WATER_IN, 0, water, state(292.15, 295_000, FluidPhase.AQUEOUS, 2830, 50.98)),
+                new Composition(CompositionKind.CONDENSER_WATER_OUT, 0, water, state(306.15, 278_000, FluidPhase.AQUEOUS, 2830, 50.98)),
+                new Composition(CompositionKind.EJECTOR_MOTIVE, 0, water, state(515.15, 430_000, FluidPhase.VAPOR, 21.1, .38))),
+                new OperationView.AirCondenser(-3_400_000), new OperationView.Ejector(24_000, 104_000, 430_000, .38, 21.1));
+    }
+
+    /** An accepted cooler model supplies outlet temperature and bulk parts, with no outlet pressure or phase sample. */
+    private static OperationView pairedPumparound() {
+        var view = withReadings();
+        var draw = view.compositions().stream().filter(s -> s.kind() == CompositionKind.PUMPAROUND_DRAW).findFirst().orElseThrow();
+        var returned = new Composition(CompositionKind.PUMPAROUND_RETURN, 0, draw.fractions(),
+                new StreamState(433.15, Double.NaN, ReadingSource.COOLER_MODEL, List.of(), draw.state().molarFlow(), draw.state().massFlow()));
+        return view.withReadings(List.of(draw, returned), view.airCondenser(), view.ejector());
+    }
+
+    private static StreamState state(double temperature, double pressure, FluidPhase phase, double molarFlow, double massFlow) {
+        return new StreamState(temperature, pressure, ReadingSource.NOZZLE, List.of(new PhaseShare(phase, 1, 1)), molarFlow, massFlow);
+    }
+
+    /** A crude column with the given steam inlets, draws and pumparounds, at 86% of its 45 kmol/min feed. */
     static OperationView crude(int steam, int draws, int pumparounds) {
-        double design = 120 / 3.6, alpha = .86;
+        double design = 750, alpha = .86;
         double[] s = new double[steam], d = new double[draws], p = new double[pumparounds];
         for (int j = 0; j < steam; j++) s[j] = .05 / steam;
         for (int j = 0; j < draws; j++) d[j] = .155 + .033 * j;
@@ -49,27 +160,38 @@ final class OperationPrototypes {
         var set = new Setpoints(design, design, 318.15, 2.5, 0, s, d, p);
         double f = design * alpha;
         var streams = new ArrayList<OperationView.Stream>();
-        streams.add(new OperationView.Stream(Port.FEED, 0, f, 613.15, 240000, .35, .62));
-        for (int j = 0; j < steam; j++) streams.add(new OperationView.Stream(Port.STEAM, j, f * s[j], 673.15, 350000, .30, .41));
-        streams.add(new OperationView.Stream(Port.OFF_GAS, 0, f * .0175, 318.15, 130000, .48, .22));
-        streams.add(new OperationView.Stream(Port.SOUR_WATER, 0, f * .051, 318.15, 130000, .40, .18));
-        streams.add(new OperationView.Stream(Port.DISTILLATE, 0, f * .262, 318.15, 130000, .51, .57));
-        for (int j = 0; j < draws; j++) streams.add(new OperationView.Stream(Port.DRAW, j, f * d[j], 463.15 + 72 * j, 162000 + 13000 * j, .55 - .03 * j, .46 + .03 * j));
-        streams.add(new OperationView.Stream(Port.BOTTOMS, 0, f * .377, 604.15, 195000, .58, .64));
+        streams.add(stream(Port.FEED, 0, f, design, .100, 613.15, 240_000, .35));
+        for (int j = 0; j < steam; j++) streams.add(stream(Port.STEAM, j, f * s[j], design * s[j], .018, 673.15, 350_000, .30));
+        streams.add(stream(Port.OFF_GAS, 0, f * .0175, design * .0175, .032, 318.15, 130_000, .48));
+        streams.add(stream(Port.SOUR_WATER, 0, f * .051, design * .051, .018, 318.15, 130_000, .40));
+        streams.add(stream(Port.DISTILLATE, 0, f * .262, design * .262, .072, 318.15, 130_000, .51));
+        for (int j = 0; j < draws; j++) streams.add(stream(Port.DRAW, j, f * d[j], design * d[j], .090 + .020 * j, 463.15 + 32 * j, 162_000 + 13_000 * j, .55 - .03 * j));
+        streams.add(stream(Port.BOTTOMS, 0, f * .377, design * .377, .200, 604.15, 195_000, .58));
         var duties = new ArrayList<OperationView.Duty>();
         duties.add(new OperationView.Duty(OperationView.DutyKind.CONDENSER, 0, -8.51e6 * alpha, -8.51e6));
         for (int j = 0; j < pumparounds; j++) duties.add(new OperationView.Duty(OperationView.DutyKind.PUMPAROUND, j, p[j] * f, p[j] * design));
         duties.add(new OperationView.Duty(OperationView.DutyKind.FANS, 0, 168.2e3 * alpha, 168.2e3));
         var conditions = List.of(new Condition.Active(Condition.COOLING_SHORT, alpha), new Condition.Active(Condition.HIGH_LOAD, .88, 27, "tray 28 at 88 % of flood"));
         return new OperationView(OperationView.Phase.LIMITED, conditions, alpha, null, "LIMITED: condenser, 86 %", true, true, set, null, streams, duties,
-                new OperationView.Solve(DriftBands.Trigger.ENTHALPY, true, 45), new OperationView.Trays(16_900, .88, 21_800, 1.02, 28),
+                new OperationView.Solve(DriftBands.Trigger.ENTHALPY, OperationView.Solve.Route.WARM, 45), new OperationView.Trays(16_900, .88, 21_800, .72, 28, 29),
                 new OperationView.Wear(.3, .81, .38, Metallurgy.CARBON_STEEL));
+    }
+
+    private static OperationView.Stream stream(Port port, int index, double rate, double target, double kgPerMole, double temperature, double pressure, double fill) {
+        return new OperationView.Stream(port, index, rate, rate * kgPerMole, target, target * kgPerMole, temperature, pressure, fill);
+    }
+
+    private static OperationView outletLimited() {
+        var base = crude(1, 3, 1);
+        var condition = new Condition.Active(Condition.PRODUCT_FULL, base.alpha(), 2, "", new PortIndex(Port.DISTILLATE, 0));
+        return new OperationView(OperationView.Phase.LIMITED, List.of(condition), base.alpha(), null,
+                "LIMITED: outlet, 86 %", true, true, base.setpoints(), null, base.streams(), base.duties(),
+                base.solve(), base.trays(), base.wear());
     }
 
     /**
      * The crude column stopped after a run on a feed with solids (WP8 of batch 2026-11-16-fouling-corrosion): its trays fouled
-     * to 0.8 (68 % of their capacity left), its chrome steel wall weeping; the integrity on the glass, Clean acting on the
-     * footer (layout B, 2026-11-16), unscrolled.
+     * to 0.8 (68% of their capacity left), its chrome steel wall weeping.
      */
     static OperationView stopped() {
         var base = crude(1, 2, 2);
@@ -90,11 +212,42 @@ final class OperationPrototypes {
         var conditions = List.of(new Condition.Active(Condition.FLOODING, .92, 27, ""), new Condition.Active(Condition.HIGH_LOAD, 1, 27, "tray 28 at 100 % of flood"),
                 new Condition.Active(Condition.SETPOINT_REFUSED, "the setpoint solve failed (no convergence), the table of 40 s ago kept"));
         return new OperationView(OperationView.Phase.LIMITED, conditions, .92, null, "LIMITED: flooding, 92 %", true, true, s, accepted, base.streams(), base.duties(),
-                base.solve(), new OperationView.Trays(20_300, 1.0, 21_100, 1.09, 28), base.wear());
+                new OperationView.Solve(null, OperationView.Solve.Route.RESTORED, 40), new OperationView.Trays(20_300, 1.0, 21_100, .75, 28, 29), base.wear());
+    }
+
+    private static OperationView solverAdvisories() {
+        var base = flooding();
+        var conditions = new ArrayList<>(base.conditions());
+        for (String text : List.of(
+                "Warning: tray pressure drop is too high: tray 28 is at 100% of flood",
+                "RECONSTRUCTED_PETROLEUM_PROPERTIES: cut properties reconstructed from Tia Juana Light assay data",
+                "ESTIMATED_HEAVY_RESIDUE: extrapolated critical properties for the heaviest fractions",
+                "THERMAL_FIT: degree-five Cp fit, analytic H relative to 298.15 K; validated over 298.15..900 K",
+                "PR78_MODEL_DIFFERENCE: V3 low-omega coefficient 1.54226; reconstruction source 1.5422")) {
+            conditions.add(new Condition.Active(Condition.ADVISORY, text));
+        }
+        String engine = ColumnStatus.line(true, conditions, base.alpha(), Double.NaN, Double.NaN);
+        return new OperationView(base.phase(), conditions, base.alpha(), base.resolving(), engine, base.running(), base.editable(),
+                base.setpoints(), base.accepted(), base.streams(), base.duties(), base.solve(), base.trays(), base.wear());
     }
 
     /** The Operation page as AssemblyScreen draws it, through the shipped OperationColumn. */
-    static void door(GuiPrototypes.Door d, OperationView view) {
+    static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending, OperationColumn.Units units) {
+        door(d, view, page, settings, pending, units, InformationDetail.NORMAL);
+    }
+
+    private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
+                             OperationColumn.Units units, InformationDetail detail) {
+        door(d, view, page, settings, pending, units, detail, Group.INPUT);
+    }
+
+    private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
+                             OperationColumn.Units units, InformationDetail detail, Group group) {
+        door(d, view, page, settings, pending, units, detail, group, Map.of());
+    }
+
+    private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
+                             OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
         var t = GuiPrototypes.DIALOG;
         d.title(t.get(AssemblyColumn.KEY + "title"));
         var tabs = AssemblyColumn.tabs(true, true, t);
@@ -103,49 +256,80 @@ final class OperationPrototypes {
             var spec = tabs.get(i);
             d.skin.button(d.c, tabSlots.get(i), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
         }
-        var status = OperationColumn.status(view, t);
-        d.skin.status(d.c, AssemblyColumn.display(d.w), status.text(), status.palette());
+        var status = OperationColumn.status(view, t, detail);
+        String text = pending ? t.get(OperationColumn.KEY + "status.queued", status.text(), 1) : status.text();
+        d.skin.status(d.c, AssemblyColumn.display(d.w), text, status.palette());
         d.skin.hDivider(d.c, 8, d.w - 8, d.h - AssemblyColumn.DIVIDER);
-        var box = d.well(AssemblyColumn.glass(d.w, d.h, true));
-        // The tables, scrolled with the door to their end where they are taller than the glass.
-        int need = OperationColumn.height(view, UNITS, t);
+        var layout = OperationColumn.layout(d.w, d.h);
+        var in = new OperationColumn.Input(view, pending, units);
+        d.skin.group(d.c, layout.control(), List.of(t.get(OperationColumn.KEY + "group.control")));
+        boolean on = pending ? !view.running() : view.running();
+        RotarySwitch.draw(d.c, d.skin, layout.selector(), new RotarySwitch.State(on, pending),
+                t.get(OperationColumn.KEY + "off"), t.get(OperationColumn.KEY + "on"), false);
+        for (var tab : OperationReadouts.tabs(layout, page, settings, t, d.m))
+            d.skin.button(d.c, tab.slot(), tab.button().text(), tab.button().latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        if (!settings) drawReadout(d, page, in, on, layout, detail, group, selections);
+        if (!layout.compact() || settings) drawSettings(d, in, layout.settings());
+        var keys = OperationColumn.footerButtons(OperationColumn.applies(in, java.util.Map.of()), t);
+        var footer = FluidGuiLayout.footer(d.w);
+        d.skin.softKeys(d.c, FluidGuiLayout.softKeys(d.w, d.h));
+        var unitLabels = List.of(t.get(units.mass() ? "fluid.mass_basis_short" : "fluid.mole_basis_short"),
+                units.temperature().symbol(), units.pressure().symbol(), units.time().suffix());
+        for (int i = 0; i < footer.size(); i++) {
+            var slot = footer.get(i);
+            var rect = new Rect(slot.x(), d.h - 27, slot.width(), 18);
+            if (i >= keys.size()) d.skin.softKey(d.c, rect, unitLabels.get(i - keys.size()), false);
+            else {
+                var key = keys.get(i);
+                d.skin.button(d.c, rect, key.text(), !key.active() ? Skin.Press.OFF : i == 1 ? Skin.Press.PRIMARY : Skin.Press.REST, false);
+            }
+        }
+    }
+
+    private static void drawReadout(GuiPrototypes.Door d, Page page, OperationColumn.Input in, boolean on, OperationColumn.Layout layout,
+                                    InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
+        var t = GuiPrototypes.DIALOG;
+        var box = d.well(layout.glass());
+        if (page == Page.COMPOSITIONS) {
+            for (var tab : OperationReadouts.compositionTabs(box, group, t, d.m))
+                d.skin.button(d.c, tab.slot(), tab.button().text(), tab.button().latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+            box = OperationReadouts.compositionScroll(box);
+        }
+        var lines = new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h());
+        var diagram = page == Page.COMPOSITIONS ? AssemblyDiagram.of(GuiPrototypes.COUNTED) : null;
+        var catalog = MaterialCatalog.bundled();
+        var reading = OperationReadouts.layout(page, in.view(), in.units(), t, lines.w(), d.m, detail, group,
+                id -> catalog.name(id).english().replace(" (estimated)", ""), diagram, selections, layout.compact());
         var glassView = new ScrollView();
-        glassView.layout(box, box.right() - ScrollView.BAR, need);
+        glassView.layout(box, box.right() - ScrollView.BAR, reading.height());
+        if (!selections.isEmpty())
+            glassView.scrollTo(reading.revealOffset(selections.keySet().iterator().next(), glassView.offset(), box.h()));
         while (d.end && glassView.offset() < glassView.max()) glassView.wheel(box.x() + 2, box.y() + 2, -1);
-        var lines = need > box.h() ? new Rect(box.x(), box.y(), box.w() - ScrollView.BAR - 2, box.h()) : box;
         d.c.clip(box);
-        OperationColumn.glass(d.c, lines, glassView.offset(), view, UNITS, t, d.m);
+        reading.draw(d.c, lines, glassView.offset(), d.m, d.skin, null);
         d.c.unclip();
         glassView.drawBar(d.c, d.skin);
-        // The door column in its view, narrowed for its bar where it is taller than its area (KitDoor).
-        var in = new OperationColumn.Input(view, false, UNITS);
-        var area = AssemblyColumn.area(d.w, d.h);
+        var spec = OperationColumn.clean(in, on, t);
+        var clean = reading.cleanSlot(lines, glassView.offset(), d.m.width(spec.text()) + 18);
+        if (clean != null && clean.inside(lines)) d.skin.button(d.c, clean, spec.text(), spec.active() ? Skin.Press.REST : Skin.Press.OFF, false);
+    }
+
+    private static void drawSettings(GuiPrototypes.Door d, OperationColumn.Input in, Rect area) {
+        var t = GuiPrototypes.DIALOG;
         var rows = OperationColumn.rows(in, t);
         int tall = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT).bounds().h();
         var column = Column.place(rows, area.x(), area.y(), tall > area.h() ? area.w() - ScrollView.BAR - 4 : area.w(), d.m, Column.Metrics.COMPACT);
         var scroll = new ScrollView();
         scroll.layout(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()), area.right() - ScrollView.BAR + 2, column.bounds().h());
         while (d.end && scroll.offset() < scroll.max()) scroll.wheel(scroll.viewport().x() + 2, scroll.viewport().y() + 2, -1);
-        var values = OperationColumn.values(view.setpoints(), UNITS);
+        var values = OperationColumn.values(in.view().setpoints(), in.units());
         d.c.clip(scroll.viewport());
         column.draw(d.c, -scroll.offset(), d.skin);
         for (var p : column.rows()) {
             if (p.row() instanceof Column.Field f && scroll.visible(p.slots().get(f.key())))
                 d.skin.field(d.c, scroll.onScreen(p.slots().get(f.key())), values.getOrDefault(f.key(), ""), "", false);
-            else if (p.row() instanceof Column.Buttons b)
-                for (var spec : b.buttons()) {
-                    var r = p.slots().get(spec.key());
-                    if (scroll.visible(r)) d.skin.button(d.c, scroll.onScreen(r), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
-                }
         }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
-        var keys = OperationColumn.footerButtons(in, OperationColumn.applies(in, java.util.Map.of()), t);
-        var footer = AssemblyColumn.footer(d.w, d.h, keys.size());
-        for (int i = 0; i < keys.size(); i++)
-            d.skin.button(d.c, footer.get(i), keys.get(i).text(), !keys.get(i).active() ? Skin.Press.OFF : keys.get(i).key().equals("apply") ? Skin.Press.PRIMARY : Skin.Press.REST, false);
-        if (!d.end && d.skin == PanelSkin.LIGHT)
-            System.out.printf(java.util.Locale.ROOT, "%-24s %d by %d: door column %d px wide, %d px tall in a %d px view; tables %d px on a %d px glass; %d keys%n", "operation",
-                    d.w, d.h, area.w(), tall, area.h(), OperationColumn.height(view, UNITS, t), box.h(), ConstructorColumn.buttons(rows).size());
     }
 }

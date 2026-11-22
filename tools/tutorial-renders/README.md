@@ -33,6 +33,8 @@ Each image's footer line gives the film, the time and the stop.
 
 ## Guide, tours and cards (P1)
 
+For the GUI refresh, the default `GuideRender` invocation draws both batch-still tours with the shared Overview components. Use `p5b` for the column Structure and Operation tours in both themes and sizes, and `p6` for equipment and dialog anchor coverage, including compact Readings. The current preview destination is `tmp/tutorial-gui/`.
+
 `GuideRender.java` (default package, compiled with `tools/heat-gui-renders` against the main and test outputs; task
 `renderTutorialGuide`, run after `renderTutorial`) draws the shipped `GuidePage` and `TourLayout` in the game's bitmap
 font: `guide-<state>.png` (new, step-3-current, chapter-done; light and dark at 464 by 254), `guide-small.png` (320 by

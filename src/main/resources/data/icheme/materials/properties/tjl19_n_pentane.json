@@ -66,10 +66,10 @@
   },
   "hazard": {
     "channel": "toxic",
-    "reference_ppm": 1500,
-    "estimated": false,
-    "source": "NIOSH Pocket Guide to Chemical Hazards, n-Pentane (npgd0486, https://www.cdc.gov/niosh/npg/npgd0486.html, read 2026-11-15): IDLH 1500 ppm [10%LEL]. CDC material, in the public domain. The toxic channel's reference (batch 2026-11-15-pollution-system).",
-    "revision": "npg-idlh-r1"
+    "reference_ppm": 200000,
+    "estimated": true,
+    "source": "US DOE Protective Action Criteria, rev. 29a, table 3 (https://edms3.energy.gov/pac/docs/Revision_29A_Table3.pdf): n-pentane PAC-3, 200,000 ppm. TEEL-based estimate.",
+    "revision": "pac3-29a-r2"
   },
   "combustion": {
     "lower_heating_value_j_per_mol": 3271674,

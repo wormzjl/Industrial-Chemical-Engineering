@@ -46,7 +46,7 @@ class SteamHeaterCoilTest {
 
     /** H-102 as Size all sizes it: its coils' definitions, convection first. */
     private static List<HeatSides.Definition> coils() {
-        var shape = new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, 2.5, 4).shape();
+        var shape = new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, 2.5).shape();
         return HeatSides.of(Objects.requireNonNull(shape));
     }
 

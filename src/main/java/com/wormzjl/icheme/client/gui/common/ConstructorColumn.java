@@ -5,9 +5,11 @@ import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.SentDesign;
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
@@ -159,8 +161,8 @@ public final class ConstructorColumn {
 
     /** The physical removal target; null means no structure crosses the placement line. */
     /**
-     * The physical removal target; null means no structure crosses the placement line. {@code waiting}: a Deconstruct or
-     * Repair waits for its answer (both keys are off). {@code used}: the structure's worst used wall allowance, 0 to 1, or
+     * The physical removal target; null means no structure crosses the placement line. {@code waiting}: a Deconstruct
+     * awaits its outcome, so each action on that target is unavailable. {@code used}: the structure's worst used wall allowance, 0 to 1, or
      * NaN while unknown or for no wall (batch 2026-11-16-fouling-corrosion, WP4); {@code words} its state words, empty for none.
      */
     public record Removal(@Nullable String target, String position, int cells, boolean waiting, @Nullable String message, boolean warn, double used, String words) {
@@ -356,9 +358,15 @@ public final class ConstructorColumn {
      * {@code design:<index>}.
      */
     public static Page imports(List<Listed> designs, HeatControlColumn.Texts t) {
+        return imports(designs, false, null, t);
+    }
+
+    public static Page imports(List<Listed> designs, boolean pending, @Nullable String refusal, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         for (int i = 0; i < designs.size(); i++) rows.add(new Column.Buttons(List.of(new Column.Button("design:" + i, designs.get(i).name(), true, designs.get(i).hint()))));
-        if (designs.isEmpty()) rows.add(new Column.Line(t.get(KEY + "imports.none"), Palette.MUTED));
+        if (pending) rows.add(new Column.Paragraph(t.get(KEY + "importing"), Palette.MUTED));
+        else if (refusal != null) rows.add(new Column.Paragraph(refusal, Palette.WARN));
+        else if (designs.isEmpty()) rows.add(new Column.Line(t.get(KEY + "imports.none"), Palette.MUTED));
         return new Page(List.of(new Column.Group(t.get(KEY + "group.imports"), t.get(KEY + "group.imports.hint"), rows)), List.of(), false);
     }
 
@@ -386,7 +394,15 @@ public final class ConstructorColumn {
      */
     public record Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                          @Nullable Imported column, Outlet outlet, int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
-                         com.wormzjl.icheme.science.integrity.Metallurgy material) {
+                         com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass) {
+        public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
+                      @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
+                      com.wormzjl.icheme.science.equipment.BatchStillOptions still, com.wormzjl.icheme.science.integrity.Metallurgy material) {
+            this(form, diameter, length, support, forward, right, up, bank, column, outlet, reach, towerBank, duty, exchangerType,
+                    still, material, ExchangerBypass.NONE);
+        }
+
         /** The draft of carbon steel (shape fields 13). */
         public Design(VesselPlacement.Form form,double diameter,int length,int support,int forward,int right,int up,ProcessUnit.Bank bank,@Nullable Imported column,Outlet outlet,int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank,MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still) {
             this(form,diameter,length,support,forward,right,up,bank,column,outlet,reach,towerBank,duty,exchangerType,still,com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL);
@@ -412,7 +428,7 @@ public final class ConstructorColumn {
      * owner pick 2026-11-04, {@link #machine}). Footer: Paint and Build; the main door overload inserts nozzle controls before Place. Keys: the settings
      * {@code size}, {@code length}, {@code support}, {@code parallel}, {@code series}, {@code forward}, {@code right}, {@code up} (their
      * steppers {@code <key>-} and {@code <key>+}); a column's {@code import} and {@code templates}; {@code axis:lengthwise}, {@code axis:crosswise};
-     * {@code outlet:<turn>}.
+     * {@code outlet:<turn>}; the turbine's {@code turbine_exhaust:stack} and {@code turbine_exhaust:recovery}.
      */
     public static Page design(Design in, HeatControlColumn.Texts t) {
         var form = in.form();
@@ -450,11 +466,9 @@ public final class ConstructorColumn {
                     UnitDesign.number(tower.area()),UnitDesign.number(tower.referenceDuty()/1e6),UnitDesign.number(tower.fanPower(1)/1000)),Palette.MUTED));
             }
             case AIR_COOLER -> {
-                // A bay's width × length in m, without spaces: it stands whole in the box.
-                size.add(step("size", "bay", size(in.diameter()) + "×" + in.length(), "m", t));
+                size.add(step("size", "bay", size(in.diameter()), "m", t));
                 size.add(step("parallel", "parallel", Integer.toString(in.bank().parallel()), "", t));
                 size.add(step("series", "series", Integer.toString(in.bank().series()), "", t));
-                size.add(step("support", "bundle_height", support, "m", t));
             }
             default -> {
                 // A unit's rows, as its design names them: its size, its second size and its support where it has them.
@@ -462,7 +476,8 @@ public final class ConstructorColumn {
                 if (design.hasDuty()) break;
                 size.add(step("size", design.sizeRow(), design.sizeText(in.diameter()), design.sizeUnit(), t));
                 if (design.lengthRow() != null) size.add(step("length", design.lengthRow(), length, design.lengthInMetres() ? "m" : "", t));
-                if (design.supportRow() != null) size.add(step("support", design.supportRow(), support, "m", t));
+                if (design.supportRow() != null && !design.fixedProportions())
+                    size.add(step("support", design.supportRow(), support, "m", t));
             }
         }
         var rows = new ArrayList<Column.Row>();
@@ -471,14 +486,26 @@ public final class ConstructorColumn {
             var types=new ArrayList<Column.Button>();
             for(var type:com.wormzjl.icheme.science.equipment.ExchangerType.CATALOG)types.add(position("exchanger:"+type.name(),t.get("exchanger.type."+type.key()),type==in.exchangerType(),t.get("exchanger.type_hint")));
             rows.add(new Column.Group(t.get(KEY+"group.subtype"),null,List.of(new Column.Buttons(types))));
+            var bypass = new ArrayList<Column.Button>();
+            var selected = in.exchangerBypass();
+            bypass.add(position("bypass:NONE", t.get(KEY + "bypass.none"), !selected.fitted(), null));
+            bypass.add(position("bypass:TUBE_PAIRED", t.get(KEY + "bypass.tube"), selected.tube(), null));
+            bypass.add(position("bypass:SHELL_PAIRED", t.get(KEY + "bypass.shell"), selected.fitted() && !selected.tube(), null));
+            rows.add(new Column.Group(t.get(KEY + "bypass"), null, List.of(new Column.Buttons(bypass))));
         }
         if (form.designed() && UnitDesign.of(form.kind()).hasDuty()) rows.addAll(machine(in, t));
         else rows.add(new Column.Group(t.get(KEY + "group.size"), t.get(KEY + "shift"), size));
+        if (equipment == Equipment.GAS_TURBINE) rows.add(turbineExhaust(in.length(), t));
         if (form.kind() == EquipmentShape.Kind.BATCH_STILL) rows.addAll(still(in.still(), t));
         if (EquipmentShape.hasMaterial(form.kind())) rows.add(material(in.material(), t));
         // A bottom outlet leaving through the skirt turns where the design lets it (a trickle-bed reactor's effluent).
         if (form.designed() && Integer.bitCount(in.outlet().allowed()) > 1) rows.add(outlet(in.outlet(), t));
         var place = new ArrayList<Column.Row>();
+        if (form.designed()) {
+            var design = UnitDesign.of(form.kind());
+            if (design.fixedProportions() && design.supportRow() != null)
+                place.add(step("support", design.supportRow(), support, "m", t));
+        }
         if (equipment == Equipment.HORIZONTAL_DRUM)
             place.add(new Column.Buttons(List.of(
                     position("axis:lengthwise", t.get(KEY + "form.lengthwise"), form == VesselPlacement.Form.LENGTHWISE, t.get(KEY + "axis.hint")),
@@ -491,6 +518,15 @@ public final class ConstructorColumn {
         footer.add(push("paint", "paint.hint", t));
         footer.add(build(t));
         return new Page(rows, footer, true);
+    }
+
+    private static Column.Group turbineExhaust(int route, HeatControlColumn.Texts t) {
+        String key = KEY + "turbine_exhaust.route";
+        var stack = position("turbine_exhaust:stack", t.get(key + ".stack"),
+                route == TurbineExhaustLayout.PACKAGE_STACK, t.get(key + ".stack.hint"));
+        var recovery = position("turbine_exhaust:recovery", t.get(key + ".recovery"),
+                route == TurbineExhaustLayout.PACKAGE_RECOVERY, t.get(key + ".recovery.hint"));
+        return new Column.Group(t.get(key), t.get(key + ".hint"), List.of(new Column.Buttons(List.of(stack, recovery))));
     }
 
     /** The same design door includes its nozzle editor before placement; one footer and scroll view own all controls. */
@@ -508,23 +544,18 @@ public final class ConstructorColumn {
 
     /**
      * The structure's material of construction (batch 2026-11-16-fouling-corrosion, WP3; shape fields 13; owner decision
-     * D2: one a structure): a selector of the four, each with its name and cost index (shown, not charged: owner O2), its
-     * hover the material's place. Only a form whose structure registers a fluid device, or a column (WP8), shows it; another
+     * D2: one a structure): a selector of the four material names, with service guidance in the hover. Only a
+     * form whose structure registers a fluid device, or a column (WP8), shows it; another
      * builds carbon steel. Keys {@code material:<constant>}.
      */
     static Column.Group material(com.wormzjl.icheme.science.integrity.Metallurgy current, HeatControlColumn.Texts t) {
         var choices = new ArrayList<Column.Button>();
         for (var m : com.wormzjl.icheme.science.integrity.Metallurgy.values()) {
             String id = m.name().toLowerCase(java.util.Locale.ROOT);
-            choices.add(position("material:" + m.name(), t.get(KEY + "material.choice", t.get("metallurgy." + id), cost(m.cost())), m == current,
+            choices.add(position("material:" + m.name(), t.get("metallurgy." + id), m == current,
                     t.get(KEY + "material." + id + ".hint")));
         }
         return new Column.Group(t.get(KEY + "group.material"), t.get(KEY + "group.material.hint"), List.of(new Column.Buttons(choices)));
-    }
-
-    /** A cost index as the selector shows it: whole where it is whole (×15), else one decimal. */
-    static String cost(double index) {
-        return index == Math.rint(index) ? Long.toString((long) index) : UnitDesign.number(index);
     }
 
     /**

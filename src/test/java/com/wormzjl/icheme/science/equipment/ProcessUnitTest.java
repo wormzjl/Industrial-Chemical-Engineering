@@ -66,7 +66,7 @@ class ProcessUnitTest {
             var edgeUses = new HashMap<Set<Vertex>, Integer>();
             var bendEdges = new HashSet<Set<Vertex>>();
             for (var face : faces) {
-                assertTrue(face.run(), "Fuel piping must use the renderer's pipe-run exclusion");
+                assertTrue(face.run(), "Fuel piping must be tagged as a pipe run");
                 var points = face.positions();
                 for (int i = 0; i < points.size(); i++) {
                     var edge = Set.of(Vertex.at(points.get(i)), Vertex.at(points.get((i + 1) % points.size())));
@@ -399,7 +399,7 @@ class ProcessUnitTest {
                 Map.entry(Kind.PLUNGER_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
-                Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+")),
+                Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),
                 Map.entry(Kind.GAS_TURBINE, Map.of(Role.FUEL, "0+", Role.STEAM, "1+", Role.FEEDWATER, "1+")),
                 // A flare stack's vent gas towards the front (batch 2026-11-09-flare-stack).
                 Map.entry(Kind.FLARE_STACK, Map.of(Role.FLARE_GAS, "2-")),
@@ -1449,21 +1449,21 @@ class ProcessUnitTest {
         }
     }
 
-    /** Every facet of {@code mesh} as raw bits: positions, the shading at each, normal, material, texture axes and part. */
+    /** Every facet of {@code mesh}: raw position, shading and UV bits, normal, material and part. */
     private static List<Object> fingerprint(Mesh mesh) {
         var out = new ArrayList<Object>();
         for (var f : mesh.facets()) {
             for (var point : f.positions()) {
                 out.add(bits(point));
                 out.add(bits(f.shading().at(point)));
+                out.add(List.of(Double.doubleToRawLongBits(f.u().at(point)), Double.doubleToRawLongBits(f.v().at(point))));
             }
+            double[] centre = new double[3];
+            for (var point : f.positions())
+                for (int axis = 0; axis < centre.length; axis++) centre[axis] += point[axis] / f.positions().size();
+            out.add(List.of(Double.doubleToRawLongBits(f.u().at(centre)), Double.doubleToRawLongBits(f.v().at(centre))));
             out.add(bits(f.normal()));
             out.add(f.material());
-            for (var uv : List.of(f.u(), f.v())) {
-                out.add(bits(uv.origin()));
-                out.add(bits(uv.axis()));
-                out.add(List.of(Double.doubleToRawLongBits(uv.offset()), Double.doubleToRawLongBits(uv.period())));
-            }
             out.add(f.part());
         }
         return out;

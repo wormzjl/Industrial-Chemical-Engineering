@@ -99,21 +99,39 @@ public class AlarmColumnsTest {
         var level = AlarmColumns.rows(v.get("level above"), t::get);
         assertEquals(List.of("name", "threshold"), fields(level));
         var keys = buttons(level);
-        assertEquals(List.of("off", "on", "source:input", "source:any", "above", "below", "input"), List.copyOf(keys.keySet()));
-        assertTrue(keys.get("on").latched() && !keys.get("off").latched() && keys.get("source:input").latched() && keys.get("above").latched());
+        assertEquals(List.of("source:input", "source:any", "above", "below", "input"), List.copyOf(keys.keySet()));
+        assertTrue(keys.get("source:input").latched() && keys.get("above").latched());
+        var enabled = selector(level);
+        assertTrue(enabled.on().latched());
+        assertEquals("off", enabled.target().key());
+        assertTrue(enabled.target().active());
         assertTrue(buttons(AlarmColumns.rows(v.get("pressure below"), t::get)).get("below").latched());
         var channel = AlarmColumns.rows(v.get("alarm channel"), t::get);
         assertEquals(List.of("name"), fields(channel), "an alarm channel needs no threshold");
         assertTrue(buttons(channel).containsKey("input") && !buttons(channel).containsKey("above"));
         var any = AlarmColumns.rows(v.get("any alarm"), t::get);
         assertEquals(List.of("name"), fields(any));
-        assertEquals(List.of("off", "on", "source:input", "source:any"), List.copyOf(buttons(any).keySet()));
+        assertEquals(List.of("source:input", "source:any"), List.copyOf(buttons(any).keySet()));
         assertTrue(buttons(any).get("source:any").latched());
-        assertTrue(buttons(AlarmColumns.rows(v.get("off"), t::get)).get("off").latched());
+        var disabled = selector(AlarmColumns.rows(v.get("off"), t::get));
+        assertTrue(disabled.off().latched());
+        assertEquals("on", disabled.target().key());
+        assertTrue(disabled.target().active());
+        assertFalse(selector(AlarmColumns.rows(v.get("level above"), false, t::get)).target().active());
         var page = buttons(AlarmColumns.choices(choices(), 0, 2, t::get));
         assertEquals(List.of("back", "inputs:prev", "inputs:next"), List.copyOf(page.keySet()));
         assertFalse(page.get("inputs:prev").active());
         assertTrue(page.get("inputs:next").active());
+    }
+
+    private static Column.Selector selector(List<Column.Row> rows) {
+        var placed = Column.place(rows, 10, DialogColumns.TOP, DOOR, M, Column.Metrics.COMPACT);
+        var selectors = placed.rows().stream()
+                .filter(p -> p.row() instanceof Column.Selector)
+                .toList();
+        assertEquals(1, selectors.size());
+        assertEquals(Set.of("on"), selectors.getFirst().slots().keySet());
+        return (Column.Selector) selectors.getFirst().row();
     }
 
     /** The status and the reading come last: the widgets keep their slots while they change. */

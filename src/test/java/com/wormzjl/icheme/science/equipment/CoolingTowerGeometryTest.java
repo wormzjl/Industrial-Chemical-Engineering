@@ -26,10 +26,7 @@ class CoolingTowerGeometryTest {
             assertFalse(unit.inside(new double[]{axis,height*.75,axis}));
             assertTrue(unit.mesh().facets().size()<15000,"The shell has a bounded surface mesh");
             assertEquals(CoolingTowerDesign.naturalFacets(diameter),CoolingTowerBasin.surface(shape).size());
-            assertTrue(InstrumentGeometry.levelSockets(shape).isEmpty(),"Basin level is factory instrumented");
-            var level=ShapeRasterizer.instruments(shape).probes().stream().filter(p->p.quantity()==EquipmentInstruments.Quantity.LEVEL).toList();
-            assertEquals(1,level.size());assertFalse(level.getFirst().manual());
-            assertEquals(1,level.getFirst().centre()[1]);
+            assertTrue(InstrumentGeometry.levelSockets(shape).isEmpty(),"The tower has no physical level mount");
         }
     }
     @Test void naturalWaterSharesTheBasinInnerWallAtBothDiameterExtremesAndEveryRotation(){

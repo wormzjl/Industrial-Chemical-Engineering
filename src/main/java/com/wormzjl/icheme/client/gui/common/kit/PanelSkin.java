@@ -369,14 +369,26 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
         Skin.splitFill(c, new Rect(r.x() + 2, r.y() + 2, r.w() - 4, r.h() - 4), amounts, colours);
     }
 
-    /** A slot in the door with a small black key in it. */
+    /** A recessed rail and a beveled metal thumb, with grip marks and a green tint while dragged. */
     @Override
     public void scrollbar(Canvas c, Rect track, Rect thumb, boolean dragging) {
-        c.fill(track.x() + 3, track.y(), track.x() + 5, track.bottom(), door.dark());
-        c.fill(track.x() + 5, track.y(), track.x() + 6, track.bottom(), door.light());
-        c.fill(thumb.x() + 1, thumb.y(), thumb.right() - 1, thumb.bottom(), bezel);
-        c.fill(thumb.x() + 2, thumb.y() + 1, thumb.right() - 2, thumb.bottom() - 1, dragging ? lit.face() : key.face());
-        c.fill(thumb.x() + 2, thumb.y() + 1, thumb.right() - 2, thumb.y() + 2, key.light());
+        int trackColour = mix(door.sheet(), door.dark(), 0.65);
+        int metal = mix(chrome, legend.face(), 0.25);
+        int face = dragging ? mix(metal, lit.face(), 0.35) : metal;
+        int highlight = mix(face, 0xFFFFFFFF, 0.40);
+        int gripColour = mix(face, door.edge(), 0.60);
+        int middle = thumb.y() + thumb.h() / 2;
+        c.batch(() -> {
+            c.fill(track.x() + 2, track.y(), track.right() - 2, track.bottom(), trackColour);
+            c.fill(track.x() + 2, track.y(), track.right() - 2, track.y() + 1, door.dark());
+            c.fill(thumb.x() + 1, thumb.y(), thumb.right() - 1, thumb.bottom(), door.edge());
+            c.fill(thumb.x() + 2, thumb.y() + 1, thumb.right() - 2, thumb.bottom() - 1, face);
+            c.fill(thumb.x() + 2, thumb.y() + 1, thumb.right() - 2, thumb.y() + 2, highlight);
+            c.fill(thumb.x() + 2, thumb.y() + 2, thumb.x() + 3, thumb.bottom() - 2, highlight);
+            c.fill(thumb.x() + 3, thumb.bottom() - 2, thumb.right() - 2, thumb.bottom() - 1, chrome);
+            c.fill(thumb.x() + 3, middle - 2, thumb.right() - 2, middle - 1, gripColour);
+            c.fill(thumb.x() + 3, middle + 1, thumb.right() - 2, middle + 2, gripColour);
+        });
     }
 
     /** {@code a} towards {@code b} by {@code t}, opaque. */

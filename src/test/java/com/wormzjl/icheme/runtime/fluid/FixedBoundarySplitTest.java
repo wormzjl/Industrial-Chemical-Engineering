@@ -44,6 +44,31 @@ class FixedBoundarySplitTest {
         assertEquals(3,w.registry.members(line).size(),"the generator's line is the generator, its pipe and the void");
         assertEquals(Math.min(line,voids),w.registry.owner(s.firstVoid()),"a shared void's owner is the lowest of its islands");
         w.runTo(4200);w.assertKeptUp("seed 33 split at its void");
+
+        var supply = new FluidWorldAuthority.ViewIndex(w.coordinator.observe(line));
+        var pipe = supply.snapshot.graph().pipes().getFirst();
+        var generator = w.ledger.active().get(s.generator()).device();
+        var sink = w.ledger.active().get(s.firstVoid()).device();
+        var outlet = w.registry.boundaryContact(line, generator.id(), pipe.id());
+        var inlet = w.registry.boundaryContact(line, sink.id(), pipe.id());
+        assertEquals(new PhysicalFluidTopology.Contact(generator.position(), UP), outlet);
+        assertEquals(new PhysicalFluidTopology.Contact(sink.position(), DOWN), inlet);
+        var leaving = TankOutlets.nozzleSample(outlet, true, pipe.firstPort(), supply.nodes.get(generator.id()), supply, pipe, true);
+        var entering = TankOutlets.nozzleSample(inlet, true, pipe.secondPort(), supply.nodes.get(sink.id()), supply, pipe, true);
+        assertNull(leaving.entering());
+        assertNull(entering.leaving());
+        assertTrue(leaving.leaving().massFlow() > 0);
+        assertEquals(leaving.leaving().massFlow(), entering.entering().massFlow());
+
+        var idle = new FluidWorldAuthority.ViewIndex(w.coordinator.observe(voids));
+        int idleNode = idle.nodes.get(sink.id());
+        var idlePipe = idle.snapshot.graph().pipes().get(idle.incident(idleNode).getFirst());
+        var idleInlet = w.registry.boundaryContact(voids, sink.id(), idlePipe.id());
+        assertEquals(new PhysicalFluidTopology.Contact(sink.position(), WEST), idleInlet);
+        var idleSample = TankOutlets.nozzleSample(idleInlet, true, idlePipe.firstPort(), idleNode, idle, idlePipe, true);
+        assertTrue(idleSample.sampled());
+        assertNull(idleSample.entering());
+        assertNull(idleSample.leaving());
     }
 
     @Test void anEditBesideASharedVoidLeavesTheOtherIslandAndAnEditOfTheVoidReplacesBoth() {
@@ -58,12 +83,28 @@ class FixedBoundarySplitTest {
         assertEquals(line,w.registry.owner(s.generator()),"a pipe on the shared void's free face leaves the generator's line");
         assertEquals(voids,w.registry.owner(s.junction()),"and the voids' line");
         assertEquals(Set.of(line,voids),islandsHolding(w,s.firstVoid()));
+        // A new setting on the far void replaces its island and keeps the untouched side's original contact.
+        var originalLine = w.coordinator.observe(line).graph().pipes().getFirst();
+        var originalContact = w.registry.boundaryContact(line, s.firstVoid(), originalLine.id());
+        assertNotNull(originalContact);
+        var far = w.ledger.active().get(s.secondVoid());
+        var setting = EventPathWorld.pure(MaterialTestBasis.NITROGEN, 298.15, 101100);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(s.secondVoid(),
+                new WorldTopologyLedger.Registration(far.device(), setting, far.revision() + 1))), w.ledger.nextIdentity(), null);
+        w.runTo(650);
+        long changedSide = w.registry.owner(s.junction());
+        assertNotEquals(voids, changedSide);
+        assertEquals(originalContact, w.registry.boundaryContact(line, s.firstVoid(), originalLine.id()));
+        var replacement = new FluidWorldAuthority.ViewIndex(w.coordinator.observe(changedSide));
+        var pipe = replacement.snapshot.graph().pipes().get(replacement.incident(replacement.nodes.get(s.firstVoid())).getFirst());
+        assertEquals(WEST, w.registry.boundaryContact(changedSide, s.firstVoid(), pipe.id()).direction());
+        assertNull(w.registry.boundaryContact(voids, s.firstVoid(), pipe.id()));
         // An edit of the shared void itself changes every island that holds it.
         var record=w.ledger.active().get(s.firstVoid());
         w.registry.submit(List.of(new WorldTopologyLedger.Edit(s.firstVoid(),new WorldTopologyLedger.Registration(record.device(),EventPathWorld.pure(MaterialTestBasis.NITROGEN,298.15,101000),record.revision()+1))),w.ledger.nextIdentity(),null);
         w.runTo(700);
         var after=islandsHolding(w,s.firstVoid());assertEquals(2,after.size(),"the void still joins two islands");
-        assertFalse(after.contains(line)||after.contains(voids),"both islands holding the edited void were replaced: "+after);
+        assertFalse(after.contains(line)||after.contains(changedSide),"both islands holding the edited void were replaced: "+after);
         for(long island:after)for(var node:w.coordinator.observe(island).graph().reservoirs())if(node.id()==s.firstVoid())assertEquals(101000,node.state().pressure(),1e-6,"each island holds the void's new state");
         w.runTo(4200);w.assertKeptUp("seed 33 after the edits");
     }
