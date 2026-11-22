@@ -8,6 +8,8 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 
 ## Documents and tools
 
+- [Equipment Overview coverage audit](EQUIPMENT_OVERVIEW_COVERAGE_REVIEW.md) lists the remaining older operating pages and the scope of the shared upgrades.
+
 - [EQUIPMENT_OVERVIEW_REVIEW.md](EQUIPMENT_OVERVIEW_REVIEW.md) records the production scope, presentation protocol, verification, and settling-data dependency.
 
 - [EQUIPMENT_OVERVIEW_PLAN.md](EQUIPMENT_OVERVIEW_PLAN.md) covers the three-area layout, drum data and figure, shared composition and copy, compact choices and rollout.
@@ -20,6 +22,8 @@ Lanes: client and runtime presentation, with render tools and documentation. Cla
 - Existing vessel geometry, equipment nozzle placement, instruments and accessory controls for the three vessel figures, plus the accepted band state for the unsettled view.
 
 ## History
+
+- 2026-11-22. Audited the current registered screens and device entry points. The standalone kettle, still and ejector plus the generic reservoir, pipe and fitting pages still use their older operating layouts.
 
 - 2026-11-20. Audited the drum's published data and drew the horizontal inventory, selected feed, vertical vessel and two compact layout options. Narrowed the cutaway to give the composition table more width. Checked both themes (preview commit `6ab536f41`). Production implementation awaits layout approval.
 

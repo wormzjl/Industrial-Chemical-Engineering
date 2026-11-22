@@ -25,7 +25,7 @@ Status words:
 | [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower basin readings and electrical displays | In progress since 2026-11-20 |
 | [2026-11-20-boundary-overview/](2026-11-20-boundary-overview/README.md) | Boundary equipment Overview, accepted streams and flare readouts | In progress since 2026-11-20 |
 | [2026-11-20-pollution-and-command-order/](2026-11-20-pollution-and-command-order/README.md) | Pollution visibility, toxic references and same-interval command precedence | In progress since 2026-11-20 |
-| [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel overview layout, local status and shared composition cards | In progress since 2026-11-20 |
+| [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel Overviews, shared composition cards and coverage audit | In progress, audited 2026-11-22 |
 | [2026-11-20-column-designer-readouts/](2026-11-20-column-designer-readouts/README.md) | Column compositions, flow rates and JSON copy, member specs and the test-world simulator | In progress since 2026-11-20 |
 | [2026-11-20-furnace-fuel-buffer/](2026-11-20-furnace-fuel-buffer/README.md) | One minute of rated furnace firing on methane | In progress since 2026-11-20 |
 | [2026-11-20-information-detail/](2026-11-20-information-detail/README.md) | Client-wide information levels for process GUIs | In progress since 2026-11-20 |
