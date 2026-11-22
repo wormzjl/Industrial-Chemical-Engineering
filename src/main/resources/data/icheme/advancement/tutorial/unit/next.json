@@ -1,5 +1,5 @@
 {
-  "parent": "icheme:tutorial/unit/tower",
+  "parent": "icheme:tutorial/unit/wear",
   "display": {
     "icon": {
       "id": "icheme:field_guide",
