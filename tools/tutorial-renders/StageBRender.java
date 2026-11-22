@@ -1,6 +1,7 @@
 import com.wormzjl.icheme.client.gui.common.AssemblyColumn;
 import com.wormzjl.icheme.client.gui.common.AssemblyTour;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
+import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
@@ -18,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -43,24 +45,29 @@ final class StageBRender {
         var tour = TourFile.load().get(AssemblyTour.page(operation));
         var pages = new ArrayList<BufferedImage>();
         var titles = new ArrayList<String>();
-        for (int[] size : new int[][]{{GuidePage.DESIGN_WIDTH, GuidePage.DESIGN_HEIGHT}, {312, 232}})
+        for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK))
+            for (int[] size : new int[][]{{GuidePage.DESIGN_WIDTH, GuidePage.DESIGN_HEIGHT}, {304, 224}})
             for (int i = 0; i < tour.stops().size(); i++) {
                 int stop = i, w = size[0], h = size[1];
-                pages.add(GuideRender.image(w, h, c -> stop(c, w, h, operation, stop, tour)));
-                titles.add(w + " by " + h + ", stop " + (i + 1) + ": " + tour.stops().get(i).anchor());
+                pages.add(GuideRender.image(w, h, c -> stop(c, skin, w, h, operation, stop, tour)));
+                titles.add((skin == PanelSkin.DARK ? "Dark " : "Light ") + w + " by " + h + ", stop " + (i + 1));
             }
         HeatDiagramRender.grid(out.resolve("tour-assembly-" + (operation ? "operation" : "structure") + ".png"), titles, pages);
     }
 
-    static void stop(Canvas c, int w, int h, boolean operation, int stop, com.wormzjl.icheme.science.tutorial.guide.Tour tour) {
-        var skin = PanelSkin.LIGHT;
+    static void stop(Canvas c, Skin skin, int w, int h, boolean operation, int stop, com.wormzjl.icheme.science.tutorial.guide.Tour tour) {
         skin.page(c, new Rect(0, 0, w, h));
         var d = new GuiPrototypes.Door(c, skin, w, h, false);
         var t = GuiPrototypes.DIALOG;
+        String anchor = tour.stops().get(stop).anchor();
         var anchors = new HashMap<String, Rect>(AssemblyTour.frame(w, h, operation));
         if (operation) {
             var view = OperationPrototypes.crude(1, 2, 2);
-            OperationPrototypes.door(d, view);
+            var page = anchor.startsWith("readout:")
+                    ? OperationReadouts.Page.valueOf(anchor.substring("readout:".length()).toUpperCase(Locale.ROOT))
+                    : OperationReadouts.Page.BASIC_INFO;
+            OperationPrototypes.door(d, view, page, anchor.equals("settings"), false, OperationPrototypes.UNITS);
+            anchors.putAll(AssemblyTour.readouts(w, h, t, c.measure()));
             anchors.putAll(AssemblyTour.door(placed(OperationColumn.rows(new OperationColumn.Input(view, false, OperationPrototypes.UNITS), t), w, h, d)));
         } else {
             var report = GuiPrototypes.assemblyReport();
@@ -72,7 +79,6 @@ final class StageBRender {
         }
         // The help key left of the theme key, as AssemblyScreen places both (TitleStrip.keys(width, 2)).
         skin.iconKey(c, TitleStrip.keys(w, 2).get(1), Skin.Icon.HELP, false);
-        String anchor = tour.stops().get(stop).anchor();
         var lit = anchors.get(anchor);
         if (lit == null) {
             System.out.println("ASSEMBLY TOUR: no place for stop " + (stop + 1) + " (" + anchor + ")");
