@@ -36,6 +36,21 @@ Use the [smaller turbine scale review](GAS_TURBINE_MODEL_REVIEW.md#smaller-turbi
 
 Size the flue by exhaust flow and the boiler by heat-transfer duty. Set a separate stack height for each size family. Preserve a common turbine arrangement across its simple-cycle and recovery options.
 
+### Compressor proposals for the six smaller ratings
+
+The production compressor shares one profile across the catalog. Its bare casing grows from 0.62 to 0.75 times the reference radius along the airflow, an increase of about 21%, before the larger combustor shoulder. Follow the earlier compact and aeroderivative concepts with separate exterior profiles. The internal flow annulus contracts through compression. The outer casing follows the reference engine's silhouette and can show this as a shallow taper, a step, or a nearly straight casting with a reduced outlet. [Production model](../../src/main/java/com/wormzjl/icheme/science/equipment/PrimeMoverDesign.java#L733) [NASA axial compressor flow-path example](https://ntrs.nasa.gov/api/citations/20090033749/downloads/20090033749.pdf)
+
+| Model | Proposed visible compressor |
+|---|---|
+| IND-1 · 1.2 MW | Short cast barrel with a broad inlet flange, a slight reduction toward the outlet, and a single visible casing joint. Use the compact Saturn 20 driver as the reference. [Solar Saturn 20](https://s7d2.scene7.com/is/content/Caterpillar/C10550212) |
+| IND-5 · 5.7 MW | Longer, gently narrowing barrel with vertical casing joints, a small inlet-end actuator, and a short link. The Taurus 60 reference has variable inlet guide vanes and stators. [Solar Taurus 60](https://s7d2.scene7.com/is/content/Caterpillar/CM20150703-52095-49890) |
+| IND-15 · 15 MW | Horizontally split, shallow-tapered case with an accessible vane drive near the inlet and a separate flange before the combustion casing. [Siemens Energy SGT-400](https://www.siemens-energy.com/global/en/home/products-services/product/sgt-400.html) |
+| IND-30 · 30 MW | Longer split casting with a separate inlet frame, a compact side-mounted guide-vane drive, and more prominent service flanges at the casing joints. [Siemens Energy SGT-700](https://www.siemens-energy.com/global/en/home/products-services/product/sgt-700.html) |
+| AE-35 · 35 MW | One slender axial compressor body with closely spaced module flanges and fine service tubing. Use the LM2500+ family as the form reference. [GE aeroderivative design paper, figure 8](https://www.gevernova.com/content/dam/gepower-pgdp/global/en_US/documents/technical/ger/ger-3695e-ge-aero-gas-turbine-design-op-features.pdf) |
+| AE-50 · 50 MW | A broader low-pressure inlet module followed by a slimmer high-pressure compressor body. Use a distinct interstage joint and a compact bleed valve as the visual cues. [GE aeroderivative design paper, figures 5 and 9](https://www.gevernova.com/content/dam/gepower-pgdp/global/en_US/documents/technical/ger/ger-3695e-ge-aero-gas-turbine-design-op-features.pdf) |
+
+These are exterior design proposals. The visible linkage is a design choice. The reference engine supplies the actual compressor stage count. Keep the shaft centerline level. On Low detail, retain the overall profile, major casing joints and recognizable actuator shapes. Use texture relief for small bolt rows and inspection covers.
+
 ## Shaft output
 
 Put a visible mechanical coupling on the inlet end, below the filter louvers on the turbine centerline. A separate generator or other load connects axially through shaft blocks. Both exhaust layouts use the same coupling point. The current game uses a guarded drive coupling and uses generator geometry when setting the shaft height. The offline previews use a simplified coupling at a design datum. [Gas turbine shaft layout](../../src/main/java/com/wormzjl/icheme/science/equipment/PrimeMoverDesign.java) [Shaft coupling geometry](../../src/main/java/com/wormzjl/icheme/science/equipment/ProcessUnit.java)
