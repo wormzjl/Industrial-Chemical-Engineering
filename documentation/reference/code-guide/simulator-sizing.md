@@ -202,4 +202,4 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 - The type of an exchanger (Standard or crossflow) is a sizing choice, not another tile.
 - A sent list replaces the earlier one whole; the constructor imports from the nearest simulator only.
 
-**Snapshot:** `c004a4c57`, 2026-11-16.
+**Snapshot:** `e58ccddc9`, 2026-11-21.

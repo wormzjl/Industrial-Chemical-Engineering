@@ -116,4 +116,4 @@ Drawing itself (ghosts, animation, renderers, tints on racks) has no automated t
 - `EquipmentBodyRenderer` rebuilds its region map only when the hash of its structures (origin, shape, paint, light) or their count changes, or after `release`; it merges at most one changed square a frame, its last mesh standing meanwhile.
 - `DataControlRenderer` shows a port placed or removed up to `HOST_TICKS` late.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `71776f857`, 2026-11-22.

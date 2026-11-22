@@ -32,7 +32,8 @@ Under `src/main/java/com/wormzjl/icheme/runtime/fluid/`. Lines at `d6f721b94`.
 | [`FiredHeaters`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FiredHeaters.java) | A radiant coil's demand at commit; the fuel valve's target and the coil's limit at dispatch | 225 |
 | [`Flares`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Flares.java) | A flare's tip plan at dispatch; what it received, burnt and released at commit | 144 |
 | [`Chimneys`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Chimneys.java) | A chimney's span readings (flow, solids, gas temperature, exit velocity, opacity, status) from each committed or replayed span | 96 |
-| [`PrimeMovers`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/PrimeMovers.java) | The fuel and exhaust coupling between a combustion engine's or gas turbine's train, its fuel island and its steam coil's island | 232 |
+| [`PrimeMovers`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/PrimeMovers.java) | Couples delivered fuel, shaft work and exhaust. The gas turbine package has a direct stack or an installed steam coil. Accepted gas drives the turbine and admitted liquid or solids contribute to inlet damage. | |
+| [`ExhaustRecovery`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ExhaustRecovery.java) | Accounts for offered and accepted exhaust heat across the fuel and water/steam islands. | |
 | [`ShaftTrains`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftTrains.java) | The `Shafts` hook: shaft trains and their drivers (`plans`, `booked`, `decide`, `held`), `Event`, `Hold` ([shaft-trains.md](shaft-trains.md)) | 1317 |
 | [`ShaftUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftUnit.java) | A shaft unit's facts and `Settings`; its driver's `State` | 90 |
 | [`ElectricStores`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ElectricStores.java) | Motors', generators' and fans' electric stores and FE ports: `draw`, `member`, `plans` | 607 |
@@ -115,4 +116,4 @@ A fired heater's fuel receiver is a closed reservoir at the burner registration.
 - **The running column and the coupling date theirs as the still does**: `IslandCoordinator.through` materialises a certified island to the cycle's tick, `ExchangerCoupling.reads` to the slice start; the column's wakes and the coupling's (`ExchangerCoupling.dated`) act as of their ticks through `movedAt`; a refused column solve is held and asked again (`Run.heldJob`) ([column-run.md](column-run.md), [heat-units.md](heat-units.md)). A reader that needs no replay uses `reached`.
 - **`NO_DRIVER`**: `startColumn` refuses a column whose machines have no driver while `energy.machinesNeedPower` is on.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `3bcd4b8cc`, 2026-11-21.

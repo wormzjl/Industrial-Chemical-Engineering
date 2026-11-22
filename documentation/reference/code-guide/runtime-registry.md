@@ -126,4 +126,4 @@ The registrations, specs, joints, lanes, heat units, held identities and build f
 - **`UNBOUND: saved inventory retained`** is a live consistency status, not compatibility: the registry holds a device where the world now has another block.
 - **The pump, compressor and filter blocks have no block item**: their item ids belong to the pipe fittings.
 
-**Snapshot:** `c004a4c57`, 2026-11-16.
+**Snapshot:** `3bcd4b8cc`, 2026-11-21.

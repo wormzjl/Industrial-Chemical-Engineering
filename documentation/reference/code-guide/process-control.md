@@ -79,4 +79,4 @@ The fluid facts (`FluidFacts.SCHEMA`, [runtime-saves.md](runtime-saves.md); numb
 
 Tests of the geometry, the outlets and the taps: `VesselGeometryTest.bootHeadStandsOverTheBodyBottom`, `ProcessOutletTest` (`aSlurryHeadWeighsItsSolids`, `aTraceFilmDoesNotTurnTheBottomStreamHalfOil`), runtime `TracePhaseFoldTest` (`aCrudeTraceInAWaterFullVesselHasNoPhaseOfItsOwn`, `waterThroughATankHoldingACrudeTraceKeepsUp`, seed 236 minimized), runtime `PipelineFittingTest` (`aFlowmeterTapsItsPipeOnTheEngineScheduleAndAgainAfterAReload`, `aRestingIslandKeepsItsTapThroughItsRestoredCertificate`), `FlowControlTest.aFlowValveRestsWhenNothingDrivesThroughIt`.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `929ff5c81`, 2026-11-20.

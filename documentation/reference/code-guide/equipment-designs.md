@@ -54,7 +54,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `MotorDesign`, `GearboxDesign` | Motor and generator (terminal box = FE port); a parallel-shaft gearbox | 223, 161 |
 | `VacuumPumpDesign`, `EjectorDesign` | Liquid ring and dry screw vacuum pumps (models from `VacuumPump`); a steam ejector | 286, 119 |
 | `PlungerPumpDesign` | A triplex plunger pump (models from `PlungerPump`, size the model's number): a monoblock on its base with its power end, cradle, cover, dampener and riser | 224 |
-| `PrimeMoverDesign` | V-bank combustion engine skids with end radiators, beveled covers, a central exhaust jacket and an upward pipe fitting. Radiators have recessed fin packs and guarded fans in a fitted shroud, with two stacked fans from 5 MW. The fuel circuit is the engine's simulated fluid connection. Gas turbines have an exhaust stack and an optional coil. | 697 |
+| `PrimeMoverDesign` | V-bank combustion engines with end radiators and guarded animated fans. Exposed gas turbine packages have an integral stack and optional steam heat recovery. Both exhaust layouts use the same stack geometry for a given duty. | |
 | **Other units** | | |
 | `BatchStillDesign`, `BatchStillOptions` | A batch still (`StillPlan`, `FUEL_BORE`) and its options, a fact of its shape | 475, 107 |
 | `FlareStackDesign`, `ChimneyDesign` | An elevated flare by its tip; a steel stack or a brick chimney | 81, 159 |
@@ -129,4 +129,4 @@ Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe 
 - `withTrays` and `withFeed` drop a column's components; `withComponents(null)` drops its operating point.
 - New kinds join the simulator (`FlowsheetCatalog`), the reference items and pages (`EquipmentInfoCoverageTest`, `GuideCoverageTest`, [tutorial.md](tutorial.md)); a renamed kind needs a `ShapeRepair` alias and an item alias.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `71776f857`, 2026-11-22.

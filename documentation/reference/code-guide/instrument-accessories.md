@@ -142,4 +142,4 @@ Instrument.Type adds LEVEL_GAUGE and tank_level is a validated logical mount. In
 
 - The item id `pressure_control_valve` names the Control Valve. `FlowControl.PressureValve` (facts control `pressure_valve`) is the legacy valve: a saved one is converted once to a `ControlValve` (`InstrumentService.reconcileLegacyValves`, `bind`).
 
-**Snapshot:** `44cad3da1`, 2026-11-12 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `71776f857`, 2026-11-22 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

@@ -17,7 +17,11 @@ The constructor groups equipment into seven categories. Saved designs opens the 
 
 The equipment Overview uses a left door for controls and readings, a centered schematic and the shared composition glass. Drums and tanks use `VesselOverviewData` and `VesselFigure`. Fluid generators, voids, intakes, hoppers, outfalls, flares and chimneys use `BoundaryOverviewData` and `BoundaryFigure`. Air coolers and both cooling tower designs use `CoolingOverview`, `CoolingOverviewData` and `CoolingFigure`. The induced tower’s Target temperature mode adjusts the fans for cooled water leaving the fill. The tower Thermal group shows inlet, fill outlet and basin temperatures, and the Basin group shows working fill and measured flows at the spray inlet and liquid outlet. The basin composition heading omits its ambient pressure. The vertical and cabin furnaces use `FurnaceOverview`, `FurnaceOverviewData` and `FurnaceFigure`. The firing load compares published combustion power with the built heater rating. The schematic shows each coil’s absorbed duty and its share of joint absorption when both are known. The nozzle hovers show accepted flow, temperature and pressure. All use the same card selection, phase tabs, scroll and JSON export. On narrow panels the drawing and Readings share a pane. The generator's Recipe tab edits the supply composition. The Overview cards show accepted process-pipe samples.
 
-A fired heater’s Overview and Control pages show the convection and radiant coils together. The shared burner control holds the radiant outlet temperature. The convection coil uses the exhaust heat. Each coil’s duty comes from the heat booked in its own island interval. The Corrosion group shows remaining allowance, total loss rate and time to wall failure.
+The fired heater Overview shows the convection and radiant coils together. The shared burner control targets the radiant outlet temperature. The convection coil uses the exhaust heat. Each coil’s duty comes from the heat booked in its own island interval. The Corrosion group reports allowance used, wall loss rate and time to failure.
+
+`ExchangerOverview` and `ExchangerOverviewData` use the constructed bypass side and published samples to show trim controls, through and bypass valve positions, and process tie-ins. `ProcessOverviewData` and `ProcessEquipmentFigure` supply the kettle, still, ejector, converter, pipe, filter, junction, valve, diverter and rotating equipment Overviews where applicable. `RotatingOverview` leads with discharge pressure, shaft duty and rpm for movers. `MachineOverview` lays out the shaft equipment schematic and its published detail. Pumps keep their Performance page.
+
+`CompositionCard` lays out the stream or inventory header, phase buttons and table for both the column and equipment Overviews. `CompositionTable` orders components by catalog boiling point. The Copy action exports the full sample, including available temperature, pressure and molar rate for streams. From an equipment menu backed only by local shape metadata, the page shows its schematic and placeholders until accepted readings arrive. Detailed client mode exposes thermodynamic property advisories.
 
 ## Class map
 
@@ -122,4 +126,4 @@ The status words, the overview table, the Solids rows and the Control tab's stat
 - `MachineScreen` keeps its own name entry (no follow, no Enter), unlike the screens on `NameEntry`.
 - `EquipmentConstructorScreen` and `PipelineToolScreen` do not draw their frame in one batch: their `PaintSwatch` widgets fill straight on `GuiGraphics`. `GaugeScreen`, `MachineScreen`, `ControlPanelScreen` (and the assembly and datasheet screens) do.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `c7dbf04f9`, 2026-11-22.

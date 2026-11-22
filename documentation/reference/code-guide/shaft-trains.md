@@ -213,4 +213,4 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
 - A part whose cell another block holds leaves its train and splits it: a train can lose its driver to a held part and
   stand with `NO DRIVER` until the cell is cleared.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `3bcd4b8cc`, 2026-11-21.

@@ -221,4 +221,4 @@ saves. The same run builds `HeatExchangerReviewWorld` (batch `review-heat`, [hea
   revision changes.
 - **A vacuum column does not start** in the world (`Refusal.VACUUM`), though its assembly checks.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `0377ec12c`, 2026-11-22.

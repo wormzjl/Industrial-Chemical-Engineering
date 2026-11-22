@@ -63,4 +63,4 @@ All in `test` except `EffectMarksTest`, which `equipmentGates` runs. `client/fx/
 
 Shader switches and the reflection shader: batch `2026-11-18-equipment-reflections` (`REFLECTION_PASS_REVIEW.md`, section 8 has the shader, switch and fallback table).
 
-**Snapshot:** `971dd8346`, 2026-11-10 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `df0082bb6`, 2026-11-21 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

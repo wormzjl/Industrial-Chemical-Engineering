@@ -126,4 +126,4 @@ No automated test sends every watch request: the watch paths of the generic `Dis
 - **`FluidPacketCodecTest`'s protocol test keeps an old name** (`theProtocolIsFluidNineteenWithDistinctStaticAndLivePayloads`); the protocol is `NetworkProtocol.VERSION`.
 - **The sound gain of a mover** is `science/equipment/UnitDesign.soundGain`, not this package's.
 
-**Snapshot:** `c004a4c57`, 2026-11-16.
+**Snapshot:** `453a18d4f`, 2026-11-21.

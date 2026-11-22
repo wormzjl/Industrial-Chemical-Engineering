@@ -115,4 +115,4 @@ Change workflow in `LineToolSession`, command/admission in `LineLaying`/`LinePla
 
 Offline render/probe tools live under `tools/pipe-laying-renders`, `tools/pipe-laying-system` and `tools/simulator-sizing`; generated evidence remains local.
 
-**Snapshot:** `2f86539b0`, 2026-11-09 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `3d5e4f3bc`, 2026-11-20 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

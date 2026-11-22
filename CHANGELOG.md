@@ -15,6 +15,42 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Added
+
+- Added a client-wide information display setting, defaulting to Normal. Detailed mode shows thermodynamic property advisories across equipment and simulator screens (`2b5ddef20`, `59702ab61`, `22f3ce280`, `2026-11-20-information-detail`).
+- Column Operation now includes phase-specific compositions, boiling-point ordering, stream and component rates, and JSON export with molar flow. Structure shows designer specifications, and the crude-unit test world includes its simulator case (`e24ccf8b3`, `c2cc1db25`, `2e9b9ef87`, `eff3d97cb`, `4eebeb48c`, `2026-11-20-column-designer-readouts`).
+- Fired heaters retain one minute of fuel at the rated methane firing duty, with receiver charge carried in the fluid save (`4fbd775dd`, `5c0035e38`, `2026-11-20-furnace-fuel-buffer`).
+- Shell-and-tube exchangers can be built with a scaled tube- or shell-side bypass station with two control valves and marked tie-ins. The Overview shows thermal trim, and factory wiring follows the nozzle assembly above the flow arrows (`d2c531bbb`, `e969c58ee`, `3e12ef76a`, `7f31e0baa`, `71776f857`, `2026-11-21-exchanger-overview`).
+- Rebuilt combustion engines as V-bank packages with a flanged top exhaust, an end radiator and animated fans scaled to the engine (`175746918`, `28a15e317`, `6e4521758`, `7fceea15d`, `2026-11-21-combustion-engine-model`).
+- Gas turbines package an exposed turbine with either a direct stack or optional steam heat recovery. The revised models include shared metallic stacks, fuel manifolds and size-specific support and access hardware. Liquid and solids in admitted fuel cause inlet damage. The old turbine forms and separate exhaust are retired (`3bcd4b8cc`, `3b3274660`, `80b03495e`, `b5d2ef38f`, `732b7956d`, `2026-11-21-gas-turbine-model`).
+
+### Changed
+
+- Reorganized Column Operation around Basic info, Hydraulics, Fouling, Corrosion and Solver. It compares settings or design references with actuals and uses named outlets and queued rotary control (`9266ab70e`, `9864df236`, `1d97096c0`, `80cc22af2`, `2026-11-20-column-operation-gui`).
+- Equipment uses the shared industrial rotary selector and Organic phase and Aqueous phase labels (`8eb061b5a`, `03b546944`, `2026-11-20-equipment-gui-controls`).
+- Drums, tanks and remaining inline and thermal equipment use readings, a live schematic and shared composition cards with local equipment and connected-port readings (`d5b9f8f27`, `e41730efd`, `4ffa0eae0`, `db929bfeb`, `2026-11-20-equipment-overview`).
+- Generators, voids, intakes, hoppers, outfalls, flares and chimneys use the equipment Overview and accepted stream samples. Flares identify their maximum flow rate (`dfb397ed5`, `4f8c317d7`, `e85fd55fd`, `2026-11-20-boundary-overview`).
+- Coolers lead with controls and temperatures. Towers show leaving-water temperature control and basin fill and flows. Removed internal electrical buffer readouts (`733c35e1c`, `5c4764411`, `98548f20d`, `c7dbf04f9`, `2026-11-20-cooling-overview`).
+- The furnace Overview includes its controls, firing load, fuel buffer fill and both coils' duty. Long readout units can wrap beside the value (`3ffdc5c09`, `d59595055`, `aa6075ae4`, `2026-11-21-furnace-gui-review`).
+- Air coolers, fluid converters and fired heaters use a single design dimension. Rotating equipment shows discharge pressure, duty and speed on its Overview (`93a47e2e1`, `c79be59a8`, `e58ccddc9`, `2026-11-21-equipment-sizing-overviews`).
+- Improved the shared panel scrollbar grip and contrast in both themes (`73a07799e`, `2026-11-21-scrollbar-style`).
+- Updated the Field Guide, tours and glossary for the new equipment Overviews, column controls, stream cards and construction settings (`0377ec12c`, `9b09fada3`, `2026-11-12-tutorial-system`).
+- Updated Simplified Chinese, French, Spanish and Japanese for the revised screens and Field Guide (`2026-11-22-release-0360`).
+
+### Fixed
+
+- Player edits and line requests queue immediately, with acknowledgements and readings on the next publication. Constructor and simulator requests retain their own response identity (`1cd842778`, `63f0a3885`, `85ee3fb37`, `3d5e4f3bc`, `2026-11-20-interaction-queue-audit`).
+- The latest valid setting wins when commands conflict within an engine interval. Vent hazards use health-based acute toxicity references, and pollution no longer spawns ambient cloud particles (`929ff5c81`, `ee392f794`, `ca0a1ee3e`, `2026-11-20-pollution-and-command-order`).
+- Newly built equipment opens its default page before the first engine reading, including steel stacks and centrifugal compressors (`21c1472e2`, `998a603b0`, `2026-11-21-equipment-default-gui`).
+- Column assembly invalidation stops at the checked boundary valves (`704fc9849`, `2026-11-19-column-boundaries`).
+- Improved air cooler nozzles and fitting reflections across equipment. An unpowered air cooler's fans stay stopped (`35cac65cd`, `e13681631`, `fdd0656b8`, `2026-11-19-air-cooler-inlet`).
+- Removed the factory instrument and cable meshes from both cooling towers (`38c97403b`, `2026-11-21-tower-inlet-model`).
+- Improved satin shell and pipe finishes, close-camera shading and the horizontal drum's underside and boot junction. Simplified lower column access, and matched exchanger flanges to the body finish (`157209343`, `ff6108e28`, `b78dc4978`, `6f9fe5ab8`, `de7da0dc6`, `0cd17b8a8`, `00641ee0c`, `2026-11-18-equipment-reflections`).
+- Creative motor shaft meshes rotate with the published shaft speed (`dcb4b9e53`, `2026-11-16-review-plant-sizing`).
+
+Formats for this release are wire protocol `icheme-25`, fluid facts schema 35, assembly store format 3 and equipment shape corpus 17. See [Formats](documentation/reference/FORMATS.md).
+
+
 ## [0.35.3] - 2026-11-19
 
 ### Changed
