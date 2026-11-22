@@ -20,6 +20,9 @@ final class TurbineExhaustDesign {
     static void buildAttached(ProcessUnit u, TurbineDimensions dimensions, double ax, double neck, double diffuserHalf,
                               boolean recovery) {
         var model = PrimeMoverDesign.model(u.shape);
+        boolean largest = model.name().equals("HD-300");
+        boolean heavy = largest || model.name().equals("HD-130");
+        boolean fullRecovery = heavy && recovery;
         // The visual outside diameter is independent of the gas-side hydraulic area.
         double stackRadius = Math.max(.24, .70 * new PrimeMover(model).stackDiameter() / 2);
         double barrelRadius = stackRadius + Math.clamp(.45 * stackRadius, .18, .42);
@@ -32,7 +35,9 @@ final class TurbineExhaustDesign {
         double inletEnd = neck - .25 - Math.max(1.1, .8 * stackRadius);
         double padInlet = inletEnd - (recovery ? 6.4 * dimensions.scale() + 2.3 : 0);
         double padEnd = padInlet - (2 * stackRadius + 1.1);
+        double plinthBack = padEnd - .10;
         double stackZ = (padEnd + padInlet) / 2;
+        double housingHalfDepth = padInlet - stackZ - .10;
         double boilerHalf = Math.max(foundationHalf, .66 * dimensions.width());
         double boilerRoof = exhaustHeight + Math.max(1.2, .6 * dimensions.height());
 
@@ -48,14 +53,17 @@ final class TurbineExhaustDesign {
             double header = Math.max(.18, Math.max(steamSize, feedSize) / 2 + .06);
             double feedZ = Math.floor(padInlet + .8) + .5;
             breechStart = Math.min(padInlet + .70, feedZ - header - .08);
+            double casingStart = fullRecovery ? stackZ + housingHalfDepth : breechStart;
+            double casingBottom = fullRecovery ? foundation : deck;
             loft(u, across(ax - diffuserHalf, ys - diffuserHalf, ax + diffuserHalf, ys + diffuserHalf, neck),
                     across(ax - boilerHalf, deck, ax + boilerHalf, boilerRoof, inletEnd),
                     new double[]{ax, (ys + boilerRoof) / 2, (neck + inletEnd) / 2}, Material.CLADDING);
             u.solids.add(Solid.box(new double[]{ax - diffuserHalf, ys - diffuserHalf, inletEnd},
                     new double[]{ax + diffuserHalf, ys + diffuserHalf, neck}));
-            u.box(new double[]{ax - boilerHalf, deck, breechStart}, new double[]{ax + boilerHalf, boilerRoof, inletEnd},
+            u.box(new double[]{ax - boilerHalf, casingBottom, casingStart}, new double[]{ax + boilerHalf, boilerRoof, inletEnd},
                     Mesh.ALL_FACES & ~(16 | 32), Material.TOWER_PANEL, true);
-            breechOpening(u.mesh, ax, breechStart, boilerHalf, deck, boilerRoof, breechHalf, breechFloor, breechRoof, 16);
+            if (!fullRecovery)
+                breechOpening(u.mesh, ax, breechStart, boilerHalf, deck, boilerRoof, breechHalf, breechFloor, breechRoof, 16);
             for (int side : new int[]{-1, 1}) {
                 double x = ax + side * (boilerHalf - .15);
                 for (double z : new double[]{breechStart + .35, (breechStart + inletEnd) / 2, inletEnd - .35})
@@ -63,7 +71,8 @@ final class TurbineExhaustDesign {
             }
             waterPort(u, Role.STEAM, ax, Math.floor(inletEnd - .8) + .5, boilerHalf, boilerRoof, header, steamSize);
             waterPort(u, Role.FEEDWATER, ax, feedZ, boilerHalf, boilerRoof, header, feedSize);
-            u.driverBase(ax - boilerHalf - .18, ax + boilerHalf + .18, breechStart, inletEnd, foundation, 0);
+            double baseStart = fullRecovery ? plinthBack : breechStart;
+            u.driverBase(ax - boilerHalf - .18, ax + boilerHalf + .18, baseStart, inletEnd, foundation, 0);
         } else {
             loft(u, across(ax - diffuserHalf, ys - diffuserHalf, ax + diffuserHalf, ys + diffuserHalf, neck),
                     across(ax - breechHalf, breechFloor, ax + breechHalf, breechRoof, breechStart),
@@ -73,22 +82,32 @@ final class TurbineExhaustDesign {
                     new double[]{ax + half, Math.min(ys + diffuserHalf, breechRoof), neck}));
         }
 
-        boolean largest = model.name().equals("HD-300");
-        boolean heavy = largest || model.name().equals("HD-130");
-        double padHalf = heavy && recovery ? boilerHalf : foundationHalf;
-        u.driverBase(ax - padHalf - .18, ax + padHalf + .18, padEnd - .1, padInlet, foundation, 0);
+        if (!fullRecovery)
+            u.driverBase(ax - foundationHalf - .18, ax + foundationHalf + .18, plinthBack, padInlet, foundation, 0);
         var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
         // Use the upper stack's angular grid at every joint, including in low detail.
         int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * stackRadius));
         double stackTop = Math.max(exhaustHeight + Math.max(.45, .46 * stackRadius) + 4, 6 + 5.57 * dimensions.scale());
         if (heavy) {
             double housingHalf = recovery ? boilerHalf : foundationHalf - .04;
-            double housingRoof = recovery ? boilerRoof : breechRoof + .32 * stackRadius;
-            double stackBase = heavyStackConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
-                    padInlet, stackRadius, breechStart, breechHalf, breechFloor, breechRoof, stackTop, recovery);
-            // Extend only the straight barrel on the largest frame.
+            // Match the roofline in both configurations so the shoulder and barrel can share one profile.
+            double housingRoof = recovery ? boilerRoof : Math.max(boilerRoof, breechRoof + .32 * stackRadius);
+            double collarBase = housingRoof + .84 * stackRadius;
             double mouthHeight = largest ? stackTop + 3 : stackTop;
+            double stackBase = heavyStackConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
+                    housingHalfDepth, stackRadius, breechStart, breechHalf, breechFloor, breechRoof, collarBase, fullRecovery);
             PrimeMoverDesign.stack(u, ax, stackZ, stackRadius, stackBase, mouthHeight, 0);
+            double ring = mouthHeight - 2;
+            double rearClearance = stackZ - Math.floor(plinthBack + 1e-9);
+            heavyStackAccess(u, ax, stackZ, housingHalf, housingRoof, stackRadius, collarBase, stackBase,
+                    ring, sides, rearClearance);
+            stackServiceDetails(u, vertical, sides, foundation, housingHalf, housingHalfDepth, housingRoof,
+                    stackRadius, collarBase, stackBase, ring, mouthHeight);
+            if (fullRecovery) {
+                double joint = stackZ + housingHalfDepth;
+                expansionJoint(u, ax, joint, housingHalf, foundation, housingRoof);
+                inspectionDoor(u.mesh, ax + boilerHalf, (joint + inletEnd) / 2, foundation + .25, .54, 1.46);
+            }
             return;
         }
 
@@ -118,26 +137,20 @@ final class TurbineExhaustDesign {
 
     /** The heavy frame's outlet housing supports a square-to-round transition and the barrel's flanged collar. */
     private static double heavyStackConnection(ProcessUnit u, Frame vertical, int sides, double foundation,
-                                               double halfWidth, double roof, double padInlet, double stackRadius,
+                                               double halfWidth, double roof, double halfDepth, double stackRadius,
                                                double breechStart, double breechHalf, double breechFloor, double breechRoof,
-                                               double stackTop, boolean recovery) {
+                                               double collarBase, boolean fullRecovery) {
         double x = vertical.origin()[0], z = vertical.origin()[2];
-        double halfDepth = padInlet - z - .10, face = z + halfDepth;
-        // The same rectangular breeching from the turbine or boiler meets an opening in the tall housing.
-        u.box(new double[]{x - breechHalf, breechFloor, face}, new double[]{x + breechHalf, breechRoof, breechStart},
-                Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING, true);
+        double face = z + halfDepth;
+        if (!fullRecovery) {
+            u.box(new double[]{x - breechHalf, breechFloor, face}, new double[]{x + breechHalf, breechRoof, breechStart},
+                    Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING, true);
+            breechOpening(u.mesh, x, face, halfWidth, foundation, roof, breechHalf, breechFloor, breechRoof, 32);
+        }
         u.box(new double[]{x - halfWidth, foundation, z - halfDepth}, new double[]{x + halfWidth, roof, face},
                 Mesh.ALL_FACES & ~(4 | 8 | 32), Material.TOWER_PANEL, true);
-        breechOpening(u.mesh, x, face, halfWidth, foundation, roof, breechHalf, breechFloor, breechRoof, 32);
 
-        double collarHeight = .38 * stackRadius;
-        double shoulderRise = 1.15 * stackRadius;
-        if (recovery) {
-            // Reserve most of the remaining height for the straight barrel above the collar.
-            double shoulderAndBarrelHeight = stackTop - roof - collarHeight;
-            shoulderRise = Math.min(shoulderRise, .4 * shoulderAndBarrelHeight);
-        }
-        double collarBase = roof + shoulderRise, collarTop = collarBase + collarHeight;
+        double collarTop = collarBase + .38 * stackRadius;
         double collarRadius = 1.05 * stackRadius, flangeRadius = 1.16 * stackRadius;
         double flangeTop = collarBase + .07 * stackRadius;
         u.transition(1, x - halfWidth, x + halfWidth, z - halfDepth, face, roof,
@@ -154,6 +167,172 @@ final class TurbineExhaustDesign {
         u.solids.add(Solid.rod(vertical.origin(), 1, collarBase, flangeTop, flangeRadius, 0));
         u.solids.add(Solid.rod(vertical.origin(), 1, flangeTop, collarTop, collarRadius, 0));
         return collarTop;
+    }
+
+    /** One straight caged ladder on the clear side wall, stepping through to the upper ring platform. */
+    private static void heavyStackAccess(ProcessUnit u, double x, double z, double halfWidth, double roof,
+                                         double radius, double collarBase, double collarTop, double ring, int sides,
+                                         double rearClearance) {
+        double rungOut = Math.max(radius + .45, halfWidth + Access.STANDOFF), rungX = x - rungOut;
+        u.ladder(rungX, z, new double[]{-1, 0, 0}, .04, 0, ring + Access.LANDING, true);
+
+        // The rail plane stays vertical while the ladder's brackets follow the three sections behind it.
+        double collarRadius = 1.05 * radius;
+        double flangeTop = collarBase + .07 * radius;
+        for (double y = 1; y <= ring - .30; y += 2) {
+            double back = halfWidth;
+            if (y > roof && y < collarBase)
+                back += (collarRadius - halfWidth) * (y - roof) / (collarBase - roof);
+            else if (y >= collarBase) {
+                double skin = y <= flangeTop ? 1.16 * radius : y <= collarTop ? collarRadius : radius;
+                back = Math.sqrt(skin * skin - Access.LADDER_HALF * Access.LADDER_HALF) * Math.cos(Math.PI / sides);
+            }
+            for (double side : new double[]{-1, 1}) {
+                double railZ = z + side * Access.LADDER_HALF;
+                u.mesh.bar(new double[]{x - back + .04, y, railZ}, new double[]{rungX + .02, y, railZ},
+                        .085, new double[]{0, 1, 0}, Material.STEELWORK);
+            }
+        }
+
+        double width = Math.ceil((Access.GAP + Access.PLAYER + Access.RAIL_BAND) * 20) / 20;
+        double edge = radius + width, level = ring - Access.DECK;
+        double angle = Math.PI, clear = Math.asin((Access.WALK_THROUGH + .06) / rungOut);
+        // Close the deck at the back of the placement envelope, leaving full walking width on both sides.
+        double rearAngle = Math.asin(Math.min(1, (rearClearance - .12) / edge));
+        var nearDeck = new Access.Arc(x, z, radius, -rearAngle, angle - clear, edge, Access.Arc.step(edge));
+        var farDeck = new Access.Arc(x, z, radius, angle + clear, angle + rearAngle, edge, Access.Arc.step(edge));
+        u.platform(nearDeck, level, width, true, false);
+        u.platform(farDeck, level, width, false, true);
+        // This shorter sector reaches the rung plane but leaves the space in front of the climber open below it.
+        var threshold = new Access.Arc(x, z, radius, angle - clear, angle + clear, rungOut, Access.Arc.step(rungOut));
+        u.platform(threshold, level, rungOut - radius, Access.BRACKETS | Access.WALL_EDGE, false, false);
+        double guardAngle = Access.RAIL_BAND / rungOut;
+        for (double end : new double[]{farDeck.from(), nearDeck.to()}) {
+            double guardWall = rungOut - .12;
+            var guard = new Access.Arc(x, z, guardWall, end, end + guardAngle, edge, Access.Arc.step(edge));
+            Access.endRail(u.mesh, guard, 0, level, edge - guardWall);
+            double start = end == farDeck.from() ? end : end - guardAngle;
+            u.solids.add(Solid.ring(x, z, ring, ring + Access.FENCE, rungOut, edge, start, start + guardAngle));
+        }
+        landingGate(u.mesh, farDeck, ring, rungOut, clear);
+    }
+
+    /** Service details drawn on the heavy frames without changing their process connections or solids. */
+    private static void stackServiceDetails(ProcessUnit u, Frame vertical, int sides, double foundation, double halfWidth,
+                                            double halfDepth, double roof, double radius, double collarBase,
+                                            double collarTop, double ring, double mouth) {
+        double x = vertical.origin()[0], z = vertical.origin()[2], wallX = x + halfWidth;
+        var mesh = u.mesh;
+        for (double side : new double[]{-1, 1})
+            for (double station : new double[]{-.78, .78}) {
+                double ribX = x + side * halfWidth, ribZ = z + station * halfDepth;
+                mesh.box(new double[]{ribX - .075, foundation + .13, ribZ - .065},
+                        new double[]{ribX + .075, roof - .17, ribZ + .065}, Mesh.ALL_FACES, Material.STEELWORK);
+                mesh.box(new double[]{ribX - .16, foundation, ribZ - .20},
+                        new double[]{ribX + .16, foundation + .14, ribZ + .20}, Mesh.ALL_FACES, Material.STEELWORK);
+                for (double offset : new double[]{-.13, .13}) {
+                    var stud = Frame.of(new double[]{ribX + .105 * side, 0, ribZ + offset}, 1, 1);
+                    mesh.disc(stud, .037, foundation + .1404, 6, 1, Material.BOLT_FACE);
+                }
+            }
+        inspectionDoor(mesh, wallX, z + .13 * halfDepth, foundation + .25, .44, 1.32);
+
+        double drainZ = z + .56 * halfDepth, drainY = foundation + .31;
+        var drain = Frame.of(new double[]{wallX, drainY, drainZ}, 0, 1);
+        mesh.cylinder(drain, .086, -.02, .09, 8, Material.FLANGE);
+        u.pipe(.046, 8, Material.DRAIN, false, drain.along(.05), drain.along(.23),
+                new double[]{wallX + .23, foundation + .11, drainZ});
+        var drainTip = Frame.of(new double[]{wallX + .23, 0, drainZ}, 1, 1);
+        mesh.cylinder(drainTip, .062, foundation + .07, foundation + .13, 8, Material.DRAIN);
+
+        double portAngle = Math.toRadians(-29);
+        samplingPort(mesh, x, z, radius, portAngle, ring + 1.00);
+        samplingPort(mesh, x, z, radius, Math.toRadians(18), ring + .86);
+        instrumentRun(mesh, x, z, halfWidth, halfDepth, roof, radius, foundation,
+                collarBase, collarTop, ring, portAngle);
+
+        // A short exposed liner nests inside the existing mouth's bore. The full outlet stays open.
+        var pipework = mesh.pipework();
+        pipework.bore(vertical, .945 * radius, mouth - .44, mouth - .11, sides, Material.CARBON_STEEL);
+        pipework.annulus(vertical, .945 * radius, .96 * radius, mouth - .11, sides, 1, Material.CARBON_STEEL);
+    }
+
+    /** Sealed hinged cover on a positive-X wall. */
+    private static void inspectionDoor(Mesh mesh, double x, double z, double bottom, double half, double height) {
+        double top = bottom + height;
+        mesh.box(new double[]{x - .015, bottom, z - half}, new double[]{x + .06, top, z + half},
+                Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
+        mesh.box(new double[]{x + .06, bottom + .075, z - half + .075},
+                new double[]{x + .102, top - .075, z + half - .075}, Mesh.ALL_FACES & ~1, Material.SERVICE_COVER);
+        var hinge = Frame.of(new double[]{x + .13, 0, z - half + .08}, 1, 1);
+        for (double y : new double[]{bottom + .26, top - .26})
+            mesh.cylinder(hinge, .055, y - .09, y + .09, 8, Material.INSTRUMENT_STEEL);
+        double handleZ = z + half - .17;
+        mesh.box(new double[]{x + .102, bottom + .45 * height, handleZ - .064},
+                new double[]{x + .16, bottom + .57 * height, handleZ + .064}, Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
+        mesh.bar(new double[]{x + .18, bottom + .52 * height, handleZ - .15},
+                new double[]{x + .18, bottom + .52 * height, handleZ + .04}, .065, new double[]{0, 1, 0}, Material.SHAFT);
+    }
+
+    /** Shallow full-section convolutions over the flush rectangular connection. */
+    private static void expansionJoint(ProcessUnit u, double x, double z, double half, double bottom, double roof) {
+        double[] stations = {-.075, .015, .11, .21, .31, .405, .495};
+        double[] beads = {.012, .108, .015, .115, .015, .105, .012};
+        for (int i = 1; i < stations.length; i++) {
+            double low = beads[i - 1], high = beads[i];
+            loft(u, across(x - half - low, bottom, x + half + low, roof + low, z + stations[i - 1]),
+                    across(x - half - high, bottom, x + half + high, roof + high, z + stations[i]),
+                    new double[]{x, (roof + bottom) / 2, z + (stations[i - 1] + stations[i]) / 2}, Material.STAINLESS);
+        }
+    }
+
+    private static void samplingPort(Mesh mesh, double x, double z, double radius, double angle, double y) {
+        var frame = new Frame(new double[]{x, y, z}, new double[]{Math.cos(angle), 0, Math.sin(angle)},
+                new double[]{0, 1, 0});
+        mesh.cylinder(frame, .155, radius - .09, radius + .035, 10, Material.FLANGE);
+        mesh.cylinder(frame, .091, radius + .025, radius + .27, 8, Material.INSTRUMENT_STEEL);
+        mesh.cylinder(frame, .130, radius + .26, radius + .35, 8, Material.STAINLESS);
+    }
+
+    /** Cabinet, external raceway and a junction below the sampling fittings. */
+    private static void instrumentRun(Mesh mesh, double x, double z, double halfWidth, double halfDepth, double roof,
+                                      double radius, double foundation, double collarBase, double collarTop, double ring,
+                                      double angle) {
+        double wallX = x + halfWidth, cabinetZ = z - .39 * halfDepth, bottom = foundation + .63, top = bottom + .89;
+        mesh.box(new double[]{wallX - .01, bottom, cabinetZ - .32}, new double[]{wallX + .26, top, cabinetZ + .32},
+                Mesh.ALL_FACES & ~1, Material.SERVICE_CASE);
+        mesh.box(new double[]{wallX + .26, bottom + .04, cabinetZ - .29}, new double[]{wallX + .292, top - .04, cabinetZ + .29},
+                Mesh.ALL_FACES & ~1, Material.SERVICE_COVER);
+        mesh.box(new double[]{wallX + .29, bottom + .42, cabinetZ - .21}, new double[]{wallX + .324, bottom + .56, cabinetZ - .13},
+                Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
+
+        double c = Math.cos(angle), s = Math.sin(angle);
+        double bundle = radius + .17, portX = x + bundle * c, portZ = z + bundle * s;
+        double boxY = ring + .64;
+        mesh.box(new double[]{portX - .109, boxY - .119, portZ - .08}, new double[]{portX + .109, boxY + .119, portZ + .08},
+                Mesh.ALL_FACES, Material.INSTRUMENT_STEEL);
+        mesh.rail(List.of(new double[]{wallX + .13, top, cabinetZ},
+                        new double[]{wallX + .13, roof + .07, cabinetZ},
+                        new double[]{x + (1.05 * radius + .22) * c, collarBase + .02, z + (1.05 * radius + .22) * s},
+                        new double[]{portX, collarTop + .10, portZ}, new double[]{portX, boxY - .1, portZ}),
+                .073, new double[]{-s, 0, c}, 3, Material.INSTRUMENT_CONDUIT);
+        mesh.bar(new double[]{portX, boxY + .07, portZ},
+                new double[]{portX, ring + .98, portZ}, .041, new double[]{-s, 0, c}, Material.INSTRUMENT_CONDUIT);
+    }
+
+    /** The safety gate opens toward the ring, leaving the ladder landing clear. */
+    private static void landingGate(Mesh mesh, Access.Arc deck, double ring, double rungOut, double clear) {
+        var hinge = deck.at(0, rungOut - deck.wall() + .03, ring);
+        double opening = 2 * rungOut * Math.sin(clear);
+        double swing = deck.from() + Math.toRadians(125);
+        double dx = opening * Math.cos(swing), dz = opening * Math.sin(swing);
+        var latch = new double[]{hinge[0] + dx, ring, hinge[2] + dz};
+        for (var end : new double[][]{hinge, latch})
+            mesh.bar(atHeight(end, ring + .08), atHeight(end, ring + 1.07), .075, new double[]{dx, 0, dz}, Material.GUARD);
+        for (double y : new double[]{ring + .26, ring + .65, ring + 1.07})
+            mesh.bar(atHeight(hinge, y), atHeight(latch, y), .069, new double[]{0, 1, 0}, Material.GUARD);
+        mesh.flat(List.of(atHeight(hinge, ring + .11), atHeight(latch, ring + .11),
+                        atHeight(latch, ring + .30), atHeight(hinge, ring + .30)), new double[]{dz, 0, -dx}, Material.GUARD);
     }
 
     /** Horizontal stiffeners fit across the flat main panels of the transition, between its tapered corners. */

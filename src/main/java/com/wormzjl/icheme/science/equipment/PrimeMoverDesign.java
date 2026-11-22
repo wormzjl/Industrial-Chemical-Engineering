@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 9;
+    private static final int TURBINE_LAYOUT_REVISION = 10;
     private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
     private static final double CYLINDER_BANK_ANGLE = Math.toRadians(25);
     /** The fuel line's speed at the rated fuel, m/s: a liquid's 1.5, a gas's 20 at its supply's pressure. */
@@ -538,13 +538,18 @@ final class PrimeMoverDesign extends UnitDesign {
         }
     }
 
+    /** Radius of a straight or tapering part of the turbine casing, in the shaft datum. */
     private record CasingRun(double start, double end, double startRadius, double endRadius) {
-        double radiusAtFraction(double fraction) {
-            return startRadius + (endRadius - startRadius) * fraction;
+        double station(double fraction) {
+            return start + fraction * (end - start);
+        }
+
+        double radiusAt(double z) {
+            return startRadius + (endRadius - startRadius) * (z - start) / (end - start);
         }
     }
 
-    /** The round exhaust outlet meets the open rectangular duct at the adapter plate. */
+    /** The round exhaust outlet meets an open rectangular diffuser at the adapter plate. */
     private static void exhaustOutlet(ProcessUnit u, Frame casing, int sides, double radius, double roundZ,
                                       double half, double ductZ) {
         var rectangle = new double[sides][];
@@ -561,34 +566,34 @@ final class PrimeMoverDesign extends UnitDesign {
             var b = casing.at(2 * Math.PI * next / sides, radius, ductZ);
             u.mesh.flat(List.of(rectangle[i], rectangle[next], b, a), casing.axis(), Material.FLANGE);
         }
-        u.mesh.prism(casing, radius, ductZ, roundZ, sides, Material.MACHINE);
+        u.mesh.prism(casing, radius, ductZ, roundZ, sides, Material.TURBINE_CASTING);
         u.solids.add(Solid.rod(casing.origin(), 2, ductZ, roundZ, radius, 0));
     }
 
-    /** Draw the mating flanges, then give the split ledge its start at the diffuser-side flange. */
-    private static CasingRun exhaustCasingJoint(Mesh mesh, Frame casing, CasingRun diffuser, int sides,
-            double rc, double splitWidth) {
+    /** The split diffuser casting bolts to the round outlet at two mating flanges outside the gas path. */
+    private static double exhaustCasingJoint(Mesh mesh, Frame casing, CasingRun diffuser,
+            int sides, double rc, double splitWidth) {
         double station = diffuser.start(), radius = diffuser.startRadius();
         double halfWidth = .055 + .025 * rc, halfGap = .009 + .002 * rc;
         double outletFace = station - halfWidth, diffuserFace = station + halfWidth;
         double rim = radius + 1.4 * splitWidth, gasket = rim - .022 * rc;
-        double diffuserFaceRadius = diffuser.radiusAtFraction(halfWidth / (diffuser.end() - station));
-        mesh.prism(casing, rim, outletFace, station - halfGap, sides, Material.MACHINE);
+        double diffuserRadius = diffuser.radiusAt(diffuserFace);
+        mesh.prism(casing, rim, outletFace, station - halfGap, sides, Material.TURBINE_CASTING);
         mesh.prism(casing, gasket, station - halfGap, station + halfGap, sides, Material.FLANGE);
-        mesh.prism(casing, rim, station + halfGap, diffuserFace, sides, Material.MACHINE);
-        mesh.annulus(casing, radius, rim, outletFace, sides, -1, Material.MACHINE);
-        mesh.annulus(casing, gasket, rim, station - halfGap, sides, 1, Material.MACHINE);
-        mesh.annulus(casing, gasket, rim, station + halfGap, sides, -1, Material.MACHINE);
-        mesh.annulus(casing, diffuserFaceRadius, rim, diffuserFace, sides, 1, Material.MACHINE);
+        mesh.prism(casing, rim, station + halfGap, diffuserFace, sides, Material.TURBINE_CASTING);
+        mesh.annulus(casing, radius, rim, outletFace, sides, -1, Material.TURBINE_CASTING);
+        mesh.annulus(casing, gasket, rim, station - halfGap, sides, 1, Material.TURBINE_CASTING);
+        mesh.annulus(casing, gasket, rim, station + halfGap, sides, -1, Material.TURBINE_CASTING);
+        mesh.annulus(casing, diffuserRadius, rim, diffuserFace, sides, 1, Material.TURBINE_CASTING);
         int boltCount = 4 * Math.clamp((int) Math.round(2 * radius), 2, 6);
-        // The paired faces share one bolt circle. Relief nuts keep the flange profile visible at low cost.
-        double boltSizeBasis = Math.min(2 * radius, .68);
-        mesh.bolts(casing, boltSizeBasis, radius, rim, outletFace, -1, boltCount, Material.BOLT);
-        mesh.bolts(casing, boltSizeBasis, radius, rim, diffuserFace, 1, boltCount, Material.BOLT);
-        return new CasingRun(diffuserFace, diffuser.end(), diffuserFaceRadius, diffuser.endRadius());
+        // Cast joints use the mesh's relief nuts. The flange pair supplies the silhouette.
+        double drawnBoltSize = Math.min(2 * radius, .68);
+        mesh.bolts(casing, drawnBoltSize, radius, rim, outletFace, -1, boltCount, Material.BOLT);
+        mesh.bolts(casing, drawnBoltSize, radius, rim, diffuserFace, 1, boltCount, Material.BOLT);
+        return diffuserFace;
     }
 
-    /** A ring of bolted combustion cans and the external gas distribution from the skid's fuel valve. */
+    /** Combustion cans and gas distribution on the smaller frames. */
     private static void combustorFuel(ProcessUnit u, double x, double y, double z, double rc, double width,
             double scale, double deck, double fuelZ, double fuelDiameter) {
         boolean low = u.mesh.detail() == RenderDetail.LOW;
@@ -602,12 +607,13 @@ final class PrimeMoverDesign extends UnitDesign {
                 - DeterministicMath.atan2(coverRadius, coverEnd);
         double beta = Math.min(Math.toRadians(55), maxTilt);
         double radial = DeterministicMath.sin(beta), axial = DeterministicMath.cos(beta);
-        double ringRadius = .94 * rc, ringZ = z + coverEnd * axial + .20 * rc + .14;
+        double ringRadius = .94 * rc;
+        double ringZ = z + coverEnd * axial + .20 * rc + .14;
         double headerRadius = Math.max(.03, .32 * fuelDiameter);
         double branchRadius = Math.max(.015, .18 * fuelDiameter);
         var ring = Frame.of(new double[]{x, y, ringZ}, 2, 1);
         var pipework = u.mesh.pipework();
-        // The half pitch puts a header vertex at both each branch and the skid feed on the right.
+        // The half pitch puts a header vertex at each can centre and at the skid feed on the right.
         pipework.bend(ring, ringRadius, headerRadius, 0, 2 * Math.PI, 2 * cans, pipeSides, true, Material.PIPE);
         for (int k = 0; k < cans; k++) {
             double phi = 2 * Math.PI * (k + .5) / cans;
@@ -621,7 +627,6 @@ final class PrimeMoverDesign extends UnitDesign {
             u.mesh.disc(can, coverRadius, coverEnd, canSides, 1, Material.FLANGE);
             if (!low)
                 u.mesh.bolts(can, 2 * coverRadius, .45 * radius, coverRadius, coverEnd, 1, 6, Material.BOLT);
-
             double unionEnd = coverEnd + .05 + branchRadius;
             pipework.prism(can, 1.35 * branchRadius, coverEnd, unionEnd, pipeSides, Material.FLANGE);
             pipework.annulus(can, branchRadius, 1.35 * branchRadius, unionEnd, pipeSides, 1, Material.FLANGE);
@@ -631,14 +636,128 @@ final class PrimeMoverDesign extends UnitDesign {
             double length = Math.sqrt(run[0] * run[0] + run[1] * run[1] + run[2] * run[2]);
             pipework.prism(new Frame(from, times(run, 1 / length), tangent), branchRadius, 0, length, pipeSides, Material.PIPE);
         }
+        double valveX = combustorFuelValve(u, x, y, rc, width, deck, fuelZ, fuelDiameter);
+        u.smoothPipe(headerRadius, pipeSides, new double[]{valveX, y, fuelZ},
+                new double[]{valveX, y, ringZ}, ring.at(0, ringRadius, 0));
+    }
+
+    /** The large-frame covers sit on the compressor shoulder, with room to read the entire plate from the cold side. */
+    private static void largeCombustorFuel(ProcessUnit u, double x, double y, CasingRun shoulder, double rc, double width,
+            double scale, double deck, double fuelZ, double fuelDiameter) {
+        boolean low = u.mesh.detail() == RenderDetail.LOW;
+        int cans = (int) Math.min(14, Math.round(6 + 3.7 * scale));
+        int canSides = low ? 16 : 24, pipeSides = low ? 4 : 8;
+        double tilt = Math.toRadians(38), radial = DeterministicMath.sin(tilt), axial = DeterministicMath.cos(tilt);
+        double root = .855 * rc, coverEnd = .425 * rc, faceRadius = root + coverEnd * radial;
+        double coverRadius = .89 * faceRadius * DeterministicMath.sin(Math.PI / cans);
+        double coverStart = coverEnd - .11 * coverRadius, stubRadius = .90 * coverRadius;
+        double rootZ = shoulder.start() + .115 * rc - coverEnd * axial;
+        double ringZ = shoulder.start() + .60 * rc, ringRadius = .78 * rc;
+        double headerRadius = .022 * rc, branchRadius = .014 * rc;
+        var ring = Frame.of(new double[]{x, y, ringZ}, 2, 1);
+        var pipework = u.mesh.pipework();
+        // The supply circle follows the cold shoulder below the can faces. The photo shows the individual returns.
+        pipework.bend(ring, ringRadius, headerRadius, 0, 2 * Math.PI, 2 * cans, pipeSides, true, Material.PIPE);
+        for (int support : new int[]{1, 3, 5}) {
+            double angle = support * Math.PI / 3;
+            u.mesh.bar(ring.at(angle, shoulder.radiusAt(ringZ) - .03, 0), ring.at(angle, ringRadius, 0),
+                    .065, ring.axis(), Mesh.NO_ENDS, Material.INSTRUMENT_STEEL);
+        }
+        for (int k = 0; k < cans; k++) {
+            double phi = 2 * Math.PI * (k + .5) / cans;
+            double cx = DeterministicMath.cos(phi), cy = DeterministicMath.sin(phi);
+            double[] tangent = {-cy, cx, 0};
+            var can = new Frame(new double[]{x + root * cx, y + root * cy, rootZ},
+                    new double[]{cx * radial, cy * radial, axial}, tangent);
+            u.mesh.prism(can, stubRadius, 0, coverStart, canSides, Material.MACHINE);
+            u.mesh.prism(can, coverRadius, coverStart, coverEnd, canSides, Material.FLANGE);
+            u.mesh.annulus(can, stubRadius, coverRadius, coverStart, canSides, -1, Material.FLANGE);
+            // The flat face carries the full perimeter stud circle in the cover relief texture.
+            u.mesh.disc(can, coverRadius, coverEnd, canSides, 1, Material.TURBINE_END_COVER);
+
+            boolean splitJoint = k % (cans / 2) == 0, stagger = k % 2 != 0;
+            // Most leads rise in the preceding can gap. At the horizontal joint they stay clear of the split-flange studs.
+            var vertex = ring.at(phi, ringRadius, 0);
+            var chord = Mesh.sub(ring.at(phi - Math.PI / cans, ringRadius, 0), vertex);
+            var takeoff = plus(vertex, chord, splitJoint ? .27 : stagger ? .89 : .96);
+            double station = splitJoint ? .37 : stagger ? .192 : .15;
+            double standOff = splitJoint ? .15 : .047;
+            double gapZ = shoulder.start() + station * rc;
+            var gap = plus(new double[]{x, y, gapZ}, Mesh.unit(Mesh.sub(takeoff, ring.origin())),
+                    shoulder.radiusAt(gapZ) + standOff * rc);
+            var face = new Frame(can.along(coverEnd), can.axis(), tangent);
+            largeInjectorFeed(pipework, face, coverRadius, takeoff, gap, branchRadius, pipeSides);
+        }
+        double valveX = combustorFuelValve(u, x, y, rc, width, deck, fuelZ, fuelDiameter);
+        var tee = plus(ring.at(0, ringRadius, 0),
+                Mesh.sub(ring.at(Math.PI / cans, ringRadius, 0), ring.at(0, ringRadius, 0)), .43);
+        double riseZ = ringZ + .19 * rc;
+        u.smoothPipe(Math.max(headerRadius, .26 * fuelDiameter), pipeSides,
+                new double[]{valveX, y, fuelZ}, new double[]{valveX, y, riseZ},
+                new double[]{valveX, tee[1], riseZ}, new double[]{valveX, tee[1], ringZ}, tee);
+    }
+
+    /** The short return comes around the rim into a separate, off-centre fitting. */
+    private static void largeInjectorFeed(Mesh pipework, Frame face, double coverRadius,
+            double[] takeoff, double[] gap, double tubeRadius, int sides) {
+        pipework.prism(face, .35 * coverRadius, -.012, .24 * coverRadius, 12, Material.INSTRUMENT_STEEL);
+        pipework.disc(face, .35 * coverRadius, .24 * coverRadius, 12, 1, Material.INSTRUMENT_STEEL);
+        // Clock each fitting identically in its own cover's frame.
+        double clocking = Math.toRadians(35);
+        var towardsRim = plus(times(face.ref(), -DeterministicMath.cos(clocking)), face.side(), DeterministicMath.sin(clocking));
+        var fitting = new Frame(plus(face.origin(), towardsRim, .56 * coverRadius), face.axis(), face.ref());
+        pipework.prism(fitting, .107 * coverRadius, -.012, .205 * coverRadius, 8, Material.INSTRUMENT_STEEL);
+        pipework.disc(fitting, .107 * coverRadius, .205 * coverRadius, 8, 1, Material.INSTRUMENT_STEEL);
+        var union = new Frame(fitting.along(.145 * coverRadius), towardsRim, face.axis());
+        double unionEnd = .16 * coverRadius, unionRadius = 1.32 * tubeRadius;
+        pipework.prism(union, unionRadius, .073 * coverRadius, unionEnd, 6, Material.FLANGE);
+        pipework.disc(union, unionRadius, unionEnd, 6, 1, Material.FLANGE);
+        var overRim = plus(face.along(.145 * coverRadius), towardsRim, 1.24 * coverRadius);
+        bentInjectorTube(pipework, tubeRadius, sides, .18 * coverRadius, takeoff, gap, overRim, union.along(unionEnd));
+    }
+
+    /** Round the two turns and carry the same pipe section through each straight and bend. */
+    private static void bentInjectorTube(Mesh pipework, double tubeRadius, int sides, double bend, double[]... points) {
+        var start = points[0];
+        var direction = Mesh.unit(Mesh.sub(points[1], start));
+        var rim = Mesh.unit(Mesh.cross(direction, Mesh.sub(points[2], points[1])));
+        int segments = pipework.detail() == RenderDetail.LOW ? 2 : 3;
+        for (int i = 1; i < points.length - 1; i++) {
+            var incoming = Mesh.sub(points[i], points[i - 1]);
+            var outgoing = Mesh.sub(points[i + 1], points[i]);
+            double inLength = Math.sqrt(Mesh.dot(incoming, incoming)), outLength = Math.sqrt(Mesh.dot(outgoing, outgoing));
+            var next = times(outgoing, 1 / outLength);
+            var cross = Mesh.cross(direction, next);
+            double sine = Math.sqrt(Mesh.dot(cross, cross));
+            double angle = DeterministicMath.atan2(sine, Mesh.dot(direction, next));
+            double half = angle / 2, tanHalf = DeterministicMath.sin(half) / DeterministicMath.cos(half);
+            double trim = Math.min(.45 * Math.min(inLength, outLength), bend * tanHalf), radius = trim / tanHalf;
+            var binormal = times(cross, 1 / sine);
+            var radial = Mesh.cross(direction, binormal);
+            var arcStart = plus(points[i], direction, -trim);
+            pipework.prism(new Frame(start, direction, rim), tubeRadius, 0,
+                    Mesh.dot(Mesh.sub(arcStart, start), direction), sides, Material.STAINLESS_LINE);
+            var arc = new Frame(plus(arcStart, radial, -radius), binormal, radial);
+            double phase = DeterministicMath.atan2(Mesh.dot(rim, binormal), Mesh.dot(rim, radial));
+            pipework.torus(arc, radius, tubeRadius, 0, angle, segments, sides, phase, Material.STAINLESS_LINE);
+            start = plus(points[i], next, trim);
+            rim = plus(times(Mesh.cross(next, binormal), DeterministicMath.cos(phase)),
+                    binormal, DeterministicMath.sin(phase));
+            direction = next;
+        }
+        pipework.prism(new Frame(start, direction, rim), tubeRadius, 0,
+                Mesh.dot(Mesh.sub(points[points.length - 1], start), direction), sides, Material.STAINLESS_LINE);
+    }
+
+    /** The original grid nozzle enters the outside of the fuel valve housing. */
+    private static double combustorFuelValve(ProcessUnit u, double x, double y, double rc, double width,
+            double deck, double fuelZ, double fuelDiameter) {
         double valveX = x + 1.10 * rc, valveHalf = .15 + .45 * fuelDiameter;
-        // The original grid nozzle enters the outside of this valve housing; its outlet feeds the header around the casing.
         u.box(new double[]{x + 1.01 * rc, y - valveHalf, fuelZ - valveHalf},
                 new double[]{x + width / 2, y + valveHalf, fuelZ + valveHalf}, Material.MOTOR_PLAIN, true);
         u.box(new double[]{valveX - .07, deck, fuelZ - .08},
                 new double[]{valveX + .07, y - valveHalf, fuelZ + .08}, Mesh.ALL_FACES & ~12, Material.STEELWORK, true);
-        u.smoothPipe(headerRadius, pipeSides, new double[]{valveX, y, fuelZ},
-                new double[]{valveX, y, ringZ}, ring.at(0, ringRadius, 0));
+        return valveX;
     }
 
     private static void turbineSkid(ProcessUnit u, double x, double y, double rc, double deck,
@@ -667,6 +786,343 @@ final class PrimeMoverDesign extends UnitDesign {
                 Material.MACHINE, true);
         u.bar(new double[]{rail, deck + plate, z}, new double[]{foot, seat, z},
                 2 * web, new double[]{0, 0, 1}, Mesh.NO_ENDS, Material.STEELWORK, true);
+    }
+
+    /** Compact compressor exteriors. Axial fractions run from the combustor shoulder towards the inlet. */
+    private static double compactCompressor(Mesh mesh, String model, Frame casing, double rc, double outlet,
+            double inlet, int sides, double splitThickness, double splitWidth) {
+        double span = inlet - outlet;
+        var body = switch (model) {
+            case "IND-1" -> new CasingRun(outlet, inlet, .64 * rc, .70 * rc);
+            case "IND-5" -> new CasingRun(outlet, inlet, .58 * rc, .72 * rc);
+            case "IND-15" -> new CasingRun(outlet, inlet, .62 * rc, .75 * rc);
+            case "IND-30" -> new CasingRun(outlet, outlet + .75 * span, .58 * rc, .71 * rc);
+            case "AE-35" -> new CasingRun(outlet, inlet, .50 * rc, .61 * rc);
+            case "AE-50" -> new CasingRun(outlet, outlet + .59 * span, .51 * rc, .61 * rc);
+            default -> null;
+        };
+        if (body == null) return 0;
+        mesh.frustum(casing, body.startRadius(), body.endRadius(), body.start(), body.end(), sides, Material.TURBINE_CASTING);
+        switch (model) {
+            case "IND-1" -> {
+                compactCasingFlange(mesh, casing, body, sides, .63, .69, .76 * rc);
+                compactCasingFlange(mesh, casing, body, sides, .89, 1, .85 * rc);
+            }
+            case "IND-5" -> {
+                compactCasingFlange(mesh, casing, body, sides, .29, .35, .70 * rc);
+                compactCasingFlange(mesh, casing, body, sides, .65, .71, .78 * rc);
+                compactCasingFlange(mesh, casing, body, sides, .94, 1, .80 * rc);
+                compactVaneDrive(mesh, casing, body, .78, Math.toRadians(39), rc);
+            }
+            case "IND-15" -> {
+                compactSplit(mesh, casing, body, .12, .96, splitThickness, splitWidth);
+                compactCasingFlange(mesh, casing, body, sides, .06, .15, .76 * rc);
+                compactCasingFlange(mesh, casing, body, sides, .94, 1, .85 * rc);
+                compactVaneDrive(mesh, casing, body, .78, Math.toRadians(57), rc);
+            }
+            case "IND-30" -> {
+                compactSplit(mesh, casing, body, .08, 1, splitThickness, 1.2 * splitWidth);
+                compactCasingFlange(mesh, casing, body, sides, .47, .57, .79 * rc);
+                var frame = new CasingRun(body.end(), inlet, .82 * rc, .83 * rc);
+                compactInletModule(mesh, casing, body, frame, sides, .29, .91 * rc);
+                compactVaneDrive(mesh, casing, frame, .37, Math.toRadians(15), rc);
+            }
+            case "AE-35" -> {
+                compactCasingFlange(mesh, casing, body, sides, .57, .63, .67 * rc);
+                compactCasingFlange(mesh, casing, body, sides, .71, .77, .69 * rc);
+                compactCasingFlange(mesh, casing, body, sides, .94, 1, .68 * rc);
+                compactServiceTubes(mesh, casing, body, rc);
+            }
+            case "AE-50" -> {
+                var lowPressure = new CasingRun(body.end(), inlet, .82 * rc, .83 * rc);
+                compactInletModule(mesh, casing, body, lowPressure, sides, .19, .90 * rc);
+                compactCasingFlange(mesh, casing, lowPressure, sides, .86, 1, .88 * rc);
+                compactBleedValve(mesh, casing, body, rc);
+            }
+        }
+        return body.startRadius();
+    }
+
+    private static void compactCasingFlange(Mesh mesh, Frame casing, CasingRun body, int sides,
+            double from, double to, double radius) {
+        double start = body.station(from), end = to == 1 ? body.end() : body.station(to);
+        mesh.prism(casing, radius, start, end, sides, Material.FLANGE);
+        mesh.annulus(casing, body.radiusAt(start), radius, start, sides, -1, Material.FLANGE);
+        if (to < 1) mesh.annulus(casing, body.radiusAt(end), radius, end, sides, 1, Material.FLANGE);
+    }
+
+    /** A separate upstream module with a full flange face where it meets the smaller casting. */
+    private static void compactInletModule(Mesh mesh, Frame casing, CasingRun body, CasingRun module,
+            int sides, double flangeEnd, double flangeRadius) {
+        double rimEnd = module.station(flangeEnd);
+        mesh.frustum(casing, module.radiusAt(rimEnd), module.endRadius(), rimEnd, module.end(), sides, Material.TURBINE_CASTING);
+        mesh.prism(casing, flangeRadius, module.start(), rimEnd, sides, Material.FLANGE);
+        mesh.annulus(casing, body.endRadius(), flangeRadius, module.start(), sides, -1, Material.FLANGE);
+        mesh.annulus(casing, module.radiusAt(rimEnd), flangeRadius, rimEnd, sides, 1, Material.FLANGE);
+    }
+
+    private static void compactSplit(Mesh mesh, Frame casing, CasingRun body, double from, double to,
+            double thickness, double width) {
+        double x = casing.origin()[0], y = casing.origin()[1];
+        double start = body.station(from), end = body.station(to);
+        for (int side : new int[]{-1, 1})
+            ProcessUnit.ledge(mesh, x, side, start, body.radiusAt(start), end, body.radiusAt(end),
+                    y - thickness / 2, y + thickness / 2, width, true, to < 1, Material.TURBINE_CASTING);
+    }
+
+    /** An axial actuator on a casing saddle pulls a short arm on a radial vane shaft. */
+    private static void compactVaneDrive(Mesh mesh, Frame casing, CasingRun body,
+            double station, double angle, double rc) {
+        double z = body.station(station), pivotZ = Math.min(body.end() - .10 * rc, z + .34 * rc);
+        double pivotRadius = body.radiusAt(pivotZ);
+        var radial = Mesh.unit(Mesh.sub(casing.at(angle, 1, 0), casing.origin()));
+        var actuator = new Frame(casing.at(angle, pivotRadius + .16 * rc, z), casing.axis(), radial);
+        var pivot = new Frame(casing.along(pivotZ), radial, casing.axis());
+        int sides = mesh.detail() == RenderDetail.LOW ? 6 : 8;
+        mesh.bar(casing.at(angle, body.radiusAt(z) - .07 * rc, z), actuator.origin(),
+                .14 * rc, casing.axis(), Mesh.NO_ENDS, Material.MACHINE);
+        mesh.cylinder(actuator, .083 * rc, -.13 * rc, .115 * rc, sides, Material.ACTUATOR);
+        mesh.cylinder(actuator, .034 * rc, .115 * rc, pivotZ - z, 6, Material.SHAFT);
+        mesh.cylinder(pivot, .071 * rc, pivotRadius - .065 * rc, pivotRadius + .105 * rc, sides, Material.INSTRUMENT_STEEL);
+        mesh.bar(pivot.along(pivotRadius + .078 * rc), actuator.along(pivotZ - z),
+                .070 * rc, casing.axis(), Material.INSTRUMENT_STEEL);
+    }
+
+    private static void compactServiceTubes(Mesh mesh, Frame casing, CasingRun body, double rc) {
+        double from = body.station(.15), to = body.station(.53), standOff = body.radiusAt(to) + .13 * rc;
+        int sides = mesh.detail() == RenderDetail.LOW ? 4 : 6;
+        for (double angle : new double[]{Math.toRadians(40), Math.toRadians(55)})
+            bentInjectorTube(mesh.pipework(), .021 * rc, sides, .09 * rc,
+                    casing.at(angle, body.radiusAt(from) - .055 * rc, from), casing.at(angle, standOff, from),
+                    casing.at(angle, standOff, to), casing.at(angle, body.radiusAt(to) - .055 * rc, to));
+    }
+
+    private static void compactBleedValve(Mesh mesh, Frame casing, CasingRun body, double rc) {
+        double z = body.station(.84), radius = body.radiusAt(z), angle = Math.toRadians(68);
+        var radial = Mesh.unit(Mesh.sub(casing.at(angle, 1, 0), casing.origin()));
+        var neck = new Frame(casing.along(z), radial, casing.axis());
+        var cap = new Frame(neck.along(radius + .13 * rc), casing.axis(), radial);
+        int sides = mesh.detail() == RenderDetail.LOW ? 6 : 8;
+        mesh.cylinder(neck, .094 * rc, radius - .065 * rc, radius + .10 * rc, sides, Material.INSTRUMENT_STEEL);
+        mesh.cylinder(cap, .106 * rc, -.10 * rc, .09 * rc, sides, Material.FLANGE);
+        mesh.cylinder(cap, .073 * rc, .09 * rc, .15 * rc, sides, Material.ACTUATOR);
+    }
+
+    /** The compressor inlet guide vanes share a unison ring, driven tangentially by a hydraulic cylinder. */
+    private static void guideVaneDrive(ProcessUnit u, Frame casing, int sides, double radius, double inlet, double plenum) {
+        double x = casing.origin()[0], y = casing.origin()[1], ring = inlet + .32 * (plenum - inlet);
+        double cylinderX = x + radius + .30, clevisY = y + .24 * radius, saddleY = y + .69 * radius;
+        var vertical = Frame.of(new double[]{cylinderX, 0, ring}, 1, 1);
+        u.mesh.hoop(casing, radius - .01, radius + .105, ring - .045, ring + .045, sides, Material.INSTRUMENT_STEEL);
+        u.mesh.box(new double[]{x + .68 * radius, saddleY - .08, ring - .23},
+                new double[]{cylinderX + .12, saddleY + .08, ring - .075}, Mesh.ALL_FACES, Material.STEELWORK);
+        u.mesh.box(new double[]{cylinderX - .14, saddleY - .12, ring - .095},
+                new double[]{cylinderX + .14, saddleY + .12, ring + .11}, Mesh.ALL_FACES, Material.STEELWORK);
+        u.mesh.cylinder(vertical, .13, y + .43 * radius, y + .88 * radius, 8, Material.ACTUATOR);
+        u.mesh.cylinder(vertical, .055, clevisY, y + .44 * radius, 6, Material.SHAFT);
+        // The piston rod pulls this lug on the ring. The clevis pin is parallel to the turbine shaft.
+        u.mesh.box(new double[]{x + radius + .025, clevisY - .065, ring - .060},
+                new double[]{cylinderX + .08, clevisY + .065, ring + .060}, Mesh.ALL_FACES, Material.INSTRUMENT_STEEL);
+        u.mesh.cylinder(Frame.of(new double[]{cylinderX, clevisY, ring}, 2, 1),
+                .075, -.085, .085, 6, Material.SHAFT);
+        if (u.mesh.detail() == RenderDetail.LOW) return;
+
+        // Exposed vane spindle ends and crank links ahead of the unison ring.
+        for (double angle : new double[]{Math.toRadians(42), Math.toRadians(76)}) {
+            double cos = DeterministicMath.cos(angle), sin = DeterministicMath.sin(angle);
+            double[] radial = {cos, sin, 0};
+            var spindle = new Frame(casing.along(ring - .17), radial, new double[]{0, 0, 1});
+            u.mesh.cylinder(spindle, .085, radius - .04, radius + .08, 6, Material.MOTOR_PLAIN);
+            u.mesh.bar(spindle.along(radius + .065), casing.at(angle - .075, radius + .083, ring - .01),
+                    .065, radial, Material.INSTRUMENT_STEEL);
+        }
+    }
+
+    /** Three variable stator rows immediately behind the inlet collar, driven together by a tangential cylinder. */
+    private static void compressorStatorDrive(ProcessUnit u, Frame casing, CasingRun compressor, double splitLedge) {
+        boolean low = u.mesh.detail() == RenderDetail.LOW;
+        double span = compressor.end() - compressor.start();
+        double first = compressor.end() - .10 * span, pitch = .095 * span, last = first - 2 * pitch;
+        double angle = Math.toRadians(52), linkRadius = compressor.radiusAt(first) + .27;
+        double driveZ = last - .23;
+        double[] radial = Mesh.unit(Mesh.sub(casing.at(angle, 1, 0), casing.origin()));
+        double[] tangent = Mesh.cross(casing.axis(), radial);
+        double[] drive = casing.at(angle, linkRadius, driveZ);
+        u.mesh.bar(drive, casing.at(angle, linkRadius, first + .08), .095, radial, Material.INSTRUMENT_STEEL);
+
+        int arcSections = low ? 8 : 12;
+        int cranks = low ? 2 : 5, spindleSides = low ? 4 : 6;
+        double crankSetback = Math.toRadians(low ? 40 : 30);
+        for (int row = 0; row < 3; row++) {
+            double z = first - row * pitch, radius = compressor.radiusAt(z);
+            double halfWidth = .045;
+            double maxCaseRadius = Math.max(compressor.radiusAt(z - halfWidth), compressor.radiusAt(z + halfWidth));
+            statorRing(u.mesh, casing, z, halfWidth, radius, maxCaseRadius + splitLedge, arcSections);
+            u.mesh.bar(casing.at(angle, radius + .085, z), casing.at(angle, linkRadius, z),
+                    .082, casing.axis(), Mesh.NO_ENDS, Material.INSTRUMENT_STEEL);
+            var pin = new Frame(casing.at(angle, linkRadius, z), radial, casing.axis());
+            u.mesh.annulus(pin, 0, .044, .049, 6, 1, Material.SHAFT);
+
+            double spindleZ = z + .139, spindleRadius = compressor.radiusAt(spindleZ);
+            for (int half = 0; half < 2; half++)
+                for (int i = 0; i < cranks; i++) {
+                    double phi = half * Math.PI + crankSetback + (Math.PI - 2 * crankSetback) * i / (cranks - 1);
+                    double[] out = Mesh.unit(Mesh.sub(casing.at(phi, 1, 0), casing.origin()));
+                    var spindle = new Frame(casing.along(spindleZ), out, casing.axis());
+                    u.mesh.prism(spindle, .065, spindleRadius - .045, spindleRadius + .15, spindleSides, Material.INSTRUMENT_STEEL);
+                    u.mesh.annulus(spindle, 0, .065, spindleRadius + .15, spindleSides, 1, Material.SHAFT);
+                    u.mesh.bar(spindle.along(spindleRadius + .114), casing.at(phi + .085, radius + .090, z),
+                            .064, out, Mesh.NO_ENDS, Material.INSTRUMENT_STEEL);
+                }
+        }
+
+        var cylinder = new Frame(drive, tangent, casing.axis());
+        u.mesh.cylinder(cylinder, .107, -.70, -.28, low ? 6 : 8, Material.ACTUATOR);
+        u.mesh.cylinder(cylinder, .047, -.29, .025, 6, Material.SHAFT);
+        u.mesh.cylinder(Frame.of(drive, 2, 1), .073, -.059, .059, 6, Material.INSTRUMENT_STEEL);
+        double[] barrelTail = cylinder.along(-.64);
+        double[] centre = casing.along(driveZ);
+        double[] support = Mesh.unit(Mesh.sub(barrelTail, centre));
+        u.mesh.bar(plus(centre, support, compressor.radiusAt(driveZ) - .045), barrelTail,
+                .16, casing.axis(), Mesh.NO_ENDS, Material.STEELWORK);
+    }
+
+    private record StatorRingEdge(double[] inner, double[] outer, boolean bridge) {}
+
+    /** Each ring follows the casing except for two raised bridges across the horizontal joint and its studs. */
+    private static void statorRing(Mesh mesh, Frame casing, double z, double halfWidth, double radius,
+            double splitOuter, int arcSections) {
+        double bridgeAngle = Math.PI / 12, transition = Math.PI / 8, base = z - halfWidth;
+        double bridgeInner = (splitOuter + .025) / DeterministicMath.cos(bridgeAngle);
+        var points = new ArrayList<StatorRingEdge>();
+        for (int half = 0; half < 2; half++) {
+            double phi = half * Math.PI;
+            for (double angle : new double[]{phi - bridgeAngle, phi + bridgeAngle})
+                points.add(new StatorRingEdge(casing.at(angle, bridgeInner, base), casing.at(angle, bridgeInner + .08, base), true));
+            for (int i = 0; i <= arcSections; i++) {
+                double angle = phi + transition + (Math.PI - 2 * transition) * i / arcSections;
+                points.add(new StatorRingEdge(casing.at(angle, radius - .025, base), casing.at(angle, radius + .11, base), false));
+            }
+        }
+        double[] width = times(casing.axis(), 2 * halfWidth), centre = casing.along(base);
+        for (int i = 0; i < points.size(); i++) {
+            var a = points.get(i);
+            var b = points.get((i + 1) % points.size());
+            double[] outward = Mesh.sub(Mesh.plus(a.outer(), b.outer()), times(centre, 2));
+            var aInner = Mesh.plus(a.inner(), width);
+            var aOuter = Mesh.plus(a.outer(), width);
+            var bInner = Mesh.plus(b.inner(), width);
+            var bOuter = Mesh.plus(b.outer(), width);
+            Material metal = Material.CARBON_STEEL_LINE;
+            mesh.flat(List.of(a.inner(), b.inner(), b.outer(), a.outer()), times(casing.axis(), -1), metal);
+            mesh.flat(List.of(aInner, bInner, bOuter, aOuter), casing.axis(), metal);
+            mesh.flat(List.of(a.outer(), b.outer(), bOuter, aOuter), outward, metal);
+            if (a.bridge() || b.bridge())
+                mesh.flat(List.of(a.inner(), b.inner(), bInner, aInner), times(outward, -1), metal);
+        }
+    }
+
+    /** Two filter bowls on a skid-mounted service module, with oil supply and return for both bearing frames. */
+    private static void turbineOilService(ProcessUnit u, double x, double y, double rc, double deck, double zc1,
+            CasingRun turbine, CasingRun compressor) {
+        double zt0 = turbine.start(), zt1 = turbine.end(), zi0 = compressor.end();
+        double rail = x + 1.10 * rc, railHalf = .09 + .04 * rc, pack = zt0 - .15;
+        double filterSeat = deck + .51, filterHead = filterSeat + .44;
+        u.mesh.box(new double[]{rail - .42, deck - .015, pack - .77},
+                new double[]{rail + .42, deck + .075, pack + .77}, Mesh.ALL_FACES, Material.STEELWORK);
+        u.mesh.box(new double[]{rail - .32, deck + .075, pack - .70},
+                new double[]{rail + .39, filterSeat, pack + .70}, Mesh.ALL_FACES & ~4, Material.SERVICE_CASE);
+        for (double z : new double[]{pack - .42, pack + .42}) {
+            var bowl = Frame.of(new double[]{rail + .06, 0, z}, 1, 1);
+            u.mesh.cylinder(bowl, .185, filterSeat, filterHead, 8, Material.MOTOR_PLAIN);
+            u.mesh.cylinder(bowl, .216, filterHead, filterHead + .085, 8, Material.INSTRUMENT_STEEL);
+        }
+        u.mesh.box(new double[]{rail + .02, filterSeat + .19, pack - .46},
+                new double[]{rail + .20, filterSeat + .37, pack + .46}, Mesh.ALL_FACES, Material.SERVICE_COVER);
+        // Changeover lever on the bridge between the two filter bowls.
+        var selector = Frame.of(new double[]{rail + .19, filterSeat + .28, pack}, 0, 1);
+        u.mesh.cylinder(selector, .105, 0, .075, 8, Material.INSTRUMENT_STEEL);
+        u.mesh.bar(selector.along(.07), new double[]{rail + .37, filterSeat + .51, pack + .105},
+                .063, new double[]{0, 0, 1}, Material.ACTUATOR);
+
+        double hot = zt0 + .45 * (zt1 - zt0), cold = zc1 + .82 * (zi0 - zc1);
+        // The runs are clipped to the outboard side of the rail, leaving the foot and fuel-valve supports clear.
+        for (double z : new double[]{zt1 - .25, zc1 - .12, cold - .85}) {
+            u.mesh.box(new double[]{rail + railHalf - .045, deck - .03, z - .065},
+                    new double[]{rail + railHalf + .24, deck + .39, z + .065}, Mesh.ALL_FACES, Material.STEELWORK);
+        }
+        bearingOilRun(u, x, y, rc, deck, rail + railHalf + .075, pack + .70,
+                hot + .34, cold - .27, turbine, compressor, true);
+        bearingOilRun(u, x, y, rc, deck, rail + railHalf + .18, pack + .70,
+                hot + .65, cold - .53, turbine, compressor, false);
+    }
+
+    /** A through run to the compressor bearing gallery, with a branch to the turbine bearing gallery. */
+    private static void bearingOilRun(ProcessUnit u, double x, double y, double rc, double deck, double lineX,
+            double oilPackEnd, double hot, double cold, CasingRun turbine, CasingRun compressor, boolean feed) {
+        double pipeY = deck + (feed ? .36 : .22), pipeRadius = feed ? .039 : .055;
+        double hotY = y - (feed ? .43 : .55) * rc, coldY = y - (feed ? .28 : .40) * rc;
+        double hotRadius = turbine.radiusAt(hot), coldRadius = compressor.radiusAt(cold);
+        double turbineSeat = x + Math.sqrt(hotRadius * hotRadius - (y - hotY) * (y - hotY)) - .06;
+        double compressorSeat = x + Math.sqrt(coldRadius * coldRadius - (y - coldY) * (y - coldY)) - .06;
+        int sides = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
+        Material pipe = feed ? Material.STAINLESS_LINE : Material.CARBON_STEEL_LINE;
+        u.pipe(pipeRadius, sides, pipe, false, new double[]{lineX, pipeY, oilPackEnd},
+                new double[]{lineX, pipeY, cold}, new double[]{lineX, coldY, cold},
+                new double[]{compressorSeat + .16, coldY, cold});
+        u.pipe(pipeRadius, sides, pipe, false, new double[]{lineX, pipeY, hot},
+                new double[]{lineX, hotY, hot}, new double[]{turbineSeat + .16, hotY, hot});
+        u.mesh.cylinder(Frame.of(new double[]{turbineSeat, hotY, hot}, 0, 1), .08 + pipeRadius,
+                0, .19, 8, Material.INSTRUMENT_STEEL);
+        u.mesh.cylinder(Frame.of(new double[]{compressorSeat, coldY, cold}, 0, 1), .08 + pipeRadius,
+                0, .19, 8, Material.INSTRUMENT_STEEL);
+    }
+
+    /** Two compressor instrument pickups with protected cable runs back to a local junction enclosure. */
+    private static void turbineInstrumentation(ProcessUnit u, double x, double y, double rc, CasingRun compressor) {
+        double zc1 = compressor.start(), zi0 = compressor.end();
+        double span = zi0 - zc1, boxZ = zc1 + .28 * span, boxY = y - .47 * rc, boxX = x + .85 * rc;
+        double boxTop = boxY + .29, racewayX = boxX + .035;
+        double supportBottom = boxY - .16, supportRadius = compressor.radiusAt(boxZ - .17);
+        double supportDrop = y - supportBottom;
+        double supportRoot = x + Math.sqrt(supportRadius * supportRadius - supportDrop * supportDrop) - .04;
+        u.mesh.box(new double[]{supportRoot, supportBottom, boxZ - .17},
+                new double[]{boxX - .14, boxY + .16, boxZ + .17}, Mesh.ALL_FACES, Material.STEELWORK);
+        u.mesh.box(new double[]{boxX - .16, boxY - .29, boxZ - .29},
+                new double[]{boxX + .17, boxTop, boxZ + .29}, Mesh.ALL_FACES & ~2, Material.SERVICE_CASE);
+        u.mesh.box(new double[]{boxX + .17, boxY - .31, boxZ - .31},
+                new double[]{boxX + .21, boxTop + .02, boxZ + .31}, Mesh.ALL_FACES & ~1, Material.SERVICE_COVER);
+        int sides = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
+        for (int side : new int[]{-1, 1}) {
+            double position = side < 0 ? .10 : .58, z = zc1 + position * span;
+            double radial = compressor.radiusAt(z), height = .27 * rc;
+            double wall = x + Math.sqrt(radial * radial - height * height) - .065, tapY = y + height;
+            double glandZ = boxZ + side * .15;
+            u.mesh.cylinder(Frame.of(new double[]{wall, tapY, z}, 0, 1),
+                    .092, 0, .19, 8, Material.INSTRUMENT_STEEL);
+            u.mesh.cylinder(Frame.of(new double[]{wall + .18, tapY, z}, 0, 1),
+                    .068, 0, .12, 6, Material.SERVICE_CASE);
+            u.pipe(.032, sides, Material.INSTRUMENT_CONDUIT, false,
+                    new double[]{wall + .29, tapY, z}, new double[]{racewayX, tapY, z},
+                    new double[]{racewayX, y + .17 * rc, z}, new double[]{racewayX, y + .17 * rc, glandZ},
+                    new double[]{racewayX, boxTop, glandZ});
+            u.mesh.cylinder(Frame.of(new double[]{racewayX, boxTop, glandZ}, 1, 1),
+                    .067, 0, .075, 6, Material.INSTRUMENT_STEEL);
+        }
+    }
+
+    /** Lifting eyes on the upper turbine casing half, with open bores for shackles. */
+    private static void turbineLiftEyes(ProcessUnit u, double x, double y, double rc, CasingRun turbine) {
+        double start = turbine.start(), end = turbine.end(), offset = .41 * rc;
+        for (double station : new double[]{start + .22 * (end - start), start + .76 * (end - start)}) {
+            double radius = turbine.radiusAt(station), seat = y + Math.sqrt(radius * radius - offset * offset);
+            for (double flank : new double[]{x - offset, x + offset}) {
+                u.mesh.box(new double[]{flank - .12, seat - .08, station - .22},
+                        new double[]{flank + .12, seat + .085, station + .22}, Mesh.ALL_FACES & ~4, Material.MACHINE);
+                u.mesh.hoop(Frame.of(new double[]{flank, seat + .20, station}, 0, 1),
+                        .105, .195, -.054, .054, 8, Material.INSTRUMENT_STEEL);
+            }
+        }
     }
 
     /** The filter house admits air at the shaft end. Its clean side feeds the plenum through a descending duct. */
@@ -745,6 +1201,7 @@ final class PrimeMoverDesign extends UnitDesign {
     private static void buildTurbine(ProcessUnit u) {
         var m = model(u.shape);
         var dimensions = TurbineDimensions.of(m);
+        boolean largeFrame = m.power() >= 130e6;
         double s = dimensions.scale(), length = dimensions.length(), width = dimensions.width();
         double deck = PLINTH + .2, rc = .38 * width, ys = dimensions.shaftY(), fuelDiameter = fuelNozzle(m);
         double stackRadius = Math.max(.2, new PrimeMover(m).stackDiameter() / 2);
@@ -762,47 +1219,69 @@ final class PrimeMoverDesign extends UnitDesign {
 
         double zg1 = zg0 + length;
         double zi0 = zg1 - .2 * length;
+        double plenumStart = largeFrame ? zi0 + .30 * (zg1 - zi0) : zi0;
         double zt0 = zg0 + .22 * length, zt1 = zg0 + .38 * length, zc1 = zg0 + .52 * length;
         // Feed the header from the compressor side, beyond the combustor casing.
         double fuelZ = Math.floor((zc1 + .2 * rc + zi0) / 2) + .5;
-        // The exhaust diffuser widening forward into the plenum, the turbine, the combustors' section, the narrower compressor.
-        u.mesh.frustum(along, exhaustRadius, rc, zg0, zt0, casingSides, Material.MACHINE);
-        u.mesh.prism(along, rc, zt0, zt1, casingSides, Material.MACHINE);
-        u.mesh.annulus(along, .9 * rc, rc, zt1, casingSides, 1, Material.MACHINE);
-        u.mesh.prism(along, .9 * rc, zt1, zc1, casingSides, Material.MACHINE);
-        u.mesh.annulus(along, .75 * rc, .9 * rc, zc1, casingSides, 1, Material.MACHINE);
-        u.mesh.frustum(along, .75 * rc, .62 * rc, zc1, zi0, casingSides, Material.MACHINE);
-        u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, exhaustRadius, 0));
-        // The split flange along both sides at the shaft, its bolt row on top.
+        double turbineOutlet = (largeFrame ? 1.10 : 1) * rc, turbineInlet = (largeFrame ? 1.08 : 1) * rc;
+        double combustorRadius = (largeFrame ? 1.08 : .90) * rc;
+        double compressorOutlet = (largeFrame ? .62 : .75) * rc, compressorInlet = (largeFrame ? .75 : .62) * rc;
+        double shoulderEnd = largeFrame ? zc1 + .62 * rc : zc1, shoulderRadius = largeFrame ? 1.04 * rc : compressorOutlet;
+        var diffuser = new CasingRun(zg0, zt0, exhaustRadius, turbineOutlet);
+        var turbine = new CasingRun(zt0, zt1, turbineOutlet, turbineInlet);
+        var combustor = new CasingRun(zt1, zc1, combustorRadius, combustorRadius);
+        var shoulder = new CasingRun(zc1, shoulderEnd, shoulderRadius, compressorOutlet);
+        var compressor = new CasingRun(shoulderEnd, zi0, compressorOutlet, compressorInlet);
+        // Compact profiles replace only visible compressor facets. The split flange and stud row of the heavy frames stay.
         double th = .08 + .04 * s, e = .1 * rc, stud = .03 + .01 * s;
-        var diffuserLedge = exhaustCasingJoint(u.mesh, along, new CasingRun(zg0, zt0, exhaustRadius, rc), casingSides, rc, e);
-        var runs = List.of(diffuserLedge, new CasingRun(zt0, zt1, rc, rc),
-                new CasingRun(zt1, zc1, .9 * rc, .9 * rc), new CasingRun(zc1, zi0, .75 * rc, .62 * rc));
+        double compactOutlet = largeFrame ? 0 : compactCompressor(u.mesh, m.name(), along, rc, zc1, zi0, casingSides, th, e);
+        var runs = largeFrame
+                ? List.of(diffuser, turbine, combustor, shoulder, compressor)
+                : compactOutlet > 0 ? List.of(diffuser, turbine, combustor)
+                : List.of(diffuser, turbine, combustor, compressor);
+        for (var run : runs) {
+            if (largeFrame) u.mesh.casingFrustum(along, run.startRadius(), run.endRadius(), run.start(), run.end(),
+                    casingSides, zg0, plenumStart);
+            else u.mesh.frustum(along, run.startRadius(), run.endRadius(), run.start(), run.end(),
+                    casingSides, Material.TURBINE_CASTING);
+        }
+        if (!largeFrame) u.mesh.annulus(along, combustorRadius, turbineInlet, zt1, casingSides, 1, Material.TURBINE_CASTING);
+        double shoulderThroat = compactOutlet > 0 ? compactOutlet : shoulderRadius;
+        u.mesh.annulus(along, shoulderThroat, combustorRadius, zc1, casingSides, 1, Material.TURBINE_CASTING);
+        u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zg0, zi0, exhaustRadius, 0));
+        double jointFace = exhaustCasingJoint(u.mesh, along, diffuser, casingSides, rc, e);
+        // The split flange along both sides at the shaft, its bolt row on top.
         for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < runs.size(); i++) {
                 var run = runs.get(i);
-                // The circular flange closes the diffuser ledge. The turbine ledge meets it at the other end.
-                ProcessUnit.ledge(u.mesh, ax, side, run.start(), run.startRadius(), run.end(), run.endRadius(),
-                        ys - th / 2, ys + th / 2, e, false, i != 0, Material.MACHINE);
-                double span = run.end() - run.start();
-                int studs = Math.max(1, (int) Math.floor(span / .35));
+                double start = i == 0 ? jointFace : run.start();
+                // The aft flange closes the diffuser ledge. Cap exposed ends at the other casing steps.
+                boolean startCap = i > 0 && runs.get(i - 1).endRadius() < run.startRadius();
+                boolean endCap = i == runs.size() - 1 || run.endRadius() > runs.get(i + 1).startRadius();
+                ProcessUnit.ledge(u.mesh, ax, side, start, run.radiusAt(start), run.end(), run.endRadius(),
+                        ys - th / 2, ys + th / 2, e, startCap, endCap, Material.TURBINE_CASTING);
+                int studs = Math.max(1, (int) Math.floor((run.end() - start) / .35));
                 for (int k = 0; k < studs; k++) {
-                    double t = (k + .5) / studs;
-                    double z = run.start() + span * t, x = ax + side * (run.radiusAtFraction(t) + .55 * e);
+                    double t = (k + .5) / studs, z = start + (run.end() - start) * t;
+                    double x = ax + side * (run.radiusAt(z) + .55 * e);
                     u.mesh.box(new double[]{x - stud, ys + th / 2, z - stud}, new double[]{x + stud, ys + th / 2 + 2 * stud + .02, z + stud}, Mesh.ALL_FACES & ~4, Material.BOLT);
                 }
             }
-        double zc = zt1 + .25 * (zc1 - zt1);
-        combustorFuel(u, ax, ys, zc, rc, width, s, deck, fuelZ, fuelDiameter);
+        if (largeFrame) largeCombustorFuel(u, ax, ys, shoulder, rc, width, s, deck, fuelZ, fuelDiameter);
+        else combustorFuel(u, ax, ys, zt1 + .25 * (zc1 - zt1), rc, width, s, deck, fuelZ, fuelDiameter);
         u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zt1, zc1 + .2 * rc, 1.45 * rc, 0));
         turbineSkid(u, ax, ys, rc, deck, zg0, zt0, zt1, zc1, zi0);
-        // On the two largest frames, a horizontal neck connects the compressor to the inlet plenum.
-        double plenumStart = zi0;
-        if (m.power() >= 130e6) {
-            plenumStart += .30 * (zg1 - zi0);
-            double inletRadius = .62 * rc;
-            u.mesh.prism(along, inletRadius, zi0, plenumStart, casingSides, Material.MACHINE);
-            u.solids.add(Solid.rod(along.origin(), 2, zi0, plenumStart, inletRadius, 0));
+        // The wide inlet collar houses the guide-vane drive ahead of the compressor throat.
+        if (largeFrame) {
+            double collarRadius = .88 * rc;
+            u.mesh.casingFrustum(along, collarRadius, collarRadius, zi0, plenumStart, casingSides, zg0, plenumStart);
+            u.mesh.annulus(along, compressorInlet, collarRadius, zi0, casingSides, -1, Material.TURBINE_CASTING);
+            u.solids.add(Solid.rod(along.origin(), 2, zi0, plenumStart, .62 * rc, 0));
+            guideVaneDrive(u, along, casingSides, collarRadius, zi0, plenumStart);
+            compressorStatorDrive(u, along, compressor, e);
+            turbineOilService(u, ax, ys, rc, deck, zc1, turbine, compressor);
+            turbineInstrumentation(u, ax, ys, rc, compressor);
+            turbineLiftEyes(u, ax, ys, rc, turbine);
         }
         turbineIntake(u, dimensions, ax, deck, rc, plenumStart, zg1);
 
