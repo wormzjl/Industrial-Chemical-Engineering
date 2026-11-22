@@ -60,3 +60,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Carried the heat-recovery casing's full width into the stack housing, widened the compact direct stack bases and removed the coplanar support caps. Recorded layout revision 13.
 - 2026-11-22. Reviewed all eight ratings across both exhaust layouts and both detail levels, with 32 drawing sheets and five geometry findings.
 - 2026-11-22. Corrected all five fleet review findings and regenerated the 32 drawing sheets. Recorded layout revision 14 for the heavy sampling route.
+- 2026-11-22. Consolidated the turbine and exhaust geometry in `PrimeMoverDesign.java`. All 33 turbine and 14 combustion-engine exports matched in geometry and metadata, and all 64 turbine placement records matched byte for byte.
