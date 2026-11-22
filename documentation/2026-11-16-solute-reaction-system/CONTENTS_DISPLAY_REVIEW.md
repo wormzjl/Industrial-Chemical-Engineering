@@ -168,8 +168,31 @@ the salt is placed. The whole RESIDUE reads 67.248 PTB before and after (`PASTE_
 | `TagSplitTest.eachTagClosesAndTakesItsWay`: salt on the bottoms | 4.000e-3 kg on pc11 | split between pc05 and pc11 by the bottoms' cut mass, the same per kg | 1e-18 abs, 1e-12 rel | salt is pooled and spread, not kept on the heaviest cut |
 | `TagTransportTest` 9: salt stranded from the water | 1 kg on pc11 | `M11 / (M05 + M11)` on pc11, the rest on pc05 | 1e-15 | spread over the cuts with liquid by their mass |
 | `TagTransportTest` 15: salt made by caustic | `reacted` on pc11 (the chloride's carrier) | `reacted` over pc05 and pc11 together (pc11 holds 2.5e-4 of 1e-3) | 1e-15 | the per-(tag, carrier) closure for salt is restated per tag over the oil's cuts |
-| `crude_contents.json`, T-101 bottom carbon steel | 0.4127327343385511 mm/y | 0.41273273021111645 mm/y (-1.0e-8 relative) | 1e-9 relative (`SampleMaterialsTest`) | read: T-101's bottoms now hold the salt evenly. Candidate, not traced: the bottom spot's digest reads the liquid's tags carrier by carrier |
+| `crude_contents.json`, T-101 bottom carbon steel | 0.4127327343385511 mm/y | 0.41273273021111645 mm/y (-1.0e-8 relative) | 1e-9 relative (`SampleMaterialsTest`) | through the loop's closure, below (candidate, not confirmed) |
 | `crude_contents.json`, T-101 top pH and top rate | 0.9412112003843964, 14.356417652321628 | 0.9412112003843963, 14.356417652321632 | 1e-9 | rounding (1 and 2 ulp) |
+
+**Why the bottom rate moved.** The rule keeps every total, so a move of 1e-8 is not rounding. The findings, by label:
+- **Measured:**
+  - On the new code the sheet's one loop tears S-9 (T-101's bottoms, which go to E-101's shell and heat the crude on its
+    way to H-101 and T-101). The tear closes in 3 passes: the largest move is 4.29e-2 on pass 2 and 6.96e-7 on pass 3.
+  - The bottom spot's digest reads T 571.8233610624 K, sulfur 2.29404 wt% and acid 0.45686, dry and with no pH.
+  - The rate is bit-identical between this step and the holdup weight (0.41273273021111645), although that step moves the
+    per-cut salt by up to 20 times. So the per-cut values of salt and hydrolysable chloride do not reach the rate.
+- **Read:**
+  - No consumer in the loop turns per-carrier salt or hydrolysable chloride into moles or temperature. E-101's and
+    H-101's side reactions change tags only, and their heat is booked on the report.
+  - The particle viscosity reads asphaltenes and cores only. The bottom digest reads moles, temperature, and sulfur and
+    acid per carrier.
+  - The one reader of each (tag, carrier) amount is `FlowsheetSolver.tagsClosed` on the tear: each amount must move by at
+    most 1e-4 of its tag's flow, judged where it is above 1e-12 of its carrier's mass.
+- **Candidate, not confirmed** (the old pass count was not measured, and no run of the old commit was made):
+  - Under the old rule the tear took one pass more, and that extrapolated pass moved the composition by about 1e-7 and
+    the rate by 1e-8.
+  - The old rule allows such a failure (`f61e70a6e`, `TagSplit` lines 51-53): a dissolved amount stays on its cut only
+    while `bottom[c] > 0`, else it goes to the heaviest cut. A trace cut whose bottoms moles are exactly 0 on one pass and
+    above 0 on the next sends its whole salt between the heaviest cut and itself. Under the old rule that is a large share
+    of the tag (crude_pc01 held 2.5 % of RESIDUE's salt), far above 1e-4 of the tag's flow.
+  - Whether a trace cut's bottoms moles cross 0 between passes was not measured.
 
 The recording was written again with `recordCrudeContents -Pwrite` (`tools/tutorial-recordings/README.md`). Tolerances
 are unchanged. No certificate or held-seed replay reads salt per carrier: `CertifiedReactionsTest` passes, and no hold gate
@@ -302,6 +325,9 @@ values agree within 1 % (crude_pc12's factor 5.50 against 5.51).
 
 ## Left
 
+- The tutorial recording pins T-101's bottom carbon steel rate to 1e-9 relative (`SampleMaterialsTest`), but one tear
+  pass more or less moves it by about 1e-8 (the even re-spread, "Why the bottom rate moved"). The pin is tighter than the
+  loop's own closure (1e-4 of each flow). Neither the bound nor the solver is changed here.
 - Column streams: the Operation page's compositions are the solver's published fractions (`OperationView.Composition`);
   the tags live on the outlets' credits (`ColumnOperation.Credit.tags`), not on the published streams. Showing them needs
   the credits' per-carrier tags on `OperationView` and its wire. Not built in this package.
