@@ -21,6 +21,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class ConverterDoorTest {
     private static final Measure M = Measure.fixed(6);
 
+    @Test
+    void converterOverviewKeepsControlsAndReadingsBesideTheTankFigure() {
+        HeatControlColumn.Texts texts = (key, args) -> key;
+        var input = input(true, ConverterDoor.Mode.BALANCE, false, 2, .4, "12");
+        var rows = ConverterDoor.overview(input, List.of(), texts);
+        var groups = rows.stream().map(row -> assertInstanceOf(Column.Group.class, row)).toList();
+        assertEquals(List.of("heat_group.control", "device_group.readings", "converter_group.levels", "converter_group.rule"),
+                groups.stream().map(Column.Group::title).toList());
+        assertEquals(List.of("converterRate", "converterDeadband"),
+                groups.getFirst().rows().stream().filter(Column.Field.class::isInstance).map(Column.Field.class::cast)
+                        .map(Column.Field::key).toList());
+        assertEquals("12", assertInstanceOf(Column.Reading.class, groups.get(1).rows().getFirst()).value());
+        assertTrue(groups.stream().flatMap(group -> group.rows().stream()).noneMatch(Column.Bar.class::isInstance));
+    }
+
     private static List<ConverterDoor.Range> reverse() {
         return List.of(new ConverterDoor.Range("Water", "0.998", "at least 0.99", "mol frac", false), new ConverterDoor.Range("Others", "0.002", "at most 0.01", "mol frac", false),
                 new ConverterDoor.Range("Temperature", "71.2", "5 to 60", "°C", true), new ConverterDoor.Range("Pressure", "101.3", "90 to 150", "kPa", false));

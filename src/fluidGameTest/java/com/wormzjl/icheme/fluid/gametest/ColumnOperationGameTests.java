@@ -107,7 +107,7 @@ public final class ColumnOperationGameTests {
         }
 
         OperationView view() {
-            return rig.plant.world.columnView(rig.plant.position(rig.plant.column.origin()), id -> Double.NaN);
+            return rig.plant.world.columnView(rig.plant.position(rig.plant.column.origin()));
         }
 
         ColumnUnit unit() {
@@ -248,29 +248,29 @@ public final class ColumnOperationGameTests {
                     plant.world.controls().selectColumn(ControlLoopGameTests.menu(helper, operator[0]), host[0]);
                 }))
                 .thenWaitUntil(() -> helper.assertTrue(life.failed() || listed(operator[0], host[0]), "Waiting for the DCS to list the column"))
-                .thenExecute(() -> life.stage(() -> command(helper, plant, operator[0], host[0], ColumnCommands.Action.START, List.of())))
+                .thenExecute(() -> life.stage(() -> command(helper, plant, operator[0], 1, host[0], ColumnCommands.Action.START, List.of())))
                 .thenWaitUntil(() -> helper.assertTrue(life.failed() || rig.paced() && atDesign(life) && answered(operator[0], 1), "Waiting for the DCS's Start"))
                 .thenExecute(() -> life.stage(() -> {
-                    life.check(answer(operator[0]).equals(ColumnCommands.APPLIED), "START is answered APPLIED: " + answer(operator[0]));
+                    life.check(answer(operator[0], 1).equals(ColumnCommands.APPLIED), "START is answered APPLIED: " + answer(operator[0], 1));
                     life.check(life.unit() != null && life.unit().running(), "START reached the unit");
                     var s = com.wormzjl.icheme.science.plant.column.Setpoints.of(java.util.Objects.requireNonNull(rig.design.trays().operating()));
                     var values = new java.util.ArrayList<Double>(List.of(s.feedRate(), s.condenserTemperature(), s.refluxRatio(), s.reboilerPerFeed()));
                     for (double d : s.steamPerFeed()) values.add(d);
                     for (double d : s.drawsPerFeed()) values.add(d);
                     for (double d : s.pumparoundsPerFeed()) values.add(d);
-                    command(helper, plant, operator[0], host[0], ColumnCommands.Action.APPLY, values);
+                    command(helper, plant, operator[0], 2, host[0], ColumnCommands.Action.APPLY, values);
                 }))
                 .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(operator[0], 2), "Waiting for the DCS's Apply"))
                 .thenExecute(() -> life.stage(() -> {
-                    life.check(answer(operator[0]).equals(ColumnCommands.APPLIED), "APPLY is answered APPLIED: " + answer(operator[0]));
+                    life.check(answer(operator[0], 2).equals(ColumnCommands.APPLIED), "APPLY is answered APPLIED: " + answer(operator[0], 2));
                     life.check(life.unit().running(), "The column runs on after APPLY");
                     // Nothing downstream of the smallest product's valve: its buffer fills, BLOCKED.
                     plant.level.removeBlock(rig.sinks.get(2), false);
                 }))
                 .thenWaitUntil(() -> helper.assertTrue(life.failed() || rig.paced() && alarmed(operator[0], "BLOCKED"), "Waiting for alarm_blocked on the DCS"))
-                .thenExecute(() -> life.stage(() -> command(helper, plant, operator[0], host[0], ColumnCommands.Action.STOP, List.of())))
+                .thenExecute(() -> life.stage(() -> command(helper, plant, operator[0], 3, host[0], ColumnCommands.Action.STOP, List.of())))
                 .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(operator[0], 3) && stopped(life), "Waiting for the DCS's Stop"))
-                .thenExecute(() -> life.stage(() -> life.check(answer(operator[0]).equals(ColumnCommands.APPLIED), "STOP is answered APPLIED: " + answer(operator[0]))))
+                .thenExecute(() -> life.stage(() -> life.check(answer(operator[0], 3).equals(ColumnCommands.APPLIED), "STOP is answered APPLIED: " + answer(operator[0], 3))))
                 .thenExecute(() -> {
                     if (operator[0] != null) operator[0].player.closeContainer();
                     plant.remove();
@@ -313,19 +313,16 @@ public final class ColumnOperationGameTests {
                     for (double value : set.steamPerFeed()) values.add(value);
                     for (double value : set.drawsPerFeed()) values.add(value);
                     for (double value : set.pumparoundsPerFeed()) values.add(value);
-                    fixture.command(ColumnCommands.Action.APPLY, values);
-                    life.check(life.unit() == null, "APPLY queues until the control cadence");
+                    fixture.command(1, ColumnCommands.Action.APPLY, values);
+                    fixture.command(2, ColumnCommands.Action.START, List.of());
+                    fixture.command(1, ColumnCommands.Action.STOP, List.of());
+                    life.check(life.unit() == null, "Both presses queue until the column cadence");
                 }))
-                .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(fixture.operator, 1), "Waiting for remote APPLY"))
+                .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(fixture.operator, 1) && answered(fixture.operator, 2),
+                        "Waiting for the queued remote APPLY and START"))
                 .thenExecute(() -> life.stage(() -> {
-                    fixture.checkApplied(ColumnCommands.Action.APPLY);
-                    life.check(life.unit() != null && !life.unit().running() && life.unit().setpoints().feedRate() == fixture.feed,
-                            "APPLY installs the requested setpoints on a stopped unit");
-                    fixture.command(ColumnCommands.Action.START, List.of());
-                }))
-                .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(fixture.operator, 2), "Waiting for remote START"))
-                .thenExecute(() -> life.stage(() -> {
-                    fixture.checkApplied(ColumnCommands.Action.START);
+                    fixture.checkApplied(1, ColumnCommands.Action.APPLY);
+                    fixture.checkApplied(2, ColumnCommands.Action.START);
                     var unit = life.unit();
                     life.check(unit != null && unit.running() && unit.setpoints().feedRate() == fixture.feed,
                             "START runs the column with its applied feed rate");
@@ -336,10 +333,10 @@ public final class ColumnOperationGameTests {
                     life.check(unit.members().reflux().equals(fixture.pumps.getFirst())
                             && unit.members().pumparounds().equals(fixture.pumps.subList(1, fixture.pumps.size())),
                             "Every remote constructed pump remains assigned");
-                    fixture.command(ColumnCommands.Action.STOP, List.of());
+                    fixture.command(3, ColumnCommands.Action.STOP, List.of());
                 }))
                 .thenWaitUntil(() -> helper.assertTrue(life.failed() || answered(fixture.operator, 3), "Waiting for remote STOP"))
-                .thenExecute(() -> life.stage(() -> fixture.checkApplied(ColumnCommands.Action.STOP)))
+                .thenExecute(() -> life.stage(() -> fixture.checkApplied(3, ColumnCommands.Action.STOP)))
                 // STOP is acknowledged on the control cadence. The unit stops when its port removals commit.
                 .thenWaitUntil(() -> {
                     if (life.failed()) return;
@@ -454,12 +451,13 @@ public final class ColumnOperationGameTests {
             return data.getLong("column") == host ? AssemblyNetwork.decodeOperation(data.getByteArray("operation")) : null;
         }
 
-        void command(ColumnCommands.Action action, List<Double> values) {
-            restored.column(menu, new ColumnCommands.Command(host, action, values));
+        void command(long sequence, ColumnCommands.Action action, List<Double> values) {
+            restored.column(menu, sequence, new ColumnCommands.Command(host, action, values));
         }
 
-        void checkApplied(ColumnCommands.Action action) {
-            life.check(answer(operator).equals(ColumnCommands.APPLIED), action + " is answered APPLIED: " + answer(operator));
+        void checkApplied(long sequence, ColumnCommands.Action action) {
+            String reply = answer(operator, sequence);
+            life.check(reply.equals(ColumnCommands.APPLIED), action + " is answered APPLIED: " + reply);
         }
 
         void clean() {
@@ -488,8 +486,9 @@ public final class ColumnOperationGameTests {
         throw new IllegalStateException("No free ground for the DCS near " + near.toShortString());
     }
 
-    private static void command(GameTestHelper helper, PlantBuilder plant, ControlLoopGameTests.ViewCapture operator, long host, ColumnCommands.Action action, List<Double> values) {
-        plant.world.controls().column(ControlLoopGameTests.menu(helper, operator), new ColumnCommands.Command(host, action, values));
+    private static void command(GameTestHelper helper, PlantBuilder plant, ControlLoopGameTests.ViewCapture operator, long sequence,
+                                long host, ColumnCommands.Action action, List<Double> values) {
+        plant.world.controls().column(ControlLoopGameTests.menu(helper, operator), sequence, new ColumnCommands.Command(host, action, values));
         log("dcs command={} host={}", action, host);
     }
 
@@ -501,19 +500,18 @@ public final class ColumnOperationGameTests {
         return false;
     }
 
-    /** Whether the operator's menu was sent its {@code n}th answer. */
+    /** Whether the operator's menu was sent the result of request {@code n}. */
     private static boolean answered(ControlLoopGameTests.ViewCapture operator, long n) {
-        for (int i = operator.views.size() - 1; i >= 0; i--) {
-            var d = operator.views.get(i).data();
-            if (d.contains("ack")) return d.getLong("ack") >= n;
-        }
-        return false;
+        return !answer(operator, n).isEmpty();
     }
 
-    private static String answer(ControlLoopGameTests.ViewCapture operator) {
+    private static String answer(ControlLoopGameTests.ViewCapture operator, long request) {
         for (int i = operator.views.size() - 1; i >= 0; i--) {
-            var d = operator.views.get(i).data();
-            if (d.contains("ack")) return d.getString("reply");
+            var replies = operator.views.get(i).data().getList("columnReplies", Tag.TAG_COMPOUND);
+            for (int j = 0; j < replies.size(); j++) {
+                var reply = replies.getCompound(j);
+                if (reply.getLong("sequence") == request) return reply.getString("reply");
+            }
         }
         return "";
     }
@@ -547,6 +545,30 @@ public final class ColumnOperationGameTests {
         log("feed_mol_s={} design_mol_s={} members={}", feed, life.design(), life.members.size());
         life.check(Math.abs(feed - life.design()) <= .01 * life.design(), "The feed runs at the design rate: " + feed + " of " + life.design());
         for (var s : view.streams()) life.check(s.rate() > 0, "Every stream runs: " + s.port() + s.index());
+        var pumparounds = view.compositions().stream()
+                .filter(s -> s.kind() == OperationView.CompositionKind.PUMPAROUND_DRAW
+                        || s.kind() == OperationView.CompositionKind.PUMPAROUND_RETURN).toList();
+        int pumparoundCount = unit.setpoints().pumparoundsPerFeed().length;
+        life.check(pumparounds.size() == 2 * pumparoundCount, "Every pumparound publishes a draw and a return");
+        for (int i = 0; i < Math.min(pumparoundCount, pumparounds.size() / 2); i++) {
+            var draw = pumparounds.get(2 * i);
+            var returning = pumparounds.get(2 * i + 1);
+            var drawState = draw.state();
+            life.check(draw.kind() == OperationView.CompositionKind.PUMPAROUND_DRAW && draw.index() == i
+                            && !draw.fractions().isEmpty() && drawState != null && drawState.source() == OperationView.ReadingSource.SOLVED
+                            && drawState.temperature() > 0 && drawState.pressure() > 0
+                            && drawState.phases().equals(List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC, 1, 1, draw.fractions()))),
+                    "Each pumparound draw uses the solved temperature, pressure and organic composition");
+            var returnState = returning.state();
+            life.check(returning.kind() == OperationView.CompositionKind.PUMPAROUND_RETURN && returning.index() == i,
+                    "Each return follows its own draw");
+            life.check(returnState == null ? returning.fractions().isEmpty()
+                            : drawState != null && returning.fractions().equals(draw.fractions())
+                                    && returnState.source() == OperationView.ReadingSource.COOLER_MODEL
+                                    && returnState.temperature() > 0 && returnState.temperature() <= drawState.temperature() + 1e-9
+                                    && Double.isNaN(returnState.pressure()) && returnState.phases().isEmpty(),
+                    "A return is unknown or comes from its matching cooler model");
+        }
 
         var ports = new HashSet<Long>();
         for (var s : unit.stations()) ports.add(s.device());
@@ -603,6 +625,19 @@ public final class ColumnOperationGameTests {
         log("condenser_W={} condenser_K={} water_kg_s={} warm_K={} expected_K={}", duty, life.unit().setpoints().condenserTemperature(), flow, warm, expected);
         life.check(duty < 0 && flow > 0, "The condenser rejects heat to running water: " + duty + " W, " + flow + " kg/s");
         life.check(Math.abs(warm - expected) <= HEAT_TOLERANCE * expected, "The water warms by Q/(m c_p): " + warm + " K, " + expected + " K expected");
+        var snapshot = AssemblyService.operation(rig.plant.level, rig.plant.column.origin(), null);
+        var coolingWater = snapshot.compositions().stream().filter(s ->
+                s.kind() == OperationView.CompositionKind.CONDENSER_WATER_IN
+                || s.kind() == OperationView.CompositionKind.CONDENSER_WATER_OUT).toList();
+        life.check(coolingWater.size() == 2 && !coolingWater.getFirst().fractions().isEmpty()
+                        && coolingWater.getFirst().fractions().equals(coolingWater.getLast().fractions()),
+                "The installed condenser publishes the same actual components at its water inlet and outlet");
+        var inletState = coolingWater.getFirst().state();
+        var outletState = coolingWater.getLast().state();
+        life.check(inletState != null && outletState != null
+                        && inletState.source() == OperationView.ReadingSource.NOZZLE && outletState.source() == OperationView.ReadingSource.NOZZLE
+                        && inletState.temperature() > 0 && outletState.temperature() > inletState.temperature(),
+                "The inlet and outlet carry separate port readings, with warmer water leaving the condenser");
     }
 
     /** The column at its outlet's limit with the feed all but cut; a column that stops instead fails the test. */

@@ -5,9 +5,16 @@ import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.fluid.*;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -90,93 +97,97 @@ public final class FluidPresentationGameTests {
         });
     }
 
-    /**
-     * Plan section 3.4: an edit is validated and queued by its handler, which answers nothing. With the island's
-     * bucket on the tick after the edit, the reply there is exactly {@code Queued for simulation event at tick e};
-     * the next delivery, at the replacement island's first bucket after the event applied, says {@code Applied}; a
-     * stale edit's refusal arrives with the first bucket after it. Every check is tick-precise.
-     */
-    @GameTest(template="empty",timeoutTicks=6000,batch="fluid-presentation-edit")
-    public static void aQueuedEditIsAcknowledgedOnTheFollowingBucket(GameTestHelper helper) {
-        var level=helper.getLevel();var world=FluidWorldAuthority.find(level.getServer()).orElseThrow();
-        var tank=helper.absolutePos(new BlockPos(0,1,0));var pipe=tank.east();var source=pipe.east();
-        level.setBlock(tank,ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(),3);level.setBlock(pipe,ModBlocks.FLUID_PIPE.get().defaultBlockState(),3);
-        level.setBlock(source,ModBlocks.FLUID_GENERATOR.get().defaultBlockState(),3);long generator=identity(helper,source);
-        // Water at 2.5 bar into the nitrogen tank: the island keeps filling (awake) for the whole test.
-        var initial=world.registrations().get(generator);var spec=initial.spec();
-        TankCharge.run(world,generator,new FluidDeviceSpec(spec.volume(),spec.temperature(),250000,spec.composition()));
-        var player=player(helper,"PresentationEdit",source);var menu=open(player,source,generator,71);
-        var gson=new Gson();
-        // 0: wait for a quiet, awake island and its first delivery; 1: queued edit sent; 2: queued reply seen; 3: applied seen; 4: stale edit sent; 5: done.
-        int[] phase={0};long[] sent={-1},queuedKey={-1},appliedAt={-1};int[] seen={0};String[] failure={null};
-        helper.onEachTick(()->{
-            if(failure[0]!=null)helper.fail(failure[0]);
-            long now=world.onlineTick();long key=world.presentationKey(generator);var delivered=world.deliveries(menu);
-            switch(phase[0]) {
-                case 0->{
-                    if(delivered.isEmpty())return;
-                    // The island must be awake and its slices must not end at the edit's tick, so nothing can
-                    // align it before the bucket: a fresh island commits at multiples of the cadence past its base.
-                    var island=world.diagnosticSnapshots().stream().filter(s->s.id()==key).findFirst().orElse(null);
-                    if(island==null||island.certificate().isPresent()||!island.fences().isEmpty())return;
-                    long base=island.clock().committedTick()%island.clock().cadenceTicks();
-                    if(nextBucket(now,key)!=now+1||Math.floorMod(now-base,(long)island.clock().cadenceTicks())==0)return;
-                    var record=world.registrations().get(generator);var c=FluidNetwork.Controls.from(record);
-                    String json=gson.toJson(new FluidNetwork.Controls(c.temperature(),200000,c.diameter(),c.roughness(),c.volumeFlow(),c.maximumAddedPressure(),c.composition()));
-                    seen[0]=delivered.size();sent[0]=now;queuedKey[0]=key;
-                    FluidNetwork.edit(new FluidNetwork.EditPayload(71,source,generator,record.revision(),json),player);
-                    if(world.deliveries(menu).size()!=seen[0])failure[0]="The edit handler delivered a reply";
-                    phase[0]=1;
-                }
-                case 1->{
-                    if(delivered.size()==seen[0]){failure[0]="No delivery on the bucket after the edit at "+sent[0];return;}
-                    var d=delivered.get(seen[0]);
-                    if(d.tick()!=sent[0]+1||!d.reply().equals(FluidPresentation.QUEUED+sent[0]))failure[0]="Expected the queued reply at "+(sent[0]+1)+": "+d;
-                    seen[0]++;phase[0]=2;
-                }
-                case 2->{
-                    // The event applies inside a tick's hook, which then replaces the island: the menu follows the device
-                    // to the replacement's bucket, and its first delivery from there says Applied.
-                    if(key!=queuedKey[0]&&appliedAt[0]<0)appliedAt[0]=now;
-                    if(delivered.size()==seen[0])return;
-                    var d=delivered.get(seen[0]);seen[0]++;
-                    if(appliedAt[0]<0){if(!d.reply().isEmpty())failure[0]="A reply before the event applied: "+d;return;}
-                    long expected=nextBucket(appliedAt[0]-1,key);
-                    if(d.tick()!=expected||!d.reply().equals(FluidPresentation.APPLIED))failure[0]="Expected Applied at "+expected+", the replacement island's (key "+key+") first bucket after "+appliedAt[0]+": "+d;
-                    if(world.registrations().get(generator).spec().pressure()!=200000)failure[0]="The edit did not apply";
-                    phase[0]=3;
-                }
-                case 3->{
-                    if(now<sent[0]+250)return;
-                    var record=world.registrations().get(generator);var c=FluidNetwork.Controls.from(record);
-                    String json=gson.toJson(new FluidNetwork.Controls(c.temperature(),180000,c.diameter(),c.roughness(),c.volumeFlow(),c.maximumAddedPressure(),c.composition()));
-                    seen[0]=delivered.size();sent[0]=now;
-                    FluidNetwork.edit(new FluidNetwork.EditPayload(71,source,generator,record.revision()-1,json),player);
-                    if(world.deliveries(menu).size()!=seen[0])failure[0]="The stale edit's handler delivered a reply";
-                    phase[0]=4;
-                }
-                case 4->{
-                    long bucket=nextBucket(sent[0],key);
-                    if(now<bucket){if(delivered.size()!=seen[0])failure[0]="Delivered before the bucket "+bucket;return;}
-                    var d=delivered.get(seen[0]);
-                    if(d.tick()!=bucket||!d.reply().equals(FluidPresentation.REFUSED+"Stale fluid controls"))failure[0]="Expected the refusal at "+bucket+": "+d;
-                    if(world.registrations().get(generator).spec().pressure()!=200000)failure[0]="The stale edit changed the controls";
-                    phase[0]=5;
-                }
-                default->{}
-            }
-        });
-        long pipeId=identity(helper,pipe),tankId=identity(helper,tank);
-        helper.succeedWhen(()->{
-            if(phase[0]!=6) {
-                helper.assertTrue(phase[0]==5,"Waiting for the edit replies, phase "+phase[0]);
-                close(player,menu);for(var p:List.of(source,pipe,tank))level.removeBlock(p,false);phase[0]=6;
-            }
-            assertCleaned(helper,world,generator,pipeId,tankId);
-        });
+    @GameTest(template="empty",timeoutTicks=2000,batch="vessel-overview-replay")
+    public static void aPlacedDrumPublishesItsNozzlesBeforeTheMenuReplaysThem(GameTestHelper helper) {
+        var level=helper.getLevel();
+        var world=FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        var origin=helper.absolutePos(new BlockPos(4,1,4));
+        var shape=EquipmentShape.drum(3,3,EquipmentShape.Orientation.VERTICAL,EquipmentShape.Heading.NORTH,0);
+        EquipmentStructure.place(level,origin,shape,Paint.DEFAULT,Integer.MAX_VALUE);
+        var nodeCell=ShapeRasterizer.fluidCell(shape);
+        var node=origin.offset(nodeCell.x(),nodeCell.y(),nodeCell.z());
+        var entity=(EquipmentShellBlockEntity)level.getBlockEntity(node);
+        long id=entity.fluidIdentity();
+        var ports=ShapeRasterizer.ports(shape);
+        var top=ports.stream().max(Comparator.comparingInt(ShapeRasterizer.Port::dy)).orElseThrow();
+        var face=Direction.fromDelta(top.dx(),top.dy(),top.dz());
+        var nozzle=origin.offset(top.cell().x(),top.cell().y(),top.cell().z());
+        var pipe=nozzle.relative(face);
+        var source=pipe.relative(face);
+        level.setBlock(source,ModBlocks.FLUID_GENERATOR.get().defaultBlockState(),3);
+        long sourceId=identity(helper,source);
+        var nitrogen=FluidDeviceSpec.nitrogen(MaterialRuntime.active()).composition();
+        TankCharge.run(world,sourceId,new FluidDeviceSpec(1,298.15,200000,nitrogen));
+        level.setBlock(pipe,ModBlocks.FLUID_PIPE.get().defaultBlockState(),3);
+        long pipeId=identity(helper,pipe);
+        var player=player(helper,"VesselOverviewReplay",node);
+        var early=open(player,node,id,91);
+        helper.assertTrue(!world.replayOnOpen(early),"A newly placed drum already had published data");
+        close(player,early);
+
+        helper.startSequence().thenWaitUntil(()->{
+            var view=entity.lastView();
+            helper.assertTrue(view!=null&&view.tank()!=null&&view.tank().nozzles().stream().anyMatch(n->n.entering()!=null),
+                    "Waiting for the published drum inlet stream");
+        }).thenExecute(()->{
+            var published=entity.lastView();
+            var nozzles=published.tank().nozzles();
+            helper.assertTrue(nozzles.size()==ports.size(),"A registered physical nozzle is missing");
+            var cell=new PhysicalFluidTopology.Position(level.dimension().location().toString(),nozzle.getX(),nozzle.getY(),nozzle.getZ());
+            var inlet=nozzles.stream().filter(n->n.cell().equals(cell)&&n.face().name().equals(face.name())).findFirst().orElseThrow();
+            helper.assertTrue(inlet.connected()&&inlet.sampled()&&inlet.entering()!=null&&inlet.leaving()==null,
+                    "The accepted inlet stream was assigned to the wrong nozzle or direction");
+            helper.assertTrue(nozzles.stream().filter(n->n!=inlet).noneMatch(FluidView.VesselNozzle::sampled),
+                    "An unpiped nozzle acquired an accepted sample");
+            var menu=open(player,node,id,92);
+            helper.assertTrue(world.replayOnOpen(menu),"Opening did not replay the cached nozzle view");
+            helper.assertTrue(world.deliveries(menu).isEmpty()&&entity.lastView()==published,"Opening triggered a scheduled publication");
+            close(player,menu);
+            level.removeBlock(pipe,false);
+            level.removeBlock(source,false);
+            var controller=ShapeRasterizer.layout(shape).controller();
+            EquipmentTestCleanup.remove(level,origin.offset(controller.x(),controller.y(),controller.z()));
+        }).thenWaitUntil(()->assertCleaned(helper,world,id,sourceId,pipeId)).thenSucceed();
     }
 
-    /** The certificate's no-flow and replaying status lines reach an open menu with its island's bucket once the island certifies. */
+    /** A change and an invalid form each carry their own scheduled outcome. */
+    @GameTest(template="empty",timeoutTicks=2000,batch="fluid-presentation-edit")
+    public static void aQueuedEditIsAcknowledgedOnTheFollowingBucket(GameTestHelper helper) {
+        var level=helper.getLevel();var world=FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        var pos=helper.absolutePos(new BlockPos(0,1,0));
+        level.setBlock(pos,ModBlocks.FLUID_PIPE.get().defaultBlockState(),3);
+        long id=identity(helper,pos);
+        var player=player(helper,"PresentationEdit",pos);
+        var menu=open(player,pos,id,71);
+        helper.startSequence()
+            .thenWaitUntil(()->helper.assertTrue(!world.deliveries(menu).isEmpty(),"Waiting for the initial publication"))
+            .thenExecute(()->{
+                var initial=world.registrations().get(id);
+                var c=FluidNetwork.Controls.from(initial);
+                String json=new Gson().toJson(new FluidNetwork.Controls(c.temperature(),c.pressure(),.04,c.roughness(),c.volumeFlow(),c.maximumAddedPressure(),c.composition()));
+                int before=world.deliveries(menu).size();
+                FluidNetwork.edit(new FluidNetwork.EditPayload(71,pos,id,initial.revision(),1,json),player);
+                FluidNetwork.edit(new FluidNetwork.EditPayload(71,pos,id,initial.revision(),2,"{}"),player);
+                helper.assertTrue(world.registrations().get(id).equals(initial),"An edit applied on the packet path");
+                helper.assertTrue(world.deliveries(menu).size()==before,"The edit handler delivered a reply");
+            })
+            .thenWaitUntil(()->{
+                var replies=world.deliveries(menu).stream().flatMap(d->d.replies().stream()).toList();
+                helper.assertTrue(replies.stream().anyMatch(r->r.command()==1&&r.state()==FluidPresentation.ReplyState.APPLIED),"Waiting for the applied command's reply");
+                helper.assertTrue(replies.stream().anyMatch(r->r.command()==2&&r.state()==FluidPresentation.ReplyState.REFUSED),"Waiting for the refused command's reply");
+            })
+            .thenExecute(()->{
+                var key=world.presentationKey(id);
+                for(var d:world.deliveries(menu))if(!d.replies().isEmpty())
+                    helper.assertTrue(d.tick()%FluidPresentation.BUCKET_TICKS==key%FluidPresentation.BUCKET_TICKS,"Reply delivered outside the device's publication bucket: "+d);
+                helper.assertTrue(world.registrations().get(id).device().geometry().diameter()==.04,"Invalid form changed the applied diameter");
+                close(player,menu);level.removeBlock(pos,false);
+            })
+            .thenWaitUntil(()->assertCleaned(helper,world,id))
+            .thenSucceed();
+    }
+
+    /** A device's steady status reaches an open menu with its island's bucket once the island certifies. */
     @GameTest(template="empty",timeoutTicks=12000,batch="fluid-presentation-status")
     public static void aCertifiedIslandsStatusLineArrivesWithItsBucket(GameTestHelper helper) {
         var level=helper.getLevel();var world=FluidWorldAuthority.find(level.getServer()).orElseThrow();
@@ -201,8 +212,8 @@ public final class FluidPresentationGameTests {
         helper.succeedWhen(()->{
             if(removed[0]){assertCleaned(helper,world,tankId);assertCleaned(helper,world,lineIds);return;}
             // The lone tank is placed, so it holds nothing (decision D54): its line reads "EMPTY: holds nothing / STEADY: ...".
-            var resting=world.deliveries(rest).stream().filter(d->d.status().startsWith("EMPTY: holds nothing / STEADY: no flow since")).findFirst();
-            var replaying=world.deliveries(steady).stream().filter(d->d.status().startsWith("STEADY: replaying")&&d.status().contains("kg/s since")&&d.status().contains(", next check at")).findFirst();
+            var resting=world.deliveries(rest).stream().filter(d->d.status().equals("EMPTY: holds nothing / STEADY: no flow")).findFirst();
+            var replaying=world.deliveries(steady).stream().filter(d->d.status().equals("STEADY")).findFirst();
             helper.assertTrue(resting.isPresent(),"Waiting for no flow on the lone tank's menu: "+world.deliveries(rest).stream().map(FluidPresentation.Delivery::status).reduce((x,y)->y).orElse("none"));
             helper.assertTrue(replaying.isPresent(),"Waiting for STEADY on the line's menu: "+world.deliveries(steady).stream().map(FluidPresentation.Delivery::status).reduce((x,y)->y).orElse("none"));
             // A certified island's view is previewed at its bucket (it materialises nothing): no lag.

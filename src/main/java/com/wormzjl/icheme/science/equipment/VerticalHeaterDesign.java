@@ -26,7 +26,7 @@ final class VerticalHeaterDesign extends UnitDesign {
         super(new Sizes(2.5, 12, .5,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 3, EquipmentShape.MAX_SUPPORT,
-                Orientation.VERTICAL, "radiant_diameter", "radiant_height", "heater_floor", false,
+                Orientation.VERTICAL, "radiant_diameter", null, "heater_floor", false,
                 1));
     }
 
@@ -38,6 +38,16 @@ final class VerticalHeaterDesign extends UnitDesign {
     @Override
     public int maxLength(double size) {
         return Math.min(ProcessUnit.MAX_RADIANT_HEIGHT, (int) Math.floor(2.75 * size + 1e-9));
+    }
+
+    @Override
+    public boolean fixedProportions() {
+        return true;
+    }
+
+    @Override
+    public int defaultLength(double size) {
+        return Math.min(maxLength(size), (int) Math.round(2 * size));
     }
 
     @Override

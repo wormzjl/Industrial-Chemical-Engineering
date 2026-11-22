@@ -344,6 +344,64 @@ class FiredHeaterFuelTest {
         assertEquals(0, inert.heat(), 1, "and does not burn");
     }
 
+    @Test
+    void theIsolatedReceiverDeliversOneRatedMinuteFromItsMethaneCharge() {
+        var burner = burners();
+        var receiver = FluidWorldAuthority.bufferedBurner(BURNERS, burner.position(), burner.ports(), burner.heat(),
+                FluidDeviceSpec.nitrogen(catalog).composition(), com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, 0);
+        var empty = receiver.spec().initialize(receiver.device(), model, () -> {});
+        assertTrue(empty.empty(), "construction adds an empty receiver");
+        double volume = empty.inventory().volume();
+        double[] charge = pure("Methane", Burners.RESERVE_FILL_TEMPERATURE, Burners.RESERVE_FILL_PRESSURE).totals();
+        for (int i = 0; i < charge.length; i++) charge[i] *= volume;
+        var fill = model.flashTP(Burners.RESERVE_FILL_TEMPERATURE, Burners.RESERVE_FILL_PRESSURE, charge, () -> {});
+        var inventory = new PassiveNetwork.Inventory(volume, charge, fill.internalEnergy(), fill.solids(), 1, false).withRigid(true);
+        var stock = new HashMap<Long, PassiveNetwork.Reservoir>();
+        stock.put(BURNERS, new PassiveNetwork.Reservoir(BURNERS, 0, fill, PassiveNetwork.NodeKind.RESERVOIR, inventory));
+        PhysicalRegistry.addBurnerSinks(List.of(receiver), stock, model);
+        var compiled = PhysicalFluidTopology.compile(List.of(receiver.device()), stock);
+        var graph = compiled.islands().getFirst().graph();
+        long sink = PhysicalFluidTopology.burnerSinkIdentity(BURNERS);
+        assertEquals(1, graph.pipes().size(), "the internal valve survives the fuel line's removal");
+        var rig = new Rig(new Islands(compile(fill).radiant(), graph));
+        rig.power();
+        var solver = new PassiveIntervalSolver(model);
+        var closed = solver.solve(graph, 20, PassiveIntervalSolver.Settings.defaults(), () -> {});
+        assertEquals(stock.get(BURNERS).inventory(), buffer(closed.graph()).inventory(), "Off holds the charge");
+        double rated = FiredHeaters.designFired(receiver);
+        int methane = model.components().indexOf("Methane");
+        double[] heating = FluidWorldAuthority.heatingValues(catalog, model);
+        double target = rated / (heating[methane] / model.molecularWeights()[methane]);
+        var plans = Map.of(BURNERS, new ShaftPlan(ShaftPlan.Kind.FUEL, target * Burners.MARGIN));
+        double consumed = 0, exported = 0, leastFired = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < 3; i++) {
+            var result = solver.solve(ShaftPlan.apply(graph, plans), 20, PassiveIntervalSolver.Settings.defaults(), () -> {});
+            assertEquals(20, result.advancedSeconds(), 1e-7, "the receiver advances to the scheduled horizon");
+            double burnt = result.boundaries().stream()
+                    .filter(b -> b.nodeId() == sink && b.kind() == ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE)
+                    .mapToDouble(b -> -b.moles()[methane]).sum();
+            assertTrue(burnt * heating[methane] / 20 >= rated * .995, "the receiver sustains rated heat each slice");
+            rig.heaters.booked(2, i * 400L, (i + 1) * 400L, result);
+            double fired = rig.heaters.view(BURNERS).fired();
+            assertEquals(burnt * heating[methane] / 20, fired, 1e-6, "burner heat comes from accepted fuel transfer");
+            leastFired = Math.min(leastFired, fired);
+            consumed += burnt;
+            exported -= result.boundaries().stream().filter(b -> b.nodeId() == sink).mapToDouble(ConservativeTransport.BoundaryTransfer::totalEnergyJoule).sum();
+            graph = result.graph();
+        }
+        var left = buffer(graph);
+        assertEquals(charge[methane], left.inventory().moles()[methane] + consumed, 1e-6, "methane delivered equals inventory loss");
+        assertEquals(fill.internalEnergy(), left.inventory().internalEnergy() + exported,
+                1e-6 * Math.max(1, Math.abs(fill.internalEnergy())), "sensible energy is conserved across the fuel boundary");
+        assertTrue(left.state().pressure() > Burners.PRESSURE, "the valve still has head after a rated minute");
+        System.out.printf(Locale.ROOT, "fuel reserve: %.3f m³, %.3f kg methane used, rated %.3f MW, delivered at least %.3f MW, final %.2f kPa%n",
+                volume, consumed * model.molecularWeights()[methane], rated / 1e6, leastFired / 1e6, left.state().pressure() / 1000);
+    }
+
+    private static PassiveNetwork.Reservoir buffer(PassiveNetwork graph) {
+        return graph.reservoirs().stream().filter(node -> node.id() == BURNERS).findFirst().orElseThrow();
+    }
+
     /**
      * A slice whose first step knows no flows (a fresh solver, a rebuilt island) plans the coil from one rate solve's flows
      * (open item O2): planned at no flow, the coil fired fully for that step and took about 10 % more than its duty and its fuel.

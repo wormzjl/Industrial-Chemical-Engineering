@@ -53,15 +53,10 @@ final class CoverageRender {
         int w = 464, h = 254;
         // The fluid device screen: every tab's tour and every Overview layout's, but the still's two (P1, P4b).
         for (var s : DeviceTourTest.samples()) {
-            if (s.page().startsWith("fluid_device.still")) continue;
-            var frame = new LinkedHashMap<>(DeviceTour.frame(w, h, s.tabs(), s.tab(), s.legend(), s.apply(), s.copy(), false));
-            var keys = FluidGuiLayout.titleKeys(w, true);
-            frame.put("title", TitleStrip.placeKeys(w, keys.size(), title(s.layout()), m).plate());
-            var labels = new LinkedHashMap<String, String>();
-            for (var tab : s.tabs()) labels.put("tab:" + tab, label(tab));
-            labels.put("title", title(s.layout()));
-            labels.put("current", "tab:" + s.tab());
-            tours.computeIfAbsent(s.page(), k -> new ArrayList<>()).add(new Page(s.name(), w, h, frame, s.door().apply(w), h - FluidGuiLayout.DOOR_FOOT, keys.get(1), keys.get(0), labels, "gui.icheme.fluid."));
+            if (List.of("fluid_device.still", "fluid_device.still_column").contains(s.page())) continue;
+            var pages = tours.computeIfAbsent(s.page(), k -> new ArrayList<>());
+            pages.add(device(s, w, h, m));
+            if (DeviceTourTest.panes(s, 304, 224).containsKey("overview:readings")) pages.add(device(s, 304, 224, m));
         }
         // The dialogs, the datasheet and the machine.
         add(tours, ScreenTours.GAUGE, ScreenToursTest.gauge(246 - 20, m), "Pressure gauge", false);
@@ -86,6 +81,23 @@ final class CoverageRender {
         System.out.println("P6 TOURS: " + sheets + " sheets");
     }
 
+    private static Page device(DeviceTourTest.Sample sample, int w, int h, Measure m) {
+        var frame = new LinkedHashMap<>(DeviceTour.frame(w, h, sample.tabs(), sample.tab(), sample.legend(),
+                sample.apply(), sample.copy(), false));
+        frame.putAll(DeviceTourTest.panes(sample, w, h));
+        var keys = FluidGuiLayout.titleKeys(w, true);
+        String title = sample.tab().equals("safety_valve") ? "Pressure safety valve" : title(sample.layout());
+        frame.put("title", TitleStrip.placeKeys(w, keys.size(), title, m).plate());
+        var labels = new LinkedHashMap<String, String>();
+        for (var tab : sample.tabs()) labels.put("tab:" + tab, label(tab));
+        labels.put("overview:diagram", "Diagram");
+        labels.put("overview:readings", "Readings");
+        labels.put("title", title);
+        labels.put("current", "tab:" + sample.tab());
+        var door = frame.containsKey("overview:readings") ? List.<Column>of() : sample.door().apply(w);
+        return new Page(sample.name(), w, h, frame, door, h - FluidGuiLayout.DOOR_FOOT, keys.get(1), keys.get(0), labels, "gui.icheme.fluid.");
+    }
+
     static Measure measure() {
         return new HeatDiagramRender.Java2dCanvas(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()).measure();
     }
@@ -94,9 +106,16 @@ final class CoverageRender {
         return switch (layout) {
             case CONVERTER -> "Fluid converter";
             case TOWER -> "Cooling tower";
-            case HEAT -> "Heat exchanger";
+            case COOLER -> "Air cooler";
+            case FURNACE -> "Fired heater";
+            case HEAT, EXCHANGER -> "Heat exchanger";
+            case KETTLE -> "Kettle reboiler";
             case PUMP_CURVE, MOVER -> "Pump";
+            case PRIME_MOVER -> "Gas turbine";
             case VALVE -> "Control valve";
+            case DIVERTER -> "Diverter valve";
+            case FILTER -> "Inline filter";
+            case EJECTOR -> "Steam ejector";
             case PIPE -> "Pipe";
             case VESSEL -> "Vertical drum";
             default -> "Batch still";
@@ -164,9 +183,9 @@ final class CoverageRender {
             // Apply stands over Copy where a tank shows both (the screen adds Apply last).
             if (key.equals("copy") && p.frame().containsKey("apply")) continue;
             if (key.equals("title")) skin.title(c, r.x() + 4, r.y() + 4, c.measure().cut(p.labels().getOrDefault("title", "Title"), r.w() - 8));
-            else if (key.equals("glass")) {
+            else if (key.equals("glass") || key.equals("figure")) {
                 var box = skin.well(c, r);
-                String text = "(the drawing)";
+                String text = key.equals("figure") ? "Diagram" : p.frame().containsKey("figure") ? "Composition" : "Display";
                 c.text(text, box.x() + (box.w() - c.measure().width(text)) / 2, box.y() + box.h() / 2 - 4, Palette.MUTED);
             } else if (key.equals("status")) skin.status(c, new Rect(r.x() + 2, r.y() + 3, r.w() - 4, 9), "RUNNING", Palette.ACCENT);
             else if (key.equals("units")) {
@@ -192,6 +211,11 @@ final class CoverageRender {
                 if (placed.row() instanceof Column.Field f) {
                     var s = placed.slots().get(f.key());
                     if (view.visible(s)) skin.field(c, view.onScreen(s), "", "", false);
+                } else if (placed.row() instanceof Column.Selector selector) {
+                    var s = placed.slots().get(selector.key());
+                    if (view.visible(s)) com.wormzjl.icheme.client.gui.common.kit.RotarySwitch.draw(c, skin, view.onScreen(s),
+                            new com.wormzjl.icheme.client.gui.common.kit.RotarySwitch.State(selector.on().latched(), false),
+                            selector.off().text(), selector.on().text(), false);
                 } else if (placed.row() instanceof Column.Buttons buttons)
                     for (var spec : buttons.buttons()) {
                         var s = placed.slots().get(spec.key());

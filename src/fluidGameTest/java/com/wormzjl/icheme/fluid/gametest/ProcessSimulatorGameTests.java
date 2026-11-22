@@ -85,7 +85,7 @@ public final class ProcessSimulatorGameTests {
 
     private static void send(ServerPlayer player, byte[] body) {
         var parts = SheetBody.parts(body);
-        for (int i = 0; i < parts.size(); i++) ProcessSimulatorNetwork.receive(player, new ProcessSimulatorNetwork.SheetPart(player.containerMenu.containerId, i, parts.size(), parts.get(i)));
+        for (int i = 0; i < parts.size(); i++) ProcessSimulatorNetwork.receive(player, new ProcessSimulatorNetwork.SheetPart(player.containerMenu.containerId, 0, i, parts.size(), parts.get(i)));
     }
 
     @GameTest(template = "empty", timeoutTicks = 20, batch = "simulator")
@@ -163,8 +163,8 @@ public final class ProcessSimulatorGameTests {
         helper.assertTrue(constructor.simulator(4).orElseThrow().listed().isEmpty(), "A design found where none is saved");
         var near = player(helper, "editor", AT);
         open(near, block, 1);
-        ProcessSimulatorNetwork.receive(near, new ProcessSimulatorNetwork.SaveDesign(1, com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(MaterialRuntime.active().presets().column(MaterialRuntime.active().presets().network().defaultColumnPreset()), MaterialRuntime.active()), ColumnComponents.Choices.DEFAULT));
-        ProcessSimulatorNetwork.receive(near, ProcessSimulatorNetwork.SendDesigns.of(1, sent()));
+        ProcessSimulatorNetwork.receive(near, new ProcessSimulatorNetwork.SaveDesign(1, 51, com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(MaterialRuntime.active().presets().column(MaterialRuntime.active().presets().network().defaultColumnPreset()), MaterialRuntime.active()), ColumnComponents.Choices.DEFAULT, null));
+        ProcessSimulatorNetwork.receive(near, ProcessSimulatorNetwork.SendDesigns.of(1, 53, sent()));
         close(near);
         helper.assertTrue(block.savedDesign().isPresent(), "Save design was not stored");
         var listed = constructor.simulator(4).orElseThrow().listed();
@@ -192,9 +192,9 @@ public final class ProcessSimulatorGameTests {
         var body = body();
         send(reader, body);
         helper.assertTrue(block.store().body().length == 0, "A reader's upload was stored");
-        ProcessSimulatorNetwork.receive(reader, new ProcessSimulatorNetwork.SaveDesign(2, com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(MaterialRuntime.active().presets().column(MaterialRuntime.active().presets().network().defaultColumnPreset()), MaterialRuntime.active()), ColumnComponents.Choices.DEFAULT));
+        ProcessSimulatorNetwork.receive(reader, new ProcessSimulatorNetwork.SaveDesign(2, 52, com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(MaterialRuntime.active().presets().column(MaterialRuntime.active().presets().network().defaultColumnPreset()), MaterialRuntime.active()), ColumnComponents.Choices.DEFAULT, null));
         helper.assertTrue(block.savedDesign().isEmpty(), "A reader's design was stored");
-        ProcessSimulatorNetwork.receive(reader, ProcessSimulatorNetwork.SendDesigns.of(2, sent()));
+        ProcessSimulatorNetwork.receive(reader, ProcessSimulatorNetwork.SendDesigns.of(2, 54, sent()));
         helper.assertTrue(block.listed().isEmpty(), "A reader's Send to block was stored");
         close(reader);
         helper.assertTrue(block.store().holder().equals(editor.getUUID()), "A reader's close freed the sheet");
@@ -208,7 +208,7 @@ public final class ProcessSimulatorGameTests {
         var block = place(helper, AT);
         var editor = player(helper, "editor", AT);
         open(editor, block, 5);
-        var part = new ProcessSimulatorNetwork.SheetPart(6, 0, 1, body());
+        var part = new ProcessSimulatorNetwork.SheetPart(6, 55, 0, 1, body());
         ProcessSimulatorNetwork.receive(editor, part);
         helper.assertTrue(block.store().body().length == 0, "An upload for another screen was stored");
         var far = helper.absolutePos(AT).above(200);
@@ -232,7 +232,7 @@ public final class ProcessSimulatorGameTests {
         send(editor, body);
         send(editor, new byte[100]);
         send(editor, SheetBody.pack("not json".getBytes(), new byte[0]));
-        ProcessSimulatorNetwork.receive(editor, new ProcessSimulatorNetwork.SheetPart(1, 0, SheetBody.MAX_PARTS + 1, new byte[10]));
+        ProcessSimulatorNetwork.receive(editor, new ProcessSimulatorNetwork.SheetPart(1, 56, 0, SheetBody.MAX_PARTS + 1, new byte[10]));
         helper.assertTrue(java.util.Arrays.equals(body, block.store().body()), "A bad upload moved the stored sheet");
         close(editor);
         helper.succeed();

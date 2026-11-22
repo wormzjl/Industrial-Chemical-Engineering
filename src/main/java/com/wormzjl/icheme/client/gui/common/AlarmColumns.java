@@ -44,12 +44,18 @@ public final class AlarmColumns {
 
     /** The door's rows: the widget rows first, the texts that follow the plant last. */
     public static List<Column.Row> rows(View v, BiFunction<String, Object[], String> text) {
+        return rows(v, true, text);
+    }
+
+    public static List<Column.Row> rows(View v, boolean canEdit, BiFunction<String, Object[], String> text) {
         java.util.function.Function<String, String> t = k -> text.apply(k, new Object[0]);
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Group(t.apply("alarm_beacon.settings"), null, List.of(
                 new Column.Line(t.apply("alarm_beacon.name"), Palette.TEXT),
                 new Column.Wide("name", t.apply("alarm_beacon.name")),
-                new Column.Buttons(List.of(key("off", t.apply("control.off"), !v.enabled()), key("on", t.apply("control.on"), v.enabled()))))));
+                new Column.Selector(t.apply("alarm_beacon.settings"),
+                        new Column.Button("off", t.apply("control.off"), canEdit && v.enabled(), null, !v.enabled()),
+                        new Column.Button("on", t.apply("control.on"), canEdit && !v.enabled(), null, v.enabled())))));
         rows.add(new Column.Group(t.apply("alarm_beacon.source"), v.anyAlarm() ? t.apply("alarm_beacon.any_alarm") : null, List.of(
                 new Column.Buttons(List.of(
                         key("source:input", t.apply("alarm_beacon.source.input"), !v.anyAlarm()),
@@ -78,8 +84,12 @@ public final class AlarmColumns {
 
     /** The choices page: a page of the inputs on the beacon's cable, the chosen one marked, its page keys and Back. */
     public static List<Column.Row> choices(List<ControlColumns.Choice> choices, int page, int pages, BiFunction<String, Object[], String> text) {
+        return choices(choices, page, page, pages, text);
+    }
+
+    public static List<Column.Row> choices(List<ControlColumns.Choice> choices, int page, int requested, int pages, BiFunction<String, Object[], String> text) {
         var rows = new ArrayList<Column.Row>(ControlColumns.choices(text.apply("alarm_beacon.input", new Object[0]), choices, text));
-        rows.addAll(ControlColumns.navigation(page, pages, "inputs", text));
+        rows.addAll(ControlColumns.navigation(page, requested, pages, "inputs", text));
         return List.copyOf(rows);
     }
 }

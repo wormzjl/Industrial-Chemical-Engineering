@@ -6,6 +6,7 @@ import com.wormzjl.icheme.client.gui.common.kit.HeldDraws;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.Sprite;
 import java.util.ArrayList;
@@ -86,9 +87,14 @@ class FrameBatchDrawsTest {
         c.clip(new Rect(8, DialogColumns.TOP, s.width() - 16, s.height() - DialogColumns.TOP - DialogColumns.FOOTER));
         column.draw(c, 0, skin);
         c.unclip();
-        for (var p : column.rows())
-            if (p.row() instanceof Column.Buttons b)
+        for (var p : column.rows()) {
+            if (p.row() instanceof Column.Buttons b) {
                 for (var spec : b.buttons()) skin.button(c, p.slots().get(spec.key()), spec.text(), Skin.Press.REST, false);
+            } else if (p.row() instanceof Column.Selector selector) {
+                RotarySwitch.draw(c, skin, p.slots().get(selector.key()), selector.state(true),
+                        selector.off().text(), selector.on().text(), false);
+            }
+        }
         if (s.footer() > 0) for (var r : DialogColumns.footer(s.width(), s.height(), s.footer())) skin.button(c, r, "Save", Skin.Press.REST, false);
     }
 

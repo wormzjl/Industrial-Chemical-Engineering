@@ -18,10 +18,13 @@ import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.plant.still.BatchStill;
 import com.wormzjl.icheme.science.fluid.network.Burners;
 import com.wormzjl.icheme.science.fluid.network.Flare;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -426,6 +429,7 @@ public final class FxSources {
          */
         static final double PULSE = .35, LOAD_RISE = .1, DARK_SECONDS = 4, DARK_SOOT = .55;
         private final boolean engine;
+        private final @Nullable BlockPos exhaustPipe;
         private double lastFiring = -1, darkUntil = Double.NEGATIVE_INFINITY;
         private final @Nullable Exits exits;
         private final double @Nullable [] at;
@@ -437,6 +441,7 @@ public final class FxSources {
             engine = cell.shape() != null && cell.shape().kind() == com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.COMBUSTION_ENGINE;
             exits = Exits.of(this, named("stack_top_"));
             at = exits == null ? null : exits.centroid();
+            exhaustPipe = engine && at != null ? BlockPos.containing(at[0], at[1], at[2]) : null;
             if (exits == null) return;
             var local = exits.local(at);
             plume = new Plume(this, "heater_plume", FxKind.PLUME, at, local, seed);
@@ -448,7 +453,11 @@ public final class FxSources {
         void aim(FluidNetwork.HeaterFlue s, ClientLevel level, FxWind.Wind wind, double now) {
             if (exits == null || plume == null || smoke == null || haze == null || at == null) return;
             double t = s.stackTemperature(), w = s.waterShare(), u = wind.speed(), d = exits.diameter(), reach = exits.reach(at);
-            double exit = PlumeModel.exitVelocity(s.flueFlow(), t, w, exits.area()), ratio = exit / Math.max(u, .1);
+            var connection = exhaustPipe == null ? null : level.getBlockState(exhaustPipe);
+            boolean ducted = connection != null && connection.getBlock() instanceof FluidDeviceBlock pipe
+                    && pipe.kind() == TopologyCompiler.Kind.PIPE && connection.getValue(FluidDeviceBlock.connection(Direction.DOWN));
+            double exit = ducted ? 0 : PlumeModel.exitVelocity(s.flueFlow(), t, w, exits.area());
+            double ratio = exit / Math.max(u, .1);
             var ambient = FxAmbient.at(level, BlockPos.containing(at[0], at[1], at[2]), 0);
             double[] visible = exit > 0 ? PlumeModel.visible(d, t - 273.15, w, ambient.celsius(), ambient.humidity()) : new double[3];
             int n = exits.world().length;

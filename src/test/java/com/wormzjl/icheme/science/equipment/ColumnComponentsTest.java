@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ReboilerDuty;
 import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.column.v3.V3TestInputs;
+import com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsSummary;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Choices;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Pump;
@@ -94,6 +95,25 @@ class ColumnComponentsTest {
         var unknown = assertThrows(IllegalArgumentException.class, () -> ColumnComponents.named("AIR_COOLER", "STANDARD", List.of("JET"), false, false));
         assertTrue(unknown.getMessage().startsWith("pumparound pump 1"), unknown.getMessage());
         assertEquals(List.of(Pump.STANDARD, Pump.IN_LINE), Choices.DEFAULT.withPumparoundPump(1, Pump.IN_LINE).pumparoundPumps());
+    }
+
+    @Test
+    void cleanHydraulicsRequireAnAcceptedResultAtTheBuiltDiameterAndDesignInput() {
+        var draft = crude().withColumnDiameter(7.9);
+        var built = draft.withColumnDiameter(8);
+        var summary = new V3TrayHydraulicsSummary(8, 23_000, 575, .72, 13, true, 0, 240, 460);
+        var reference = ColumnOperatingPoint.DesignHydraulics.matching(draft, built, summary);
+        assertEquals(new ColumnOperatingPoint.DesignHydraulics(8, 23_000, .72, 14), reference);
+        var saved = ColumnDesign.of(draft, Choices.DEFAULT, reference);
+        assertEquals(reference, saved.trays().operating().hydraulicsAt(saved.diameter()));
+        assertNull(saved.trays().operating().hydraulicsAt(7.5));
+        assertNull(ColumnDesign.of(draft, Choices.DEFAULT).trays().operating().hydraulicsAt(saved.diameter()));
+        assertNull(ColumnDesign.of(built.withColumnDiameter(7.5), Choices.DEFAULT, reference).trays().operating().hydraulics());
+        assertNull(ColumnOperatingPoint.DesignHydraulics.matching(draft, draft,
+                new V3TrayHydraulicsSummary(7.9, 23_000, 575, .72, 13, true, 0, 240, 460)));
+        assertNull(ColumnOperatingPoint.DesignHydraulics.matching(draft, built, null));
+        var edited = with(built, built.topPressurePascal(), 0, 3, built.sideDraws(), built.steamFeeds());
+        assertNull(ColumnOperatingPoint.DesignHydraulics.matching(edited, built, summary));
     }
 
     /** S3b: member counts fit the designed pumparounds (a further cooler one unit), stay in 1 to {@code MAX_UNITS}, and a design without them reads one unit a step. */

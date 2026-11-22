@@ -225,13 +225,48 @@ public final class ValveGeometry {
         for(int i=0;i<4;i++)bar(mesh,plus(CENTRE,plus(scale(stem,seat+.18+((i&1)==0?-.10:.10)),scale(run,(i&2)==0?-.04:.04))),normal,stem,.02,.02,plate+PLATE,plate+PLATE+STANDOFF,0,Material.BOLT);
         var positioner=new Frame(plus(CENTRE,plus(scale(stem,seat+.18),scale(normal,shift))),normal,run);
         positioner(mesh,positioner,.12,.13,.03,.20,.03,Material.SERVICE_CASE);
-        positioner(mesh,positioner,.109,.119,.20,.209,.025,Material.SERVICE_COVER);
+        positioner(mesh,positioner,.109,.119,.20,.209,.025,Material.VALVE_POSITIONER_COVER);
         // The feedback lever from the stem's coupling to the positioner's back, outside the plate.
         double lever=seat+.20*yoke;
         mesh.bar(plus(CENTRE,plus(scale(stem,lever),scale(run,Math.max(.013,.035*od)))),plus(CENTRE,plus(scale(stem,lever),plus(scale(normal,plate+PLATE+STANDOFF),scale(run,.075)))),.012,stem,Material.FLANGE);
         if(!accessory)arms(mesh,key,h,od,PipeSizes.sides(od));
     }
-    private static void positioner(Mesh mesh,Frame frame,double width,double height,double back,double front,double radius,Material material){var a=new ArrayList<double[]>();var b=new ArrayList<double[]>();var vertical=cross(frame.axis(),frame.ref());for(double[] corner:new double[][]{{width-radius,height-radius,0},{-width+radius,height-radius,Math.PI/2},{-width+radius,-height+radius,Math.PI},{width-radius,-height+radius,3*Math.PI/2}})for(int j=0;j<2;j++){double angle=corner[2]+j*Math.PI/2;var offset=plus(scale(frame.ref(),corner[0]+radius*DeterministicMath.cos(angle)),scale(vertical,corner[1]+radius*DeterministicMath.sin(angle)));a.add(plus(frame.along(back),offset));b.add(plus(frame.along(front),offset));}mesh.flat(a,neg(frame.axis()),material);mesh.flat(b,frame.axis(),material);for(int i=0;i<a.size();i++)mesh.add(List.of(a.get(i),a.get((i+1)%a.size()),b.get((i+1)%a.size()),b.get(i)),frame.along((back+front)/2),FLAT,material,null,null);}
+    private static void positioner(
+            Mesh mesh, Frame frame, double width, double height, double back, double front,
+            double radius, Material frontMaterial) {
+        var rear = new ArrayList<double[]>();
+        var face = new ArrayList<double[]>();
+        var vertical = frame.side();
+        var frontCentre = frame.along(front);
+        double[][] corners = {
+                {width - radius, height - radius, 0}, {-width + radius, height - radius, Math.PI / 2},
+                {-width + radius, -height + radius, Math.PI}, {width - radius, -height + radius, 3 * Math.PI / 2}
+        };
+        for (var corner : corners) {
+            for (int j = 0; j < 2; j++) {
+                double angle = corner[2] + j * Math.PI / 2;
+                var offset = plus(
+                        scale(frame.ref(), corner[0] + radius * DeterministicMath.cos(angle)),
+                        scale(vertical, corner[1] + radius * DeterministicMath.sin(angle)));
+                rear.add(plus(frame.along(back), offset));
+                face.add(plus(frontCentre, offset));
+            }
+        }
+        mesh.flat(rear, neg(frame.axis()), Material.SERVICE_CASE);
+        if (frontMaterial == Material.VALVE_POSITIONER_COVER) {
+            mesh.flat(face, frame.axis(), frontMaterial,
+                    new Uv(frontCentre, frame.ref(), width, 2 * width),
+                    new Uv(frontCentre, vertical, height, 2 * height));
+        } else {
+            mesh.flat(face, frame.axis(), frontMaterial);
+        }
+        var inside = frame.along((back + front) / 2);
+        for (int i = 0; i < rear.size(); i++) {
+            int next = (i + 1) % rear.size();
+            mesh.add(List.of(rear.get(i), rear.get(next), face.get(next), face.get(i)),
+                    inside, FLAT, Material.SERVICE_CASE, null, null);
+        }
+    }
 
     /** A placed valve block's own flanged arms to both ends of its run, from the casting's end faces at {@code half}. */
     private static void arms(Mesh mesh,LineGeometry.Key key,double half,double od,int sides) {

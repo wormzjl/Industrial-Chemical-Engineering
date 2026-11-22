@@ -33,13 +33,14 @@ public final class ControlNetwork {
                 ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, path));
     }
 
-    public record Edit(int menu, UUID panel, long revision, ControlSettings settings)
+    public record Edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings)
             implements CustomPacketPayload {
         public static final Type<Edit> TYPE = ControlNetwork.type("control_edit");
         public static final StreamCodec<RegistryFriendlyByteBuf, Edit> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
                             b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
                             b.writeUUID(p.panel);
                             b.writeLong(p.revision);
                             b.writeNbt(p.settings.save());
@@ -47,6 +48,7 @@ public final class ControlNetwork {
                         b ->
                                 new Edit(
                                         b.readVarInt(),
+                                        b.readVarLong(),
                                         b.readUUID(),
                                         b.readLong(),
                                         ControlSettings.load(Objects.requireNonNull(b.readNbt()))));
@@ -112,13 +114,14 @@ public final class ControlNetwork {
         }
     }
 
-    /** A DCS's column command (W6.2): Start, Stop or the set points, queued like a controller edit. */
-    public record ColumnCommand(int menu, ColumnCommands.Command command) implements CustomPacketPayload {
+    /** A DCS's column command and its request number within the menu. */
+    public record ColumnCommand(int menu, long sequence, ColumnCommands.Command command) implements CustomPacketPayload {
         public static final Type<ColumnCommand> TYPE = ControlNetwork.type("control_column_command");
         public static final StreamCodec<RegistryFriendlyByteBuf, ColumnCommand> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
                             b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
                             b.writeVarLong(p.command.host());
                             b.writeEnum(p.command.action());
                             b.writeVarInt(p.command.values().size());
@@ -126,12 +129,13 @@ public final class ControlNetwork {
                         },
                         b -> {
                             int menu = b.readVarInt();
+                            long sequence = b.readVarLong();
                             long host = b.readVarLong();
                             var action = b.readEnum(ColumnCommands.Action.class);
                             int n = Wire.count(b, ColumnCommands.Command.MAX_VALUES, Double.BYTES, "set point value");
                             var values = new ArrayList<Double>();
                             for (int i = 0; i < n; i++) values.add(b.readDouble());
-                            return new ColumnCommand(menu, new ColumnCommands.Command(host, action, values));
+                            return new ColumnCommand(menu, sequence, new ColumnCommands.Command(host, action, values));
                         });
 
         @Override
@@ -140,13 +144,14 @@ public final class ControlNetwork {
         }
     }
 
-    /** A DCS's converter command (batch 2026-11-12-fluid-conversion, W4): a mode, a rate, a deadband or the thresholds, queued like a controller edit. */
-    public record ConverterCommand(int menu, ConverterCommands.Command command) implements CustomPacketPayload {
+    /** A DCS's converter command and its request number within the menu. */
+    public record ConverterCommand(int menu, long sequence, ConverterCommands.Command command) implements CustomPacketPayload {
         public static final Type<ConverterCommand> TYPE = ControlNetwork.type("control_converter_command");
         public static final StreamCodec<RegistryFriendlyByteBuf, ConverterCommand> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
                             b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
                             b.writeVarLong(p.command.host());
                             b.writeEnum(p.command.action());
                             b.writeEnum(p.command.mode() == null ? com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode.OFF : p.command.mode());
@@ -154,12 +159,13 @@ public final class ControlNetwork {
                         },
                         b -> {
                             int menu = b.readVarInt();
+                            long sequence = b.readVarLong();
                             long host = b.readVarLong();
                             var action = b.readEnum(ConverterCommands.Action.class);
                             var mode = b.readEnum(com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode.class);
                             var values = new ArrayList<Double>();
                             for (int i = 0; i < ConverterCommands.Command.count(action); i++) values.add(b.readDouble());
-                            return new ConverterCommand(menu, new ConverterCommands.Command(host, action, mode, values));
+                            return new ConverterCommand(menu, sequence, new ConverterCommands.Command(host, action, mode, values));
                         });
 
         @Override
@@ -169,13 +175,14 @@ public final class ControlNetwork {
     }
 
     // The alarm beacon (batch 2026-11-15-fluid-interfaces, W9): its settings edit and its view.
-    public record AlarmEdit(int menu, UUID alarm, long revision, com.wormzjl.icheme.runtime.control.AlarmSettings settings)
+    public record AlarmEdit(int menu, long sequence, UUID alarm, long revision, com.wormzjl.icheme.runtime.control.AlarmSettings settings)
             implements CustomPacketPayload {
         public static final Type<AlarmEdit> TYPE = ControlNetwork.type("alarm_edit");
         public static final StreamCodec<RegistryFriendlyByteBuf, AlarmEdit> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
                             b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
                             b.writeUUID(p.alarm);
                             b.writeLong(p.revision);
                             b.writeNbt(p.settings.save());
@@ -183,6 +190,7 @@ public final class ControlNetwork {
                         b ->
                                 new AlarmEdit(
                                         b.readVarInt(),
+                                        b.readVarLong(),
                                         b.readUUID(),
                                         b.readLong(),
                                         com.wormzjl.icheme.runtime.control.AlarmSettings.load(Objects.requireNonNull(b.readNbt()))));
@@ -219,14 +227,14 @@ public final class ControlNetwork {
                 (p, c) -> {
                     if (c.player() instanceof ServerPlayer player
                             && player.containerMenu instanceof ControlPanelMenu menu
-                            && menu.containerId == p.menu
-                            && menu.stillValid(player))
+                            && menu.containerId == p.menu)
                         FluidWorldAuthority.find(player.server)
                                 .ifPresent(
                                         w ->
                                                 w.controls()
                                                         .edit(
                                                                 menu,
+                                                                p.sequence,
                                                                 p.panel,
                                                                 p.revision,
                                                                 p.settings));
@@ -238,11 +246,13 @@ public final class ControlNetwork {
                     if (c.player() instanceof ServerPlayer player
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
-                            && menu.stillValid(player)) menu.browse(p.controllers, p.devices);
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().browse(menu, p.controllers, p.devices));
                     else if (c.player() instanceof ServerPlayer player
                             && player.containerMenu instanceof AlarmBeaconMenu menu
                             && menu.containerId == p.menu
-                            && menu.stillValid(player)) menu.browse(p.devices);
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().browse(menu, p.devices));
                 });
         r.playToServer(
                 ColumnSelect.TYPE,
@@ -263,7 +273,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.stillValid(player))
-                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().column(menu, p.command));
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().column(menu, p.sequence, p.command));
                 });
         r.playToServer(
                 ConverterCommand.TYPE,
@@ -271,9 +281,8 @@ public final class ControlNetwork {
                 (p, c) -> {
                     if (c.player() instanceof ServerPlayer player
                             && player.containerMenu instanceof ControlPanelMenu menu
-                            && menu.containerId == p.menu
-                            && menu.stillValid(player))
-                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().converter(menu, p.command));
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().converter(menu, p.sequence, p.command));
                 });
         // The alarm beacon (W9): its edit, its page of input choices (Browse: devices is the page) and its view.
         r.playToServer(
@@ -282,9 +291,8 @@ public final class ControlNetwork {
                 (p, c) -> {
                     if (c.player() instanceof ServerPlayer player
                             && player.containerMenu instanceof AlarmBeaconMenu menu
-                            && menu.containerId == p.menu
-                            && menu.stillValid(player))
-                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().edit(menu, p.alarm, p.revision, p.settings));
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().edit(menu, p.sequence, p.alarm, p.revision, p.settings));
                 });
         r.playToClient(
                 AlarmView.TYPE,
@@ -309,20 +317,20 @@ public final class ControlNetwork {
         PacketDistributor.sendToPlayer(p, new View(menu, panel, data));
     }
 
-    public static void edit(int menu, UUID panel, long revision, ControlSettings settings) {
-        PacketDistributor.sendToServer(new Edit(menu, panel, revision, settings));
+    public static void edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings) {
+        PacketDistributor.sendToServer(new Edit(menu, sequence, panel, revision, settings));
     }
 
     public static void selectColumn(int menu, long host) {
         PacketDistributor.sendToServer(new ColumnSelect(menu, host));
     }
 
-    public static void column(int menu, ColumnCommands.Command command) {
-        PacketDistributor.sendToServer(new ColumnCommand(menu, command));
+    public static void column(int menu, long sequence, ColumnCommands.Command command) {
+        PacketDistributor.sendToServer(new ColumnCommand(menu, sequence, command));
     }
 
-    public static void converter(int menu, ConverterCommands.Command command) {
-        PacketDistributor.sendToServer(new ConverterCommand(menu, command));
+    public static void converter(int menu, long sequence, ConverterCommands.Command command) {
+        PacketDistributor.sendToServer(new ConverterCommand(menu, sequence, command));
     }
 
     public static void browse(int menu, int controllers, int devices) {
@@ -333,7 +341,7 @@ public final class ControlNetwork {
         PacketDistributor.sendToPlayer(p, new AlarmView(menu, alarm, data));
     }
 
-    public static void editAlarm(int menu, UUID alarm, long revision, com.wormzjl.icheme.runtime.control.AlarmSettings settings) {
-        PacketDistributor.sendToServer(new AlarmEdit(menu, alarm, revision, settings));
+    public static void editAlarm(int menu, long sequence, UUID alarm, long revision, com.wormzjl.icheme.runtime.control.AlarmSettings settings) {
+        PacketDistributor.sendToServer(new AlarmEdit(menu, sequence, alarm, revision, settings));
     }
 }

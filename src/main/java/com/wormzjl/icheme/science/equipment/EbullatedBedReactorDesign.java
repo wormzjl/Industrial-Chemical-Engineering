@@ -173,6 +173,7 @@ final class EbullatedBedReactorDesign extends UnitDesign {
 
     @Override
     void build(ProcessUnit u) {
+        var pipework = u.mesh.pipework();
         double d = u.shape.diameter(), r = d / 2, shell = r + wall(d), wall = shell + insulation(d), skirt = shell;
         int length = (int) u.shape.tangentLength(), s = u.shape.support();
         double yB = s, yT = s + length;
@@ -246,9 +247,9 @@ final class EbullatedBedReactorDesign extends UnitDesign {
 
         // ---- The suction: the forged neck from the pole, its heavy flange pair (the joint taking the head's growth), the spool.
         double tjs = Math.max(.03, .3 * ods), yNs = yP - .2, js = yNs - tjs - .005;
-        u.mesh.prism(up, .62 * ods, yNs, yP + .15, ProcessUnit.sides(1.24 * ods), Material.SHELL);
+        pipework.prism(up, .62 * ods, yNs, yP + .15, ProcessUnit.sides(1.24 * ods), Material.SHELL);
         u.heavyJoint(up, ods, js);
-        u.mesh.prism(up, ods / 2, yC + .15, js - .005 - tjs, ProcessUnit.sides(ods), Material.PIPE);
+        pipework.prism(up, ods / 2, yC + .15, js - .005 - tjs, ProcessUnit.sides(ods), Material.PIPE);
         u.solids.add(Solid.rod(axis, 1, yC + .15, yNs, ods / 2, 0));
         u.solids.add(Solid.rod(axis, 1, js - .005 - tjs, js + .005 + tjs, .95 * ods, 0));
 
@@ -256,8 +257,8 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         int nd = ProcessUnit.sides(odd);
         double yD = (yJ + tj + yC) / 2, xBend = a + off - odd;
         var along = Frame.of(new double[]{0, yD, a}, 0, 1);
-        u.mesh.frustum(along, .62 * odd, odd / 2, a + dc / 2 - .05, a + dc / 2 + .12, nd, Material.MACHINE);
-        u.mesh.prism(along, odd / 2, a + dc / 2 + .12, xBend, nd, Material.PIPE);
+        pipework.frustum(along, .62 * odd, odd / 2, a + dc / 2 - .05, a + dc / 2 + .12, nd, Material.MACHINE);
+        pipework.prism(along, odd / 2, a + dc / 2 + .12, xBend, nd, Material.PIPE);
         u.elbow(new double[]{xBend, yD, a}, new double[]{1, 0, 0}, UP, odd, odd / 2, nd, 6, Material.PIPE);
         plenumLine(u, a, a + off, a, yB, shell, odd, yD + odd);
         u.solids.add(Solid.rod(new double[]{0, yD, a}, 0, a + dc / 2 - .05, xBend, .62 * odd, 0));
@@ -267,7 +268,7 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         // through the front and back openings.
         double xF = a - offF;
         plenumLine(u, a, xF, a, yB, shell, odc, PORT_ROW);
-        u.mesh.sphere(new double[]{xF, PORT_ROW, a}, .55 * odc, ProcessUnit.sides(odc), Material.PIPE);
+        pipework.sphere(new double[]{xF, PORT_ROW, a}, .55 * odc, ProcessUnit.sides(odc), Material.PIPE);
         double corner = skirt + EquipmentShape.BASE_RING + .15, zFeed = Math.floor(a - corner), zH2 = Math.ceil(a + corner);
         u.nozzles.add(new Nozzle(Role.FEED, new double[]{xF, PORT_ROW, a}, 2, -1, a - zFeed, PipeSizes.od(odF, .1, odF), 0));
         u.nozzles.add(new Nozzle(Role.HYDROGEN, new double[]{xF, PORT_ROW, a}, 2, 1, zH2 - a, PipeSizes.od(odH, .1, odH), 0));
@@ -296,8 +297,8 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         // collides as a ring sector.
         double rhoC = .8 * shell, yHc = yB - rise(shell, rhoC), yL = yHc - .75, yIn = yV1 + rv / 2 - .05;
         var cf = Frame.of(around(a, a, rhoC, tw, 0), 1, 1);
-        u.mesh.prism(cf, .07, yHc - .2, yHc + .1, 12, Material.SHELL);
-        u.mesh.cylinder(cf, .11, yHc - .24, yHc - .2, 12, Material.FLANGE);
+        pipework.prism(cf, .07, yHc - .2, yHc + .1, 12, Material.SHELL);
+        pipework.cylinder(cf, .11, yHc - .24, yHc - .2, 12, Material.FLANGE);
         double[] c0 = around(a, a, rhoC, tw, yHc - .24), c1 = around(a, a, rhoC, tw, yL), c2 = {xv, yL, zv}, c3 = {xv, yIn, zv};
         u.line(.05, Material.PIPE, c0, c1, c2, c3);
         u.solids.add(Solid.rod(new double[]{c0[0], 0, c0[2]}, 1, yL - .05, yHc - .24, .05, 0));
@@ -360,8 +361,8 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         u.mesh.prism(af, rv, yA0, yA1, nv, Material.SHELL);
         u.mesh.head(af, rv, yA1, rv / 2, nv, Material.HEAD);
         u.mesh.head(Frame.of(new double[]{a, 0, a + rhoA}, 1, -1), rv, -yA0, rv / 2, nv, Material.HEAD);
-        u.mesh.prism(af, .07, yHa - .1, yHa + .2, 12, Material.SHELL);
-        u.mesh.cylinder(af, .11, yHa + .2, yHa + .24, 12, Material.FLANGE);
+        pipework.prism(af, .07, yHa - .1, yHa + .2, 12, Material.SHELL);
+        pipework.cylinder(af, .11, yHa + .2, yHa + .24, 12, Material.FLANGE);
         u.line(.05, Material.PIPE, new double[]{a, yHa + .24, a + rhoA}, new double[]{a, yA0 - rv / 2 + .05, a + rhoA});
         u.valve(a, yHa + .5, a + rhoA, .05, new double[]{1, 0, 0});
         for (int k = 0; k < 4; k++) {
@@ -410,9 +411,9 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         double rho = Math.sqrt((x - a) * (x - a) + (z - a) * (z - a)), rn = .62 * od, tf = Math.max(.03, .3 * od);
         double yN = yB - rise(shell, Math.max(0, rho - rn)) - .2, station = yN - tf - .005, low = station - .005 - tf, inside = yB - rise(shell, rho + rn) + .1;
         var f = Frame.of(new double[]{x, 0, z}, 1, 1);
-        u.mesh.prism(f, rn, yN, inside, ProcessUnit.sides(2 * rn), Material.SHELL);
+        u.mesh.pipework().prism(f, rn, yN, inside, ProcessUnit.sides(2 * rn), Material.SHELL);
         u.heavyJoint(f, od, station);
-        if (low > foot + .01) u.mesh.prism(f, od / 2, foot, low, ProcessUnit.sides(od), Material.PIPE);
+        if (low > foot + .01) u.mesh.pipework().prism(f, od / 2, foot, low, ProcessUnit.sides(od), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, foot, yN, od / 2, 0));
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, low, yN, .95 * od, 0));
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, yN, inside - .1, rn, 0));

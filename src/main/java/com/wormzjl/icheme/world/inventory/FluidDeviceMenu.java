@@ -2,8 +2,12 @@ package com.wormzjl.icheme.world.inventory;
 
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.registry.ModMenus;
+import com.wormzjl.icheme.runtime.fluid.Converters;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.runtime.fluid.FluidPresentation;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,11 +29,15 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     /** How far from {@code position} the player may stand: {@link #REACH} for a block, more for a drum, whose node is one of many cells. */
     private final double reach;
     private final ServerPlayer serverPlayer;
-    private long lastEditTick=Long.MIN_VALUE;
+    private static long commandSequence;
+    private long firstOwnRevision=-1,lastOwnRevision=-1,lastCommand;
+    private long draftRevision=-1;
+    private FluidNetwork.Controls lastDraft;
+    private Converters.Settings publishedConverter, submittedConverter;
+    private long converterSequence;
     private FluidNetwork.MenuData clientData;
     private FluidNetwork.StaticData staticData;
-    private String message="";
-    private long messageRevision;
+    private final List<FluidPresentation.Reply> replies=new ArrayList<>();
     /** The client's menu: shows the last state delivered for this device, if this session has one, until its first bucket. */
     public FluidDeviceMenu(int id,Inventory inventory,RegistryFriendlyByteBuf buffer) {
         this(id,inventory,buffer.readBlockPos(),buffer.readLong(),buffer.readBoolean(),buffer.readDouble());
@@ -51,17 +59,61 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     /** The server player this menu belongs to, or null on the client. */
     public ServerPlayer serverPlayer(){return serverPlayer;}
     public FluidNetwork.MenuData clientData(){return clientData;}
-    public String message(){return message;}
-    public long messageRevision(){return messageRevision;}
     /** Client: the static payload of a bucket; the live payload that follows it is joined with it. */
     public void acceptStatic(FluidNetwork.StaticData data){staticData=data;}
-    /** Client: the live payload of a bucket, with the engine's reply to this player's inputs when it has one. */
+    /** Client: the live snapshot of a bucket. */
     public void acceptLive(FluidNetwork.LiveData live) {
         if(staticData==null)return;
         var data=FluidNetwork.MenuData.of(staticData,live);clientData=data;FluidNetwork.remember(identity,data);
-        if(!live.message().isEmpty()){message=live.message();messageRevision++;}
     }
-    public boolean admitEdit(long tick){if(lastEditTick!=Long.MIN_VALUE&&tick-lastEditTick<5)return false;lastEditTick=tick;return true;}
+    /** Client-thread request identity, shared across successive screens. */
+    public long nextCommand(){return ++commandSequence;}
+    /** A positive command ID is unique to this open menu's ordered request stream. */
+    public boolean acceptsCommand(long command){
+        if(command<=lastCommand)return command==0;
+        lastCommand=command;
+        return true;
+    }
+    public void acceptReplies(List<FluidPresentation.Reply> received){replies.addAll(received);}
+    public List<FluidPresentation.Reply> takeReplies(){
+        if(replies.isEmpty())return List.of();
+        var received=List.copyOf(replies);
+        replies.clear();
+        return received;
+    }
+    /**
+     * A reader can submit again from its last view while its own commands move the registration. An intervening edit
+     * from another source ends that sequence, so an unrelated stale form cannot overwrite it.
+     */
+    public boolean acceptsRevision(long command,long requested,long current){
+        return requested==current||command>0&&current==lastOwnRevision&&requested>=firstOwnRevision&&requested<current;
+    }
+    public void changedRevision(long previous,long current){
+        if(previous!=lastOwnRevision)firstOwnRevision=previous;
+        lastOwnRevision=current;
+    }
+    /** The form this menu last submitted from this published revision, including while it waits on a fence. */
+    public FluidNetwork.Controls draftBaseline(long revision, FluidNetwork.Controls published) {
+        return revision == draftRevision ? lastDraft : published;
+    }
+    public void rememberDraft(long revision, FluidNetwork.Controls controls) {
+        draftRevision = revision;
+        lastDraft = controls;
+    }
+    public void publishedConverter(FluidView.Converter view, List<FluidPresentation.Reply> outcomes) {
+        if (view == null) return;
+        publishedConverter = Converters.Settings.of(view);
+        if (outcomes.stream().anyMatch(reply -> reply.command() == converterSequence
+                && reply.state() != FluidPresentation.ReplyState.QUEUED)) submittedConverter = null;
+    }
+    public Converters.Settings converterBaseline(Converters.Settings current) {
+        if (submittedConverter != null) return submittedConverter;
+        return publishedConverter == null ? current : publishedConverter;
+    }
+    public void submittedConverter(long command, Converters.Settings settings) {
+        converterSequence = command;
+        submittedConverter = settings;
+    }
     @Override public boolean stillValid(Player player) {
         var level=player.level();return level.hasChunkAt(position)&&player.distanceToSqr(position.getX()+.5,position.getY()+.5,position.getZ()+.5)<=reach*reach
                 &&level.getBlockEntity(position) instanceof FluidView.Receiver receiver&&receiver.fluidIdentity()==identity;

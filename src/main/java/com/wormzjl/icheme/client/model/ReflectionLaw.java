@@ -5,13 +5,9 @@ package com.wormzjl.icheme.client.model;
  * {@code equipment_reflection.fsh} computes the same expressions with these constants, which the renderer passes as
  * uniforms, and {@code tools/reflection-render} draws the sheets with these methods. No Minecraft class.
  *
- * <p>A stylised gloss, not a mirror image (owner, 2026-11-18: "it doesn't need to reflect color", "doesn't need to be
- * real reflection"): a surface shows a grey sheen whose share rises from {@code F0} head-on to all at grazing angles
- * (Schlick's {@code F = F0 + (1 - F0)(1 - N.V)^5}), the sheen's brightness the horizon's ({@link #surround}: the fog
- * colour, which follows the time of day and the weather), and the sun's highlight round its mirror direction. The pass
- * keeps {@link #kept} = {@code 1 - F x sky light x strength} of what the chunk mesh drew and adds
- * {@code (surround F + highlight) x sky light x strength}, the same in every channel (blend ONE, ONE_MINUS_SRC_ALPHA).
- * So the sheen looks the same from above and below, and never colours the shell.
+ * <p>The finish blends a bounded share of neutral light over the painted or bare surface. The reflected direction
+ * samples a soft sky, horizon and side light in world space. Fog brightness sets their level for the time and weather.
+ * A separate broad sun or moon highlight follows the celestial direction.
  */
 public final class ReflectionLaw {
     /** The preview's horizon colour; in the game the fog colour takes its place. */
@@ -28,11 +24,10 @@ public final class ReflectionLaw {
     private ReflectionLaw() {
     }
 
-    /** Schlick's Fresnel reflectance at {@code cos} = N.V. */
-    public static double fresnel(double f0, double cos) {
+    /** Share of neutral light at this angle. The material limits how much tint is lost at the silhouette. */
+    private static double sheen(ReflectionClass type, double cos) {
         double m = 1 - Math.max(0, Math.min(1, cos));
-        double m2 = m * m;
-        return f0 + (1 - f0) * m2 * m2 * m;
+        return type.sheen + type.grazingGain * m * m * m;
     }
 
     /** GLSL's smoothstep. */
@@ -41,9 +36,13 @@ public final class ReflectionLaw {
         return t * t * (3 - 2 * t);
     }
 
-    /** The sheen's grey: the brightness (Rec. 709 luma) of the horizon colour {@code horizon}. */
-    public static double surround(double[] horizon) {
-        return LUMA_R * horizon[0] + LUMA_G * horizon[1] + LUMA_B * horizon[2];
+    /** Broad neutral lighting bands, sampled by the world-space reflection direction. */
+    private static double surround(double[] r, double[] horizon) {
+        double sky = smoothstep(-.50, .56, r[1]);
+        double band = (r[1] - .27) / .30;
+        double side = Math.max(0, .45 * r[0] + .89 * r[2]);
+        double brightness = LUMA_R * horizon[0] + LUMA_G * horizon[1] + LUMA_B * horizon[2];
+        return brightness * (.17 + .52 * sky + .17 * Math.exp(-band * band) + .44 * side * side * side);
     }
 
     /** The highlight: {@code max(R.L, 0)^n s}. */
@@ -88,7 +87,7 @@ public final class ReflectionLaw {
         double cos = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
         double[] r = reflect(v, n);
         double h = highlight(r, light, type.exponent, type.strength) * light[3] * smoothstep(HIGHLIGHT_SKY_FROM, HIGHLIGHT_SKY_TO, skyLight);
-        return (surround(horizon) * fresnel(type.f0, cos) + h) * skyLight * strength * fade;
+        return (surround(r, horizon) * sheen(type, cos) + h) * skyLight * strength * fade;
     }
 
     /**
@@ -97,6 +96,6 @@ public final class ReflectionLaw {
      */
     public static double kept(double[] n, double[] v, ReflectionClass type, double skyLight, double strength, double fade) {
         double cos = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
-        return 1 - Math.min(1, fresnel(type.f0, cos) * skyLight * strength * fade);
+        return 1 - Math.min(1, sheen(type, cos) * skyLight * strength * fade);
     }
 }

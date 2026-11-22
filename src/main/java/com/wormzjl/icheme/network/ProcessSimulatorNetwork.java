@@ -4,6 +4,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import com.wormzjl.icheme.science.equipment.SentDesign;
 import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
@@ -11,6 +12,7 @@ import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.inventory.ProcessSimulatorMenu;
 import com.wormzjl.icheme.world.level.block.entity.ProcessSimulatorBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.SentDesignTags;
+import io.netty.handler.codec.DecoderException;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -52,16 +54,17 @@ public final class ProcessSimulatorNetwork {
     }
 
     /** A part of a sheet body: an upload going to the server, a replay coming from it. */
-    public record SheetPart(int container, int index, int count, byte[] data) implements CustomPacketPayload {
+    public record SheetPart(int container, long request, int index, int count, byte[] data) implements CustomPacketPayload {
         public static final Type<SheetPart> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "simulator_sheet_part"));
         public static final StreamCodec<FriendlyByteBuf, SheetPart> STREAM_CODEC = StreamCodec.of(
                 (b, p) -> {
                     b.writeVarInt(p.container);
+                    b.writeVarLong(p.request);
                     b.writeVarInt(p.index);
                     b.writeVarInt(p.count);
                     b.writeByteArray(p.data);
                 },
-                b -> new SheetPart(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readByteArray(SheetBody.PART)));
+                b -> new SheetPart(b.readVarInt(), b.readVarLong(), b.readVarInt(), b.readVarInt(), b.readByteArray(SheetBody.PART)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -70,19 +73,39 @@ public final class ProcessSimulatorNetwork {
     }
 
     /** A column's design, for the block a constructor imports from. The server checks it again. */
-    public record SaveDesign(int container, V3ColumnInput input, ColumnComponents.Choices choices) implements CustomPacketPayload {
+    public record SaveDesign(int container, long request, V3ColumnInput input, ColumnComponents.Choices choices,
+                             @Nullable DesignHydraulics hydraulics) implements CustomPacketPayload {
         public static final Type<SaveDesign> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "simulator_save_design"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SaveDesign> STREAM_CODEC = new StreamCodec<>() {
             @Override
             public SaveDesign decode(RegistryFriendlyByteBuf buffer) {
-                return new SaveDesign(buffer.readVarInt(), ColumnWire.readInput(buffer), ColumnWire.readChoices(buffer));
+                int container = buffer.readVarInt();
+                long request = buffer.readVarLong();
+                var input = ColumnWire.readInput(buffer);
+                var choices = ColumnWire.readChoices(buffer);
+                if (!buffer.readBoolean()) return new SaveDesign(container, request, input, choices, null);
+                try {
+                    var hydraulics = new DesignHydraulics(buffer.readDouble(), buffer.readDouble(), buffer.readDouble(), buffer.readVarInt());
+                    return new SaveDesign(container, request, input, choices, hydraulics);
+                } catch (IllegalArgumentException invalid) {
+                    throw new DecoderException(invalid.getMessage(), invalid);
+                }
             }
 
             @Override
             public void encode(RegistryFriendlyByteBuf buffer, SaveDesign payload) {
                 buffer.writeVarInt(payload.container);
+                buffer.writeVarLong(payload.request);
                 ColumnWire.writeInput(buffer, payload.input);
                 ColumnWire.writeChoices(buffer, payload.choices);
+                var hydraulics = payload.hydraulics;
+                buffer.writeBoolean(hydraulics != null);
+                if (hydraulics != null) {
+                    buffer.writeDouble(hydraulics.diameter());
+                    buffer.writeDouble(hydraulics.totalPressureDropPascal());
+                    buffer.writeDouble(hydraulics.maximumFloodFraction());
+                    buffer.writeVarInt(hydraulics.maximumFloodTray());
+                }
             }
         };
 
@@ -93,13 +116,13 @@ public final class ProcessSimulatorNetwork {
     }
 
     /** Send to block's designs, as {@link SentDesignTags} writes them under {@code Designs}. The server reads them again. */
-    public record SendDesigns(int container, CompoundTag designs) implements CustomPacketPayload {
+    public record SendDesigns(int container, long request, CompoundTag designs) implements CustomPacketPayload {
         public static final Type<SendDesigns> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "simulator_send_designs"));
         public static final StreamCodec<FriendlyByteBuf, SendDesigns> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, SendDesigns::container,
-                ByteBufCodecs.COMPOUND_TAG, SendDesigns::designs, SendDesigns::new);
+                ByteBufCodecs.VAR_LONG, SendDesigns::request, ByteBufCodecs.COMPOUND_TAG, SendDesigns::designs, SendDesigns::new);
 
-        public static SendDesigns of(int container, List<SentDesign> designs) {
-            return new SendDesigns(container, SentDesignTags.wrap(designs));
+        public static SendDesigns of(int container, long request, List<SentDesign> designs) {
+            return new SendDesigns(container, request, SentDesignTags.wrap(designs));
         }
 
         @Override
@@ -109,15 +132,16 @@ public final class ProcessSimulatorNetwork {
     }
 
     /** What became of a body or a design: a translation key suffix, and the refusal's own words where it has them. */
-    public record Answer(int container, String key, String detail) implements CustomPacketPayload {
+    public record Answer(int container, long request, String key, String detail) implements CustomPacketPayload {
         public static final Type<Answer> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "simulator_answer"));
         public static final StreamCodec<FriendlyByteBuf, Answer> STREAM_CODEC = StreamCodec.of(
                 (b, a) -> {
                     b.writeVarInt(a.container);
+                    b.writeVarLong(a.request);
                     b.writeUtf(a.key, MAX_KEY);
                     b.writeUtf(a.detail, MAX_DETAIL);
                 },
-                b -> new Answer(b.readVarInt(), b.readUtf(MAX_KEY), b.readUtf(MAX_DETAIL)));
+                b -> new Answer(b.readVarInt(), b.readVarLong(), b.readUtf(MAX_KEY), b.readUtf(MAX_DETAIL)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -145,7 +169,7 @@ public final class ProcessSimulatorNetwork {
         }
         if (body.length == 0) return;
         var parts = SheetBody.parts(body);
-        for (int i = 0; i < parts.size(); i++) PacketDistributor.sendToPlayer(player, new SheetPart(menu.containerId, i, parts.size(), parts.get(i)));
+        for (int i = 0; i < parts.size(); i++) PacketDistributor.sendToPlayer(player, new SheetPart(menu.containerId, 0, i, parts.size(), parts.get(i)));
     }
 
     /** {@code player}'s menu on {@code container}, or null unless it is that screen, near its block. */
@@ -154,17 +178,17 @@ public final class ProcessSimulatorNetwork {
     }
 
     /** The block of {@code player}'s menu on {@code container} while {@code player} holds its sheet; else null, the read-only answer sent. */
-    private static @Nullable ProcessSimulatorBlockEntity held(ServerPlayer player, int container) {
+    private static @Nullable ProcessSimulatorBlockEntity held(ServerPlayer player, int container, long request) {
         var menu = menu(player, container);
         var block = menu == null ? null : menu.block();
         if (block != null && player.getUUID().equals(block.store().holder())) return block;
-        PacketDistributor.sendToPlayer(player, new Answer(container, ProcessSimulatorMenu.READ_ONLY, ""));
+        PacketDistributor.sendToPlayer(player, new Answer(container, request, ProcessSimulatorMenu.READ_ONLY, ""));
         return null;
     }
 
     /** An answer whose detail is {@code why}, clipped to what the wire carries. */
-    private static Answer clipped(int container, String key, String why) {
-        return new Answer(container, key, why.substring(0, Math.min(why.length(), MAX_DETAIL)));
+    private static Answer clipped(int container, long request, String key, String why) {
+        return new Answer(container, request, key, why.substring(0, Math.min(why.length(), MAX_DETAIL)));
     }
 
     private static void upload(SheetPart part, IPayloadContext context) {
@@ -177,13 +201,13 @@ public final class ProcessSimulatorNetwork {
         var block = menu == null ? null : menu.block();
         try {
             if (block == null) throw new SheetBody.Refused(ProcessSimulatorMenu.READ_ONLY);
-            var whole = menu.parts().add(part.index, part.count, part.data);
+            var whole = menu.uploadPart(part.request, part.index, part.count, part.data);
             if (whole == null) return;
             block.accept(player.getUUID(), whole);
-            PacketDistributor.sendToPlayer(player, new Answer(part.container, SAVED, ""));
+            PacketDistributor.sendToPlayer(player, new Answer(part.container, part.request, SAVED, ""));
             com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.sheetStored(player, whole);
         } catch (SheetBody.Refused refused) {
-            PacketDistributor.sendToPlayer(player, new Answer(part.container, refused.key(), ""));
+            PacketDistributor.sendToPlayer(player, new Answer(part.container, part.request, refused.key(), ""));
         }
     }
 
@@ -193,14 +217,14 @@ public final class ProcessSimulatorNetwork {
 
     /** A design from {@code player}. */
     public static void receive(ServerPlayer player, SaveDesign design) {
-        var block = held(player, design.container);
+        var block = held(player, design.container, design.request);
         if (block == null) return;
         try {
-            block.saveDesign(ColumnDesign.of(design.input, design.choices));
-            PacketDistributor.sendToPlayer(player, new Answer(design.container, DESIGN_SAVED, ""));
+            block.saveDesign(ColumnDesign.of(design.input, design.choices, design.hydraulics));
+            PacketDistributor.sendToPlayer(player, new Answer(design.container, design.request, DESIGN_SAVED, ""));
         } catch (IllegalArgumentException refused) {
             String why = String.valueOf(refused.getMessage());
-            PacketDistributor.sendToPlayer(player, clipped(design.container, DESIGN_REFUSED, why));
+            PacketDistributor.sendToPlayer(player, clipped(design.container, design.request, DESIGN_REFUSED, why));
         }
     }
 
@@ -210,17 +234,17 @@ public final class ProcessSimulatorNetwork {
 
     /** Send to block's designs from {@code player}: only the holder's, read whole, at most {@link SentDesign#MAX}; they replace what the block held. */
     public static void receive(ServerPlayer player, SendDesigns designs) {
-        var block = held(player, designs.container);
+        var block = held(player, designs.container, designs.request);
         if (block == null) return;
         var list = SentDesignTags.unwrap(designs.designs);
         var read = SentDesignTags.read(list);
         if (!read.whole() || read.designs().isEmpty() || list.size() > SentDesign.MAX) {
             String why = read.repairs().isEmpty() ? "count " + list.size() : read.repairs().getFirst();
-            PacketDistributor.sendToPlayer(player, clipped(designs.container, DESIGNS_REFUSED, why));
+            PacketDistributor.sendToPlayer(player, clipped(designs.container, designs.request, DESIGNS_REFUSED, why));
             return;
         }
         block.send(read.designs());
-        PacketDistributor.sendToPlayer(player, new Answer(designs.container, DESIGNS_SENT, Integer.toString(read.designs().size())));
+        PacketDistributor.sendToPlayer(player, new Answer(designs.container, designs.request, DESIGNS_SENT, Integer.toString(read.designs().size())));
         com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.DESIGN_SENT.get().trigger(player);
     }
 
@@ -232,27 +256,27 @@ public final class ProcessSimulatorNetwork {
             var whole = menu.parts().add(part.index, part.count, part.data);
             if (whole != null) menu.replayed(whole);
         } catch (SheetBody.Refused refused) {
-            menu.answered(refused.key(), "");
+            menu.answered(new Answer(part.container, 0, refused.key(), ""));
         }
     }
 
     /** An answer to a screen that closed meanwhile, a refused close above all, goes to the chat: the player must hear it. */
     private static void answer(Answer answer, IPayloadContext context) {
-        if (context.player().containerMenu instanceof ProcessSimulatorMenu menu && menu.containerId == answer.container) menu.answered(answer.key, answer.detail);
+        if (context.player().containerMenu instanceof ProcessSimulatorMenu menu && menu.containerId == answer.container) menu.answered(answer);
         else if (!answer.key.equals(SAVED)) context.player().displayClientMessage(Component.translatable("gui.icheme.flowsheet." + answer.key, answer.detail), false);
     }
 
     /** Sends a body from this client, in parts. */
-    public static void sendBody(int container, byte[] packed) {
+    public static void sendBody(int container, long request, byte[] packed) {
         var parts = SheetBody.parts(packed);
-        for (int i = 0; i < parts.size(); i++) PacketDistributor.sendToServer(new SheetPart(container, i, parts.size(), parts.get(i)));
+        for (int i = 0; i < parts.size(); i++) PacketDistributor.sendToServer(new SheetPart(container, request, i, parts.size(), parts.get(i)));
     }
 
-    public static void sendDesign(int container, V3ColumnInput input, ColumnComponents.Choices choices) {
-        PacketDistributor.sendToServer(new SaveDesign(container, input, choices));
+    public static void sendDesign(int container, long request, V3ColumnInput input, ColumnComponents.Choices choices, @Nullable DesignHydraulics hydraulics) {
+        PacketDistributor.sendToServer(new SaveDesign(container, request, input, choices, hydraulics));
     }
 
-    public static void sendDesigns(int container, List<SentDesign> designs) {
-        PacketDistributor.sendToServer(SendDesigns.of(container, designs));
+    public static void sendDesigns(int container, long request, List<SentDesign> designs) {
+        PacketDistributor.sendToServer(SendDesigns.of(container, request, designs));
     }
 }

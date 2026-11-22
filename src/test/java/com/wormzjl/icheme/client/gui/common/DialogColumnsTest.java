@@ -144,8 +144,17 @@ class DialogColumnsTest {
         var drum = DialogColumns.vessel(DRUM, false, false, t);
         assertEquals(List.of("diameter", "length"), fields(drum), "a drum's chosen sizes are entries; the rest are meters");
         assertTrue(buttons(drum).isEmpty());
-        var running = buttons(DialogColumns.vessel(PUMP, true, true, t));
-        assertTrue(running.get("motion:running").latched() && running.get("motion:still").active());
+        var drumColumn = Column.place(drum, 10, DialogColumns.TOP, VESSEL, M, Column.Metrics.COMPACT);
+        assertFalse(drumColumn.slots().containsKey("motion:running"));
+        for (boolean running : new boolean[]{true, false}) {
+            var column = Column.place(DialogColumns.vessel(PUMP, true, running, t), 10, DialogColumns.TOP, VESSEL, M, Column.Metrics.COMPACT);
+            var motion = column.rows().stream().filter(p -> p.row() instanceof Column.Selector).findFirst().orElseThrow();
+            assertEquals(Set.of("motion:running"), motion.slots().keySet());
+            var selector = (Column.Selector) motion.row();
+            assertEquals(running, selector.on().latched());
+            assertEquals(running ? "motion:still" : "motion:running", selector.target().key());
+            assertTrue(selector.target().active());
+        }
     }
 
     private static Map<String, Rect> widgets(Column column) {

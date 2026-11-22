@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
@@ -67,11 +68,135 @@ class TankOutletsTest {
         assertEquals(readings.topPressure()+bottom.head(),readings.bottomPressure());
         assertEquals(committed.inventory().volume(),readings.capacity());
     }
+    @Test void registeredNozzlesOnTheSameFaceKeepTheirOwnTransportAndAvailability() {
+        var east=PhysicalFluidTopology.Direction.EAST;
+        var positions=List.of(at(5,0,0,0,Kind.RESERVOIR).position(),at(5,0,2,0,Kind.RESERVOIR).position(),
+                at(5,0,4,0,Kind.RESERVOIR).position(),at(5,0,6,0,Kind.RESERVOIR).position());
+        var ports=positions.stream().map(cell->new PhysicalFluidTopology.Port(cell,east,PassiveNetwork.PhasePort.BULK)).toList();
+        var geometry=new PipeResistance.Geometry(1,.05,.000045,0);
+        var tank=PhysicalFluidTopology.Device.builder(5,positions.getFirst(),Kind.RESERVOIR,N,geometry,new FlowControl.Passive()).ports(ports).build();
+        var devices=List.of(tank,at(2,1,0,0,Kind.PIPE),at(1,2,0,0,Kind.GENERATOR),
+                at(8,1,2,0,Kind.PIPE),at(9,2,2,0,Kind.VOID),at(10,1,4,0,Kind.PIPE));
+        var state=waterUnderNitrogen(.5,120000);
+        var boundaries=Map.of(1L,new PassiveNetwork.Reservoir(1,0,state,PassiveNetwork.NodeKind.GENERATOR),
+                5L,new PassiveNetwork.Reservoir(5,0,state),9L,new PassiveNetwork.Reservoir(9,2,state,PassiveNetwork.NodeKind.VOID));
+        var compiled=PhysicalFluidTopology.compile(devices,boundaries);
+        var graph=compiled.islands().getFirst().graph();
+        int vessel=node(graph,5);
+        var contacts=compiled.tankContacts().get(5L);
+        var flowingContact=new PhysicalFluidTopology.Contact(positions.getFirst(),east);
+        var idleContact=new PhysicalFluidTopology.Contact(positions.get(1),east);
+        var deadEndContact=new PhysicalFluidTopology.Contact(positions.get(2),east);
+        assertEquals(Set.of(flowingContact,idleContact),Set.copyOf(contacts.values()));
+        var flowing=graph.pipes().stream().filter(pipe->flowingContact.equals(contacts.get(pipe.id()))).findFirst().orElseThrow();
+        int components=model.componentCount();
+        double[][] incoming=new double[3][components],outgoing=new double[3][components];
+        incoming[2][component("Nitrogen")]=12;
+        outgoing[1][component("Water")]=4;
+        var entered=new PipeTransfer.Stream(3,incoming,new double[]{0,0,8});
+        var left=new PipeTransfer.Stream(2,outgoing,new double[]{0,4,0});
+        boolean first=flowing.first()==vessel;
+        var observation=new PassiveStepSolver.PipeObservation(flowing.id(),150000,140000,0,0,1,310,true,
+                List.of(1.0),List.of(0.0),first?-.5:.5,1);
+        var transfers=graph.pipes().stream().map(pipe->{
+            if(pipe.id()==flowing.id())return new PipeTransfer(pipe.id(),first?left:entered,first?entered:left);
+            var zero=new PipeTransfer.Stream(0,new double[3][components],new double[3]);
+            return new PipeTransfer(pipe.id(),zero,zero);
+        }).toList();
+        var zero=new double[graph.pipes().size()];
+        var result=new PassiveIntervalSolver.Result(graph,4,zero,2,0,0,List.of(),Map.of(),List.of(),zero,zero,transfers,
+                List.of(observation),Map.of());
+        var clock=new IslandClock.Snapshot(80,80,0,100);
+        var snapshot=new IslandCoordinator.Snapshot(1,0,graph,clock,Optional.of(result),"READY");
+        var readings=TankOutlets.nozzles(tank,vessel,new FluidWorldAuthority.ViewIndex(snapshot),contacts,deadEndContact::equals);
+
+        assertEquals(positions,readings.stream().map(FluidView.VesselNozzle::cell).toList());
+        var flowingNozzle=readings.getFirst();
+        assertTrue(flowingNozzle.connected());
+        assertTrue(flowingNozzle.sampled());
+        assertEquals(.75,flowingNozzle.entering().massFlow());
+        assertEquals(3,flowingNozzle.entering().phaseMoles()[2][component("Nitrogen")]);
+        assertEquals(2,flowingNozzle.entering().phaseVolumes()[2]);
+        assertEquals(310,flowingNozzle.entering().temperature());
+        assertEquals(first?150000:140000,flowingNozzle.entering().pressure());
+        assertEquals(.5,flowingNozzle.leaving().massFlow());
+        assertEquals(1,flowingNozzle.leaving().phaseMoles()[1][component("Water")]);
+        assertNull(flowingNozzle.leaving().temperature());
+        assertNull(flowingNozzle.leaving().pressure());
+
+        // The same pipe reading can carry an accepted stream at a physical nozzle whose pressure
+        // the hydraulic endpoint did not observe, as on a stack inlet.
+        var nozzle = TankOutlets.nozzleSample(flowingContact, true, PassiveNetwork.PhasePort.BULK,
+                vessel, new FluidWorldAuthority.ViewIndex(snapshot), flowing, false);
+        assertEquals(310, nozzle.entering().temperature());
+        assertEquals(.75, nozzle.entering().massFlow());
+        assertNull(nozzle.entering().pressure());
+
+        var idle=readings.get(1);
+        assertTrue(idle.connected());
+        assertTrue(idle.sampled());
+        assertNull(idle.entering());
+        assertNull(idle.leaving());
+        assertTrue(readings.get(2).connected());
+        assertFalse(readings.get(2).sampled());
+        assertFalse(readings.get(3).connected());
+        assertFalse(readings.get(3).sampled());
+
+        var waiting=new IslandCoordinator.Snapshot(1,0,graph,clock,Optional.empty(),"WAITING");
+        var pending=TankOutlets.nozzles(tank,vessel,new FluidWorldAuthority.ViewIndex(waiting),contacts,deadEndContact::equals);
+        assertTrue(pending.getFirst().connected());
+        assertFalse(pending.getFirst().sampled());
+        assertNull(pending.getFirst().entering());
+        assertNull(pending.getFirst().leaving());
+    }
+
     @Test void anEmptyTankPublishesItsCapacityWithoutInventingPressures() {
         var empty=PassiveNetwork.emptyVessel(1,64,25,5,model);
         var readings=TankOutlets.tank(model,empty,null);
         assertEquals(25,readings.capacity());assertNull(readings.topPressure());assertNull(readings.bottomPressure());assertEquals(0,readings.level(null));
     }
+
+    @Test void twoConnectedVesselsReportOnlyTheirOwnAcceptedReleases() {
+        var drumDevice = at(1, 0, 64, 0, Kind.RESERVOIR);
+        var pipeDevice = at(2, 1, 64, 0, Kind.PIPE);
+        var tankDevice = at(3, 2, 64, 0, Kind.RESERVOIR);
+        var drum = PassiveNetwork.emptyVessel(1, 64, 5, 2, model);
+        var tank = PassiveNetwork.emptyVessel(3, 64, 25, 5, true, model);
+        var compiled = PhysicalFluidTopology.compile(List.of(drumDevice, pipeDevice, tankDevice), Map.of(1L, drum, 3L, tank));
+        assertEquals(1, compiled.islands().size());
+        var graph = compiled.islands().getFirst().graph();
+        assertEquals(1, graph.pipes().size());
+
+        int nitrogen = component("Nitrogen"), water = component("Water");
+        double[] molesVented = new double[model.componentCount()];
+        double[] molesSpilled = new double[model.componentCount()];
+        molesVented[nitrogen] = -2 / model.molecularWeights()[nitrogen];
+        molesSpilled[water] = -4 / model.molecularWeights()[water];
+        var vent = new ConservativeTransport.BoundaryTransfer(3, molesVented, 0, SolidInventory.EMPTY, 0,
+                ConservativeTransport.BoundaryTransfer.Kind.VENT);
+        var spill = new ConservativeTransport.BoundaryTransfer(3, molesSpilled, 0, SolidInventory.EMPTY, 0,
+                ConservativeTransport.BoundaryTransfer.Kind.SPILL);
+        double[] rates = new double[graph.pipes().size()];
+        var result = new PassiveIntervalSolver.Result(graph, 2, rates, 1, 0, 0, List.of(vent, spill), Map.of(),
+                List.of(), rates, rates, List.of());
+        String releases = IslandCoordinator.releaseLine(Optional.of(result), model);
+        assertEquals("; venting 1.00 kg/s; spilling 2.00 kg/s", releases);
+
+        String status = ViewBuilder.deviceSolveStatus("FULL" + releases + "; outside data range: at another device");
+        var drumReading = TankOutlets.tank(model, graph, node(graph, 1), result);
+        var tankReading = TankOutlets.tank(model, graph, node(graph, 3), result);
+        assertEquals("FULL", ViewBuilder.withVesselReleases(status, drumReading));
+        assertEquals("FULL / venting 1.00 kg/s; spilling 2.00 kg/s", ViewBuilder.withVesselReleases(status, tankReading));
+    }
+
+    @Test void localViewsRetainSharedSolverStatesWithoutForeignDetails() {
+        assertEquals("HELD", ViewBuilder.deviceSolveStatus("HELD (phases): in reservoir 3"));
+        assertEquals("WAITING", ViewBuilder.deviceSolveStatus("WAITING: an exchanger's other side changed"));
+        assertEquals("STEADY", ViewBuilder.deviceSolveStatus("STEADY: replaying 8 kg/s since 5.0 s of play"));
+        assertEquals("STEADY: no flow", ViewBuilder.deviceSolveStatus("STEADY: no flow since 5.0 s of play"));
+        assertEquals(FluidPropertyReloadGuard.HOLD, ViewBuilder.deviceSolveStatus(FluidPropertyReloadGuard.HOLD));
+    }
+
     @Test void theLeadingPhaseIsTheOneThatCarriedTheMostMass() {
         double[] w={.016,.028,.018};double[][] n=new double[3][3];
         n[2][1]=1;n[1][2]=10;// 0.028 kg of gas, 0.18 kg of water: an overflow at a top port

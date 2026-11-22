@@ -5,6 +5,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.OperationView;
@@ -14,23 +15,14 @@ import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * A column's Operation tab (batch 2026-10-28-column-operation, C7, plan section 13; the owner chose layout B on
- * 2026-10-29: a page {@link #HEIGHT} high, everything in one view). On the door: Control (Off and On) and the set points
- * per unit feed, which Apply on the footer sends. On the HMI glass: the ports (rate, temperature, pressure at the port,
- * the buffer's fill, the boundary valve's opening), the duties booked against the last solve's, the last solve, the trays'
- * and the wall's integrity (Clean on the footer, layout B of 2026-11-16). The status
- * once, on the message display, the engine's line in its hover. The frame is the assembly screen's ({@link AssemblyColumn}).
- * Texts are keys under {@code gui.icheme.}; quantities arrive in SI and show in the client's units. No Minecraft classes:
- * the screen, the gates and the render tool place the same door.
- */
+/** The placed column's operation door, shared with its DCS, and the assembly screen's panel positions. */
 public final class OperationColumn {
     private OperationColumn() {
     }
@@ -40,10 +32,57 @@ public final class OperationColumn {
     /** The Operation page's design height, GUI px (owner's choice B: 640 by 360 at 1920 by 1080 and 2560 by 1440). */
     public static final int HEIGHT = 360;
     /** A table line's pitch on the glass, and the gap between tables. */
-    public static final int PITCH = 12, TABLE_GAP = 8;
+    public static final int PITCH = CompositionTable.PITCH, TABLE_GAP = CompositionTable.GAP;
 
     /** The client's display units. */
-    public record Units(TemperatureUnit temperature, PressureUnit pressure, FlowRateUnit time) {
+    public record Units(TemperatureUnit temperature, PressureUnit pressure, FlowRateUnit time, boolean mass) {
+        public Units(TemperatureUnit temperature, PressureUnit pressure, FlowRateUnit time) {
+            this(temperature, pressure, time, false);
+        }
+
+        public String flow() {
+            return time.unit(mass ? "kg" : "kmol");
+        }
+    }
+
+    public record Layout(Rect control, Rect selector, Rect settings, Rect glass, Rect navigation, boolean compact) {
+    }
+
+    public static Layout layout(int width, int height) {
+        boolean compact = width < 448;
+        int top = AssemblyColumn.TOP - 2;
+        int bottom = height - AssemblyColumn.FOOT;
+        int settingsWidth = compact ? width - 20 : 204;
+        int settingsX = width - 10 - settingsWidth;
+        int controlWidth = compact ? RotarySwitch.WIDTH + 10 : settingsWidth;
+        var control = new Rect(width - 10 - controlWidth, top, controlWidth, RotarySwitch.HEIGHT + 14);
+        int switchX = control.x() + (controlWidth - RotarySwitch.WIDTH) / 2;
+        var selector = new Rect(switchX, top + 12, RotarySwitch.WIDTH, RotarySwitch.HEIGHT);
+        int navWidth = control.x() - 16;
+        int navRows = compact || navWidth < 350 ? 2 : 1;
+        var navigation = new Rect(8, compact ? top + 3 : top, navWidth, 18 + (navRows - 1) * 22);
+        int settingsTop = compact ? Math.max(control.bottom() + 4, navigation.bottom() + 3) : control.bottom() + 4;
+        var settings = new Rect(settingsX, settingsTop, settingsWidth, bottom - settingsTop);
+        int glassTop = compact ? settingsTop : navigation.bottom() + 3;
+        var glass = new Rect(5, glassTop, compact ? width - 10 : navWidth + 5, bottom - glassTop);
+        return new Layout(control, selector, settings, glass, navigation, compact);
+    }
+
+    public static final Column.Gap DCS_SELECTOR = new Column.Gap(RotarySwitch.HEIGHT);
+
+    public static Column.Group controlGroup(HeatControlColumn.Texts t) {
+        return new Column.Group(t.get(KEY + "group.control"), t.get(KEY + "group.control.hint"), List.of(DCS_SELECTOR));
+    }
+
+    public static @Nullable Rect dcsSelectorSlot(List<Column> panels) {
+        for (var panel : panels) {
+            for (var row : panel.rows()) {
+                if (row.row() != DCS_SELECTOR) continue;
+                var at = row.rect();
+                return new Rect(at.x() + (at.w() - RotarySwitch.WIDTH) / 2, at.y(), RotarySwitch.WIDTH, RotarySwitch.HEIGHT);
+            }
+        }
+        return null;
     }
 
     // ---- The door ----
@@ -65,15 +104,52 @@ public final class OperationColumn {
     /** The set points as the entries show them, by key, in the client's units. */
     public static Map<String, String> values(Setpoints s, Units u) {
         var out = new LinkedHashMap<String, String>();
-        out.put("feed", fixed(u.time().display(s.feedRate()) / 1000, 2));
-        out.put("condenser", fixed(u.temperature().display(s.condenserTemperature()), 1));
-        out.put("reflux", fixed(s.refluxRatio(), 3));
-        out.put("reboiler", fixed(s.reboilerPerFeed() / 1000, 2));
-        double[] steam = s.steamPerFeed(), draws = s.drawsPerFeed(), pa = s.pumparoundsPerFeed();
-        for (int j = 0; j < steam.length; j++) out.put("steam:" + j, fixed(steam[j], 4));
-        for (int j = 0; j < draws.length; j++) out.put("draw:" + j, fixed(draws[j], 4));
-        for (int j = 0; j < pa.length; j++) out.put("pumparound:" + j, fixed(pa[j] / 1000, 2));
+        exact(s).forEach((key, value) -> out.put(key, entryText(key, value, u)));
         return out;
+    }
+
+    private static String entryText(String key, double si, Units units) {
+        return switch (kind(key)) {
+            case "feed" -> fixed(units.time().display(si) / 1000, 2);
+            case "condenser" -> fixed(units.temperature().display(si), 1);
+            case "reboiler", "pumparound" -> fixed(si / 1000, 2);
+            case "reflux" -> fixed(si, 3);
+            default -> fixed(si, 4);
+        };
+    }
+
+    private static double entryValue(String key, String text, Units units) {
+        double value;
+        try {
+            value = Double.parseDouble(text.trim().replace(',', '.'));
+        } catch (NumberFormatException ignored) {
+            return Double.NaN;
+        }
+        return switch (kind(key)) {
+            case "feed" -> units.time().perSecond(value * 1000);
+            case "condenser" -> units.temperature().kelvin(value);
+            case "reboiler", "pumparound" -> value * 1000;
+            default -> value;
+        };
+    }
+
+    /** An edited text and its exact SI value. Keeping the original text also preserves an incomplete entry. */
+    public record Draft(String text, Units units, double value) {
+        public static Draft edit(String key, String text, Units units) {
+            return new Draft(text, units, entryValue(key, text, units));
+        }
+
+        public Units displayUnits(Units shown) {
+            return valid() ? shown : units;
+        }
+
+        public boolean valid() {
+            return Double.isFinite(value);
+        }
+
+        public String show(String key, Units shown) {
+            return !valid() || unit(key, units).equals(unit(key, shown)) ? text : entryText(key, value, shown);
+        }
     }
 
     /**
@@ -91,22 +167,22 @@ public final class OperationColumn {
                 out.add(exact.get(key));
                 continue;
             }
-            double v;
-            try {
-                v = Double.parseDouble(text.trim().replace(',', '.'));
-            } catch (NumberFormatException notANumber) {
-                return null;
-            }
-            if (!Double.isFinite(v)) return null;
-            String kind = key.contains(":") ? key.substring(0, key.indexOf(':')) : key;
-            out.add(switch (kind) {
-                case "feed" -> u.time().perSecond(v * 1000);
-                case "condenser" -> u.temperature().kelvin(v);
-                case "reboiler", "pumparound" -> v * 1000;
-                default -> v;
-            });
+            double value = entryValue(key, text, u);
+            if (!Double.isFinite(value)) return null;
+            out.add(value);
         }
         return out;
+    }
+
+    public static @Nullable List<Double> payload(Setpoints setpoints, Map<String, Draft> drafts) {
+        var values = exact(setpoints);
+        for (var key : fields(setpoints)) {
+            var draft = drafts.get(key);
+            if (draft == null || !shown(key, setpoints)) continue;
+            if (!draft.valid()) return null;
+            values.put(key, draft.value());
+        }
+        return List.copyOf(values.values());
     }
 
     /** The set points in SI by entry key, as {@link #parse} sends them. */
@@ -127,18 +203,17 @@ public final class OperationColumn {
     public record Input(OperationView view, boolean queued, Units units) {
     }
 
-    /**
-     * The door's rows: Control (Off, On; the position latched, nothing active while a command awaits its answer), then the
-     * set points: entries where the column can take them (it ran once), meters where it cannot yet. Widget rows only, so no
-     * widget moves while the readings change.
-     */
     public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t) {
+        return rows(in, t, Map.of());
+    }
+
+    /** One setpoint panel, with each unit behind its number. The selector is mounted above the scrolling panel. */
+    public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t, Map<String, Draft> drafts) {
+        return rows(in, t, drafts, Map.of());
+    }
+
+    public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t, Map<String, Draft> drafts, Map<String, Units> editorUnits) {
         var v = in.view();
-        boolean on = v.running();
-        var control = new Column.Buttons(List.of(new Column.Button("stop", t.get(KEY + "off"), on && !in.queued(), t.get(KEY + "off.hint"), !on),
-                new Column.Button("start", t.get(KEY + "on"), !on && !in.queued(), t.get(KEY + "on.hint"), on)));
-        var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Group(t.get(KEY + "group.control"), t.get(KEY + "group.control.hint"), List.of(control)));
         var s = v.setpoints();
         var values = values(s, in.units());
         // Where the table in force was solved at other set points (W7): the accepted value on the entry, and why the
@@ -148,36 +223,36 @@ public final class OperationColumn {
         var entries = new ArrayList<Column.Row>();
         for (var key : fields(s)) {
             if (!shown(key, s)) continue;
-            String label = label(key, s, t), unit = unit(key, in.units(), t), hint = t.get(KEY + "hint." + kind(key));
+            var draft = drafts.get(key);
+            Units shown = editorUnits.getOrDefault(key, draft == null ? in.units() : draft.displayUnits(in.units()));
+            String label = label(key, s, t), unit = unit(key, shown), hint = t.get(KEY + "hint." + kind(key));
             if (accepted != null && !accepted.get(key).equals(values.get(key))) {
-                hint = hint + "\n" + t.get(KEY + "hint.accepted", (accepted.get(key) + " " + unit).trim());
+                hint = hint + "\n" + t.get(KEY + "hint.accepted", (accepted.get(key) + " " + unit(key, in.units())).trim());
                 if (refusal != null && !refusal.text().isEmpty()) hint = hint + "\n" + t.get(KEY + "hint.refused", refusal.text());
             }
+            if (draft != null && !draft.valid()) hint += "\n" + t.get(KEY + "hint.invalid");
             entries.add(v.editable() ? new Column.Field(key, label, unit, hint) : new Column.Reading(key, label, values.get(key), unit, hint));
         }
-        rows.add(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (v.editable() ? "group.setpoints.hint" : "group.setpoints.reader")), entries));
-        return rows;
+        return List.of(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (v.editable() ? "group.setpoints.hint" : "group.setpoints.reader")), entries, 50));
     }
 
-    /** Whether Apply acts: the column takes set points, no command awaits its answer, every entry reads as a number. */
+    /** Whether Apply acts: the column takes set points and every entry reads as a number. */
     public static boolean applies(Input in, Map<String, String> drafts) {
-        return in.view().editable() && !in.queued() && parse(in.view().setpoints(), drafts, in.units()) != null;
+        return in.view().editable() && parse(in.view().setpoints(), drafts, in.units()) != null;
     }
 
-    /**
-     * The footer's push buttons: Close; Clean where the column has a unit (WP8 of batch 2026-11-16-fouling-corrosion, layout
-     * B: acting only while the column stands and no command awaits its answer); then Apply, the confirming one, last (keys
-     * {@code close}, {@code clean}, {@code apply}).
-     */
-    public static List<Column.Button> footerButtons(Input in, boolean applies, HeatControlColumn.Texts t) {
-        var out = new ArrayList<Column.Button>();
-        out.add(new Column.Button("close", t.get("fluid.close"), true, null));
-        if (in.view().wear() != null) {
-            boolean cleans = !in.view().running() && !in.queued();
-            out.add(new Column.Button("clean", t.get(KEY + "clean"), cleans, t.get(KEY + (cleans ? "clean.hint" : "clean.stopped"))));
-        }
-        out.add(new Column.Button("apply", t.get(KEY + "apply"), applies, t.get(KEY + "apply.hint")));
-        return out;
+    public static List<Column.Button> footerButtons(boolean applies, HeatControlColumn.Texts t) {
+        return List.of(new Column.Button("close", t.get("fluid.close"), true, null),
+                new Column.Button("apply", t.get(KEY + "apply"), applies, t.get(KEY + "apply.hint")));
+    }
+
+    public static Column.Button clean(Input in, HeatControlColumn.Texts t) {
+        return clean(in, in.view().running(), t);
+    }
+
+    public static Column.Button clean(Input in, boolean requestedRunning, HeatControlColumn.Texts t) {
+        boolean active = in.view().wear() != null && !requestedRunning;
+        return new Column.Button("clean", t.get(KEY + "clean"), active, t.get(KEY + (active ? "clean.hint" : "clean.stopped")));
     }
 
     private static String kind(String key) {
@@ -197,11 +272,10 @@ public final class OperationColumn {
         return n == 1 ? t.get(KEY + "label." + kind) : t.get(KEY + "label." + kind + ".n", j + 1);
     }
 
-    static String unit(String key, Units u, HeatControlColumn.Texts t) {
+    static String unit(String key, Units u) {
         return switch (kind(key)) {
             case "feed" -> u.time().unit("kmol");
             case "condenser" -> u.temperature().symbol();
-            case "reflux" -> "";
             case "reboiler", "pumparound" -> "kJ/mol";
             default -> "mol/mol";
         };
@@ -209,29 +283,52 @@ public final class OperationColumn {
 
     // ---- The status ----
 
-    /**
-     * The status once: the phase in words (the binding limit with its share; then a refused solve, else rule A, else a solve
-     * in flight), its tone, the engine's line in the hover.
-     */
+    /** The operating phase and binding limit. Solver activity and failures are detailed on the Solver tab. */
     public static AssemblyColumn.Status status(OperationView v, HeatControlColumn.Texts t) {
+        return status(v, t, InformationDetail.NORMAL);
+    }
+
+    public static AssemblyColumn.Status status(OperationView v, HeatControlColumn.Texts t, InformationDetail detail) {
         var binding = v.binding();
+        String name = v.phase() == OperationView.Phase.LIMITED && binding != null ? member(binding, t) : null;
         // The binding member where the condition names one (the outlet that is full, the tray that floods), as the conditions table names it.
         String text = v.phase() == OperationView.Phase.LIMITED && binding != null
-                ? binding.index() >= 0
-                        ? t.get(KEY + "status.limited_member", t.get(KEY + "limit." + limit(binding.condition())), member(binding, t), Math.round(100 * v.alpha()))
+                ? name != null
+                        ? t.get(KEY + "status.limited_member", t.get(KEY + "limit." + limit(binding.condition())), name, Math.round(100 * v.alpha()))
                         : t.get(KEY + "status.limited", t.get(KEY + "limit." + limit(binding.condition())), Math.round(100 * v.alpha()))
                 : t.get(KEY + "status." + v.phase().name().toLowerCase(Locale.ROOT));
-        // One line: the phase and the one note that matters most; the engine's line in the hover says the rest.
-        if (v.refused()) text = t.get(KEY + "status.failed", text);
-        else if (v.ruleA()) text = t.get(KEY + "status.rule_a", text);
-        else if (v.resolving() != null) text = t.get(KEY + "status.resolving", text, trigger(v.resolving(), t));
+        if (v.ruleA()) text = t.get(KEY + "status.rule_a", text);
         int palette = switch (v.phase()) {
             case RUNNING -> Palette.ACCENT;
             case STOPPED, STARTING -> Palette.MUTED;
             case LIMITED, NOT_READY -> Palette.WARN;
             case UPSET -> Palette.RED;
         };
-        return new AssemblyColumn.Status(text, palette, v.engine());
+        String hint = v.engine();
+        if (!detail.detailed()) {
+            for (var condition : v.conditions()) {
+                if (!showsCondition(condition, detail) && !condition.text().isEmpty()) {
+                    hint = withoutAdvisory(hint, condition.text());
+                }
+            }
+        }
+        return new AssemblyColumn.Status(text, palette, hint);
+    }
+
+    static boolean showsCondition(Condition.Active condition, InformationDetail detail) {
+        return condition.condition() != Condition.ADVISORY || detail.showsColumnAdvisory(condition.text());
+    }
+
+    private static String withoutAdvisory(String hint, String text) {
+        String clause = "; " + text;
+        for (int start = hint.indexOf("; "); start >= 0; start = hint.indexOf("; ", start + 2)) {
+            // The wire can truncate the engine line in the middle of an advisory.
+            int end = Math.min(hint.length(), start + clause.length());
+            if (hint.regionMatches(start, clause, 0, end - start) && (end == hint.length() || hint.startsWith("; ", end))) {
+                return hint.substring(0, start) + hint.substring(end);
+            }
+        }
+        return hint;
     }
 
     /** A LIMIT's word as its key: {@code limit.<word>}. */
@@ -245,19 +342,28 @@ public final class OperationColumn {
 
     // ---- The glass ----
 
-    /** The ports' table: a header, then each port's name, rate, temperature, pressure, buffer fill and valve opening. */
+    /** The ports' scheduled flow comparison and buffer readings. */
     public static List<String[]> ports(OperationView v, Units u, HeatControlColumn.Texts t) {
         var out = new ArrayList<String[]>();
-        out.add(new String[]{t.get(KEY + "column.port"), u.time().unit("kmol"), u.temperature().symbol(), u.pressure().symbol(), t.get(KEY + "column.held"), t.get(KEY + "column.valve")});
+        out.add(new String[]{t.get(KEY + "column.port"), t.get(KEY + "column.target"), t.get(KEY + "column.actual"),
+                u.temperature().symbol(), u.pressure().symbol(), t.get(KEY + "column.held")});
         var count = new LinkedHashMap<Port, Integer>();
         for (var s : v.streams()) count.merge(s.port(), 1, Integer::sum);
         for (var s : v.streams()) {
-            String name = count.get(s.port()) > 1 || s.port() == Port.DRAW ? t.get(KEY + "port." + s.port().name().toLowerCase(Locale.ROOT) + ".n", s.index() + 1)
-                    : t.get(KEY + "port." + s.port().name().toLowerCase(Locale.ROOT));
-            out.add(new String[]{name, fixed(u.time().display(s.rate()) / 1000, 1), fixed(Double.isNaN(s.temperature()) ? Double.NaN : u.temperature().display(s.temperature()), 1),
-                    pressure(s.pressure(), u.pressure()), fixed(100 * s.held(), 0), fixed(100 * s.opening(), 0)});
+            String name = portName(s.port(), s.index(), count.get(s.port()) > 1, t);
+            double target = u.mass() ? s.targetMassRate() : s.targetRate() / 1000;
+            double actual = u.mass() ? s.massRate() : s.rate() / 1000;
+            String expected = fixed(u.time().display(target), 1);
+            if (s.targetExpected() && Double.isFinite(target)) expected = "~" + expected;
+            out.add(new String[]{name, expected, fixed(u.time().display(actual), 1),
+                    fixed(u.temperature().display(s.temperature()), 1), pressure(s.pressure(), u.pressure()), fixed(100 * s.held(), 0)});
         }
         return out;
+    }
+
+    private static String portName(Port port, int index, boolean repeated, HeatControlColumn.Texts t) {
+        String key = KEY + "port." + port.name().toLowerCase(Locale.ROOT);
+        return repeated || port == Port.DRAW ? t.get(key + ".n", index + 1) : t.get(key);
     }
 
     /**
@@ -266,7 +372,7 @@ public final class OperationColumn {
      */
     public static List<String[]> duties(OperationView v, HeatControlColumn.Texts t) {
         var out = new ArrayList<String[]>();
-        out.add(new String[]{t.get(KEY + "column.duty"), t.get(KEY + "column.booked"), t.get(KEY + "column.asked")});
+        out.add(new String[]{t.get(KEY + "column.duty"), t.get(KEY + "column.asked"), t.get(KEY + "column.booked")});
         int pumparounds = 0;
         for (var d : v.duties()) if (d.kind() == OperationView.DutyKind.PUMPAROUND) pumparounds++;
         for (var d : v.duties()) {
@@ -274,9 +380,21 @@ public final class OperationColumn {
             String name = d.kind() == OperationView.DutyKind.PUMPAROUND && pumparounds > 1 ? t.get(KEY + "duty." + kind + ".n", d.index() + 1) : t.get(KEY + "duty." + kind);
             // The fans draw power, not heat: kW, which their row's name says, where the heads read MW (U2).
             boolean fans = d.kind() == OperationView.DutyKind.FANS;
-            out.add(new String[]{name, fans ? fixed(d.booked() / 1e3, 1) : fixed(d.booked() / 1e6, 2), fans ? fixed(d.solved() / 1e3, 1) : fixed(d.solved() / 1e6, 2)});
+            out.add(new String[]{name, fans ? fixed(d.solved() / 1e3, 1) : fixed(d.solved() / 1e6, 2), fans ? fixed(d.booked() / 1e3, 1) : fixed(d.booked() / 1e6, 2)});
         }
+        if (v.airCondenser() != null)
+            out.add(new String[]{t.get(KEY + "duty.air_condenser"), "—", fixed(v.airCondenser().dutyWatts() / 1e6, 2)});
         return out;
+    }
+
+    static List<String[]> ejector(OperationView.Ejector e, Units u, HeatControlColumn.Texts t) {
+        double rate = u.mass() ? e.motiveMassRate() : e.motiveMolarRate() / 1000;
+        String p = u.pressure().symbol();
+        return List.of(new String[]{t.get(KEY + "ejector.title"), t.get(KEY + "column.actual")},
+                new String[]{t.get(KEY + "ejector.suction"), quantity(pressure(e.suctionPressure(), u.pressure()), p)},
+                new String[]{t.get(KEY + "ejector.discharge"), quantity(pressure(e.dischargePressure(), u.pressure()), p)},
+                new String[]{t.get(KEY + "ejector.motive_pressure"), quantity(pressure(e.motivePressure(), u.pressure()), p)},
+                new String[]{t.get(KEY + "ejector.motive_flow"), quantity(fixed(u.time().display(rate), 1), u.flow())});
     }
 
     /**
@@ -285,29 +403,33 @@ public final class OperationColumn {
      * player counts, a steam inlet, a pumparound, a product). Empty where none holds. A free text stays in the engine's
      * hover, where the status says it, so no cell outgrows the glass.
      */
-    public static List<String[]> conditions(OperationView v, HeatControlColumn.Texts t) {
-        if (v.conditions().isEmpty()) return List.of();
+    static List<String[]> conditions(List<Condition.Active> conditions, HeatControlColumn.Texts t) {
+        if (conditions.isEmpty()) return List.of();
         var out = new ArrayList<String[]>();
         out.add(new String[]{t.get(KEY + "column.condition"), t.get(KEY + "column.value"), t.get(KEY + "column.member")});
-        for (var a : v.conditions()) {
+        for (var a : conditions) {
             var c = a.condition();
             // A share: a LIMIT's of the set feed, a high load's of flood, the trays' capacity left, the allowance a thin or weeping wall
             // used, the duty a short pumparound cooler takes.
             boolean share = c.rank == Condition.Rank.LIMIT || c == Condition.HIGH_LOAD || c == Condition.TRAYS_FOULED || c == Condition.THIN_WALL || c == Condition.WEEPING
                     || c == Condition.PUMPAROUND_SHORT;
-            out.add(new String[]{t.get(KEY + "condition." + c.name().toLowerCase(Locale.ROOT)), share ? fixed(100 * a.value(), 0) + " %" : "—", member(a, t)});
+            out.add(new String[]{t.get(KEY + "condition." + c.name().toLowerCase(Locale.ROOT)),
+                    share ? fixed(100 * a.value(), 0) + " %" : "—", Objects.requireNonNullElse(member(a, t), "—")});
         }
         return out;
     }
 
-    /** A condition's member: a tray, a steam inlet, a pumparound, a product or a member, numbered from 1; a dash for none. */
-    static String member(Condition.Active a, HeatControlColumn.Texts t) {
-        if (a.index() < 0) return "—";
+    /** A named product outlet or a numbered tray, steam inlet, pumparound or member. */
+    private static @Nullable String member(Condition.Active a, HeatControlColumn.Texts t) {
+        if (a.condition() == Condition.PRODUCT_FULL) {
+            var outlet = a.outlet();
+            return outlet == null ? null : portName(outlet.port(), outlet.index(), false, t);
+        }
+        if (a.index() < 0) return null;
         String kind = switch (a.condition()) {
             case FLOODING, HIGH_LOAD -> "tray";
             case STEAM_SHORT, UNMETERED -> "steam";
             case PUMPAROUND_SHORT -> "pumparound";
-            case PRODUCT_FULL -> "product";
             default -> "member";
         };
         return t.get(KEY + "member." + kind, a.index() + 1);
@@ -322,70 +444,33 @@ public final class OperationColumn {
         };
     }
 
-    /**
-     * The duties' table with the trays beside them (W7): after the duties, the pressure drop over the trays and the worst
-     * tray's fraction of its flood limit, at the feed the last cycle took and at the set feed, each row naming its unit as
-     * the fans' does. No tray rows where the table in force has no hydraulics.
-     */
-    public static List<String[]> duties(OperationView v, Units u, HeatControlColumn.Texts t) {
-        var out = duties(v, t);
+    public static List<String[]> hydraulics(OperationView v, Units u, HeatControlColumn.Texts t) {
         var trays = v.trays();
-        if (!trays.known()) return out;
-        out.add(new String[]{t.get(KEY + "trays.drop", u.pressure().symbol()), pressure(trays.drop(), u.pressure()), pressure(trays.dropAtSet(), u.pressure())});
-        out.add(new String[]{trays.tray() > 0 ? t.get(KEY + "trays.flood.n", trays.tray()) : t.get(KEY + "trays.flood"), fixed(100 * trays.flood(), 0), fixed(100 * trays.floodAtSet(), 0)});
-        return out;
+        return List.of(new String[]{t.get(KEY + "readout.hydraulics"), t.get(KEY + "column.design"), t.get(KEY + "column.actual")},
+                new String[]{t.get(KEY + "trays.total_drop"), quantity(pressure(trays.designDrop(), u.pressure()), u.pressure().symbol()),
+                        quantity(pressure(trays.drop(), u.pressure()), u.pressure().symbol())},
+                new String[]{t.get(KEY + "trays.peak_flood"), quantity(fixed(100 * trays.designFlood(), 0), "%"), quantity(fixed(100 * trays.flood(), 0), "%")},
+                new String[]{t.get(KEY + "trays.limiting"), trays.designTray() == 0 ? "—" : Integer.toString(trays.designTray()),
+                        trays.tray() == 0 ? "—" : Integer.toString(trays.tray())});
     }
 
-    /** Water's molar mass, kg/mol: a steam ratio in mol/mol shows as kg of steam. */
-    static final double WATER_KG_PER_MOL = 0.018015;
-
-    /**
-     * The set points' table (W7): each ratio entry's absolute value at the set feed (the reboiler and the pumparounds in MW,
-     * steam in kg per the client's time, draws in kmol per it), and where the table in force was solved at other set points,
-     * the accepted value beside it. Empty where the design has no ratio entries.
-     */
-    public static List<String[]> absolutes(OperationView v, Units u, HeatControlColumn.Texts t) {
-        var s = v.setpoints();
-        var a = v.accepted();
-        var rows = new ArrayList<String[]>();
-        for (var key : fields(s)) {
-            String kind = kind(key);
-            if (!shown(key, s) || kind.equals("feed") || kind.equals("condenser") || kind.equals("reflux")) continue;
-            String name = label(key, s, t), unit = switch (kind) {
-                case "steam" -> u.time().unit("kg");
-                case "draw" -> u.time().unit("kmol");
-                default -> "MW";
-            };
-            String requested = absolute(key, s, s.feedRate(), u), row = name + ", " + unit;
-            rows.add(a == null ? new String[]{row, requested} : new String[]{row, requested, absolute(key, a, s.feedRate(), u)});
-        }
-        if (rows.isEmpty()) return List.of();
-        var out = new ArrayList<String[]>();
-        out.add(a == null ? new String[]{t.get(KEY + "column.setpoint"), t.get(KEY + "column.at_feed")}
-                : new String[]{t.get(KEY + "column.setpoint"), t.get(KEY + "column.requested"), t.get(KEY + "column.accepted")});
-        out.addAll(rows);
-        return out;
+    static String quantity(String text, String unit) {
+        return text.equals("—") || unit.isEmpty() ? text : text + " " + unit;
     }
 
-    /** Ratio entry {@code key} of {@code s} at feed {@code feed}, mol/s, in the client's units. */
-    static String absolute(String key, Setpoints s, double feed, Units u) {
-        String kind = kind(key);
-        int j = key.contains(":") ? Integer.parseInt(key.substring(key.indexOf(':') + 1)) : 0;
-        return switch (kind) {
-            case "reboiler" -> fixed(s.reboilerPerFeed() * feed / 1e6, 2);
-            case "pumparound" -> fixed(s.pumparoundsPerFeed()[j] * feed / 1e6, 2);
-            case "steam" -> fixed(u.time().display(s.steamPerFeed()[j] * feed * WATER_KG_PER_MOL), 0);
-            default -> fixed(u.time().display(s.drawsPerFeed()[j] * feed) / 1000, 1);
-        };
-    }
-
-    /** The last solve: its route in the heading, what asked it, its age. */
+    /** The table in force and any new solve in progress. */
     public static List<String[]> solve(OperationView v, HeatControlColumn.Texts t) {
         var s = v.solve();
-        if (s == null) return List.<String[]>of(new String[]{t.get(KEY + "solve"), t.get(KEY + "solve.none")});
-        long age = Math.round(s.age());
-        return List.<String[]>of(new String[]{t.get(KEY + "solve"), t.get(KEY + (s.warm() ? "solve.warm" : "solve.cold"))}, new String[]{t.get(KEY + "solve.trigger"), trigger(s.trigger(), t)},
-                new String[]{t.get(KEY + "solve.age"), duration(s.age(), t)});
+        var rows = new ArrayList<String[]>();
+        rows.add(new String[]{t.get(KEY + "solve"), ""});
+        rows.add(new String[]{t.get(KEY + "solve.route"), t.get(KEY + "solve." + (s == null ? "none" : s.route().name().toLowerCase(Locale.ROOT)))});
+        if (s != null) {
+            long age = Math.round(s.age());
+            rows.add(new String[]{t.get(KEY + "solve.trigger"), trigger(s.trigger(), t)});
+            rows.add(new String[]{t.get(KEY + "solve.age"), age < 120 ? t.get(KEY + "seconds", age) : t.get(KEY + "minutes", age / 60)});
+        }
+        rows.add(new String[]{t.get(KEY + "solve.pending"), trigger(v.resolving(), t)});
+        return rows;
     }
 
     /** A time span, s: whole seconds below 2 minutes, else whole minutes. */
@@ -414,21 +499,34 @@ public final class OperationColumn {
         return rows;
     }
 
-    /**
-     * The column's integrity (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1; WP7g of batch
-     * 2026-11-16-solute-reaction-system, the owner's decision of 2026-11-18: the column is one wall): the material in the
-     * heading; the trays' capacity left, %; the wall: its wall left, %, its rate, mm per corrosion year (empty for none), and
-     * its attack (the mechanism's name, with the pH where its worst spot is wet; empty for none). No spot is named. Four cells
-     * a row. Empty where the column has no unit. Its words (TRAYS FOULED, THIN WALL, WEEPING, LEAKING) stay with the status
-     * and the conditions.
-     */
-    public static List<String[]> wear(OperationView v, HeatControlColumn.Texts t) {
+    public static List<String[]> fouling(OperationView v, HeatControlColumn.Texts t) {
         var w = v.wear();
-        if (w == null) return List.of();
+        return List.of(new String[]{t.get(KEY + "group.fouling"), ""},
+                new String[]{t.get(KEY + "trays.capacity"), w == null ? "—" : quantity(fixed(100 * w.capacity(), 0), "%")});
+    }
+
+    public static List<String[]> corrosion(OperationView v, HeatControlColumn.Texts t) {
+        var w = v.wear();
+        return List.of(new String[]{t.get(KEY + "group.integrity"), ""},
+                new String[]{t.get(KEY + "shell.material"), w == null ? "—" : t.get("metallurgy." + w.material().name().toLowerCase(Locale.ROOT))},
+                new String[]{t.get(KEY + "shell.allowance"), w == null ? "—" : quantity(fixed(100 * w.wallLeft(), 0), "%")},
+                new String[]{t.get(KEY + "shell.loss_rate"), w == null ? "—" : quantity(fixed(w.rate(), 2), "mm/y")},
+                // The wall's attack (WP7g of batch 2026-11-16-solute-reaction-system, one wall): its mechanism, with its pH where wet.
+                new String[]{t.get(KEY + "shell.attack"), w == null ? "—" : w.mechanism() == null ? t.get(KEY + "shell.attack.none") : cause(w, t)});
+    }
+
+    static List<String[]> differences(OperationView v, Units u, HeatControlColumn.Texts t) {
+        if (v.accepted() == null) return List.of();
         var rows = new ArrayList<String[]>();
-        rows.add(new String[]{t.get(KEY + "group.integrity"), "", "", t.get("metallurgy." + w.material().name().toLowerCase(Locale.ROOT))});
-        rows.add(new String[]{t.get(KEY + "trays_left"), fixed(100 * w.capacity(), 0) + " %", "", ""});
-        rows.add(new String[]{t.get(KEY + "group.wall"), fixed(100 * w.wallLeft(), 0) + " %", rate(w.rate()), cause(w, t)});
+        var requested = exact(v.setpoints());
+        var accepted = exact(v.accepted());
+        for (String key : fields(v.setpoints())) {
+            if (!shown(key, v.setpoints()) || requested.get(key).equals(accepted.get(key))) continue;
+            String unit = unit(key, u);
+            rows.add(new String[]{label(key, v.setpoints(), t), quantity(entryText(key, requested.get(key), u), unit),
+                    quantity(entryText(key, accepted.get(key), u), unit)});
+        }
+        if (!rows.isEmpty()) rows.addFirst(new String[]{t.get(KEY + "column.setpoint"), t.get(KEY + "column.requested"), t.get(KEY + "column.accepted")});
         return rows;
     }
 
@@ -439,13 +537,8 @@ public final class OperationColumn {
         return w.wet() && Double.isFinite(w.ph()) ? t.get(KEY + "cause_ph", name, fixed(w.ph(), 1)) : name;
     }
 
-    /** A wall's rate, mm per corrosion year to 0.01; empty for none. */
-    static String rate(double mmPerYear) {
-        return mmPerYear > 0 && Double.isFinite(mmPerYear) ? fixed(mmPerYear, 2) + " mm/y" : "";
-    }
-
     /** A table's cell pad (the text's room in its cell is its width less this), and the widest a number cell grows. */
-    public static final int PAD = 5, CELL_MAX = 60;
+    public static final int PAD = CompositionTable.PAD, CELL_MAX = CompositionTable.CELL_MAX;
 
     /**
      * A table's columns on a glass {@code w} wide: each as wide as its widest text and its pad; the room left widens the
@@ -453,147 +546,7 @@ public final class OperationColumn {
      * where the needs fit (the gates hold that at every width the Operation page takes).
      */
     public static int[] widths(List<String[]> rows, int w, Measure m) {
-        int n = rows.getFirst().length;
-        int[] out = new int[n];
-        for (var row : rows) for (int i = 0; i < n; i++) out[i] = Math.max(out[i], m.width(row[i]) + PAD);
-        int left = w - Arrays.stream(out).sum();
-        for (int i = 1; i < n && left > 0; i++) {
-            int grow = Math.min(left / (n - i), Math.max(0, CELL_MAX - out[i]));
-            out[i] += grow;
-            left -= grow;
-        }
-        if (left > 0) out[0] += left;
-        return out;
-    }
-
-    /**
-     * The glass's tables for {@code v}, top to bottom (W7): the ports, the duties with the trays, the last solve (the tables of
-     * before, which the design size shows in one view), the integrity where the column has a unit (a fixed place: it comes
-     * with the unit, not with the plant's state) and its reactions after it, then the conditions where any hold and the set points' absolute values.
-     */
-    public static List<List<String[]>> tables(OperationView v, Units u, HeatControlColumn.Texts t) {
-        var out = new ArrayList<List<String[]>>();
-        for (var table : List.of(ports(v, u, t), duties(v, u, t), solve(v, t), wear(v, t), reactions(v, t), conditions(v, t), absolutes(v, u, t))) if (!table.isEmpty()) out.add(table);
-        return out;
-    }
-
-    /** The glass's height the tables take for {@code v} where none stacks: their lines, the gaps between. */
-    public static int height(OperationView v, Units u, HeatControlColumn.Texts t) {
-        var tables = tables(v, u, t);
-        int lines = 0;
-        for (var table : tables) lines += table.size();
-        return PITCH * lines + TABLE_GAP * (tables.size() - 1) + 2 * tables.size();
-    }
-
-    /** The glass's height the tables take for {@code v} on a glass {@code w} wide: a table that does not fit across it stacks ({@link #lines}). */
-    public static int height(OperationView v, Units u, HeatControlColumn.Texts t, int w, Measure m) {
-        var tables = tables(v, u, t);
-        int lines = 0;
-        for (var table : tables) lines += lines(table, w, m);
-        return PITCH * lines + TABLE_GAP * (tables.size() - 1) + 2 * tables.size();
-    }
-
-    /** Whether {@code rows} fit across {@code w}: every cell its widest text and its pad. */
-    public static boolean fits(List<String[]> rows, int w, Measure m) {
-        return need(rows, 0, w, m) <= w;
-    }
-
-    /** The width the cells from {@code from} take, each its widest text and its pad (an empty cell column nothing). */
-    private static int need(List<String[]> rows, int from, int w, Measure m) {
-        int need = 0;
-        for (int i = from; i < rows.getFirst().length; i++) {
-            int most = 0;
-            for (int r = from == 0 ? 0 : 1; r < rows.size(); r++) most = Math.max(most, m.width(rows.get(r)[i]));
-            if (most > 0 || from == 0) need += most + PAD;
-        }
-        return need;
-    }
-
-    /**
-     * Whether a stacked table's last cell, a text, takes a line of its own under the other cells: they do not fit on one line
-     * with it (the skill's rule: no cut text, units whole).
-     */
-    static boolean third(List<String[]> rows, int w, Measure m) {
-        return need(rows, 1, w, m) > w;
-    }
-
-    /** A table's header's last text, empty where it has none. */
-    static String headerLast(List<String[]> rows) {
-        var header = rows.getFirst();
-        for (int i = header.length - 1; i > 0; i--) if (!header[i].isEmpty()) return header[i];
-        return "";
-    }
-
-    /** Whether a stacked table's header holds its name and its last text on one line {@code w} wide; else the text takes the next line, right. */
-    static boolean header(List<String[]> rows, int w, Measure m) {
-        return m.width(rows.getFirst()[0]) + m.width(headerLast(rows)) + 6 + PAD <= w;
-    }
-
-    /**
-     * The lines a table takes on a glass {@code w} wide: one a row where it fits; stacked, its header one and each entry its
-     * name's line, its cells' line, and its last cell's line where that does not fit beside them and is not empty.
-     */
-    public static int lines(List<String[]> rows, int w, Measure m) {
-        if (fits(rows, w, m)) return rows.size();
-        boolean third = third(rows, w, m);
-        int lines = header(rows, w, m) ? 1 : 2;
-        for (int r = 1; r < rows.size(); r++) lines += 2 + (third && !rows.get(r)[rows.get(r).length - 1].isEmpty() ? 1 : 0);
-        return lines;
-    }
-
-    /** The tables on the glass's inside {@code box}, one under the other, scrolled up by {@code offset} (a glass shorter than {@link #height}: the screen clips it and scrolls it). */
-    public static void glass(Canvas c, Rect box, int offset, OperationView v, Units u, HeatControlColumn.Texts t, Measure m) {
-        box = new Rect(box.x(), box.y() - offset, box.w(), Math.max(box.h(), height(v, u, t, box.w(), m)));
-        // The conditions' words in their ranks' colours (W7); every other table's names in the text colour.
-        int[] colours = new int[v.conditions().size() + 1];
-        for (int r = 1; r < colours.length; r++) colours[r] = colour(v.conditions().get(r - 1).condition().rank);
-        int y = box.y() - TABLE_GAP;
-        var tables = tables(v, u, t);
-        String integrity = t.get(KEY + "group.integrity");
-        for (int k = 0; k < tables.size(); k++) {
-            var rows = tables.get(k);
-            var at = new Rect(box.x(), y + TABLE_GAP, box.w(), Math.max(0, box.bottom() - y - TABLE_GAP));
-            boolean text = rows.getFirst()[0].equals(integrity);
-            y = fits(rows, box.w(), m) ? table(c, at, widths(rows, box.w(), m), rows, m, rows.getFirst()[0].equals(t.get(KEY + "column.condition")) ? colours : null, text)
-                    : stacked(c, at, rows, m, text);
-        }
-    }
-
-    /**
-     * A table that does not fit across its glass, stacked (the skill's rule): the header's name left and its last cell right;
-     * each entry its name across the glass, its other cells on the line under it, in columns of their own, and its last cell
-     * (a text, {@code text}: left) on a third line where it does not fit beside them; every second entry on a band. Returns
-     * the top of the line after its last.
-     */
-    public static int stacked(Canvas c, Rect box, List<String[]> rows, Measure m, boolean text) {
-        int y = box.y() + 2, x0 = box.x() + 3, n = rows.getFirst().length;
-        boolean third = third(rows, box.w(), m);
-        var rest = new ArrayList<String[]>();
-        for (var row : rows) { var cut = row.clone(); cut[0] = ""; if (third) cut[n - 1] = ""; rest.add(cut); }
-        int[] widths = widths(rest, box.w(), m);
-        String last = headerLast(rows);
-        c.text(rows.getFirst()[0], x0, y, Palette.MUTED);
-        if (!header(rows, box.w(), m)) y += PITCH;
-        c.text(last, box.right() - 3 - m.width(last), y, Palette.MUTED);
-        c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
-        y += PITCH;
-        for (int r = 1; r < rows.size() && y + 10 <= box.bottom(); r++) {
-            var row = rows.get(r);
-            boolean own = third && !row[n - 1].isEmpty();
-            int lines = 2 + (own ? 1 : 0);
-            if (r % 2 == 0) c.fill(box.x(), y - 2, box.right(), y + lines * PITCH - 2, DialogColumns.BAND);
-            c.text(row[0], x0, y, Palette.TEXT);
-            int x = x0;
-            for (int i = 1; i < n; i++) {
-                x += widths[i - 1];
-                if (row[i].isEmpty() || own && i == n - 1) continue;
-                boolean left = text && i == n - 1;
-                c.text(row[i], left ? x : x + widths[i] - PAD - m.width(row[i]), y + PITCH, left ? Palette.TEXT : Palette.ACCENT);
-            }
-            if (own) c.text(row[n - 1], x0 + 6, y + 2 * PITCH, Palette.TEXT);
-            y += lines * PITCH;
-        }
-        return y;
+        return CompositionTable.widths(rows, w, m);
     }
 
     /** {@link #table(Canvas, Rect, int[], List, Measure, int[])} with every name in the text colour. */

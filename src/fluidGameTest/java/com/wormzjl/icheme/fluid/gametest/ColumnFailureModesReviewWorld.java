@@ -198,16 +198,19 @@ public final class ColumnFailureModesReviewWorld {
         double need = area[SplitTable.FAN_STEPS] * rate, held = need * 1.2;
         double[] best = null;
         int count = 0;
+        var coolerDesign = UnitDesign.of(Kind.AIR_COOLER);
         for (int k = 1; k <= 4 && best == null; k++) {
             count = k;
-            for (var bay : ProcessUnit.bays())
+            for (double width : coolerDesign.sizes()) {
+                int length = coolerDesign.defaultLength(width);
                 for (int parallel = 1; parallel <= ProcessUnit.Bank.MAX_PARALLEL; parallel++)
                     for (int series = 1; series <= ProcessUnit.Bank.MAX_SERIES; series++) {
                         var bank = new ProcessUnit.Bank(parallel, series);
-                        double surface = HeatSides.airCoolerSurface(bay[0], (int) bay[1], bank), face = bank.bays() * UnitRatings.bundleFace(bay[0], (int) bay[1]);
+                        double surface = HeatSides.airCoolerSurface(width, length, bank), face = bank.bays() * UnitRatings.bundleFace(width, length);
                         if (surface >= held / k && (best == null || face < best[1] || face == best[1] && bank.bays() < best[2]))
-                            best = new double[]{1, face, bank.bays(), surface, bay[0], bay[1], parallel, series};
+                            best = new double[]{1, face, bank.bays(), surface, width, length, parallel, series};
                     }
+            }
         }
         log("sizing rate_mol_s={} air_MW={} trim_MW={} pumparounds_MW={} need_m2={} natural_m2={} flood={}", rate,
                 -(table.condenserPerFeed() - table.condenserWaterPerFeed()) * rate / 1e6, -table.condenserWaterPerFeed() * rate / 1e6,
@@ -215,9 +218,8 @@ public final class ColumnFailureModesReviewWorld {
                 table.flood().known() ? table.flood().fraction(rate) : Double.NaN);
         if (best == null) throw new IllegalStateException("four air cooler banks do not hold the air's " + need + " m²");
         log("sizing banks={} bank={}x{} bay={}x{} surface_m2={}", count, (int) best[6], (int) best[7], best[4], best[5], best[3]);
-        var d = UnitDesign.of(Kind.AIR_COOLER);
         int length = (int) best[5];
-        return new Air(EquipmentShape.designed(Kind.AIR_COOLER, best[4], length, EquipmentShape.Heading.NORTH, d.defaultSupport(best[4], length),
+        return new Air(EquipmentShape.designed(Kind.AIR_COOLER, best[4], length, EquipmentShape.Heading.NORTH, coolerDesign.defaultSupport(best[4], length),
                 new ProcessUnit.Bank((int) best[6], (int) best[7])), count);
     }
 
@@ -322,7 +324,7 @@ public final class ColumnFailureModesReviewWorld {
         }
 
         OperationView view() {
-            return AssemblyService.operation(plant().level, plant().column.origin(), null, id -> com.wormzjl.icheme.network.FluidNetwork.opening(plant().world, id));
+            return AssemblyService.operation(plant().level, plant().column.origin(), null);
         }
 
         Set<EquipmentAlarm> alarms() {
@@ -951,7 +953,8 @@ public final class ColumnFailureModesReviewWorld {
             if (v == null) return;
             log("state plant={} when={} t={} words={} alpha={} feed_mol_s={} engine=\"{}\" conditions={}", x.label, when, now(), words(x), v.alpha(), feedRate(v), v.engine(),
                     v.conditions().stream().map(c -> c.condition() + "(" + String.format(Locale.ROOT, "%.3g", c.value()) + "," + c.index() + ")").toList());
-            log("streams plant={} when={} {}", x.label, when, v.streams().stream().map(st -> st.port() + "" + st.index() + "=" + String.format(Locale.ROOT, "%.4g mol/s held %.3f open %.3f", st.rate(), st.held(), st.opening())).toList());
+            log("streams plant={} when={} {}", x.label, when, v.streams().stream().map(st -> st.port() + "" + st.index() + "="
+                    + String.format(Locale.ROOT, "%.4g mol/s, %.4g kg/s, held %.3f", st.rate(), st.massRate(), st.held())).toList());
             log("duties plant={} when={} {}", x.label, when, v.duties().stream().map(d -> d.kind() + "" + d.index() + "=" + String.format(Locale.ROOT, "%.4g/%.4g", d.booked(), d.solved())).toList());
             var lines = new StringBuilder();
             for (var e : x.rig.lines.entrySet()) {
@@ -1100,7 +1103,7 @@ public final class ColumnFailureModesReviewWorld {
             String engine = v.engine();
             int cut = engine.indexOf("; RECONSTRUCTED");
             var trays = v.trays();
-            String now = words(x) + " | " + (cut < 0 ? engine : engine.substring(0, cut)) + " | flood " + String.format(Locale.ROOT, "%.2f/%.2f@%d", trays.flood(), trays.floodAtSet(), trays.tray()) + " | "
+            String now = words(x) + " | " + (cut < 0 ? engine : engine.substring(0, cut)) + " | actual/design flood " + String.format(Locale.ROOT, "%.2f/%.2f@%d", trays.flood(), trays.designFlood(), trays.tray()) + " | "
                     + v.conditions().stream().filter(c -> c.condition() != Condition.ADVISORY).map(c -> c.condition() + "(" + String.format(Locale.ROOT, "%.3g", c.value()) + "," + c.index() + ")").toList();
             if (now.equals(traced.put(x.label, now))) return;
             log("trace plant={} when={} t={} alpha={} {}", x.label, when, now(), String.format(Locale.ROOT, "%.3f", v.alpha()), now);
@@ -1159,8 +1162,18 @@ public final class ColumnFailureModesReviewWorld {
         /** The last answer {@code capture}'s open menu was sent. */
         static Answer answer(ControlLoopGameTests.ViewCapture capture) {
             for (int i = capture.views.size() - 1; i >= 0; i--) {
-                var d = capture.views.get(i).data();
-                if (d.contains("ack")) return new Answer(d.getLong("ack"), d.getString("reply"));
+                var d = ControlLoopGameTests.lastCommandReply(capture, capture.views.get(i).panel());
+                if (d.contains("sequence")) return new Answer(d.getLong("sequence"), d.getString("reply"));
+            }
+            return new Answer(0, "");
+        }
+
+        static Answer columnAnswer(ControlLoopGameTests.ViewCapture capture) {
+            for (int i = capture.views.size() - 1; i >= 0; i--) {
+                var replies = capture.views.get(i).data().getList("columnReplies", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                if (replies.isEmpty()) continue;
+                var reply = replies.getCompound(replies.size() - 1);
+                return new Answer(reply.getLong("sequence"), reply.getString("reply"));
             }
             return new Answer(0, "");
         }
@@ -1172,9 +1185,10 @@ public final class ColumnFailureModesReviewWorld {
             return ControlLoopGameTests.menu(helper, capture);
         }
 
-        void command(ControlLoopGameTests.ViewCapture capture, BlockPos at, long host, ColumnCommands.Action action, List<Double> values) {
+        void command(ControlLoopGameTests.ViewCapture capture, BlockPos at, long sequence, long host,
+                     ColumnCommands.Action action, List<Double> values) {
             var menu = console(capture, at);
-            a.plant().world.controls().column(menu, new ColumnCommands.Command(host, action, values));
+            a.plant().world.controls().column(menu, sequence, new ColumnCommands.Command(host, action, values));
             log("action dcs={} command={} host={}", at.toShortString(), action, host);
         }
 
@@ -1256,36 +1270,36 @@ public final class ColumnFailureModesReviewWorld {
                 t0[0] = now();
                 operator.views.clear();
                 operatorB = ControlLoopGameTests.operator(a.plant().level, a.dcsB);
-                command(operator, a.dcs, a.columnHost, ColumnCommands.Action.STOP, List.of());
+                command(operator, a.dcs, 1, a.columnHost, ColumnCommands.Action.STOP, List.of());
             })).thenWaitUntil(guard(() -> {
                 if (failed() || step[0] == 4) return;
                 paced();
                 var v = a.view();
-                var r = answer(operator);
+                var r = columnAnswer(operator);
                 switch (step[0]) {
                     case 0 -> {
                         if (v != null && v.phase() == OperationView.Phase.STOPPED && r.ack() >= 1) {
                             answer[0] += "STOP:" + r.reply() + ";";
-                            command(operator, a.dcs, a.columnHost, ColumnCommands.Action.START, List.of());
+                            command(operator, a.dcs, 2, a.columnHost, ColumnCommands.Action.START, List.of());
                             step[0] = 1;
                         }
                     }
                     case 1 -> {
                         if (r.ack() >= 2 && running(a) && atDesign(a)) {
                             answer[0] += "START:" + r.reply() + ";";
-                            command(operator, a.dcs, a.columnHost, ColumnCommands.Action.APPLY, setpoints(a, x -> x));
+                            command(operator, a.dcs, 3, a.columnHost, ColumnCommands.Action.APPLY, setpoints(a, x -> x));
                             step[0] = 2;
                         }
                     }
                     case 2 -> {
                         if (r.ack() >= 3 && running(a)) {
                             answer[0] += "APPLY:" + r.reply() + ";";
-                            command(operatorB, a.dcsB, a.columnHost, ColumnCommands.Action.STOP, List.of());
+                            command(operatorB, a.dcsB, 1, a.columnHost, ColumnCommands.Action.STOP, List.of());
                             step[0] = 3;
                         }
                     }
                     case 3 -> {
-                        var rb = answer(operatorB);
+                        var rb = columnAnswer(operatorB);
                         if (rb.ack() >= 1 && running(a)) {
                             answer[0] += "DCS-2:" + rb.reply();
                             step[0] = 4;

@@ -1,5 +1,8 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
@@ -23,12 +26,16 @@ import org.jetbrains.annotations.Nullable;
  * @param duties    the duties the last cycle booked against the last solve's
  * @param solve     the table in force, or null before the first
  * @param wear      the trays' fouling and the wall (WP8 of batch 2026-11-16-fouling-corrosion), or null where the column has no unit
+ * @param compositions the fluid compositions of the column's streams, with empty fractions where no fluid was sampled
+ * @param airCondenser the air section's booked thermal duty, or null for a column without an air condenser
+ * @param ejector the ejector's network readings, or null for a column without a steam ejector
  * @param sourPh    the sour water's pH at the last cycle (WP7c of batch 2026-11-16-solute-reaction-system), NaN where none was solved
  * @param bottom    the bottom's reaction site at the last cycle (WP7d), or null where none ran
  */
 public record OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
                             boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
-                            Trays trays, @Nullable Wear wear, double sourPh, @Nullable Bottom bottom) {
+                            Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
+                            @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom) {
     /**
      * The bottom's reaction site at the last cycle (WP9 P3): the bottoms' residence time in the sump, s (above 0), and each
      * bottom record's share converted in its passage, 0 to 1, in the catalog's order of the bottom records.
@@ -54,28 +61,35 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     /** A view without the reactions (before WP9 P3). */
     public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine, boolean running, boolean editable,
-                         Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve, Trays trays, @Nullable Wear wear) {
-        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, Double.NaN, null);
+                         Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve, Trays trays, @Nullable Wear wear,
+                         List<Composition> compositions, @Nullable AirCondenser airCondenser, @Nullable Ejector ejector) {
+        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, Double.NaN, null);
     }
 
     /** This view with the sour water's pH and the bottom's site of the last cycle (WP9 P3). */
     public OperationView withReactions(double sourPh, @Nullable Bottom bottom) {
-        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, sourPh, bottom);
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom);
     }
-
     /** The statuses of plan section 13; a solve in flight is said beside them ({@link #resolving}). */
     public enum Phase {
         NOT_READY, STOPPED, STARTING, RUNNING, LIMITED, UPSET
     }
 
     /**
-     * A port: its rate, mol/s; its temperature, K (NaN unknown); the pressure at the port, Pa; its buffer's fill, 0 to 1;
-     * its boundary valve's opening, 0 to 1 (NaN unknown).
+     * A port: the last cycle's rates and the comparison rates, mol/s and kg/s; its temperature, K; its port pressure,
+     * Pa; and its buffer fill as a fraction of its aim. NaN represents an unavailable reading. Feed mass target uses
+     * the design feed composition, steam uses water, and side draw mass targets use the accepted product composition.
      */
-    public record Stream(Port port, int index, double rate, double temperature, double pressure, double held, double opening) {
+    public record Stream(Port port, int index, double rate, double massRate, double targetRate, double targetMassRate,
+                         double temperature, double pressure, double held) {
         public Stream {
             Objects.requireNonNull(port, "port");
             if (index < 0) throw new IllegalArgumentException("A port's index is 0 or more");
+        }
+
+        /** Whether the comparison rate is an expectation from the accepted split, rather than a requested setpoint. */
+        public boolean targetExpected() {
+            return !port.inlet() && port != Port.DRAW;
         }
     }
 
@@ -83,6 +97,121 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         CONDENSER, REBOILER, PUMPAROUND,
         /** An air condenser's fans, W of electric power (U2): at the last cycle's feed, and at the set feed on the table in force. */
         FANS
+    }
+
+    public enum CompositionKind {
+        FEED, OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS, PUMPAROUND_DRAW,
+        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE, PUMPAROUND_RETURN;
+
+        public static CompositionKind of(Port port) {
+            return switch (port) {
+                case FEED -> FEED;
+                case STEAM -> STRIPPING_STEAM;
+                case OFF_GAS -> OFF_GAS;
+                case SOUR_WATER -> SOUR_WATER;
+                case DISTILLATE -> DISTILLATE;
+                case DRAW -> DRAW;
+                case BOTTOMS -> BOTTOMS;
+            };
+        }
+    }
+
+    /** The fluid across all its phases, on a zero-based stream index. Empty fractions or a null state mean unavailable. */
+    public record Composition(CompositionKind kind, int index, List<Fraction> fractions, @Nullable StreamState state) {
+        public Composition(CompositionKind kind, int index, List<Fraction> fractions) {
+            this(kind, index, fractions, null);
+        }
+
+        public Composition {
+            Objects.requireNonNull(kind, "kind");
+            if (index < 0) throw new IllegalArgumentException("A stream's index is 0 or more");
+            fractions = List.copyOf(fractions);
+        }
+    }
+
+    /** The accepted data behind the composition and intensive readings. */
+    public enum ReadingSource { COLUMN_CYCLE, SOLVED, NOZZLE, COOLER_MODEL }
+
+    public enum FluidPhase { VAPOR, ORGANIC, AQUEOUS }
+
+    /** Temperature in K, absolute pressure in Pa and fluid flow in mol/s and kg/s. NaN and empty phases mean unavailable. */
+    public record StreamState(double temperature, double pressure, ReadingSource source, List<PhaseShare> phases,
+                              double molarFlow, double massFlow) {
+        public StreamState(double temperature, double pressure, ReadingSource source, List<PhaseShare> phases) {
+            this(temperature, pressure, source, phases, Double.NaN, Double.NaN);
+        }
+
+        public StreamState {
+            Objects.requireNonNull(source, "source");
+            if (!validReading(temperature) || !validReading(pressure))
+                throw new IllegalArgumentException("Invalid stream temperature or pressure");
+            if (!validFlow(molarFlow) || !validFlow(massFlow))
+                throw new IllegalArgumentException("Invalid stream flow");
+            phases = List.copyOf(phases);
+            var seen = EnumSet.noneOf(FluidPhase.class);
+            double moles = 0, mass = 0;
+            for (var phase : phases) {
+                if (!seen.add(phase.phase())) throw new IllegalArgumentException("Duplicate stream phase");
+                moles += phase.moleFraction();
+                mass += phase.massFraction();
+            }
+            if (!phases.isEmpty() && (Math.abs(moles - 1) > 1e-8 || Math.abs(mass - 1) > 1e-8))
+                throw new IllegalArgumentException("Stream phase fractions must sum to one");
+        }
+
+        private static boolean validReading(double value) {
+            return Double.isNaN(value) || value > 0 && Double.isFinite(value);
+        }
+
+        private static boolean validFlow(double value) {
+            return Double.isNaN(value) || value >= 0 && Double.isFinite(value);
+        }
+    }
+
+    /** The phase's shares of the whole stream and its component fractions, normalized within the phase when available. */
+    public record PhaseShare(FluidPhase phase, double moleFraction, double massFraction, List<Fraction> fractions) {
+        public PhaseShare(FluidPhase phase, double moleFraction, double massFraction) {
+            this(phase, moleFraction, massFraction, List.of());
+        }
+
+        public PhaseShare {
+            Objects.requireNonNull(phase, "phase");
+            if (!(moleFraction >= 0 && moleFraction <= 1) || !(massFraction >= 0 && massFraction <= 1))
+                throw new IllegalArgumentException("Invalid stream phase fraction");
+            fractions = List.copyOf(fractions);
+            if (!fractions.isEmpty()) {
+                var seen = new HashSet<String>();
+                double moles = 0, mass = 0;
+                for (var fraction : fractions) {
+                    if (!seen.add(fraction.component())) throw new IllegalArgumentException("Duplicate phase component");
+                    moles += fraction.moleFraction();
+                    mass += fraction.massFraction();
+                }
+                if (Math.abs(moles - 1) > 1e-8 || Math.abs(mass - 1) > 1e-8)
+                    throw new IllegalArgumentException("Phase component fractions must sum to one");
+            }
+        }
+    }
+
+    /** A canonical component ID and its mole and mass shares of the sampled stream or phase, each between zero and one. */
+    public record Fraction(String component, double moleFraction, double massFraction) {
+        public Fraction {
+            Objects.requireNonNull(component, "component");
+            if (component.isBlank() || !(moleFraction >= 0 && moleFraction <= 1)
+                    || !(massFraction >= 0 && massFraction <= 1))
+                throw new IllegalArgumentException("Invalid fluid composition fraction");
+        }
+    }
+
+    /** The last column cycle's air condenser duty, W (negative for cooling, NaN when unavailable). */
+    public record AirCondenser(double dutyWatts) {
+        public static final AirCondenser UNKNOWN = new AirCondenser(Double.NaN);
+    }
+
+    /** The ejector's last accepted fluid-network readings, Pa, kg/s and mol/s (NaN when unavailable). */
+    public record Ejector(double suctionPressure, double dischargePressure, double motivePressure,
+                          double motiveMassRate, double motiveMolarRate) {
+        public static final Ejector UNKNOWN = new Ejector(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
     }
 
     /**
@@ -95,24 +224,38 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         }
     }
 
-    /** The table in force: the trigger that asked it (null where a reload lost it), whether it solved warm, its age, s. */
-    public record Solve(@Nullable DriftBands.Trigger trigger, boolean warm, double age) {
+    /** The table in force: its trigger, route and age in seconds of online play since acceptance. */
+    public record Solve(@Nullable DriftBands.Trigger trigger, Route route, double age) {
+        public enum Route { WARM, COLD, RESTORED }
+
+        public Solve {
+            Objects.requireNonNull(route, "route");
+        }
+
     }
 
     /**
-     * The trays (W7): the pressure drop over them, Pa, and the worst tray's fraction of its flood limit, at the feed the last
-     * cycle took ({@code drop}, {@code flood}) and at the set feed on the table in force ({@code dropAtSet}, {@code floodAtSet}),
-     * with the worst tray's number as the player counts (1 the top tray); NaN and 0 where the table has no hydraulics.
+     * Total drop over the tray stack, Pa, and peak tray flooding as a fraction of capacity, at the last cycle's load
+     * and from the accepted clean design. Each limiting tray is numbered as displayed. NaN and tray 0 mean unavailable.
      */
-    public record Trays(double drop, double flood, double dropAtSet, double floodAtSet, int tray) {
-        public static final Trays NONE = new Trays(Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0);
+    public record Trays(double drop, double flood, double designDrop, double designFlood, int tray, int designTray) {
+        public static final Trays NONE = new Trays(Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0, 0);
 
         public Trays {
-            if (tray < 0) throw new IllegalArgumentException("A tray number is 0 (none) or more");
+            if (tray < 0 || designTray < 0) throw new IllegalArgumentException("A tray number is 0 (none) or more");
+        }
+
+        public static Trays design(@Nullable DesignHydraulics design) {
+            return design == null ? NONE : new Trays(Double.NaN, Double.NaN, design.totalPressureDropPascal(),
+                    design.maximumFloodFraction(), 0, design.maximumFloodTray());
+        }
+
+        public Trays withActual(double actualDrop, double actualFlood, int actualTray) {
+            return new Trays(actualDrop, actualFlood, designDrop, designFlood, actualTray, designTray);
         }
 
         public boolean known() {
-            return Double.isFinite(dropAtSet) || Double.isFinite(floodAtSet);
+            return Double.isFinite(drop) || Double.isFinite(flood) || Double.isFinite(designDrop) || Double.isFinite(designFlood);
         }
     }
 
@@ -142,6 +285,14 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         }
     }
 
+    /** A view before stream compositions or auxiliary readings are attached. */
+    public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine, boolean running, boolean editable,
+                         Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
+                         Trays trays, @Nullable Wear wear) {
+        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear,
+                List.of(), null, null);
+    }
+
     /** A view without the wear (a column with no unit). */
     public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine, boolean running, boolean editable,
                          Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve, Trays trays) {
@@ -162,6 +313,12 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         Objects.requireNonNull(setpoints, "setpoints");
         streams = List.copyOf(streams);
         duties = List.copyOf(duties);
+        compositions = List.copyOf(compositions);
+    }
+
+    public OperationView withReadings(List<Composition> fluids, @Nullable AirCondenser air, @Nullable Ejector steamEjector) {
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties,
+                solve, trays, wear, fluids, air, steamEjector, sourPh, bottom);
     }
 
     /** A column with no unit yet: stopped or not ready, on its design's set points, which a column that can run takes (W7). */

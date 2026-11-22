@@ -14,9 +14,12 @@ import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
 import com.wormzjl.icheme.world.inventory.MachineMenu;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import io.netty.handler.codec.DecoderException;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -79,6 +82,9 @@ public final class MachineNetwork {
             var f = v.fuel();
             for (double d : new double[]{f.fired(), f.fuelFlow(), f.supply(), f.required(), f.exhaust(), f.exhaustFlow(), f.cooling(), f.coil(), f.stack()}) b.writeDouble(d);
             b.writeBoolean(f.engine());
+            b.writeDouble(f.available());
+            b.writeDouble(f.delivered());
+            b.writeDouble(f.health());
         }
     }
 
@@ -98,7 +104,7 @@ public final class MachineNetwork {
             double ratio = b.readDouble(), steam = b.readDouble(), inlet = b.readDouble(), exhaust = b.readDouble();
             var coupling = b.readBoolean() ? new MachineView.Coupling(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
             var fuel = b.readBoolean() ? new MachineView.Fuel(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
-                    b.readDouble(), b.readBoolean()) : null;
+                    b.readDouble(), b.readBoolean(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
             return new MachineView(unit, kind, status, speed, shaft, electric, perTick, settings, trip, rated, design, poles, variable, share, seconds, governor, ratio, steam, inlet, exhaust,
                     coupling, fuel);
         } catch (IllegalArgumentException invalid) {
@@ -118,19 +124,33 @@ public final class MachineNetwork {
         return new ShaftUnit.Settings(b.readBoolean(), b.readEnum(ShaftTrain.Mode.class), b.readDouble(), b.readDouble(), b.readDouble());
     }
 
-    /** Server to client: the view of the part whose page is open in container {@code container}, the last edit it answers and that edit's refusal. */
-    public record StatePayload(int container, MachineView view, int answered, String refusal) implements CustomPacketPayload {
+    private static final int REPLIES_PER_PACKET = 128;
+
+    /** The published view and any individual outcomes due in the same bucket. */
+    public record StatePayload(int container, MachineView view, List<MachinePresentation.Reply> replies) implements CustomPacketPayload {
         public static final Type<StatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "machine_state"));
         public static final StreamCodec<RegistryFriendlyByteBuf, StatePayload> STREAM_CODEC = StreamCodec.of((b, p) -> {
             b.writeVarInt(p.container);
             VIEW.encode(b, p.view);
-            b.writeVarInt(p.answered);
-            b.writeUtf(p.refusal, MachineView.MAX_TEXT);
-        }, b -> new StatePayload(b.readVarInt(), VIEW.decode(b), b.readVarInt(), b.readUtf(MachineView.MAX_TEXT)));
+            b.writeVarInt(p.replies.size());
+            for (var reply : p.replies) {
+                b.writeVarInt(reply.sequence());
+                b.writeUtf(reply.refusal(), MachineView.MAX_TEXT);
+            }
+        }, b -> {
+            int container = b.readVarInt();
+            var view = VIEW.decode(b);
+            int count = b.readVarInt();
+            if (count < 0 || count > REPLIES_PER_PACKET) throw new DecoderException("Invalid machine reply count");
+            var replies = new ArrayList<MachinePresentation.Reply>(count);
+            for (int i = 0; i < count; i++) replies.add(new MachinePresentation.Reply(b.readVarInt(), b.readUtf(MachineView.MAX_TEXT)));
+            return new StatePayload(container, view, replies);
+        });
 
         public StatePayload {
             Objects.requireNonNull(view);
-            Objects.requireNonNull(refusal);
+            replies = List.copyOf(replies);
+            if (replies.size() > REPLIES_PER_PACKET) throw new IllegalArgumentException("Too many machine replies");
         }
 
         @Override
@@ -209,7 +229,7 @@ public final class MachineNetwork {
         registrar.playToServer(DatasheetPayload.TYPE, DatasheetPayload.STREAM_CODEC, MachineNetwork::datasheet);
         registrar.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (payload, context) -> {
             if (context.player().containerMenu instanceof MachineMenu menu && menu.containerId == payload.container())
-                menu.accept(payload.view(), payload.answered(), payload.refusal());
+                menu.accept(payload.view(), payload.replies());
         });
     }
 
@@ -229,8 +249,19 @@ public final class MachineNetwork {
         }
 
         @Override
-        public void send(MachineMenu menu, MachineView view, int answered, String refusal) {
-            PacketDistributor.sendToPlayer(Objects.requireNonNull(menu.serverPlayer()), new StatePayload(menu.containerId, view, answered, refusal));
+        public long unit(MachineMenu menu) {
+            return menu.unit();
+        }
+
+        @Override
+        public void send(MachineMenu menu, MachineView view, List<MachinePresentation.Reply> replies) {
+            var player = Objects.requireNonNull(menu.serverPlayer());
+            menu.publishedSettings(view.settings(), replies);
+            if (replies.isEmpty()) PacketDistributor.sendToPlayer(player, new StatePayload(menu.containerId, view, List.of()));
+            for (int i = 0; i < replies.size(); i += REPLIES_PER_PACKET) {
+                PacketDistributor.sendToPlayer(player, new StatePayload(menu.containerId, view,
+                        replies.subList(i, Math.min(i + REPLIES_PER_PACKET, replies.size()))));
+            }
         }
     };
 
@@ -316,7 +347,7 @@ public final class MachineNetwork {
         if (!player.mayBuild() || player.isSpectator()) return;
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null) return;
-        presentation(player.server).edit(menu, world.onlineTick(), payload.sequence(), () -> queue(world.shafts(), menu.unit(), payload.action(), payload.settings()));
+        presentation(player.server).edit(menu, payload.sequence(), done -> queue(world.shafts(), menu, payload, done));
     }
 
     /**
@@ -324,15 +355,15 @@ public final class MachineNetwork {
      * part's page sets moves: a motor's run, mode and speed share; a turbine's run, mode and speed share; a creative motor's
      * run, mode, rpm and power limit; a generator's run and output limit; a gearbox's ratio.
      */
-    public static @Nullable String queue(ShaftTrains trains, long unit, Action action, ShaftUnit.Settings asked) {
+    private static @Nullable String queue(ShaftTrains trains, MachineMenu menu, EditPayload payload, Consumer<String> done) {
+        long unit = menu.unit();
         var u = trains.unit(unit);
         if (u == null) return "the machine is gone";
-        if (action == Action.RESET) {
-            if (u.trip() == ShaftTrain.Trip.NONE) return "nothing to reset";
-            trains.queue(new ShaftTrains.Reset(unit));
-            return null;
+        if (payload.action() == Action.RESET) {
+            return trains.queue(new ShaftTrains.Reset(unit), done) ? null : "the shaft queue is full";
         }
-        var now = u.settings();
+        var now = trains.projectedSettings(unit);
+        var asked = mergeSettings(now, menu.settingsBaseline(u.settings()), payload.settings());
         ShaftUnit.Settings next;
         try {
             next = switch (u.kind()) {
@@ -360,8 +391,17 @@ public final class MachineNetwork {
         } catch (IllegalArgumentException invalid) {
             return invalid.getMessage();
         }
-        trains.queue(new ShaftTrains.Configure(unit, next));
+        if (!trains.queue(new ShaftTrains.Configure(unit, next), done)) return "the shaft queue is full";
+        menu.submittedSettings(payload.sequence(), payload.settings());
         return null;
+    }
+
+    static ShaftUnit.Settings mergeSettings(ShaftUnit.Settings current, ShaftUnit.Settings baseline, ShaftUnit.Settings asked) {
+        boolean targetEdited = asked.mode() != baseline.mode() || asked.setPoint() != baseline.setPoint();
+        return new ShaftUnit.Settings(asked.running() == baseline.running() ? current.running() : asked.running(),
+                targetEdited ? asked.mode() : current.mode(), targetEdited ? asked.setPoint() : current.setPoint(),
+                asked.powerLimit() == baseline.powerLimit() ? current.powerLimit() : asked.powerLimit(),
+                asked.ratio() == baseline.ratio() ? current.ratio() : asked.ratio());
     }
 
     private static ShaftUnit.Settings refuse(String reason) {

@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.client.gui.flowsheet.SimulatorHost;
+import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.ProcessSolveServices;
 import com.wormzjl.icheme.runtime.assembly.AssemblyService;
@@ -13,6 +15,7 @@ import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
@@ -23,7 +26,11 @@ import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.flowsheet.FlowThermo;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetEngine;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
+import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
+import com.wormzjl.icheme.science.flowsheet.SheetBody;
 import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis;
 import com.wormzjl.icheme.science.flowsheet.sizing.DrumSizing;
@@ -132,7 +139,7 @@ public final class CrudeUnitPlant {
                    EquipmentShape condenserUnit, @Nullable EquipmentShape trimUnit, EquipmentShape coolerUnit, @Nullable EquipmentShape kettleUnit,
                    double feedBore, double steamBore, double waterBore, double productBore, boolean motors, boolean shutoffs, Layout layout,
                    @Nullable Double diameter, @Nullable EquipmentShape refluxPumpUnit, List<EquipmentShape> pumpUnits, List<EquipmentShape> coolerUnits,
-                   Map<String, Double> productBores, Map<String, Double> lineBores, int bendCost, @Nullable Preheat preheat) {
+                   Map<String, Double> productBores, Map<String, Double> lineBores, int bendCost, @Nullable Preheat preheat, ColumnDesignSpecs designSpecs) {
         /** The fixed units of the column tests and the failure-modes plants. */
         public static final Options REVIEW = new Options(SCALE, null, ColumnComponents.Condenser.EXCHANGER, exchanger(CONDENSER_SIZE), null,
                 PlantBuilder.unit(Kind.EXCHANGER), null, FEED_BORE, STEAM_BORE, 0, 0, false, false, Layout.REVIEW);
@@ -149,7 +156,7 @@ public final class CrudeUnitPlant {
                 EquipmentShape condenserUnit, @Nullable EquipmentShape trimUnit, EquipmentShape coolerUnit, @Nullable EquipmentShape kettleUnit,
                 double feedBore, double steamBore, double waterBore, double productBore, boolean motors, boolean shutoffs, Layout layout) {
             this(scale, design, condenser, condenserUnit, trimUnit, coolerUnit, kettleUnit, feedBore, steamBore, waterBore, productBore, motors, shutoffs, layout,
-                    null, null, List.of(), List.of(), Map.of(), Map.of(), 0, null);
+                    null, null, List.of(), List.of(), Map.of(), Map.of(), 0, null, ColumnDesignSpecs.EMPTY);
         }
 
         public EquipmentShape pumpUnit(int j) {
@@ -244,17 +251,24 @@ public final class CrudeUnitPlant {
      * The review plant as the process simulator sizes it (batch 2026-11-16-review-plant-sizing): the column's diameter, the
      * condenser's shells and their count, the receiver, the reflux pump, each pumparound's cooler and pump, and each boundary
      * line's bore by its name ({@code feed}, {@code steam1}, the products'), and each internal line's by the rig's name
-     * ({@link Rig#routes}).
+     * ({@link Rig#routes}). Also holds the column's exported member specifications and the simulator's steady-state case.
      */
     public record SizedPlant(V3ColumnInput input, double diameter, EquipmentShape condenser, int condensers, EquipmentShape receiver, EquipmentShape refluxPump,
                       List<EquipmentShape> coolers, List<EquipmentShape> pumps, Map<String, Double> bores, Map<String, Double> lines,
-                      EquipmentShape chargePump, EquipmentShape exchanger, EquipmentShape heater, int heaters, double fuelBore, double chargeSetFlow) {
+                      EquipmentShape chargePump, EquipmentShape exchanger, EquipmentShape heater, int heaters, double fuelBore, double chargeSetFlow,
+                      ColumnDesignSpecs designSpecs, byte[] simulatorCase) {
         /** Read-only: one plant's sizes serve every build of the game's run ({@link SizingCache}). */
         public SizedPlant {
             coolers = List.copyOf(coolers);
             pumps = List.copyOf(pumps);
             bores = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(bores));
             lines = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(lines));
+            simulatorCase = simulatorCase.clone();
+        }
+
+        @Override
+        public byte[] simulatorCase() {
+            return simulatorCase.clone();
         }
     }
 
@@ -272,10 +286,10 @@ public final class CrudeUnitPlant {
     }
 
     /**
-     * The review plant sized by the process simulator's rules: a one-column sheet of the network's default template at
-     * {@link #SIZED_SCALE} (its feed at its own temperature and {@link #SUPPLY}, its steam rows as wired steam at {@link #SUPPLY}, a
-     * product stream on every outlet, the condenser's and the pumparound coolers' water ports free, so each is rated on tower
-     * water), run, then Size all ({@code Proposal.sizeAll}: the column's half-metre diameters by real solves, every member
+     * The review plant sized by the process simulator's rules: the network's default column template at
+     * {@link #SIZED_SCALE}, with crude fed through the charge pump, pumparound coolers, residue exchanger and fired heater.
+     * The condenser is rated on tower water and the steam rows are wired at {@link #SUPPLY}. Run, then Size all
+     * ({@code Proposal.sizeAll}: the column's half-metre diameters by real solves, every member
      * Auto, exchangers on their design deposit with the 20 % spare, at {@link DesignBasis#DEFAULT}'s design flow). Logs one
      * {@code review_operation sizing} line per unit and line, with every rating row that is not green.
      *
@@ -313,11 +327,11 @@ public final class CrudeUnitPlant {
         streams.add(new Flowsheet.Stream(CHARGE, CHARGE, new Flowsheet.End(HEATER, "b"), new Flowsheet.End(TOWER, ColumnUnit.FEED), null));
         streams.add(new Flowsheet.Stream(BOTTOMS, BOTTOMS, new Flowsheet.End(TOWER, ColumnUnit.BOTTOMS), new Flowsheet.End(RESIDUE_EXCHANGER, "shell_a"), null));
         streams.add(new Flowsheet.Stream(RESIDUE, RESIDUE, new Flowsheet.End(RESIDUE_EXCHANGER, "shell_b"), null, null));
-        var units = List.of(new Flowsheet.Unit(TOWER, "column", TOWER, 0, 0, params),
-                new Flowsheet.Unit(CHARGE_PUMP, "pump", CHARGE_PUMP, 0, 0, json("{\"target\":\"outlet\",\"pressure\":" + CHARGE_PRESSURE + "}")),
-                new Flowsheet.Unit(RESIDUE_EXCHANGER, "exchanger", RESIDUE_EXCHANGER, 0, 0, json("{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":" + RESIDUE_TEMPERATURE
+        var units = List.of(new Flowsheet.Unit(TOWER, "column", TOWER, 340, 20, params),
+                new Flowsheet.Unit(CHARGE_PUMP, "pump", CHARGE_PUMP, 105, 110, json("{\"target\":\"outlet\",\"pressure\":" + CHARGE_PRESSURE + "}")),
+                new Flowsheet.Unit(RESIDUE_EXCHANGER, "exchanger", RESIDUE_EXCHANGER, 130, 320, json("{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":" + RESIDUE_TEMPERATURE
                         + ",\"tube_drop\":0.5e5,\"shell_drop\":0.3e5}")),
-                new Flowsheet.Unit(HEATER, "fired_heater", HEATER, 0, 0, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + input.feedTemperatureKelvin()
+                new Flowsheet.Unit(HEATER, "fired_heater", HEATER, 235, 275, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + input.feedTemperatureKelvin()
                         + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}")));
         for (int s = 0; s < door.steam().size(); s++) {
             var row = door.steam().get(s);
@@ -423,8 +437,17 @@ public final class CrudeUnitPlant {
                 input.stageCount(), flood == null ? "none" : String.format(Locale.ROOT, "%.1f", flood.value()), condenser.shells(),
                 String.format(Locale.ROOT, "%.3f", run.reports().get(TOWER).readings().getOrDefault("condenser", Double.NaN) / 1e6), bores);
         double diameter = ColumnDesign.builtDiameter(columnSize.diameter());
+        var caseSheet = RevisionNotice.stamped(all.sheet(), catalog);
+        var caseBytes = FlowsheetFile.write(caseSheet);
+        double seconds = all.run().passes().stream().mapToDouble(FlowsheetRun.Pass::seconds).sum();
+        var results = new SimulatorHost.Finished(caseSheet, all.run(), seconds, null, Map.of(network, caseSheet.basis().revision()));
+        var simulatorCase = SheetBody.pack(caseBytes, SimulatorResults.fitted(results, caseSheet, caseBytes));
+        var designSpecs = SheetSizing.designs(caseSheet, sized).stream()
+                .filter(sent -> sent.tag().equals(TOWER) && sent.column() != null)
+                .findFirst().orElseThrow(() -> new IllegalStateException("The review plant's column has no sized design"))
+                .column().trays().designSpecs();
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
-                chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow);
+                chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, designSpecs, simulatorCase);
     }
 
     /**
@@ -539,7 +562,10 @@ public final class CrudeUnitPlant {
      * row south-west; every unit placed by its extent with a {@code gap} between, the box from the extents.
      */
     public static Options review(MaterialCatalog catalog) {
-        var s = SizingCache.plant(catalog);
+        return review(SizingCache.plant(catalog));
+    }
+
+    static Options review(SizedPlant s) {
         var design = ColumnDesign.of(s.input(), new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD,
                 java.util.Collections.nCopies(s.input().pumparounds().size(), ColumnComponents.Pump.STANDARD)));
         var column = extent(EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(design.diameter())));
@@ -605,7 +631,7 @@ public final class CrudeUnitPlant {
                 layout.below().toShortString(), layout.above().toShortString());
         // The tower's feed line is the charge line out of the heater.
         return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, false, false, layout,
-                s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, s.lines(), BEND_COST, preheat);
+                s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, s.lines(), BEND_COST, preheat, s.designSpecs());
     }
 
     public static final class Rig {
@@ -695,7 +721,8 @@ public final class CrudeUnitPlant {
             var choices = new ColumnComponents.Choices(options.condenser(), ColumnComponents.Pump.STANDARD, java.util.Collections.nCopies(pumparounds, ColumnComponents.Pump.STANDARD),
                     new ColumnComponents.Units(layout.condenser().size(), 1, java.util.Collections.nCopies(pumparounds, 1), Math.max(1, layout.trim().size())),
                     new ColumnComponents.Exchangers(type(options.condenserUnit()), options.trimUnit() == null ? com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD : type(options.trimUnit()), coolerTypes));
-            design = ColumnDesign.of(input, choices);
+            var placedDesign = ColumnDesign.of(input, choices);
+            design = new ColumnDesign(placedDesign.trays().withDesignSpecs(options.designSpecs()), placedDesign.diameter());
             var shape = EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(design.diameter()));
             ColumnDesign.misfit(shape).ifPresent(reason -> {
                 throw new IllegalStateException(reason);
@@ -1296,7 +1323,7 @@ public final class CrudeUnitPlant {
 
         /** Whether the column is past its first solve: running, limited, upset or not ready. */
         public boolean past() {
-            var view = plant.world.columnView(plant.position(plant.column.origin()), id -> Double.NaN);
+            var view = plant.world.columnView(plant.position(plant.column.origin()));
             return view != null && view.phase() != OperationView.Phase.STARTING;
         }
 
@@ -1306,7 +1333,7 @@ public final class CrudeUnitPlant {
          */
         public boolean report(int n) {
             long ticks = plant.world.onlineTick();
-            var view = plant.world.columnView(plant.position(plant.column.origin()), id -> Double.NaN);
+            var view = plant.world.columnView(plant.position(plant.column.origin()));
             if (view == null) {
                 IChemE.LOGGER.info("review_operation t={} view=none", ticks);
                 return false;
@@ -1360,7 +1387,7 @@ public final class CrudeUnitPlant {
                 if (chargePump != null) chargeCheck(ticks, n);
             }
             if (view.solve() != null)
-                IChemE.LOGGER.info("review_operation t={} solve trigger={} warm={} age_s={}", ticks, view.solve().trigger(), view.solve().warm(),
+                IChemE.LOGGER.info("review_operation t={} solve trigger={} route={} age_s={}", ticks, view.solve().trigger(), view.solve().route(),
                         String.format(Locale.ROOT, "%.0f", view.solve().age()));
             IChemE.LOGGER.info("review_operation t={} report={} solved_table={}", ticks, n, solved);
             return solved;

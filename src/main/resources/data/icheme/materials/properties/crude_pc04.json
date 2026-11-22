@@ -62,10 +62,10 @@
   },
   "hazard": {
     "channel": "toxic",
-    "reference_ppm": 1100,
+    "reference_ppm": 4000,
     "estimated": true,
-    "source": "NIOSH Pocket Guide to Chemical Hazards, Petroleum distillates (naphtha) (npgd0492, https://www.cdc.gov/niosh/npg/npgd0492.html, read 2026-11-15): IDLH 1100 ppm [10%LEL]. CDC material, in the public domain. The petroleum-distillate value stands for the cut (estimated). The toxic channel's reference (batch 2026-11-15-pollution-system).",
-    "revision": "npg-idlh-naphtha-r1"
+    "source": "NIOSH Petroleum distillates (naphtha) IDLH rationale (https://www.cdc.gov/niosh/idlh/8002059.html): estimated acute inhalation reference, about 4,000 ppm on a health basis. Petroleum-distillate proxy for this cut.",
+    "revision": "niosh-health-naphtha-r2"
   },
   "corrosion": {
     "sulfur_mass_percent": 0.125816,

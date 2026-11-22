@@ -38,6 +38,12 @@ public final class FluidGuiLayout {
         for(int i=0;i<4;i++)slots.add(new Slot(keys+i*(KEY+6),KEY));
         return List.copyOf(slots);
     }
+    /** Copy shares the secondary push slot unless Apply also needs it; then Copy sits on the row above. */
+    public static Rect copy(int width,int height,boolean apply){
+        if(apply)return new Rect(10,height-47,94,18);
+        var slot=footer(width).get(1);
+        return new Rect(slot.x(),height-27,slot.width(),18);
+    }
     /** The strip the display keys (the footer's basis and units, slots 2 to 5, at {@code height} - 27) sit on: 4 px round them. */
     public static Rect softKeys(int width,int height) {
         var footer=footer(width);var first=footer.get(2);var last=footer.get(5);

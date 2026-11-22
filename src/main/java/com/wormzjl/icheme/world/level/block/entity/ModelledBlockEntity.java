@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.world.level.block.entity;
 
+import com.wormzjl.icheme.client.PipeReflectionIndex;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -17,6 +18,31 @@ import net.minecraft.world.level.block.state.BlockState;
 public abstract class ModelledBlockEntity extends BlockEntity {
     protected ModelledBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state) {
         super(type, position, state);
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        updatePipeReflections();
+    }
+
+    @Override
+    public void setBlockState(BlockState state) {
+        var previous = getBlockState();
+        super.setBlockState(state);
+        if (previous != state) updatePipeReflections();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        removePipeReflections();
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        removePipeReflections();
     }
 
     @Override
@@ -42,6 +68,7 @@ public abstract class ModelledBlockEntity extends BlockEntity {
     /** Also used for geometry assigned directly on the client; it never updates process state. */
     protected final void refreshModelData() {
         clientGeometryChanged();
+        updatePipeReflections();
         requestModelDataUpdate();
         if (level != null && level.isClientSide)
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 0);
@@ -52,4 +79,12 @@ public abstract class ModelledBlockEntity extends BlockEntity {
      * invalidation.
      */
     protected void clientGeometryChanged() {}
+
+    private void updatePipeReflections() {
+        if (level != null && level.isClientSide) PipeReflectionIndex.update(this);
+    }
+
+    private void removePipeReflections() {
+        if (level != null && level.isClientSide) PipeReflectionIndex.remove(this);
+    }
 }

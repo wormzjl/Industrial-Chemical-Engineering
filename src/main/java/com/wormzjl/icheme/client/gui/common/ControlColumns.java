@@ -88,7 +88,13 @@ public final class ControlColumns {
 
     public static List<Column.Row> navigation(
             int page, int pages, String key, BiFunction<String, Object[], String> text) {
+        return navigation(page, page, pages, key, text);
+    }
+
+    public static List<Column.Row> navigation(
+            int page, int requested, int pages, String key, BiFunction<String, Object[], String> text) {
         if (pages <= 1) return List.of();
+        int pendingPage = Math.clamp(requested, 0, pages - 1);
         return List.of(
                 new Column.Line((page + 1) + " / " + pages, Palette.TEXT),
                 new Column.Buttons(
@@ -96,14 +102,14 @@ public final class ControlColumns {
                                 new Column.Button(
                                         key + ":prev",
                                         text.apply("control.previous", new Object[0]),
-                                        page > 0,
+                                        pendingPage > 0,
                                         null,
                                         false,
                                         false),
                                 new Column.Button(
                                         key + ":next",
                                         text.apply("control.next", new Object[0]),
-                                        page + 1 < pages,
+                                        pendingPage + 1 < pages,
                                         null,
                                         false,
                                         false))));
@@ -166,6 +172,11 @@ public final class ControlColumns {
 
     public static List<Column.Row> loop(
             View v, String sensorHint, BiFunction<String, Object[], String> text) {
+        return loop(v, sensorHint, true, text);
+    }
+
+    public static List<Column.Row> loop(
+            View v, String sensorHint, boolean canEdit, BiFunction<String, Object[], String> text) {
         java.util.function.Function<String, String> t =
                 k -> text.apply("control." + k, new Object[0]);
         var input = new ArrayList<Column.Row>();
@@ -198,10 +209,9 @@ public final class ControlColumns {
                         List.of(
                                 new Column.Line(t.apply("name"), Palette.TEXT),
                                 new Column.Wide("name", t.apply("name")),
-                                new Column.Buttons(
-                                        List.of(
-                                                button("off", t.apply("off"), !v.enabled()),
-                                                button("on", t.apply("on"), v.enabled()))),
+                                new Column.Selector(t.apply("settings"),
+                                        new Column.Button("off", t.apply("off"), canEdit && v.enabled(), null, !v.enabled()),
+                                        new Column.Button("on", t.apply("on"), canEdit && !v.enabled(), null, v.enabled())),
                                 new Column.Field(
                                         "target",
                                         t.apply("target"),

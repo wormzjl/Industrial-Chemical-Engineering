@@ -227,8 +227,8 @@ final class SphereDesign extends UnitDesign {
         double rv = Math.max(inner + .3, p.rp - .45);
         for (double t : new double[]{mid + 2 * Math.PI / 3, mid - 2 * Math.PI / 3}) {
             var foot = p.at(rv, t, deck);
-            u.mesh.cylinder(Frame.of(foot, 1, 1), .12, 0, .55, 12, Material.MACHINE);
-            u.mesh.cylinder(Frame.of(foot, 1, 1), .07, .55, STACK, 8, Material.PIPE);
+            u.mesh.pipework().cylinder(Frame.of(foot, 1, 1), .12, 0, .55, 12, Material.MACHINE);
+            u.mesh.pipework().cylinder(Frame.of(foot, 1, 1), .07, .55, STACK, 8, Material.PIPE);
             u.solids.add(ProcessUnit.Solid.rod(foot, 1, deck, deck + .55, .12, 0));
         }
         double rm = Math.max(inner + .4, (inner + p.rp) / 2);

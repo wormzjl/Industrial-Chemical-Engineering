@@ -11,6 +11,7 @@ import com.wormzjl.icheme.client.gui.common.kit.DoorInput;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
@@ -183,7 +184,7 @@ public final class VesselScreen extends Screen {
 
     /** Saves the typed name by the rename path (N1): Enter in the entry, and Apply. */
     private void saveName() {
-        if (nameEntry.renames()) com.wormzjl.icheme.network.EquipmentNetwork.rename(vessel.controller(), nameEntry.draft());
+        nameEntry.apply(vessel.controller());
     }
 
     @Override
@@ -195,7 +196,8 @@ public final class VesselScreen extends Screen {
         var m = GuiCanvas.measure(font);
         var rows = rows();
         door.layout(new Rect(10, DialogColumns.TOP, DOOR, panelHeight - DialogColumns.TOP - DialogColumns.FOOTER), rows, m);
-        door.keep(this::size, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, VesselScreen::skin)));
+        door.keep(this::size, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, VesselScreen::skin)),
+                (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, VesselScreen::skin, () -> false, this::act)));
         // Done alone, or Done and Apply (primary, at the right) where the title strip holds the name's entry.
         var footer = DialogColumns.footer(panelWidth, panelHeight, names() ? 2 : 1);
         var done = footer.getFirst();

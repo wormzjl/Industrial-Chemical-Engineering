@@ -154,6 +154,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
 
     @Override
     void build(ProcessUnit u) {
+        var pipework = u.mesh.pipework();
         double d = u.shape.diameter(), r = d / 2, shell = r + wall(d), wall = shell + insulation(d), skirt = shell;
         int beds = (int) u.shape.tangentLength(), s = u.shape.support();
         double hb = bed(d), zq = quenchZone(d), zt = topZone(d), yB = s, yT = s + tangentLength(d, beds);
@@ -227,13 +228,13 @@ final class TrickleBedReactorDesign extends UnitDesign {
         double[] branch = {port[0], yh, port[2]};
         int nq = ProcessUnit.sides(q);
         u.line(q / 2, Material.PIPE, port, branch);
-        u.mesh.sphere(port, .52 * q, nq, Material.PIPE);
+        pipework.sphere(port, .52 * q, nq, Material.PIPE);
         u.solids.add(Solid.rod(new double[]{port[0], 0, port[2]}, 1, PORT_ROW, yh, q / 2, 0));
         if (risers > 1) {
             double last = t0 + spread * (risers - 1) * step, from = Math.min(t0, last), to = Math.max(t0, last);
-            u.mesh.bend(new Frame(new double[]{a, yh, a}, new double[]{0, -1, 0}, new double[]{1, 0, 0}), rr, q / 2, from, to, (int) Math.ceil((to - from) / .35), nq, true, Material.PIPE);
-            u.mesh.sphere(branch, .52 * q, nq, Material.PIPE);
-            u.mesh.sphere(around(a, a, rr, last, yh), .52 * q, nq, Material.PIPE);
+            pipework.bend(new Frame(new double[]{a, yh, a}, new double[]{0, -1, 0}, new double[]{1, 0, 0}), rr, q / 2, from, to, (int) Math.ceil((to - from) / .35), nq, true, Material.PIPE);
+            pipework.sphere(branch, .52 * q, nq, Material.PIPE);
+            pipework.sphere(around(a, a, rr, last, yh), .52 * q, nq, Material.PIPE);
             u.solids.add(Solid.ring(a, a, yh - q / 2, yh + q / 2, rr - q / 2, rr + q / 2, from - q / 2 / rr, to + q / 2 / rr));
         }
         var fittings = new ArrayList<double[]>();
@@ -241,7 +242,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
             double t = t0 + spread * (k - 1) * step, y = quench[k - 1];
             double[] foot = around(a, a, rr, t, yh), bend = around(a, a, rr, t, y), into = around(a, a, wall - .05, t, y);
             u.line(rq / 2, Material.PIPE, foot, bend, into);
-            if (k > 1) u.mesh.sphere(foot, .52 * q, nq, Material.PIPE);
+            if (k > 1) pipework.sphere(foot, .52 * q, nq, Material.PIPE);
             u.mesh.ring(new Frame(around(a, a, wall + .04, t, y), outward(t), UP), rq / 2, PipeSizes.flange(rq) / 2 + .02, 0, .08, 12, 3, Material.FLANGE);
             u.solids.add(Solid.rod(new double[]{foot[0], 0, foot[2]}, 1, yh, y, rq / 2, 0));
             u.solids.add(Solid.ring(a, a, y - rq / 2, y + rq / 2, wall - .05, rr + rq / 2, t - rq / 2 / wall, t + rq / 2 / wall));
@@ -254,7 +255,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
         double p = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.15, .15 * d)), h2 = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.1, .1 * d)), edge = wall + TOP_DECK;
         var top = topNozzle(u, a, a, yT + wall, p, level + Access.DECK);
         double run = top[0], zEnd = top[1], zTee = Math.floor(zEnd - h2 / 2 - .08 - .5) + .5;
-        u.mesh.prism(Frame.of(new double[]{a, run, 0}, 2, 1), p / 2, zTee, zEnd, ProcessUnit.sides(p), Material.PIPE);
+        pipework.prism(Frame.of(new double[]{a, run, 0}, 2, 1), p / 2, zTee, zEnd, ProcessUnit.sides(p), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{a, run, 0}, 2, zTee - p / 2, zEnd, p / 2, 0));
         double zFeed = Math.floor(a - edge - .05), xH2 = Math.ceil(a + edge + .05);
         u.nozzles.add(new Nozzle(Role.FEED, new double[]{a, run, zTee + .03}, 2, -1, zTee + .03 - zFeed, PipeSizes.od(p, .1, p), 0));
@@ -284,14 +285,15 @@ final class TrickleBedReactorDesign extends UnitDesign {
      * skirt.
      */
     private static void dumpNozzle(ProcessUnit u, double a, double r, double t, double y, double od, double length) {
+        var pipework = u.mesh.pipework();
         double c = Math.sqrt(.5);
         double[] o = outward(t), dir = {c * o[0], -c, c * o[2]};
         var f = new Frame(around(a, a, r - .05, t, y + .05), dir, tangential(t));
         double fr = PipeSizes.flange(od) / 2;
-        u.mesh.prism(f, od / 2, 0, length, ProcessUnit.sides(od), Material.PIPE);
-        u.mesh.cylinder(f, od / 2 + .04, .02, .1, 12, Material.SUPPORT);
-        u.mesh.cylinder(f, fr, length, length + .04, 12, Material.FLANGE);
-        u.mesh.cylinder(f, fr, length + .04, length + .1, 12, Material.FLANGE);
+        pipework.prism(f, od / 2, 0, length, ProcessUnit.sides(od), Material.PIPE);
+        pipework.cylinder(f, od / 2 + .04, .02, .1, 12, Material.SUPPORT);
+        pipework.cylinder(f, fr, length, length + .04, 12, Material.FLANGE);
+        pipework.cylinder(f, fr, length + .04, length + .1, 12, Material.FLANGE);
         var end = f.along(length + .05);
         u.solids.add(ProcessUnit.span(new double[]{end[0] - fr, end[1] - fr, end[2] - fr}, new double[]{end[0] + fr, end[1] + fr, end[2] + fr}));
     }

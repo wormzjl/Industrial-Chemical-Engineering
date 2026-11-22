@@ -1,0 +1,43 @@
+package com.wormzjl.icheme.client.model;
+
+import com.wormzjl.icheme.science.equipment.Mesh;
+import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.RenderDetail;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/** An immutable chunk-model geometry key for the static pipeline surface in one block. */
+public interface PipeSurface {
+    ReflectionMesh mesh(RenderDetail detail);
+
+    record Nozzle(ShapeRasterizer.CellKey cell) implements PipeSurface {
+        @Override
+        public ReflectionMesh mesh(RenderDetail detail) {
+            return ReflectionMesh.of(ShapeRasterizer.nozzleSurface(cell, detail));
+        }
+    }
+
+    static ReflectionMesh lineMesh(List<Mesh.Polygon> polygons, int painted, boolean fittings) {
+        return ReflectionMesh.of(polygons, material -> finish(material, painted, fittings));
+    }
+
+    /** These are the two materials for which a line's base model swaps in a paintable sprite. */
+    static int paintChannel(Mesh.Material material) {
+        return switch (material) {
+            case PIPE -> Paint.BODY;
+            case FLANGE -> Paint.STRUCTURE;
+            default -> -1;
+        };
+    }
+
+    private static @Nullable ReflectionClass finish(Mesh.Material material, int painted, boolean fittings) {
+        int channel = paintChannel(material);
+        if (channel >= 0 && (painted >> channel & 1) != 0) return ReflectionClass.PAINT;
+        // The base models of stand-alone devices share these connection materials with the pipelines.
+        if (fittings || channel >= 0 || material == Mesh.Material.CLADDING || material == Mesh.Material.BOLT
+                || material == Mesh.Material.BOLT_FACE) return ReflectionClass.of(material);
+        return null;
+    }
+}

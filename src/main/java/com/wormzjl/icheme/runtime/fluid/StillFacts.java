@@ -9,7 +9,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidFacts.Record;
 import java.util.*;
 
 /**
- * The batch stills' facts section (schema 16, batch 2026-11-09-batch-distiller; schema 32 adds the pot's fuel stack, schema 34 each account's tags inside its record): one field, the stills by their pots'
+ * The batch stills' facts section (schema 16, batch 2026-11-09-batch-distiller; schema 32 adds the pot's fuel stack, schema 37 each account's tags inside its record): one field, the stills by their pots'
  * identities; a world written before schema 16 has none.
  */
 final class StillFacts implements FactsSection {
@@ -40,7 +40,7 @@ final class StillFacts implements FactsSection {
     private static StillUnit still(Record f) {
         long id=f.count(0),water=f.count(0),distillate=f.count(0),vent=f.count(0),burners=f.count(0);
         double volume=f.f64(0);var heater=f.name(com.wormzjl.icheme.science.plant.still.BatchStill.Heater.class,null);boolean condenser=f.bool(false);long stages=f.count(0);
-        // Schema 34 (WP7b): an account's tags by id follow its energy inside its own record; absent = none stated.
+        // Schema 37 (WP7b): an account's tags by id follow its energy inside its own record; absent = none stated.
         var headHeld=new java.util.concurrent.atomic.AtomicReference<Map<String,double[]>>();var ventingHeld=new java.util.concurrent.atomic.AtomicReference<Map<String,double[]>>();
         var head=f.record(null,a->{var account=FluidFacts.account(a);headHeld.set(FluidFacts.tags(a));return account;});var venting=f.record(null,a->{var account=FluidFacts.account(a);ventingHeld.set(FluidFacts.tags(a));return account;});
         double burning=f.f64(0),firing=f.f64(StillUnit.DEFAULT_FIRING),valve=f.f64(StillUnit.DEFAULT_REFLUX);double reflux=f.bool(false)?Double.POSITIVE_INFINITY:valve;double heated=f.f64(0),condensed=f.f64(0);

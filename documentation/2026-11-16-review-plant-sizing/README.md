@@ -383,6 +383,10 @@ circulations inside the 70 to 120 % rated window, so Auto keeps the nearest.
   boxes follow it through `HorizontalShapes.byFacing`. The shaft end keeps its place. Judged on the software views of
   the tool, not in a client. The 43 classes of `affected.mjs select` ran: 287 tests, no failure. The data gland's place
   is the terminal box lid's centre (north model 8, 16, 8.5, outward up); the socket itself is the pump thread's part C.
+- 2026-11-22 — The creative motor's exposed hex shaft uses the shared animation pass and its published operating RPM. The
+  motor shares an angle with the shaft line at its output and holds its last pose when stopped. The block model supplies
+  the stationary housing, and the inventory model includes a static stub. Compiled the changed classes and rendered
+  the shaft turning offline. In-game and model tests are reserved for the owner.
 - 2026-11-18, after 0.35.1 (main thread; owner, on the final lane's three wall-deadline holds: "make it configurable and 3s
   default"): the budget was already the config value `fluid.wallBudgetMilliseconds`; its default goes from 2000 to 3000
   through one constant, `IslandCoordinator.Settings.DEFAULT_HARD_BUDGET_NANOS` (soft 75 %), read by the config, by

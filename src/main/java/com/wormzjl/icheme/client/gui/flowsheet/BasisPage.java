@@ -7,7 +7,6 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
-import com.wormzjl.icheme.science.material.MaterialCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,11 +20,14 @@ public final class BasisPage {
     }
 
     public static List<Column.Row> rows(SheetContext x) {
-        var pack = x.fluids().pack();
         var rows = new ArrayList<Column.Row>();
         rows.add(Door.group(x.text("basis.package"), new Column.Choice(x.fluids().packName(), null, true, "package")));
-        rows.add(Door.group(x.text("basis.model"), new Column.Line(x.text("basis.eos"), Palette.TEXT), new Column.Line(x.text("basis.water"), Palette.TEXT), new Column.Line(pack.revision(), Palette.MUTED)));
         rows.add(Door.group(x.text("basis.solver"), Door.entry("tolerance", x.text("basis.tolerance"), "%"), Door.entry("passes", x.text("basis.passes"), "")));
+        if (x.informationDetail().detailed()) {
+            var pack = x.fluids().pack();
+            rows.add(Door.group(x.text("basis.model"), new Column.Line(x.text("basis.eos"), Palette.TEXT),
+                    new Column.Line(x.text("basis.water"), Palette.TEXT), new Column.Line(pack.revision(), Palette.MUTED)));
+        }
         return rows;
     }
 

@@ -1,20 +1,28 @@
 package com.wormzjl.icheme.world.level.block.entity;
 
 import com.wormzjl.icheme.client.gui.flowsheet.SizingCoverageTest;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.SentDesign;
 import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.TagParser;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -59,6 +67,30 @@ class SentDesignTagsTest {
         var read = SentDesignTags.read(SentDesignTags.write(designs, List.of()));
         assertTrue(read.whole(), read.repairs().toString());
         assertEquals(designs, read.designs());
+    }
+
+    @Test
+    void designerSizingSurvivesTheTransferConstructorAndPlacedShape() {
+        var old = designs().stream().filter(d -> d.column() != null).findFirst().orElseThrow();
+        var values = Map.of(Value.DESIGN_FLOW, 152.4, Value.HEAD, 42.1, Value.SHAFT_POWER, 21_800., Value.MOTOR_RATING, 30_000.);
+        var pump = new ColumnDesignSpecs.Part(EquipmentShape.Kind.PUMP, null, Metallurgy.STAINLESS_STEEL, values);
+        var specs = new ColumnDesignSpecs(Map.of(ColumnBlueprint.REFLUX_PUMP, pump));
+        var sent = SentDesign.column(old.tag(), new ColumnDesign(old.column().trays().withDesignSpecs(specs), old.column().diameter()));
+
+        var carried = SentDesignTags.read(SentDesignTags.unwrap(SentDesignTags.wrap(List.of(sent))));
+        assertTrue(carried.whole(), carried.repairs().toString());
+        assertEquals(List.of(sent), carried.designs());
+        var draft = EquipmentConstructorBlockEntity.Design.DEFAULT.landed(carried.designs().getFirst());
+        var placed = draft.shape(Direction.NORTH);
+        var saved = new CompoundTag();
+        EquipmentShellBlockEntity.writeShape(saved, placed);
+        var read = EquipmentShellBlockEntity.readShape(saved);
+        assertEquals(List.of(), read.repairs());
+        assertEquals(placed, read.shape());
+        assertEquals(specs, read.shape().trays().designSpecs());
+
+        saved.remove("DesignerSpecs");
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(saved));
     }
 
     /** A design written with no count and no member is one unit, the block's own; a calculator's untagged design reads with no tag. */
@@ -147,9 +179,23 @@ class SentDesignTagsTest {
                 for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
                     if (line.isBlank()) continue;
                     var entry = TagParser.parseTag(line);
+                    var saved = entry.getCompound("Saved");
                     var list = new ListTag();
-                    list.add(entry.getCompound("Saved"));
+                    list.add(saved);
                     var read = SentDesignTags.read(list);
+                    var shape = saved.getCompound("Shape");
+                    String kind = shape.getString("Kind").toLowerCase(java.util.Locale.ROOT);
+                    boolean obsoleteLength = switch (kind) {
+                        case "air_cooler", "vertical_heater", "cabin_heater" -> shape.getDouble("TangentLength")
+                                != UnitDesign.of(EquipmentShape.Kind.valueOf(kind.toUpperCase(java.util.Locale.ROOT)))
+                                        .defaultLength(shape.getDouble("Diameter"));
+                        default -> false;
+                    };
+                    if (kind.equals("exchanger") && !shape.contains("ExchangerBypass")
+                            || kind.equals("column") && !shape.contains("DesignerSpecs") || obsoleteLength) {
+                        assertFalse(read.whole(), file + ": obsolete design was accepted");
+                        continue;
+                    }
                     assertTrue(read.whole(), file + ": " + read.repairs());
                     // Counts written before the water trim's read one trim shell.
                     var expected = UNITS_BEFORE_TRIM.matcher(entry.getString("Expected")).replaceAll("$1, trim=1]");
@@ -162,6 +208,7 @@ class SentDesignTagsTest {
                     if (!expected.contains("material=")) expected = expected.replaceAll("(still=BatchStillOptions\\[[^\\]]*\\])\\], column=", "$1, material=CARBON_STEEL], column=");
                     // Shape fields 14: a design stored before the demister has none.
                     if (!expected.contains("demister=")) expected = expected.replaceAll("(material=[A-Z_]+)\\], column=", "$1, demister=false], column=");
+                    if (!expected.contains("exchangerBypass=")) expected = expected.replaceAll("(demister=(?:true|false))\\], column=", "$1, exchangerBypass=NONE], column=");
                     var design = read.designs().getFirst();
                     if (!expected.contains("exchangers=Exchangers[") && design.shape().trays() != null && design.shape().trays().components() != null) {
                         var pattern = java.util.regex.Pattern.compile("(units=Units\\[condenser=\\d+, kettle=\\d+, coolers=\\[[0-9, ]*\\], trim=\\d+\\])\\]");

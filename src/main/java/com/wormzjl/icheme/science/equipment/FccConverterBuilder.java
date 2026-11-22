@@ -267,7 +267,7 @@ final class FccConverterBuilder {
         // The stripping steam ring over its floor, four feeds into the shell.
         double ring = rs + .35, y = l.stripperBottom + 1.2, od = l.steamOd;
         int np = lineSides(od);
-        m.bend(new Frame(p(x, y, 0), DOWN, PLUS_X), ring, od / 2, 0, 2 * Math.PI, Math.max(12, (int) Math.ceil(2 * Math.PI * ring / 1.5)), np, true, Material.PIPE);
+        m.pipework().bend(new Frame(p(x, y, 0), DOWN, PLUS_X), ring, od / 2, 0, 2 * Math.PI, Math.max(12, (int) Math.ceil(2 * Math.PI * ring / 1.5)), np, true, Material.PIPE);
         u.solids.add(Solid.ring(x + O, O, y - od / 2, y + od / 2, ring - od / 2, ring + od / 2, 0, 2 * Math.PI));
         for (int k = 0; k < 4; k++) {
             double t = Math.PI / 4 + k * Math.PI / 2, c = DeterministicMath.cos(t), s = DeterministicMath.sin(t);
@@ -300,17 +300,18 @@ final class FccConverterBuilder {
 
     /** A riser's or a line's bellows at station {@code at} along frame {@code f}: two flanges and three convolutions. */
     private void bellows(Frame f, double r, double at, int n) {
+        var pipework = u.mesh.pipework();
         double ring = r + .05 + .03 * r, flange = r + .08 + .05 * r;
         for (int k = 0; k < 2; k++) {
             double z = at + .14 + k * .14;
-            m.prism(f, ring, z, z + .07, n, Material.PIPE);
-            m.annulus(f, r, ring, z, n, -1, Material.PIPE);
-            m.annulus(f, r, ring, z + .07, n, 1, Material.PIPE);
+            pipework.prism(f, ring, z, z + .07, n, Material.PIPE);
+            pipework.annulus(f, r, ring, z, n, -1, Material.PIPE);
+            pipework.annulus(f, r, ring, z + .07, n, 1, Material.PIPE);
         }
         for (double z : new double[]{at, at + .43}) {
-            m.prism(f, flange, z, z + .06, n, Material.FLANGE);
-            m.annulus(f, r, flange, z, n, -1, Material.FLANGE);
-            m.annulus(f, r, flange, z + .06, n, 1, Material.FLANGE);
+            pipework.prism(f, flange, z, z + .06, n, Material.FLANGE);
+            pipework.annulus(f, r, flange, z, n, -1, Material.FLANGE);
+            pipework.annulus(f, r, flange, z + .06, n, 1, Material.FLANGE);
         }
     }
 
@@ -358,11 +359,11 @@ final class FccConverterBuilder {
     /** A ring header round the riser at {@code y}, radius {@code ring}, from angle a0 to a1 (from +x towards +z), its ends capped. */
     private void header(double ring, double y, double od, double a0, double a1) {
         int np = lineSides(od), segments = Math.max(8, (int) Math.ceil((a1 - a0) * ring / 1.5));
-        m.bend(new Frame(p(l.x, y, 0), DOWN, PLUS_X), ring, od / 2, a0, a1, segments, np, true, Material.PIPE);
+        m.pipework().bend(new Frame(p(l.x, y, 0), DOWN, PLUS_X), ring, od / 2, a0, a1, segments, np, true, Material.PIPE);
         for (int e = 0; e < 2; e++) {
             double t = e == 0 ? a0 : a1, c = DeterministicMath.cos(t), s = DeterministicMath.sin(t);
             var cap = new Frame(p(l.x + ring * c, y, ring * s), e == 0 ? new double[]{s, 0, -c} : new double[]{-s, 0, c}, UP);
-            m.annulus(cap, 0, od / 2, 0, np, 1, Material.PIPE);
+            m.pipework().annulus(cap, 0, od / 2, 0, np, 1, Material.PIPE);
         }
         u.solids.add(Solid.ring(l.x + O, O, y - od / 2, y + od / 2, ring - od / 2, ring + od / 2, a0, a1));
     }
@@ -405,18 +406,19 @@ final class FccConverterBuilder {
      * positioner box.
      */
     private void slideValve(double x, double y, double ax, double ay) {
+        var pipework = u.mesh.pipework();
         double d = l.dsp;
         double[] c = p(x, y, 0), along = {ax, ay, 0}, across = {-ay, ax, 0};
-        m.block(c, scale(along, .8 * d), scale(across, .65 * d), new double[]{0, 0, 1.1 * d}, Material.MACHINE);
+        pipework.block(c, scale(along, .8 * d), scale(across, .65 * d), new double[]{0, 0, 1.1 * d}, Material.MACHINE);
         int n = lineSides(d);
         for (int s = -1; s <= 1; s += 2) {
             var f = new Frame(plus(c, scale(along, s * .8 * d)), along, across);
             double flange = l.asp + .08 + .05 * d;
-            m.prism(f, flange, -.05, .05, n, Material.FLANGE);
-            m.annulus(f, l.asp, flange, s > 0 ? .05 : -.05, n, s, Material.FLANGE);
+            pipework.prism(f, flange, -.05, .05, n, Material.FLANGE);
+            pipework.annulus(f, l.asp, flange, s > 0 ? .05 : -.05, n, s, Material.FLANGE);
         }
-        m.block(plus(c, new double[]{0, 0, -1.4 * d}), scale(along, .5 * d), scale(across, .42 * d), new double[]{0, 0, .3 * d}, Material.MACHINE);
-        m.block(plus(c, new double[]{0, 0, -1.12 * d}), scale(along, .62 * d), scale(across, .52 * d), new double[]{0, 0, .03}, Material.FLANGE);
+        pipework.block(plus(c, new double[]{0, 0, -1.4 * d}), scale(along, .5 * d), scale(across, .42 * d), new double[]{0, 0, .3 * d}, Material.MACHINE);
+        pipework.block(plus(c, new double[]{0, 0, -1.12 * d}), scale(along, .62 * d), scale(across, .52 * d), new double[]{0, 0, .03}, Material.FLANGE);
         var stem = new Frame(plus(c, new double[]{0, 0, -1.7 * d}), MINUS_Z, PLUS_X);
         m.prism(stem, .12 * d, 0, 1.4 * d, 8, Material.ACTUATOR);
         double reach = FccConverterLayout.valveReach(d), cylinder = reach - 3.1 * d, r = .2 * d;

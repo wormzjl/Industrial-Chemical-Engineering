@@ -10,7 +10,12 @@ package com.wormzjl.icheme.science.fluid.network;
  * {@code h(T) + C_g (T_g − T − ΔT_p)/ṁ}. On a boiling stream the bubble point's liquid end decides; the stack leaves at
  * {@code T_g − Q/C_g}. The heat enters from outside, the exhaust's, booked as the coil's {@code HEAT} boundary.
  */
-public record ExhaustCoil(double gasInlet, double flue) implements HeatLaw {
+public record ExhaustCoil(double gasInlet, double flue, long sourceTick) implements HeatLaw {
+    /** Legacy coils read the latest gas and still accept reverse water flow. */
+    public ExhaustCoil(double gasInlet, double flue) { this(gasInlet, flue, -1); }
+
+    public boolean directional() { return sourceTick >= 0; }
+
     /** The pinch, K, and the superheater's hot-end approach, K. */
     public static final double PINCH = 10, APPROACH = 25;
     /** The hottest exhaust a turbine gives, K: the stream's curve spans up to it. */
@@ -24,6 +29,7 @@ public record ExhaustCoil(double gasInlet, double flue) implements HeatLaw {
 
     /** A coil whose turbine has given no exhaust yet. */
     public static final ExhaustCoil COLD = new ExhaustCoil(0, 0);
+    public static final ExhaustCoil RECOVERY_COLD = new ExhaustCoil(0, 0, 0);
 
     /** The coil's equations carry no facts of their own: its gas is its slice input. */
     public record Shape() {}
@@ -35,6 +41,7 @@ public record ExhaustCoil(double gasInlet, double flue) implements HeatLaw {
 
     @Override
     public double heat(HeatCurve curve, double inlet, double massFlow) {
+        if (directional() && massFlow <= 0) return 0;
         double mass = Math.abs(massFlow);
         if (mass == 0 || flue == 0 || !(gasInlet > COLDEST)) return 0;
         double tin = curve.temperatureAt(inlet), top = gasInlet - APPROACH;
@@ -46,7 +53,8 @@ public record ExhaustCoil(double gasInlet, double flue) implements HeatLaw {
             if (t <= tin || t > top || curve.enthalpy(k) <= inlet) continue;
             out = Math.min(out, curve.enthalpy(k) + ratio * (gasInlet - t - PINCH));
         }
-        return mass * Math.max(0, out - inlet);
+        double heat = mass * Math.max(0, out - inlet);
+        return directional() ? Math.min(heat, flue * (gasInlet - COLDEST)) : heat;
     }
 
     /** The stack, K, after {@code heat} W left the gas; the gas inlet without a coil's heat, the air with no exhaust. */

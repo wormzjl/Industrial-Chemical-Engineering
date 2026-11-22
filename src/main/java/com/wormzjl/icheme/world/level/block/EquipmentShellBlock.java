@@ -156,8 +156,15 @@ public final class EquipmentShellBlock extends BaseEntityBlock {
         }
         var level = player.serverLevel();
         var fluid = ShapeRasterizer.fluidCell(vessel.shape());
-        var node = vessel.origin().offset(fluid.x(), fluid.y(), fluid.z());
-        if (level.isLoaded(node) && level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) entity.open(player, debug);
+        if (fluid != null) {
+            var node = vessel.origin().offset(fluid.x(), fluid.y(), fluid.z());
+            if (level.isLoaded(node) && level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity
+                    && entity.shape() != null && entity.fluidIdentity() != 0) {
+                entity.open(player, debug);
+                return;
+            }
+        }
+        AssemblyNetwork.datasheet(player, cell);
     }
 
     /** A pipe placed, removed or changed in front of a nozzle: the vessel redraws its nozzles at the pipe's size. */

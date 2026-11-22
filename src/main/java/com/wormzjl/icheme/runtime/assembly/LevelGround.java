@@ -41,6 +41,15 @@ final class LevelGround implements AssemblyWalker.Ground {
         return new AssemblyWalker.Shell(shell.origin(), shell.shape());
     }
 
+    @Override
+    public AssemblyWalker.@Nullable FittedPort exchangerTie(BlockPos position,Direction outward) {
+        var cell=new PhysicalFluidTopology.Position(dimension,position.getX(),position.getY(),position.getZ());
+        var tie=world.exchangerTie(cell,PhysicalFluidTopology.Direction.valueOf(outward.name()));
+        if(tie==null)return null;
+        var origin=tie.origin();
+        return new AssemblyWalker.FittedPort(new AssemblyWalker.Shell(new BlockPos(origin.x(),origin.y(),origin.z()),tie.shape()),tie.role());
+    }
+
     /**
      * A registered device as the walk reads it, or null for a vessel or constructed mover, which the walk meets at its
      * shell's nozzles. A control valve or an In-line Pump on a pipe is a fitting with its outlet, read from the law

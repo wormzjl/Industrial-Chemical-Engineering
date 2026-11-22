@@ -29,6 +29,9 @@ public final class InstrumentWiring {
     /** Branch and tray ribbon widths, m. */
     static final double BRANCH = .020, TRAY = .025;
 
+    /** Keep the ribbon flush on bare panels, with clearance above the 2 mm flow badges on pipes and fittings. */
+    private static final double SURFACE_STANDOFF = .0005, FLOW_BADGE_STANDOFF = .004;
+
     /** Single-pair armoured IS cable, m across its sheath (real cables are 10 to 14 mm). */
     static final double CABLE = .012;
 
@@ -72,6 +75,8 @@ public final class InstrumentWiring {
     /** The structure's wiring; {@code finishes} holds one entry per polygon, in order. */
     public record Drawing(
             List<Polygon> polygons, List<Run> runs, List<String> unresolved, List<Finish> finishes) {
+        static final Drawing EMPTY = new Drawing(List.of(), List.of(), List.of(), List.of());
+
         public Drawing {
             polygons = List.copyOf(polygons);
             runs = List.copyOf(runs);
@@ -108,13 +113,10 @@ public final class InstrumentWiring {
                     Material.HEAD,
                     Material.PIPE,
                     Material.FLANGE,
+                    Material.BODY_FLANGE,
                     Material.SUPPORT,
                     Material.STEELWORK,
                     Material.CONCRETE,
-                    Material.TOWER_PANEL,
-                    Material.TOWER_LOUVER,
-                    Material.TOWER_CONCRETE,
-                    Material.TOWER_FLOOR,
                     Material.GRATING,
                     Material.SERVICE_CASE);
     private static final Set<Material> PROCESS =
@@ -122,7 +124,6 @@ public final class InstrumentWiring {
                     Material.SHELL,
                     Material.HEAD,
                     Material.PIPE,
-                    Material.TOWER_PANEL,
                     Material.CONCRETE);
 
     static Drawing build(
@@ -169,19 +170,28 @@ public final class InstrumentWiring {
                             || shape.kind() == EquipmentShape.Kind.DRUM
                                     && !shape.orientation().horizontal();
             int axis =
-                    roof || shape.kind() == EquipmentShape.Kind.TANK || shape.kind().coolingTower()
+                    roof || shape.kind() == EquipmentShape.Kind.TANK
                             ? 0
                             : 2;
             // The baseline has one station transverse to the probe row; all sources join that same
             // line.
             var baseline = centre.clone();
-            if (shape.kind() == EquipmentShape.Kind.TANK || shape.kind().coolingTower())
+            if (shape.kind() == EquipmentShape.Kind.TANK)
                 baseline[1] = target[1];
             if (shape.kind() == EquipmentShape.Kind.EXCHANGER) {
                 var skin = surface.bounds(Set.of(Material.SHELL));
                 baseline[1] = Math.clamp(baseline[1], skin[1] + .05, skin[4] - .05);
             }
             double exit = target[axis];
+            boolean atSaddle = false;
+            if (shape.kind() == EquipmentShape.Kind.EXCHANGER) {
+                double saddle = canonical.point(service.enclosures().getFirst().centre())[axis];
+                double half = ProcessUnit.saddleWidth(shape.diameter() / 2) / 2;
+                // The side-entry gland can be beyond a narrow saddle's end. Drop the tray at the saddle, then turn
+                // along the rear of the cabinet to the gland instead of routing around a distant flange.
+                atSaddle = Math.abs(exit - saddle) > half + EPS;
+                if (atSaddle) exit = saddle;
+            }
             var body = surface.bounds(PROCESS);
             if (roof && shape.kind() != EquipmentShape.Kind.SPHERE)
                 exit =
@@ -267,13 +277,12 @@ public final class InstrumentWiring {
                         TRAY,
                         all);
                 if (SurfaceSection.distance(nearest, target) > .001) {
-                    int constant = sectionAxis;
-                    add(
-                            runs,
-                            "controller_entry",
-                            section(carriers, nearest, target, constant),
-                            TRAY,
-                            all);
+                    if (atSaddle) {
+                        // Both points lie on the back of the same enclosure. The cable crosses inside it.
+                        add(runs, "concealed:controller_entry", List.of(nearest, target), TRAY, all);
+                    } else {
+                        add(runs, "controller_entry", section(carriers, nearest, target, sectionAxis), TRAY, all);
+                    }
                 }
             } catch (IllegalArgumentException ex) {
                 failures.add("shared baseline: " + ex.getMessage());
@@ -580,7 +589,7 @@ public final class InstrumentWiring {
     private static double[] project(
             ServiceSurface surface, double[] point, boolean roof, EquipmentShape.Kind kind) {
         if (roof) return surface.ray(1, point, 1, PROCESS);
-        if (kind == EquipmentShape.Kind.TANK || kind.coolingTower())
+        if (kind == EquipmentShape.Kind.TANK)
             return surface.ray(2, point, -1, PROCESS);
         if (kind == EquipmentShape.Kind.EXCHANGER)
             return surface.ray(0, point, 1, Set.of(Material.SHELL, Material.HEAD));
@@ -660,6 +669,11 @@ public final class InstrumentWiring {
         var along = scale(d, 1 / length);
         for (var poly : carriers) {
             var v = poly.positions();
+            boolean canCarryBadge = switch (poly.material()) {
+                case PIPE, FLANGE, BODY_FLANGE -> true;
+                default -> false;
+            };
+            double standoff = canCarryBadge ? FLOW_BADGE_STANDOFF : SURFACE_STANDOFF;
             for (int i = 1; i + 1 < poly.size(); i++) {
                 var triangle =
                         new ArrayList<double[]>(
@@ -692,7 +706,7 @@ public final class InstrumentWiring {
                         normal = new double[pos.length];
                 for (int k = 0; k < clipped.size(); k++) {
                     var p = clipped.get(k);
-                    System.arraycopy(plus(p, scale(n, .0005)), 0, pos, 3 * k, 3);
+                    System.arraycopy(plus(p, scale(n, standoff)), 0, pos, 3 * k, 3);
                     System.arraycopy(n, 0, normal, 3 * k, 3);
                     // u across: the whole tray texture, or the branch texture's ribbon half; v in
                     // metres along the run, so the texture repeats every PERIOD.

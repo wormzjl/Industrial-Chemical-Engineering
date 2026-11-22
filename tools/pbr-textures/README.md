@@ -51,6 +51,7 @@ unpainted relief nut is the exception: `BOLT_FACE_MEAN` = 78, near the prisms' b
 |---|---|---|
 | `equipment_bolt_face` | 32 x 32, stretched over one nut (`Mesh.disc`, corners on u) | hex nut 1.6 d across its flats, 30 degree chamfer, countersink, stud end 0.4 d proud; drawn for M20, every dimension in d; mean grey 78 |
 | `motor_louvre` | 64 x 64, 1 m, tiled | 16 blades a metre, each face sloping out to its lip, the dark slot under it; neutral grey (body paint) |
+| `radiator_core` | 64 x 64, 1 m, tiled | Horizontal tubes and alternating folded aluminium fins, with darker air gaps. Unpainted. |
 | `equipment_cladding`, `painted_cladding` | 64 x 64, 2 m, tiled | today's jacketing laps, twice the texels; a band strap every metre (rows 0 and 32), drawn 2.5 mm proud |
 
 The tool also ports the old generators of these sprites exactly (`VesselTextures.cladding`, `paintedCladding`,
@@ -67,20 +68,78 @@ colours, the neutral painted sprites and the shell model's `<material>_flat` key
 
 ### Plain sprites (batch 2026-11-18-equipment-reflections)
 
-The same run also writes, for the 21 plain painted body and bare steel sprites the reflection pass draws (`PLAIN`:
-`painted_shell`, `painted_head`, `painted_support`, `painted_machine`, `equipment_motor`, `ac_header`, `pump_casting`,
-`pump_volute`, `pump_fins`, `pump_joint`, `motor_frame`, `motor_plain`, `painted_heater`, `equipment_handrail`;
-`equipment_pipe`, `equipment_flange`, `equipment_bolt`, `shaft_steel`, `still_stainless`, `still_carbon_steel`,
-`equipment_grating`), read from `src/main/resources/assets/icheme/textures/block/`: `<name>_flat.png` (the sprite itself:
-it has no relief), a flat `<name>_flat_n.png` (128, 128, AO 255, height 255) and a uniform `<name>_flat_s.png` with the
-class's numbers of `ReflectionClass`: paint smoothness 115 (roughness 0.30) and F0 13 (0.05); steel smoothness 104
-(roughness 0.35) and the iron id 230. Copy them with the relief sprites:
+The same run reads the plain sprites in `PLAIN` from `src/main/resources/assets/icheme/textures/block/`. Each
+gets a copy as `<name>_flat.png`, a flat `<name>_flat_n.png` (128, 128, AO 255, height 255) and a uniform
+`<name>_flat_s.png`. The roughness of each equipment finish comes from `ReflectionClass`.
+
+| Finish | Roughness | Encoded smoothness | LabPBR green channel |
+| --- | --- | --- | --- |
+| Satin paint | 0.40 | 94 | 13, dielectric |
+| Bare shafts and steel still bodies and tubes | 0.47 | 80 | 230, iron |
+| Copper still tubes | 0.47 | 80 | 234, copper |
+| Cast pump housings, volutes and fins | 0.62 | 54 | 13, dielectric |
+| Galvanised grating | 0.70 | 42 | 230, iron |
+
+The green channel uses the preset metals in the [LabPBR material standard](https://shaderlabs.org/wiki/LabPBR_Material_Standard).
+
+The cladding relief uses the same broad roughness for painted and bare jacketing (0.55, encoded as 66). The shell
+model uses `painted_cladding_flat` with dielectric F0 10. Bare jacketing keeps aluminium ID 232 and the band straps
+keep their own map. The original shared `equipment_pipe`, flange, bolt and pump joint sprites keep their previous
+LabPBR values. Copy the output with the relief sprites.
 
 ```
 cp tmp/relief-sprites/sprites/*.png src/main/resources/assets/icheme/textures/block/
 ```
 
-`ReflectionClassTest` (client/model) checks every plain `_flat_s` against the table and every `_flat` against its sprite.
-The shell model JSON names each as `<material>_flat`, so a shader pack (with `pbr_textures` on) lights them from the maps. The shell seams are gone from
-`vessel_shell`, `painted_shell`, `vessel_head` and `painted_head` (`VesselTextures`, owner 2026-11-15: no weld seams);
-those sprites have no relief and no flat variant.
+`ReflectionClassTest` (client/model) checks every plain `_flat_s` against the finish table, every `_flat` against its
+sprite and the specular channels of both cladding variants.
+The shell model JSON names each as `<material>_flat`, so a shader pack (with `pbr_textures` on) lights them from the maps.
+`painted_shell` and `painted_head` use seamless 128 × 128 satin grain at 32 texels/m with no plate or weld lines.
+`VesselTextures.java` writes their albedos. Regenerate the three flat companions after copying each revised base sprite
+into the texture directory. The unpainted fallback sprites `vessel_shell` and `vessel_head` have no flat variant.
+
+### Placed pipe finishes
+
+The generator also writes two seamless 32 × 32 albedos. `pipe_mill_steel` keeps the revised mill-finish grain over
+mean RGB (122, 128, 131). `pipe_satin_paint` uses the same grain at 38% contrast with neutral mean 236 for the line's
+paint tint. The chunk model adds the broad world-space variation to these sprites when baking the placed pipe.
+The `_flat` albedos have the same pixels, a neutral normal map and the bare iron or satin paint finish from
+`ReflectionClass`. The two original pipe sprites still serve the item, instrument steel and cable marker bindings.
+`EquipmentTexturesTest` checks the dedicated bindings, albedo means, grain contrast and LabPBR maps.
+
+### Heavy gas turbine relief
+
+`turbine_relief.py` uses NumPy and Pillow to write four maps each for the 1024 × 512 casing atlas and the 256 × 256
+machined end cover. The reinforced casing has two oval inspection pads and two cast mounting lands with
+recessed fasteners. Its neutral paint uses seamless circumferential cast grain. The atlas unwraps from exhaust to
+inlet along the horizontal axis and wraps around the shaft along the vertical axis.
+The machined cover has a bare-steel finish and stretches once across the disc in both render detail levels.
+
+```
+"C:/Users/wormz/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe" -I tools/pbr-textures/turbine_relief.py tmp/turbine-relief
+cp tmp/turbine-relief/*.png src/main/resources/assets/icheme/textures/block/
+```
+
+
+### Equipment enclosure finishes
+
+`enclosure_textures.py` generates 64 × 64 sprites for the plain equipment case, service door, instrument junction lid,
+stack sampler door and valve positioner cover, with LabPBR companions for the equipment shell. It also generates baked
+textures for the local controller case and service door and the pollution monitor case. Door artwork is mapped across
+the outward face once. The stack sampler latch is modeled separately.
+
+```powershell
+python -I -B tools/pbr-textures/enclosure_textures.py src/main/resources/assets/icheme/textures/block
+```
+
+
+### Gas turbine heat-recovery jacketing
+
+`recovery_textures.py` generates an opaque, tileable rolled metal jacket and an airtight service hatch.
+The jacket takes its base albedo from the adjoining stainless sheet. Each 64 × 64 albedo has matching LabPBR maps.
+The hatch face uses one sprite per opening and leaves the
+visible frame depth to the model.
+
+```powershell
+python -I -B tools/pbr-textures/recovery_textures.py src/main/resources/assets/icheme/textures/block
+```

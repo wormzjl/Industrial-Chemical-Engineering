@@ -27,7 +27,7 @@ import java.util.function.Consumer;
  * <li>{@code icheme:fx_haze}: heat shimmer over a screen copy in {@code Sampler0}, which {@link FxBatch} takes before the haze draws (W8).</li>
  * <li>{@code icheme:rendertype_wiring}: the instrument wiring, the entity cutout shader plus {@code NormalMap} and
  * {@code SpecularMap} (W2 writes its lighting).</li>
- * <li>{@code icheme:equipment_reflection}: the sky, ground and sun mirrored on equipment, added over the chunk mesh
+ * <li>{@code icheme:equipment_reflection}: neutral directional sheen and celestial highlights on equipment surfaces, added over the chunk mesh
  * ({@code EquipmentReflectionRenderer}; batch 2026-11-18-equipment-reflections).</li>
  * <li>{@code icheme:sight_glass}: a sight glass's bubbles, one quad each, clipped to the glass ({@code SightGlassRenderer}; same batch, part 3).</li>
  * </ul>

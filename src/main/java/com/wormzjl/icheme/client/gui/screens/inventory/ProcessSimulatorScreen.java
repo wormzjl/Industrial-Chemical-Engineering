@@ -170,13 +170,16 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     private int ticks, savedAt;
     private SimulatorHost.@Nullable Said said;
     private int saidAt;
-    private boolean saving;
+    private static long nextSaveRequest;
+    private long sheetSave, designsSend;
+    private record DesignSave(Door.View view, String unit) {}
+    private final Map<Long, DesignSave> designSaves = new HashMap<>();
 
     public ProcessSimulatorScreen(ProcessSimulatorMenu menu, Inventory inventory, Component title) {
         super(title);
         this.menu = menu;
         var opened = menu.opening();
-        var block = new SimulatorBlockHost(MaterialRuntime::active, opened.reader(), opened.holder().isEmpty() ? null : opened.holder(), opened.stored(), opened.tokens(), body -> ProcessSimulatorNetwork.sendBody(menu.containerId, body));
+        var block = new SimulatorBlockHost(MaterialRuntime::active, opened.reader(), opened.holder().isEmpty() ? null : opened.holder(), opened.stored(), opened.tokens(), body -> ProcessSimulatorNetwork.sendBody(menu.containerId, 0, body));
         host = block;
         var catalog = MaterialRuntime.active();
         // A sheet flashes on the world's own package, whatever it names: a stream's page reads that thermo.
@@ -209,13 +212,30 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         if (minecraft != null) rebuildWidgets();
     }
 
-    /** What the server made of a body or a design. A body it took silently, unless the player asked for it by Save. */
-    private void answered(String key, String detail) {
-        boolean ok = key.equals(ProcessSimulatorNetwork.SAVED) || key.equals(ProcessSimulatorNetwork.DESIGN_SAVED) || key.equals(ProcessSimulatorNetwork.DESIGNS_SENT);
-        if (key.equals(ProcessSimulatorNetwork.SAVED) && !saving) return;
-        if (key.equals(ProcessSimulatorNetwork.SAVED)) saving = false;
-        if (door != null) doorView.said = lang("flowsheet." + key, detail);
-        else host.say(new SimulatorHost.Said(key, List.of(detail), !ok));
+    /** Sends a save's result to its original surface and keeps background storage separate. */
+    private void answered(ProcessSimulatorNetwork.Answer answer) {
+        String key = answer.key(), detail = answer.detail();
+        long request = answer.request();
+        boolean ok = key.equals(ProcessSimulatorNetwork.SAVED) || key.equals(ProcessSimulatorNetwork.DESIGN_SAVED)
+                || key.equals(ProcessSimulatorNetwork.DESIGNS_SENT);
+        var design = designSaves.remove(request);
+        if (design != null) {
+            if (door != null && doorView == design.view()) doorView.said = lang("flowsheet." + key, detail);
+            else if (minecraft != null && minecraft.player != null)
+                minecraft.player.displayClientMessage(Component.literal(design.unit() + " · ").append(Component.translatable("gui.icheme.flowsheet." + key, detail)), false);
+            return;
+        }
+        if (request == 0) {
+            if (ok) return;
+        } else if (request == sheetSave) sheetSave = 0;
+        else if (request == designsSend) designsSend = 0;
+        else return;
+        host.say(new SimulatorHost.Said(key, List.of(detail), !ok));
+    }
+
+    private void saveSheet() {
+        long request = ++nextSaveRequest;
+        if (host.store(editor.sheet(), body -> ProcessSimulatorNetwork.sendBody(menu.containerId, request, body))) sheetSave = request;
     }
 
     private static Measure measure() {
@@ -266,7 +286,8 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
             statedServer = server;
             differing = RevisionNotice.differing(clientRevisions, server);
         }
-        return new SheetContext(editor, stated.running(host.running()), units(), ProcessSimulatorScreen::lang, GuiCanvas.measure(font), fluids, host, differing);
+        return new SheetContext(editor, stated.running(host.running()), units(), ProcessSimulatorScreen::lang, GuiCanvas.measure(font),
+                fluids, host, differing, ClientConfig.informationDetail());
     }
 
     private void open(SheetGestures.Selection target) {
@@ -515,7 +536,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         for (var slot : shown.glass().slots(SimulatorFrame.inner(DoorFrame.glass(shown, w, h)))) {
             var at = slot.rect().moved(left, top);
             if (slot.button()) {
-                add(new Column.Button(slot.key(), slot.text(), !slot.latched(), null, slot.latched()), at);
+                add(new Column.Button(slot.key(), slot.text(), !slot.latched(), slot.hint(), slot.latched()), at);
                 continue;
             }
             var box = new SkinField(font, at.x(), at.y(), at.w(), at.h(), Component.literal(slot.key()), ProcessSimulatorScreen::skin);
@@ -596,7 +617,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     private String signature(SheetContext x, @Nullable Door shown) {
         var text = new StringBuilder().append(tab).append(dialog).append(door).append(doorView.tab).append(doorView.connection).append(doorView.index).append(doorView.phase).append(doorView.results).append(doorView.metric);
         text.append(gestures.selected()).append(gestures.naming() == null ? "" : gestures.naming().target()).append(category).append(resultsState.view).append(host.running() == null).append(editor.canUndo()).append(editor.canRedo()).append(SimulatorPage.runDue(x, host));
-        text.append(x.units());
+        text.append(x.units()).append(x.informationDetail());
         if (shown != null) for (var rows : shown.columns()) text.append(rows.size()).append(SimulatorPage.keys(rows));
         if (shown != null) text.append(shown.glass().slots(new Rect(0, 0, 400, 400)).stream().map(Door.Slot::key).toList());
         if (tab == SimulatorFrame.Tab.SIZING) {
@@ -624,7 +645,10 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
             case "stop" -> host.stop();
             case "send" -> {
                 // The key acts only while SizingPage.unsent has nothing against it; the server reads the designs again.
-                if (SizingPage.unsent(x) == null) ProcessSimulatorNetwork.sendDesigns(menu.containerId, SizingPage.designs(x));
+                if (SizingPage.unsent(x) == null) {
+                    designsSend = ++nextSaveRequest;
+                    ProcessSimulatorNetwork.sendDesigns(menu.containerId, designsSend, SizingPage.designs(x));
+                }
             }
             case "undo" -> editor.undo();
             case "redo" -> editor.redo();
@@ -633,10 +657,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
             case "zoom/fit" -> view.fit(editor.layout().bounds());
             case "file/new" -> newSheet();
             case "file/open" -> openDialog();
-            case "file/save" -> {
-                saving = true;
-                host.store(editor.sheet());
-            }
+            case "file/save" -> saveSheet();
             case "file/save_as" -> dialog = Dialog.SAVE_AS;
             case "export" -> export(x);
             default -> {
@@ -698,7 +719,12 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     /** Sends the column as its door stands; the server checks it again ({@code ColumnDesign.of}) and stores it, and its answer comes back to this door. */
     private void saveDesign(SheetContext x) {
         var input = ColumnDoors.input(x, door.id());
-        if (input != null) ProcessSimulatorNetwork.sendDesign(menu.containerId, input, ColumnDoors.choices(editor.unit(door.id())));
+        if (input == null) return;
+        var unit = editor.unit(door.id());
+        long request = ++nextSaveRequest;
+        designSaves.put(request, new DesignSave(doorView, unit.name()));
+        ProcessSimulatorNetwork.sendDesign(menu.containerId, request, input, ColumnDoors.choices(unit),
+                ColumnDoors.designHydraulics(x, door.id(), input));
     }
 
     private void readColumnTemplates() {
@@ -869,7 +895,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
             return;
         }
         if (key.equals("discard") || key.equals("store")) {
-            if (key.equals("store")) host.store(editor.sheet());
+            if (key.equals("store")) saveSheet();
             if (pending != null) pending.run();
             pending = null;
             dialog = Dialog.NONE;

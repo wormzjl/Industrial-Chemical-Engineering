@@ -142,7 +142,7 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
 - **Exchangers** (`ExchangerSizing`): the candidates span the `ExchangerType` catalog (Standard and the crossflow
   types; a kettle has no crossflow shell). A crossflow candidate's surface comes from its own routing; an unreachable
   duty is a failed rating. The type travels with the size into sent designs, Import and column member choices.
-- **Air coolers** (`AirCoolerSizing.fans`): the fan speed (0..1) that holds the load on the chosen face; power goes
+- **Air coolers** use a bay width on the constructor's 0.5 m grid for both Auto selection and manual resizing. A new bay's length is twice its width. Bank counts and the across and series counts are separate arrangement settings. Fixed sizes already saved with a different length keep their dimensions until their bay width changes. `AirCoolerSizing.fans` gives the fan speed (0..1) that holds the load on the chosen face. Power goes
   with the cube of the speed; `Sized.fanPower()` is the sheet's total.
 - **Design fouling**: each heat side is rated dirty, at the deposit the
   world's walls grow towards on its service (`SheetMetallurgy.designFouling`: `FoulingLaw.asymptote` of the hotter
@@ -213,4 +213,4 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 - The type of an exchanger (Standard or crossflow) is a sizing choice, not another tile.
 - A sent list replaces the earlier one whole; the constructor imports from the nearest simulator only.
 
-**Snapshot:** `c004a4c57`, 2026-11-16.
+**Snapshot:** `e58ccddc9`, 2026-11-21.

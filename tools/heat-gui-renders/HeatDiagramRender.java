@@ -10,6 +10,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.Sprite;
@@ -597,6 +598,10 @@ public final class HeatDiagramRender {
                 if (p.row() instanceof Column.Field f) {
                     var r = p.slots().get(f.key());
                     if (view.visible(r)) skin.field(canvas, view.onScreen(r), drafts.getOrDefault(f.key(), ""), f.key().equals("lowLimit") ? tr("gui.icheme.fluid.heat_field.off") : "", false);
+                } else if (p.row() instanceof Column.Selector selector) {
+                    var r = p.slots().get(selector.key());
+                    if (view.visible(r))
+                        RotarySwitch.draw(canvas, skin, view.onScreen(r), selector.state(false), selector.off().text(), selector.on().text(), false);
                 } else if (p.row() instanceof Column.Buttons b) {
                     for (var spec : b.buttons()) {
                         var r = p.slots().get(spec.key());

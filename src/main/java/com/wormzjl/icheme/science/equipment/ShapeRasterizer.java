@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 
 import static com.wormzjl.icheme.science.equipment.Mesh.*;
 
@@ -194,12 +196,21 @@ public final class ShapeRasterizer {
         return renderBody(shape, detail, true);
     }
 
-    /** {@link #renderBody(EquipmentShape, RenderDetail)}, without its pipe runs unless {@code runs} (the reflection pass draws none, as laid pipes). */
+    /** {@link #renderBody(EquipmentShape, RenderDetail)}, omitting tagged pipe runs when {@code runs} is false. */
     public static List<Polygon> renderBody(EquipmentShape shape, RenderDetail detail, boolean runs) {
-        var g = geometry(shape, detail);
         var out = new ArrayList<Polygon>();
-        for (var facet : g.mesh.facets()) if (facet.part() < 0 && facet.material() != Material.GLASS && (runs || !facet.run())) out.addAll(Mesh.tiled(facet));
+        visitBodyTiles(shape, detail, runs, material -> true, (tiles, corners) -> out.addAll(tiles));
         return List.copyOf(out);
+    }
+
+    /** Visits the original texture tiles grouped by source facet. Only flat-shaded facets supply their
+     * ordered boundary corners. Both the tiles and corners are read-only. */
+    public static void visitBodyTiles(EquipmentShape shape, RenderDetail detail, boolean runs, Predicate<Material> include,
+            BiConsumer<List<Polygon>, List<double[]>> visitor) {
+        for (var facet : geometry(shape, detail).mesh.facets()) {
+            if (facet.part() >= 0 || facet.material() == Material.GLASS || (!runs && facet.run()) || !include.test(facet.material())) continue;
+            visitor.accept(Mesh.tiled(facet), facet.shading() == Mesh.FLAT ? facet.positions() : List.of());
+        }
     }
 
     /** Canonical physical service layout, shared by both render profiles and both wired media. */
@@ -208,10 +219,18 @@ public final class ShapeRasterizer {
 
     /** Constructor ghost: the complete neutral-pose drawing, including moving parts and unconnected nozzles. */
     public static List<Polygon> renderPreview(EquipmentShape shape, RenderDetail detail) {
+        return renderPreview(shape, detail, new double[shape.nozzles().size()]);
+    }
+
+    public static List<Polygon> renderPreview(EquipmentShape shape, RenderDetail detail, double[] nozzleOutside) {
         var g = geometry(shape, detail);
         var out = new ArrayList<Polygon>();
         for (var facet : g.mesh.facets()) out.addAll(Mesh.tiled(facet));
-        for (int nozzle = 0; nozzle < g.nozzles.size(); nozzle++) for (var facet : g.nozzle(nozzle, 0).facets()) out.addAll(Mesh.tiled(facet));
+        for (int nozzle = 0; nozzle < g.nozzles.size(); nozzle++) {
+            int code = nozzleOutside[nozzle] > 0 ? PipeSizes.code(nozzleOutside[nozzle]) : 0;
+            for (var facet : g.nozzle(nozzle, code).facets()) out.addAll(Mesh.tiled(facet));
+            if (shape.kind() == EquipmentShape.Kind.EXCHANGER) out.addAll(PortMarkings.nozzlePreview(shape, nozzle, code));
+        }
         if(g.instruments.probes().stream().anyMatch(p->!p.manual())){
             out.addAll(InstrumentWiring.atlas(instrumentWiring(shape,Set.of(),detail).polygons()));
             for(var probe:g.instruments.probes())if(!probe.manual()&&probe.display())out.addAll(InstrumentGeometry.previewHead(probe));
@@ -229,12 +248,29 @@ public final class ShapeRasterizer {
         var out = new ArrayList<Polygon>();
         for (var facet : physical.facetsIn(at)) if (facet.part() < 0 && facet.material() == Material.GLASS)
             physical.mesh.cell(facet, c[0], c[1], c[2], out);
-        var reaching = physical.reaching(at);
-        for (int j = 0; j < reaching.length; j++) {
-            var nozzle = rendered.nozzle(reaching[j], code(key.nozzles(), j));
-            for (var facet : nozzle.facets()) nozzle.cell(facet, c[0], c[1], c[2], out);
-        }
+        addNozzles(physical, rendered, at, key.nozzles(), out);
         return List.copyOf(out);
+    }
+
+    /** Whether this chunk-model key can carry any nozzle polygons, even at its unconnected size. */
+    public static boolean hasNozzles(CellKey key) {
+        return geometry(key.shape()).reaching(new Cell(key.x(), key.y(), key.z())).length != 0;
+    }
+
+    /** The chunk model's nozzle polygons alone, with the same clipping and connection sizes at either drawing detail. */
+    public static List<Polygon> nozzleSurface(CellKey key, RenderDetail detail) {
+        var physical = geometry(key.shape());
+        var out = new ArrayList<Polygon>();
+        addNozzles(physical, geometry(key.shape(), detail), new Cell(key.x(), key.y(), key.z()), key.nozzles(), out);
+        return List.copyOf(out);
+    }
+
+    private static void addNozzles(Geometry physical, Geometry rendered, Cell cell, long codes, List<Polygon> out) {
+        var reaching = physical.reaching(cell);
+        for (int j = 0; j < reaching.length; j++) {
+            var nozzle = rendered.nozzle(reaching[j], code(codes, j));
+            for (var facet : nozzle.facets()) nozzle.cell(facet, cell.x(), cell.y(), cell.z(), out);
+        }
     }
 
     private static Geometry geometry(EquipmentShape shape, RenderDetail detail) {
@@ -271,7 +307,7 @@ public final class ShapeRasterizer {
         int round=Math.floorMod((int)Math.floor(DeterministicMath.atan2(z,x)/(2*Math.PI)*CoolingTowerDesign.naturalFacets(shape.coolingTower().width())),ROUND);
         int up=Math.floorMod((int)Math.floor(facet.min()[1]/8),UP);
         for(int i=0;i<uv.length;i+=2){uv[i]=(round+uv[i])/ROUND;uv[i+1]=(UP-1-up+uv[i+1])/UP;}
-        return new Polygon(polygon.positions(),uv,polygon.normals(),polygon.material());
+        return new Polygon(polygon.positions(), uv, polygon.normals(), polygon.material(), polygon.pipework());
     }
 
     /**
@@ -506,7 +542,7 @@ public final class ShapeRasterizer {
      * ({@link UnitDesign#layoutRevision()}): 1 when declared (batch 2026-11-13-codebase-review, E20), bumped by a change
      * of their box, shell or interior cells or nozzles at any size.
      */
-    public static final int DRUM_LAYOUT_REVISION = 1, COLUMN_LAYOUT_REVISION = 1;
+    public static final int DRUM_LAYOUT_REVISION = 1, COLUMN_LAYOUT_REVISION = 2;
 
     /**
      * The declared revision of the layout the code places for {@code shape} (owner request 2026-10-18: a placed vessel
@@ -680,11 +716,7 @@ public final class ShapeRasterizer {
         var out = new ArrayList<Polygon>();
         var cell = new Cell(x, y, z);
         for (var facet : g.facetsIn(cell)) if ((moving || facet.part() < 0)&&(!batchTower||!towerShell(shape,facet))) g.mesh.cell(facet, x, y, z, out);
-        var reaching = g.reaching(cell);
-        for (int j = 0; j < reaching.length; j++) {
-            var mesh = g.nozzle(reaching[j], code(codes, j));
-            for (var facet : mesh.facets()) mesh.cell(facet, x, y, z, out);
-        }
+        addNozzles(g, g, cell, codes, out);
         return List.copyOf(out);
     }
 
@@ -733,7 +765,9 @@ public final class ShapeRasterizer {
     private record WiringKey(Set<String> installed,List<Integer> codes){WiringKey{installed=Set.copyOf(installed);codes=List.copyOf(codes);}}
     public static InstrumentWiring.Drawing instrumentWiring(EquipmentShape shape,Set<String> installed,RenderDetail detail,List<Integer> codes){
         if(codes.size()!=shape.nozzles().size())throw new IllegalArgumentException("One size code per nozzle");
-        var g=geometry(shape,detail);var key=new WiringKey(installed,codes);
+        var g=geometry(shape,detail);
+        if(g.instruments.probes().isEmpty())return InstrumentWiring.Drawing.EMPTY;
+        var key=new WiringKey(installed,codes);
         return g.wiring.computeIfAbsent(key,k->{var carriers=new ArrayList<>(g.mesh.facets().stream().filter(f->f.part()<0).map(Mesh::whole).toList());for(int n=0;n<g.nozzles.size();n++)for(var f:g.nozzle(n,k.codes().get(n)).facets())carriers.add(Mesh.whole(f));var plan=shape.kind()==EquipmentShape.Kind.EXCHANGER?EquipmentInstruments.build(shape,carriers,g.unit):g.instruments;return InstrumentWiring.build(shape,carriers,g.services,plan,k.installed(),detail);});
     }
     /** Per-shape tables (facet directions, head rings, plate and saddle layout), the static mesh, nozzles and layout. */
@@ -910,7 +944,7 @@ public final class ShapeRasterizer {
                 mesh.transform(transform);
             }
             if(detail!=RenderDetail.NORMAL)instruments=geometry(shape).instruments;
-            else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.DESALTER||shape.kind()==EquipmentShape.Kind.EXCHANGER||shape.kind().coolingTower()) {
+            else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.DESALTER||shape.kind()==EquipmentShape.Kind.EXCHANGER) {
                 var carriers=new ArrayList<>(mesh.facets().stream().filter(f->f.part()<0).map(Mesh::whole).toList());
                 for(int k=0;k<nozzles.size();k++)for(var facet:nozzle(k,0).facets())carriers.add(Mesh.whole(facet));
                 instruments=EquipmentInstruments.build(shape,carriers,unit);
@@ -994,7 +1028,7 @@ public final class ShapeRasterizer {
             classify();
             Cell node;
             List<Cell> sides = null;
-            if (HeatSides.unit(shape.kind()) != null) {
+            if (HeatSides.unit(shape.kind()) != null && shape.fluidDevice()) {
                 // A heat unit's sides each register at their first inlet's cell; the first side's is the fluid cell.
                 sides = HeatSides.of(shape).stream().map(definition -> ports.stream().filter(port -> nozzles.get(port.nozzle()).role() == definition.inlet())
                         .findFirst().orElseThrow(() -> new IllegalStateException("A heat side needs an inlet nozzle: " + definition.side())).cell()).toList();
@@ -1351,10 +1385,37 @@ public final class ShapeRasterizer {
          */
         private void boot() {
             double rb = boot.diameter() / 2, top = Math.sqrt(Math.max(0, radius * radius - rb * rb)) * apothemFactor - .03, tangent = radius + boot.length();
-            int sides = Math.max(12, 4 * (int) Math.ceil(.75 * Math.PI * boot.diameter()));
+            int sides = detail.sides(Math.max(12, 4 * (int) Math.ceil(.75 * Math.PI * boot.diameter())));
             var f = new Frame(new double[]{axis, boot.station(), axis}, new double[]{-1, 0, 0}, new double[]{0, 0, 1});
-            mesh.prism(f, rb, top, tangent, sides, Material.SHELL);
+            var radial = new Radial(f.origin(), f.axis());
+            double period = Material.SHELL.period(), chord = 2 * rb * DeterministicMath.sin(Math.PI / sides);
+            var along = new Uv(f.along(top), f.axis(), 0, period);
+            double fade = Math.min(.25, Math.max(.10, .45 * rb));
+            for (int i = 0; i < sides; i++) {
+                double a0 = 2 * Math.PI * i / sides, a1 = 2 * Math.PI * (i + 1) / sides;
+                var top0 = f.at(a0, rb, top);
+                var top1 = f.at(a1, rb, top);
+                double d0 = bootContactDepth(top0[2] - axis), d1 = bootContactDepth(top1[2] - axis);
+                var root0 = f.at(a0, rb, d0);
+                var root1 = f.at(a1, rb, d1);
+                var lit0 = f.at(a0, rb, d0 + fade);
+                var lit1 = f.at(a1, rb, d1 + fade);
+                var around = new Uv(top0, neg(unit(sub(top1, top0))), -i * chord, period);
+                // Split the original plane at the barrel and at the end of the shadow. Keep the overlap and the UVs.
+                double slope = (d1 - d0) / (top1[2] - top0[2]);
+                var contact = new Contact(radial, root0, new double[]{-1 / fade, 0, -slope / fade});
+                mesh.add(List.of(top0, top1, root1, root0), f.origin(), contact, Material.SHELL, around, along);
+                mesh.add(List.of(root0, root1, lit1, lit0), f.origin(), contact, Material.SHELL, around, along);
+                mesh.add(List.of(lit0, lit1, f.at(a1, rb, tangent), f.at(a0, rb, tangent)), f.origin(), radial, Material.SHELL, around, along);
+            }
             mesh.head(f, rb, tangent, boot.diameter() / 4, sides, Material.HEAD);
+        }
+
+        /** Downward distance to the faceted barrel at a boot rim point. The two sides are mirror images. */
+        private double bootContactDepth(double across) {
+            double z = Math.abs(across);
+            int side = n / 2 - 1 - (int) (DeterministicMath.asin(z / outer) * n / (2 * Math.PI));
+            return (normalSin[side] * z - outer * apothemFactor) / normalCos[side];
         }
 
         /** Inside a lying drum's boot, at a frame point: its shell under the drum and its bottom head. */
@@ -1473,6 +1534,7 @@ public final class ShapeRasterizer {
                 double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
                 var m = new Mesh(detail);
                 m.transform(transform);
+                var pipework = m.pipework();
                 var dir = nozzle.direction();
                 var ref = new double[3];
                 ref[(nozzle.axis() + 1) % 3] = 1;
@@ -1485,30 +1547,39 @@ public final class ShapeRasterizer {
                 double taper = length - t - hub, neckStart = 0;
                 var root = unit != null ? unit.nozzleRoots.get(k) : null;
                 if (root != null) {
+                    var neck = root.material() == Material.PIPE ? pipework : m;
                     double end = root.end(length, od);
-                    m.frustum(f, root.radius(), r, .01, end, sides, root.material());
-                    if (root.radius() > r) m.annulus(f, r, root.radius(), .01, sides, 1, root.material());
+                    neck.frustum(f, root.radius(), r, .01, end, sides, root.material());
+                    if (root.radius() > r) neck.annulus(f, r, root.radius(), .01, sides, 1, root.material());
                     neckStart = end;
                     taper = Math.max(taper, end);
                 }
                 // The neck's taper into the flange: a weld-neck hub.
-                if (taper > neckStart) m.prism(f, r, neckStart, taper, sides, Material.PIPE);
-                m.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
-                m.annulus(f, hubR, flange, length - t, sides, -1, Material.FLANGE);
+                if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
+                pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
+                Material flangeFinish = shape.kind() == EquipmentShape.Kind.EXCHANGER ? Material.BODY_FLANGE : Material.FLANGE;
+                m.annulus(f, hubR, flange, length - t, sides, -1, flangeFinish);
                 m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
-                m.prism(f, flange, length - t, length, sides, Material.FLANGE);
-                m.annulus(f, 0, flange, length, sides, 1, Material.FLANGE);
+                m.prism(f, flange, length - t, length, sides, flangeFinish);
+                if (code == 0 && root != null && root.openWhenUnconnected()) {
+                    double bore = .86 * r;
+                    m.annulus(f, bore, flange, length, sides, 1, flangeFinish);
+                    pipework.bore(f, bore, neckStart, length, sides, Material.OPENING);
+                    pipework.disc(f, bore, neckStart, sides, 1, Material.OPENING);
+                } else {
+                    m.annulus(f, 0, flange, length, sides, 1, flangeFinish);
+                }
                 if (nozzle.riser() > 0) {
                     // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
                     // up into the head at its pole, a pipe's largest behind the neck's start (owner request 2026-10-16: the
                     // line from the drum's bottom to its port follows the pipe; owner decision 2026-10-21: a 1 m pipe has a 1 m root).
                     double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + bend;
                     var down = new double[]{0, -1, 0};
-                    m.prism(f, r, -run, 0, sides, Material.PIPE);
+                    pipework.prism(f, r, -run, 0, sides, Material.PIPE);
                     var corner = new double[]{nozzle.base()[0] - dir[0] * run, lift, nozzle.base()[2] - dir[2] * run};
-                    m.torus(new Frame(corner, cross(down, neg(dir)), down), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
+                    pipework.torus(new Frame(corner, cross(down, neg(dir)), down), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
                     var foot = new double[]{corner[0] - dir[0] * bend, lift, corner[2] - dir[2] * bend};
-                    m.prism(new Frame(foot, new double[]{0, 1, 0}, dir), r, 0, nozzle.riser() - lift, sides, Material.PIPE);
+                    pipework.prism(new Frame(foot, new double[]{0, 1, 0}, dir), r, 0, nozzle.riser() - lift, sides, Material.PIPE);
                 }
                 if (nozzle.riser() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
                 var sleeve = unit != null ? unit.sleeves.get(k) : null;
@@ -1694,7 +1765,7 @@ public final class ShapeRasterizer {
                     for (int a = 0; a < 3; a++) p[i + a] -= origin[a];
                     reach = Math.max(reach, Math.sqrt(p[i] * p[i] + p[i + 1] * p[i + 1] + p[i + 2] * p[i + 2]));
                 }
-                out.add(new Polygon(p, polygon.uvs(), polygon.normals(), polygon.material()));
+                out.add(new Polygon(p, polygon.uvs(), polygon.normals(), polygon.material(), polygon.pipework()));
             }
             return reach;
         }
@@ -1723,7 +1794,7 @@ public final class ShapeRasterizer {
                             p[i + 2] += cell.z() - origin[2];
                             reach = Math.max(reach, Math.sqrt(p[i] * p[i] + p[i + 1] * p[i + 1] + p[i + 2] * p[i + 2]));
                         }
-                        out.add(new Polygon(p, piece.uvs(), piece.normals(), piece.material()));
+                        out.add(new Polygon(p, piece.uvs(), piece.normals(), piece.material(), piece.pipework()));
                     }
                 }
             }

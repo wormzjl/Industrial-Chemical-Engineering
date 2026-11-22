@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.world.inventory;
 
+import com.wormzjl.icheme.network.ProcessSimulatorNetwork.Answer;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
@@ -8,7 +9,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -66,10 +66,11 @@ public final class ProcessSimulatorMenu extends AbstractContainerMenu {
     private final ContainerLevelAccess access;
     private final BlockPos blockPos;
     private final @Nullable Opening opening;
+    private long uploadRequest;
     private final SheetBody.Assembly parts = new SheetBody.Assembly();
     private Consumer<byte[]> replay = body -> {
     };
-    private BiConsumer<String, String> answers = (key, detail) -> {
+    private Consumer<Answer> answers = answer -> {
     };
 
     /** The client's side, from what the opening wrote. */
@@ -105,13 +106,20 @@ public final class ProcessSimulatorMenu extends AbstractContainerMenu {
         return parts;
     }
 
+    /** A body is assembled only from parts carrying the same request. */
+    public byte @Nullable [] uploadPart(long request, int index, int count, byte[] data) throws SheetBody.Refused {
+        if (index == 0) uploadRequest = request;
+        if (uploadRequest != request) throw new SheetBody.Refused(SheetBody.PARTS);
+        return parts.add(index, count, data);
+    }
+
     /** The block this menu stands on, on the server, or null if it has gone. */
     public @Nullable ProcessSimulatorBlockEntity block() {
         return access.evaluate((level, pos) -> Optional.ofNullable(level.getBlockEntity(pos) instanceof ProcessSimulatorBlockEntity block ? block : null)).flatMap(block -> block).orElse(null);
     }
 
     /** Who hears the client's side: a whole body as it lands, and the server's answers. */
-    public void listen(Consumer<byte[]> replay, BiConsumer<String, String> answers) {
+    public void listen(Consumer<byte[]> replay, Consumer<Answer> answers) {
         this.replay = replay;
         this.answers = answers;
     }
@@ -120,8 +128,8 @@ public final class ProcessSimulatorMenu extends AbstractContainerMenu {
         replay.accept(body);
     }
 
-    public void answered(String key, String detail) {
-        answers.accept(key, detail);
+    public void answered(Answer answer) {
+        answers.accept(answer);
     }
 
     @Override

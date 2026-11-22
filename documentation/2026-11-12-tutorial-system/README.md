@@ -14,6 +14,8 @@ equipment serves; Ponder only if it is sufficient, an own framework otherwise.
 
 ## Documents
 
+- [GUI_TUTORIAL_REVIEW.md](GUI_TUTORIAL_REVIEW.md) records the help and Field Guide changes for the equipment Overview and column Operation revamp.
+
 - [TUTORIAL_SYSTEM_PLAN.md](TUTORIAL_SYSTEM_PLAN.md): what exists, why Ponder is dropped, the framework (films, help
   tours and cards, field guide, equipment items and JEI), the teaching rules, the path of eight chapters, the small
   column template, gates, phases P0 to P6, owner decisions D1 to D8 and open items O1, O2.
@@ -42,6 +44,8 @@ equipment serves; Ponder only if it is sufficient, an own framework otherwise.
 - [MERGE_PREP.md](MERGE_PREP.md): the merge preparation: changelog, version proposal, code guide, tooling cleanup.
 
 ## History
+
+- 2026-11-22. Updated the Field Guide, equipment references and help tours for the new GUI layouts (`0377ec12c`). Added compact pane reveal and pump Performance help. Production compiled, 53 focused tutorial tests passed, and the updated light and dark tours rendered.
 
 - 2026-11-12: plan written from the code and the Ponder 1.0.82 sources (unpacked to `tmp/ponder-src/`). Ponder serves
   the world films only; GUI help and the guided build need an own layer. Documents only, no test run.

@@ -13,7 +13,7 @@ import java.util.Optional;
 /**
  * Which way a process stream passes each nozzle (batch 2026-10-26-multi-machine-framework, plan section 9): in, out, or
  * either way, and the arrows that show it. An assembly's validation reads a unit's inlets and outlets from it; the arrows
- * draw it on every kind's nozzle necks, and on valve and in-line mover castings along the line. A marker is a drawing,
+ * draw it at plant connections and on valve and in-line mover castings along the line. A marker is a drawing,
  * static and independent of process state and collision: the fluid network does not enforce a nozzle's direction, as a
  * real nozzle does not.
  */
@@ -26,6 +26,7 @@ public final class PortMarkings {
     static final double SHORTEST = .1;
     /** The step of the walk down a neck to where it is hidden, m. */
     private static final double STEP = .01;
+    private static final double YELLOW_U = 1.5 / 16, DARK_U = 8.5 / 16, STENCIL_V = .5 / 16;
 
     private PortMarkings() {
     }
@@ -37,14 +38,15 @@ public final class PortMarkings {
 
     /**
      * The stream direction at {@code role} on a {@code kind}: a role named an inlet or an outlet by its name, the feeds,
-     * returns and suctions in, the products, draws and discharges out. A drum's side connections take its feed (owner
-     * answer Q3); a storage tank's or sphere's ports serve either way.
+     * returns and suctions in, the products, draws and discharges out. A gas turbine's heat-recovery coil supplies steam.
+     * A drum's side connections take its feed (owner answer Q3); a storage tank's or sphere's ports serve either way.
      */
     public static Flow flow(Kind kind, Role role) {
         if (kind.storage()) return Flow.NONE;
         return switch (role) {
             case SIDE -> kind == Kind.DRUM ? Flow.IN : Flow.NONE;
-            case HOT_WATER_INLET, FEED, REFLUX, RETURN, STEAM, VAPOUR_RETURN, TUBE_INLET, SHELL_INLET, PROCESS_INLET, SUCTION, MOTIVE, FUEL, CONVECTION_INLET, RADIANT_INLET,
+            case STEAM -> kind == Kind.GAS_TURBINE ? Flow.OUT : Flow.IN;
+            case HOT_WATER_INLET, FEED, REFLUX, RETURN, VAPOUR_RETURN, TUBE_INLET, SHELL_INLET, PROCESS_INLET, SUCTION, MOTIVE, FUEL, CONVECTION_INLET, RADIANT_INLET,
                  NITROGEN, COOLANT_INLET, REGENERATION_INLET, HYDROGEN, QUENCH, CATALYST_INLET, AIR, OXIDANT, WATER, CUTTING_WATER, SOLIDS_INLET, FEEDWATER, FLARE_GAS,
                  CHARGE, WATER_INLET, STACK_GAS -> Flow.IN;
             case COLD_WATER_OUTLET, VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, DRAW, PUMPAROUND_DRAW, BOTTOMS, TUBE_OUTLET, SHELL_OUTLET, PROCESS_OUTLET, DISCHARGE, CONVECTION_OUTLET,
@@ -85,7 +87,7 @@ public final class PortMarkings {
         for (int k = 0; k < nozzles.size(); k++) {
             if (!ShapeRasterizer.nozzleCells(shape, k).contains(cell)) continue;
             int code = (int) (key.nozzles() >>> (7 * reaching++)) & 127;
-            var flow = flow(shape.kind(), nozzles.get(k).role());
+            var flow = nozzleFlow(shape, nozzles.get(k).role());
             if (flow == Flow.NONE) continue;
             var mesh = new Mesh();
             mesh.transform(shape.transform());
@@ -93,6 +95,36 @@ public final class PortMarkings {
             out.addAll(mesh.cell(cell.x(), cell.y(), cell.z()));
         }
         return List.copyOf(out);
+    }
+
+    private static Flow nozzleFlow(EquipmentShape shape, Role role) {
+        if (shape.kind() == Kind.EXCHANGER) {
+            var port = ExchangerPlantPorts.Id.of(role);
+            if (port != null && ExchangerPlantPorts.fitted(shape, port)) return Flow.NONE;
+        }
+        return flow(shape.kind(), role);
+    }
+
+    /** The whole drawing of one nozzle's markings, with the same eligibility as the placed shell. */
+    public static List<Mesh.Polygon> nozzlePreview(EquipmentShape shape, int nozzle, int code) {
+        var flow = nozzleFlow(shape, shape.nozzles().get(nozzle).role());
+        if (flow == Flow.NONE) return List.of();
+        var mesh = new Mesh();
+        mesh.transform(shape.transform());
+        band(mesh, shape, nozzle, code, flow);
+        return mesh.facets().stream().flatMap(facet -> Mesh.tiled(facet).stream()).toList();
+    }
+
+    /** A stencil uses one solid colour swatch of the guard or opening sprite. */
+    public static boolean isStencil(Mesh.Polygon polygon) {
+        double u;
+        if (polygon.material() == Mesh.Material.GUARD) u = YELLOW_U;
+        else if (polygon.material() == Mesh.Material.OPENING) u = DARK_U;
+        else return false;
+        var uv = polygon.uvs();
+        for (int i = 0; i < uv.length; i += 2)
+            if (uv[i] != u || uv[i + 1] != 1 - STENCIL_V) return false;
+        return true;
     }
 
     /**
@@ -243,20 +275,29 @@ public final class PortMarkings {
 
     /** A bonnet can leave diagonal facets clearer than the cardinal panels of a plain casting. */
     static List<Mesh.Polygon> fitting(List<Mesh.Polygon> surface, int facing, double from, double to, double angleOffset) {
-        return fitting(surface, facing, from, to, angleOffset, false);
+        return fitting(surface, Mesh.Material.FLANGE, facing, from, to, angleOffset, false);
     }
 
     /** Two lateral arrow panels remain clear of an upright motor/gearbox, including overhanging castings. */
     static List<Mesh.Polygon> fittingOverhanging(List<Mesh.Polygon> surface, int facing, double from, double to) {
-        return fitting(surface, facing, from, to, 0, true);
+        return fitting(surface, Mesh.Material.FLANGE, facing, from, to, 0, true);
     }
 
-    private static List<Mesh.Polygon> fitting(List<Mesh.Polygon> surface, int facing, double from, double to, double angleOffset, boolean overhang) {
+    /** Paint the pipe's plant-facing leg beyond its tee or support, aligned with the terminal's design flow. */
+    public static List<Mesh.Polygon> terminal(List<Mesh.Polygon> surface, LineGeometry.Key pipe, int outward, boolean inlet) {
+        if (!pipe.connected(outward)) return List.of();
+        double start = Math.min(.32, .06 + .5 * PipeSizes.outsideOf(pipe.outside()));
+        int facing = inlet ? outward ^ 1 : outward;
+        return fitting(surface, Mesh.Material.PIPE, facing, inlet ? -.49 : start, inlet ? -start : .49, Math.PI / 8, false);
+    }
+
+    private static List<Mesh.Polygon> fitting(List<Mesh.Polygon> surface, Mesh.Material material, int facing,
+                                              double from, double to, double angleOffset, boolean overhang) {
         var mesh = new Mesh();
         var axis = LineGeometry.step(facing);
         var patches = new LinkedHashMap<Plane, Patch>();
         for (var polygon : surface) {
-            if (polygon.material() != Mesh.Material.FLANGE || polygon.size() < 3) continue;
+            if (polygon.material() != material || polygon.size() < 3) continue;
             double[] p = polygon.positions(), a = {p[3] - p[0], p[4] - p[1], p[5] - p[2]}, b = {p[6] - p[0], p[7] - p[1], p[8] - p[2]};
             var normal = Mesh.cross(a, b);
             double norm = Math.sqrt(Mesh.dot(normal, normal));
@@ -327,8 +368,8 @@ public final class PortMarkings {
                 polygon.add(p);
             }
             // Solid paint samples avoid borrowing the guard's perforation pattern for a small, legible stencil.
-            var u = new Mesh.Uv(new double[3], new double[3], material == Mesh.Material.GUARD ? 1.5 / 16 : 8.5 / 16, 1);
-            var v = new Mesh.Uv(new double[3], new double[3], .5 / 16, 1);
+            var u = new Mesh.Uv(new double[3], new double[3], material == Mesh.Material.GUARD ? YELLOW_U : DARK_U, 1);
+            var v = new Mesh.Uv(new double[3], new double[3], STENCIL_V, 1);
             var inside = centre.clone();
             for (int a = 0; a < 3; a++) inside[a] += (radius + lift - 1) * normal[a];
             mesh.add(polygon, inside, Mesh.FLAT, material, u, v);

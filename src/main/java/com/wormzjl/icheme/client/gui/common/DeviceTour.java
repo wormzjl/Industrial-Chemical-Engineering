@@ -23,16 +23,18 @@ public final class DeviceTour {
     }
 
     /** Every tab id the screen shows ({@code FluidDeviceScreen.rebuild}), the Overview first. */
-    public static final List<String> TABS = List.of("overview", "control", "composition", "solids", "connections", "outlets", "datasheet", "accessory", "safety_valve");
+    public static final List<String> TABS = List.of("overview", "control", "composition", "solids", "connections", "outlets",
+            "datasheet", "accessory", "safety_valve", "performance");
 
     /**
      * The Overview's door layouts, by what leads the device column ({@code DeviceColumn.Input.lead}) and what the glass
      * draws: a batch still (with a column and its condenser: its reflux valve), a fluid converter, a cooling tower, a heat
      * unit's side, a built pump whose glass draws its curve, the other movers (pumps and compressors), a control valve, a
-     * pipe, and every other device (tanks, vessels, feeds, voids, filters).
+     * pipe, a process boundary, and every other device (tanks, vessels, filters).
      */
     public enum Layout {
-        STILL, STILL_COLUMN, CONVERTER, TOWER, HEAT, PUMP_CURVE, MOVER, VALVE, PIPE, VESSEL;
+        STILL, STILL_COLUMN, STILL_CONDENSER, CONVERTER, TOWER, COOLER, FURNACE, EXCHANGER, KETTLE, HEAT,
+        PUMP_CURVE, MOVER, PRIME_MOVER, VALVE, DIVERTER, PIPE, EJECTOR, FILTER, VESSEL, BOUNDARY;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
@@ -43,6 +45,18 @@ public final class DeviceTour {
     public static String page(String tab, Layout layout) {
         if (!TABS.contains(tab)) throw new IllegalArgumentException("No tab " + tab);
         return "fluid_device." + (tab.equals("overview") ? layout.key() : tab);
+    }
+
+    /** The shared Overview panes, including the compact keys where they are visible. */
+    public static Map<String, Rect> overviewFrame(VesselOverview.Layout layout) {
+        var frame = new LinkedHashMap<String, Rect>();
+        frame.put("figure", layout.figure());
+        frame.put("glass", layout.composition());
+        if (layout.compact()) {
+            frame.put("overview:diagram", layout.vesselTab());
+            frame.put("overview:readings", layout.readingsTab());
+        }
+        return frame;
     }
 
     /** The table area's left edge and width on every page but the Control tab ({@code FluidDeviceScreen.tableX}, {@code tableWidth}). */
@@ -93,13 +107,17 @@ public final class DeviceTour {
         out.put("status", new Rect(8, 56, width - 16, 14));
         var slots = FluidGuiLayout.tabs(width, tabs.size());
         for (int i = 0; i < tabs.size(); i++) out.put("tab:" + tabs.get(i), new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18));
-        out.put("glass", tab.equals("control") ? controlWell(width, height, legend) : pageWell(width, height));
+        out.put("glass", switch (tab) {
+            case "control" -> controlWell(width, height, legend);
+            case "performance" -> new Rect(8, 72, width - 13, height - 50 - 72);
+            default -> pageWell(width, height);
+        });
         out.put("units", FluidGuiLayout.softKeys(width, height));
         var footer = FluidGuiLayout.footer(width);
         out.put("close", new Rect(footer.get(0).x(), height - 27, footer.get(0).width(), 18));
         var second = new Rect(footer.get(1).x(), height - 27, footer.get(1).width(), 18);
         if (apply) out.put("apply", second);
-        if (copy) out.put("copy", second);
+        if (copy) out.put("copy", FluidGuiLayout.copy(width,height,apply));
         if (tab.equals("composition") && !templates) {
             var keys = mixtureKeys(width);
             out.put("load_mixture", keys.get(0));

@@ -27,9 +27,13 @@ def header(c,title,snapshot,page):
 
 def interfaces(d):
     rows=[];counts={}
+    for port in d.get('plantConnections', []):
+        cell = port['firstPipeCell']
+        xyz = ', '.join(str(cell[axis]) for axis in ('x', 'y', 'z'))
+        rows.append((f"{port['id']} / {port['role'].replace('_', ' ')}", port['face'], f'first pipe cell ({xyz})'))
     for p in d.get('processPorts',[]):
         role=p['role'];counts[role]=counts.get(role,0)+1
-        rows.append((f'{role} #{counts[role]}',p['face'],'fluid face'))
+        rows.append((f'{role} #{counts[role]}',p['face'],'body nozzle' if d.get('plantConnections') else 'fluid face'))
     for key,label in [('existingData','DATA'),('existingPower','FE')]:
         if d.get(key):rows.append((label,[d[key][a] for a in ['x','y','z']],'socket datum'))
     for i,p in enumerate(d.get('shaftPorts',[]),1):
