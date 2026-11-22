@@ -367,3 +367,24 @@ A real hot desalter is held above its feed's bubble pressure for the same reason
 - Open, not worked on: the 700 K rig's draw alternates 2.5 mol and 0 between cycles; cause a candidate, not checked.
 - No bitumen blend read (Kearl refused): the dilbit's heaviest sulfur and acid values are unchecked.
 - The dilbit's flatter sulfur profile (above) would need a second constant per crude; not proposed.
+
+## The bitumen blend check: Kearl (main thread, 2026-11-22)
+
+The owner downloaded ExxonMobil's Kearl sheet (reference KEARL23B, a 3.8 wt% sulfur blend of acid number 2.1); it is kept
+in the main thread's `tmp/kearl-assay/`, not in the repository. Each form was read on the sheet's own yields and cut
+boiling points with one factor to its whole-crude value (`tmp/kearl-check/`); the residue above 550 °C is one cut on the
+sheet. No data changed.
+
+| Tag | Form over the sheet | Reading |
+|---|---|---|
+| Sulfur (`corrosion-form-r3`) | 0.94 to 1.09 on every cut from 250 °C up, 0.99 on the residue; 1.2 at 200 to 250 °C; 0.60 to 3.3 on the naphtha and kerosene, which hold 0.2 % of the sulfur | The form holds on a bitumen blend. Rms 0.48 in ln over twelve cuts, the naphtha's scatter again |
+| Acid number (`corrosion-form-r2` constants) | 0.81 to 1.19 from 300 °C up, the residue 0.84 with the form summed over three slices of it (an estimate of its spread); 1.7 at 250 to 300 °C, 5.3 at 200 to 250 °C; 0.13 to 0.32 on the naphtha, whose values are at the sheet's resolution | Kept. The best two-sided refit (centre 735 K, widths 130 and 170 K) gains 0.11 in ln from 250 °C up and loses the naphtha |
+| Nitrogen (`content-profile-r2`) | 0.93 to 1.12 from 450 °C up, 1.5 at 370 to 450 °C, 2.9 to 10 below 370 °C, where the sheet has 0.6 % of the nitrogen and the form 2.7 % | Kept: the TotalEnergies balances leave 2 to 12 % below 375 °C |
+| Nickel, vanadium, asphaltenes | none below 550 °C on the sheet, as the form; on the mod's dilbit shares the mean above 550 °C is 0.89 of the sheet's (the generated dilbit has 40 % above 550 °C, the sheet 36 %) | Kept. The split inside the residue is not on the sheet |
+
+- **The dilbit's `crude_pc12` sulfur, 7.79 wt%**: the sheet's highest value is its residue's mean, 6.6 wt%, which the form
+  meets (0.99); the cut is the top of that residue. Read as consistent, not read directly. The 8 wt% cap stays.
+- **The dilbit's highest acid number, 8.1 on `crude_pc09`**: the sheet's highest is 5.2 (500 to 550 °C). On the sheet's own
+  yields the form peaks at 5.2. The mod's value is higher because the generated dilbit has 19 % of its mass between 378
+  and 550 °C where the sheet has 31 % between 370 and 550 °C, and its target is 2.5 against 2.1: the generated grade's
+  boiling curve (its `DILBIT_LIMIT` note), not the form.
