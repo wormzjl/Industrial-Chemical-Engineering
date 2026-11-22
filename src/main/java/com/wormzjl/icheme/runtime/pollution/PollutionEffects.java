@@ -8,13 +8,11 @@ import com.wormzjl.icheme.science.pollution.GroundEffects;
 import com.wormzjl.icheme.science.pollution.MapColumns;
 import com.wormzjl.icheme.science.pollution.PollutionField;
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
@@ -27,16 +25,14 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import org.joml.Vector3f;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
 /**
  * The world pass of pollution (batch 2026-11-15-pollution-system, WP5; plan section 6): every {@link #EFFECT_TICKS} ticks,
- * the living things in a polluted cube get the effects and damage of {@link Exposure}, and players nearby see the cloud.
+ * the living things in a polluted cube get the effects and damage of {@link Exposure}.
  * Server thread only; reads the installed field and the cached cells, steps nothing and loads no chunk.
  *
  * <p>Crash-proof (owner, 2026-11-15): the pass catches at its edge and each entity in its own guard; after
@@ -52,8 +48,6 @@ public final class PollutionEffects {
     public static final int FAILURE_LIMIT = 3;
     /** Effect length in ticks, renewed each pass: 3 s, so it lasts one missed pass. */
     public static final int EFFECT_DURATION = 60;
-    /** Players within this distance of a cube's centre see its particles. */
-    public static final double PARTICLE_RANGE = 48.0;
 
     public static final TagKey<EntityType<?>> IMMUNE = TagKey.create(Registries.ENTITY_TYPE, id("pollution_immune"));
     public static final ResourceKey<DamageType> TOXIC_GAS = ResourceKey.create(Registries.DAMAGE_TYPE, id("toxic_gas"));
@@ -64,7 +58,6 @@ public final class PollutionEffects {
     private static final Predicate<LivingEntity> AFFECTED = PollutionEffects::affected;
 
     private final boolean effects;
-    private final boolean particles;
     private final Map<ResourceKey<Level>, Integer> starts = new HashMap<>();
     private final Exposure.Level[] levels = new Exposure.Level[CHANNELS.length];
     /** The cube's real indices beside {@link #levels}: a worn respirator's filter load (batch 2026-11-18-respirator). */
@@ -75,10 +68,8 @@ public final class PollutionEffects {
     private boolean missingTypeLogged;
     private boolean entityFailureLogged;
 
-    PollutionEffects(boolean effects, boolean particles) {
+    PollutionEffects(boolean effects) {
         this.effects = effects;
-        this.particles = particles;
-        this.off = !effects && !particles;
     }
 
     private static ResourceLocation id(String path) {
@@ -97,8 +88,10 @@ public final class PollutionEffects {
             pass++;
             entityFailureLogged = false;
             for (ServerLevel level : server.getAllLevels()) {
-                dimension(level, service);
-                water(level, service);
+                if (effects) {
+                    dimension(level, service);
+                    water(level, service);
+                }
                 GroundSoil.spoil(level, service, CUBE_BUDGET);
             }
             failures = 0;
@@ -121,8 +114,7 @@ public final class PollutionEffects {
             return;
         }
         var settings = service.settings();
-        boolean show = particles && !level.players().isEmpty();
-        DamageSource[] sources = effects ? sources(level) : null;
+        DamageSource[] sources = sources(level);
         int start = Math.floorMod(starts.getOrDefault(key, 0), n);
         int served = 0;
         int next = 0;
@@ -156,21 +148,16 @@ public final class PollutionEffects {
                 break;
             }
             served++;
-            if (show) {
-                particles(level, x, y, z);
-            }
-            if (effects) {
-                var box = new AABB(x * 16.0, y * 16.0, z * 16.0, x * 16.0 + 16, y * 16.0 + 16, z * 16.0 + 16);
-                for (var entity : level.getEntitiesOfClass(LivingEntity.class, box, AFFECTED)) {
-                    try {
-                        // A worn respirator lowers what is breathed; the armour still sees the cube's air.
-                        boolean here = PollutionService.cube(entity.blockPosition()) == cube;
-                        treat(entity, levels, RespiratorGear.protect(entity, here, indices, levels), sources, pass);
-                    } catch (RuntimeException failure) {
-                        if (!entityFailureLogged) {
-                            entityFailureLogged = true;
-                            IChemE.LOGGER.warn("pollution status=EFFECT_FAILED dimension={} entity={} detail={}", key.location(), entity.getType(), String.valueOf(failure));
-                        }
+            var box = new AABB(x * 16.0, y * 16.0, z * 16.0, x * 16.0 + 16, y * 16.0 + 16, z * 16.0 + 16);
+            for (var entity : level.getEntitiesOfClass(LivingEntity.class, box, AFFECTED)) {
+                try {
+                    // A worn respirator lowers what is breathed; the armour still sees the cube's air.
+                    boolean here = PollutionService.cube(entity.blockPosition()) == cube;
+                    treat(entity, levels, RespiratorGear.protect(entity, here, indices, levels), sources, pass);
+                } catch (RuntimeException failure) {
+                    if (!entityFailureLogged) {
+                        entityFailureLogged = true;
+                        IChemE.LOGGER.warn("pollution status=EFFECT_FAILED dimension={} entity={} detail={}", key.location(), entity.getType(), String.valueOf(failure));
                     }
                 }
             }
@@ -185,7 +172,7 @@ public final class PollutionEffects {
      * {@link #CUBE_BUDGET} columns a pass, loaded chunks only.
      */
     private void water(ServerLevel level, PollutionService service) {
-        if (!effects || !IChemE.pollutionGroundWater()) {
+        if (!IChemE.pollutionGroundWater()) {
             return;
         }
         var snapshot = service.groundSnapshot(level.dimension());
@@ -240,7 +227,7 @@ public final class PollutionEffects {
 
     /** The damage sources of a level, for a test that treats one entity by hand. */
     public static DamageSource[] damageSources(ServerLevel level) {
-        return new PollutionEffects(true, false).sources(level);
+        return new PollutionEffects(true).sources(level);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -334,62 +321,6 @@ public final class PollutionEffects {
             case NAUSEA -> MobEffects.CONFUSION;
             case DARKNESS -> MobEffects.DARKNESS;
             case HUNGER -> MobEffects.HUNGER;
-        };
-    }
-
-    // ---------------------------------------------------------------------------------------------------------------
-    // Particles: vanilla one-shot packets, to the players within PARTICLE_RANGE of the cube's centre.
-
-    private void particles(ServerLevel level, int x, int y, int z) {
-        double cx = x * 16.0 + 8;
-        double cy = y * 16.0 + 8;
-        double cz = z * 16.0 + 8;
-        List<ServerPlayer> players = level.players();
-        double range = PARTICLE_RANGE * PARTICLE_RANGE;
-        for (int p = 0; p < players.size(); p++) {
-            var player = players.get(p);
-            if (player.distanceToSqr(cx, cy, cz) > range) {
-                continue;
-            }
-            for (var channel : CHANNELS) {
-                var l = levels[channel.ordinal()];
-                int count = count(l);
-                if (count == 0) {
-                    continue;
-                }
-                DustParticleOptions dust = switch (channel) {
-                    case TOXIC -> Dust.TOXIC;
-                    case COMBUSTIBLE -> Dust.COMBUSTIBLE;
-                    case CORROSIVE -> Dust.CORROSIVE;
-                    case PARTICULATE -> Dust.PARTICULATE;
-                };
-                if (channel == Channel.COMBUSTIBLE) {
-                    count /= 2;
-                }
-                // Long distance: the vanilla 32-block limit of a plain packet is below PARTICLE_RANGE.
-                level.sendParticles(player, dust, true, cx, cy, cz, count, 6.0, 6.0, 6.0, 0.0);
-            }
-        }
-    }
-
-    /** The colours, made on first use (a data test that reads this class's keys loads no particle type). */
-    private static final class Dust {
-        static final DustParticleOptions TOXIC = new DustParticleOptions(new Vector3f(0.30f, 0.80f, 0.25f), 1.5f);
-        static final DustParticleOptions COMBUSTIBLE = new DustParticleOptions(new Vector3f(0.95f, 0.65f, 0.35f), 1.5f);
-        static final DustParticleOptions CORROSIVE = new DustParticleOptions(new Vector3f(0.90f, 0.80f, 0.20f), 1.5f);
-        static final DustParticleOptions PARTICULATE = new DustParticleOptions(new Vector3f(0.35f, 0.35f, 0.35f), 1.5f);
-    }
-
-    /** Particles per channel and pass: 4 at LOW, 8 at MEDIUM, 16 at HIGH and above. */
-    static int count(Exposure.Level level) {
-        if (level == null) {
-            return 0;
-        }
-        return switch (level) {
-            case NONE -> 0;
-            case LOW -> 4;
-            case MEDIUM -> 8;
-            case HIGH, EXTREME -> 16;
         };
     }
 }

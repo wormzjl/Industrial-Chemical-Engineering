@@ -32,7 +32,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `Format` | `Format.number`: one decimal, three significant figures below 0.05 | 14 |
 | `HeldDraws` | What a batch holds back (texts and sprites with their boxes) so its fills go out in one run, and the draw calls that makes, counted as 1.21.1 `GuiGraphics` makes them | 201 |
 | `Skin` | How a screen and its rows draw: page, title, status, buttons (`Press` `REST`, `OFF`, `CURRENT`, `PRIMARY`, `DUE`), display keys (`softKey`, `softKeys`), `recess`, `field`, `meter`, the glass (`well`), groups, marks, bars, splits, scroll bars, `Icon`; `Skin.PLAIN` | 258 |
-| `PanelSkin` | The light door (`PanelSkin.LIGHT`, RAL 7035, red LED meters) and the dark door (`.DARK`, RAL 7016, amber meters): engraved plates, 7-segment LCD entries (`segments`), LED meters, IEC 60073 button colours | 389 |
+| `PanelSkin` | The light door (`PanelSkin.LIGHT`, RAL 7035, red LED meters) and the dark door (`.DARK`, RAL 7016, amber meters): engraved plates, 7-segment LCD entries (`segments`), LED meters, IEC 60073 button colours, beveled metal scroll thumbs with grip marks and a green drag tint | 401 |
 | `ScrollView` | A viewport over a taller column: an offset and its own 8 px bar; input only while shown and inside | 120 |
 | `KitWidgets` | Game widgets kept at their slots in a scrolled column, shown only wholly inside | 39 |
 | `KitDoor` | A door's columns in one view with one bar (`layout`, `place`, `placeAll`), the kept widgets (`keep`), `draw`, `action` (the `Choice` under a door point), `choice` (its row, where a choice's hover stands beside the column), `wheel`, `press`, `drag`, `release`, static `hint` | 213 |
@@ -41,9 +41,11 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `GuiCanvas` | The canvas on `GuiGraphics` with the game font: scissor, linear sprite blits, `batch` held as `HeldDraws` says, `release`, `drawOut`, `of(g, font)` one per frame, `measure` | 237 |
 | `FrameBatchEvents` | Calls `GuiCanvas.drawOut` first on the container screen's background and foreground events and `ScreenEvent.BackgroundRendered`, so another mod's draw inside `render` lies over the screen's | 37 |
 | `SkinButton` | The game's button drawn by a skin: `of(spec, slot, action, skin)`, `latched`, `primary`, `due`, `soft`, `icon`, `sign` | 90 |
+| `RotarySwitch`, `RotarySwitchWidget` | Panel-mounted two-position selector. A `Column.Selector` gives `KitDoor` one centred widget slot. Its position and action come from the form. The amber pilot follows the associated pending request. | |
 | `SkinField` | The game's `EditBox` drawn by a skin (box and resting value; the game's text and cursor while focused): `onEnter`, `onCommit`, static `clickOutside` | 107 |
 | `FlowsheetPainter` | Flowsheet drawing on a design grid (the assembly block, the heat Control tab, the simulator's sheet): `fit`, lines with arrows, `head`, vessels, shells, valves, labels in a scaled font (`MIN_FONT`) drawn only where they fit (`tag`, `place`); `Look` | 365 |
 | **Shared frame and widgets (`gui/common`; `DisplayUnit` in `science/display`)** | | |
+| `CompositionCard`, `CompositionTable` | Composition headers, phase controls, banded component rows and their click and scroll positions. Supply the sample title, conditions, quantities and fractions from the screen's published data. The same layout serves column streams and vessel inventory and nozzle samples. | |
 | `FluidGuiLayout` | The device and machine pages' frame, Minecraft-free: `imageWidth`, `imageHeight`, `titleKeys`, `DOOR_TOP`, `DOOR_FOOT`, `doorView`, `fits`, `footer`, `softKeys`, `side`, `tabs`, `control` (`ControlSlots`, `SPLIT_MIN`) | 78 |
 | `TitleStrip` | A screen's title row, Minecraft-free: the kind's plate, the name's place (`NAME`, `NAME_MIN`), `text`, `textAt`, the theme and help keys (`keys`, `keysWidth`, `placeKeys`) | 78 |
 | `NameEntry` | The name's entry of the device, assembly and datasheet screens: `seed`, `follow`, `renames`, `box` (Enter saves), `forget`, `draw` | 107 |
@@ -65,7 +67,7 @@ The dev-client bridge mod is [`src/mcpCompat`](../../../src/mcpCompat/java/com/w
 
 A kit screen, from open to close:
 
-1. `init` builds the rows from the screen's state (a builder's `rows`/`columns`), lays out the door (`KitDoor.layout`, `placeAll`) and keeps a widget at each slot (`KitDoor.keep`: a `SkinField` for a `Field` or `Wide`, a `SkinButton` for a `Button` or a `Setting`'s steppers).
+1. `init` builds the rows from the screen's state (a builder's `rows`/`columns`), lays out the door (`KitDoor.layout`, `placeAll`) and keeps a widget at each slot (`KitDoor.keep`: a `SkinField` for a `Field` or `Wide`, a `SkinButton` for a `Button` or a `Setting`'s steppers, a `RotarySwitchWidget` for a `Selector`).
 2. Each frame: `GuiCanvas.of(g, font)`, the rows placed again for their texts (equal rows and measure return the same columns, `placeAll`), `KitDoor.draw` through the `Skin`, the hover's hint; screens that batch their frame draw it in one `GuiCanvas` batch, and `FrameBatchEvents` sends out what it holds at the frame's end.
 3. Input: `DoorInput.press` (the tour, then `SkinField.clickOutside`, then the door's bar) and the screen's own handlers; `KitDoor.action` for a `Choice`; `DoorInput.wheel` scrolls the view (`KitWidgets` moves the kept widgets); keys go first to a focused entry (`ProcessUi.textKeyPressed`).
 4. A display key or the theme key changes `ClientConfig` (saved at once) and redraws; a screen's Apply sends SI values through its own server path ([client-screens.md](client-screens.md)).
@@ -78,8 +80,10 @@ A kit screen, from open to close:
 - **One placement serves everything.** Drawing, slots, `Column.action` and `Column.hover` come from the same placed column; a group's plate hover says more, and sentences go to hovers, never on the door.
 - **Widgets come first.** Rows with widgets stand before rows whose texts follow the plant, so a widget never moves while values change; the builders' gates test it.
 - **One key per widget.** Two widgets with one key in a placed column throw (`Column.slots`); keys are unique across a door's columns.
+- **Scrollbars.** Both panel themes draw a recessed rail and a beveled metal thumb with two grip marks; dragging adds a subdued green tint. Colours come from the door palette and the fills share one canvas batch. The existing 8 px bar and input geometry stay the same.
 - **The GUI scale is the player's.** No screen sets it; `KitLayoutTest` fails on a `setGuiScale` call. A door that does not fit scrolls.
 - **Display units are presentation.** `ClientConfig`'s units, basis and theme are kept for every screen in `icheme-client.toml`; the keys convert the drafts and the shown values and send nothing. Before the config loads, `ClientConfig` reads its defaults and its setters do nothing.
+- **Information detail is presentation.** `gui.information_detail` defaults to `NORMAL`. `DETAILED` adds thermodynamic evidence, data-range details and model metadata. The screen builders receive the level from `ClientConfig` and filter at display time, so either level can read the same cached result.
 - **Drafts keep exact values.** `ProcessUi.NumericDraft` holds a short text over the exact SI value: untouched text returns the exact bits across any number of unit changes; a value below 1 shows 4 significant digits; a blank stays blank. `RelativeComposition` normalises on use, and its basis toggle converts through the molecular weights.
 - **Draw calls.** In 1.21.1 each unmanaged `GuiGraphics` fill or text flushes and a blit draws at once. A loop of fills draws inside `Canvas.batch` (one call); `HeldDraws` holds texts and sprites until a fill or text would cover them, a clip changes or the batch ends, so every pixel lands as the call order would.
 - **Text alignment.** Text origins snap to physical pixels independently of the Unicode font choice; dynamic texts take the same path as static labels.
@@ -87,7 +91,7 @@ A kit screen, from open to close:
 
 ## Laws and constants
 
-- Layout: `Column.BOX` (an entry's or meter's box) and `Column.UNIT` (the unit after it) put every box and unit of a column in line; `Column.STEP` (a stepper); `Column.INSET` (a group's inset); `ScrollView` takes a 30 px wheel step.
+- Layout: `Column.BOX` (an entry's or meter's box) and `Column.UNIT` (the unit after it) align the boxes and units within a column. Equipment Overview groups use a narrow suffix column and split long ratio units across two lines; `Column.STEP` (a stepper); `Column.INSET` (a group's inset); `ScrollView` takes a 30 px wheel step.
 - The device frame (`FluidGuiLayout`): `imageWidth` clamps the window to its range, `side(width)` is the door column's right edge, `DOOR_TOP` and `DOOR_FOOT` bound the door's view, `footer` shrinks Close and Apply before the four display keys (`softKeys`), `control` splits the Control tab into two columns where the right keeps `SPLIT_MIN`.
 - The title strip: the plate at the left, the name's place `TitleStrip.NAME` wide (less where the keys need room; none below `NAME_MIN`), the name cut to `DeviceName.MAX` letters ([equipment-geometry.md](equipment-geometry.md)).
 - `ProcessUi.pressure` rounds to 0.1 Pa and prints kPa through `PressureUnit.KILOPASCAL`; every `PressureUnit` keeps the 0.1 Pa resolution. The wire carries kelvin.
@@ -127,4 +131,4 @@ The look is judged on renders of `tools/heat-gui-renders/` (`GuiPrototypes`, `He
 - `GuiCanvas.release` must run before anything draws past the canvas (as `SkinField` does before the game draws its focused text), or held texts land under it.
 - Translations: only `lang/en_us.json` changes during a batch; the other four files follow in the translation commit (AGENTS.md, `translation-commit` skill). A missing key shows the raw key; the builders' `everyText…HasItsEnglishLine` gates catch it for builder texts, nothing for a screen's own `tr` calls. Status words the server builds (`LIMITED`, `LOW LIMIT`, `DUTY INSUFFICIENT`), data-range notices and hold reasons arrive as English text with no lang key.
 
-**Snapshot:** `549b9faab`, 2026-11-17.
+**Snapshot:** `db929bfeb`, 2026-11-22.

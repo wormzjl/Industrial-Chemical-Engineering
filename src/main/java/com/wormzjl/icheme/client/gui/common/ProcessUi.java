@@ -1,4 +1,5 @@
 package com.wormzjl.icheme.client.gui.common;
+import com.wormzjl.icheme.client.ClientConfig;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit;
 
@@ -39,13 +40,20 @@ public final class ProcessUi {
     }
     /** Resource-pack translations over server-owned bounded scientific naming descriptors. */
     public static String materialName(MaterialName n) {
+        return materialName(n, ClientConfig.informationDetail());
+    }
+
+    /** Format a material name with the chosen detail level. */
+    public static String materialName(MaterialName n, InformationDetail detail) {
         String base=Component.translatableWithFallback(n.translationKey(),n.fallback()).getString();
         if(!n.kind().equals("petroleum_fraction"))return base;
         String range;
         if(n.lowerKelvin()==null)range=Component.translatableWithFallback(n.rangeKey(),"%s, NBP below %s°C",base,n.upperCelsius()).getString();
         else if(n.upperKelvin()==null)range=Component.translatableWithFallback(n.rangeKey(),"%s, NBP above %s°C",base,n.lowerCelsius()).getString();
         else range=Component.translatableWithFallback(n.rangeKey(),"%s, NBP %s–%s°C",base,n.lowerCelsius(),n.upperCelsius()).getString();
-        return range+(n.estimated()?Component.translatableWithFallback("material.icheme.estimated"," (estimated)").getString():"");
+        return n.estimated() && detail.detailed()
+                ? range + Component.translatableWithFallback("material.icheme.estimated", " (estimated)").getString()
+                : range;
     }
     /** A screen label, drawn muted and clipped to its width. */
     public record Label(String text,int x,int y,int width){}

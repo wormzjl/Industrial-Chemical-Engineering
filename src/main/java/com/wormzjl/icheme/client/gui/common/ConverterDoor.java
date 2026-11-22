@@ -65,26 +65,52 @@ public final class ConverterDoor {
 
     public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        var mode = new ArrayList<Column.Row>();
-        mode.add(new Column.Buttons(List.of(position(Mode.OFF, in, t), position(Mode.BALANCE, in, t))));
-        mode.add(new Column.Buttons(List.of(position(Mode.TO_ICHEME, in, t), position(Mode.TO_FORGE, in, t))));
-        rows.add(new Column.Group(t.get(KEY + "group.mode"), t.get(KEY + "group.mode.hint"), mode));
+        rows.add(mode(in, t));
+        rows.add(rate(in, t, true));
+        rows.add(levels(in, t));
+        rows.addAll(plant(in, t, true));
+        return rows;
+    }
+
+    /** For the equipment Overview, the schematic displays both tank fills beside the operating groups. */
+    public static List<Column.Row> overview(Input in, List<DeviceColumn.Meter> meters, HeatControlColumn.Texts t) {
+        var controls = new ArrayList<>(mode(in, t).rows());
+        controls.addAll(rate(in, t, false).rows());
+        var readings = conversion(in, t);
+        readings.add(new Column.Reading("converter:rated", t.get(KEY + "rated"), in.rated(), in.rateUnit(), t.get(KEY + "rated.hint")));
+        for (var meter : meters) {
+            if (meter.key().equals("temperature") || meter.key().equals("top_pressure") || meter.key().equals("bottom_pressure"))
+                readings.add(new Column.Reading("reading:" + meter.key(), t.get(meter.key()), meter.value(), meter.unit(), meter.hint()));
+        }
+        return VesselOverview.alignedUnits(List.of(new Column.Group(t.get("heat_group.control"), t.get(KEY + "group.mode.hint"), controls),
+                new Column.Group(t.get("device_group.readings"), null, readings), levels(in, t), rule(in, t)));
+    }
+
+    private static Column.Group mode(Input in, HeatControlColumn.Texts t) {
+        return new Column.Group(t.get(KEY + "group.mode"), t.get(KEY + "group.mode.hint"), List.of(
+                new Column.Buttons(List.of(position(Mode.OFF, in, t), position(Mode.BALANCE, in, t))),
+                new Column.Buttons(List.of(position(Mode.TO_ICHEME, in, t), position(Mode.TO_FORGE, in, t)))));
+    }
+
+    private static Column.Group rate(Input in, HeatControlColumn.Texts t, boolean includeRated) {
         var rate = new ArrayList<Column.Row>();
         rate.add(in.canEdit() ? new Column.Field("converterRate", t.get(KEY + "field.rate"), in.rateUnit(), t.get(KEY + "field.rate.hint", in.rated(), in.rateUnit()))
                 : new Column.Reading("converter:rate", t.get(KEY + "field.rate"), in.rate(), in.rateUnit(), t.get(KEY + "field.rate.hint", in.rated(), in.rateUnit())));
-        rate.add(new Column.Reading("converter:rated", t.get(KEY + "rated"), in.rated(), in.rateUnit(), t.get(KEY + "rated.hint")));
+        if (includeRated)
+            rate.add(new Column.Reading("converter:rated", t.get(KEY + "rated"), in.rated(), in.rateUnit(), t.get(KEY + "rated.hint")));
         if (in.mode() == Mode.BALANCE)
             rate.add(in.canEdit() ? new Column.Field("converterDeadband", t.get(KEY + "field.deadband"), "%", t.get(KEY + "field.deadband.hint"))
                     : new Column.Reading("converter:deadband", t.get(KEY + "field.deadband"), in.deadband(), "%", t.get(KEY + "field.deadband.hint")));
-        rows.add(new Column.Group(t.get(KEY + "group.rate"), t.get(KEY + "group.rate.hint"), rate));
+        return new Column.Group(t.get(KEY + "group.rate"), t.get(KEY + "group.rate.hint"), rate);
+    }
+
+    private static Column.Group levels(Input in, HeatControlColumn.Texts t) {
         var levels = new ArrayList<Column.Row>();
         for (int i = 0; i < THRESHOLDS.size(); i++) {
             String key = THRESHOLDS.get(i), label = t.get(KEY + "field." + LABELS.get(i)), hint = t.get(KEY + "field.threshold.hint");
             levels.add(in.canEdit() ? new Column.Field(key, label, "%", hint) : new Column.Reading("converter:" + key, label, in.thresholds().get(i), "%", hint));
         }
-        rows.add(new Column.Group(t.get(KEY + "group.levels"), t.get(KEY + "group.levels.hint"), levels));
-        rows.addAll(plant(in, t, true));
-        return rows;
+        return new Column.Group(t.get(KEY + "group.levels"), t.get(KEY + "group.levels.hint"), levels);
     }
 
     /**
@@ -105,6 +131,12 @@ public final class ConverterDoor {
             tanks.add(new Column.Line(t.get(KEY + "tank.line", in.process().fill(), in.process().amount()), Palette.TEXT));
         }
         rows.add(new Column.Group(t.get(KEY + "group.tanks"), t.get(KEY + "group.tanks.hint"), tanks));
+        rows.add(rule(in, t));
+        rows.add(new Column.Group(t.get(KEY + "group.converting"), null, conversion(in, t)));
+        return rows;
+    }
+
+    private static Column.Group rule(Input in, HeatControlColumn.Texts t) {
         var rule = new ArrayList<Column.Row>();
         if (in.rule() == null) rule.add(new Column.Line(t.get(KEY + "rule.none"), Palette.MUTED));
         else {
@@ -113,10 +145,13 @@ public final class ConverterDoor {
                 rule.add(new Column.Paragraph(t.get(KEY + "range", r.name(), r.value(), r.unit(), r.bounds()), r.outside() ? Palette.WARN : Palette.TEXT,
                         r.outside() ? t.get(KEY + "range.outside.hint") : null));
         }
-        rows.add(new Column.Group(t.get(KEY + "group.rule"), t.get(KEY + "group.rule.hint"), rule));
-        rows.add(new Column.Group(t.get(KEY + "group.converting"), null, List.of(
-                new Column.Reading("converter:booked", t.get(KEY + "booked"), in.booked(), in.rateUnit(), t.get(KEY + "booked.hint")),
-                new Column.Line(t.get(KEY + "direction." + in.direction()), Palette.TEXT))));
+        return new Column.Group(t.get(KEY + "group.rule"), t.get(KEY + "group.rule.hint"), rule);
+    }
+
+    private static ArrayList<Column.Row> conversion(Input in, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Reading("converter:booked", t.get(KEY + "booked"), in.booked(), in.rateUnit(), t.get(KEY + "booked.hint")));
+        rows.add(new Column.Line(t.get(KEY + "direction." + in.direction()), Palette.TEXT));
         return rows;
     }
 

@@ -67,6 +67,7 @@ public final class RepairKitItem extends Item {
         var world = FluidWorldAuthority.find(server.server).orElse(null);
         if (world == null) return InteractionResult.FAIL;
         world.health().queue(new MachineHealth.Repair(device, () -> take(server), outcome -> reply(server, outcome)));
+        if(server.connection!=null)server.displayClientMessage(Component.translatable("message.icheme.repair_kit.queued"),true);
         return InteractionResult.CONSUME;
     }
 

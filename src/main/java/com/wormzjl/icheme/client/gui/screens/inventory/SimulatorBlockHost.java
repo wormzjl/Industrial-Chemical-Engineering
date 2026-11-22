@@ -128,16 +128,22 @@ public final class SimulatorBlockHost implements SimulatorHost {
 
     /** Sends {@code sheet} with the last run's results as far as they fit. Over the bound the block keeps what it has, and the player hears why. */
     @Override public void store(Flowsheet sheet) {
-        if (reader()) return;
+        store(sheet, upload);
+    }
+
+    /** An explicit Save uses its own upload so the caller can match the result. */
+    public boolean store(Flowsheet sheet, Consumer<byte[]> send) {
+        if (reader()) return false;
         byte[] bytes = FlowsheetFile.write(sheet);
         if (!SheetBody.fits(bytes.length, 0)) {
             said = new Said("store.too_large", List.of(), true);
-            return;
+            return false;
         }
         var last = runner.last();
-        upload.accept(SheetBody.pack(bytes, SimulatorResults.fitted(last, sheet, bytes)));
+        send.accept(SheetBody.pack(bytes, SimulatorResults.fitted(last, sheet, bytes)));
         stored = sheet;
         shipped = last;
+        return true;
     }
 
     /** A run has ended since the block last heard, or the screen is closing with something new: the block takes it. */

@@ -57,7 +57,7 @@ class CrystalIslandRuntimeTest {
                         0,List.of(),null,5,List.of(),null);
             }
             public boolean present(long device,Supplier<FluidView> view){var v=view.get();block.add(new Seen(rig.epoch[0],v.committedTick(),crystal(v)));return true;}
-            public void deliver(List<Seen> consumer,long device,boolean withStatic,FluidView view,String reply){consumer.add(new Seen(rig.epoch[0],view.committedTick(),crystal(view)));}
+            public void deliver(List<Seen> consumer,long device,boolean withStatic,FluidView view,List<FluidPresentation.Reply> replies){consumer.add(new Seen(rig.epoch[0],view.committedTick(),crystal(view)));}
         };
         var presentation=new FluidPresentation<>(host,0);
         rig.onPublished=changed->presentation.markIfLoaded(101);

@@ -301,7 +301,7 @@ public final class ColumnCycle {
                 fullest = k;
             }
         }
-        if (alphaRoom < 1) conditions.add(new Condition.Active(Condition.PRODUCT_FULL, alphaRoom, fullest, ""));
+        if (alphaRoom < 1) conditions.add(fullOutlet(table, fullest, alphaRoom));
         double duty = -table.condenserWaterPerFeed() * demand;
         if (duty > 0 && condenserRoom < Double.POSITIVE_INFINITY) {
             double alphaCondenser = Math.max(0, condenserRoom) / duty;
@@ -433,12 +433,17 @@ public final class ColumnCycle {
         double alpha = Math.min(1, Math.min(held, space) / demand);
         var conditions = new java.util.ArrayList<Condition.Active>(List.of(new Condition.Active(Condition.PASSING, text)));
         if (held < demand) conditions.add(new Condition.Active(Condition.FEED_SHORT, held / demand));
-        if (space < demand && space < held) conditions.add(new Condition.Active(Condition.PRODUCT_FULL, space / demand, bottoms, ""));
+        if (space < demand && space < held) conditions.add(fullOutlet(table, bottoms, space / demand));
         var taken = held > 0 ? feed.part(alpha * demand / held) : Account.empty(m);
         var empty = Account.empty(m);
         var products = new java.util.ArrayList<Account>(java.util.Collections.nCopies(table.products().size(), empty));
         products.set(bottoms, new Account(taken.moles(), taken.energy()));
         return new Step(alpha, taken, java.util.Collections.nCopies(steams, empty), products, 0, new double[table.pumparoundPerFeed().length], 0, 0, conditions);
+    }
+
+    private static Condition.Active fullOutlet(SplitTable table, int index, double share) {
+        var product = table.products().get(index);
+        return new Condition.Active(Condition.PRODUCT_FULL, share, index, "", new SplitTable.PortIndex(product.port(), product.index()));
     }
 
     private static Step idle(SplitTable table, int steams, List<Condition.Active> conditions) {

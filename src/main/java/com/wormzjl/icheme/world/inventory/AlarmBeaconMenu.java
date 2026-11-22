@@ -26,8 +26,7 @@ public final class AlarmBeaconMenu extends AbstractContainerMenu {
     private final UUID alarm;
     private CompoundTag snapshot = new CompoundTag();
     private long sequence;
-    private long ack;
-    private String reply = "";
+    private final ControlMenuCommands commands = new ControlMenuCommands();
     private int inputPage;
 
     public AlarmBeaconMenu(int id, Inventory inv, RegistryFriendlyByteBuf b) {
@@ -73,10 +72,13 @@ public final class AlarmBeaconMenu extends AbstractContainerMenu {
         inputPage = Math.max(0, page);
     }
 
-    /** The answer to the last queued edit, sent with the next publication. */
-    public void answer(String text) {
-        ack++;
-        reply = text;
+    public ControlMenuCommands commands() {
+        return commands;
+    }
+
+    public boolean canEdit() {
+        return player.containerMenu == this && stillValid(player) && player.mayBuild()
+                && player.level().mayInteract(player, pos);
     }
 
     public CompoundTag snapshot() {
@@ -90,14 +92,19 @@ public final class AlarmBeaconMenu extends AbstractContainerMenu {
     public void publish(CompoundTag tag) {
         if (player instanceof ServerPlayer server) {
             var copy = tag.copy();
-            copy.putLong("ack", ack);
-            copy.putString("reply", reply);
+            commands.write(copy);
             com.wormzjl.icheme.network.ControlNetwork.sendAlarm(server, containerId, alarm, copy);
         }
     }
 
+    public void replay(CompoundTag tag) {
+        if (player instanceof ServerPlayer server)
+            com.wormzjl.icheme.network.ControlNetwork.sendAlarm(server, containerId, alarm, tag);
+    }
+
     public void receive(CompoundTag tag) {
         snapshot = tag.copy();
+        commands.receive(tag);
         sequence++;
     }
 

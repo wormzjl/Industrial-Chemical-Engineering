@@ -94,8 +94,11 @@ final class FluidFacts {
      *  WP8 of the same batch, under the same unreleased schema: a column unit's tray fouling (0 to 1), wall loss (mm) and
      *  material of construction by name, after its members (absent: a clean, new carbon steel column).
      *  30 (batch 2026-11-17-three-phase-separator): a vessel geometry's {@code demister} after its boot length (absent:
-     *  none).
-     *  34 (batch 2026-11-16-solute-reaction-system; it wrote 31 on its branch and moves to 34 behind 32 and 33): a device
+     *  none). 34: burner fuel receivers use the established finite vessel records, keyed by burner identity.
+     * 35: heat units carry their built bypass policy and the fitted side's separate trim.
+     * 36: only current exchanger and column shapes and buffered furnace burners are supported.
+     *  37 (batch 2026-11-16-solute-reaction-system; it wrote 31 and then 34 on its branch and moves to 37 behind 34 to 36
+     *  of release 0.36.0): a device
      *  spec's stated {@code contents}, after {@code metallurgy}:
      *  per tag id, per compound id its kg per kg of carrier (absent: none stated, the default profile); a vessel's tags,
      *  after its {@code aqueous} slot, an optional value: per tag id its kg on the island's component axis, a tag of all
@@ -105,11 +108,12 @@ final class FluidFacts {
      *  {@code gridArea}, a desalter's grid plan area in m², after its contents (WP6 P2; absent: 0, no grids); a batch still's
      *  account tags, inside each account's own record after its energy (WP7b; absent: none stated), so the pot record's
      *  schema-32 fuel field keeps its place. */
-    static final int SCHEMA=34;
+    static final int SCHEMA=37;
     // Schema 31 was the solute batch's number on its branch only: its pot record held the accounts' tags where schema 32
-    // holds the fuel. No released build wrote it; it is not read.
+    // holds the fuel. No released build wrote it; it is not read. The batch also wrote 34 on its branch before release
+    // 0.36.0 took that number: such a branch world reads as the release's 34 and is not supported.
     static boolean readsSchema(int schema){return schema>=1 && schema<=SCHEMA && schema!=31;}
-    /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 34. */
+    /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 37. */
     private static final Map<Class<?>,Map<String,String>> ALIASES=Map.of();
     private static final int MAXIMUM_FIELDS=256,MAXIMUM_ITEMS=1<<22,MAXIMUM_TEXTS=1<<20,MAXIMUM_ARRAY=4096,MAXIMUM_CHANNELS=1<<20;
     /** The cadence an island rebuilt from facts starts at (ticks): the shortest the clock allows, as after a merge. */
@@ -379,7 +383,7 @@ final class FluidFacts {
                 for(var c:e.list(List.<Map.Entry<String,Double>>of(),g->Map.entry(required(g.text(null),g,"stated compound"),g.f64(0))))if(row.put(c.getKey(),c.getValue())!=null)throw e.invalid("duplicate stated compound "+c.getKey());
                 return Map.entry(stated,(Map<String,Double>)row);}))
                 if(contents.put(tag.getKey(),tag.getValue())!=null)throw q.invalid("duplicate stated tag "+tag.getKey());
-            // Schema 34 (WP6 P2): a spec written before a desalter's grids existed has none.
+            // Schema 37 (WP6 P2): a spec written before a desalter's grids existed has none.
             double gridArea=q.f64(0);
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea));});
         long revision=f.count(0);
@@ -392,6 +396,10 @@ final class FluidFacts {
         // Schema 6: the column unit that holds the device (its identity); a record written before it is held by none.
         long suspendedBy=f.count(0);
         required(position,f,"device position");required(kind,f,"device kind");required(facing,f,"device facing");required(geometry,f,"device geometry");required(spec,f,"device spec");
+        if (!heat.isEmpty() && heat.getFirst().unit() == com.wormzjl.icheme.science.equipment.HeatSides.Unit.FIRED_HEATER
+                && heat.getFirst().side() == com.wormzjl.icheme.science.equipment.HeatSides.Side.BURNER
+                && kind != TopologyCompiler.Kind.RESERVOIR)
+            throw f.invalid("registration " + id + ": furnace burner without a fuel receiver");
         if((kind==TopologyCompiler.Kind.PUMP||kind==TopologyCompiler.Kind.COMPRESSOR)&&ports.isEmpty()){
             if(removed==null)throw f.invalid("registration "+id+": a one-block "+kind.name().toLowerCase(Locale.ROOT)+", which this build no longer has");
             removed.add(kind.name().toLowerCase(Locale.ROOT)+" "+id+" at "+position.x()+", "+position.y()+", "+position.z());return null;
@@ -416,7 +424,8 @@ final class FluidFacts {
     private static void heatUnit(Fields f,HeatUnit h) {
         var c=h.control();
         f.name(h.unit()).name(h.side()).f64(h.area()).count(h.partner()).record(q->q.name(c.mode()).f64(c.target()).f64(c.lowLimit()).f64(c.share())).f64(h.transitJoule())
-                .count(h.fanCount()).name(h.exchangerType());
+                .count(h.fanCount()).name(h.exchangerType()).name(h.exchangerBypass())
+                .record(q->q.name(h.trim().mode()).f64(h.trim().target()).f64(h.trim().lowLimit()).f64(h.trim().share()));
     }
     private static HeatUnit heatUnit(Record f) {
         var unit=f.name(com.wormzjl.icheme.science.equipment.HeatSides.Unit.class,null);var side=f.name(com.wormzjl.icheme.science.equipment.HeatSides.Side.class,null);double area=f.f64(0);long partner=f.count(0);
@@ -428,7 +437,15 @@ final class FluidFacts {
         required(unit,f,"heat unit");required(side,f,"heat unit side");
         if(fans>HeatUnit.MAXIMUM_FANS)throw f.invalid("heat unit fans "+fans);
         var type=f.name(com.wormzjl.icheme.science.equipment.ExchangerType.class,com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD);
-        return valid(f,"heat unit",()->new HeatUnit(unit,side,area,partner,control,transit,(int)fans,type));
+        boolean exchanger = unit == com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER;
+        var bypass=f.name(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.class,
+                exchanger ? null : com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.NONE);
+        if (bypass == null) throw f.invalid("exchanger without a saved bypass layout");
+        var trim=f.record(HeatUnit.Control.OFF,q->{
+            var mode=q.name(HeatUnit.Mode.class,HeatUnit.Mode.OFF);double target=q.f64(0),lowLimit=q.f64(0),share=q.f64(0);
+            return valid(q,"exchanger bypass trim",()->new HeatUnit.Control(mode,target,lowLimit,share));
+        });
+        return valid(f,"heat unit",()->new HeatUnit(unit,side,area,partner,control,transit,(int)fans,type,bypass,trim));
     }
     private static void geometry(Fields f,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){f.name(g.form()).f64(g.capacity()).f64(g.height()).f64(g.diameter()).f64(g.length()).f64(g.bootDiameter()).f64(g.bootLength()).bool(g.demister());}
     private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Record f){var form=f.name(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.class,null);double capacity=f.f64(0),height=f.f64(0),d=f.f64(0),l=f.f64(0),bd=f.f64(0),bl=f.f64(0);boolean demister=f.bool(false);return valid(f,"vessel geometry",()->new com.wormzjl.icheme.science.fluid.network.VesselGeometry(form,capacity,height,d,l,bd,bl,demister));}
@@ -622,14 +639,14 @@ final class FluidFacts {
      * A vessel's contents as saved: its inventory and the phase split of its state, on the island's component axis.
      * {@code oil} and {@code aqueous} (schema 25) are the amounts of its state's LIQUID and AQUEOUS slots on that axis, water
      * last, as {@code moles} is; both null in a row an older build wrote, which states its liquids from {@code liquid} and
-     * {@code waterLiquid} ({@link FluidThermodynamics#fromLegacySplit}). {@code tags} (schema 34): kg of each tag by id on that
+     * {@code waterLiquid} ({@link FluidThermodynamics#fromLegacySplit}). {@code tags} (schema 37): kg of each tag by id on that
      * axis, a tag of all zeros left out; null for a vessel saved without them (its default contents), an empty map for one
      * that holds explicitly none.
      */
     record Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
                   double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
                   double[] oil,double[] aqueous,Map<String,double[]> tags) {
-        /** A vessel saved without tags (before schema 34): its default contents. */
+        /** A vessel saved without tags (before schema 37): its default contents. */
         Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
                double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
                double[] oil,double[] aqueous){this(id,volume,levelHeight,open,moles,energy,solids,temperature,pressure,liquid,vapor,waterLiquid,waterVapor,hydrocarbonPressure,rigid,oil,aqueous,null);}
@@ -719,11 +736,11 @@ final class FluidFacts {
             f.list(drift,(q,d)->d.accept(q));
         });
     }
-    /** Optional tags by id (schema 34, a vessel's and a column station's): none, nothing; else the map, a list of one. */
+    /** Optional tags by id (schema 37, a vessel's and a column station's): none, nothing; else the map, a list of one. */
     static void tags(Fields q,Map<String,double[]> tags) {
         q.list(tags==null?List.<Map<String,double[]>>of():List.of(tags),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));
     }
-    /** Optional tags (schema 34, a vessel's and a column station's): absent, null; present, a map by tag id (no duplicate). */
+    /** Optional tags (schema 37, a vessel's and a column station's): absent, null; present, a map by tag id (no duplicate). */
     static Map<String,double[]> tags(Record q) {
         var held=q.list(List.<Map<String,double[]>>of(),e->{var map=new TreeMap<String,double[]>();
             for(var tag:e.list(List.<Map.Entry<String,double[]>>of(),g->Map.entry(required(g.text(null),g,"tag id"),required(g.doubles(null),g,"tag amounts"))))
@@ -954,6 +971,7 @@ final class FluidFacts {
             var outlet=delivers.computeIfAbsent(st.device(),ignored->new HashSet<>());outlet.add("Water");
             for(int i=0;i<n.length;i++)if(n[i]>0)outlet.add(basis.components().get(i));
         }
+        PhysicalRegistry.addBurnerSinks(registrations.values(),stock,model);
         var compiled=PhysicalFluidTopology.compile(devices,stock,cakes,NetworkReduction.ambient(model),Set.of(),PhysicalRegistry.reliefs(registrations.values()));
         long next=world.nextIdentity;var entries=new ArrayList<FluidCheckpointCodec.IslandEntry>();
         String status="WAITING: rebuilt from saved facts ("+reason+")"+(removed.empty()?"":"; removed by the property data: "+removed.summary());

@@ -12,6 +12,7 @@ import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentRefresh;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
@@ -28,6 +29,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -127,15 +129,26 @@ public final class EquipmentStructure {
      * free number of its kind's prefix in its dimension.
      */
     public static int place(ServerLevel level, BlockPos origin, EquipmentShape shape, Paint paint, String name, int rows) {
+        return place(level, origin, shape, paint, name, rows, null);
+    }
+
+    /** Player builds reserve and budget the whole footprint before placing any cells. */
+    public static int place(ServerLevel level, BlockPos origin, EquipmentShape shape, Paint paint, String name, int rows,
+                            @Nullable ServerPlayer player) {
+        UnitDesign.requireCatalogLength(shape.kind(), shape.diameter(), shape.tangentLength());
         var layout = ShapeRasterizer.layout(shape);
         for (var list : java.util.List.of(layout.shell(), layout.interior()))
-            for (var cell : list) {
-                var position = origin.offset(cell.x(), cell.y(), cell.z());
-                if (level.isOutsideBuildHeight(position) || !level.isLoaded(position))
-                    throw new IllegalStateException("Cell " + position.toShortString() + " is outside the loaded world");
-                if (!level.getBlockState(position).canBeReplaced())
-                    throw new IllegalStateException("Cell " + position.toShortString() + " is occupied by " + level.getBlockState(position).getBlock().getName().getString());
-            }
+            for (var cell : list) checkBuildCell(level, EquipmentBypass.at(origin, cell), player);
+        var route = ExchangerBypassRoute.of(shape);
+        FluidWorldAuthority world = null;
+        if (route != null) {
+            if (rows < shape.sizeY()) throw new IllegalStateException("Build the exchanger and its bypass whole");
+            world = FluidWorldAuthority.find(level.getServer()).orElseThrow(() -> new IllegalStateException("The fluid world is unavailable"));
+            EquipmentBypass.check(level, world, origin, shape, route, player);
+            if (player != null && !EquipmentBypass.hasParts(player, route))
+                throw new IllegalStateException(Component.translatable("message.icheme.equipment.bypass_parts_paired",
+                        route.pipes().size(), route.supports().size()).getString());
+        }
         if (name.isEmpty() && rows >= shape.sizeY()) name = defaultName(level, origin, shape);
         int placed = 0, flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         for (var cell : layout.shell()) {
@@ -151,7 +164,14 @@ public final class EquipmentStructure {
             placed++;
         }
         var vessel = new Vessel(origin, shape);
-        if (rows >= shape.sizeY()) record(level, origin, shape, paint, name);
+        if (route != null) {
+            var installed = EquipmentBypass.place(level, world, origin, route, paint);
+            world.structure(Positions.of(level, origin), WorldTopologyLedger.Structure.of(shape, paint, name,
+                    installed.pipes(), installed.meter(), installed.supports()));
+            ExchangerPipeConnection.sync(level, origin, route);
+            placed += installed.pipes().size() + installed.supports().size();
+            if (player != null) EquipmentBypass.takeParts(player, route);
+        } else if (rows >= shape.sizeY()) record(level, origin, shape, paint, name);
         if (shape.fluidDevice() && rows >= shape.sizeY()) StructureRegistration.register(level, vessel);
         // A motor, generator or gearbox joins its shaft train whole (W3); a casing or turbine does once registered.
         else if (!shape.fluidDevice() && rows >= shape.sizeY()) ShaftParts.structure(level, origin, shape, 0);
@@ -160,6 +180,16 @@ public final class EquipmentStructure {
         refreshNozzles(level, vessel);
         com.wormzjl.icheme.runtime.assembly.AssemblyService.placed(level, vessel);
         return placed;
+    }
+
+    static void checkBuildCell(ServerLevel level, BlockPos position, @Nullable ServerPlayer player) {
+        if (level.isOutsideBuildHeight(position) || !level.isLoaded(position) || !level.getWorldBorder().isWithinBounds(position))
+            throw new IllegalStateException("Cell " + position.toShortString() + " is outside the loaded world");
+        if (player != null && !LinePlacement.editable(player, position))
+            throw new IllegalStateException("Cell " + position.toShortString() + " is protected");
+        var state = level.getBlockState(position);
+        if (!state.canBeReplaced())
+            throw new IllegalStateException("Cell " + position.toShortString() + " is occupied by " + state.getBlock().getName().getString());
     }
 
     /**
@@ -270,8 +300,11 @@ public final class EquipmentStructure {
         var held = world.structure(at);
         if (shape == null) {
             if (held != null) world.structure(at, null);
-        } else if (held == null || !held.shape().equals(shape) || !held.paint().equals(paint) || !held.name().equals(name))
-            world.structure(at, WorldTopologyLedger.Structure.of(shape, paint, name));
+        } else if (held == null || !held.shape().equals(shape) || !held.paint().equals(paint) || !held.name().equals(name)) {
+            var next = held == null || !shape.exchangerBypass().fitted() ? WorldTopologyLedger.Structure.of(shape, paint, name)
+                    : WorldTopologyLedger.Structure.of(shape, paint, name, held.bypassPipes(), held.bypassMeter(), held.bypassSupports());
+            world.structure(at, next);
+        }
     }
 
     /** The pipes in front of the vessel's nozzles take up (or drop) their connection: the cells were set without shape updates. */
@@ -412,6 +445,10 @@ public final class EquipmentStructure {
      * FluidDeviceBlock#quietly}): a cell removed then keeps the structure's record and registrations.
      */
     static void dismantle(Level level, Vessel vessel) {
+        dismantle(level, vessel, false);
+    }
+
+    static void dismantle(Level level, Vessel vessel, boolean refundBypass) {
         if (dismantling || FluidDeviceBlock.registered || level.isClientSide()) return;
         dismantling = true;
         try {
@@ -419,6 +456,7 @@ public final class EquipmentStructure {
             if (level instanceof ServerLevel server) com.wormzjl.icheme.runtime.assembly.AssemblyService.dismantled(server, vessel);
             if(level instanceof ServerLevel server&&vessel.shape().kind()==EquipmentShape.Kind.COLUMN){var c=ShapeRasterizer.layout(vessel.shape()).controller();if(level.getBlockEntity(vessel.origin().offset(c.x(),c.y(),c.z())) instanceof EquipmentShellBlockEntity cell&&cell.instruments().dataPort()!=null)FluidWorldAuthority.find(server.getServer()).ifPresent(w->w.controls().removeHost(cell.instruments().dataPort().host()));}
             if (level instanceof ServerLevel server && vessel.shape().fluidDevice()) StructureRegistration.unregister(server, vessel);
+            if (level instanceof ServerLevel server) EquipmentBypass.remove(server, vessel, refundBypass);
             if (level instanceof ServerLevel server) record(server, vessel.origin(), null, null, com.wormzjl.icheme.science.equipment.DeviceName.NONE);
             if (UnitDesign.shafted(vessel.shape().kind())) ShaftParts.remove(level, vessel.origin());
             var layout = ShapeRasterizer.layout(vessel.shape());
@@ -575,6 +613,8 @@ public final class EquipmentStructure {
                             IntegerArgumentType.getInteger(context, "series")) : ProcessUnit.Bank.ONE, outlet);
             if(banked&&kind==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER)
                 shape=shape.withTowerBank(new com.wormzjl.icheme.science.equipment.TowerBank(IntegerArgumentType.getInteger(context,"parallel"),IntegerArgumentType.getInteger(context,"series")));
+            if (kind == EquipmentShape.Kind.EXCHANGER)
+                shape = shape.withExchangerBypass(EquipmentShape.ExchangerBypass.NONE);
         } catch (IllegalArgumentException invalid) {
             context.getSource().sendFailure(Component.literal(invalid.getMessage()));
             return 0;
@@ -595,7 +635,7 @@ public final class EquipmentStructure {
             int placed = place(source.getLevel(), origin, shape, IChemE.defaultPaint(), rows);
             source.sendSuccess(() -> Component.literal("Placed " + placed + " cells of a " + name + " at " + origin.toShortString()), true);
             return placed;
-        } catch (IllegalStateException blocked) {
+        } catch (IllegalStateException | IllegalArgumentException blocked) {
             source.sendFailure(Component.literal(blocked.getMessage()));
             return 0;
         }

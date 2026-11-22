@@ -546,18 +546,19 @@ final class SteamTurbineTrain {
      * yoke. Its outlet line runs to the chest's +x cover at (yc, zc), jogging where the valve stands off the chest's row.
      */
     private void tripThrottle(ProcessUnit u, double a, double xv, double yv, double zv, double yc, double zc) {
+        var pipework = u.mesh.pipework();
         var m = u.mesh;
         double rb = valveBody(), od = steamLine(), rf = PipeSizes.flange(od) / 2 + .02, neck = .55 * rb, hw = handwheel();
         int nv = ProcessUnit.sides(2 * rb);
-        m.sphere(new double[]{xv, yv, zv}, rb, nv, Material.MACHINE);
+        pipework.sphere(new double[]{xv, yv, zv}, rb, nv, Material.MACHINE);
         var fx = Frame.of(new double[]{0, yv, zv}, 0, 1);
-        m.prism(fx, neck, xv - rb - .05, xv - .5 * rb, 12, Material.MACHINE);
-        m.cylinder(fx, rf, xv - rb - .08, xv - rb - .05, 12, Material.FLANGE);
-        m.prism(fx, neck, xv + .5 * rb, xv + rb + .05, 12, Material.MACHINE);
-        m.cylinder(fx, rf, xv + rb + .05, xv + rb + .08, 12, Material.FLANGE);
+        pipework.prism(fx, neck, xv - rb - .05, xv - .5 * rb, 12, Material.MACHINE);
+        pipework.cylinder(fx, rf, xv - rb - .08, xv - rb - .05, 12, Material.FLANGE);
+        pipework.prism(fx, neck, xv + .5 * rb, xv + rb + .05, 12, Material.MACHINE);
+        pipework.cylinder(fx, rf, xv + rb + .05, xv + rb + .08, 12, Material.FLANGE);
         double yB = yv + rb + .08 * d + .03, yY = yB + .3 * d + .1, arm = .03 * d + .02, head = .04 + .02 * d, yH = yY + head + .08;
         var up = Frame.of(new double[]{xv, 0, zv}, 1, 1);
-        m.cylinder(up, .6 * rb, yv + .5 * rb, yB, nv, Material.MACHINE);
+        pipework.cylinder(up, .6 * rb, yv + .5 * rb, yB, nv, Material.MACHINE);
         for (int s = -1; s <= 1; s += 2)
             m.bar(new double[]{xv, yB - .01, zv + s * .5 * rb}, new double[]{xv, yY, zv + s * .5 * rb}, arm, new double[]{1, 0, 0}, Material.MACHINE);
         u.box(new double[]{xv - .25 * rb - .02, yY, zv - .5 * rb - arm}, new double[]{xv + .25 * rb + .02, yY + head, zv + .5 * rb + arm}, Material.MACHINE, false);

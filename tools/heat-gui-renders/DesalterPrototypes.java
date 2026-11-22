@@ -123,7 +123,7 @@ final class DesalterPrototypes {
         var meters = new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR, new FluidView(2, 1, 0, 0, "RUNNING", null, 0, List.of(), null, 1, List.of(), null, null, List.of(), tank).withContents(contents),
                 List.of("Water"), List.of(0.018), true, null, false, List.of()), null, DeviceMeters.PhaseRatioBasis.VOLUME, DisplayUnit.TemperatureUnit.CELSIUS,
                 DisplayUnit.PressureUnit.BAR, DisplayUnit.FlowRateUnit.PER_HOUR, true, t);
-        var power = new DeviceColumn.Power(n(s.drawKw(), 1), n(s.drawKw() * 50, 0), n(s.store(), 0));
+        var power = new DeviceColumn.Power(n(s.drawKw(), 1), n(s.drawKw() * 50, 0));
         var input = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
                 new DeviceColumn.Level(filled / 100, String.valueOf((int) (1540 * filled / 100)), "154000.0", false), null, List.of(),
                 GuiPrototypes.phases("volume", s.oil(), s.water(), 100 - filled, 0), base, null, power, null)

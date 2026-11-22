@@ -350,7 +350,7 @@ public final class FluidCheckpointCodec {
      * "the same graph" or as a state over the same topology whenever it is.
      */
     static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components){return islandUnit(entry,generation,strings,components,null);}
-    /** {@link #islandUnit(IslandEntry,long,Strings,List)} with the tag ids of the island model's tag axis, which a vessel's tags are saved by (facts schema 34). */
+    /** {@link #islandUnit(IslandEntry,long,Strings,List)} with the tag ids of the island model's tag axis, which a vessel's tags are saved by (facts schema 37). */
     static byte[] islandUnit(IslandEntry entry,long generation,Strings strings,List<String> components,List<String> tagIds) {
         var s=entry.snapshot;var w=new Writer();header(w,ISLAND,s.id(),s.revision(),generation);
         w.raw(sections(FluidFacts.island(entry,components,tagIds),islandState(entry,strings)));return w.toByteArray();
@@ -572,7 +572,7 @@ public final class FluidCheckpointCodec {
                     w.f64(cooled.draught());control(w,cooled.control());w.u8(cooled.limit().ordinal());conductance(w,cooled.conductance());}
                 case com.wormzjl.icheme.science.fluid.network.FiredCoil coil->{w.u8(coil.reaction()==0?2:6);w.f64(coil.setTemperature());w.f64(coil.duty());w.f64(coil.firing());w.i64(coil.partner());w.f64(coil.limit());if(coil.reaction()!=0)w.f64(coil.reaction());}
                 case com.wormzjl.icheme.science.fluid.network.ConvectionCoil coil->{w.u8(4);w.f64(coil.conductance());w.i64(coil.radiant());w.f64(coil.flue());}
-                case com.wormzjl.icheme.science.fluid.network.ExhaustCoil coil->{w.u8(5);w.f64(coil.gasInlet());w.f64(coil.flue());}
+                case com.wormzjl.icheme.science.fluid.network.ExhaustCoil coil->{w.u8(5);w.f64(coil.directional()?0:coil.gasInlet());w.f64(coil.directional()?0:coil.flue());}
             }
         }
     }

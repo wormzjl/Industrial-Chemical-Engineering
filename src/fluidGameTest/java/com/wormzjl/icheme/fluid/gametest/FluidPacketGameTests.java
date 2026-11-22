@@ -64,13 +64,12 @@ public final class FluidPacketGameTests {
         }).thenWaitUntil(()->helper.assertTrue(world.registrations().values().stream().noneMatch(r->r.device().position().x()==pos.getX()&&r.device().position().z()==pos.getZ()),"Waiting for cleanup")).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=2000,batch="fluid-packets")
-    public static void realServerRejectsInvalidStaleDistantReadOnlyAndFloodedEdits(GameTestHelper helper) {
+    public static void realServerRejectsInvalidEditsAndAppliesRapidCommandsAfterClose(GameTestHelper helper) {
         var level=helper.getLevel();var world=FluidWorldAuthority.find(level.getServer()).orElseThrow();
         var pos=helper.absolutePos(new BlockPos(0,1,0));level.setBlock(pos,ModBlocks.FLUID_PIPE.get().defaultBlockState(),3);
         long identity=((FluidDeviceBlockEntity)level.getBlockEntity(pos)).fluidIdentity();
         var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"FluidPacketTest"));
         player.setGameMode(GameType.CREATIVE);player.setPos(pos.getX()+2,pos.getY(),pos.getZ());
-        try {
         var old=world.registrations().get(identity);var c=FluidNetwork.Controls.from(old);
         String valid=new Gson().toJson(new FluidNetwork.Controls(c.temperature(),c.pressure(),.04,c.roughness(),c.volumeFlow(),c.maximumAddedPressure(),c.composition()));
         player.containerMenu=new FluidDeviceMenu(41,player.getInventory(),pos,identity,false);
@@ -92,22 +91,24 @@ public final class FluidPacketGameTests {
             send(player,new FluidNetwork.EditPayload(41,pos,identity,0,invalid));
             helper.assertTrue(world.registrations().get(identity).equals(old),"Malformed or nonfinite payload mutated controls");
         }
-        player.containerMenu=new FluidDeviceMenu(41,player.getInventory(),pos,identity,false);
-        send(player,new FluidNetwork.EditPayload(41,pos,identity,0,valid));
-        helper.assertTrue(world.registrations().get(identity).revision()==1&&world.registrations().get(identity).device().geometry().diameter()==.04,"Valid edit failed");
-        send(player,new FluidNetwork.EditPayload(41,pos,identity,1,valid.replace("0.04","0.03")));
-        helper.assertTrue(world.registrations().get(identity).revision()==1,"Same-tick flood mutated controls");
-        player.containerMenu=new FluidDeviceMenu(41,player.getInventory(),pos,identity,false);
-        send(player,new FluidNetwork.EditPayload(41,pos,identity,0,valid.replace("0.04","0.03")));
-        helper.assertTrue(world.registrations().get(identity).revision()==1,"Stale revision mutated controls");
-        level.removeBlock(pos,false);
-        helper.assertTrue(!player.containerMenu.stillValid(player),"Removed block retained a menu subscription");
+        var menu=new FluidDeviceMenu(41,player.getInventory(),pos,identity,false);
+        player.containerMenu=menu;
+        send(player,new FluidNetwork.EditPayload(41,pos,identity,0,1,valid));
+        send(player,new FluidNetwork.EditPayload(41,pos,identity,0,2,valid.replace("0.04","0.03")));
+        helper.assertTrue(world.registrations().get(identity).equals(old),"An edit applied on the packet path");
+        menu.removed(player);
         player.containerMenu=player.inventoryMenu;
-        helper.succeed();
-        } finally {
-            level.removeBlock(pos,false);
-            player.containerMenu=player.inventoryMenu;
-        }
+        player.setPos(pos.getX()+20,pos.getY(),pos.getZ());
+
+        helper.startSequence()
+            .thenWaitUntil(()->helper.assertTrue(world.registrations().get(identity).revision()>=1,"Waiting for the coalesced edit"))
+            .thenExecute(()->{
+                var current=world.registrations().get(identity);
+                helper.assertTrue(current.revision()==1&&current.device().geometry().diameter()==.03,
+                        "Only the latest diameter should apply after the menu closes: "+current);
+                level.removeBlock(pos,false);
+                helper.assertTrue(!menu.stillValid(player),"Removed block retained a valid menu");
+            }).thenSucceed();
     }
     /** Invoke the registered handler with a real server player; only the transport context is a test double. */
     private static void send(ServerPlayer player,FluidNetwork.EditPayload payload) {

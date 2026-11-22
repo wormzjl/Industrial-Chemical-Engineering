@@ -116,6 +116,10 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   Defaults: a new side is OFF; an air cooler's fans run (`share` 1); a fired heater fires to `HeatUnit.FIRING`'s set
   point with its burners lit. A set point must lie inside the package's temperature envelope
   (`FluidDomain.requireInputTemperature`).
+- **Exchanger Thermal trim.** A new exchanger can be built with no bypass, a tube-side bypass or a shell-side bypass. A fitted station uses one metered valve on the exchanger inlet leg and another on the bypass leg. The feed and product flanges sit outside the split and mixer at the same level. The body nozzles retain their locations. `ExchangerPlantPorts` supplies the four role IDs and exposed faces to the constructor and the pipe tool. The loader requires the current direct-flow or two-valve layout.
+  The saved structure owns the pipe identities. `ExchangerTrim` binds the installed valves from the registry across unloaded chunks. `HeatUnit.trim` retains the Manual / Auto setting independently of the same side's ratio or column feed station. On a paired station the controller allocates a total flow target to the two valves. The passage's wall and heat transfer use its actual through-flow. Missing or reversed branches leave the actual network in charge. The saved exchanger policy is explicit.
+  The Overview gets all four plant tie-in readings from `FluidView.Exchanger` through scheduled publication. On the fitted side, the product card samples the mixed flow leaving the tee and the diagram also shows the body nozzle. The paired readings include both valve positions.
+
 - **The lines** (`HeatUnit.lines`): OUTLET_TEMPERATURE or DUTY asks for a bypass (inlet tee, control valve, outlet tee),
   RATIO for a feed valve and a flowmeter on the other side's feed, COLUMN (`Lines.FEED`) for a feed valve and a
   flowmeter beyond it on the same feed (`<side>_feed_meter`). Check lines sends `fluid_check_lines`
@@ -205,4 +209,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `2ecd25052`, 2026-11-22.

@@ -4,8 +4,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 
 /**
  * The hazard standard of released materials (batch 2026-11-15-pollution-system, plan section 2), per compound in one order
- * (the fluid network's conserved order when built from the catalog): the toxic and corrosive references (NIOSH IDLH as a
- * mole fraction, 0 for none), the lower flammability limit (volume fraction, 0 for none) and the critical constants a
+ * (the fluid network's conserved order when built from the catalog): the acute health references for toxic and corrosive
+ * exposure (mole fraction, 0 for none), the lower flammability limit (volume fraction, 0 for none) and the critical constants a
  * spill's volatile share reads (plan section 3). An index is linear in the moles: {@code I = sum y_i / ref_i}, the additive
  * hazard index for the health channels and Le Chatelier's rule for the combustible one. Immutable; no Minecraft types.
  */

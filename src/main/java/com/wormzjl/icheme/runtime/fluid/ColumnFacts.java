@@ -30,7 +30,7 @@ final class ColumnFacts implements FactsSection {
     }
     /**
      * A column unit (schema 6, batch 2026-10-28-column-operation): its identity, origin, run switch, setpoints, stations
-     * (each a port by name, which one, its port device, its valve, its account and its solids; its tags by id, schema 34) and totals; its further
+     * (each a port by name, which one, its port device, its valve, its account and its solids; its tags by id, schema 37) and totals; its further
      * condenser water sides (schema 8), its air condenser surface (schema 9), its utility sides and members (schema 21), its
      * tray fouling, wall loss and material of construction (schema 29, WP8). The column is one wall (WP7g of batch
      * 2026-11-16-solute-reaction-system: the list of its parts WP7e added inside schema 31 is gone; no save outside this
@@ -40,7 +40,7 @@ final class ColumnFacts implements FactsSection {
         var s=u.setpoints();var t=u.totals();
         f.count(u.id());position(f,u.master());f.bool(u.running())
                 .record(q->setpoints(q,s))
-                // Schema 34 (WP7a): a station's tags by id after its solids, as a vessel's (absent: none stated).
+                // Schema 37 (WP7a): a station's tags by id after its solids, as a vessel's (absent: none stated).
                 .list(u.stations(),(q,st)->{q.name(st.port()).count(st.index()).count(st.device()).count(st.valve()).record(a->account(a,st.account()));solids(q,Solid.of(st.solids()));FluidFacts.tags(q,st.tags()==null?null:st.tags().byId());})
                 .record(q->q.record(a->account(a,t.taken())).record(a->account(a,t.produced())).f64(t.reboiler()).f64(t.condenser()).f64(t.pumparounds()))
                 .count(u.condenser()).bool(u.leaving())

@@ -10,7 +10,11 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.gui.screens.EquipmentConstructorScreen;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
+import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
+import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.Mesh.Polygon;
+import com.wormzjl.icheme.science.equipment.PortMarkings;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
@@ -25,6 +29,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.AABB;
@@ -70,8 +75,10 @@ public final class EquipmentGhost {
     private static final int CACHE = 16;
     /** Vessel-local position, atlas UV, normal and paint channel for each quad vertex. */
     private static final int STRIDE = 9;
-    /** The painted shell sprite every ghost samples, its tint for unpainted parts, and its opacity (0-255). */
+    /** The painted shell sprite, the flow decal's two material swatches, and the ghost opacity (0-255). */
     private static final ResourceLocation PLATE = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "block/painted_shell");
+    private static final ResourceLocation GUARD = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "block/equipment_guard");
+    private static final ResourceLocation OPENING = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "block/equipment_opening");
     private static final int UNPAINTED = 0xC8C8C8, ALPHA = 128;
     private static final RenderType TYPE = RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS);
     /** Render thread only, like everything here. */
@@ -88,7 +95,11 @@ public final class EquipmentGhost {
     private static final Map<EquipmentShape, float[]> MESHES = lru();
 
     private static final Batch BATCH = new Batch();
+    private static final LineToolMarkers PORT_MARKERS = new LineToolMarkers();
+    private static List<ExchangerConnectionMarkers.Mark> ports = List.of();
     private static TextureAtlasSprite plate;
+    private static TextureAtlasSprite guard;
+    private static TextureAtlasSprite opening;
     private static RenderDetail detail;
 
     private EquipmentGhost() {
@@ -167,6 +178,22 @@ public final class EquipmentGhost {
         blocked = focus == null ? List.of() : collisions.getOrDefault(focus, List.of());
         if (outlined.isEmpty()) Outlines.remove(BLOCKED_SLOT);
         else Outlines.keep(BLOCKED_SLOT);
+
+        var marks = new ArrayList<ExchangerConnectionMarkers.Mark>();
+        PORT_MARKERS.begin();
+        for (var vessel : visible) {
+            for (var port : layout(vessel.shape()).plantPorts()) {
+                var cell = port.cell();
+                var mark = new ExchangerConnectionMarkers.Mark(vessel.origin().offset(cell.x(), cell.y(), cell.z()),
+                        Direction.values()[port.face().ordinal()], port.id());
+                marks.add(mark);
+                ExchangerConnectionMarkers.draw(PORT_MARKERS, "icheme:exchanger_ghost:", mark);
+                PORT_MARKERS.box("icheme:exchanger_ghost:first:" + mark.cell().asLong() + ":" + mark.face().ordinal(),
+                        new AABB(mark.firstPipe()).deflate(.04), port.id().rgb());
+            }
+        }
+        PORT_MARKERS.end();
+        ports = List.copyOf(marks);
     }
 
     /** The vessel already stands there: its controller cell is a shell cell of the same vessel. */
@@ -177,14 +204,23 @@ public final class EquipmentGhost {
     }
 
     private static List<BlockPos> blocked(ClientLevel level, EquipmentStructure.Vessel vessel) {
-        var cells = layout(vessel.shape()).cells();
+        var footprint = layout(vessel.shape());
+        var cells = footprint.cells();
         var out = new ArrayList<BlockPos>();
         var position = new BlockPos.MutableBlockPos();
-        for (var list : List.of(cells.shell(), cells.interior()))
+        var bypass = footprint.bypass();
+        for (var list : List.of(cells.shell(), cells.interior(), bypass == null ? List.<ShapeRasterizer.Cell>of() : bypass.reservedCells()))
             for (var cell : list) {
                 position.setWithOffset(vessel.origin(), cell.x(), cell.y(), cell.z());
-                if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position) || !level.getBlockState(position).canBeReplaced()) out.add(position.immutable());
+                if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position) || !level.getWorldBorder().isWithinBounds(position)
+                        || !level.getBlockState(position).canBeReplaced()) out.add(position.immutable());
             }
+        for (var port : footprint.plantPorts()) {
+            var cell = port.firstPipe();
+            position.setWithOffset(vessel.origin(), cell.x(), cell.y(), cell.z());
+            if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position) || !level.getWorldBorder().isWithinBounds(position)
+                    || !level.getBlockState(position).canBeReplaced()) out.add(position.immutable());
+        }
         return out;
     }
 
@@ -192,12 +228,15 @@ public final class EquipmentGhost {
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || shown.isEmpty()) return;
         var mc = Minecraft.getInstance();
-        var sprite = mc.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(PLATE);
+        var atlas = mc.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        var sprite = atlas.getSprite(PLATE);
         var selected = EquipmentShellModel.detail();
         if (sprite != plate || selected != detail) {
             MESHES.clear();
             BATCH.release();
             plate = sprite;
+            guard = atlas.getSprite(GUARD);
+            opening = atlas.getSprite(OPENING);
             detail = selected;
         }
         var visible = new ArrayList<Ghost>();
@@ -205,6 +244,7 @@ public final class EquipmentGhost {
             if (event.getFrustum().isVisible(ghost.bounds())) visible.add(ghost);
         }
         if (!visible.isEmpty()) BATCH.draw(visible, event);
+        ExchangerConnectionMarkers.labels(event, ports);
     }
 
     /** One sorted batch across all visible ghosts, including previews that overlap. Keep vertices camera-relative
@@ -296,18 +336,28 @@ public final class EquipmentGhost {
         }
     }
 
-    private record Footprint(ShapeRasterizer.Layout cells, ShapeRasterizer.Cell controller, AABB bounds) {}
+    private record Footprint(ShapeRasterizer.Layout cells, ShapeRasterizer.Cell controller, AABB bounds,
+                             @Nullable ExchangerBypassRoute bypass, List<ExchangerPlantPorts.Port> plantPorts) {}
 
     private static Footprint layout(EquipmentShape shape) {
         return LAYOUTS.computeIfAbsent(shape, key -> {
             var cells = ShapeRasterizer.layout(key);
-            return new Footprint(cells, cells.controller(), new AABB(0, 0, 0, key.sizeX(), key.sizeY(), key.sizeZ()));
+            var bounds = new AABB(0, 0, 0, key.sizeX(), key.sizeY(), key.sizeZ());
+            var bypass = ExchangerBypassRoute.of(key);
+            if (bypass != null) for (var cell : bypass.reservedCells())
+                bounds = bounds.minmax(new AABB(cell.x(), cell.y(), cell.z(), cell.x() + 1, cell.y() + 1, cell.z() + 1));
+            var ports = key.exchangerBypass().fitted() ? ExchangerPlantPorts.of(key, bypass) : List.<ExchangerPlantPorts.Port>of();
+            return new Footprint(cells, cells.controller(), bounds, bypass, ports);
         });
     }
 
     private static float[] mesh(EquipmentShape shape) {
         var out = new FloatArrayList();
-        if (detail == RenderDetail.LOW) {
+        var bypass = layout(shape).bypass();
+        if (bypass != null) {
+            for (var polygon : ShapeRasterizer.renderPreview(shape, detail, bypass.nozzleOutside(shape))) quads(out, polygon, 0, 0, 0);
+            for (var polygon : bypass.preview(detail)) quads(out, polygon, 0, 0, 0);
+        } else if (detail == RenderDetail.LOW) {
             for (var polygon : ShapeRasterizer.renderPreview(shape, detail)) quads(out, polygon, 0, 0, 0);
         } else if (shape.kind().coolingTower()) {
             for (var polygon : ShapeRasterizer.towerPreview(shape)) quads(out, polygon, 0, 0, 0);
@@ -322,14 +372,16 @@ public final class EquipmentGhost {
     /** A fan of quads, as the chunk model bakes it; a last single triangle repeats its final vertex. */
     private static void quads(FloatArrayList out, Polygon polygon, int x, int y, int z) {
         double[] p = polygon.positions(), uv = polygon.uvs(), n = polygon.normals();
+        var sprite = plate;
+        if (PortMarkings.isStencil(polygon)) sprite = polygon.material() == Material.GUARD ? guard : opening;
         for (int first = 1; first + 1 < polygon.size(); first += 2) {
             for (int k = 0; k < 4; k++) {
                 int corner = k == 0 ? 0 : Math.min(first + k - 1, polygon.size() - 1);
                 out.add((float) (x + p[3 * corner]));
                 out.add((float) (y + p[3 * corner + 1]));
                 out.add((float) (z + p[3 * corner + 2]));
-                out.add(plate.getU((float) uv[2 * corner]));
-                out.add(plate.getV((float) uv[2 * corner + 1]));
+                out.add(sprite.getU((float) uv[2 * corner]));
+                out.add(sprite.getV((float) uv[2 * corner + 1]));
                 out.add((float) n[3 * corner]);
                 out.add((float) n[3 * corner + 1]);
                 out.add((float) n[3 * corner + 2]);

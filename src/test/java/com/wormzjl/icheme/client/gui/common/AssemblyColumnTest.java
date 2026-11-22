@@ -14,10 +14,15 @@ import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Pump;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Part;
+import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.ColumnTrays.Pumparound;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,9 +66,9 @@ class AssemblyColumnTest {
 
     /** The door's states: nothing selected before a report; selected with parts to fix; a check pending; all in place; the widest numbers. */
     private static List<AssemblyColumn.Input> inputs(@Nullable String selected) {
-        return List.of(new AssemblyColumn.Input(12, -1, false, selected, false), new AssemblyColumn.Input(29, 13, false, selected, selected != null),
-                new AssemblyColumn.Input(29, 13, true, selected, selected != null), new AssemblyColumn.Input(29, 0, false, selected, selected != null),
-                new AssemblyColumn.Input(29, 29, false, selected, false), new AssemblyColumn.Input(9, 1, true, selected, false));
+        return List.of(new AssemblyColumn.Input(12, -1, false, selected), new AssemblyColumn.Input(29, 13, false, selected),
+                new AssemblyColumn.Input(29, 13, true, selected), new AssemblyColumn.Input(29, 0, false, selected),
+                new AssemblyColumn.Input(29, 29, false, selected), new AssemblyColumn.Input(9, 1, true, selected));
     }
 
     private static final List<String> NAMES = Arrays.asList(null, "Reflux pump", "Sour water valve", "PA 4 exchanger", "Flowmeter on the shell bypass valve");
@@ -72,6 +77,10 @@ class AssemblyColumnTest {
     void everyTextTheScreenNamesHasItsEnglishLine() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         for (var name : NAMES) for (var in : inputs(name)) AssemblyColumn.rows(in, t);
+        var values = new EnumMap<Value, Double>(Value.class);
+        for (var value : Value.values()) values.put(value, 1.);
+        var spec = new Part(EquipmentShape.Kind.PUMP, null, Metallurgy.STAINLESS_STEEL, values);
+        AssemblyColumn.rows(new AssemblyColumn.Input(15, 3, false, "Reflux pump", spec), t);
         for (boolean operation : new boolean[]{false, true}) for (boolean complete : new boolean[]{false, true}) AssemblyColumn.tabs(operation, complete, t);
         AssemblyColumn.footerButtons(t);
         AssemblyColumn.words(t);
@@ -190,31 +199,30 @@ class AssemblyColumnTest {
     @Test
     void eachStateShowsItsKeys() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        // Nothing selected, no report yet: Check parts acts, the parts to check; no part, Open unit off.
-        var fresh = AssemblyColumn.rows(new AssemblyColumn.Input(12, -1, false, null, false), t);
+        // With no report or selection, Check parts is available and Selected reads None.
+        var fresh = AssemblyColumn.rows(new AssemblyColumn.Input(12, -1, false, null), t);
         assertEquals(List.of("Check", "Selected"), fresh.stream().map(r -> ((Column.Group) r).title()).toList());
-        assertEquals(List.of("check", "open"), List.copyOf(buttons(fresh).keySet()));
-        assertTrue(buttons(fresh).get("check").active() && !buttons(fresh).get("open").active());
+        assertEquals(List.of("check"), List.copyOf(buttons(fresh).keySet()));
+        assertTrue(buttons(fresh).get("check").active());
         assertEquals(List.of("12 parts to check", "None"), lines(fresh));
-        // A unit selected after an answer: Open unit acts; the parts to fix.
-        var answered = AssemblyColumn.rows(new AssemblyColumn.Input(12, 3, false, "Reflux pump", true), t);
-        assertTrue(buttons(answered).get("check").active() && buttons(answered).get("open").active());
+        // The selected part's name appears after a check without adding another button.
+        var answered = AssemblyColumn.rows(new AssemblyColumn.Input(12, 3, false, "Reflux pump"), t);
+        assertEquals(List.of("check"), List.copyOf(buttons(answered).keySet()));
+        assertTrue(buttons(answered).get("check").active());
         assertEquals(List.of("12 parts, 3 to fix", "Reflux pump"), lines(answered));
-        // A valve selected: it has no screen of its own.
-        assertFalse(buttons(AssemblyColumn.rows(new AssemblyColumn.Input(12, 3, false, "Feed valve", false), t)).get("open").active());
-        // A check pending: Check parts waits; the summary says so.
-        var pending = AssemblyColumn.rows(new AssemblyColumn.Input(12, 3, true, "Reflux pump", true), t);
-        assertFalse(buttons(pending).get("check").active());
+        // A check pending: Check parts can queue another press, and the summary marks the pending one.
+        var pending = AssemblyColumn.rows(new AssemblyColumn.Input(12, 3, true, "Reflux pump"), t);
+        assertTrue(buttons(pending).get("check").active());
         assertEquals("Check queued", lines(pending).getFirst());
         // Every part in place: nothing to check again.
-        var done = AssemblyColumn.rows(new AssemblyColumn.Input(12, 0, false, null, false), t);
+        var done = AssemblyColumn.rows(new AssemblyColumn.Input(12, 0, false, null), t);
         assertFalse(buttons(done).get("check").active());
         assertEquals("12 parts in place", lines(done).getFirst());
         // The parts to fix: the report's misplaced and missing ones; none known before a report.
         var some = report(designs().getFirst(), false);
-        assertEquals(some.misplaced() + some.missing(), AssemblyColumn.input(12, some, false, null, false).fix());
-        assertEquals(-1, AssemblyColumn.input(12, null, false, null, false).fix());
-        assertEquals(0, AssemblyColumn.input(12, report(designs().getFirst(), true), false, null, false).fix());
+        assertEquals(some.misplaced() + some.missing(), AssemblyColumn.input(12, some, false, null, null).fix());
+        assertEquals(-1, AssemblyColumn.input(12, null, false, null, null).fix());
+        assertEquals(0, AssemblyColumn.input(12, report(designs().getFirst(), true), false, null, null).fix());
 
         // The tabs: the page shown latched; Operation off until the structure is complete.
         var building = AssemblyColumn.tabs(false, false, t);
@@ -235,6 +243,35 @@ class AssemblyColumnTest {
         assertEquals(Palette.WARN, checked.palette());
         assertTrue(checked.text().contains(report.connected() + " connected"), checked.text());
         assertEquals(Palette.ACCENT, AssemblyColumn.status(new AssemblyView(AssemblyView.Status.COMPLETE, report(designs().getLast(), true), AssemblyReport.NONE), at -> "?", t).palette());
+    }
+
+    @Test
+    void selectedPumpShowsSavedDutyWithoutACheckReport() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var pump = new Part(EquipmentShape.Kind.PUMP, null, Metallurgy.STAINLESS_STEEL, Map.of(
+                Value.DESIGN_FLOW, 152.4, Value.DISCHARGE_BORE, .15, Value.HEAD, 42.1, Value.SHAFT_POWER, 21_800.,
+                Value.MOTOR_RATING, 30_000., Value.NPSH, 2.8, Value.SPEED, 2950.));
+        var rows = AssemblyColumn.rows(AssemblyColumn.input(15, null, false, "Reflux pump", pump), t);
+        var group = (Column.Group) rows.getLast();
+        assertEquals("Design specs", group.title());
+        assertEquals(List.of("check"), List.copyOf(buttons(rows).keySet()));
+        var meters = new LinkedHashMap<String, Column.Reading>();
+        for (var row : group.rows())
+            if (row instanceof Column.Reading reading) meters.put(reading.key(), reading);
+        assertEquals("0.15", meters.get("assembly.spec.discharge_bore").value());
+        assertEquals("152.4", meters.get("assembly.spec.design_flow").value());
+        assertEquals("21.8", meters.get("assembly.spec.shaft_power").value());
+        var motor = meters.get("assembly.spec.motor_rating");
+        assertEquals("30.0", motor.value());
+        assertEquals("kW", motor.unit());
+
+        var unavailable = AssemblyColumn.rows(AssemblyColumn.input(15, null, false, "Water pump", null), t);
+        assertEquals("No saved sizing", ((Column.Paragraph) ((Column.Group) unavailable.getLast()).rows().getLast()).text());
+        var area = AssemblyColumn.area(320, 240);
+        int width = area.w() - ScrollView.BAR - 4;
+        var column = Column.place(rows, area.x(), area.y(), width, M, Column.Metrics.COMPACT);
+        assertFits(column, "narrow selected pump");
+        assertTrue(column.bounds().h() > area.h(), "the specifications use the shared door scroll");
     }
 
     private static Map<String, Rect> widgets(Column column) {

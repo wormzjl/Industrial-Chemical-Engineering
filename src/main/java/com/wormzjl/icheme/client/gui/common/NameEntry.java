@@ -6,9 +6,13 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
+import com.wormzjl.icheme.network.EquipmentNetwork;
 import com.wormzjl.icheme.science.equipment.DeviceName;
+import java.lang.ref.WeakReference;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -24,7 +28,11 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class NameEntry {
     private static final String NAME = "gui.icheme.fluid.name";
+    private static long nextRequest;
+    private static WeakReference<NameEntry> lastSender = new WeakReference<>(null);
     private final Supplier<String> current;
+    private long pending;
+    private @Nullable String projected;
     private final BooleanSupplier renamer;
     private @Nullable String draft, shown;
     private @Nullable SkinField box;
@@ -50,16 +58,46 @@ public final class NameEntry {
         return draft;
     }
 
-    /** Whether Apply has a name to send: the typed name, cleaned, differs from the device's. */
+    void draft(String text) {
+        draft = text;
+    }
+
+    /** Whether Apply has a name to send: the typed name differs from the latest submitted or replicated name. */
     public boolean renames() {
-        return draft != null && renamer.getAsBoolean() && !DeviceName.clean(draft).equals(current.get());
+        return draft != null && renamer.getAsBoolean() && !DeviceName.clean(draft).equals(projected == null ? current.get() : projected);
+    }
+
+    /** Sends a changed name and uses it as the starting point for the next edit. */
+    public void apply(BlockPos position) {
+        apply((name, request) -> EquipmentNetwork.rename(position, name, request));
+    }
+
+    void apply(BiConsumer<String, Long> send) {
+        if (!renames()) return;
+        projected = DeviceName.clean(draft);
+        pending = ++nextRequest;
+        lastSender = new WeakReference<>(this);
+        send.accept(projected, pending);
+    }
+
+    /** Older acknowledgements leave newer intent in place. A successful rename still awaits replication. */
+    public static void answered(long request, boolean applied) {
+        var entry = lastSender.get();
+        if (entry == null || entry.pending != request) return;
+        entry.pending = 0;
+        if (!applied) entry.projected = null;
+        entry.follow();
     }
 
     /** Each tick: the draft follows the device's name while the player has not changed it and is not typing in it. */
     public void follow() {
         String now = current.get();
+        if (pending == 0 && projected != null && (now.equals(projected) || !now.equals(shown))) {
+            shown = projected;
+            projected = null;
+        }
         if (shown == null || now.equals(shown)) return;
-        if (draft != null && draft.equals(shown) && (box == null || !box.isFocused())) {
+        if (projected == null && draft != null && draft.equals(shown) && (box == null || !box.isFocused())) {
             draft = now;
             if (box != null) box.setValue(now);
         }
@@ -85,7 +123,7 @@ public final class NameEntry {
         var made = new SkinField(font, at.x(), at.y(), at.w(), at.h(), Component.literal(name), skin);
         made.setMaxLength(DeviceName.MAX);
         made.setValue(draft == null ? "" : draft);
-        made.setResponder(text -> draft = text);
+        made.setResponder(this::draft);
         made.setHint(Component.literal(name));
         made.onEnter(save);
         made.setTooltip(Tooltip.create(Component.literal(name + "\n" + Component.translatable(NAME + ".hint").getString())));

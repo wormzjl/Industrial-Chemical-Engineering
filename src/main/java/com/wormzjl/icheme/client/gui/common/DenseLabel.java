@@ -77,25 +77,38 @@ public final class DenseLabel {
             if (row >= 0) return Reading.NONE;
             row = i;
         }
-        if (row < 0 || moles[row].length != axis.size()) return Reading.NONE;
+        if (row < 0) return Reading.NONE;
+        for (int i = 0; i < 3; i++) {
+            if (i == row) continue;
+            if (moles[i] == null) return Reading.NONE;
+            for (double amount : moles[i]) if (amount > 0) return Reading.NONE;
+        }
+        double weight = singleFluidWeight(model, axis, t, p, moles[row]);
+        return weight >= 0 ? new Reading(row, weight) : Reading.NONE;
+    }
+
+    /** Label weight for a known single fluid, from its published composition and conditions. */
+    static double singleFluidWeight(@Nullable FluidThermodynamics model, List<String> axis, double t, double p, double[] moles) {
+        if (model == null || moles == null || moles.length != axis.size() || !(t > 0) || !(p > 0)
+                || !Double.isFinite(t) || !Double.isFinite(p)) return Double.NaN;
         var components = model.components();
         double[] amounts = new double[components.size()];
         double total = 0;
         for (int c = 0; c < axis.size(); c++) {
-            double n = moles[row][c];
+            double n = moles[c];
             if (!(n > 0)) continue;
             int at = components.indexOf(axis.get(c));
-            if (at < 0) return Reading.NONE;
-            amounts[at] = n;
+            if (at < 0) return Double.NaN;
+            amounts[at] += n;
             total += n;
         }
-        if (!(total > 0)) return Reading.NONE;
+        if (!(total > 0)) return Double.NaN;
         try {
             var traits = model.hydrocarbon.phase(t, p, amounts, PengRobinsonKernel.Root.VAPOR).traits();
             return traits != null && traits.supercriticalIsotherm() && traits.reducedDensity() > FluidThermodynamics.GAS_LIKE_UNTIL
-                    ? new Reading(row, weight(traits.reducedDensity())) : Reading.NONE;
+                    ? weight(traits.reducedDensity()) : Double.NaN;
         } catch (IllegalArgumentException | ArithmeticException refused) {
-            return Reading.NONE;
+            return Double.NaN;
         }
     }
 

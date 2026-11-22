@@ -292,7 +292,7 @@ public final class SizingGlass {
         return switch (size) {
             case ExchangerSizing.Size e -> e.withShells(1);
             case AirCoolerSizing.Size a -> a.withBanks(1);
-            case HeaterSizing.Size h -> new HeaterSizing.Size(h.type(), 1, h.diameter(), h.length());
+            case HeaterSizing.Size h -> new HeaterSizing.Size(h.type(), 1, h.diameter());
             case TankSizing.Size t -> new TankSizing.Size(t.type(), 1, t.diameter(), t.shell());
             default -> size;
         };

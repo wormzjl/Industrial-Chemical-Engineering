@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.client.gui.common;
 
 import static com.wormzjl.icheme.client.gui.common.MachineColumn.KEY;
-import static com.wormzjl.icheme.client.gui.common.MachineColumn.duration;
 import static com.wormzjl.icheme.client.gui.common.MachineColumn.input;
 
 import com.wormzjl.icheme.client.gui.common.MachineColumn.Input;
@@ -64,8 +63,7 @@ public final class MachineColumnSamples {
     }
 
     /**
-     * Option A's sheet: a 30 kW 2-pole IE3 motor on a variable drive at 2950 rpm, shaft 24.9 kW, electric 26.7 kW, store
-     * 72 %; a 2500 kW turbine at 4200 rpm giving 1980 kW from 2.9 kg/s of steam, 40 bar in and 4 bar out.
+     * Option A's sheet: a 30 kW 2-pole IE3 motor on a variable drive at 2950 rpm, shaft 24.9 kW and electric 26.7 kW; a 2500 kW turbine at 4200 rpm giving 1980 kW from 2.9 kg/s of steam, 40 bar in and 4 bar out.
      */
     public static Input sample(Kind kind, boolean edit, boolean variable, Mode mode, boolean tripped, HeatControlColumn.Texts t) {
         if (kind == Kind.PRIME_MOVER) return input(gasTurbineSample(), edit, true, mode, t);
@@ -77,11 +75,8 @@ public final class MachineColumnSamples {
         var supply = new ArrayList<Meter>();
         if (turbine) supply.addAll(List.of(new Meter("steam_flow", tripped ? "0.0" : "2.9", "kg/s", null), new Meter("inlet", "40.0", "bar", null),
                 new Meter("exhaust", "4.0", "bar", null)));
-        if (kind == Kind.MOTOR) supply.addAll(List.of(new Meter("electric", "26.7", "kW", null), new Meter("draw", "534", "FE/t", t.get(KEY + "fe.hint")),
-                new Meter("store", "72", "%", t.get(KEY + "store.hint"))));
-        if (kind == Kind.GENERATOR) supply.addAll(List.of(new Meter("output", "23.4", "kW", null), new Meter("give", "468", "FE/t", t.get(KEY + "fe.hint")),
-                new Meter("store", "40", "%", t.get(KEY + "store.hint"))));
-        return new Input(kind, edit, !tripped, variable, mode, tripped, kind == Kind.STEAM_TURBINE ? t.get(KEY + "governed", "FV-101") : null, shaft, supply,
-                kind == Kind.MOTOR ? duration(370, t) : null);
+        if (kind == Kind.MOTOR) supply.addAll(List.of(new Meter("electric", "26.7", "kW", null), new Meter("draw", "534", "FE/t", t.get(KEY + "fe.hint"))));
+        if (kind == Kind.GENERATOR) supply.addAll(List.of(new Meter("output", "23.4", "kW", null), new Meter("give", "468", "FE/t", t.get(KEY + "fe.hint"))));
+        return new Input(kind, edit, !tripped, variable, mode, tripped, kind == Kind.STEAM_TURBINE ? t.get(KEY + "governed", "FV-101") : null, shaft, supply);
     }
 }

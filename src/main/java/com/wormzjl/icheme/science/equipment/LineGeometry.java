@@ -36,7 +36,12 @@ public final class LineGeometry {
     /** Pipes are welded in spools of this many blocks; the block at each spool end carries a flange pair (a rack lane's, staggered by its position). */
     public static final int SPOOL = 12;
     private static final double[] CENTRE = {.5, .5, .5};
-    private static final int UP = 1, NORTH = 2, SOUTH = 3;
+    private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3;
+    public static final double EXCHANGER_POST_HALF_WIDTH = 2 / 16.0;
+    public static final double EXCHANGER_BASE_HALF_WIDTH = 4.5 / 16.0;
+    public static final double EXCHANGER_BASE_HEIGHT = 1 / 16.0;
+    private static final int TOP = 1 << 3;
+    private static final int BOTTOM = 1 << 2;
 
     /**
      * What a device block draws. {@code facing} and the six faces follow {@link #STEPS}; {@code connections} has a bit per
@@ -109,6 +114,19 @@ public final class LineGeometry {
         return mesh(key,detail).cell(0, 0, 0);
     }
 
+    /** The same clipped polygons as a stand-alone device's model, restricted to its actual line connections. */
+    public static List<Polygon> connectionPolygons(Key key, RenderDetail detail) {
+        var mesh = mesh(key, detail);
+        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER) return overhanging(mesh, true);
+        return connectionCell(mesh, 0, 0, 0);
+    }
+
+    private static List<Polygon> connectionCell(Mesh mesh, int x, int y, int z) {
+        var polygons = new ArrayList<Polygon>();
+        for (var facet : mesh.facets()) if (facet.run()) mesh.cell(facet, x, y, z, polygons);
+        return polygons;
+    }
+
     /** Fixed-size electrical conduit uses the pipe mesher, including elbows, junctions and off-centre transitions. */
     public static List<Polygon> conduit(int joints,long offsets,double outside) {
         int drawn=joints;
@@ -146,13 +164,18 @@ public final class LineGeometry {
 
     /** Keep decorative overhangs in their owning block model, with UV/cell clipping intact. */
     static List<Polygon> overhanging(Mesh mesh) {
+        return overhanging(mesh, false);
+    }
+
+    private static List<Polygon> overhanging(Mesh mesh, boolean connectionsOnly) {
         var bounds=mesh.bounds();if(bounds==null)return List.of();var out=new ArrayList<Polygon>();
         for(int x=(int)Math.floor(bounds[0]);x<=Math.floor(bounds[3]);x++)
             for(int y=(int)Math.floor(bounds[1]);y<=Math.floor(bounds[4]);y++)
-                for(int z=(int)Math.floor(bounds[2]);z<=Math.floor(bounds[5]);z++)for(var polygon:mesh.cell(x,y,z)) {
+                for(int z=(int)Math.floor(bounds[2]);z<=Math.floor(bounds[5]);z++)
+                    for(var polygon:connectionsOnly ? connectionCell(mesh,x,y,z) : mesh.cell(x,y,z)) {
                     var positions=polygon.positions().clone();
                     for(int v=0;v<positions.length;v+=3){positions[v]+=x;positions[v+1]+=y;positions[v+2]+=z;}
-                    out.add(new Polygon(positions,polygon.uvs(),polygon.normals(),polygon.material()));
+                    out.add(new Polygon(positions,polygon.uvs(),polygon.normals(),polygon.material(),polygon.pipework()));
                 }
         return List.copyOf(out);
     }
@@ -206,6 +229,61 @@ public final class LineGeometry {
     /** A concentric reducer's length: ASME B16.9 gives 0.6 to 1.3 times the large end; 0.8 OD, a texel to 0.3 m. */
     static double reducerLength(double large) {
         return Math.max(1 / 16.0, Math.min(.3, .8 * large));
+    }
+
+    /** A welded shoe joins a centred horizontal arm to the iron post in the cell below. */
+    public static List<Mesh.Polygon> supportShoe(Key key, RenderDetail detail) {
+        if (key.connected(DOWN)) return List.of();
+        for (int face = NORTH; face < STEPS.length; face++) {
+            if (!key.connected(face) || !key.centred(face)) continue;
+            var mesh = new Mesh(detail);
+            double top = .52 - PipeSizes.outsideOf(key.outside()) / 2;
+            double bottom = top - 1 / 16.0;
+            double endX = .5 + STEPS[face][0] * .4375;
+            double endZ = .5 + STEPS[face][2] * .4375;
+            mesh.box(new double[]{.4375, 0, .4375}, new double[]{.5625, bottom, .5625}, ALL_FACES, Material.STEELWORK);
+            mesh.box(new double[]{Math.min(.4375, endX), bottom, Math.min(.4375, endZ)},
+                    new double[]{Math.max(.5625, endX), top, Math.max(.5625, endZ)}, ALL_FACES, Material.STEELWORK);
+            return mesh.cell(0, 0, 0);
+        }
+        return List.of();
+    }
+
+    /** Box-section column with a base plate on the lowest block. Only the sides of continuous columns are exposed. */
+    public static List<Mesh.Polygon> exchangerStationPost(boolean base, RenderDetail detail) {
+        var mesh = new Mesh(detail);
+        if (base) supportBox(mesh, EXCHANGER_BASE_HALF_WIDTH, 0, EXCHANGER_BASE_HEIGHT, ALL_FACES);
+        supportBox(mesh, EXCHANGER_POST_HALF_WIDTH, base ? EXCHANGER_BASE_HEIGHT : 0, 1, ALL_FACES & ~(TOP | BOTTOM));
+        return mesh.cell(0, 0, 0);
+    }
+
+    /** The tall station post ends in a broad shoe under the horizontal pipe. */
+    public static List<Mesh.Polygon> exchangerStationShoe(Key key, RenderDetail detail) {
+        if (key.connected(DOWN)) return List.of();
+        int horizontal = key.connections() & ~(1 << DOWN | 1 << UP);
+        if (horizontal == 0) return List.of();
+        var mesh = new Mesh(detail);
+        double top = .54 - PipeSizes.outsideOf(key.outside()) / 2;
+        double flange = top - Math.min(1 / 16.0, top / 2);
+        supportBox(mesh, EXCHANGER_POST_HALF_WIDTH, 0, flange, ALL_FACES & ~(TOP | BOTTOM));
+        supportBox(mesh, 3 / 16.0, flange, top, ALL_FACES);
+        return mesh.cell(0, 0, 0);
+    }
+
+    /** A ground-level pedestal supporting a paired exchanger's valve or terminal flange. */
+    public static List<Mesh.Polygon> exchangerStationFoot(Key key, RenderDetail detail) {
+        double radius = PipeSizes.outsideOf(key.outside()) / 2;
+        double stem = Math.min(.10, .55 * radius);
+        var mesh = new Mesh(detail);
+        supportBox(mesh, EXCHANGER_BASE_HALF_WIDTH, 0, EXCHANGER_BASE_HEIGHT, ALL_FACES);
+        supportBox(mesh, stem, EXCHANGER_BASE_HEIGHT, .43, ALL_FACES & ~(TOP | BOTTOM));
+        supportBox(mesh, stem + 1 / 16.0, .43, .48, ALL_FACES);
+        return mesh.cell(0, 0, 0);
+    }
+
+    private static void supportBox(Mesh mesh, double halfWidth, double bottom, double top, int faces) {
+        mesh.box(new double[]{.5 - halfWidth, bottom, .5 - halfWidth},
+                new double[]{.5 + halfWidth, top, .5 + halfWidth}, faces, Material.STEELWORK);
     }
 
     private static void pipe(Mesh m, Key key) {
@@ -279,32 +357,31 @@ public final class LineGeometry {
     }
 
     /**
-     * The ends of an elbow from face {@code a} to face {@code b} and its bend radius: 1.5 OD, less where end fittings take
-     * room (reducers shorten to a texel first); 0 where not even a bend of about one radius fits.
+     * The tangent distance of a centred quarter bend, reserving the length of each fitted end.
      */
     static double bend(End ea, End eb, double od) {
-        double bend = Math.min(1.5 * od, Math.min(.5 - ea.tail(), .5 - eb.tail()));
-        return bend < 1.05 * od / 2 ? 0 : bend;
+        return Math.min(1.5 * od, .5 - Math.max(ea.tail(), eb.tail()));
     }
 
-    /** {@code end} with its reducer shortened (to a texel at least) so its fittings take at most {@code room}. */
+    /** Keep the mating plate full thickness. Prefer a shorter reducer, then shorten the straight weld neck
+     * and reducer together where necessary. Both meet the original end diameters. */
     static End fit(End end, double room) {
-        if (end.tail() <= room || end.reducer() == 0) return end;
-        double reducer = Math.max(1 / 16.0, end.reducer() - (end.tail() - room));
-        return new End(end.outside(), end.flange(), reducer, end.tail() - end.reducer() + reducer, end.joined());
+        double plate = end.flange() ? PipeSizes.flangeThickness(end.outside()) : 0;
+        if (end.tail() <= room || room <= plate + EPS) return end;
+        double neck = end.tail() - end.reducer() - plate;
+        double available = room - plate;
+        double reducer = Math.min(end.reducer(), Math.max(1 / 16.0, available - neck));
+        if (neck + reducer > available) reducer *= available / (neck + reducer);
+        return new End(end.outside(), end.flange(), reducer, room, end.joined());
     }
 
-    /** A long-radius elbow from face {@code a} to face {@code b}, or a ball corner where the fittings leave no room for it. */
+    /** A tangent quarter bend between the pipe's fittings. */
     private static void elbow(Mesh m, Key key, int a, int b, double od, int sides) {
+        End ea = end(key, a, od), eb = end(key, b, od);
         double r = od / 2, room = .5 - 1.05 * r;
-        End ea = fit(end(key, a, od), room), eb = fit(end(key, b, od), room);
+        ea = fit(ea, room);
+        eb = fit(eb, room);
         double bend = bend(ea, eb, od);
-        if (bend == 0) {
-            ball(m, od, sides);
-            arm(m, a, 0, od, ea, ref(a), sides, true);
-            arm(m, b, 0, od, eb, ref(b), sides, true);
-            return;
-        }
         double[] da = step(a), db = step(b);
         var origin = new double[]{.5 + bend * (da[0] + db[0]), .5 + bend * (da[1] + db[1]), .5 + bend * (da[2] + db[2])};
         // Angle 0 at the tangent point on arm a (towards -b), sweeping a quarter turn to the tangent point on arm b.
@@ -329,6 +406,7 @@ public final class LineGeometry {
 
     /** {@link #arm} along the line through {@code origin}, a point half a block in from face {@code i}. */
     static void arm(Mesh m, double[] origin, int i, double from, double od, End end, double[] ref, int sides, boolean closed) {
+        boolean previousRun = m.run(true);
         var f = new Frame(origin, step(i), ref);
         double r = od / 2, z = Math.max(from, .5 - end.tail());
         double body = end.flange() ? .5 - PipeSizes.flangeThickness(end.outside()) : .5;
@@ -342,6 +420,7 @@ public final class LineGeometry {
         if (end.flange()) flange(m, f, end.outside(), z, sides, end.joined());
         // A bare end meeting nothing (a rack lane's) is capped.
         else if (!end.joined()) m.annulus(f, 0, r, z, sides, 1, Material.PIPE);
+        m.run(previousRun);
     }
 
     /**
@@ -692,7 +771,9 @@ public final class LineGeometry {
     }
 
     private static void diverter(Mesh m, Key key, boolean actuator) {
+        boolean previousRun = m.run(true);
         pipe(m, key);
+        m.run(previousRun);
         double od = PipeSizes.outsideOf(key.outside()), rb = Math.clamp(.62 * od, .04, .3);
         int face = diverterSocketFace(key.facing()), n = Math.max(12, PipeSizes.sides(2 * rb));
         var f = frame(face, ref(face));

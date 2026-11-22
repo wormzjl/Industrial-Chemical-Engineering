@@ -7,6 +7,7 @@ import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -100,13 +101,21 @@ public final class EquipmentDeconstruction {
             BlockPos expected,
             int stamp) {
         var checked = checked(player, constructor, expected, stamp, true);
-        var level = player.serverLevel();
+        return remove(player, player.serverLevel(), checked);
+    }
+
+    /** Removes the already accepted target, using the world it was accepted in. */
+    public static int remove(ServerPlayer player, ServerLevel level, EquipmentStructure.Vessel vessel) {
+        return remove(player, level, checked(player, level, vessel, true));
+    }
+
+    private static int remove(ServerPlayer player, ServerLevel level, Checked checked) {
         var vessel = checked.vessel();
         for (var cell : ShapeRasterizer.fluidCells(vessel.shape()))
             if (level.getBlockEntity(vessel.origin().offset(cell.x(), cell.y(), cell.z()))
                     instanceof EquipmentShellBlockEntity shell)
                 shell.instruments().recoverOnBreak(!player.isCreative());
-        EquipmentStructure.dismantle(level, vessel);
+        EquipmentStructure.dismantle(level, vessel, !player.isCreative());
         return checked.cells();
     }
 
@@ -126,6 +135,11 @@ public final class EquipmentDeconstruction {
             BlockPos expected,
             int stamp,
             boolean breaking) {
+        return checked(player, constructor, constructor.design().placement(), expected, stamp, breaking);
+    }
+
+    public static Checked checked(ServerPlayer player, EquipmentConstructorBlockEntity constructor,
+                                  VesselPlacement placement, BlockPos expected, int stamp, boolean breaking) {
         var level = player.serverLevel();
         var at = constructor.getBlockPos();
         if (constructor.getLevel() != level
@@ -134,9 +148,17 @@ public final class EquipmentDeconstruction {
                 || !player.mayBuild()
                 || player.distanceToSqr(at.getCenter()) > 64
                 || !level.mayInteract(player, at)) throw new IllegalStateException("not_editable");
-        var vessel = target(level, at, constructor.facing(), constructor.design().placement());
+        var vessel = target(level, at, constructor.facing(), placement);
         if (vessel == null || !vessel.origin().equals(expected) || stamp(vessel) != stamp)
             throw new IllegalStateException("changed");
+        return checked(player, level, vessel, breaking);
+    }
+
+    /** Verifies the captured target again without consulting the current constructor draft or menu. */
+    public static Checked checked(ServerPlayer player, ServerLevel level, EquipmentStructure.Vessel vessel, boolean breaking) {
+        var controller = vessel.controller();
+        if (!level.hasChunkAt(controller)) throw new IllegalStateException("unloaded");
+        if (!vessel.equals(EquipmentStructure.find(level, controller))) throw new IllegalStateException("changed");
         var layout = ShapeRasterizer.layout(vessel.shape());
         int count = 0;
         for (var cells : List.of(layout.shell(), layout.interior()))
@@ -161,6 +183,18 @@ public final class EquipmentDeconstruction {
                                         .isCanceled()) throw new IllegalStateException("protected");
                 count++;
             }
+        if (breaking && vessel.shape().exchangerBypass().fitted()) {
+            var world = com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.find(level.getServer()).orElse(null);
+            if (world != null) for (var owned : EquipmentBypass.ownedCells(level, world, vessel).entrySet()) {
+                var position = owned.getKey();
+                if (!level.hasChunkAt(position)) throw new IllegalStateException("unloaded");
+                if (!EquipmentBypass.standsAt(level, position, owned.getValue())) continue;
+                if (!level.mayInteract(player, position) || net.neoforged.neoforge.common.CommonHooks.fireBlockBreak(
+                        level, player.gameMode.getGameModeForPlayer(), player, position, level.getBlockState(position)).isCanceled())
+                    throw new IllegalStateException("protected");
+                count++;
+            }
+        }
         return new Checked(vessel, count);
     }
 }

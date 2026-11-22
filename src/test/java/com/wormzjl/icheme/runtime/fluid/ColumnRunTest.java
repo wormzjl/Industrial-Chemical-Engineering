@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.SplitTable;
@@ -537,37 +538,61 @@ class ColumnRunTest {
         world.runTo(1500);
         assertEquals(4,world.ledger.column(unit).station(Port.DRAW,3).account().total());
         assertTrue(world.ledger.column(unit).totals().taken().total()>0,"the column runs");
-        assertTrue(r.ops().view(unit,world.coordinator.now(),valve->.5).streams().stream().noneMatch(s->s.port()==Port.DRAW));
+        assertTrue(r.ops().view(unit,world.coordinator.now()).streams().stream().noneMatch(s->s.port()==Port.DRAW));
     }
     @Test void aCondenserTemperatureMustBeFinite() {
         assertThrows(IllegalArgumentException.class,()->new Setpoints(.5,.5,Double.POSITIVE_INFINITY,1,0,new double[0],new double[0],new double[0]));
     }
     /**
      * The Operation tab's view (C7, plan section 13) is a read of the run's last cycle: reading it again reads the same and
-     * changes no fact or state; it gives each port's rate over that cycle, the feed's temperature on the table's slope, the
-     * valve openings it is handed, and the condenser duty booked against the table's.
+     * changes no fact or state. It gives each port's rate over that cycle, the feed's temperature on the table's slope,
+     * and the condenser duty booked against the table's.
      */
     @Test void theOperationViewIsAReadOfTheLastCycle() {
         var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
         world.runTo(3000);
         var before=world.ledger.column(unit);var last=ops.last(unit);long now=world.coordinator.now();
-        var view=ops.view(unit,now,valve->.5);
-        assertEquals(view,ops.view(unit,now,valve->.5),"a read again reads the same");
+        var view=ops.view(unit,now);
+        assertEquals(view,ops.view(unit,now),"a read again reads the same");
         assertSame(before,world.ledger.column(unit),"a read changes no fact or state");
         assertSame(last,ops.last(unit));
         assertTrue(view.running()&&view.editable()&&view.solve()!=null,view.toString());
         var feed=view.streams().stream().filter(s->s.port()==Port.FEED).findFirst().orElseThrow();
         assertEquals(last.feed().total()/5,feed.rate(),1e-12);
-        assertEquals(.5,feed.opening());
+        assertEquals(before.setpoints().feedRate(),feed.targetRate(),0);
+        assertTrue(Double.isNaN(feed.targetMassRate()),"the synthetic unit has no saved design composition");
+        assertFalse(feed.targetExpected());
         assertTrue(feed.temperature()>250&&feed.temperature()<450,"the feed's temperature on the table's slope: "+feed.temperature());
         var product=view.streams().stream().filter(s->s.port()==Port.DISTILLATE).findFirst().orElseThrow();
         assertEquals(last.products().getFirst().total()/5,product.rate(),1e-12);
+        assertTrue(product.targetExpected());
+        assertEquals(feed.targetRate(),product.targetRate(),1e-12,"the one-product split takes all the reference feed");
         assertTrue(product.held()>0,"the outlet's buffer holds product: "+product.held());
         var condenser=view.duties().getFirst();
         assertEquals(com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.CONDENSER,condenser.kind());
         assertEquals(last.condenser()/5,condenser.booked(),1e-9*Math.abs(condenser.booked()));
+        var components=world.model.components();
+        double[] weights=world.model.molecularWeights();
+        int water=components.indexOf(SplitTable.WATER), other=water==0?1:0;
+        var design=new ColumnOperatingPoint("test:column","",List.of(components.get(other),SplitTable.WATER),List.of(1.0,3.0),
+                490,150_000,500,320,1,0,List.of(),List.of(),List.of()).withHydraulics(
+                new ColumnOperatingPoint.DesignHydraulics(2,18_300,.72,4));
+        var withDesign=ops.view(unit,now,design,2);
+        var designedFeed=withDesign.streams().getFirst();
+        assertEquals(feed.targetRate()*(weights[other]+3*weights[water])/4,designedFeed.targetMassRate(),1e-12);
+        assertEquals(feed.massRate(),designedFeed.massRate(),0,"the design composition does not affect the actual rate");
+        var feedComposition=withDesign.compositions().stream()
+                .filter(s->s.kind()==OperationView.CompositionKind.FEED).findFirst().orElseThrow();
+        var productComposition=withDesign.compositions().stream()
+                .filter(s->s.kind()==OperationView.CompositionKind.DISTILLATE).findFirst().orElseThrow();
+        assertEquals(List.of(new OperationView.Fraction(com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.NITROGEN,1,1)),feedComposition.fractions());
+        assertEquals(feedComposition.fractions(),productComposition.fractions(),"the booked product carries the same nitrogen");
+        assertEquals(18_300,withDesign.trays().designDrop(),0);
+        assertEquals(.72,withDesign.trays().designFlood(),0);
+        assertEquals(4,withDesign.trays().designTray());
+        assertTrue(Double.isNaN(ops.view(unit,now,design,2.5).trays().designDrop()),"a different built diameter has no design comparison");
         world.ledger.column(before.withStations(false,before.stations().stream().map(s->s.withDevice(0)).toList()));
-        assertEquals(com.wormzjl.icheme.science.plant.column.OperationView.Phase.STOPPED,ops.view(unit,now,valve->.5).phase(),"a stopped unit reads stopped");
+        assertEquals(OperationView.Phase.STOPPED,ops.view(unit,now).phase(),"a stopped unit reads stopped");
     }
     /**
      * The determinism gate (plan section 9): the same world with its jobs completing three ticks later books the same feed,
@@ -797,9 +822,28 @@ class ColumnRunTest {
         // The steam inlet is demanded at the accepted ratio, not the refused one.
         var level=run.levels.get(r.feed()+2).peekLast();
         assertEquals(s.feedRate()*.2,level.rate(),1e-12,"the accepted steam ratio");
-        var view=r.ops().view(r.unit(),world.ledger.onlineTick(),v->Double.NaN);
+        var view=r.ops().view(r.unit(),world.ledger.onlineTick());
         assertNotNull(view.accepted(),"the accepted set points beside the requested ones");
         assertEquals(1,view.accepted().refluxRatio());assertEquals(2,view.setpoints().refluxRatio());
+        var steam=view.streams().stream().filter(port->port.port()==Port.STEAM).findFirst().orElseThrow();
+        var product=view.streams().stream().filter(port->port.port()==Port.DISTILLATE).findFirst().orElseThrow();
+        double[] weights=world.model.molecularWeights();
+        double waterWeight=weights[world.model.components().indexOf(SplitTable.WATER)];
+        assertEquals(s.feedRate()*.4,steam.targetRate(),1e-12,"the comparison shows the requested ratio");
+        assertEquals(steam.targetRate()*waterWeight,steam.targetMassRate(),1e-12);
+        var productComponents=run.last.products().getFirst().moles();
+        assertTrue(productComponents[world.model.components().indexOf(SplitTable.WATER)]>0,"the product contains steam water");
+        double productMass=0,referenceFeedWeight=0;
+        var fractions=kept.reference().feedFractions();
+        for(int c=0;c<weights.length;c++) {
+            productMass+=productComponents[c]*weights[c];
+            referenceFeedWeight+=fractions[c]*weights[c];
+        }
+        double acceptedSteamRatio=kept.reference().steamRatios()[0];
+        assertEquals(productMass/run.lastSeconds,product.massRate(),1e-12,"actual uses the complete mixed product account");
+        assertEquals(s.feedRate()*(1+acceptedSteamRatio),product.targetRate(),1e-12);
+        assertEquals(s.feedRate()*(referenceFeedWeight+acceptedSteamRatio*waterWeight),product.targetMassRate(),1e-12,
+                "the expected mixed product uses the accepted reference steam");
         // Other values: one solve, which applies, and the refusal goes.
         f.fail=j->false;var v=world.ledger.column(r.unit());
         world.ledger.column(v.withSetpoints(new Setpoints(s.designFeedRate(),s.feedRate(),s.condenserTemperature(),3,s.reboilerPerFeed(),new double[]{.4},s.drawsPerFeed(),s.pumparoundsPerFeed())));
@@ -807,7 +851,7 @@ class ColumnRunTest {
         assertEquals(2,f.asked(DriftBands.Trigger.SETPOINT).size(),"the new values solved once");
         assertEquals(3,r.ops().run(r.unit()).table.reference().setpoints().refluxRatio());
         assertFalse(r.ops().status(r.unit()).contains("failed"),r.ops().status(r.unit()));
-        assertNull(r.ops().view(r.unit(),world.ledger.onlineTick(),x->Double.NaN).accepted(),"accepted and requested agree");
+        assertNull(r.ops().view(r.unit(),world.ledger.onlineTick()).accepted(),"accepted and requested agree");
     }
     /**
      * A refused drift state is not solved again while the state taken stays inside its bands, and is solved once outside them
@@ -963,6 +1007,10 @@ class ColumnRunTest {
         var g=new Fake(0);g.world=again;g.model=again.model;
         var ops=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model);
         ops.solves(g);again.coordinator.ports(ops);ops.refresh();
+        var restored=ops.view(r.unit(),again.ledger.onlineTick());
+        assertEquals(OperationView.Solve.Route.RESTORED,restored.solve().route());
+        assertEquals((again.ledger.onlineTick()-saved.columns().get(r.unit()).state().applied())/20d,restored.solve().age(),0,
+                "age starts at the accepted tick");
         assertNotNull(ops.run(r.unit()).table,"the saved table at once");
         g.runTo(again.ledger.onlineTick()+1000);
         assertTrue(g.asked(DriftBands.Trigger.START).isEmpty(),"no start solve: "+g.jobs);
@@ -1412,12 +1460,14 @@ class ColumnRunTest {
         airSurface=40;
         var r=rig(0);r.world().runTo(3000);
         String status=r.ops().status(r.unit());var last=r.ops().last(r.unit());
-        var fans=r.ops().view(r.unit(),r.world().ledger.onlineTick(),d->Double.NaN).duties().stream().filter(d->d.kind()==com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.FANS).findFirst().orElseThrow();
+        var view=r.ops().view(r.unit(),r.world().ledger.onlineTick());
+        var fans=view.duties().stream().filter(d->d.kind()==OperationView.DutyKind.FANS).findFirst().orElseThrow();
         double speed=r.ops().run(r.unit()).table.fans(40,last.feedMoles()/CYCLE_SECONDS);
         System.out.printf(Locale.ROOT,"U2_FANS speed=%.4f booked=%.1f W solved=%.1f W | %s%n",speed,fans.booked(),fans.solved(),status);
         assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),status);
         assertTrue(speed>0&&speed<1,"the fans run below full speed: "+speed);
         assertEquals(com.wormzjl.icheme.science.equipment.HeatSides.fanPower(40,speed),fans.booked(),1e-9*fans.booked());
+        assertEquals(last.condenser()/CYCLE_SECONDS,view.airCondenser().dutyWatts(),0,"the air duty is thermal cooling, apart from fan power");
         assertEquals(.4,r.ops().run(r.unit()).table.fans(40,.5),1e-12,"40 % of full speed at the set feed");
         assertEquals(com.wormzjl.icheme.science.equipment.HeatSides.fanPower(40,1)*.4*.4*.4,fans.solved(),1e-9*fans.solved(),"the power by the cube of the speed");
         assertTrue(status.contains(String.format(Locale.ROOT,"air fans %.0f %%",100*speed)),status);
@@ -1735,7 +1785,7 @@ class ColumnRunTest {
                 assertEquals(.82*set,booked,.06*Math.abs(set),"a tenth of the surface takes what its wall moves, about 82 % of the duty");
                 assertEquals(booked,duty,DriftBands.PUMPAROUND*Math.abs(duty),"the table within the band of what the cooler takes");
                 // The Operation tab (package 4): the pumparound's duty taken beside the duty its set point asks at the set feed.
-                var pa=r.ops().view(r.unit(),r.world().ledger.onlineTick(),d->Double.NaN).duties().stream().filter(d->d.kind()==com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.PUMPAROUND).findFirst().orElseThrow();
+                var pa=r.ops().view(r.unit(),r.world().ledger.onlineTick()).duties().stream().filter(d->d.kind()==OperationView.DutyKind.PUMPAROUND).findFirst().orElseThrow();
                 assertEquals(set*.5,pa.solved(),1e-9,"asked: the set point at the set 0.5 mol/s");
                 assertEquals(booked*last.feedMoles()/ColumnOperation.CYCLE_TICKS*20,pa.booked(),1e-9*Math.abs(pa.booked()),"taken: what the last cycle booked");
             }
@@ -1787,8 +1837,11 @@ class ColumnRunTest {
         assertTrue(u.wallLoss()>0,"the solids wear the wall");
         assertEquals(com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),share),ops.run(unit).wallRate,1e-12,"no corrosion part: only the solids'");
         if(com.wormzjl.icheme.science.integrity.ColumnWear.fouled(u.trayFouling()))assertNotNull(Condition.find(ops.conditions(unit),Condition.TRAYS_FOULED));
-        var view=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN);
+        var view=ops.view(unit,world.ledger.onlineTick());
         assertEquals(u.trayFouling(),view.wear().fouling(),0);assertEquals(Metallurgy.CARBON_STEEL,view.wear().material());
+        assertEquals(1,view.trays().flood(),1e-12,"the published load reaches the effective fouled capacity");
+        assertEquals(ops.drop(unit),view.trays().drop(),1e-12,"the total drop uses the last cycle's feed");
+        assertTrue(Double.isNaN(view.trays().designFlood()),"the running table provides no clean design result");
     }
 
     /**

@@ -47,10 +47,22 @@ class HeatPresentationTest {
 
     /** A source over fixed registrations, one island for side 10, lines and the views of the parts' devices. */
     private HeatPresentation.Source source(Map<Long,WorldTopologyLedger.Registration> registrations,IslandCoordinator.Snapshot island,Map<Long,FluidWorldAuthority.Lines> lines,Map<Long,FluidView> views) {
+        return sourceBySide(registrations,island==null?Map.of():Map.of(10L,island),lines,views);
+    }
+
+    private HeatPresentation.Source sourceBySide(Map<Long,WorldTopologyLedger.Registration> registrations,Map<Long,IslandCoordinator.Snapshot> islands,Map<Long,FluidWorldAuthority.Lines> lines,Map<Long,FluidView> views) {
+        return sourceBySide(registrations,islands,lines,views,Map.of(),Map.of());
+    }
+
+    private HeatPresentation.Source sourceBySide(Map<Long,WorldTopologyLedger.Registration> registrations,
+            Map<Long,IslandCoordinator.Snapshot> islands,Map<Long,FluidWorldAuthority.Lines> lines,Map<Long,FluidView> views,
+            Map<Long,ExchangerTrim> trims,Map<Long,List<PhysicalFluidTopology.View>> pipes) {
         return new HeatPresentation.Source() {
             @Override public WorldTopologyLedger.Registration registration(long id){return registrations.get(id);}
-            @Override public IslandCoordinator.Snapshot island(long device){return device==10?island:null;}
+            @Override public IslandCoordinator.Snapshot island(long device){return islands.get(device);}
             @Override public FluidWorldAuthority.Lines lines(long side){return lines.get(side);}
+            @Override public ExchangerTrim trim(long side){return trims.get(side);}
+            @Override public List<PhysicalFluidTopology.View> pipeViews(long device){return pipes.getOrDefault(device,List.of());}
             @Override public WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position){
                 for(var r:registrations.values())if(r.device().position().equals(position))return r;return null;
             }
@@ -59,6 +71,59 @@ class HeatPresentationTest {
             @Override public double portPressure(PassiveNetwork.Reservoir node,PassiveNetwork.PhasePort port){return node.state().pressure()+PortStreams.portHead(model,node,port,node.state());}
         };
     }
+
+    @Test
+    void furnacePortsAppearOnlyAfterEachCoilsOwnAcceptedInterval() {
+        var convection = new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.CONVECTION, 20, 11);
+        var radiant = new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT, 30, 10);
+        var registrations = Map.of(10L, registration(side(10, STUB, convection)),
+                11L, registration(side(11, STUB, radiant)));
+        var convectionView = new FluidView.Heat("FIRED_HEATER", "CONVECTION", true, 320, 0,
+                null, null, 0.0, 570.0, null, null);
+        var radiantView = new FluidView.Heat("FIRED_HEATER", "RADIANT", true, 450, 0,
+                null, null, 0.0, 570.0, null, null);
+
+        var cold = furnaceInterval(10, 5, 0, 310);
+        var hot = furnaceInterval(11, 11, -2, 430);
+        var pending = new IslandCoordinator.Snapshot(10, 0, cold.graph(), cold.clock(), Optional.empty(), "READY");
+        var beforeAcceptance = sourceBySide(registrations, Map.of(10L, pending, 11L, hot), Map.of(), Map.of());
+        var first = HeatPresentation.complete(convectionView, 10, convection, null, beforeAcceptance);
+        assertNull(first.port("CONVECTION_INLET"));
+        assertNull(first.port("CONVECTION_OUTLET"));
+        assertEquals(-2, first.port("RADIANT_INLET").massFlow());
+        assertEquals(450, first.port("RADIANT_OUTLET").temperature(), 1e-10);
+
+        var accepted = sourceBySide(registrations, Map.of(10L, cold, 11L, hot), Map.of(), Map.of());
+        var fromConvection = HeatPresentation.complete(convectionView, 10, convection, null, accepted);
+        var fromRadiant = HeatPresentation.complete(radiantView, 11, radiant, null, accepted);
+        assertEquals(4, fromConvection.ports().size());
+        assertEquals(4, fromRadiant.ports().size());
+        for (var port : fromConvection.ports()) {
+            var samePort = fromRadiant.port(port.role());
+            assertEquals(port.massFlow(), samePort.massFlow());
+            assertEquals(port.temperature(), samePort.temperature());
+        }
+        assertEquals(0, fromRadiant.port("CONVECTION_INLET").massFlow());
+        assertEquals(330, fromRadiant.port("CONVECTION_OUTLET").temperature(), 1e-10);
+
+        var noRadiantIsland = sourceBySide(registrations, Map.of(10L, cold), Map.of(), Map.of());
+        var missing = HeatPresentation.complete(radiantView, 11, radiant, null, noRadiantIsland);
+        assertNull(missing.port("RADIANT_INLET"));
+        assertEquals(0, missing.port("CONVECTION_INLET").massFlow());
+    }
+
+    private IslandCoordinator.Snapshot furnaceInterval(long device, double seconds, double flow, double inletTemperature) {
+        var inlet = new PassiveNetwork.Reservoir(device, 0, water(inletTemperature, 120_000));
+        var outlet = new PassiveNetwork.Reservoir(device + 100, 0, water(inletTemperature + 20, 100_000));
+        var pipe = new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(device), 0, 1, List.of(STUB),
+                new FlowControl.Passive());
+        var graph = new PassiveNetwork(List.of(inlet, outlet), List.of(pipe));
+        var result = new PassiveIntervalSolver.Result(graph, seconds, new double[]{flow}, 1, 0, 0,
+                List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[]{0}, new double[]{flow}, List.of());
+        return new IslandCoordinator.Snapshot(device, 0, graph, new IslandClock.Snapshot(400, 400, 0, 100),
+                Optional.of(result), "FULL");
+    }
+
     private static WorldTopologyLedger.Registration registration(PhysicalFluidTopology.Device device){return new WorldTopologyLedger.Registration(device,FluidDeviceSpec.water(),1);}
 
     @Test void acceptedPortVolumesAreRatesAtTheSameDensityAsTheirMassFlow(){
@@ -97,51 +162,75 @@ class HeatPresentationTest {
         assertNull(shown.lines(),"an air cooler has no lines");
     }
 
-    /**
-     * An exchanger's tube side held at an outlet temperature asks for a bypass: its lines list the three parts the design asks
-     * for, each in its report's state, a tee with its temperature and the valve with its flow. On complete lines the bypass
-     * valve acts, its effort the share of the side's feed it passes; on lines not complete the internal bypass acts. The
-     * shell side's ports are listed too, empty while its island has not been read.
-     */
-    @Test void anExchangersLinesCarryEachPartsStateAndStream() {
-        var tube=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.TUBE,DEFINITION.area(),11).withControl(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,330,0,0));
-        var shell=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,DEFINITION.area(),10);
-        var island=bay(new HeatUnit(HeatSides.Unit.AIR_COOLER,HeatSides.Side.PROCESS,DEFINITION.area(),0));var graph=island.graph();
-        var own=graph.pipes().stream().filter(p->p.id()==PhysicalFluidTopology.sideIdentity(10)).findFirst().orElseThrow();
-        double through=island.lastResult().orElseThrow().averageMassFlows()[graph.pipes().indexOf(own)];
-        var registrations=new HashMap<Long,WorldTopologyLedger.Registration>();
-        registrations.put(10L,registration(side(10,DEFINITION.passage(),tube)));
-        registrations.put(11L,registration(side(11,DEFINITION.passage(),shell)));
-        registrations.put(50L,registration(plain(50,12,0,10,Kind.PIPE)));registrations.put(51L,registration(plain(51,13,0,10,Kind.PIPE)));registrations.put(52L,registration(plain(52,14,0,10,Kind.PIPE)));
-        var tee=new FluidView.State(130_000,358.15,1e-3,1,new double[]{1e-3,0,0},new double[3][model.componentCount()],com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,1e-3);
-        var views=Map.of(50L,new FluidView(50,1,0,0,"FULL",tee,0,List.of()),51L,new FluidView(51,1,0,0,"FULL",null,2.0,List.of()),52L,new FluidView(52,1,0,0,"FULL",tee,0,List.of()));
-        long a=net.minecraft.core.BlockPos.asLong(12,0,10),b=net.minecraft.core.BlockPos.asLong(13,0,10),c=net.minecraft.core.BlockPos.asLong(14,0,10);
-        var slots=List.of(new AssemblyReport.SlotReport(ExchangerBlueprint.EXCHANGER,AssemblyReport.State.OK,0,AssemblyReport.NONE,""),
-                new AssemblyReport.SlotReport(ExchangerBlueprint.inletTee(HeatSides.Side.TUBE),AssemblyReport.State.OK,a,AssemblyReport.NONE,""),
-                new AssemblyReport.SlotReport(ExchangerBlueprint.bypassValve(HeatSides.Side.TUBE),AssemblyReport.State.OK,b,AssemblyReport.NONE,""),
-                new AssemblyReport.SlotReport(ExchangerBlueprint.outletTee(HeatSides.Side.TUBE),AssemblyReport.State.OK,c,AssemblyReport.NONE,""));
-        var view=new FluidView.Heat("EXCHANGER","TUBE",true,330,-1e6,null,null,null,null,null,.25);
-        var complete=HeatPresentation.complete(view,10,tube,own.heat(),source(registrations,island,Map.of(10L,new FluidWorldAuthority.Lines(FluidWorldAuthority.Lines.Status.COMPLETE,0,51,slots)),views));
-        assertEquals(List.of("TUBE_INLET","TUBE_OUTLET","SHELL_INLET","SHELL_OUTLET"),complete.ports().stream().map(FluidView.Port::role).toList());
-        assertNull(complete.port("SHELL_INLET").temperature(),"the shell's island is not read");
-        var lines=complete.lines();assertEquals("COMPLETE",lines.status());
-        assertEquals(List.of("tube_inlet_tee","tube_bypass_valve","tube_outlet_tee"),lines.parts().stream().map(FluidView.Part::slot).toList());
-        assertEquals(358.15,lines.part("tube_inlet_tee").temperature());assertNull(lines.part("tube_inlet_tee").massFlow());
-        assertEquals(2.0,lines.part("tube_bypass_valve").massFlow());assertNull(lines.part("tube_bypass_valve").temperature());
-        assertEquals("bypass_valve",complete.actuator());assertEquals(2/(2+through),complete.effort(),1e-12);
-        // Lines short of a part: the internal bypass acts, at the share it holds; the part missing in red, with its detail.
-        var missing=List.of(slots.get(1),new AssemblyReport.SlotReport(ExchangerBlueprint.bypassValve(HeatSides.Side.TUBE),AssemblyReport.State.MISSING,AssemblyReport.NONE,b,"terminal"));
-        var checked=HeatPresentation.complete(view,10,tube,own.heat(),source(registrations,island,Map.of(10L,new FluidWorldAuthority.Lines(FluidWorldAuthority.Lines.Status.CHECKED,2,0,missing)),views));
-        assertEquals("CHECKED",checked.lines().status());assertEquals(2,checked.lines().missing());
-        assertEquals("MISSING",checked.lines().part("tube_bypass_valve").state());assertEquals("terminal",checked.lines().part("tube_bypass_valve").detail());assertEquals(b,checked.lines().part("tube_bypass_valve").at());
-        assertEquals("NOT_VALIDATED",checked.lines().part("tube_outlet_tee").state(),"a slot the report does not hold");
-        assertEquals("bypass",checked.actuator());assertEquals(.25,checked.effort());
-        // The shell side, its own control off, still draws the tube side's lines; its status says it asks for none.
-        var fromShell=HeatPresentation.complete(new FluidView.Heat("EXCHANGER","SHELL",true,300,1e6,null,null,null,null,null,0.0),11,shell,null,
-                source(registrations,island,Map.of(10L,new FluidWorldAuthority.Lines(FluidWorldAuthority.Lines.Status.COMPLETE,0,51,slots)),views));
-        assertEquals("NONE",fromShell.lines().status());assertEquals(3,fromShell.lines().parts().size());assertEquals("OK",fromShell.lines().part("tube_bypass_valve").state());
-        assertEquals(List.of("SHELL_INLET","SHELL_OUTLET","TUBE_INLET","TUBE_OUTLET"),fromShell.ports().stream().map(FluidView.Port::role).toList());
-        // Neither side asks for lines: none.
-        assertNull(HeatPresentation.complete(view,10,tube.withControl(HeatUnit.Control.OFF),own.heat(),source(registrations,island,Map.of(),views)).lines());
+    @Test void fittedSidePublishesItsExactTieInSamplesAndSeparateNozzleSamplesFromEitherMenu() {
+        var policy=EquipmentShape.ExchangerBypass.TUBE_PAIRED;
+        var trim=new HeatUnit.Control(HeatUnit.Mode.OFF,0,0,.2);
+        var tube=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.TUBE,100,11).withExchangerBypass(policy).withTrim(trim);
+        var shell=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,100,10).withExchangerBypass(policy);
+        var registrations=Map.of(10L,registration(side(10,STUB,tube)),11L,registration(side(11,STUB,shell)));
+        var nodes=List.of(
+                new PassiveNetwork.Reservoir(10,0,water(300,140_000)),
+                new PassiveNetwork.Reservoir(70,0,water(360,120_000)),
+                new PassiveNetwork.Reservoir(30,0,water(298,150_000)),
+                new PassiveNetwork.Reservoir(36,0,water(348,110_000)),
+                new PassiveNetwork.Reservoir(31,0,water(298,148_000)),
+                new PassiveNetwork.Reservoir(1,0,water(297,155_000)),
+                new PassiveNetwork.Reservoir(2,0,water(290,100_000)),
+                new PassiveNetwork.Reservoir(32,0,water(298,148_000)));
+        var always=new FlowControl.Passive();
+        var graph=new PassiveNetwork(nodes,List.of(
+                new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(10),0,1,List.of(STUB),always),
+                new PassiveNetwork.Pipe(90,5,2,List.of(STUB),always),
+                new PassiveNetwork.Pipe(91,6,3,List.of(STUB),always),
+                new PassiveNetwork.Pipe(92,4,3,List.of(STUB),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,2,new UUID(1,2),0)),
+                new PassiveNetwork.Pipe(93,7,0,List.of(STUB),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,8,new UUID(1,3),0))));
+        var tubes=fittedInterval(graph,new double[]{8,10,-10,2,8});
+        var shells=furnaceInterval(11,5,12,410);
+        var tubeHeat=new FluidView.Heat("EXCHANGER","TUBE",true,360,0,null,null,null,null,null,0.0);
+        var shellHeat=new FluidView.Heat("EXCHANGER","SHELL",true,430,0,null,null,null,null,null,0.0);
+        var branches=Map.of(10L,new ExchangerTrim(30,WEST,36,EAST,31,true,32));
+        // Both compiled legs run into their tee; their signs in the publication still follow their nominal feed/product directions.
+        var views=Map.of(30L,List.of(new PhysicalFluidTopology.View(0,90,true,1,EAST)),
+                36L,List.of(new PhysicalFluidTopology.View(0,91,true,1,WEST)));
+        var source=sourceBySide(registrations,Map.of(10L,tubes,11L,shells),Map.of(),Map.of(),branches,views);
+        var fromTube=HeatPresentation.complete(tubeHeat,10,tube,null,source).exchanger();
+        var fromShell=HeatPresentation.complete(shellHeat,11,shell,null,source).exchanger();
+        for(var measured:List.of(fromTube,fromShell)) {
+            assertEquals(trim,measured.trim());
+            assertEquals(10,measured.tube().inlet().massFlow());
+            assertEquals(10,measured.tube().outlet().massFlow());
+            assertEquals(348,measured.tube().outlet().temperature(),1e-8);
+            assertEquals(110_000,measured.tube().outlet().pressure(),.01);
+            assertEquals(360,measured.tube().nozzleOutlet().temperature(),1e-8);
+            assertEquals(8,measured.tube().nozzleOutlet().massFlow());
+            assertEquals(2,measured.tube().bypassFlow());
+            assertEquals(.2,measured.tube().bypassShare());
+            assertEquals(1,measured.tube().valvePosition());
+            assertEquals(1,measured.tube().exchangerValvePosition());
+            assertNull(measured.shell().exchangerValvePosition());
+            assertEquals("FULLY_OPEN",measured.tube().trimStatus());
+            assertEquals(12,measured.shell().inlet().massFlow());
+            assertEquals(430,measured.shell().outlet().temperature(),1e-8);
+        }
+        var reversed=fittedInterval(graph,new double[]{-8,-10,10,-2,-8});
+        var reverseSource=sourceBySide(registrations,Map.of(10L,reversed),Map.of(),Map.of(),branches,views);
+        var backward=HeatPresentation.complete(tubeHeat,10,tube,null,reverseSource).exchanger().tube();
+        assertEquals("REVERSED",backward.trimStatus());
+        assertEquals(-10,backward.inlet().massFlow());
+        assertEquals(-2,backward.bypassFlow());
+        assertNull(backward.bypassShare());
+        var idleSource=sourceBySide(registrations,Map.of(),Map.of(),Map.of(),branches,views);
+        var idle=HeatPresentation.complete(tubeHeat,10,tube,null,idleSource).exchanger().tube();
+        assertEquals("UNAVAILABLE",idle.trimStatus());
+        assertNull(idle.outlet());
+        assertNull(idle.heatWatt());
     }
+
+    private static IslandCoordinator.Snapshot fittedInterval(PassiveNetwork graph,double[] flows) {
+        var result=new PassiveIntervalSolver.Result(graph,5,flows,1,0,0,List.of(),Map.of(),
+                List.of(FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.VALVE_OPEN,FlowControl.Mode.VALVE_OPEN),
+                new double[flows.length],flows,List.of());
+        return new IslandCoordinator.Snapshot(10,0,graph,new IslandClock.Snapshot(400,400,0,100),Optional.of(result),"FULL");
+    }
+
 }

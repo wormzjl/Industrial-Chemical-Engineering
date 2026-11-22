@@ -829,6 +829,8 @@ public final class Stills implements IslandCoordinator.Ports {
         replanned(pot);
         return null;
     }
+    /** The pot's saved settings and unit facts, before any controller override. */
+    public StillUnit unit(long pot) {return topology.still(pot);}
     /**
      * Still {@code pot}'s firing or reflux changed (its settings, or its controller's setpoints): its pot's and its burners'
      * islands read them at their next slice, and its column's next job, on the tick rule of {@link #submit}, takes them. (No

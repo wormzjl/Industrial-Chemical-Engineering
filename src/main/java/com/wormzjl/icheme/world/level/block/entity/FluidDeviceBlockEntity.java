@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.Positions;
 import net.minecraft.core.*;
@@ -56,7 +57,16 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     /** Client: the pipes with an open end, which the pipe laying tool marks while it is held. Client thread only; weak, as above. */
     private static final java.util.Set<FluidDeviceBlockEntity> CLIENT_OPEN_ENDS=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     public static java.util.List<FluidDeviceBlockEntity> clientOpenEnds(){return java.util.List.copyOf(CLIENT_OPEN_ENDS);}
-    private void trackOpenEnds(){if(level!=null&&level.isClientSide()){com.wormzjl.icheme.client.MoverSounds.track(this);if(openEnds()!=0)CLIENT_OPEN_ENDS.add(this);else CLIENT_OPEN_ENDS.remove(this);if(!name.isEmpty()&&nameable())CLIENT_NAMED.add(this);else CLIENT_NAMED.remove(this);}}
+    private static final java.util.Set<FluidDeviceBlockEntity> CLIENT_EXCHANGER_PORTS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    public static java.util.List<FluidDeviceBlockEntity> clientExchangerPorts() { return java.util.List.copyOf(CLIENT_EXCHANGER_PORTS); }
+
+    private void trackOpenEnds() {
+        if (level == null || !level.isClientSide()) return;
+        com.wormzjl.icheme.client.MoverSounds.track(this);
+        if (openEnds() != 0) CLIENT_OPEN_ENDS.add(this); else CLIENT_OPEN_ENDS.remove(this);
+        if (clientExchangerConnection > 0) CLIENT_EXCHANGER_PORTS.add(this); else CLIENT_EXCHANGER_PORTS.remove(this);
+        if (!name.isEmpty() && nameable()) CLIENT_NAMED.add(this); else CLIENT_NAMED.remove(this);
+    }
     /** Client: the named devices, whose tags the client draws (N1). Client thread only; weak, as above. */
     private static final java.util.Set<FluidDeviceBlockEntity> CLIENT_NAMED=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     public static java.util.List<FluidDeviceBlockEntity> clientNamed(){return java.util.List.copyOf(CLIENT_NAMED);}
@@ -67,6 +77,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
      */
     public int openEnds() {
         if(!(getBlockState().getBlock() instanceof FluidDeviceBlock block)||block.kind()!=TopologyCompiler.Kind.PIPE)return 0;
+        if (exchangerConnection() != ExchangerPipeConnection.ORDINARY) return 0;
         int connected=FluidDeviceBlock.connectionMask(getBlockState());
         int dangling=joints==PhysicalFluidTopology.ALL_FACES?0:joints&~connected;
         int dead=connected==0?3<<(getBlockState().getValue(FluidDeviceBlock.FACING).ordinal()&~1):Integer.bitCount(connected)==1?1<<(Integer.numberOfTrailingZeros(connected)^1):0;
@@ -89,9 +100,11 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
      * joint is flanged (a bit each: a line meeting equipment or a vessel nozzle), whether this pipe ends a spool, and where
      * the line met at each face leaves the face's centre ({@link LineGeometry.Key#offsets}; a transition pipe's), and the
      * line's primary paint (its pipe) and secondary paint (its flanges), each
-     * {@link com.wormzjl.icheme.science.equipment.Paint#BARE} when it has none.
+     * {@link com.wormzjl.icheme.science.equipment.Paint#BARE} when it has none, and the exposed exchanger
+     * terminal's role and outward face, if any.
      */
-    public record Drawn(double bore, long faces, int flanged, boolean spool, long offsets, int paint, int secondary) {
+    public record Drawn(double bore, long faces, int flanged, boolean spool, long offsets, int paint, int secondary,
+                        int stationFaces, boolean stationFoot, int exchangerTerminal) {
         public int face(Direction direction) {
             return (int) (faces >>> (7 * direction.ordinal()) & 127);
         }
@@ -103,6 +116,30 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     /** Bit of a face byte marking a flanged joint; the low seven bits hold the size code. */
     private static final int FLANGED = 128;
     private long identity;
+    /** Only a received update tag carries this copy. The world registry owns the pipe membership. */
+    private int clientExchangerConnection;
+    private int serverExchangerConnection = Integer.MIN_VALUE;
+
+    public int exchangerConnection() {
+        return exchangerConnectionCode();
+    }
+
+    private int exchangerConnectionCode() {
+        if (joints == PhysicalFluidTopology.ALL_FACES || kind() != TopologyCompiler.Kind.PIPE) return ExchangerPipeConnection.ORDINARY;
+        if (!(level instanceof ServerLevel server)) return clientExchangerConnection;
+        if (identity == 0) return ExchangerPipeConnection.ORDINARY;
+        if (serverExchangerConnection == Integer.MIN_VALUE && server.getServer().isSameThread()) {
+            var world = FluidWorldAuthority.find(server.getServer()).orElse(null);
+            if (world != null) serverExchangerConnection = world.exchangerPipeConnection(identity);
+        }
+        return serverExchangerConnection == Integer.MIN_VALUE ? ExchangerPipeConnection.ORDINARY : serverExchangerConnection;
+    }
+
+    /** A just-built package acquires registry ownership after its pipes get their identities. */
+    public void refreshExchangerConnection() {
+        serverExchangerConnection = Integer.MIN_VALUE;
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+    }
     private final com.wormzjl.icheme.runtime.instrument.Instrument.Metadata instruments=new com.wormzjl.icheme.runtime.instrument.Instrument.Metadata();
     @Override public com.wormzjl.icheme.runtime.instrument.Instrument.Metadata instruments(){return instruments;}
     private FluidView lastView;
@@ -205,6 +242,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
             bore=record.device().geometry().diameter();joints=record.device().joints();
             restatePaint(world,id);restateName(world,id);computeFaces();
         }
+        if (identity != id) serverExchangerConnection = Integer.MIN_VALUE;
         identity=id;com.wormzjl.icheme.runtime.instrument.InstrumentHosts.loaded(this);setChanged();
         if(level instanceof ServerLevel serverLevel){FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(w->w.deviceLoaded(id));level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);}
     }
@@ -275,6 +313,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     private void computeFaces() {
         if(level==null)return;
         boolean pipe=kind()==TopologyCompiler.Kind.PIPE;
+        var stationFace = ExchangerPipeConnection.face(exchangerConnection());
         offsets=0;
         for(var direction:Direction.values()) {
             int code=0;boolean flanged=false;
@@ -285,7 +324,13 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
                     // A pipe meets the next pipe's size (for its reducer), welded except at accessory fittings. At equipment both sides flange at the
                     // pipe's size, whatever it is (owner request 2026-10-21: nozzles and their flanges follow the pipe
                     // everywhere); two devices bolt together at the larger of their sizes.
-                    if(pipe&&otherPipe){code=PipeSizes.code(PipeSizes.outside(other.bore));flanged=FluidDeviceBlock.hasBoundaryFitting(getBlockState(),bore)||FluidDeviceBlock.hasBoundaryFitting(other.getBlockState(),other.bore);}
+                    if (pipe && otherPipe) {
+                        code = PipeSizes.code(PipeSizes.outside(other.bore));
+                        flanged = direction == stationFace
+                                || direction.getOpposite() == ExchangerPipeConnection.face(other.exchangerConnection())
+                                || FluidDeviceBlock.hasBoundaryFitting(getBlockState(), bore)
+                                || FluidDeviceBlock.hasBoundaryFitting(other.getBlockState(), other.bore);
+                    }
                     else{code=PipeSizes.code(PipeSizes.outside(pipe?bore:otherPipe?other.bore:Math.max(bore,other.bore)));flanged=true;}
                 } else if(pipe&&neighbour instanceof PipeRackBlockEntity rack) {
                     // A lane is welded to the pipe that continues it, at the lane's size (plan 5.2: no flanges at racks).
@@ -313,7 +358,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     private void released() {
         com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);
         if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
-        if(level!=null&&level.isClientSide()){CLIENT_GLASSES.remove(this);CLIENT_OPEN_ENDS.remove(this);CLIENT_NAMED.remove(this);com.wormzjl.icheme.client.SightGlassRenderer.forget(worldPosition);com.wormzjl.icheme.client.MoverSounds.forget(this);}
+        if(level!=null&&level.isClientSide()){CLIENT_GLASSES.remove(this);CLIENT_OPEN_ENDS.remove(this);CLIENT_EXCHANGER_PORTS.remove(this);CLIENT_NAMED.remove(this);com.wormzjl.icheme.client.SightGlassRenderer.forget(worldPosition);com.wormzjl.icheme.client.MoverSounds.forget(this);}
         if(identity!=0&&level instanceof ServerLevel serverLevel&&serverLevel.getServer().isSameThread())FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->world.deviceUnloaded(identity));
     }
     /** The engine's bucket hands over this device's view (the authority checked the identity); the block entity keeps it for server-side readers. */
@@ -368,13 +413,15 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     }
     @Override protected void loadAdditional(CompoundTag tag,HolderLookup.Provider registries){
         super.loadAdditional(tag,registries);instruments.read(tag);identity=tag.getLong("FluidIdentity");lastView=null;
+        serverExchangerConnection = Integer.MIN_VALUE;
         joints=readJoints(tag);paint=readPaint(tag);secondary=readSecondary(tag,paint);name=DeviceNames.read(tag,"pipe_compat at="+worldPosition.toShortString());
         if(tag.contains("Bore")){double read=tag.getDouble("Bore");if(read>0&&read<=com.wormzjl.icheme.science.equipment.PipeSizes.MAX_BORE)bore=read;}
         if(tag.contains("Faces")){var read=tag.getByteArray("Faces");if(read.length==6)for(int i=0;i<6;i++){int v=read[i]&255;faces[i]=(byte)(Math.min(64,v&127)|v&FLANGED);}}
         // Drawn state from the update tag only: ten bits a face, the bits past the six faces cleared.
         offsets=tag.getLong("Offsets")&(1L<<60)-1;
+        clientExchangerConnection = tag.getByte("PairedExchangerPort");
     }
-    @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries){var tag=new CompoundTag();instruments.write(tag);tag.putLong("FluidIdentity",identity);tag.putDouble("Bore",bore);tag.putByteArray("Faces",faces.clone());if(offsets!=0)tag.putLong("Offsets",offsets);writeLine(joints,paint,secondary,tag);DeviceNames.write(tag,name);return tag;}
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries){var tag=new CompoundTag();instruments.write(tag);tag.putLong("FluidIdentity",identity);tag.putDouble("Bore",bore);tag.putByteArray("Faces",faces.clone());if(offsets!=0)tag.putLong("Offsets",offsets);int station=exchangerConnectionCode();if(station!=0)tag.putByte("PairedExchangerPort",(byte)station);writeLine(joints,paint,secondary,tag);DeviceNames.write(tag,name);return tag;}
     @Override protected void clientGeometryChanged(){com.wormzjl.icheme.runtime.instrument.InstrumentHosts.loaded(this);trackOpenEnds();}
     public long lineOffsets(){return offsets;}
     /**
@@ -385,7 +432,14 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     @Override public ModelData getModelData() {
         long packed=0;int flanged=0;
         for(int i=0;i<6;i++){packed|=(long)(faces[i]&127)<<(7*i);if((faces[i]&FLANGED)!=0)flanged|=1<<i;}
-        var drawn=new Drawn(bore,packed,flanged,spoolEnd(),offsets,paint,secondary);
+        var face = ExchangerPipeConnection.face(clientExchangerConnection);
+        int terminalFaces = face == null ? 0 : 1 << face.ordinal();
+        boolean pairedTerminal = face != null;
+        boolean stationFoot = pairedTerminal || clientExchangerConnection == ExchangerPipeConnection.INTERNAL
+                && FluidDeviceBlock.hasPressureValve(getBlockState());
+        // The exposed arm remains visible before a plant line is laid.
+        int endFlanges = pairedTerminal ? terminalFaces : terminalFaces & ~FluidDeviceBlock.connectionMask(getBlockState());
+        var drawn=new Drawn(bore,packed,flanged | endFlanges,spoolEnd(),offsets,paint,secondary,terminalFaces,stationFoot,clientExchangerConnection);
         if(level!=null&&level.isClientSide()&&com.wormzjl.icheme.client.ValveTurns.CLIENT.apart(worldPosition.asLong()))
             return ModelData.builder().with(DRAWN,drawn).with(APART,true).build();
         return ModelData.of(DRAWN,drawn);

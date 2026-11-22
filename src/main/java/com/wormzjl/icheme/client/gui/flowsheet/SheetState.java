@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
@@ -253,8 +254,12 @@ public final class SheetState {
     public record Status(String text, int tone) {
     }
 
-    /** The status display: a run in hand, then the last run's result; {@code compact} leaves out the counts a small window has no room for. */
     public Status status(HeatControlColumn.Texts t, SheetUnits units, boolean compact) {
+        return status(t, units, compact, InformationDetail.NORMAL);
+    }
+
+    /** The status display: a run in hand, then the last run's result; {@code compact} leaves out the counts a small window has no room for. */
+    public Status status(HeatControlColumn.Texts t, SheetUnits units, boolean compact, InformationDetail detail) {
         String key = "flowsheet.status.";
         if (running != null) {
             String seconds = SheetUnits.number(1, running.seconds());
@@ -274,9 +279,9 @@ public final class SheetState {
         var warnings = by.getOrDefault(Note.Severity.WARNING, List.of());
         String time = SheetUnits.number(1, seconds);
         String head = switch (run.status()) {
-            case FAILED -> errors.isEmpty() ? t.get(key + "failed") : NoteText.text(errors.getFirst(), t, sheet, units);
+            case FAILED -> errors.isEmpty() ? t.get(key + "failed") : NoteText.text(errors.getFirst(), t, sheet, units, detail);
             case STOPPED -> t.get(key + "stopped");
-            case NOT_STEADY -> errors.isEmpty() ? t.get(key + "not_steady", results.passes()) : t.get(key + "not_steady_because", NoteText.text(errors.getFirst(), t, sheet, units));
+            case NOT_STEADY -> errors.isEmpty() ? t.get(key + "not_steady", results.passes()) : t.get(key + "not_steady_because", NoteText.text(errors.getFirst(), t, sheet, units, detail));
             case STEADY -> compact ? t.get(key + "steady_short", results.passes(), time)
                     : t.get(key + "steady", results.passes(), time, sheet.streams().size(), sheet.units().size(), SheetUnits.number(2, results.massGap()), SheetUnits.number(2, results.heatGap()));
         };
@@ -284,14 +289,14 @@ public final class SheetState {
         if (alone != null) {
             String unit = NoteText.subject(alone.unit(), sheet);
             head = switch (alone.status()) {
-                case FAILED -> t.get(key + "alone_failed", unit, alone.why() == null ? t.get(key + "failed") : NoteText.text(alone.why(), t, sheet, units));
+                case FAILED -> t.get(key + "alone_failed", unit, alone.why() == null ? t.get(key + "failed") : NoteText.text(alone.why(), t, sheet, units, detail));
                 case STOPPED -> t.get(key + "alone_stopped", unit);
                 default -> t.get(key + "alone", unit, SheetUnits.number(1, alone.seconds()));
             };
             tone = alone.status() == FlowsheetRun.Status.FAILED ? Palette.WARN : Palette.ACCENT;
         }
         if (!warnings.isEmpty()) {
-            String first = NoteText.text(warnings.getFirst(), t, sheet, units);
+            String first = NoteText.text(warnings.getFirst(), t, sheet, units, detail);
             head += " " + t.get(warnings.size() == 1 ? key + "warning" : key + "warnings", warnings.size(), first);
         }
         if (!stale.isEmpty()) {

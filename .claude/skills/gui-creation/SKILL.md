@@ -11,9 +11,9 @@ The owner's rules for every screen, from batch `documentation/2026-10-28-gui-too
 ## Workflow
 
 1. Read `documentation/2026-10-28-gui-toolkit/README.md` and `GUI_REVIEW.md` for the current state.
-2. Prototype first: draw the screen with `tools/heat-gui-renders/GuiPrototypes.java` (both doors, opened and scrolled
-   to the end) and show the owner. Where the choice is open, render two to four options side by side and let the
-   owner pick; build only the picked one.
+2. Prototype a new design with `tools/heat-gui-renders/GuiPrototypes.java` and show both themes, including the scrolled
+   ends. Where the owner has already approved the layout and asked to port it, reuse that layout and render the port
+   for verification. Show choices when the design itself is still open.
 3. Build the rows in a builder class with no Minecraft classes (as `HeatControlColumn`, `DeviceColumn`,
    `DialogColumns`, `ConstructorColumn`, `AssemblyColumn`, `CalculatorColumn`), so the gates and the render tool place
    the same rows the screen draws. A drawing with hit tests goes in its own Minecraft-free class (`AssemblyBlock`, `HeatFlowsheet`).
@@ -27,6 +27,7 @@ The steps for each kind of job are in `references/`. Read the one the job needs:
 | A prototype, an option sheet, a builder, a key, a page, a dialog, a device row, a drawing, the finish | `references/recipes.md` |
 | A press that changes something on the server | `references/server-actions.md` |
 | A page that does not fit, a screen's scale, a design height | `references/fit-and-scale.md` |
+| An equipment Overview, a process-port sample or a composition card | `references/equipment-overviews.md` |
 
 ## The kit (`client/gui/common/kit/`)
 
@@ -35,7 +36,7 @@ and `SkinField` hold Minecraft classes and belong to the screens.
 
 - `Column.place(rows, x, y, width, measure, Column.Metrics.COMPACT)`. Rows: `Group` (a framed function group under a
   plate), `Line`, `Paragraph`, `Choice` (a mark and a title, an action key), `Field` (an entry), `Reading` (a meter),
-  `Buttons` of `Button` (`latched` for a selector position, `soft` for a display key), `Bar`, `Split` (a share bar
+  `Buttons` of `Button` (`latched` for a mode position, `soft` for a display key), `Selector` (a two-position rotary control), `Bar`, `Split` (a share bar
   with one legend line a share), `Gap`, `Setting` (an LCD entry with − and + steppers before its box, for values the
   player steps; its box stays in line with the other entries).
 - `Skin`: `Skin.PLAIN` and `PanelSkin.LIGHT` / `PanelSkin.DARK` (the client's theme, `ClientConfig.skin()`).
@@ -61,11 +62,14 @@ and `SkinField` hold Minecraft classes and belong to the screens.
 ## The panel rules
 
 1. Function groups in frames under flat plates of one or two words. Sentences go to hovers, never on the door.
-2. A device that runs has an Off and On switch, then its target. Selector positions are latched. A reader sees the
-   switch latched, with nothing active. A latched key whose press has a meaning of its own still acts (the
+2. Mount an equipment's two-position operating switch directly on the panel using the shared rotary selector, then
+   show its target. A reader sees the selector at its current position. An editor sees their draft position, and the
+   amber pilot means the associated command is queued. Keep it interactive while a command is queued. A latched mode
+   key whose press has a meaning of its own still acts (the
    constructor's current kind opens its design; owner report 2026-10-28); `SkinButton` draws it latched.
-3. No cut text: wrap, stack buttons, keep units whole. No noise: no timestamps, no raw engine lines on the door, no
-   status said twice. The status is said once, on the message display; the engine's own line goes in its hover.
+3. Wrap labels and stack buttons to keep text legible. Break a long ratio unit at the slash when it can fit beside
+   its box. Keep the door free of timestamps, raw engine lines and
+   duplicate status. Show the status on the message display and the engine's own line in its hover.
 4. The door holds switches, set points and meters; the HMI glass (`Skin.well`) holds tables and drawings.
 5. What the player types is an LCD entry (`Column.Field`); what the plant reads is an LED meter (`Column.Reading`).
 6. Display keys (a unit, a basis) change what the screens show, not the plant: flat black keys (`soft`) in a tray
@@ -87,7 +91,7 @@ The owner reports what they see. Find the cause in the code before you change th
 
 | The owner says | Look at |
 | --- | --- |
-| "cut", "cannot read" | Rule 3: wrap, stack, keep units whole. Check a close call on a render: the tests' font is wider. |
+| "cut", "cannot read" | Rule 3: wrap labels and units, stack buttons. Check a close call on a render: the tests' font is wider. |
 | "align", "looks weird" | Alignment, below: boxes and units at one place. |
 | "too big", "should fit", "slider", "scale" | `references/fit-and-scale.md`. Scale before a new layout. |
 | "cannot click", "does nothing" | Is the key active? A latched key may still act (rule 2). Does `act` take its key? |
@@ -101,7 +105,9 @@ mean two things, ask. When a fix changes what the player sees, or rests on an as
 - In a column, every entry's and meter's box is `Column.BOX` (46 px) wide at one place in its row, and its unit sits
   after it in one place, `Column.UNIT` (23 px). Boxes and units stand in line down the whole column, whatever unit a
   row holds. Never size a box from its own unit or value.
-- A unit wider than its place (kmol/min, m³/min, kPa/m) is the label's last line ("Flow" over "kmol/min").
+- Keep units immediately after the value or entry, including long units such as kmol/min, m³/min and mm/y. Give the
+  column a shared unit slot large enough for those rows. Fit by widening the pane, wrapping the label, or reflowing
+  the panes at the compact width.
 - A group's labels stand all beside their boxes (two lines at most, words whole) or all above them. Never mix.
 - Buttons in a row share its width; where a text does not fit, every button of the row stacks to the full width.
 - Shared frame parts come from one layout class (`client/gui/common/FluidGuiLayout`: `footer`, `softKeys`, `tabs`,
@@ -111,8 +117,9 @@ mean two things, ask. When a fix changes what the player sees, or rests on an as
 
 ## Stable widgets
 
-- Rows with widgets (switches, set points, selectors, display keys) come before rows whose texts follow the plant
-  (levels, openings, readings). The screen then places widgets at a rebuild and the texts again each frame.
+- Keep the rows before a widget stable as values change. Controls usually precede live rows. Equipment Overview
+  accessory controls sit below the fixed Readings group. The screen places widgets at a rebuild and reads texts again
+  each frame.
 - A widget never moves while the plant's values change (`DeviceColumnTest.aWidgetKeepsItsSlotWhileTheReadingsChange`).
 - A warning that follows what the player types (no range, no size) is the column's last row, and the panel is sized
   for the rows with it, so neither the panel nor a widget moves while the player types (`DialogColumnsTest`).

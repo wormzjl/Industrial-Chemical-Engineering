@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
 
@@ -79,14 +80,15 @@ public final class ShapeRepair {
      */
     public record SavedOperating(String packageId, String assayId, List<String> components, double[] feed, double feedTemperature, double topPressure,
                                  double stageDrop, double condenserTemperature, double refluxRatio, double reboilerDuty, double[] steamFlows,
-                                 double[] steamTemperatures, double[] draws, double[] pumparoundDuties, List<String> pumparoundSplits) {
+                                 double[] steamTemperatures, double[] draws, double[] pumparoundDuties, List<String> pumparoundSplits,
+                                 @Nullable SavedHydraulics hydraulics) {
         public SavedOperating {
             components = List.copyOf(components);
             pumparoundSplits = List.copyOf(pumparoundSplits);
         }
 
         /** @throws IllegalArgumentException for a split this build does not have, mismatched lists or an invalid value */
-        public ColumnOperatingPoint resolve() {
+        public ColumnOperatingPoint resolve(int trayCount, Consumer<String> repairs) {
             if (feed.length != components.size() || steamFlows.length != steamTemperatures.length || pumparoundDuties.length != pumparoundSplits.size())
                 throw new IllegalArgumentException("mismatched lists");
             var steam = new ArrayList<ColumnOperatingPoint.Steam>();
@@ -98,9 +100,21 @@ public final class ShapeRepair {
                         .orElseThrow(() -> new IllegalArgumentException("no pumparound split " + name));
                 pas.add(new ColumnOperatingPoint.Pumparound(pumparoundDuties[i], split));
             }
-            return new ColumnOperatingPoint(packageId, assayId, components, Arrays.stream(feed).boxed().toList(), feedTemperature, topPressure, stageDrop,
+            var point = new ColumnOperatingPoint(packageId, assayId, components, Arrays.stream(feed).boxed().toList(), feedTemperature, topPressure, stageDrop,
                     condenserTemperature, refluxRatio, reboilerDuty, steam, Arrays.stream(draws).boxed().toList(), pas);
+            if (hydraulics == null) return point;
+            try {
+                if (hydraulics.tray() > trayCount + 1) throw new IllegalArgumentException("limiting tray outside the tray stack");
+                return point.withHydraulics(new ColumnOperatingPoint.DesignHydraulics(hydraulics.diameter(), hydraulics.drop(), hydraulics.flood(), hydraulics.tray()));
+            } catch (IllegalArgumentException invalid) {
+                repairs.accept("design hydraulics (" + invalid.getMessage() + ") -> unavailable");
+                return point;
+            }
         }
+    }
+
+    /** A design's clean hydraulics as saved, with missing numbers represented as invalid values. */
+    public record SavedHydraulics(double diameter, double drop, double flood, int tray) {
     }
 
     /**
@@ -355,7 +369,7 @@ public final class ShapeRepair {
             if (!saved.turns().isEmpty()) trays = trays.withTurns(turns(saved.turns(), repairs::add));
             if (saved.operating() != null)
                 try {
-                    trays = trays.withOperating(saved.operating().resolve());
+                    trays = trays.withOperating(saved.operating().resolve(trays.trays(), repairs::add));
                 } catch (IllegalArgumentException invalid) {
                     repairs.add("operating point (" + invalid.getMessage() + ") -> none");
                 }

@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
+import com.wormzjl.icheme.science.fluid.network.Chimney;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.util.ArrayList;
@@ -52,7 +53,11 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         var view=data.view();var port=selectedPort();var info=view.pipeInfo();var state=view.state();
         double t,p;double[] volumes;
         if(port!=null){t=port.temperature()==null?Double.NaN:port.temperature();p=port.pressure()==null?Double.NaN:port.pressure();volumes=port.phaseVolumes();}
-        else if(info!=null){var line=info.reading();t=line==null?Double.NaN:line.temperature();p=line==null?Double.NaN:line.pressure();volumes=info.contents().phaseVolumes();}
+        else if(info!=null){
+            // A mover's line observation is local to the discharge. It does not describe this aggregate.
+            var line=data.kind()==TopologyCompiler.Kind.PUMP||data.kind()==TopologyCompiler.Kind.COMPRESSOR?null:info.reading();
+            t=line==null?Double.NaN:line.temperature();p=line==null?Double.NaN:line.pressure();volumes=info.contents().phaseVolumes();
+        }
         else if(state!=null){t=state.temperature();p=state.pressure();volumes=state.phaseVolumes();}
         else return DenseLabel.Reading.NONE;
         return DenseLabel.read(model,data.components(),t,p,volumes,amounts());
@@ -94,6 +99,25 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     public static String value(double v){return Double.isFinite(v)?number(v):"—";}
     public static String quantity(double value,String unit){return (Double.isFinite(value)?number(value):"—")+" "+unit;}
     private static DeviceColumn.Meter meter(String key,String value,String unit){return new DeviceColumn.Meter(key,value,unit,null);}
+
+    static List<DeviceColumn.Meter> chimneyReadings(@Nullable FluidView.Chimney chimney, TemperatureUnit temperature,
+                                                   PressureUnit pressure, FlowRateUnit flow, HeatControlColumn.Texts texts) {
+        String flowUnit = flow.unit("kg");
+        return List.of(
+                new DeviceColumn.Meter("chimney_flow", chimney == null ? "—" : value(flow.display(chimney.massFlow())),
+                        flowUnit, texts.get("chimney_flow.hint")),
+                new DeviceColumn.Meter("chimney_solids", chimney == null ? "—" : value(flow.display(chimney.solids())),
+                        flowUnit, texts.get("chimney_solids.hint")),
+                meter("overview.exit_temperature", chimney == null ? "—" : value(temperature.display(chimney.temperature())),
+                        temperature.symbol()),
+                new DeviceColumn.Meter("chimney_velocity", chimney == null ? "—" : value(chimney.exitVelocity()), "m/s",
+                        chimney == null ? null : texts.get("chimney_velocity.hint", quantity(Chimney.LOW_VELOCITY, "m/s"),
+                                quantity(Chimney.HIGH_VELOCITY, "m/s"), quantity(chimney.diameter(), "m"))),
+                new DeviceColumn.Meter("chimney_opacity", chimney == null ? "—" : value(100 * chimney.opacity()),
+                        "%", texts.get("chimney_opacity.hint")),
+                new DeviceColumn.Meter("chimney_draft", chimney == null ? "—" : pressure.number(chimney.draft()),
+                        pressure.symbol(), texts.get("chimney_draft.hint")));
+    }
     /**
      * The Readings group's meters, in the player's units: one value a meter, its unit after it, what it reads on hover. A
      * switch on the column shows its own position, a tank's fill is its Level group, a valve's opening its Valve group.
@@ -105,7 +129,6 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
             var rate=view.tower().rates();
             rows.add(meter("inlet_temperature",rate==null||rate.inletFlow()==0?"—":temperatureValue(rate.inletTemperature()),t));
             rows.add(meter("tower_basin_temperature",state==null?"—":temperatureValue(state.temperature()),t));
-            rows.add(new DeviceColumn.Meter("bottom_pressure",pressureValue(view.tank()==null?null:view.tank().bottomPressure()),p,tr("bottom_pressure.hint")));
             rows.add(meter("tower_cooling_duty",rate==null?"—":value(rate.coolingDutyWatt()/1000),"kW"));
             rows.add(meter("tower_return",rate==null?"—":value(flowRateUnit.display(rate.inletFlow())),flowRateUnit.unit("kg")));
             rows.add(meter("tower_evaporation",rate==null?"—":value(flowRateUnit.display(rate.waterLoss())),flowRateUnit.unit("kg")));
@@ -183,7 +206,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
             var fuel=heat.fuel();
             if(fuel!=null){
                 rows.add(new DeviceColumn.Meter("fuel_flow",value(flowRateUnit.display(fuel.massFlow())),flowRateUnit.unit("kg"),tr("fuel_flow.hint",quantity(fuel.heatingValue()/1e6,"MJ/kg"))));
-                rows.add(new DeviceColumn.Meter("fuel_fired",value(fuel.firedWatt()/1000),"kW",tr("fuel_fired.hint",quantity(fuel.askedWatt()/1000,"kW"))));
+                rows.add(new DeviceColumn.Meter("fuel_fired",value(fuel.firedWatt()/1000),"kW",tr("overview.furnace.firing.hint")));
                 rows.add(new DeviceColumn.Meter("burner_fans",value(fuel.fanWatt()/1000),"kW",tr("burner_fans.hint")));
             }
         }
@@ -199,14 +222,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         }
         // A chimney (batch 2026-11-10-chimney): the gas and solids it releases, its exit velocity against its window, the smoke's
         // opacity and its stack's draft. Its status stands on the display.
-        var chimney=view.chimney();
-        if(chimney!=null){
-            rows.add(new DeviceColumn.Meter("chimney_flow",value(flowRateUnit.display(chimney.massFlow())),flowRateUnit.unit("kg"),tr("chimney_flow.hint")));
-            rows.add(new DeviceColumn.Meter("chimney_solids",value(chimney.solids()*3600),"kg/h",tr("chimney_solids.hint")));
-            rows.add(new DeviceColumn.Meter("chimney_velocity",value(chimney.exitVelocity()),"m/s",tr("chimney_velocity.hint",quantity(com.wormzjl.icheme.science.fluid.network.Chimney.LOW_VELOCITY,"m/s"),quantity(com.wormzjl.icheme.science.fluid.network.Chimney.HIGH_VELOCITY,"m/s"),quantity(chimney.diameter(),"m"))));
-            rows.add(new DeviceColumn.Meter("chimney_opacity",value(100*chimney.opacity()),"%",tr("chimney_opacity.hint")));
-            rows.add(new DeviceColumn.Meter("chimney_draft",value(chimney.draft()/1000),"kPa",tr("chimney_draft.hint")));
-        }
+        if (view.chimney() != null) rows.addAll(chimneyReadings(view.chimney(), temperatureUnit, pressureUnit, flowRateUnit, texts));
         // An instrument's main value on its meter, the other on hover: a flowmeter's mass flow (its volume flow), a level
         // gauge's share of its span (its height).
         for(var sensor:data.sensors()){
@@ -274,7 +290,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         var solids=port!=null?SolidInventory.EMPTY:info!=null?info.contents().solids():state!=null?state.solids():SolidInventory.EMPTY;
         String hint=tr(generator()?"phase_ratio.generator_hint":tank()?"phase_ratio.tank_hint":"phase_ratio.hint");
         if(phaseBasis==PhaseRatioBasis.MOLAR)hint+="\n"+tr("phase_ratio.mole_hint");
-        return new DeviceColumn.Phases(phaseBasis.key(),phaseBasis.amounts(volumes,amounts(),solids,data.components(),data.molecularWeights()),phaseBasis.excludesCustomSolids(solids),hint,aqueousWater(),dense,denseColour());
+        return new DeviceColumn.Phases(phaseBasis.key(),phaseBasis.amounts(volumes,amounts(),solids,data.components(),data.molecularWeights()),phaseBasis.excludesCustomSolids(solids),hint,dense,denseColour());
     }
     public double[][] amounts(){
         var view=data.view();
@@ -282,23 +298,24 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         if(view.pipeInfo()!=null)return view.pipeInfo().contents().phaseMoles();
         return view.state()==null?new double[3][data.components().size()]:view.state().phaseMoles();
     }
-    /** Whether the shown aqueous liquid is named water (plan N7, {@link DeviceColumn#aqueousIsWater}). */
-    public boolean aqueousWater(){return DeviceColumn.aqueousIsWater(amounts()[1],data.components().indexOf("Water"));}
     /**
-     * A vessel's Carry-over meters (batch 2026-11-17-three-phase-separator, package 4), percent by volume: the water its
-     * oil outlet draws per volume of oil, the oil its water outlet draws per volume of water, the share of its gas
-     * outlet's volume drawn as the vessel's contents. Null for an outlet the separation law does not act on: no meter.
+     * A vessel's outlet carry-over meters, percent by volume: the aqueous phase its
+     * oil outlet draws per volume of oil, the oil its boot draws per volume of aqueous phase, the share of its gas
+     * outlet's volume drawn as the vessel's contents. Each available positive share is an issue.
      */
     public List<DeviceColumn.Meter> carried(@Nullable Double waterInOil,@Nullable Double oilInWater,@Nullable Double liquidInGas){
         var rows=new ArrayList<DeviceColumn.Meter>();
-        if(waterInOil!=null)rows.add(new DeviceColumn.Meter("carried_water",value(100*waterInOil),"%",tr("carried_water.hint")));
-        if(oilInWater!=null)rows.add(new DeviceColumn.Meter("carried_oil",value(100*oilInWater),"%",tr("carried_oil.hint")));
-        if(liquidInGas!=null)rows.add(new DeviceColumn.Meter("carried_liquid",value(100*liquidInGas),"%",tr("carried_liquid.hint")));
+        if(waterInOil!=null)rows.add(carryOverMeter("carried_water",waterInOil));
+        if(oilInWater!=null)rows.add(carryOverMeter("carried_oil",oilInWater));
+        if(liquidInGas!=null)rows.add(carryOverMeter("carried_liquid",liquidInGas));
         return List.copyOf(rows);
+    }
+    private DeviceColumn.Meter carryOverMeter(String key, double share) {
+        return new DeviceColumn.Meter(key, value(100 * share), "%", tr(key + ".hint"), Double.isFinite(share) && share > 0);
     }
     /**
      * A vessel's levels of separation (batch 2026-11-17-dynamic-settling, law L7), 0 to 1: the gas's, the oil's, the
-     * water's. Null for a phase the vessel does not hold: no gauge. The view does not carry them yet.
+     * aqueous phase's. Null for a phase the vessel does not hold: no gauge. The view does not carry them yet.
      */
     public List<DeviceColumn.Phase> separation(@Nullable Double gas,@Nullable Double oil,@Nullable Double water){
         var rows=new ArrayList<DeviceColumn.Phase>();
@@ -322,7 +339,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     private DeviceColumn.Meter desaltMeter(String key,@Nullable Double value,String unit){
         return new DeviceColumn.Meter(key,value==null?"—":String.format(Locale.ROOT,"%.1f",value),unit,tr(key+".hint"));
     }
-    /** The Carry-over meters of the view's vessel ({@link FluidView.Tank#carried()}); none where no law acts on it. */
+    /** Outlet carry-over from the cached vessel view ({@link FluidView.Tank#carried()}). */
     public List<DeviceColumn.Meter> carried(){
         var tank=data.view().tank();
         if(tank==null||tank.carried()==null)return List.of();
@@ -427,7 +444,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     /** A fan unit's Power group (W7, reading A86): its draw, FE per tick and store; NO POWER or UNMETERED stay on the display. */
     public DeviceColumn.Power power(){
         var p=data.view().power();if(p==null)return null;
-        return new DeviceColumn.Power(value(p.draw()/1000),String.format(Locale.ROOT,"%.0f",p.perTick()),p.store()==null?null:String.format(Locale.ROOT,"%.0f",100*p.store()));
+        return new DeviceColumn.Power(value(p.draw() / 1000), String.format(Locale.ROOT, "%.0f", p.perTick()));
     }
     /** Phase fractions from cached amounts only; custom solids have no molecular identity in the material model. */
     public enum PhaseRatioBasis {

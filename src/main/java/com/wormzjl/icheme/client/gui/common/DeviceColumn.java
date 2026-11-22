@@ -37,55 +37,37 @@ public final class DeviceColumn {
         NONE, UNCONFIGURED, PRESSURE, MASS_FLOW, VOLUME_FLOW
     }
 
-    /** A reading: its label's key, its value as shown, its unit, its hover (or null). */
-    public record Meter(String key, String value, String unit, @Nullable String hint) {
+    /** A reading with its label key, formatted value, unit, hover and carry-over issue state. */
+    public record Meter(String key, String value, String unit, @Nullable String hint, boolean issue) {
+        public Meter(String key, String value, String unit, @Nullable String hint) {
+            this(key, value, unit, hint, false);
+        }
     }
 
     /**
      * The phases' split: its basis (volume, mole or mass), the four phases' amounts, whether custom solids are left out, its
-     * hover, whether the aqueous liquid is named water ({@link #aqueousIsWater}), and the phase that holds one dense fluid
+     * hover, and the phase that holds one dense fluid
      * ({@link DenseLabel#row}: 0, 1 or 2; -1 for none), which reads "Dense fluid", and that share's colour (ARGB; 0 for its
      * phase's own, {@link #PHASE_COLOURS}): the vapour's blended to the liquid's by the fluid's liquid-like weight (P2 of batch
      * 2026-11-16-supercritical-followups, item 12), one colour on both sides of the slot rule's reduced density 1.
      */
-    public record Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, boolean aqueousWater, int dense, int denseColour) {
-        public Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, boolean aqueousWater, int dense) {
-            this(basis, amounts, customSolidsExcluded, hint, aqueousWater, dense, 0);
-        }
-
+    public record Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, int dense, int denseColour) {
         public Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint) {
-            this(basis, amounts, customSolidsExcluded, hint, false);
-        }
-
-        public Phases(String basis, double[] amounts, boolean customSolidsExcluded, String hint, boolean aqueousWater) {
-            this(basis, amounts, customSolidsExcluded, hint, aqueousWater, -1);
+            this(basis, amounts, customSolidsExcluded, hint, -1, 0);
         }
     }
 
-    /** The share of water, by moles, from which the aqueous liquid reads "Water" instead of "Aqueous". */
-    public static final double WATER_LABEL_SHARE = 0.99;
-
-    /** Whether the aqueous liquid of these amounts (one per component) is named water: water at least 99 % of it by moles. */
-    public static boolean aqueousIsWater(double[] aqueous, int water) {
-        if (aqueous == null || water < 0 || water >= aqueous.length) return false;
-        double total = 0;
-        for (double a : aqueous) total += Math.max(0, a);
-        return total > 0 && aqueous[water] >= WATER_LABEL_SHARE * total;
+    /** The phase's key suffix, or "dense" where it holds one dense fluid ({@link DenseLabel#row}). */
+    public static String phaseKey(int phase, int dense) {
+        return phase == dense ? "dense" : Integer.toString(phase);
     }
 
-    /** The key suffix of phase {@code phase}: the aqueous liquid's is "water" while it is named water. */
-    public static String phaseKey(int phase, boolean aqueousWater) {
-        return phaseKey(phase, aqueousWater, -1);
-    }
-
-    /**
-     * The key suffix of phase {@code phase}: "dense" for the phase {@code dense} that holds one dense fluid (S5 of batch
-     * 2026-11-15-supercritical-fluids, {@link DenseLabel#row}; -1 for none), else the aqueous liquid's "water" while it is
-     * named water, else the phase's number.
-     */
-    public static String phaseKey(int phase, boolean aqueousWater, int dense) {
-        if (phase == dense) return "dense";
-        return phase == 1 && aqueousWater ? "water" : Integer.toString(phase);
+    /** The longest phase name that fits on the button. The hover uses the full phase name. */
+    public static String phaseTab(String key, int width, Measure measure, HeatControlColumn.Texts t) {
+        String full = t.get("phase." + key);
+        if (measure.width(full) <= width - 6) return full;
+        String shortened = t.get("phase_short." + key);
+        return measure.width(shortened) <= width - 6 ? shortened : t.get("phase_tab." + key);
     }
 
     /** A key over the Overview's glass: its key suffix under {@code phase.}, its label, its slot from the glass's left, whether it is on, its hover. */
@@ -110,7 +92,7 @@ public final class DeviceColumn {
         var plain = new ArrayList<List<String>>();
         for (int i = 0; i < n; i++) {
             String number = i == 4 ? "contents" : Integer.toString(i);
-            keys.add(i == 4 ? "contents" : phaseKey(i, aqueousWater, dense));
+            keys.add(i == 4 ? "contents" : phaseKey(i, dense));
             plain.add(List.of(number));
             named.add(i == 1 ? List.of(number, "water", "dense") : i < 3 ? List.of(number, "dense") : List.of(number));
         }
@@ -206,11 +188,11 @@ public final class DeviceColumn {
         public Input withDesalting(List<Meter> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,separation,value);}
         /** A vessel without a level of separation: no Separation group (batch 2026-11-17-dynamic-settling). */
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim,List<Meter> carried) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,List.of());}
-        /** This input with a vessel's levels of separation, one a phase it holds: the Separation group, between Readings and Carry-over. */
+        /** The vessel's phase separation gauges, between Readings and Gas–liquid separation. */
         public Input withSeparation(List<Phase> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,value,desalting);}
-        /** A device whose outlets the separation law does not act on: no Carry-over group. */
+        /** A device without carry-over readings. */
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,List.of());}
-        /** This input with a vessel's carry-over meters: the Carry-over group, under Readings. */
+        /** The vessel's outlet carry-over readings, shown under Gas–liquid separation. */
         public Input withCarried(List<Meter> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,value,separation,desalting);}
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,null,null,null);}
         public Input withFixedDuty(String text){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,text,wall,trim,carried,separation,desalting);}
@@ -253,8 +235,8 @@ public final class DeviceColumn {
     public record Drive(String line, @Nullable String state, boolean open, boolean fixed) {
     }
 
-    /** A fan unit's power (W5, reading A68; W7, reading A86): its draw (kW) and FE per tick as shown, its store (% as shown, or null). */
-    public record Power(String draw, String perTick, @Nullable String store) {
+    /** A fan unit's electrical draw in kW and FE per tick. */
+    public record Power(String draw, String perTick) {
     }
 
     /**
@@ -341,13 +323,11 @@ public final class DeviceColumn {
         return new Column.Group(t.get("device_group.drive"), t.get("device_group.drive.hint"), rows);
     }
 
-    /** The Power group: the draw, FE per tick and the store, LED meters (the status words stay on the display). */
+    /** The electrical draw in kW and FE per tick. */
     public static Column.Group power(Power p, HeatControlColumn.Texts t) {
-        var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Reading("power:draw", t.get("power_draw"), p.draw(), "kW", null));
-        rows.add(new Column.Reading("power:fe", t.get("power_fe"), p.perTick(), "FE/t", t.get("power_fe.hint")));
-        if (p.store() != null) rows.add(new Column.Reading("power:store", t.get("power_store"), p.store(), "%", t.get("power_store.hint")));
-        return new Column.Group(t.get("device_group.power"), null, rows);
+        return new Column.Group(t.get("device_group.power"), null, List.of(
+                new Column.Reading("power:draw", t.get("power_draw"), p.draw(), "kW", null),
+                new Column.Reading("power:fe", t.get("power_fe"), p.perTick(), "FE/t", t.get("power_fe.hint"))));
     }
 
     /** The phases' colours, as the old rail drew them: organic, aqueous, vapour, solids. */
@@ -355,9 +335,7 @@ public final class DeviceColumn {
 
     public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<>(in.lead());
-        if (in.switchable()) rows.add(new Column.Group(t.get("heat_group.control"), null, List.of(new Column.Buttons(List.of(
-                position("power:off", t.get("heat_switch.off"), t.get("device_switch.off.hint"), !in.powerOn(), in.canEdit()),
-                position("power:on", t.get("heat_switch.on"), t.get("device_switch.on.hint"), in.powerOn(), in.canEdit()))))));
+        if (in.switchable()) rows.add(runControl(in, t));
         if (in.canEdit()) rows.addAll(settings(in, t));
         if (in.canEdit() && in.kind() == Kind.FILTER)
             rows.add(new Column.Group(t.get("device_group.solids"), null, List.of(new Column.Buttons(List.of(new Column.Button("recover", t.get("recover"), in.recoverable(), t.get("recover.hint")))))));
@@ -371,8 +349,6 @@ public final class DeviceColumn {
         if (in.wall() != null) rows.add(integrity(in.wall(), t));
         if (in.trim() != null) rows.add(trim(in.trim(), t));
         // From here the texts follow the plant: these groups hold no widget.
-        // A desalter's readings (WP6 P4, the owner's pick A): under the Phases, before the level.
-        if (!in.desalting().isEmpty()) rows.add(desalting(in.desalting(), t));
         if (in.level() != null) {
             var level = in.level();
             boolean known = Double.isFinite(level.share());
@@ -394,10 +370,20 @@ public final class DeviceColumn {
             readings.add(new Column.Reading("meter:" + i, t.get(m.key()), m.value(), m.unit(), m.hint()));
         }
         if (!readings.isEmpty()) rows.add(new Column.Group(t.get("device_group.readings"), null, readings));
+        // A desalter's readings (WP6 P4, the owner's pick A): between Readings and the separation groups.
+        if (!in.desalting().isEmpty()) rows.add(desalting(in.desalting(), t));
         if (!in.separation().isEmpty()) rows.add(separation(in.separation(), t));
-        if (!in.carried().isEmpty()) rows.add(carryOver(in.carried(), t));
+        if (!in.carried().isEmpty()) rows.add(gasLiquidSeparation(in.carried(), t));
         if (in.power() != null) rows.add(power(in.power(), t));
         return rows;
+    }
+
+    static Column.Group runControl(Input in, HeatControlColumn.Texts t) {
+        String title = t.get("heat_group.control");
+        var switchRow = new Column.Selector(title,
+                position("power:off", t.get("heat_switch.off"), t.get("device_switch.off.hint"), !in.powerOn(), in.canEdit()),
+                position("power:on", t.get("heat_switch.on"), t.get("device_switch.on.hint"), in.powerOn(), in.canEdit()));
+        return new Column.Group(title, null, List.of(switchRow));
     }
 
     /**
@@ -442,13 +428,13 @@ public final class DeviceColumn {
         return new Column.Group(t.get("device_group.desalting"), t.get("desalting.hint"), rows);
     }
 
-    /**
-     * A vessel's Carry-over group (batch 2026-11-17-three-phase-separator, package 4; owner: "B: own group"): one meter
-     * for each outlet the separation law acts on, what it draws beside its own phase. A vessel large enough reads 0.
-     */
-    static Column.Group carryOver(List<Meter> carried, HeatControlColumn.Texts t) {
+    /** One percentage reading per measured outlet, with a visible warning for each carry-over issue. */
+    static Column.Group gasLiquidSeparation(List<Meter> carried, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        for (var m : carried) rows.add(new Column.Reading("carried:" + m.key(), t.get(m.key()), m.value(), m.unit(), m.hint()));
+        for (var meter : carried) {
+            rows.add(new Column.Reading("carried:" + meter.key(), t.get(meter.key()), meter.value(), meter.unit(), meter.hint()));
+            if (meter.issue()) rows.add(new Column.Paragraph(t.get(meter.key() + ".issue"), Palette.WARN, meter.hint()));
+        }
         return new Column.Group(t.get("device_group.carry_over"), t.get("carry_over.hint"), rows);
     }
 
@@ -493,10 +479,12 @@ public final class DeviceColumn {
     /** A fan tower's control: manual speed or a leaving-water target. A natural tower has none. */
     public static List<Column.Row> towerControl(boolean fans, boolean target, boolean canEdit, String temperatureUnit, HeatControlColumn.Texts t) {
         if (!fans) return List.of();
+        String targetHint = t.get("tower_auto.hint");
         return List.of(group(t.get("tower_control"),
                 new Column.Buttons(List.of(new Column.Button("tower:manual", t.get("tower_manual"), canEdit, null, !target, false),
-                        new Column.Button("tower:auto", t.get("tower_auto"), canEdit, null, target, false))),
-                new Column.Field(target ? "towerTemperature" : "towerSpeed", t.get(target ? "tower_temperature" : "tower_speed"), target ? temperatureUnit : "%", null)));
+                        new Column.Button("tower:auto", t.get("tower_auto"), canEdit, targetHint, target, false))),
+                new Column.Field(target ? "towerTemperature" : "towerSpeed", t.get(target ? "tower_temperature" : "tower_speed"),
+                        target ? temperatureUnit : "%", target ? targetHint : null)));
     }
     static List<Column.Row> settings(Input in, HeatControlColumn.Texts t) {
         if(in.fixedDuty()!=null)return List.of(new Column.Group(t.get("inline.rating"),null,List.of(new Column.Paragraph(in.fixedDuty(),Palette.TEXT))));
@@ -534,7 +522,7 @@ public final class DeviceColumn {
         for (double a : ph.amounts()) total += Math.max(0, a);
         var shares = new ArrayList<Column.Share>();
         for (int i = 0; i < 4; i++) {
-            String label = i == 3 && ph.basis().equals("mole") ? t.get("phase_ratio.crystals") : t.get("phase_short." + phaseKey(i, ph.aqueousWater(), ph.dense()));
+            String label = i == 3 && ph.basis().equals("mole") ? t.get("phase_ratio.crystals") : t.get("phase_short." + phaseKey(i, ph.dense()));
             shares.add(new Column.Share(label, total > 0 ? Format.number(100 * ph.amounts()[i] / total) + " %" : "—", ph.amounts()[i], i == ph.dense() && ph.denseColour() != 0 ? ph.denseColour() : PHASE_COLOURS[i]));
         }
         var rows = new ArrayList<Column.Row>();

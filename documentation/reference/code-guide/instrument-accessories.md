@@ -85,7 +85,7 @@ Sensors use `Sensor.Installed` (host/mount, UUID, revision and kind), `Sensor.Re
 
 `EquipmentInstruments` supplies physical probe locations and eligibility. Standing drums have P/T/body-level taps on a front roof row, reserving F1/F2 footprints for the blanketing valve and the PSV (see above). Horizontal drums have crown P/T/body-level taps and a separate boot level tap. Sphere P/T/level heads sit on supported top-platform mounts. Floating tanks retain grade-level P/T and their digital level mount beside the front service area; the mechanical liquid-level gauge remains optional.
 
-Rotating equipment, columns, exchangers, kettles, air coolers and fired heaters accept no new manual equipment probes. Their accepted internal channels are in `BuiltInInputs`. Both cooling towers own inlet/basin T probes and a built-in basin level head, at the retained level location. Level means liquid plus retained solid volume, excluding gas. Ordinary pipe/control-valve accessory rules remain separate.
+Rotating equipment, columns, exchangers, kettles, air coolers and fired heaters accept no new manual equipment probes. Their accepted internal channels are in `BuiltInInputs`. Cooling towers publish accepted inlet and outlet conditions and basin level through the built-in channels. Their models omit probe hardware and wiring. Level measures liquid plus retained solid volume.
 
 `InstrumentHosts.equipmentMount` and `Sensor.levelMounts` adapt this catalog for selection, reach, occupancy and bounds. Digital heads and analog gauges reuse `InstrumentGeometry`; protected process roots and surface leads come from `InstrumentWiring`. The renderer uses installed mount IDs, actual exchanger nozzle sizes and the selected detail profile; it never requests or computes process state. Removing a pipe's last sensor retires its socket through `ControlService.bind`, preserving the cable as an open end.
 
@@ -100,7 +100,7 @@ Installed instruments retain accessory UUIDs and human IDs. Factory channel UUID
 | Pressure sensor | Straight pipe, control valve or equipment pressure tap |
 | Temperature sensor | Straight pipe or equipment temperature tap |
 | Flow sensor | Straight pipe/control valve; equipment uses its nozzle pipe |
-| Digital level sensor | Drum, floating-roof tank or sphere; cooling-basin level is factory fitted |
+| Digital level sensor | Drum, floating-roof tank or sphere. Cooling-basin level is a built-in channel. |
 | Speed sensor | No manual rotating-equipment mount; use the factory shaft-speed channel |
 | Liquid level gauge accessory | Floating-roof tank only |
 
@@ -142,4 +142,4 @@ Instrument.Type adds LEVEL_GAUGE and tank_level is a validated logical mount. In
 
 - The item id `pressure_control_valve` names the Control Valve. `FlowControl.PressureValve` (facts control `pressure_valve`) is the legacy valve: a saved one is converted once to a `ControlValve` (`InstrumentService.reconcileLegacyValves`, `bind`).
 
-**Snapshot:** `44cad3da1`, 2026-11-12 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `71776f857`, 2026-11-22 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

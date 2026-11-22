@@ -192,8 +192,9 @@ public final class MaterialCatalog {
     /**
      * A dataset's health hazard in air, its optional {@code hazard} sub-record (batch 2026-11-15-pollution-system, plan
      * section 2): the channel ({@code toxic}, or {@code corrosive} for a GHS H314 compound) and the reference concentration,
-     * ppm by volume (the NIOSH IDLH; an estimate where NIOSH gives none), whether it is estimated, its source and the
-     * sub-record's own revision. A compound with no health hazard (a simple asphyxiant, an inert) has none; its
+     * ppm by volume (a health-based IDLH, AEGL-3 or another documented acute health reference), whether it is estimated,
+     * its source and the sub-record's own revision. A compound with no health reference (a simple asphyxiant, an inert)
+     * has none; its
      * flammability is {@link Flammability}'s. Read by the pollution field ({@link MaterialCatalog#toxicReferences}); in no
      * saved state, so like {@link Flammability} it is in no identity.
      */

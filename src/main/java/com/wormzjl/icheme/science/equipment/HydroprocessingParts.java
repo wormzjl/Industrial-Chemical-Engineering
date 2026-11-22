@@ -138,18 +138,19 @@ final class HydroprocessingParts {
      * 2026-10-21: a 1 m pipe has a 1 m root, other components give way). Returns {the run's height, the elbow's end along z}.
      */
     static double[] topNozzle(ProcessUnit u, double x, double z, double apex, double p, double deck) {
+        var pipework = u.mesh.pipework();
         double rn = .65 * p, rf = 1.075 * p, tf = Math.max(.04, .45 * p), gap = .01 + .01 * p, hub = .5 * p, bend = 1.5 * p;
         double y0 = apex + .25 + .3 * p, y1 = y0 + tf + gap, y2 = y1 + tf + hub, over = deck + Access.FENCE + .05 + PipeSizes.MAX_OUTSIDE / 2;
         double run = Math.ceil(Math.max(y2 + .05 + bend, over) - .5) + .5, e0 = run - bend;
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         int nf = ProcessUnit.sides(2 * rf), np = ProcessUnit.sides(p);
-        u.mesh.prism(up, rn, apex - .15, y0, nf, Material.SHELL);
-        u.mesh.cylinder(up, rf, y0, y0 + tf, nf, Material.FLANGE);
-        u.mesh.prism(up, .85 * rf, y0 + tf, y1, nf, Material.BOLT);
-        u.mesh.cylinder(up, rf, y1, y1 + tf, nf, Material.FLANGE);
+        pipework.prism(up, rn, apex - .15, y0, nf, Material.SHELL);
+        pipework.cylinder(up, rf, y0, y0 + tf, nf, Material.FLANGE);
+        pipework.prism(up, .85 * rf, y0 + tf, y1, nf, Material.BOLT);
+        pipework.cylinder(up, rf, y1, y1 + tf, nf, Material.FLANGE);
         u.studs(x, z, (rn + rf) / 2, y0, y1 + tf, p);
-        u.mesh.frustum(up, rn, p / 2, y1 + tf, y2, np, Material.PIPE);
-        if (e0 > y2 + .01) u.mesh.prism(up, p / 2, y2, e0, np, Material.PIPE);
+        pipework.frustum(up, rn, p / 2, y1 + tf, y2, np, Material.PIPE);
+        if (e0 > y2 + .01) pipework.prism(up, p / 2, y2, e0, np, Material.PIPE);
         u.elbow(new double[]{x, e0, z}, UP, new double[]{0, 0, -1}, bend, p / 2, np, 6, Material.PIPE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, apex - .1, y1 + tf, rf, 0));
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y1 + tf, e0, p / 2, 0));

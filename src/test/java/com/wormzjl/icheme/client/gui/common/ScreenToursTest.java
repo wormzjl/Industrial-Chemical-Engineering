@@ -133,7 +133,7 @@ public class ScreenToursTest {
     }
 
     /** A control page's own column, as ControlPanelScreen.right builds it. */
-    private static List<Column.Row> right(String page, boolean level, int pages) {
+    private static List<Column.Row> right(String page, boolean level, int pages, Measure m) {
         return switch (page) {
             case "input", "output" -> {
                 var rows = new ArrayList<>(ControlColumns.choices(T.get("control." + page), List.of(choice("sensor:a", "LT-101", true), choice("sensor:b", "PT-102", false)), TEXT));
@@ -143,7 +143,10 @@ public class ScreenToursTest {
             case "column" -> {
                 var units = new OperationColumn.Units(DisplayUnit.TemperatureUnit.CELSIUS, DisplayUnit.PressureUnit.BAR, DisplayUnit.FlowRateUnit.PER_HOUR);
                 var view = OperationColumnTest.running(OperationColumnTest.setpoints(1, 1, 1, false), OperationView.Phase.RUNNING);
-                var rows = new ArrayList<Column.Row>(List.of(new Column.Group("C-101", null, List.of(new Column.Paragraph("Running", 0xFFFFFFFF)))));
+                var status = OperationColumn.status(view, T);
+                var rows = new ArrayList<Column.Row>(List.of(new Column.Group("C-101", status.hint(),
+                        List.of(new Column.Paragraph(m.cut(status.text(), 100), status.palette(), status.hint())))));
+                rows.add(OperationColumn.controlGroup(T));
                 rows.addAll(OperationColumn.rows(new OperationColumn.Input(view, false, units), T));
                 yield rows;
             }
@@ -178,7 +181,7 @@ public class ScreenToursTest {
             if ((page.equals("column") || page.equals("converter")) && !dcs) continue;
             for (boolean level : new boolean[]{true, false})
                 for (int pages : new int[]{1, 3}) {
-                    var r = right(page, level, pages);
+                    var r = right(page, level, pages, m);
                     List<List<Column.Row>> rows;
                     if (!dcs) {
                         var all = new ArrayList<>(r);
@@ -191,8 +194,15 @@ public class ScreenToursTest {
                         columns.add(Column.place(rows.get(i), a.x(), a.y(), a.w(), m, Column.Metrics.COMPACT));
                     }
                     var area = layout.areas().getFirst();
-                    out.add(new Variant((dcs ? "dcs" : "box") + (level ? " level" : " flow") + " " + pages, layout.width(), layout.height(),
-                            ScreenTours.controlFrame(layout, dcs ? "Control station" : "Controller box", m), columns, area.bottom()));
+                    var frame = ScreenTours.controlFrame(layout, dcs ? "Control station" : "Controller box", m);
+                    if (page.equals("column")) {
+                        var selector = OperationColumn.dcsSelectorSlot(columns);
+                        assertNotNull(selector);
+                        assertTrue(selector.inside(layout.areas().getLast()), "the rotary is visible before the first scroll");
+                        frame.put("start", selector);
+                    }
+                    out.add(new Variant((dcs ? "dcs" : "box") + (level ? " level" : " flow") + " " + pages,
+                            layout.width(), layout.height(), frame, columns, area.bottom()));
                 }
         }
         return out;

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.science.column.v3.V3ColumnTemplate;
@@ -652,7 +653,7 @@ class SimulatorRunnerTest {
     }
 
     @Test
-    void theNoticeStandsOnTheStatusLineAfterWhatItSays() {
+    void theNoticeNamesDifferingPackagesOnlyInDetailedModeWhenThereIsRoom() {
         var texts = new SheetFixture.Texts();
         var editor = SheetFixture.editor(SheetFixture.water());
         var view = new SheetView();
@@ -662,11 +663,16 @@ class SimulatorRunnerTest {
         var plain = new SheetContext(editor, state, SheetUnits.DEFAULT, texts, SheetFixture.M, SheetFixture.FLUIDS, SimulatorHost.NONE, java.util.List.of());
         var said = SimulatorPage.status(plain, SimulatorFrame.Tab.FLOWSHEET, new ResultsPage.State(), gestures, editor, false, null);
         assertEquals(texts.get("flowsheet.status.ready"), said.text());
-        var differ = new SheetContext(editor, state, SheetUnits.DEFAULT, texts, SheetFixture.M, SheetFixture.FLUIDS, SimulatorHost.NONE, List.of("crude"));
+        var normal = new SheetContext(editor, state, SheetUnits.DEFAULT, texts, SheetFixture.M, SheetFixture.FLUIDS, SimulatorHost.NONE, List.of("crude"));
+        var differ = new SheetContext(editor, state, SheetUnits.DEFAULT, texts, SheetFixture.M, SheetFixture.FLUIDS, SimulatorHost.NONE,
+                List.of("crude"), InformationDetail.DETAILED);
         var noticed = SimulatorPage.status(differ, SimulatorFrame.Tab.FLOWSHEET, new ResultsPage.State(), gestures, editor, false, null);
         assertTrue(noticed.text().startsWith(said.text()), "nothing it says is lost");
         assertTrue(noticed.text().contains("server's on crude"), noticed.text());
         assertEquals(said.tone(), noticed.tone());
+        var generic = SimulatorPage.status(normal, SimulatorFrame.Tab.FLOWSHEET, new ResultsPage.State(), gestures, editor, false, null);
+        assertEquals(said.text() + " " + texts.get("flowsheet.status.data_differs_short"), generic.text());
+        assertEquals(said.tone(), generic.tone());
         var narrow = SimulatorPage.status(differ, SimulatorFrame.Tab.FLOWSHEET, new ResultsPage.State(), gestures, editor, true, null);
         assertTrue(narrow.text().endsWith(texts.get("flowsheet.status.data_differs_short")), narrow.text());
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
@@ -720,8 +726,34 @@ class SimulatorRunnerTest {
     @Test
     void noteTextsReadForEveryRunNote() {
         var texts = new SheetFixture.Texts();
-        var line = NoteText.text(Note.error("sheet", "run.broken", "x"), texts, SheetFixture.water(), SheetUnits.DEFAULT);
+        var line = NoteText.text(Note.error("sheet", "run.broken", "x"), texts, SheetFixture.water(), SheetUnits.DEFAULT, InformationDetail.NORMAL);
         assertTrue(line.contains("x"));
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    @Test
+    void theEjectorWarningKeepsItsOperatingMessageInBothModes() {
+        var unit = new Flowsheet.Unit("ejector", "ejector", "E-1", 0, 0, SheetEditor.defaults("ejector", SheetFixture::column));
+        var sheet = new Flowsheet(SheetFixture.basis(), List.of(unit), List.of(), FlowsheetSolver.Settings.DEFAULT);
+        var editor = SheetFixture.editor(sheet);
+        var note = Note.warning(unit.id(), "ejector.motive_water");
+        var run = new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(), Map.of(unit.id(), FlowsheetRun.Outcome.SOLVED), Map.of(),
+                List.of(), List.of(note), 0, 0, 0, 0, 0, List.of(), List.of());
+        var state = new SheetState(sheet, sheet, run, 0, null);
+        var texts = new SheetFixture.Texts();
+        var gestures = new SheetGestures(editor, new SheetView(), s -> {
+        });
+        for (var detail : InformationDetail.values()) {
+            var x = new SheetContext(editor, state, SheetUnits.DEFAULT, texts, SheetFixture.M, SheetFixture.FLUIDS, SimulatorHost.NONE, List.of(), detail);
+            String expected = detail.detailed()
+                    ? "E-1: The motive stream is not mostly water: the law is fitted on steam."
+                    : "E-1: The motive stream is not mostly water.";
+            var status = SimulatorPage.status(x, SimulatorFrame.Tab.FLOWSHEET, new ResultsPage.State(), gestures, editor, false, null);
+            assertTrue(status.text().contains(expected), status.text());
+            assertEquals(Palette.WARN, status.tone());
+            assertEquals(new SheetState.Status(expected, Palette.WARN), UnitDoors.status(x, unit));
+            assertTrue(ResultsPage.logLines(x).contains(new ResultsPage.Line(expected, Palette.WARN)));
+        }
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
 }

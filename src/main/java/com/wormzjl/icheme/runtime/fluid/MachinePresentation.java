@@ -1,100 +1,93 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.runtime.PresentationMailbox;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * The machine pages' sessions (batch 2026-11-03-rotating-machinery, W7, readings A85 and A87; AGENTS.md "Engine schedule
- * and player-facing updates"). Opening a page replays its part's view at once, a read of what the trains last decided;
- * before the trains know the part there is nothing to replay and the page says it waits. The session then gets the view on
- * the engine's presentation buckets ({@link PresentationMailbox#PERIOD} online ticks), when it changed or answers an edit.
- * An edit is checked by the caller and queued as the shaft event {@code /icheme shaft} queues, at once; its session's next
- * bucket answers it with the view that follows it, and with its refusal where it was refused. A session holds at most one
- * unanswered edit; a later one before the bucket replaces the sequence it answers. Nothing is sent without a session.
- *
- * @param <V> a session's key: a player's open menu on the server, any value in tests
- */
+/** Machine pages replay their last publication. Each edit finishes independently at the shaft drain. */
 public final class MachinePresentation<V> {
-    /** The world a presentation reads and the viewers it answers. */
+    public record Reply(int sequence, String refusal) {}
+
     public interface Host<V> {
-        /** Whether the session is still open. */
         boolean valid(V viewer);
-
-        /** The session's part as its page shows it: a read; null when the trains do not hold it. */
+        long unit(V viewer);
         @Nullable MachineView view(V viewer);
+        void send(V viewer, MachineView view, List<Reply> replies);
+    }
 
-        /** Sends {@code view} with the last edit it answers ({@code answered}) and that edit's refusal (empty for none). */
-        void send(V viewer, MachineView view, int answered, String refusal);
+    private static final class Session {
+        int received;
+        @Nullable MachineView sent;
+        final List<Reply> ready = new ArrayList<>();
     }
 
     private final Host<V> host;
     private final PresentationMailbox<V> mailbox = new PresentationMailbox<>();
-    private final Map<V, MachineView> sent = new HashMap<>();
-    /** Each session's last edit received, its last edit answered, and the refusal of the edit received. */
-    private final Map<V, Integer> received = new HashMap<>(), answered = new HashMap<>();
-    private final Map<V, String> refusals = new HashMap<>();
+    private final Map<V, Session> sessions = new HashMap<>();
+    private final Map<Long, MachineView> published = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, MachineView> eldest) {
+            return size() > 512;
+        }
+    };
 
     public MachinePresentation(Host<V> host) {
         this.host = host;
     }
 
-    /** A page opened: the session subscribes and gets its part's view now, if the trains hold it. */
     public void open(V viewer, long now) {
         mailbox.subscribe(viewer, now);
-        var view = host.view(viewer);
-        if (view == null) return;
-        host.send(viewer, view, 0, "");
-        sent.put(viewer, view);
-        sentAnswer.put(viewer, 0);
+        var session = new Session();
+        sessions.put(viewer, session);
+        var view = published.get(host.unit(viewer));
+        if (view != null) {
+            session.sent = view;
+            host.send(viewer, view, List.of());
+        }
     }
 
-    /**
-     * An edit numbered {@code sequence}: {@code queue} checks it and queues its shaft event, returning the refusal's reason or
-     * null; the session's next bucket answers it.
-     */
-    public void edit(V viewer, long now, int sequence, Supplier<String> queue) {
-        String refusal = queue.get();
-        received.put(viewer, sequence);
-        refusals.put(viewer, refusal == null ? "" : refusal);
-        mailbox.submit(viewer, now, () -> answered.put(viewer, received.getOrDefault(viewer, 0)));
+    public void edit(V viewer, int sequence, Function<Consumer<String>, String> queue) {
+        var session = sessions.get(viewer);
+        if (session == null || sequence <= session.received) return;
+        session.received = sequence;
+        Consumer<String> complete = refusal -> {
+            if (sessions.get(viewer) == session) {
+                session.ready.add(new Reply(sequence, refusal == null ? "" : refusal));
+            }
+        };
+        var refusal = queue.apply(complete);
+        if (refusal != null) complete.accept(refusal);
     }
 
-    /** A page closed: the session ends; an edit it queued still applies. */
     public void close(V viewer) {
         mailbox.remove(viewer);
-        sent.remove(viewer);
-        received.remove(viewer);
-        answered.remove(viewer);
-        refusals.remove(viewer);
-        sentAnswer.remove(viewer);
+        sessions.remove(viewer);
     }
 
-    /** The engine's tick: on a bucket, answers the edits, then sends each session its view if it changed or answers one. */
     public void tick(long now) {
         if (now < mailbox.nextTick()) return;
         mailbox.tick(now, viewer -> {
             if (host.valid(viewer)) return true;
-            close(viewer);
+            sessions.remove(viewer);
             return false;
         }, viewer -> {
+            var session = sessions.get(viewer);
             var view = host.view(viewer);
-            int answer = answered.getOrDefault(viewer, 0);
-            boolean answers = answer != sentAnswer.getOrDefault(viewer, 0);
-            if (view == null || !answers && view.equals(sent.get(viewer))) return;
-            // The refusal of the edit answered stays with every later view, until the next edit's answer.
-            host.send(viewer, view, answer, answer == 0 ? "" : refusals.getOrDefault(viewer, ""));
-            sent.put(viewer, view);
-            sentAnswer.put(viewer, answer);
+            if (view == null) return;
+            published.put(host.unit(viewer), view);
+            if (session.ready.isEmpty() && view.equals(session.sent)) return;
+            host.send(viewer, view, List.copyOf(session.ready));
+            session.sent = view;
+            session.ready.clear();
         });
     }
 
-    /** The answer each session was last sent. */
-    private final Map<V, Integer> sentAnswer = new HashMap<>();
-
-    /** Open sessions. */
     public int sessions() {
         return mailbox.size();
     }

@@ -17,7 +17,7 @@ import java.util.List;
  * An air cooler bank of bays ({@link #build}, {@link ProcessUnit.Bank}): bays 1.5 to 6 m wide and 2 to 12
  * m long where their fans cover {@link ProcessUnit#FAN_COVERAGE} of the bundle face (API 661); a bay wider than 3 m holds
  * two bundles side by side (batch 2026-11-15-equipment-visual-design, AIR_COOLER_BAY_PLAN.md: tubes 9 to 12 m long, bays
- * 3 to 6 m wide). The constructor sets the bay and the bank on rows of their own.
+ * 3 to 6 m wide). The construction catalog uses a 2:1 length-to-width ratio.
  */
 final class AirCoolerDesign extends UnitDesign {
     AirCoolerDesign() {
@@ -60,8 +60,13 @@ final class AirCoolerDesign extends UnitDesign {
     }
 
     @Override
-    public int startLength(double size) {
-        return 5;
+    public boolean fixedProportions() {
+        return true;
+    }
+
+    @Override
+    public int defaultLength(double size) {
+        return (int) Math.round(2 * size);
     }
 
     /**
@@ -219,8 +224,9 @@ final class AirCoolerDesign extends UnitDesign {
                 u.box(new double[]{x0 + .15, motorBottom - ProcessUnit.BEAM, k * length + zc - ProcessUnit.FLANGE_BEAM / 2}, new double[]{x1 - .15, motorBottom, k * length + zc + ProcessUnit.FLANGE_BEAM / 2},
                         Material.STEELWORK, true);
         // The process in at the front, on top; out at the back, underneath.
+        boolean previousRun = u.mesh.run(true);
         double zIn = .5, zOut = end + .5;
-        if (columns == 1) u.nozzles.add(new Nozzle(Role.PROCESS_INLET, new double[]{a, high - .03, zIn}, 1, 1, Math.ceil(high + ProcessUnit.NECK) - high + .03, stub, 0));
+        if (columns == 1) processNozzle(u, Role.PROCESS_INLET, a, zIn, high - .03, Math.ceil(high + ProcessUnit.NECK), stub);
         else {
             double ym = high + .1 + manifold / 2;
             u.manifold(x0 + bw / 2, x1 - bw / 2, ym, zIn, manifold);
@@ -230,8 +236,7 @@ final class AirCoolerDesign extends UnitDesign {
                 u.mesh.ring(f, stub / 2, PipeSizes.flange(stub) / 2, high, high + .03, ProcessUnit.sides(stub), 3, Material.FLANGE);
                 u.mesh.flangeBolts(f, stub, stub / 2, PipeSizes.flange(stub) / 2, high + .03, 1, Material.BOLT);
             }
-            u.nozzles.add(new Nozzle(Role.PROCESS_INLET, new double[]{a, ym + manifold / 2 - .03, zIn}, 1, 1,
-                    Math.ceil(ym + manifold / 2 + ProcessUnit.NECK) - ym - manifold / 2 + .03, manifold, 0));
+            processNozzle(u, Role.PROCESS_INLET, a, zIn, ym, Math.ceil(ym + manifold / 2 + ProcessUnit.NECK), manifold);
         }
         double out = columns == 1 ? stub : manifold, yo = low + .05 + stub / 2;
         for (int i = 0; i < columns; i++) {
@@ -244,13 +249,22 @@ final class AirCoolerDesign extends UnitDesign {
             u.solids.add(Solid.rod(new double[]{mid, yo, 0}, 2, z0, zOut, stub / 2, 0));
         }
         if (columns > 1) u.manifold(x0 + bw / 2, x1 - bw / 2, yo, zOut, manifold);
-        double outBase = yo - out / 2 + .03;
-        u.nozzles.add(new Nozzle(Role.PROCESS_OUTLET, new double[]{a, outBase, zOut}, 1, -1, outBase - Math.floor(yo - out / 2 - ProcessUnit.NECK), out, 0));
+        processNozzle(u, Role.PROCESS_OUTLET, a, zOut, yo, Math.floor(yo - out / 2 - ProcessUnit.NECK), out);
+        u.mesh.run(previousRun);
         var outline = new double[][]{{x0 + .05, high, .5 - h / 2}, {x1 - .05, high, .5 - h / 2}, {x1 - .05, high, end - .5 + h / 2}, {x0 + .05, high, end - .5 + h / 2}};
         for (int k = 0; k < 4; k++) u.segment(outline[k], outline[(k + 1) % 4]);
         // The bank's FE port (W5, reading A58): the foot of its front corner leg, at grade, on the bank's outside faces, the
         // inlet above and the outlet at the back far from it; the fans' motors share it (one feeder per bay, reading A71).
         u.terminal = new double[]{legX.getFirst(), .25, legZ.getFirst()};
+    }
+
+    /** Start the reducer inside the flat header or on the axis of the round pipe it branches from. */
+    private static void processNozzle(ProcessUnit u, Role role, double x, double z, double seat, double face, double od) {
+        int sign = role == Role.PROCESS_INLET ? 1 : -1;
+        // The shared reducer mesh starts 0.01 m beyond its nozzle base.
+        double base = seat - sign * .01;
+        u.nozzleRoots.put(u.nozzles.size(), new ProcessUnit.NozzleRoot(od / 2, .4, .03, Material.PIPE));
+        u.nozzles.add(new Nozzle(role, new double[]{x, base, z}, 1, sign, sign * (face - base), od, 0));
     }
 
     /** A two-bundle bay's posts and beams, m (AIR_COOLER_BAY_PLAN.md 4.4). */
@@ -282,6 +296,7 @@ final class AirCoolerDesign extends UnitDesign {
 
     /** A crossover spool along z at (x, y) from a back header's face {@code z0} to the next front header's {@code z1}, flanged at both. */
     private static void spool(ProcessUnit u, double x, double y, double z0, double z1, double od) {
+        boolean previousRun = u.mesh.run(true);
         var f = Frame.of(new double[]{x, y, 0}, 2, 1);
         int n = ProcessUnit.sides(od);
         double r = PipeSizes.flange(od) / 2;
@@ -290,6 +305,7 @@ final class AirCoolerDesign extends UnitDesign {
         u.mesh.flangeBolts(f, od, od / 2, r, z0 + .03, 1, Material.BOLT);
         u.mesh.ring(f, od / 2, r, z1 - .03, z1, n, 3, Material.FLANGE);
         u.mesh.flangeBolts(f, od, od / 2, r, z1 - .03, -1, Material.BOLT);
+        u.mesh.run(previousRun);
         u.solids.add(Solid.rod(new double[]{x, y, 0}, 2, z0, z1, od / 2, 0));
     }
 }

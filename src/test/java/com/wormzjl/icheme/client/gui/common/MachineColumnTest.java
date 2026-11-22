@@ -23,6 +23,15 @@ import static org.junit.jupiter.api.Assertions.*;
  * what its kind sets and a reader nothing; the published view maps to the page as the plan words it.
  */
 class MachineColumnTest {
+    @Test
+    void shaftOverviewStacksTheNameplateWhenTheWindowIsNarrow() {
+        var standard = MachineOverview.layout(464, 254);
+        assertTrue(standard.diagram().right() < standard.details().x());
+        var compact = MachineOverview.layout(FluidGuiLayout.imageWidth(320), FluidGuiLayout.imageHeight(240));
+        assertTrue(compact.diagram().bottom() < compact.details().y());
+        assertTrue(compact.contentHeight() > compact.viewport().h());
+        assertTrue(compact.details().right() < compact.barX());
+    }
     private static final Measure M = Measure.fixed(6);
 
     private static Column place(MachineColumn.Input in, HeatControlColumn.Texts t, int width) {
@@ -80,8 +89,6 @@ class MachineColumnTest {
                 MachineColumn.rows(MachineColumn.input(view(kind, 0, ShaftTrain.Trip.NONE), true, true, MachineColumn.Mode.SPEED, texts), texts);
                 texts.get(MachineColumn.KEY + "kind." + kind.name().toLowerCase(java.util.Locale.ROOT));
             }
-        MachineColumn.duration(7300, texts);
-        MachineColumn.duration(40, texts);
         // The keys MachineScreen reads itself.
         for (var key : List.of("waiting_first", "waiting", "invalid", "nameplate", "rating", "poles", "rated_speed", "stress_rate", "steam_flow", "inlet", "exhaust")) texts.get(MachineColumn.KEY + key);
         texts.get(MachineColumn.KEY + "refused", "x");
@@ -114,11 +121,11 @@ class MachineColumnTest {
     private static Map<String, Rect> widgets(Column column) {
         var out = new LinkedHashMap<String, Rect>();
         for (var p : column.rows())
-            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons) out.putAll(p.slots());
+            if (p.row() instanceof Column.Field || p.row() instanceof Column.Buttons || p.row() instanceof Column.Selector) out.putAll(p.slots());
         return out;
     }
 
-    /** What the plant reads (speeds, powers, the store and its time, the governor's words) moves no widget. */
+    /** What the plant reads (speeds, powers and the governor's words) moves no widget. */
     @Test
     void aWidgetKeepsItsSlotWhileTheReadingsChange() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
@@ -129,7 +136,7 @@ class MachineColumnTest {
                 var meters = new ArrayList<MachineColumn.Meter>();
                 for (var m : in.supply()) meters.add(new MachineColumn.Meter(m.key(), "88888", m.unit(), m.hint()));
                 var changed = new MachineColumn.Input(in.kind(), in.canEdit(), in.running(), in.variable(), in.mode(), in.tripped(),
-                        in.governor() == null ? null : "GOVERNED by a valve with a much longer name than usual", in.shaft(), meters, in.lasts() == null ? null : "12 h 59 min");
+                        in.governor() == null ? null : "GOVERNED by a valve with a much longer name than usual", in.shaft(), meters);
                 assertEquals(before, widgets(place(changed, texts, width)), c.name() + " at " + width);
             }
     }
@@ -145,8 +152,11 @@ class MachineColumnTest {
             assertEquals(fields.get(kind), keys(editor), kind.name());
             var reader = place(MachineColumnSamples.sample(kind, false, true, MachineColumn.Mode.SPEED, false, texts), texts, 464);
             assertEquals(List.of(), keys(reader), kind + " reader");
-            for (var p : reader.rows())
+            for (var p : reader.rows()) {
                 if (p.row() instanceof Column.Buttons b) for (var spec : b.buttons()) assertFalse(spec.active(), kind + " reader's key " + spec.key());
+                if (p.row() instanceof Column.Selector s) assertFalse(s.target().active(), kind + " reader's switch");
+            }
+            assertEquals(kind.switched(), widgets(editor).containsKey("power:on"), kind + " switch");
         }
         // Every motor is VFD-controlled; automatic control reads the wired casing. Reset shows only while tripped.
         assertEquals(List.of("speed", "powerLimit"), keys(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, false, MachineColumn.Mode.SPEED, false, texts), texts, 464)));
@@ -155,6 +165,11 @@ class MachineColumnTest {
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("reset"));
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.GEARBOX, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("power:on"),
                 "a gearbox has no switch (A99)");
+        var turbine = place(MachineColumnSamples.sample(MachineColumn.Kind.STEAM_TURBINE, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464);
+        var selector = turbine.rows().stream().map(Column.Placed::row)
+                .filter(Column.Selector.class::isInstance).map(Column.Selector.class::cast).findFirst().orElseThrow();
+        assertEquals(List.of("Trip", "Run"), List.of(selector.off().text(), selector.on().text()));
+        assertTrue(selector.on().latched() && selector.target().active(), "Run stands, Trip acts");
     }
 
     /**
@@ -172,7 +187,7 @@ class MachineColumnTest {
             }
     }
 
-    /** The view as the page shows it: speeds in rpm, powers in kW, the store's share and time (A92), the set speed both ways (A90). */
+    /** The view as the page shows it: speeds in rpm, powers in kW and FE per tick, and the set speed both ways (A90). */
     @Test
     void thePublishedViewMapsToThePage() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
@@ -180,8 +195,10 @@ class MachineColumnTest {
         var in = MachineColumn.input(motor, true, true, MachineColumn.Mode.SPEED, texts);
         assertEquals("2950", in.shaft().getFirst().value());
         assertEquals("24.9", in.shaft().get(1).value());
-        assertEquals(List.of("26.7", "534", "72"), in.supply().stream().map(MachineColumn.Meter::value).toList());
-        assertEquals("6 min 10 s", in.lasts());
+        assertEquals(List.of("26.7", "534"), in.supply().stream().map(MachineColumn.Meter::value).toList());
+        var generator = MachineColumn.input(view(ShaftNetwork.Kind.GENERATOR, .8, ShaftTrain.Trip.NONE),
+                true, true, MachineColumn.Mode.SPEED, texts);
+        assertEquals(List.of("output", "give"), generator.supply().stream().map(MachineColumn.Meter::key).toList());
         assertEquals(2360, MachineColumn.speedEntry(motor), 1e-9);
         assertEquals(.8, MachineColumn.setPoint(MachineColumn.Kind.MOTOR, 2360, 2950), 1e-12);
         var turbine = view(ShaftNetwork.Kind.STEAM_TURBINE, .9, ShaftTrain.Trip.NONE);
@@ -195,7 +212,6 @@ class MachineColumnTest {
         assertTrue(MachineColumn.input(view(ShaftNetwork.Kind.MOTOR, 1, ShaftTrain.Trip.OVERLOAD), true, false, MachineColumn.Mode.SPEED, texts).tripped());
         assertFalse(MachineColumn.input(view(ShaftNetwork.Kind.MOTOR, 1, ShaftTrain.Trip.NO_POWER), true, false, MachineColumn.Mode.SPEED, texts).tripped(),
                 "NO POWER clears itself: no Reset");
-        assertEquals("2 h 1 min", MachineColumn.duration(7300, texts));
     }
 
     /**

@@ -3,8 +3,12 @@ package com.wormzjl.icheme.world.inventory;
 import com.wormzjl.icheme.network.MachineNetwork;
 import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.MachinePresentation;
 import com.wormzjl.icheme.runtime.fluid.MachineView;
+import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
 import com.wormzjl.icheme.science.machine.ShaftNetwork;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,8 +22,7 @@ import org.jetbrains.annotations.Nullable;
  * A machine's own page (batch 2026-11-03-rotating-machinery, W7, reading A89): the shaft part {@code unit} at
  * {@code origin} (a structure's origin, or a creative motor's block), of kind {@code kind}, with or without a datasheet. On
  * the server the menu is a session of the engine's presentation: opening it replays the part's view, its buckets bring
- * the next, closing it ends the session. On the client it holds the last view delivered, the last edit answered and the
- * last refusal.
+ * the next, closing it ends the session. On the client it holds the most recent published view and incoming replies.
  */
 public final class MachineMenu extends AbstractContainerMenu {
     /** How far from the part the player may stand, blocks, beyond the structure's own size. */
@@ -32,8 +35,9 @@ public final class MachineMenu extends AbstractContainerMenu {
     private final boolean datasheet;
     private final @Nullable ServerPlayer serverPlayer;
     private @Nullable MachineView view;
-    private int answered;
-    private String refusal = "";
+    private final List<MachinePresentation.Reply> replies = new ArrayList<>();
+    private ShaftUnit.Settings publishedSettings, submittedSettings;
+    private int submittedSequence;
 
     public MachineMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, buffer.readBlockPos(), buffer.readDouble(), buffer.readLong(), buffer.readEnum(ShaftNetwork.Kind.class), buffer.readBoolean());
@@ -84,21 +88,30 @@ public final class MachineMenu extends AbstractContainerMenu {
         return view;
     }
 
-    /** Client: the sequence of the last edit the engine answered. */
-    public int answered() {
-        return answered;
-    }
-
-    /** Client: the reason the last answered edit was refused, or empty. */
-    public String refusal() {
-        return refusal;
-    }
-
-    /** Client: a bucket's view for this page, with the last edit it answers and that edit's refusal. */
-    public void accept(MachineView view, int answered, String refusal) {
+    public void accept(MachineView view, List<MachinePresentation.Reply> outcomes) {
         this.view = view;
-        this.answered = answered;
-        this.refusal = refusal;
+        replies.addAll(outcomes);
+    }
+
+    public List<MachinePresentation.Reply> takeReplies() {
+        var ready = List.copyOf(replies);
+        replies.clear();
+        return ready;
+    }
+
+    public void publishedSettings(ShaftUnit.Settings settings, List<MachinePresentation.Reply> outcomes) {
+        publishedSettings = settings;
+        if (outcomes.stream().anyMatch(reply -> reply.sequence() == submittedSequence)) submittedSettings = null;
+    }
+
+    public ShaftUnit.Settings settingsBaseline(ShaftUnit.Settings current) {
+        if (submittedSettings != null) return submittedSettings;
+        return publishedSettings == null ? current : publishedSettings;
+    }
+
+    public void submittedSettings(int sequence, ShaftUnit.Settings settings) {
+        submittedSequence = sequence;
+        submittedSettings = settings;
     }
 
     @Override

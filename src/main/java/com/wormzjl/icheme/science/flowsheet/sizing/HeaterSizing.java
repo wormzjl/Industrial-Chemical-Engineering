@@ -22,10 +22,8 @@ public final class HeaterSizing {
     }
 
     private static List<Size> sizes(UnitType type) {
-        var design = UnitDesign.of(type.kind());
         var sizes = new ArrayList<Size>();
-        for (double size : UnitSize.grid(type.kind()))
-            for (int length = design.minLength(size); length <= design.maxLength(size); length++) sizes.add(new Size(type, 1, size, length));
+        for (double size : UnitSize.grid(type.kind())) sizes.add(new Size(type, 1, size));
         sizes.sort(Comparator.comparingDouble(Size::held));
         return List.copyOf(sizes);
     }
@@ -40,7 +38,13 @@ public final class HeaterSizing {
     public record Size(UnitType type, int count, double diameter, int length) implements UnitSize {
         public Size {
             if (type != UnitType.VERTICAL_HEATER && type != UnitType.CABIN_HEATER) throw new IllegalArgumentException("Not a heater: " + type);
-            if (count < 1 || !(diameter > 0) || !Double.isFinite(diameter) || length < 1) throw new IllegalArgumentException("Invalid heater size");
+            if (count < 1 || !(diameter > 0) || !Double.isFinite(diameter)) throw new IllegalArgumentException("Invalid heater size");
+            UnitDesign.requireCatalogLength(type.kind(), diameter, length);
+        }
+
+        /** A catalog size from the main dimension. */
+        public Size(UnitType type, int count, double diameter) {
+            this(type, count, diameter, UnitDesign.of(type.kind()).defaultLength(diameter));
         }
 
         /** What all of them hold, MW. */
@@ -92,7 +96,7 @@ public final class HeaterSizing {
         if (!(load.duty() > 0)) return Selection.Choice.none();
         if (type == null) type = type(load);
         int count = type == UnitType.CABIN_HEATER ? Math.max(1, (int) Math.ceil(spared(load) / Limit.TYPE_CABIN_LARGEST.value())) : 1;
-        var sizes = (type == UnitType.CABIN_HEATER ? CABIN : VERTICAL).stream().map(size -> new Size(size.type(), count, size.diameter(), size.length())).toList();
+        var sizes = (type == UnitType.CABIN_HEATER ? CABIN : VERTICAL).stream().map(size -> new Size(size.type(), count, size.diameter())).toList();
         return Selection.smallest(Selection.spareFirst(sizes, Size::held, spared(load)), size -> rate(load, size));
     }
 }

@@ -64,6 +64,10 @@ public record HeatSide(double area,HeatCurve.Films films,double[] wall,double by
     /** This side with the unit's UA as planned, {@code value} (null for none). */
     public HeatSide withConductance(@Nullable ExchangerRelay.Conductance value){return value==conductance?this:new HeatSide(area,films,wall,bypass,giveBack,partner,active,control,limit,routing,value);}
 
+    /** A temporary control for planning a fitted bypass's external valve. */
+    HeatSide withControl(HeatControl value) {
+        return new HeatSide(area,films,wall,bypass,giveBack,partner,active,value,limit,routing,conductance);
+    }
     /**
      * The heat (W) the stream takes up in passing, positive when it is heated: the share {@code 1 - bypass} of
      * {@code |massFlow|} marched through the cells against their wall temperatures on {@code curve}, from the donor's

@@ -57,10 +57,16 @@ public record MachineView(long unit, ShaftNetwork.Kind kind, String status, doub
      * the stack's temperature, K; whether it is an engine.
      */
     public record Fuel(double fired, double fuelFlow, double supply, double required, double exhaust, double exhaustFlow, double cooling, double coil, double stack,
-                       boolean engine) {
+                       boolean engine, double available, double delivered, double health) {
+        public Fuel(double fired, double fuelFlow, double supply, double required, double exhaust, double exhaustFlow,
+                    double cooling, double coil, double stack, boolean engine) {
+            this(fired, fuelFlow, supply, required, exhaust, exhaustFlow, cooling, coil, stack, engine, 0, 0, 1);
+        }
+
         public Fuel {
             if (!(fired >= 0) || !(fuelFlow >= 0) || !(required > 0) || !(exhaust > 0) || !(exhaustFlow >= 0) || !(cooling >= 0) || !(coil >= 0) || !(stack > 0)
-                    || !Double.isFinite(fired + fuelFlow + required + exhaust + exhaustFlow + cooling + coil + stack) || supply < 0 || Double.isInfinite(supply))
+                    || !Double.isFinite(fired + fuelFlow + required + exhaust + exhaustFlow + cooling + coil + stack) || supply < 0 || Double.isInfinite(supply) || !(available >= 0 && delivered >= 0 && delivered <= available)
+                    || !Double.isFinite(available) || !(health >= 0 && health <= 1))
                 throw new IllegalArgumentException("Invalid prime mover view");
         }
     }
@@ -118,7 +124,7 @@ public record MachineView(long unit, ShaftNetwork.Kind kind, String status, doub
         var v = movers == null || !u.kind().primeMover() ? null : movers.view(u.id());
         if (v == null) return null;
         return new Fuel(v.fired(), v.fuelFlow(), Double.isFinite(v.supply()) && v.supply() >= 0 ? v.supply() : Double.NaN, v.required(), v.exhaust(), v.exhaustFlow(), v.cooling(),
-                v.coilHeat(), v.stack(), u.kind() == ShaftNetwork.Kind.COMBUSTION_ENGINE);
+                v.coilHeat(), v.stack(), u.kind() == ShaftNetwork.Kind.COMBUSTION_ENGINE, v.net(), v.delivered(), trains.fuelHealth(u.fluid()));
     }
 
     /** Coupling unit {@code unit}'s Create side as the engine last held it (a read: no step, no Create call), or null for another part. */

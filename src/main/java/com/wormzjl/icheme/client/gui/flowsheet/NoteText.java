@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.InformationDetail;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.Note;
@@ -19,8 +20,9 @@ public final class NoteText {
     }
 
     /** The note's sentence: {@code T-101: ...}, or the plain line for the sheet. */
-    public static String text(Note note, HeatControlColumn.Texts t, Flowsheet sheet, SheetUnits units) {
-        String line = t.get(KEY + note.key(), arguments(note, sheet, units));
+    public static String text(Note note, HeatControlColumn.Texts t, Flowsheet sheet, SheetUnits units, InformationDetail detail) {
+        String key = !detail.detailed() && note.key().equals("ejector.motive_water") ? "ejector.motive_water_short" : note.key();
+        String line = t.get(KEY + key, arguments(note, sheet, units));
         String subject = subject(note.subject(), sheet);
         return subject.isEmpty() ? line : subject + ": " + line;
     }

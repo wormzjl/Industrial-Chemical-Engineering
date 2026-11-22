@@ -103,13 +103,20 @@ public enum Condition {
      * @param value a LIMIT's share of the set feed it allows (0 to 1), a TRIP's departure; 0 where none
      * @param index the port's or member's index, -1 for none
      * @param text  a bounded free text, empty where the constant says it all
+     * @param outlet the product's physical port and draw index for {@link #PRODUCT_FULL}, distinct from its table index
      */
-    public record Active(Condition condition, double value, int index, String text) {
+    public record Active(Condition condition, double value, int index, String text, @Nullable SplitTable.PortIndex outlet) {
         public Active {
             Objects.requireNonNull(condition, "condition");
             Objects.requireNonNull(text, "text");
             if (index < -1) throw new IllegalArgumentException("An index of -1 or more");
+            if (outlet != null && (condition != PRODUCT_FULL || index < 0 || outlet.port().inlet() || outlet.index() < 0))
+                throw new IllegalArgumentException("Invalid product outlet condition");
             if (text.length() > MAX_TEXT) text = text.substring(0, MAX_TEXT);
+        }
+
+        public Active(Condition condition, double value, int index, String text) {
+            this(condition, value, index, text, null);
         }
 
         public Active(Condition condition, double value) {

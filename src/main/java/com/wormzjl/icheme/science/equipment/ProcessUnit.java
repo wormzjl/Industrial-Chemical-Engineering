@@ -157,7 +157,7 @@ public final class ProcessUnit {
         return Math.min(HEADER, .15 * length);
     }
 
-    /** Every air cooler bay a player may build, {width, length}, the narrowest and shortest first. */
+    /** Every valid air cooler bay, including legacy proportions, as {width, length}. */
     public static List<double[]> bays() {
         var out = new ArrayList<double[]>();
         for (double w = UnitDesign.of(Kind.AIR_COOLER).minSize(); w <= UnitDesign.of(Kind.AIR_COOLER).maxSize() + 1e-9; w += UnitDesign.of(Kind.AIR_COOLER).sizeStep())
@@ -299,9 +299,14 @@ public final class ProcessUnit {
      * second from {@code phase} (turns). A sliding part rides a slider-crank of crank radius {@code crank} and connecting
      * rod {@code rod}, drawn at mid stroke (the crank a quarter turn round). Real speeds alias at frame rates (a fan's 5
      * rev/s, a pump's 50, a compressor crank's 5 to 15), so these are slower; each makes whole turns in
-     * {@link #MOTION_PERIOD} ticks. The client moves them only while its switch is on; the server never does.
+     * {@link #MOTION_PERIOD} ticks. A driven auxiliary uses its own visible speed scaled by the driver's published speed
+     * share. The client moves these parts only while its switch is on; the server never does.
      */
-    public record Motion(double[] pivot, double[] axis, double speed, double phase, double crank, double rod) {
+    public record Motion(double[] pivot, double[] axis, double speed, double phase, double crank, double rod, boolean drivenAuxiliary) {
+        public Motion(double[] pivot, double[] axis, double speed, double phase, double crank, double rod) {
+            this(pivot, axis, speed, phase, crank, rod, false);
+        }
+
         static Motion turning(double[] pivot, double[] axis, double speed, double phase) {
             return new Motion(pivot, axis, speed, phase, 0, 0);
         }
@@ -323,7 +328,7 @@ public final class ProcessUnit {
 
         /** The same motion in the box: its pivot and axis turned by {@code transform}. */
         public Motion in(Transform transform) {
-            return new Motion(transform.point(pivot), transform.direction(axis), speed, phase, crank, rod);
+            return new Motion(transform.point(pivot), transform.direction(axis), speed, phase, crank, rod, drivenAuxiliary);
         }
     }
 
@@ -583,10 +588,14 @@ public final class ProcessUnit {
     /** The sleeves through a closed skirt, by nozzle index: drawn with the nozzle at its pipe's size ({@link Sleeve}). */
     final Map<Integer, Sleeve> sleeves = new HashMap<>();
 
-    /** A casting blend or pipe reducer: its finish, length limit and how much standard flange hub it reserves. */
-    record NozzleRoot(double radius, double maxLength, double maxHub, Material material) {
+    /** A casting blend or pipe reducer, optionally with a visible bore on the bare flange. */
+    record NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected) {
         NozzleRoot {
             Objects.requireNonNull(material);
+        }
+
+        NozzleRoot(double radius, double maxLength, double maxHub, Material material) {
+            this(radius, maxLength, maxHub, material, false);
         }
 
         NozzleRoot(double radius, double maxLength, double maxHub) {
@@ -875,9 +884,10 @@ public final class ProcessUnit {
             axisLine[axis] = 0;
             var f = Frame.of(axisLine, axis, 1);
             int n = sides(2 * r);
-            mesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_JOINT);
-            mesh.disc(f, r, from, n, -sign, Material.PUMP_DISC);
-            mesh.disc(f, r, to, n, sign, Material.PUMP_DISC);
+            var flangeMesh = mesh.pipework();
+            flangeMesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_JOINT);
+            flangeMesh.disc(f, r, from, n, -sign, Material.PUMP_DISC);
+            flangeMesh.disc(f, r, to, n, sign, Material.PUMP_DISC);
             solids.add(Solid.rod(axisLine, axis, Math.min(from, to), Math.max(from, to), r, 0));
             at[axis] = to - sign * .01;
             root = bore / 2;
@@ -1271,7 +1281,12 @@ public final class ProcessUnit {
 
     /** A burner header with open branches and tangent elbows. The eight-sided straight and bend end rings coincide. */
     void fuelPipe(double radius, double[]... points) {
-        pipe(radius, 8, Material.PIPE, false, true, points);
+        smoothPipe(radius, 8, points);
+    }
+
+    /** A visual pipe run with tangent elbows and matching straight and bend end rings. */
+    void smoothPipe(double radius, int sides, double[]... points) {
+        pipe(radius, sides, Material.PIPE, false, true, points);
     }
 
     private void pipe(double r, int sides, Material material, boolean solid, boolean smoothElbows, double[]... points) {
@@ -1512,7 +1527,7 @@ public final class ProcessUnit {
      * of radius {@code rs} with a bolted flange at each end and a disc pack in its middle, one moving part turning at
      * {@code speed} rev/s, in an open guard of bars on {@code floor} so it shows turning.
      */
-    void loadShaft(double x, double y, double z0, double z1, double rs, double floor, double speed) {
+    void loadShaft(double x, double y, double z0, double z1, double rs, double floor, double speed, boolean hood) {
         var f = Frame.of(new double[]{x, y, 0}, 2, 1);
         double rf = Math.max(rs + .05, 2.4 * rs), t = Math.max(.03, .5 * rs), zm = (z0 + z1) / 2;
         mesh.part(motions.size());
@@ -1527,16 +1542,54 @@ public final class ProcessUnit {
         }
         mesh.part(-1);
         motions.add(Motion.turning(new double[]{x, y, zm}, new double[]{0, 0, 1}, speed, 0));
-        // The open guard: a hoop frame at each end on the floor, bars along its top and sides.
         double g = rf + .08, bar = .025;
-        for (double z : new double[]{z0 + bar, z1 - bar})
-            for (int side = -1; side <= 1; side += 2)
-                box(new double[]{x + side * g - bar, floor, z - bar}, new double[]{x + side * g + bar, y + g, z + bar}, Material.GUARD, false);
-        for (double z : new double[]{z0 + bar, z1 - bar})
-            box(new double[]{x - g - bar, y + g - bar, z - bar}, new double[]{x + g + bar, y + g + bar, z + bar}, Material.GUARD, false);
-        for (double[] p : new double[][]{{-g, y + g}, {g, y + g}, {-g, y}, {g, y}, {0, y + g}})
-            box(new double[]{x + p[0] - bar, p[1] - bar, z0}, new double[]{x + p[0] + bar, p[1] + bar, z1}, Material.GUARD, false);
+        if (hood) shaftGuard(f, floor, g, z0, z1);
+        else {
+            // Two open end frames, with longitudinal bars between them.
+            for (double z : new double[]{z0 + bar, z1 - bar})
+                for (int side : new int[]{-1, 1})
+                    box(new double[]{x + side * g - bar, floor, z - bar}, new double[]{x + side * g + bar, y + g, z + bar}, Material.GUARD, false);
+            for (double z : new double[]{z0 + bar, z1 - bar})
+                box(new double[]{x - g - bar, y + g - bar, z - bar}, new double[]{x + g + bar, y + g + bar, z + bar}, Material.GUARD, false);
+            for (double[] p : new double[][]{{-g, y + g}, {g, y + g}, {-g, y}, {g, y}, {0, y + g}})
+                box(new double[]{x + p[0] - bar, p[1] - bar, z0}, new double[]{x + p[0] + bar, p[1] + bar, z1}, Material.GUARD, false);
+        }
         solids.add(Solid.box(new double[]{x - g, floor, z0}, new double[]{x + g, y + g, z1}));
+    }
+
+    /** A formed crown, slotted side plates and feet keep the shaft visible from the side. */
+    private void shaftGuard(Frame axis, double floor, double radius, double start, double end) {
+        double x = axis.origin()[0], y = axis.origin()[1];
+        double thickness = Math.min(.024, .15 * radius), bottom = y - .78 * radius;
+        double openingBottom = y - .52 * radius, openingTop = y - .08 * radius;
+        double lip = .035, span = end - start;
+        var radial = new Mesh.Radial(axis.origin(), axis.axis());
+        var inside = axis.along((start + end) / 2);
+        for (int panel = 0; panel < 6; panel++) {
+            double a = panel * Math.PI / 6, b = (panel + 1) * Math.PI / 6;
+            mesh.add(List.of(axis.at(a, radius, start), axis.at(b, radius, start),
+                             axis.at(b, radius, end), axis.at(a, radius, end)),
+                    inside, radial, Material.BARE_STEELWORK, null, null);
+        }
+        for (int side : new int[]{-1, 1}) {
+            double edge = x + side * radius, inner = edge - side * thickness;
+            double left = Math.min(edge, inner), right = Math.max(edge, inner);
+            mesh.box(new double[]{left, bottom, start}, new double[]{right, openingBottom, end}, ALL_FACES, Material.BARE_STEELWORK);
+            mesh.box(new double[]{left, openingTop, start}, new double[]{right, y, end}, ALL_FACES, Material.BARE_STEELWORK);
+            for (int panel = 0; panel <= 4; panel++) {
+                double z = start + panel * span / 4;
+                mesh.box(new double[]{left, openingBottom, Math.max(start, z - lip)},
+                        new double[]{right, openingTop, Math.min(end, z + lip)}, ALL_FACES, Material.BARE_STEELWORK);
+            }
+            double seat = edge - side * (.062 + .15 * radius);
+            double footLeft = Math.min(edge, seat), footRight = Math.max(edge, seat);
+            for (double z : new double[]{start + .10, end - .10}) {
+                mesh.box(new double[]{footLeft, floor, z - .078},
+                        new double[]{footRight, floor + BASE_PLATE, z + .078}, ALL_FACES & ~4, Material.BARE_STEELWORK);
+                mesh.box(new double[]{footLeft, floor + BASE_PLATE, z - .05},
+                        new double[]{footRight, bottom, z + .05}, ALL_FACES & ~12, Material.BARE_STEELWORK);
+            }
+        }
     }
 
     /**
@@ -1635,13 +1688,28 @@ public final class ProcessUnit {
         mesh.bore(f, r, face - depth, face, n, Material.OPENING);
         mesh.annulus(f, 0, r, face - depth, n, 1, Material.OPENING);
         // The rotor turns, so it is unpainted (a moving part draws without the cell's tint): bare steel behind the painted grille.
-        fanRotorAndGrille(f, r, face, depth, n, speed, Material.SHAFT, Material.MOTOR_PLAIN);
+        fanRotorAndGrille(f, r, face, depth, n, speed, Material.SHAFT, Material.MOTOR_PLAIN, false);
+    }
+
+    /** A shrouded fan backed by the fin pack, with a front sheet cut to match the cowl at both detail levels. */
+    void radiatorFan(Frame f, double r, double face, double depth, List<double[]> shroud) {
+        int n = sides(2 * r);
+        int sides = mesh.detail().sides(n);
+        double panelStation = face - .1;
+        var opening = new ArrayList<double[]>(sides);
+        for (int i = 0; i < sides; i++) opening.add(f.at(2 * Math.PI * i / sides, r, panelStation));
+        for (var panel : Mesh.subtract(shroud, opening, f.axis())) mesh.flat(panel, f.axis(), Material.MOTOR_PLAIN);
+        mesh.prism(f, r + .05, panelStation, face, n, Material.STEELWORK);
+        mesh.bore(f, r, face - depth, face, n, Material.STEELWORK);
+        mesh.annulus(f, r, r + .05, face, n, 1, Material.STEELWORK);
+        // This blade pitch exhausts air out of the radiator when the rotor turns clockwise viewed from the guard.
+        fanRotorAndGrille(f, r, face, depth, n, -FAN_SPEED, Material.SHAFT, Material.STEELWORK, true);
     }
 
     /** An open axial-flow fan with a metal cowl, rather than a motor fan's closed backing plate. */
     void axialFan(Frame f, double r, double face, double depth, int n, double speed) {
         mesh.ring(f, r, r + .08, face - depth, face, n, 3, Material.AC_PLENUM);
-        fanRotorAndGrille(f, r, face, depth, n, speed, Material.MOTOR, Material.MOTOR);
+        fanRotorAndGrille(f, r, face, depth, n, speed, Material.MOTOR, Material.MOTOR, false);
     }
 
     /** A cooling tower's fan low in its stack: a plain hub and five flat pitched blades, one moving part, seen only from above. */
@@ -1661,7 +1729,8 @@ public final class ProcessUnit {
     }
 
     /** The turning hub and blades in {@code rotor} (unpainted: a moving part), the still grille in {@code material}. */
-    private void fanRotorAndGrille(Frame f, double r, double face, double depth, int n, double speed, Material rotor, Material material) {
+    private void fanRotorAndGrille(Frame f, double r, double face, double depth, int n, double speed, Material rotor,
+                                   Material material, boolean drivenAuxiliary) {
         double hub = .2 * r, t = .01 + .01 * r, deep = face - depth + .01, shallow = face - 2 * t - .005, width = Math.min(.4 * r, 1.6 * (shallow - deep));
         mesh.part(motions.size());
         mesh.cylinder(f, hub, deep, shallow, 10, rotor);
@@ -1675,7 +1744,7 @@ public final class ProcessUnit {
         }
         mesh.part(-1);
         // The pivot's cell owns the animated part. Keep it inside the hub, including on a sparse/open structure.
-        motions.add(Motion.turning(f.along((deep + shallow) / 2), f.axis(), speed, 0));
+        motions.add(new Motion(f.along((deep + shallow) / 2), f.axis(), speed, 0, 0, 0, drivenAuxiliary));
         // Spokes sit behind the hoops, with their faces touching the hoops' backs instead of overlapping their fronts.
         for (int k = 0; k < 8; k++) mesh.bar(f.at(k * Math.PI / 4, .15 * r, face - 1.5 * t), f.at(k * Math.PI / 4, r, face - 1.5 * t), t, f.axis(), material);
         for (double ring : new double[]{.45 * r, .75 * r}) mesh.ring(f, ring - t / 2, ring + t / 2, face - t, face, n, 3, material);
@@ -1702,7 +1771,7 @@ public final class ProcessUnit {
             var ref = Math.abs(dir[1]) < .9 ? new double[]{0, 1, 0} : new double[]{1, 0, 0};
             double at = Math.min(.35 + r, .45 * Math.sqrt(dot(sub(q, p), sub(q, p))));
             var f = new Frame(p, dir, unit(cross(dir, ref)));
-            mesh.cylinder(f, r + .04 + .1 * r, at - .03, at + .03, sides(od), Material.FLANGE);
+            mesh.pipework().cylinder(f, r + .04 + .1 * r, at - .03, at + .03, sides(od), Material.FLANGE);
         }
     }
 
@@ -2984,11 +3053,15 @@ public final class ProcessUnit {
      * by the line {@code p} (ASME B16.5 Class 2500).
      */
     void studs(double x, double z, double circle, double low, double high, double p) {
-        studs(x, z, circle, low, high, p < .25 ? 12 : p < .45 ? 16 : p < .65 ? 20 : 24, Math.max(.02, .16 * p));
+        studs(mesh.pipework(), x, z, circle, low, high, p < .25 ? 12 : p < .45 ? 16 : p < .65 ? 20 : 24, Math.max(.02, .16 * p));
     }
 
     /** {@code count} studs {@code d} across on a heavy flange pair's bolt circle, as {@link #studs(double, double, double, double, double, double)}. */
     void studs(double x, double z, double circle, double low, double high, int count, double d) {
+        studs(mesh, x, z, circle, low, high, count, d);
+    }
+
+    private static void studs(Mesh mesh, double x, double z, double circle, double low, double high, int count, double d) {
         double nut = Math.max(Mesh.MIN_NUT, 1.6 * d) / Math.sqrt(3);
         for (int k = 0; k < count; k++) {
             double t = 2 * Math.PI * (k + .5) / count;
@@ -3006,17 +3079,18 @@ public final class ProcessUnit {
      * on their outer faces (a hydroprocessing reactor's Class 2500 ring-joint flanges).
      */
     void heavyJoint(Frame f, double od, double station) {
+        var pipework = mesh.pipework();
         double rf = .95 * od, tf = Math.max(.03, .3 * od), gap = .01;
         int n = sides(2 * rf), count = od < .3 ? 8 : od < .6 ? 12 : 16;
-        mesh.cylinder(f, rf, station - gap / 2 - tf, station - gap / 2, n, Material.FLANGE);
-        mesh.cylinder(f, rf, station + gap / 2, station + gap / 2 + tf, n, Material.FLANGE);
+        pipework.cylinder(f, rf, station - gap / 2 - tf, station - gap / 2, n, Material.FLANGE);
+        pipework.cylinder(f, rf, station + gap / 2, station + gap / 2 + tf, n, Material.FLANGE);
         double d = Math.max(.02, .12 * od), nut = Math.max(Mesh.MIN_NUT, 1.6 * d) / Math.sqrt(3), circle = (od / 2 + .05 + rf) / 2;
         if (rf - od / 2 - .05 < 1.6 * d) return;
         var axis = f.axis();
         for (int k = 0; k < count; k++) {
             double t = 2 * Math.PI * (k + .5) / count;
             for (int s = -1; s <= 1; s += 2)
-                mesh.flangeNut(new Frame(f.at(t, circle, station + s * (gap / 2 + tf)), s < 0 ? neg(axis) : axis, f.ref()), nut, 0, d, 6, Material.BOLT);
+                pipework.flangeNut(new Frame(f.at(t, circle, station + s * (gap / 2 + tf)), s < 0 ? neg(axis) : axis, f.ref()), nut, 0, d, 6, Material.BOLT);
         }
     }
 
@@ -3028,11 +3102,12 @@ public final class ProcessUnit {
      * valve); body and actuator collide.
      */
     void valve(double x, double y, double z, double r, double[] out) {
+        var pipework = mesh.pipework();
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         double body = 1.6 * r + .03, fr = Math.max(body + .02, PipeSizes.flange(2 * r) / 2), cap = .1 + r;
-        mesh.cylinder(up, body, y - body, y + body, 12, Material.MACHINE);
-        mesh.cylinder(up, fr, y - body - .04, y - body, 12, Material.FLANGE);
-        mesh.cylinder(up, fr, y + body, y + body + .04, 12, Material.FLANGE);
+        pipework.cylinder(up, body, y - body, y + body, 12, Material.MACHINE);
+        pipework.cylinder(up, fr, y - body - .04, y - body, 12, Material.FLANGE);
+        pipework.cylinder(up, fr, y + body, y + body + .04, 12, Material.FLANGE);
         double[] c0 = {x + out[0] * body, y, z + out[2] * body}, c1 = {x + out[0] * (body + .25), y, z + out[2] * (body + .25)};
         mesh.bar(c0, c1, .04, new double[]{0, 1, 0}, Material.ACTUATOR);
         var f = new Frame(c1, out, new double[]{0, 1, 0});
@@ -3101,6 +3176,15 @@ public final class ProcessUnit {
 
     /** An axis-aligned box drawn with {@code faces} (bits -x, +x, -y, +y, -z, +z: one standing on a slab hides its underside); {@code solid} for one a player collides with. */
     void box(double[] lo, double[] hi, int faces, Material material, boolean solid) {
+        box(mesh, lo, hi, faces, material, solid);
+    }
+
+    /** A header, bundle or fitting drawn with a rectangular section. */
+    void pipeBox(double[] lo, double[] hi, Material material, boolean solid) {
+        box(mesh.pipework(), lo, hi, ALL_FACES, material, solid);
+    }
+
+    void box(Mesh mesh, double[] lo, double[] hi, int faces, Material material, boolean solid) {
         mesh.box(lo, hi, faces, material);
         if (solid) solids.add(Solid.box(lo.clone(), hi.clone()));
     }

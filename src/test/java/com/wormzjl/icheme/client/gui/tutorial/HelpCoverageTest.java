@@ -119,11 +119,13 @@ class HelpCoverageTest {
         var tour = TourFile.load().get(name);
         var m = GuidePageTest.M;
         for (int width = 300; width <= 790; width += 7) {
-            int door = FluidGuiLayout.side(width) - 10;
+            var layout = com.wormzjl.icheme.client.gui.common.VesselOverview.layout(width, 254);
+            var pane = layout.readings();
             var placed = new ArrayList<Map<String, ?>>();
-            for (var in : inputs) placed.add(Column.place(DeviceColumn.rows(in, TEXTS), 10, FluidGuiLayout.DOOR_TOP, door, m, Column.Metrics.COMPACT).slots());
+            for (var in : inputs) placed.add(Column.place(DeviceColumn.rows(in, TEXTS), pane.x(), pane.y(), pane.w(), m,
+                    Column.Metrics.COMPACT).slots());
             for (var stop : tour.stops()) {
-                if (FRAME.contains(stop.anchor())) continue;
+                if (FRAME.contains(stop.anchor()) || DeviceTour.overviewFrame(layout).containsKey(stop.anchor())) continue;
                 boolean found = false;
                 for (int i = 0; i < inputs.size() && !found; i++) {
                     var slot = slot(stop.anchor(), inputs.get(i));

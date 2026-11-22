@@ -20,16 +20,30 @@ package com.wormzjl.icheme.network;
  * (batch 2026-11-15-equipment-visual-design); the conversion rules sync, {@code FluidNetwork.ConversionRulesSync} (batch 2026-11-15-fluid-interfaces, W5), and the alarm beacon's
  * edit and view (same batch, W9). {@code icheme-5} (batch 2026-11-16-fouling-corrosion, WP3; {@code icheme-4} is held by another
  * batch): the constructor's design carries its material of construction. {@code icheme-7} (batch
- * 2026-11-17-three-phase-separator): a vessel's view carries what its outlets carry beside their own phase.
- * {@code icheme-8} (batch 2026-11-16-solute-reaction-system, WP3b): a fluid edit's controls carry {@code contentsOf}, the
- * preset whose contents a generator takes, and a fluid menu's presets carry their {@code contents}; that value stayed on
- * the batch's branch. {@code icheme-9} (release 0.35.3): the furnace snapshot carries the partner coil duty, the radiant
- * duty limit, the fouling resistance and the wall condition. {@code icheme-10}: {@code icheme-8}'s payloads with
- * {@code icheme-9}'s.</p>
+ * 2026-11-17-three-phase-separator; {@code icheme-6} is held by another batch): a vessel's view carries what its outlets
+ * carry beside their own phase. {@code icheme-10} carries placed-column actual and target rates, clean design
+ * hydraulics and the accepted solve route on the shared Assembly and DCS view, and correlates Assembly Operation
+ * replies with their commands. {@code icheme-11} correlates each queued Assembly and DCS column action with its reply.
+ * {@code icheme-12} extends command correlation. {@code icheme-13} identifies the column port in a full-outlet condition.
+ * {@code icheme-14} carries placed-column stream compositions, air condenser duty and ejector readings.
+ * {@code icheme-15} carries stream temperature, pressure, provenance and phase shares in assembly and DCS column views.
+ * {@code icheme-16} carries each phase's component fractions and adds the pumparound return stream role.
+ * {@code icheme-17} carries molar and mass rates with the column's composition samples.
+ * {@code icheme-18} carries physical vessel nozzle contacts and accepted directional streams in the fluid live view.
+ * {@code icheme-19} adds the exact process contacts and accepted streams of standalone fluid boundaries.
+ * {@code icheme-20} adds accepted fuel receiver pressure to fired-heater live views.
+ * {@code icheme-21} carries exchanger bypass construction, thermal trim commands and both circuits' accepted readings.
+ * {@code icheme-22} carries paired exchanger bypass choices and the accepted through-leg valve position.
+ * {@code icheme-23} added terminal markers to the original single-valve bypass stations.
+ * {@code icheme-24} carried the separate turbine exhaust form. {@code icheme-25} folded the exhaust into the turbine.
+ * {@code icheme-26} removes obsolete exchanger bypass choices and requires explicit column design fields.
+ * {@code icheme-27} (batch 2026-11-16-solute-reaction-system; it wrote {@code icheme-8} and then its own {@code icheme-10}
+ * on its branch): a fluid edit's controls carry {@code contentsOf}, the preset whose contents a generator takes, a fluid
+ * menu's presets carry their {@code contents}, and the views carry the solute readings, with {@code icheme-26}'s payloads.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-10";
+    public static final String VERSION = "icheme-27";
 
     private NetworkProtocol() {
     }

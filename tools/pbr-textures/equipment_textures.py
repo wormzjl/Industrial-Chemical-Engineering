@@ -24,13 +24,14 @@ The sprites:
   paintedCladding), its laps as they are, twice the texels, with a stainless band strap every metre (owner,
   2026-11-15: "Keep straps"). The baked sprites keep today's pixels outside the straps and today's mean colour.
 
-Plain sprites (batch 2026-11-18-equipment-reflections): every other painted body and bare steel sprite the reflection
-pass draws gets <name>_flat.png (a copy: it has no relief), a flat <name>_flat_n.png and a uniform <name>_flat_s.png with
-the smoothness and F0 of its class in ReflectionClass (PLAIN below; ReflectionClassTest checks them), so a shader pack
-mirrors it too. They are read from the mod's own textures (src/main/resources/assets/icheme/textures/block).
+Plain sprites (batch 2026-11-18-equipment-reflections): the painted body, bare steel and fitting sprites get
+<name>_flat.png (a copy), a flat <name>_flat_n.png and a uniform <name>_flat_s.png. The body finishes follow
+ReflectionClass and the pipe and fitting sprites keep their existing pack maps (PLAIN below; ReflectionClassTest checks
+them). They are read from the mod's own textures (src/main/resources/assets/icheme/textures/block).
+Placed pipes have their own generated mill-steel and satin-paint grain, with the same albedo in both variants.
 
 _n: R, G = tangent-space normal X (+u) and Y (+v, DirectX "Y-" as LabPBR asks), B = AO, A = height (1 .. 255).
-_s: R = smoothness, G = F0 (dielectrics, linear) or a LabPBR metal id (230 iron, 232 aluminium), B = porosity (0),
+_s: R = smoothness, G = F0 (dielectrics, linear) or a LabPBR metal id (230 iron, 232 aluminium, 234 copper), B = porosity (0),
 A = emission (0).
 """
 import math
@@ -101,6 +102,7 @@ STRAP = 2.5  # mm, the drawn height of a band strap over the jacketing
 BOLT_FACE_MEAN = 78
 NEUTRAL = 236  # VesselTextures.NEUTRAL, Paint.SPRITE_VALUE
 CLADDING = (196, 199, 201)
+CLADDING_ROUGHNESS = .55  # ReflectionClass.CLADDING
 
 
 def cladding_today(painted):
@@ -171,6 +173,10 @@ def normal_map(height, shading):
     return [[(jround((s[0] * .5 + .5) * 255), jround((s[1] * .5 + .5) * 255), jround(s[3] * 255),
               max(1, min(255, jround(1 + 254 * (height[y][x] - low) / span)))) for x, s in enumerate(row)]
             for y, row in enumerate(shading)]
+
+
+def lab_finish(roughness, f0):
+    return 1 - math.sqrt(roughness), f0
 
 
 def specular_map(parts):
@@ -251,6 +257,39 @@ def motor_louvre():
     return matched(lit(albedo, shading), mean(albedo)), albedo, height, shading, parts
 
 
+def radiator_core():
+    """A metre of horizontal tubes alternating with folded aluminium fins, tiled in both directions."""
+    n = 64
+    px = 1000.0 / n
+    finish = lab_finish(.68, 232)
+    gap_finish = lab_finish(.85, 8)
+    folds = (-3.0, .5, 3.0, .5)
+    height, parts, albedo = [], [], []
+    for y in range(n):
+        hrow, prow, arow = [], [], []
+        tube_row = y % 8
+        for x in range(n):
+            fold = folds[(x + 2 * (y // 8 % 2)) % len(folds)]
+            grain = 5 * (jhash(x, y, 91) - .5)
+            if tube_row < 2:
+                h, base = (4.0, (125, 132, 135)) if tube_row == 0 else (5.5, (114, 121, 124))
+                specular = finish
+            elif tube_row in (2, 7):
+                h, base, specular = -4.0, (65, 71, 74), gap_finish
+            else:
+                h = fold
+                base = (107, 115, 119) if fold >= 0 else (81, 88, 92)
+                specular = finish
+            hrow.append(h)
+            prow.append(specular)
+            arow.append(colour(base, grain))
+        height.append(hrow)
+        parts.append(prow)
+        albedo.append(arow)
+    shading = relief(height, px, px, True)
+    return matched(lit(albedo, shading), mean(albedo)), albedo, height, shading, parts
+
+
 def cladding(painted):
     """Today's 2 m of jacketing at 64 x 64 (each of today's texels two by two), laps as they are, a band strap every
     metre (rows 0 and 32, about 31 mm: a 19 mm band and its edge) drawn 2.5 mm proud (a band and its seal, raised so it reads at a block's scale); the laps are 0.8 mm steps."""
@@ -258,6 +297,7 @@ def cladding(painted):
     n = 64
     du = dv = 2000.0 / n
     base = NEUTRAL if painted else None
+    jacket = lab_finish(CLADDING_ROUGHNESS, 10 if painted else 232)
     strap_rows = (0, 32)
     height, parts, flat, today_pixels = [], [], [], []
     for y in range(n):
@@ -270,7 +310,7 @@ def cladding(painted):
             strap = y in strap_rows
             hrow.append(STRAP if strap else (.8 if lapped else 0.0))
             frow.append(tuple(c + (10 if strap else 0) for c in (colour((base,) * 3, grain) if painted else colour(CLADDING, grain))))
-            prow.append((.4, 10) if painted else ((.6, 230) if strap else (.45, 232)))
+            prow.append((.6, 230) if strap and not painted else jacket)
         height.append(hrow)
         parts.append(prow)
         flat.append(frow)
@@ -290,25 +330,58 @@ def cladding(painted):
 SPRITES = {
     "equipment_bolt_face": bolt_face,
     "motor_louvre": motor_louvre,
+    "radiator_core": radiator_core,
     "equipment_cladding": lambda: cladding(False),
     "painted_cladding": lambda: cladding(True),
 }
 
 
-# ---- Plain sprites: no relief, LabPBR maps from their reflection class (ReflectionClass: smoothness = 1 - sqrt(blur),
-# F0 = 0.05 linear for paint, the iron id 230 for steel and galvanised grating).
+# ---- Plain sprites: no relief. Body finishes use ReflectionClass's roughness and LabPBR F0.
 
-PAINT = (115, 13)   # ReflectionClass.PAINT: blur 0.30, F0 0.05
-STEEL = (104, 230)  # ReflectionClass.STEEL: blur 0.35, a metal (iron)
-GALVANISED = (75, 230)  # ReflectionClass.GALVANISED: blur 0.50, a metal (iron: LabPBR has no zinc)
+PAINT = lab_finish(.40, 13)
+STEEL = lab_finish(.47, 230)
+COPPER = lab_finish(.47, 234)
+CAST = lab_finish(.62, 13)
+GALVANISED = lab_finish(.70, 230)
+# Shared pipe and fitting textures keep their existing appearance under packs.
+PIPE_HARDWARE = lab_finish(.35, 230)
+PUMP_JOINT = lab_finish(.30, 13)
 PLAIN = {
     "painted_shell": PAINT, "painted_head": PAINT, "painted_support": PAINT, "painted_machine": PAINT, "equipment_motor": PAINT,
-    "ac_header": PAINT, "pump_casting": PAINT, "pump_volute": PAINT, "pump_fins": PAINT, "pump_joint": PAINT,
+    "ac_header": PAINT, "pump_casting": CAST, "pump_volute": CAST, "pump_fins": CAST, "pump_joint": PUMP_JOINT,
     "motor_frame": PAINT, "motor_plain": PAINT, "painted_heater": PAINT, "equipment_handrail": PAINT,
-    "equipment_pipe": STEEL, "equipment_flange": STEEL, "equipment_bolt": STEEL, "shaft_steel": STEEL,
+    "equipment_pipe": PIPE_HARDWARE, "equipment_flange": PIPE_HARDWARE, "equipment_bolt": PIPE_HARDWARE, "shaft_steel": STEEL,
     "still_stainless": STEEL, "still_carbon_steel": STEEL, "equipment_grating": GALVANISED,
+    "still_copper_line": COPPER, "still_carbon_steel_line": STEEL, "still_stainless_line": STEEL,
 }
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "main", "resources", "assets", "icheme", "textures", "block")
+
+PIPE_SIZE = 32
+PIPE_FINISHES = {
+    "pipe_mill_steel": ((122, 128, 131), 1.0, STEEL),
+    "pipe_satin_paint": ((NEUTRAL,) * 3, .38, PAINT),
+}
+
+
+def pipe_noise(x, y, columns, rows, seed):
+    """Signed value noise interpolated on a lattice that wraps at both tile edges."""
+    u, v = x * columns / PIPE_SIZE, y * rows / PIPE_SIZE
+    left, top = math.floor(u), math.floor(v)
+    u, v = u - left, v - top
+    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+    right, bottom = (left + 1) % columns, (top + 1) % rows
+    left, top = left % columns, top % rows
+    upper = (1 - u) * jhash(left, top, seed) + u * jhash(right, top, seed)
+    lower = (1 - u) * jhash(left, bottom, seed) + u * jhash(right, bottom, seed)
+    return 2 * ((1 - v) * upper + v * lower) - 1
+
+
+def pipe_grain():
+    """Revised A keeps the fine and medium mill grain here. The chunk mesh supplies the broad world-space tone."""
+    return [[.58 * (6 * pipe_noise(x, y, 4, 3, 11)
+                     + 9 * pipe_noise(x, y, 9, 8, 17)
+                     + 4 * (2 * jhash(x, y, 30) - 1))
+             for x in range(PIPE_SIZE)] for y in range(PIPE_SIZE)]
 
 
 def read_png(path):
@@ -344,6 +417,14 @@ def read_png(path):
     return rows
 
 
+def write_flat(out, name, pixels, finish):
+    smooth, f0 = finish
+    png(os.path.join(out, name + "_flat.png"), pixels, False)
+    png(os.path.join(out, name + "_flat_n.png"), [[(128, 128, 255, 255) for _ in row] for row in pixels], True)
+    specular = (jround(smooth * 255), f0, 0, 0)
+    png(os.path.join(out, name + "_flat_s.png"), [[specular for _ in row] for row in pixels], True)
+
+
 def main():
     if len(sys.argv) != 2: sys.exit("usage: equipment_textures.py <output folder>")
     out = sys.argv[1]
@@ -355,12 +436,17 @@ def main():
         png(os.path.join(out, name + "_flat_n.png"), normal_map(height, shading), True)
         png(os.path.join(out, name + "_flat_s.png"), specular_map(parts), True)
     print("wrote %s (+ _flat, _flat_n, _flat_s) to %s" % (", ".join(SPRITES), out))
-    for name, (smooth, f0) in PLAIN.items():
+    for name, finish in PLAIN.items():
         pixels = read_png(os.path.join(SOURCE, name + ".png"))
-        png(os.path.join(out, name + "_flat.png"), [[p + (255,) for p in row] for row in pixels], False)
-        png(os.path.join(out, name + "_flat_n.png"), [[(128, 128, 255, 255) for _ in row] for row in pixels], True)
-        png(os.path.join(out, name + "_flat_s.png"), [[(smooth, f0, 0, 0) for _ in row] for row in pixels], True)
+        write_flat(out, name, pixels, finish)
     print("wrote the plain %s (_flat, _flat_n, _flat_s) to %s" % (", ".join(PLAIN), out))
+    grain = pipe_grain()
+    for name, (target, contrast, finish) in PIPE_FINISHES.items():
+        albedo = [[tuple(c + contrast * value for c in target) for value in row] for row in grain]
+        pixels = to_bytes(matched(albedo, target))
+        png(os.path.join(out, name + ".png"), pixels, False)
+        write_flat(out, name, pixels, finish)
+    print("wrote %s (+ _flat, _flat_n, _flat_s) to %s" % (", ".join(PIPE_FINISHES), out))
 
 
 if __name__ == "__main__":

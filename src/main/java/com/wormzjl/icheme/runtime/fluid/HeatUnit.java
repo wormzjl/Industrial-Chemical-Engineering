@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
+import com.wormzjl.icheme.science.equipment.ExchangerType;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.HeatControl;
 import com.wormzjl.icheme.science.fluid.network.HeatLaw;
@@ -23,19 +25,42 @@ import org.jetbrains.annotations.Nullable;
  *                     schema 11, reading A70), or 0 where not known (a side saved before the field, until its structure
  *                     loads and restates it; every other unit)
  */
-public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule,int fanCount,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType) {
+public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule,int fanCount,ExchangerType exchangerType,
+                       ExchangerBypass exchangerBypass,Control trim) {
+    public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule,int fanCount,ExchangerType exchangerType) {
+        this(unit,side,area,partner,control,transitJoule,fanCount,exchangerType,ExchangerBypass.NONE,Control.OFF);
+    }
     public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule,int fanCount) {
         this(unit,side,area,partner,control,transitJoule,fanCount,com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD);
     }
-    public HeatUnit withExchangerType(com.wormzjl.icheme.science.equipment.ExchangerType type) {
-        return new HeatUnit(unit,side,area,partner,control,transitJoule,fanCount,type);
+    public HeatUnit withExchangerType(ExchangerType type) {
+        return new HeatUnit(unit,side,area,partner,control,transitJoule,fanCount,type,exchangerBypass,trim);
+    }
+    public HeatUnit withExchangerBypass(ExchangerBypass bypass) {
+        return new HeatUnit(unit,side,area,partner,control,transitJoule,fanCount,exchangerType,bypass,trim);
+    }
+    /** The fitted side's trim is independent of a ratio or column feed station. */
+    public HeatUnit withTrim(Control settings) {
+        if (!fittedBypass()) throw new IllegalArgumentException("This exchanger side has no installed bypass");
+        return new HeatUnit(unit,side,area,partner,control,transitJoule,fanCount,exchangerType,exchangerBypass,settings);
+    }
+    public boolean physicalBypassOnly() {
+        return unit==HeatSides.Unit.EXCHANGER;
+    }
+    public boolean fittedBypass() {
+        return isFitted(unit,side,exchangerBypass);
+    }
+    private static boolean isFitted(HeatSides.Unit unit,HeatSides.Side side,ExchangerBypass bypass) {
+        return unit==HeatSides.Unit.EXCHANGER&&bypass.fitted()
+                &&side==(bypass.tube()?HeatSides.Side.TUBE:HeatSides.Side.SHELL);
     }
     /** A side without a fan count (a save before schema 11). */
     public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule){this(unit,side,area,partner,control,transitJoule,0);}
     /**
      * The control modes of plan section 6. {@code OFF}: no controller, so the manual {@link Control#share} holds.
      * {@code OUTLET_TEMPERATURE} and {@code DUTY} act on the unit's own actuator (W4): an exchanger side's or a kettle's tubes'
-     * bypass (steam that leaves uncondensed), an air cooler's fans. {@code FIRING} is a fired heater's coil, firing to its set point (W6).
+     * bypass (steam that leaves uncondensed). An air cooler's fans use only {@code OUTLET_TEMPERATURE} or manual speed.
+     * {@code FIRING} is a fired heater's coil, firing to its set point (W6).
      * {@code RATIO} is an exchanger side's feed held at its target times the other side's feed, by a valve on its feed (W8):
      * it needs the exchanger's lines ({@link #lines}), and holds nothing until they are complete. {@code COLUMN} (U2, batch
      * 2026-11-02-process-simulator, {@code COOLER_MODEL_PLAN.md} section 8) is the water side of a column condenser's
@@ -65,12 +90,19 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     }
     public HeatUnit {
         Objects.requireNonNull(exchangerType);
+        Objects.requireNonNull(exchangerBypass);Objects.requireNonNull(trim);
+        if(unit!=HeatSides.Unit.EXCHANGER&&exchangerBypass!=ExchangerBypass.NONE
+                ||!isFitted(unit,side,exchangerBypass)&&!trim.equals(Control.OFF)
+                ||trim.mode()!=Mode.OFF&&trim.mode()!=Mode.OUTLET_TEMPERATURE&&trim.mode()!=Mode.DUTY)
+            throw new IllegalArgumentException("Invalid exchanger bypass trim");
         if(unit!=HeatSides.Unit.EXCHANGER&&exchangerType!=com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD)throw new IllegalArgumentException("Only exchangers have a crossflow configuration");
         Objects.requireNonNull(unit);Objects.requireNonNull(side);Objects.requireNonNull(control);
         if(!Double.isFinite(area)||area<=0||partner<0||!Double.isFinite(transitJoule)||fanCount<0||fanCount>MAXIMUM_FANS||fanCount>0&&unit!=HeatSides.Unit.AIR_COOLER)throw new IllegalArgumentException("Invalid heat unit side");
         // A fired heater's coil fires towards its set point (owner Q11): its law needs one.
         if(unit==HeatSides.Unit.FIRED_HEATER&&(control.mode()!=Mode.FIRING||!(control.target()>0)))throw new IllegalArgumentException("A fired heater's coil fires to a set point");
         if(unit!=HeatSides.Unit.FIRED_HEATER&&control.mode()==Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires");
+        if (unit == HeatSides.Unit.AIR_COOLER && control.mode() == Mode.DUTY)
+            throw new IllegalArgumentException("An air cooler uses manual fan speed or outlet temperature control");
         if(unit!=HeatSides.Unit.EXCHANGER&&control.mode()==Mode.RATIO)throw new IllegalArgumentException("Only an exchanger's side holds a ratio");
         if(unit!=HeatSides.Unit.EXCHANGER&&!(unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE)&&control.mode()==Mode.COLUMN)throw new IllegalArgumentException("Only an exchanger's side or a kettle's tubes take a column's flow");
     }
@@ -80,13 +112,13 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner){this(unit,side,area,partner,switch(unit){case AIR_COOLER->Control.OFF.withShare(1);case FIRED_HEATER->FIRING;default->Control.OFF;},0);}
     /** The most fans a bank has: six trains of four bays, three fans a bay. */
     public static final int MAXIMUM_FANS=72;
-    public HeatUnit withPartner(long id){return new HeatUnit(unit,side,area,id,control,transitJoule,fanCount,exchangerType);}
+    public HeatUnit withPartner(long id){return new HeatUnit(unit,side,area,id,control,transitJoule,fanCount,exchangerType,exchangerBypass,trim);}
     /** The same side over {@code value} m²: a datasheet whose surface law changed. */
-    public HeatUnit withArea(double value){return new HeatUnit(unit,side,value,partner,control,transitJoule,fanCount,exchangerType);}
-    public HeatUnit withControl(Control value){return new HeatUnit(unit,side,area,partner,value,transitJoule,fanCount,exchangerType);}
-    public HeatUnit withTransit(double joule){return new HeatUnit(unit,side,area,partner,control,joule,fanCount,exchangerType);}
+    public HeatUnit withArea(double value){return new HeatUnit(unit,side,value,partner,control,transitJoule,fanCount,exchangerType,exchangerBypass,trim);}
+    public HeatUnit withControl(Control value){return new HeatUnit(unit,side,area,partner,value,transitJoule,fanCount,exchangerType,exchangerBypass,trim);}
+    public HeatUnit withTransit(double joule){return new HeatUnit(unit,side,area,partner,control,joule,fanCount,exchangerType,exchangerBypass,trim);}
     /** The same side with {@code count} fans (its structure's drawing, W5). */
-    public HeatUnit withFans(int count){return new HeatUnit(unit,side,area,partner,control,transitJoule,count,exchangerType);}
+    public HeatUnit withFans(int count){return new HeatUnit(unit,side,area,partner,control,transitJoule,count,exchangerType,exchangerBypass,trim);}
     /** Whether the side has fans the player switches (an air cooler's process side). */
     public boolean fans(){return unit==HeatSides.Unit.AIR_COOLER;}
     /** Whether the side is a fired heater's coil, whose burners and set point the player sets for both coils at once. */
@@ -94,14 +126,14 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     /** The heat law this side moves heat through ({@link HeatSides#heatSide}; an exchanger's against its partner's connection), or null where it has none. */
     public @Nullable HeatLaw heatSide(){return heatSide(0);}
     /** The same behind a fouling deposit of {@code fouling} m²K/W (batch 2026-11-16-fouling-corrosion, WP5; {@link HeatSides#heatSide}): the clean side's law at 0. */
-    public @Nullable HeatLaw heatSide(double fouling){return HeatSides.heatSide(unit,side,area,control.share(),control.target(),partner==0?0:PhysicalFluidTopology.sideIdentity(partner),controller(),exchangerType,fouling);}
+    public @Nullable HeatLaw heatSide(double fouling){return HeatSides.heatSide(unit,side,area,physicalBypassOnly()?0:control.share(),control.target(),partner==0?0:PhysicalFluidTopology.sideIdentity(partner),controller(),exchangerType,fouling);}
     /**
      * The side's built-in controller as its heat law reads it (W4, plan section 6), or null for none: an exchanger side's or
      * an air cooler's control with a target or a low limit. Its effort is the air cooler's fans, or an exchanger side's
      * share through its cells (1 − the bypass share).
      */
     public @Nullable HeatControl controller() {
-        if(!controllable())return null;
+        if(!controllable()||physicalBypassOnly())return null;
         double manual=unit==HeatSides.Unit.AIR_COOLER?control.share():1-control.share();
         return switch(control.mode()) {
             // A ratio works the feed valve, not the heat: the side's bypass holds its manual share.
@@ -113,21 +145,26 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     }
     /** Whether the player sets this side's control (W4): an exchanger side's, an air cooler's and a kettle's tubes' (W7). */
     public boolean controllable(){return unit==HeatSides.Unit.EXCHANGER||unit==HeatSides.Unit.AIR_COOLER||unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE;}
-    /**
-     * The real lines this side's control asks for (W8, plan section 7): an exchanger side held at an outlet temperature or
-     * a duty has a bypass, one held at a ratio a valve on its feed, a column's water side a valve and a flowmeter on its feed; every other side none. Its exchanger validates them as
-     * an assembly; until they are complete, a bypass control works the side's internal bypass and a ratio holds nothing.
-     */
+    /** External stations used by ratio and column feed control. A constructed thermal bypass is owned by its exchanger. */
     public com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines lines() {
         // A kettle's tubes heating a column's reboiler (W4): a flow station on their feed the column sets; their bypass control is internal.
         if(kettleTubes())return control.mode()==Mode.COLUMN?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED:com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
         if(unit!=HeatSides.Unit.EXCHANGER)return com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
         return switch(control.mode()) {
-            case OUTLET_TEMPERATURE,DUTY->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.BYPASS;
             case RATIO->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.RATIO;
             case COLUMN->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED;
             default->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
         };
+    }
+    /** The temporary controller used only while planning the real bypass valve. */
+    public @Nullable HeatControl trimController() {
+        if (!fittedBypass()) return null;
+        var target = switch (trim.mode()) {
+            case OUTLET_TEMPERATURE -> HeatControl.Target.OUTLET_TEMPERATURE;
+            case DUTY -> HeatControl.Target.DUTY;
+            default -> HeatControl.Target.MANUAL;
+        };
+        return new HeatControl(target, trim.target(), trim.lowLimit(), 1-trim.share());
     }
     /** Whether this is a kettle's tube bundle (W7), the heating side of a column's reboiler (W4). */
     public boolean kettleTubes(){return unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE;}

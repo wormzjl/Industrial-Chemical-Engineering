@@ -15,17 +15,69 @@ public class EngineeringExport {
    var kind=form.kind();
    var size=ConstructorDefaults.sizes(form);EquipmentShape s;
    if(kind==EquipmentShape.Kind.DRUM){double d=size.diameter();int sup=EquipmentShape.defaultSupport(d,form.orientation());s=EquipmentShape.drum(d,size.length(),form.orientation(),heading,sup);}
-   else if(kind==EquipmentShape.Kind.COLUMN){double d=size.diameter();s=EquipmentShape.column(d,new ColumnTrays(32,18,List.of(10,24),List.of(33),List.of(new ColumnTrays.Pumparound(26,20))),heading,EquipmentShape.minimumSkirt(d));}
+   else if(kind==EquipmentShape.Kind.COLUMN){
+    double d=size.diameter(),small=EquipmentShape.MIN_DIAMETER,large=EquipmentShape.MAX_COLUMN_DIAMETER;
+    emit(form.name(),EquipmentShape.column(d,new ColumnTrays(32,18,List.of(10,24),List.of(33),List.of(new ColumnTrays.Pumparound(26,20))),heading,EquipmentShape.minimumSkirt(d)));
+    emit("COLUMN_SMALLEST",EquipmentShape.column(small,ColumnTrays.simple(20,10),heading,EquipmentShape.minimumSkirt(small)));
+    emit("COLUMN_LARGEST",EquipmentShape.column(large,ColumnTrays.simple(20,10),heading,EquipmentShape.minimumSkirt(large)));
+    emit("COLUMN_LOWER_ACCESS",EquipmentShape.column(7.5,new ColumnTrays(40,37,List.of(10,18,28),List.of(41),
+      List.of(new ColumnTrays.Pumparound(10,8),new ColumnTrays.Pumparound(18,16),new ColumnTrays.Pumparound(28,26))),heading,4));
+    continue;
+   }
    else if(kind.storage())s=new EquipmentShape(kind,size.diameter(),size.length(),UnitDesign.of(kind).orientation(),heading,UnitDesign.of(kind).minSupport(size.diameter(),size.length()),null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE);
    else {int support=UnitDesign.of(kind).minSupport(size.diameter(),size.length());s=EquipmentShape.unit(kind,size.diameter(),size.length(),heading,support);}
    if(kind==EquipmentShape.Kind.MOTOR||kind==EquipmentShape.Kind.GENERATOR){emit(kind.name()+"_SMALL",EquipmentShape.unit(kind,250,1,heading,0));emit(kind.name()+"_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));if(kind==EquipmentShape.Kind.GENERATOR)emit("GENERATOR_TURBO",EquipmentShape.unit(kind,400000,1,heading,0).withDuty(MachineDuty.generator(400000,2)));}
    else if(kind==EquipmentShape.Kind.STEAM_TURBINE){emit("STEAM_TURBINE",EquipmentShape.unit(kind,1.6,1,heading,0).withDuty(MachineDuty.turbine(12800,MachineDuty.Steam.HP,10)));emit("STEAM_TURBINE_MP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_LP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_TANDEM",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(63000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_DOUBLE",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(150000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_TANDEM_80",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(80000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_TANDEM_300",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(300000,MachineDuty.Steam.HP,10)));}
-   else if(kind==EquipmentShape.Kind.GAS_TURBINE){emit("GAS_TURBINE",s);emit("GAS_TURBINE_IND",EquipmentShape.unit(kind,3,1,heading,0));emit("GAS_TURBINE_COIL",EquipmentShape.unit(kind,5,2,heading,0));emit("GAS_TURBINE_LARGEST",EquipmentShape.unit(kind,9,2,heading,0));}
-   else if(kind==EquipmentShape.Kind.COMBUSTION_ENGINE){emit("COMBUSTION_ENGINE",s);emit("COMBUSTION_ENGINE_SMALLEST",EquipmentShape.unit(kind,1,1,heading,0));emit("COMBUSTION_ENGINE_LARGEST",EquipmentShape.unit(kind,7,1,heading,0));}
+   else if(kind==EquipmentShape.Kind.GAS_TURBINE){
+    emit("GAS_TURBINE",s);
+    var models=com.wormzjl.icheme.science.machine.PrimeMover.models(com.wormzjl.icheme.science.machine.PrimeMover.Family.GAS_TURBINE);
+    for(int model=1;model<=models.size();model++) for(int route : new int[]{TurbineExhaustLayout.PACKAGE_STACK,TurbineExhaustLayout.PACKAGE_RECOVERY}){
+     var turbine=EquipmentShape.unit(kind,model,route,heading,0);
+     String id="GAS_TURBINE_"+(route==TurbineExhaustLayout.PACKAGE_STACK?"DIRECT":"RECOVERY")+"_"+models.get(model-1).name().replace('-','_');
+     emit(id,turbine);
+     emit(id+"_LOW",turbine,0,RenderDetail.LOW);
+    }
+   }
+   else if(kind==EquipmentShape.Kind.COMBUSTION_ENGINE){
+    var ids=List.of("COMBUSTION_ENGINE_SMALLEST","COMBUSTION_ENGINE_1MW","COMBUSTION_ENGINE_2MW",
+      "COMBUSTION_ENGINE","COMBUSTION_ENGINE_MEDIUM_V","COMBUSTION_ENGINE_15MW","COMBUSTION_ENGINE_LARGEST");
+    for(int i=0;i<ids.size();i++){
+     var engine=EquipmentShape.unit(kind,i+1,1,heading,0);
+     emit(ids.get(i),engine);
+     emit(ids.get(i)+"_LOW",engine,0,RenderDetail.LOW);
+    }
+   }
    else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));}
    else if(kind==EquipmentShape.Kind.BATCH_STILL){emit("BATCH_STILL",s);emit("BATCH_STILL_SMALL",EquipmentShape.unit(kind,100,1,heading,0));emit("BATCH_STILL_LIQUID_COLUMN",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.LIQUID,BatchStillOptions.Condenser.BUILT_IN,5)));emit("BATCH_STILL_ELECTRIC_VAPOUR",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC,BatchStillOptions.Condenser.NONE,0)));emit("BATCH_STILL_LARGE_COLUMN",EquipmentShape.unit(kind,2000,1,heading,0).withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID,BatchStillOptions.Condenser.BUILT_IN,8)));}
-   else if(kind==EquipmentShape.Kind.AIR_COOLER){var ac=EquipmentShape.Kind.AIR_COOLER;var ad=UnitDesign.of(ac);emit("AIR_COOLER",EquipmentShape.unit(ac,2.5,5,heading,ad.minSupport(2.5,5)));emit("AIR_COOLER_3X4",EquipmentShape.unit(ac,3,4,heading,ad.defaultSupport(3,4)));emit("AIR_COOLER_LONG",EquipmentShape.unit(ac,3,12,heading,ad.defaultSupport(3,12)));emit("AIR_COOLER_MAX",EquipmentShape.unit(ac,6,12,heading,ad.defaultSupport(6,12)));emit("AIR_COOLER_BANK_MAX",EquipmentShape.unit(ac,6,12,heading,ad.defaultSupport(6,12),new ProcessUnit.Bank(2,1)));}
-   else if(kind==EquipmentShape.Kind.EXCHANGER){emit("EXCHANGER_STANDARD",s);emit("EXCHANGER_CROSSFLOW",s.withExchangerType(ExchangerType.CROSSFLOW));}
+   else if(kind==EquipmentShape.Kind.AIR_COOLER){
+    var design=UnitDesign.of(kind);
+    double width=design.minSize();
+    int length=design.minLength(width);
+    emit("AIR_COOLER_SMALLEST",EquipmentShape.unit(kind,width,length,heading,design.minSupport(width,length)));
+    emit("AIR_COOLER",EquipmentShape.unit(kind,2.5,5,heading,design.minSupport(2.5,5)));
+    emit("AIR_COOLER_3X4",EquipmentShape.unit(kind,3,4,heading,design.defaultSupport(3,4)));
+    emit("AIR_COOLER_LONG",EquipmentShape.unit(kind,3,12,heading,design.defaultSupport(3,12)));
+    emit("AIR_COOLER_MAX",EquipmentShape.unit(kind,6,12,heading,design.defaultSupport(6,12)));
+    emit("AIR_COOLER_BANK_MAX",EquipmentShape.unit(kind,6,12,heading,design.defaultSupport(6,12),new ProcessUnit.Bank(2,1)));
+    emit("AIR_COOLER_BANK_MAX_PIPE",EquipmentShape.unit(kind,3,4,heading,design.defaultSupport(3,4),new ProcessUnit.Bank(2,2)),PipeSizes.code(PipeSizes.MAX_OUTSIDE));
+   }
+   else if (kind.coolingTower()) {
+    emit(form.name(), s);
+    emit(form.name() + "_LOW", s, 0, RenderDetail.LOW);
+   }
+   else if (kind == EquipmentShape.Kind.EXCHANGER) {
+    emit("EXCHANGER_STANDARD", s);
+    emit("EXCHANGER_CROSSFLOW", s.withExchangerType(ExchangerType.CROSSFLOW));
+    var small = EquipmentShape.unit(kind, .5, 2, heading, 2);
+    var large = EquipmentShape.unit(kind, 2.5, 12, heading, 2);
+    exchangerBypass("EXCHANGER_TUBE_PAIRED", s, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
+    exchangerBypass("EXCHANGER_SHELL_PAIRED", s, EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+    exchangerBypass("EXCHANGER_CROSSFLOW_PAIRED", s.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+    exchangerBypass("EXCHANGER_TUBE_PAIRED_SMALL", small, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
+    exchangerBypass("EXCHANGER_SHELL_PAIRED_SMALL", small.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+    exchangerBypass("EXCHANGER_TUBE_PAIRED_LARGE", large, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
+    exchangerBypass("EXCHANGER_SHELL_PAIRED_LARGE", large, EquipmentShape.ExchangerBypass.SHELL_PAIRED);
+   }
    else if(kind==EquipmentShape.Kind.PLUNGER_PUMP){emit("PLUNGER_PUMP",s);emit("PLUNGER_PUMP_LARGEST",EquipmentShape.unit(kind,4,1,heading,0));}
    else if(kind==EquipmentShape.Kind.VERTICAL_HEATER){
     emit(form.name(),s);
@@ -90,19 +142,38 @@ public class EngineeringExport {
   if(entries.isEmpty())throw new IllegalArgumentException("No equipment matched "+selected);
   Files.writeString(out.resolve("manifest.json"),gson.toJson(Map.of("snapshot",snapshot,"profile","native-current-model","heading",heading.name(),"units","m; one Minecraft block = one metre","entries",entries,"excluded",excluded)));
  }
- static List<Mesh.Polygon> raw(EquipmentShape s)throws Exception{
-  var method=ShapeRasterizer.class.getDeclaredMethod("geometry",EquipmentShape.class);method.setAccessible(true);var geometry=method.invoke(null,s);var cls=geometry.getClass();var mf=cls.getDeclaredField("mesh");mf.setAccessible(true);var mesh=(Mesh)mf.get(geometry);
+ static void exchangerBypass(String id, EquipmentShape shape, EquipmentShape.ExchangerBypass bypass) throws Exception {
+  var configured = shape.withExchangerBypass(bypass);
+  emit(id, configured, 0, RenderDetail.NORMAL);
+  emit(id + "_LOW", configured, 0, RenderDetail.LOW);
+ }
+ static List<Mesh.Polygon> raw(EquipmentShape s,int pipeCode,RenderDetail detail,ExchangerBypassRoute bypass)throws Exception{
+  var method=ShapeRasterizer.class.getDeclaredMethod("geometry",EquipmentShape.class,RenderDetail.class);method.setAccessible(true);var geometry=method.invoke(null,s,detail);var cls=geometry.getClass();var mf=cls.getDeclaredField("mesh");mf.setAccessible(true);var mesh=(Mesh)mf.get(geometry);
   var out=new ArrayList<Mesh.Polygon>();for(var f:mesh.facets())out.add(Mesh.whole(f));
   var nf=cls.getDeclaredField("nozzles");nf.setAccessible(true);var ns=(List<?>)nf.get(geometry);var nozzle=cls.getDeclaredMethod("nozzle",int.class,int.class);nozzle.setAccessible(true);
-  for(int i=0;i<ns.size();i++)for(var f:((Mesh)nozzle.invoke(geometry,i,0)).facets())out.add(Mesh.whole(f));
+  double[] attached = bypass == null ? null : bypass.nozzleOutside(s);
+  for (int i = 0; i < ns.size(); i++) {
+   int code = attached != null && attached[i] > 0 ? PipeSizes.code(attached[i]) : pipeCode;
+   for (var f : ((Mesh) nozzle.invoke(geometry, i, code)).facets()) out.add(Mesh.whole(f));
+   if (s.kind() == EquipmentShape.Kind.EXCHANGER) out.addAll(PortMarkings.nozzlePreview(s, i, code));
+  }
   if(s.kind()==EquipmentShape.Kind.TANK){var floating=ShapeRasterizer.floating(s);double level=(s.tangentLength()-TankDesign.FREEBOARD)*.5,lift=floating.underside(level)-floating.landed();for(var p:floating.roof()){var v=p.positions().clone();for(int i=1;i<v.length;i+=3)v[i]+=lift;out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}for(var p:floating.ladder()){var v=p.positions().clone();var ax=floating.axis();var along=floating.along();double down=ax[2]*along[0]-ax[0]*along[2]>0?-1:1,angle=down*floating.pitch(level),co=Math.cos(angle),si=Math.sin(angle);for(int i=0;i<v.length;i+=3){var q=new double[]{v[i],v[i+1],v[i+2]};var cross=Mesh.cross(ax,q);double dot=Mesh.dot(ax,q);for(int k=0;k<3;k++)v[i+k]=floating.pivot()[k]+q[k]*co+cross[k]*si+ax[k]*dot*(1-co);}out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}}
 
   // The optional tank gauge is not installed on a newly constructed native reference.
   return out;
  }
  static void emit(String id,EquipmentShape s)throws Exception{
+  emit(id,s,0);
+ }
+ static void emit(String id,EquipmentShape s,int pipeCode)throws Exception{
+  emit(id,s,pipeCode,RenderDetail.NORMAL);
+ }
+ static void emit(String id,EquipmentShape s,int pipeCode,RenderDetail detail)throws Exception{
   if(!selected.isEmpty()&&!selected.contains(id)&&!selected.contains(s.kind().name()))return;
-  var polygons=raw(s);var probePlan=EquipmentInstruments.of(s);var active=new HashSet<String>();for(var p:probePlan.probes())if(p.manual())active.add(p.id());var wiring=ShapeRasterizer.instrumentWiring(s,active,RenderDetail.NORMAL);polygons.addAll(wiring.polygons());
+  var bypass = ExchangerBypassRoute.of(s);
+  var polygons=raw(s,pipeCode,detail,bypass);
+  if (bypass != null) polygons.addAll(bypass.preview(detail));
+  var probePlan=EquipmentInstruments.of(s);var active=new HashSet<String>();for(var p:probePlan.probes())if(p.manual())active.add(p.id());var wiring=ShapeRasterizer.instrumentWiring(s,active,detail,Collections.nCopies(s.nozzles().size(),pipeCode));polygons.addAll(wiring.polygons());
   for(var p:probePlan.probes())if(p.manual()||p.display())polygons.addAll(InstrumentGeometry.previewHead(p));
   if(id.contains("_BLANKET")||id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.blanketValve(s));
   if(id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.reliefValve(s));
@@ -111,7 +182,8 @@ public class EngineeringExport {
   data.put("axis",s.axis());if(s.kind()==EquipmentShape.Kind.TANK)data.put("planAxis",TankDesign.Plan.of(s.diameter(),(int)s.tangentLength()).a());if(s.kind()==EquipmentShape.Kind.SPHERE)data.put("planAxis",SphereDesign.Plan.of(s.diameter(),s.support()).a());
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());var legs=new ArrayList<double[]>();for(int i=0;i<plan.n();i++)legs.add(s.transform().point(plan.at(plan.legs(),plan.leg(i),0)));data.put("supportLegs",legs);data.put("legRadius",plan.wl()/2);}
   data.put("shaftPorts",ShapeRasterizer.shafts(s));
-  data.put("processPorts",ShapeRasterizer.ports(s).stream().map(p->{var n=s.nozzles().get(p.nozzle());return Map.of("role",n.role().name(),"cell",p.cell(),"normal",new int[]{p.dx(),p.dy(),p.dz()},"face",s.transform().point(n.face()),"base",s.transform().point(n.base()),"outsideDiameter",n.defaultOd());}).toList());
+  data.put("processPorts",ShapeRasterizer.ports(s).stream().map(p->{var n=s.nozzles().get(p.nozzle());return Map.of("role",n.role().name(),"cell",p.cell(),"normal",new int[]{p.dx(),p.dy(),p.dz()},"face",s.transform().point(n.face()),"base",s.transform().point(n.base()),"outsideDiameter",pipeCode==0?n.defaultOd():PipeSizes.outsideOf(pipeCode));}).toList());
+  if (bypass != null) pairedExchanger(data, s, bypass);
   if(s.bootPlace()!=null){var b=s.bootPlace();double a=s.axis(),r=s.radius();data.put("boot",Map.of("axis",s.transform().point(new double[]{a,b.station(),a}),"top",s.transform().point(new double[]{a-r,b.station(),a}),"bottom",s.transform().point(new double[]{a-r-b.length()-b.diameter()/4,b.station(),a}),"diameter",b.diameter(),"length",b.length()));}
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());data.put("topPlatform",Map.of("centre",s.transform().point(new double[]{plan.a(),plan.level()+Access.DECK,plan.a()}),"radius",plan.rp()));}
   if(s.kind()==EquipmentShape.Kind.TANK){data.put("mechanicalLevelBounds",TankGaugeGeometry.bounds(s));data.put("optionalGaugePolygons",ShapeRasterizer.tankGauge(s).stream().map(p->Map.of("v",p.positions(),"m",p.material().name())).toList());}
@@ -126,6 +198,21 @@ public class EngineeringExport {
   appendServiceGeometry(data,socket,power);
   finish(id,data);
  }
+ static void pairedExchanger(Map<String,Object> data,EquipmentShape shape,ExchangerBypassRoute bypass) {
+  var ports = ExchangerPlantPorts.of(shape, bypass).stream().map(port -> {
+   var normal = LineGeometry.STEPS[port.face().ordinal()];
+   var cell = port.cell();
+   var face = new double[]{cell.x()+.5+.5*normal[0], cell.y()+.5+.5*normal[1], cell.z()+.5+.5*normal[2]};
+   int sign = port.id().inlet() ? -1 : 1;
+   var flow = new int[]{sign*normal[0], sign*normal[1], sign*normal[2]};
+   return Map.of("id", port.id().name(), "role", port.id().role().name(), "cell", cell,
+     "face", face, "outward", normal, "flowDirection", flow, "firstPipeCell", port.firstPipe());
+  }).toList();
+  data.put("plantConnections", ports);
+  data.put("trimValves", List.of(
+    Map.of("id", "CV1", "cell", bypass.pipes().get(bypass.exchangerValveIndex()).cell()),
+    Map.of("id", "CV2", "cell", bypass.pipes().get(bypass.valveIndex()).cell())));
+ }
  static void appendServiceGeometry(Map<String,Object> data,SocketGeometry.Socket socket,SocketGeometry.Socket power){
   var example=new ArrayList<Map<String,Object>>();
   for(boolean electrical:new boolean[]{false,true}){var gland=electrical?power:socket;if(gland==null)continue;var q=new double[]{gland.x(),gland.y(),gland.z()};var n=LineGeometry.step(gland.face());var pieces=SocketGeometry.polygons(q,n,false,electrical?CableMedium.POWER:CableMedium.DATA,RenderDetail.NORMAL);
@@ -134,6 +221,12 @@ public class EngineeringExport {
   }data.put("cableExamplePolygons",example);
  }
  static void extra(String id,List<Mesh.Polygon> polygons,boolean power,boolean builtin)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,polygons);data.put("kind",id);data.put("parameters",Map.of("line_bore",.15));data.put("power",power);data.put("builtIn",builtin);if(Set.of("INLINE_PUMP","INLINE_COMPRESSOR","CONTROL_VALVE","AUTOMATED_SHUTOFF_VALVE").contains(id)){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.15)),0,0,false);var dataSocket=id.equals("CONTROL_VALVE")?ValveGeometry.socket(key):id.equals("AUTOMATED_SHUTOFF_VALVE")?ValveGeometry.actuatedSocket(key):InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),false);var powerSocket=power?InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),true):null;data.put("existingData",dataSocket);if(powerSocket!=null)data.put("existingPower",powerSocket);appendServiceGeometry(data,dataSocket,powerSocket);}finish(id,data);}
- static Map<String,Object> base(String id,List<Mesh.Polygon> polygons){var d=new LinkedHashMap<String,Object>();d.put("id",id);d.put("polygons",new ArrayList<>(polygons.stream().map(p->Map.of("v",p.positions(),"m",p.material().name())).toList()));return d;}
+ static Map<String,Object> base(String id,List<Mesh.Polygon> polygons){var d=new LinkedHashMap<String,Object>();d.put("id",id);d.put("polygons",new ArrayList<>(polygons.stream().map(p->Map.of("v",p.positions(),"m",material(p))).toList()));return d;}
+ // Flow badges sample one yellow or black texel from the atlas. Give those flat swatches their colour in the drawings.
+ static String material(Mesh.Polygon polygon) {
+  var material = polygon.material();
+  if (!PortMarkings.isStencil(polygon)) return material.name();
+  return material == Mesh.Material.GUARD ? "ARGB_CBA52D" : "ARGB_191C1A";
+ }
  static void finish(String id,Map<String,Object> data)throws Exception{Files.writeString(out.resolve(id+".json"),gson.toJson(data));entries.add(Map.of("id",id,"file",id+".json","kind",data.get("kind"),"power",data.get("power"),"builtIn",data.get("builtIn")));System.out.println(id+" exported "+((List<?>)data.get("polygons")).size()+" polygons");}
 }

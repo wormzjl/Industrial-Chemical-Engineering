@@ -6,9 +6,11 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.flowsheet.unit.MoverUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.PrimeMoverUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TurbineUnit;
 import com.wormzjl.icheme.science.machine.CentrifugalPump;
 import com.wormzjl.icheme.science.machine.Motor;
+import com.wormzjl.icheme.science.machine.PrimeMover;
 import com.wormzjl.icheme.science.machine.SteamTurbine;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -625,6 +628,50 @@ final class FlowsheetUnitsTest {
     }
 
     /** W8's steam turbine: 40 bar and 400 °C steam to 4 bar, the plan's case of {@code SteamTurbine.isentropicDrop}. */
+    @Test void aGasTurbineBurnsOnlyPressureAdmissibleFuelAndReturnsTheRemainder() {
+        var model = PrimeMover.models(PrimeMover.Family.GAS_TURBINE).getLast();
+        double pressure = 1.10 * model.combustor();
+        var mixedFuel = new Flowsheet.Feed(325, pressure, Map.of("Methane", 900., FluidMaterialCatalog.NITROGEN, 100.), List.of());
+        var run = closes(sheet().unit("GT", "gas_turbine", "{\"model\":" + PrimeMoverUnit.models(PrimeMover.Family.GAS_TURBINE) + "}")
+                .feed("fuel", "GT", "fuel", mixedFuel).product("reject", "GT", "rejected_fuel")
+                .feed("water", "GT", "feedwater", feed(378.15, 4e6, PURE_WATER, 100)).product("steam", "GT", "steam").run());
+
+        double fired = model.ratedFuel() * .5;
+        assertEquals(fired, reading(run, "GT", "fired"), 1e-6);
+        assertEquals(91_666_666.66666667, reading(run, "GT", "power"), 1e-6);
+        assertTrue(logged(run, "prime_mover.pressure"));
+        var offered = run.streams().get("fuel");
+        var rejected = run.streams().get("reject");
+        double admittedShare = fired / (offered.mass() * reading(run, "GT", "per_kilogram"));
+        assertEquals(admittedShare * offered.mass(), reading(run, "GT", "fuel_flow"), 1e-9);
+        assertEquals(rejected.mass(), reading(run, "GT", "rejected_fuel_flow"));
+        assertEquals(offered.pressure(), rejected.pressure());
+        assertEquals(offered.temperature(), rejected.temperature(), 1e-9);
+        assertEquals((1 - admittedShare) * offered.enthalpy(), rejected.enthalpy(), 1e-6 * Math.abs(offered.enthalpy()));
+        sameAmounts(Arrays.stream(offered.amounts()).map(amount -> amount * (1 - admittedShare)).toArray(), rejected.amounts());
+
+        double power = reading(run, "GT", "power"), exhaust = reading(run, "GT", "exhaust_heat"), coil = reading(run, "GT", "coil");
+        assertEquals(fired * (1 - PrimeMover.LOSS), power + exhaust, 1e-6);
+        assertTrue(coil > 0 && coil < exhaust);
+        assertEquals(coil, run.streams().get("steam").enthalpy() - run.streams().get("water").enthalpy(), 1e-6 * coil);
+        double flue = reading(run, "GT", "exhaust_flow") * PrimeMover.EXHAUST_CP;
+        assertEquals(exhaust - coil, flue * (reading(run, "GT", "stack") - PrimeMover.AIR), 1e-6);
+    }
+
+    @Test void aGasTurbineAtCombustorPressureReturnsAllFuelAndTransfersNoSteamHeat() {
+        var model = PrimeMover.models(PrimeMover.Family.GAS_TURBINE).getFirst();
+        var fuel = new Flowsheet.Feed(325, model.combustor(), Map.of("Methane", 4.), List.of());
+        var run = closes(sheet().unit("GT", "gas_turbine", "{\"model\":1}").feed("fuel", "GT", "fuel", fuel)
+                .feed("water", "GT", "feedwater", feed(378.15, 4e6, PURE_WATER, 40)).product("steam", "GT", "steam").run());
+
+        for (String key : List.of("fired", "fuel_flow", "power", "exhaust_flow", "exhaust_heat", "coil"))
+            assertEquals(0, reading(run, "GT", key), key);
+        assertEquals(PrimeMover.AIR, reading(run, "GT", "stack"));
+        sameAmounts(run.streams().get("fuel").amounts(), run.streams().get("GT:rejected_fuel").amounts());
+        assertEquals(run.streams().get("water").enthalpy(), run.streams().get("steam").enthalpy());
+        assertTrue(logged(run, "port.free_outlet"));
+    }
+
     @Test void aSteamTurbineTakesItsWorkOutOfTheSteam() {
         double kilograms = 2, moles = kilograms / .01801528;
         var run = closes(sheet().unit("ST", "steam_turbine", "{\"exhaust\":4e5}")

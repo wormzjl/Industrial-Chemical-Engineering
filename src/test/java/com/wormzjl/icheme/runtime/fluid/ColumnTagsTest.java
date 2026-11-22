@@ -597,7 +597,7 @@ class ColumnTagsTest {
         assertTrue(run.wallPart.kind()==TOP||run.wallPart.kind()==CONDENSER,"the acid's top governs: "+run.wallPart);
         assertEquals(com.wormzjl.icheme.science.integrity.Mechanism.ACID_CHLORIDE,run.wallMechanism);
         assertTrue(run.wallWet&&run.wallPh<2,"wet at its pH: "+run.wallPh);
-        var view=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear();
+        var view=ops.view(unit,world.ledger.onlineTick()).wear();
         assertEquals(run.wallRate,view.rate(),0);assertEquals(run.wallMechanism,view.mechanism());assertTrue(view.wet());assertEquals(run.wallPh,view.ph(),0);
         // The facts: the wall loss round trips, with no list beside it.
         var bytes=FluidFacts.section(f->new ColumnFacts().write(f,world.ledger.snapshot()));
@@ -615,7 +615,7 @@ class ColumnTagsTest {
         tick+=3*ColumnOperation.CYCLE_TICKS;world.runTo(tick);
         assertEquals(com.wormzjl.icheme.science.plant.column.Condition.LEAKING,com.wormzjl.icheme.science.plant.column.Condition.binding(ops.conditions(unit)).condition(),ops.status(unit));
         assertTrue(ops.status(unit).startsWith("UPSET: the wall is through"),ops.status(unit));
-        assertEquals(0,ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear().wallLeft(),0,"the page shows no wall left");
+        assertEquals(0,ops.view(unit,world.ledger.onlineTick()).wear().wallLeft(),0,"the page shows no wall left");
         // Stopped and repaired: the wall loss alone resets.
         ops.stop(unit,false,edits->world.registry.submit(edits,world.ledger.nextIdentity(),null));
         tick+=20*ColumnOperation.CYCLE_TICKS;world.runTo(tick);
@@ -625,7 +625,7 @@ class ColumnTagsTest {
         assertEquals(List.of(Integrity.Outcome.REPAIRED),answers);
         var repaired=world.ledger.column(unit);
         assertEquals(0,repaired.wallLoss(),0);assertEquals(fouling,repaired.trayFouling(),0,"the trays as they were");
-        var stopped=ops.view(unit,world.ledger.onlineTick(),id->Double.NaN).wear();
+        var stopped=ops.view(unit,world.ledger.onlineTick()).wear();
         assertEquals(1,stopped.wallLeft(),0);assertEquals(0,stopped.rate(),0);assertNull(stopped.mechanism(),"stopped: no attack shown");
     }
 

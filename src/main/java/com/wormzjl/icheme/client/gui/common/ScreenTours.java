@@ -63,8 +63,7 @@ public final class ScreenTours {
         var tab = FluidGuiLayout.tabs(width, 1).getFirst();
         out.put("tab:overview", new Rect(tab.x(), 29, tab.width(), 18));
         out.put("status", new Rect(10, 55, width - 20, 14));
-        int side = FluidGuiLayout.side(width);
-        out.put("glass", new Rect(side + 15, 72, width - side - 20, height - 50 - 72));
+        out.put("glass", MachineOverview.layout(width, height).glass());
         int x = 10, y = height - 27;
         out.put("close", new Rect(x, y, 50, 18));
         x += 56;

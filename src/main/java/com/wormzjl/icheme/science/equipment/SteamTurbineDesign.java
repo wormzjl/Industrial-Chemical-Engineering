@@ -214,18 +214,19 @@ final class SteamTurbineDesign extends UnitDesign {
      * to {@code oe}, its flange and EXHAUST nozzle up.
      */
     private static void lpNozzles(ProcessUnit u, SteamTurbineTrain t, double a, double shaft, double z0, double zI, double oe) {
+        var pipework = u.mesh.pipework();
         var m = u.mesh;
         double d = t.d, tf = .03 + .01 * d, oi = t.inletOutside(), rd = t.domeRadius(), yb = shaft + t.inletTop();
         // The inlet: its dome, the riser with the butterfly valve, the flange and its nuts.
         var in = Frame.of(new double[]{a, 0, zI}, 1, 1);
         m.cylinder(in, rd, yb - .05, yb + .1 * d, ProcessUnit.sides(2 * rd), Material.MACHINE);
         double r0 = yb + .1 * d, r1 = r0 + .35 * d, rm = (r0 + r1) / 2, rw = oi / 2 + .04 + .01 * d;
-        m.prism(in, oi / 2, r0, r1, ProcessUnit.sides(oi), Material.PIPE);
-        m.cylinder(in, rw, rm - .04 * d, rm + .04 * d, ProcessUnit.sides(2 * rw), Material.MACHINE);
-        u.box(new double[]{a + rw, rm - .06 * d, zI - .06 * d}, new double[]{a + rw + .12 * d, rm + .06 * d, zI + .06 * d}, Material.ACTUATOR, false);
+        pipework.prism(in, oi / 2, r0, r1, ProcessUnit.sides(oi), Material.PIPE);
+        pipework.cylinder(in, rw, rm - .04 * d, rm + .04 * d, ProcessUnit.sides(2 * rw), Material.MACHINE);
+        u.pipeBox(new double[]{a + rw, rm - .06 * d, zI - .06 * d}, new double[]{a + rw + .12 * d, rm + .06 * d, zI + .06 * d}, Material.ACTUATOR, false);
         double rfi = PipeSizes.flange(oi) / 2, topI = r1 + tf;
-        m.cylinder(in, rfi, r1, topI, ProcessUnit.sides(2 * rfi), Material.FLANGE);
-        m.flangeBolts(in, oi, oi / 2 + .03, rfi, topI, 1, Material.BOLT);
+        pipework.cylinder(in, rfi, r1, topI, ProcessUnit.sides(2 * rfi), Material.FLANGE);
+        pipework.flangeBolts(in, oi, oi / 2 + .03, rfi, topI, 1, Material.BOLT);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zI}, 1, yb - .05, topI, Math.max(rd, rfi), 0));
         u.nozzles.add(new Nozzle(Role.STEAM, new double[]{a, topI - .01, zI}, 1, 1, Math.ceil(topI + ProcessUnit.NECK) - topI + .01, oi, 0));
         u.nozzleRoots.put(u.nozzles.size() - 1, new ProcessUnit.NozzleRoot(oi / 2, .4, .03, Material.PIPE));
@@ -235,9 +236,9 @@ final class SteamTurbineDesign extends UnitDesign {
         if (t.doubleFlowHood()) while (zX < zI + rd + rn + .1 * d) zX += 1;
         double yh = shaft + t.hood, rfe = PipeSizes.flange(oe) / 2, topX = yh + .15 * d + tf;
         var out = Frame.of(new double[]{a, 0, zX}, 1, 1);
-        m.frustum(out, rn, oe / 2, yh - .05, yh + .15 * d, ProcessUnit.sides(2 * rn), Material.PIPE);
-        m.cylinder(out, rfe, yh + .15 * d, topX, ProcessUnit.sides(2 * rfe), Material.FLANGE);
-        m.flangeBolts(out, oe, oe / 2 + .03, rfe, topX, 1, Material.BOLT);
+        pipework.frustum(out, rn, oe / 2, yh - .05, yh + .15 * d, ProcessUnit.sides(2 * rn), Material.PIPE);
+        pipework.cylinder(out, rfe, yh + .15 * d, topX, ProcessUnit.sides(2 * rfe), Material.FLANGE);
+        pipework.flangeBolts(out, oe, oe / 2 + .03, rfe, topX, 1, Material.BOLT);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zX}, 1, yh - .05, topX, Math.max(rn, rfe), 0));
         u.nozzles.add(new Nozzle(Role.EXHAUST, new double[]{a, topX - .01, zX}, 1, 1, Math.ceil(topX + ProcessUnit.NECK) - topX + .01, oe, 0));
         u.nozzleRoots.put(u.nozzles.size() - 1, new ProcessUnit.NozzleRoot(oe / 2, .4, .03, Material.PIPE));
@@ -245,6 +246,7 @@ final class SteamTurbineDesign extends UnitDesign {
 
     @Override
     void build(ProcessUnit u) {
+        var pipework = u.mesh.pipework();
         double d = u.shape.diameter();
         var duty = u.shape.duty();
         int h = u.shape.support();
@@ -310,22 +312,22 @@ final class SteamTurbineDesign extends UnitDesign {
         var up = Frame.of(new double[]{a, 0, zE}, 1, 1);
         int ne = ProcessUnit.sides(2 * rbr);
         double y1 = shaft + Math.max(d / 2, t.hood) + .06 * d + .04, joint = Math.max(.15, .15 * d), y2 = y1 + joint, rr = rbr + .03 + .02 * d, tf = .03 + .01 * d;
-        m.prism(up, rbr, shaft + .3 * d, y1 - tf, ne, Material.MACHINE);
-        m.ring(up, rbr, rr, y1 - tf, y1, ne, 3, Material.FLANGE);
-        m.prism(up, rbr + .01, y1, y2, ne, Material.PIPE);
+        pipework.prism(up, rbr, shaft + .3 * d, y1 - tf, ne, Material.MACHINE);
+        pipework.ring(up, rbr, rr, y1 - tf, y1, ne, 3, Material.FLANGE);
+        pipework.prism(up, rbr + .01, y1, y2, ne, Material.PIPE);
         int folds = Math.max(3, (int) Math.round(joint / .07));
         for (int k = 0; k < folds; k++) {
             double y = y1 + joint * (k + .5) / folds, w = .015 + .005 * d;
-            m.hoop(up, rbr + .01, rbr + .03 + .015 * d, y - w, y + w, ne, Material.PIPE);
+            pipework.hoop(up, rbr + .01, rbr + .03 + .015 * d, y - w, y + w, ne, Material.PIPE);
         }
-        m.ring(up, rbr, rr, y2, y2 + tf, ne, 3, Material.FLANGE);
+        pipework.ring(up, rbr, rr, y2, y2 + tf, ne, 3, Material.FLANGE);
         double y3 = y2 + tf, step = 2 * rbr > oe + 1e-9 ? .2 * d : .05 + .03 * d;
-        if (2 * rbr > oe + 1e-9) m.frustum(up, rbr, oe / 2, y3, y3 + step, ne, Material.PIPE);
-        else m.prism(up, rbr, y3, y3 + step, ne, Material.PIPE);
+        if (2 * rbr > oe + 1e-9) pipework.frustum(up, rbr, oe / 2, y3, y3 + step, ne, Material.PIPE);
+        else pipework.prism(up, rbr, y3, y3 + step, ne, Material.PIPE);
         y3 += step;
         double rf = PipeSizes.flange(oe) / 2, top = y3 + tf;
-        m.cylinder(up, rf, y3, top, ProcessUnit.sides(2 * rf), Material.FLANGE);
-        m.flangeBolts(up, oe, oe / 2 + .03, rf, top, 1, Material.BOLT);
+        pipework.cylinder(up, rf, y3, top, ProcessUnit.sides(2 * rf), Material.FLANGE);
+        pipework.flangeBolts(up, oe, oe / 2 + .03, rf, top, 1, Material.BOLT);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zE}, 1, shaft + .3 * d, top, rr, 0));
         u.round(a, zE, y1, y2, rbr + .01, 1);
 
@@ -347,7 +349,7 @@ final class SteamTurbineDesign extends UnitDesign {
         // middle); the exhaust up from the last casing's back end.
         double rc = oe / 2, yo = top + rc + .05, th = Math.max(.05, .1 * d);
         int no = ProcessUnit.sides(oe);
-        m.prism(up, rc, top, yo + rc, no, Material.PIPE);
+        pipework.prism(up, rc, top, yo + rc, no, Material.PIPE);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zE}, 1, top, yo + rc, rc, 0));
         var along = Frame.of(new double[]{a, yo, 0}, 2, 1);
         var axis = Frame.of(new double[]{a, shaft, 0}, 2, 1);
@@ -373,16 +375,16 @@ final class SteamTurbineDesign extends UnitDesign {
                     // Its exhaust up at its back end into the next leg.
                     double zr = z2 - .25 * d, rTop = shaft + r0 + (r - r0) * (zr - z1) / (z2 - z1);
                     var riser = Frame.of(new double[]{a, 0, zr}, 1, 1);
-                    m.prism(riser, rc, rTop - .02, yo, no, Material.PIPE);
+                    pipework.prism(riser, rc, rTop - .02, yo, no, Material.PIPE);
                     u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zr}, 1, rTop - .02, yo, rc, 0));
                 }
             }
             SteamTurbineTrain.pedestal(u, a, base, shaft, z2 + .08 * d + .03, z2 + .33 * d + .08, d);
             // The leg into its inlet: along the top from where the steam rose, down into its inlet.
             var drop = Frame.of(new double[]{a, 0, zin}, 1, 1);
-            m.prism(drop, rc, inletTop - .02, yo, no, Material.PIPE);
+            pipework.prism(drop, rc, inletTop - .02, yo, no, Material.PIPE);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zin}, 1, Math.min(inletTop, casingTop) - .05, yo, rc, 0));
-            m.prism(along, rc, from - rc, zin + rc, no, Material.PIPE);
+            pipework.prism(along, rc, from - rc, zin + rc, no, Material.PIPE);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{a, yo, 0}, 2, from - rc, zin + rc, rc, 0));
             if (k < sections.size() - 1 && !section.lp()) from = z2 - .25 * d;
         }
@@ -394,8 +396,8 @@ final class SteamTurbineDesign extends UnitDesign {
         // casing's crest reaches in that row, less 0.05 m for the facets inside the round (a unit's cells are those its facets reach).
         double crest = Math.floor(yx) > shaft ? Math.sqrt(Math.max(0, end.top() * d * end.top() * d - (Math.floor(yx) - shaft) * (Math.floor(yx) - shaft))) - .05 : end.top() * d;
         double neck = Math.max(rc, Math.min(1.6 * rc, Math.min(a - Math.floor(a - crest), Math.floor(a + crest) + 1 - a) - 1e-3));
-        m.frustum(rise, neck, rc, yx - .05, yx + .15, ProcessUnit.sides(2 * neck), Material.PIPE);
-        m.cylinder(rise, rx, yx + .15, yx + .15 + tf, ProcessUnit.sides(2 * rx), Material.FLANGE);
+        pipework.frustum(rise, neck, rc, yx - .05, yx + .15, ProcessUnit.sides(2 * neck), Material.PIPE);
+        pipework.cylinder(rise, rx, yx + .15, yx + .15 + tf, ProcessUnit.sides(2 * rx), Material.FLANGE);
         double xTop = yx + .15 + tf;
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zx}, 1, yx - .1, xTop, rx, 0));
         u.nozzles.add(new Nozzle(Role.EXHAUST, new double[]{a, xTop - .01, zx}, 1, 1, Math.ceil(xTop + ProcessUnit.NECK) - xTop + .01, oe, 0));

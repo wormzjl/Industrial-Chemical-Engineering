@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LineGeometryTest {
     private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5;
-    private static final double[] SIZES = {1 / 16.0, .15, .4, 1};
+    private static final double[] SIZES = {1 / 16.0, .15, .4, PipeSizes.MAX_OUTSIDE};
 
     @Test
     void junctionPreviewKeepsTheHostSizeFlangesAndOtherFacePoints() {
@@ -32,6 +32,61 @@ class LineGeometryTest {
         assertEquals(PipeSizes.code(.0625), tee.face(NORTH));
         assertEquals(3, Integer.bitCount(tee.connections()));
         assertFalse(LineGeometry.polygons(tee).isEmpty());
+    }
+
+    @Test
+    void supportShoeReachesFromThePostToTheHorizontalArmAtBothDetailLevels() {
+        for (var detail : RenderDetail.values()) {
+            for (double size : SIZES) {
+                var elbow = key(Kind.PIPE, EAST, size, new int[]{UP, EAST}, 0, 0, false);
+                var shoe = LineGeometry.supportShoe(elbow, detail);
+                assertTrue(shoe.stream().allMatch(polygon -> polygon.material() == Material.STEELWORK && !polygon.pipework()));
+                assertTrue(shoe.stream().anyMatch(polygon -> polygon.positions()[1] == 0));
+                double underside = .5 - PipeSizes.outsideOf(elbow.outside()) / 2;
+                assertTrue(shoe.stream().anyMatch(polygon -> {
+                    var positions = polygon.positions();
+                    for (int vertex = 0; vertex < positions.length; vertex += 3)
+                        if (positions[vertex] > .9 && positions[vertex + 1] > underside) return true;
+                    return false;
+                }));
+            }
+            var downcomer = key(Kind.PIPE, EAST, .15, new int[]{DOWN, EAST}, 0, 0, false);
+            assertTrue(LineGeometry.supportShoe(downcomer, detail).isEmpty());
+        }
+    }
+
+    @Test
+    void pairedStationPedestalReachesFromGradeIntoThePipe() {
+        for (var detail : RenderDetail.values()) {
+            var key = key(Kind.PIPE, EAST, PipeSizes.MIN_OUTSIDE, new int[]{WEST, EAST}, 0, 0, false);
+            var pedestal = LineGeometry.exchangerStationFoot(key, detail);
+            assertTrue(pedestal.stream().allMatch(p -> p.material() == Material.STEELWORK && !p.pipework()));
+            var heights = pedestal.stream().flatMapToDouble(p -> java.util.stream.IntStream.range(0, p.size())
+                    .mapToDouble(vertex -> p.positions()[3 * vertex + 1])).summaryStatistics();
+            assertEquals(0, heights.getMin());
+            assertTrue(heights.getMax() > .5 - PipeSizes.MIN_OUTSIDE / 2);
+            assertTrue(heights.getMax() <= .5);
+        }
+    }
+
+    @Test
+    void exchangerPostHasAContinuousShaftAndMeetsThePipeShoe() {
+        for (var detail : RenderDetail.values()) {
+            var shaft = LineGeometry.exchangerStationPost(false, detail);
+            var base = LineGeometry.exchangerStationPost(true, detail);
+            assertEquals(4, shaft.size(), "A stacked shaft has no horizontal faces between its blocks");
+            assertTrue(base.stream().anyMatch(p -> p.positions()[0] == .5 - LineGeometry.EXCHANGER_BASE_HALF_WIDTH));
+            for (double size : SIZES) {
+                var run = key(Kind.PIPE, EAST, size, new int[]{EAST, WEST}, 0, 0, false);
+                var shoe = LineGeometry.exchangerStationShoe(run, detail);
+                assertTrue(shoe.stream().allMatch(p -> p.material() == Material.STEELWORK && !p.pipework()));
+                double top = shoe.stream().flatMapToDouble(p -> java.util.stream.IntStream.range(0, p.size())
+                        .mapToDouble(vertex -> p.positions()[3 * vertex + 1])).max().orElseThrow();
+                assertTrue(top > .5 - PipeSizes.outsideOf(run.outside()) / 2);
+                assertTrue(shoe.stream().anyMatch(p -> p.positions()[1] == 0
+                        && p.positions()[0] == .5 - LineGeometry.EXCHANGER_POST_HALF_WIDTH));
+            }
+        }
     }
 
     /** A key whose connected faces meet lines of {@code met} outside (0: own size), flanged where {@code flanged} says. */
@@ -115,19 +170,38 @@ class LineGeometryTest {
                         for (boolean spool : new boolean[]{false, true}) {
                             if (spool && (faces[0] ^ 1) != faces[1]) continue;
                             var key = key(Kind.PIPE, NORTH, od, faces, met, flanged, spool);
-                            double drawn = PipeSizes.outsideOf(key.outside()), room = .5 - 1.05 * drawn / 2;
-                            // A ball corner (no room for a bend) is open inside by design: its arms end in the ball.
-                            if ((faces[0] ^ 1) != faces[1] && LineGeometry.bend(LineGeometry.fit(LineGeometry.end(key, faces[0], drawn), room),
-                                    LineGeometry.fit(LineGeometry.end(key, faces[1], drawn), room), drawn) == 0) continue;
                             assertWatertight(key);
                         }
     }
 
+    @Test
+    void wideNozzleElbowsHaveATangentSurfaceAndKeepTheirMatingFaces() {
+        for (var detail : RenderDetail.values())
+            for (int horizontal : new int[]{NORTH, SOUTH, WEST, EAST})
+                for (double bore : new double[]{.61, .72, PipeSizes.MAX_BORE}) {
+                    var key = key(Kind.PIPE, horizontal, PipeSizes.outside(bore), new int[]{DOWN, horizontal}, 0, 1 << DOWN, false);
+                    var mesh = LineGeometry.mesh(key, detail);
+                    assertTrue(mesh.facets().stream().anyMatch(f -> f.shading() instanceof Mesh.Torus));
+                    assertFalse(mesh.facets().stream().anyMatch(f -> f.shading() instanceof Mesh.Sphere));
+                    double outside = PipeSizes.outsideOf(key.outside());
+                    var flange = mesh.facets().stream().filter(f -> f.material() == Material.FLANGE).toList();
+                    assertTrue(flange.stream().flatMap(f -> f.positions().stream()).anyMatch(p ->
+                            Math.abs(p[1]) < 1e-8 && Math.abs(Math.hypot(p[0] - .5, p[2] - .5) - PipeSizes.flange(outside) / 2) < 1e-7));
+                    assertWatertight(key, detail);
+                }
+    }
+
     /** Every edge is shared by two facets, except the rims left open on a face plane where the next block continues. */
     private static void assertWatertight(Key key) {
+        assertWatertight(key, RenderDetail.NORMAL);
+    }
+
+    private static void assertWatertight(Key key, RenderDetail detail) {
         var edges = new HashMap<String, Integer>();
         var ends = new HashMap<String, double[][]>();
-        for (var facet : LineGeometry.mesh(key).facets()) {
+        for (var facet : LineGeometry.mesh(key, detail).facets()) {
+            // Low-detail bolt heads are single relief faces laid on top of the closed flange.
+            if (detail == RenderDetail.LOW && facet.material() == Material.BOLT_FACE) continue;
             var p = facet.positions();
             for (int i = 0; i < p.size(); i++) {
                 double[] a = p.get(i), b = p.get((i + 1) % p.size());
