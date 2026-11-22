@@ -37,3 +37,5 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-21. Previewed caged ladders, staggered landings and a mid-barrel ring platform on both heavy stack ratings. Compared proportions and placement effects before production work.
 - 2026-11-21. Revised the heavy-stack preview to one caged ladder to the upper ring and a full-width junction between the recovery exchanger and stack housing. Rechecked all four models and both detail levels.
 - 2026-11-22. Drew the full heavy gas turbine package, four same-scale elevations, and the eight exhaust service details. Exported both detail levels and checked placement against the single-ladder preview.
+
+- 2026-11-22. Drew the exposed turbine body with a compressor guide-vane actuator, lube-oil filter skid, bearing oil lines, wired pickups and casing lifting eyes. Compared HD-130 and HD-300 at both detail levels and kept the full package drawing.

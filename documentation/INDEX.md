@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-21-gas-turbine-model/](2026-11-21-gas-turbine-model/README.md) | Gas turbine packages, heat recovery and service-access drawings | In progress since 2026-11-21 |
+| [2026-11-21-gas-turbine-model/](2026-11-21-gas-turbine-model/README.md) | Gas turbine packages, heat recovery and equipment detail drawings | In progress since 2026-11-21 |
 | [2026-11-21-combustion-engine-model/](2026-11-21-combustion-engine-model/README.md) | V-bank engine skids, jacketed exhaust and textured radiators with animated fans | In progress since 2026-11-21 |
 | [2026-11-21-equipment-sizing-overviews/](2026-11-21-equipment-sizing-overviews/README.md) | Single-dimension sizing, equipment Overviews, compressor startup and cooler fan motion | In progress since 2026-11-21 |
 | [2026-11-21-equipment-default-gui/](2026-11-21-equipment-default-gui/README.md) | Immediate equipment screens before the first process reading | In progress since 2026-11-21 |
