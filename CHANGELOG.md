@@ -48,7 +48,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - Improved satin shell and pipe finishes, close-camera shading and the horizontal drum's underside and boot junction. Simplified lower column access, and matched exchanger flanges to the body finish (`157209343`, `ff6108e28`, `b78dc4978`, `6f9fe5ab8`, `de7da0dc6`, `0cd17b8a8`, `00641ee0c`, `2026-11-18-equipment-reflections`).
 - Creative motor shaft meshes rotate with the published shaft speed (`dcb4b9e53`, `2026-11-16-review-plant-sizing`).
 
-Formats for this release are wire protocol `icheme-25`, fluid facts schema 35, assembly store format 3 and equipment shape corpus 17. See [Formats](documentation/reference/FORMATS.md).
+Removed the old furnace receiver conversion, the single-valve exchanger stations and iron-bar support conversion, and the missing-field fallback for old column designs. Format-2 assembly reports are rebuilt from equipment. Formats for this release are wire protocol `icheme-26`, fluid facts schema 36, assembly store format 3 and equipment shape corpus 18. See [Formats](documentation/reference/FORMATS.md).
 
 
 ## [0.35.3] - 2026-11-19

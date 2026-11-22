@@ -70,10 +70,6 @@ public class EngineeringExport {
     emit("EXCHANGER_CROSSFLOW", s.withExchangerType(ExchangerType.CROSSFLOW));
     var small = EquipmentShape.unit(kind, .5, 2, heading, 2);
     var large = EquipmentShape.unit(kind, 2.5, 12, heading, 2);
-    exchangerBypass("EXCHANGER_TUBE_BYPASS_SMALL", small, EquipmentShape.ExchangerBypass.TUBE);
-    exchangerBypass("EXCHANGER_TUBE_BYPASS_LARGE", large, EquipmentShape.ExchangerBypass.TUBE);
-    exchangerBypass("EXCHANGER_SHELL_BYPASS_SMALL", small.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL);
-    exchangerBypass("EXCHANGER_SHELL_BYPASS_LARGE", large, EquipmentShape.ExchangerBypass.SHELL);
     exchangerBypass("EXCHANGER_TUBE_PAIRED", s, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
     exchangerBypass("EXCHANGER_SHELL_PAIRED", s, EquipmentShape.ExchangerBypass.SHELL_PAIRED);
     exchangerBypass("EXCHANGER_CROSSFLOW_PAIRED", s.withExchangerType(ExchangerType.CROSSFLOW), EquipmentShape.ExchangerBypass.SHELL_PAIRED);
@@ -185,7 +181,7 @@ public class EngineeringExport {
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());var legs=new ArrayList<double[]>();for(int i=0;i<plan.n();i++)legs.add(s.transform().point(plan.at(plan.legs(),plan.leg(i),0)));data.put("supportLegs",legs);data.put("legRadius",plan.wl()/2);}
   data.put("shaftPorts",ShapeRasterizer.shafts(s));
   data.put("processPorts",ShapeRasterizer.ports(s).stream().map(p->{var n=s.nozzles().get(p.nozzle());return Map.of("role",n.role().name(),"cell",p.cell(),"normal",new int[]{p.dx(),p.dy(),p.dz()},"face",s.transform().point(n.face()),"base",s.transform().point(n.base()),"outsideDiameter",pipeCode==0?n.defaultOd():PipeSizes.outsideOf(pipeCode));}).toList());
-  if (bypass != null && s.exchangerBypass().paired()) pairedExchanger(data, s, bypass);
+  if (bypass != null) pairedExchanger(data, s, bypass);
   if(s.bootPlace()!=null){var b=s.bootPlace();double a=s.axis(),r=s.radius();data.put("boot",Map.of("axis",s.transform().point(new double[]{a,b.station(),a}),"top",s.transform().point(new double[]{a-r,b.station(),a}),"bottom",s.transform().point(new double[]{a-r-b.length()-b.diameter()/4,b.station(),a}),"diameter",b.diameter(),"length",b.length()));}
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());data.put("topPlatform",Map.of("centre",s.transform().point(new double[]{plan.a(),plan.level()+Access.DECK,plan.a()}),"radius",plan.rp()));}
   if(s.kind()==EquipmentShape.Kind.TANK){data.put("mechanicalLevelBounds",TankGaugeGeometry.bounds(s));data.put("optionalGaugePolygons",ShapeRasterizer.tankGauge(s).stream().map(p->Map.of("v",p.positions(),"m",p.material().name())).toList());}

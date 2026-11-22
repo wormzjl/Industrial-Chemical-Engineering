@@ -126,4 +126,4 @@ The status words, the overview table, the Solids rows and the Control tab's stat
 - `MachineScreen` keeps its own name entry (no follow, no Enter), unlike the screens on `NameEntry`.
 - `EquipmentConstructorScreen` and `PipelineToolScreen` do not draw their frame in one batch: their `PaintSwatch` widgets fill straight on `GuiGraphics`. `GaugeScreen`, `MachineScreen`, `ControlPanelScreen` (and the assembly and datasheet screens) do.
 
-**Snapshot:** `c7dbf04f9`, 2026-11-22.
+**Snapshot:** `2ecd25052`, 2026-11-22.

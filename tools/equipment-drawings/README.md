@@ -22,7 +22,7 @@ From the repository root on Windows:
 .\tools\equipment-drawings\update.ps1 -Only AIR_COOLER_BANK_MAX_PIPE
 
 # Draw the smallest tube branch and largest shell branch at normal and low detail.
-.\tools\equipment-drawings\update.ps1 -Only EXCHANGER_TUBE_BYPASS_SMALL,EXCHANGER_TUBE_BYPASS_SMALL_LOW,EXCHANGER_SHELL_BYPASS_LARGE,EXCHANGER_SHELL_BYPASS_LARGE_LOW
+.\tools\equipment-drawings\update.ps1 -Only EXCHANGER_TUBE_PAIRED_SMALL,EXCHANGER_TUBE_PAIRED_SMALL_LOW,EXCHANGER_SHELL_PAIRED_LARGE,EXCHANGER_SHELL_PAIRED_LARGE_LOW
 
 # Draw all seven combustion-engine sizes at normal and low detail.
 ./tools/equipment-drawings/update.ps1 -Only COMBUSTION_ENGINE

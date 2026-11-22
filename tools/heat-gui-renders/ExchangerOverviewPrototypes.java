@@ -43,9 +43,9 @@ final class ExchangerOverviewPrototypes {
             "N-decane", 447.3, "N-dodecane", 489.5, "N-tetradecane", 526.7, "Water", 373.15);
 
     private enum State {
-        TUBE_AUTO, TUBE_DRY, SHELL_MANUAL, SHELL_DUTY, SHELL_REVERSED, TUBE_LEGACY, NO_BYPASS;
+        TUBE_AUTO, TUBE_DRY, SHELL_MANUAL, SHELL_DUTY, SHELL_REVERSED, NO_BYPASS;
 
-        boolean paired() { return this != TUBE_LEGACY && this != NO_BYPASS; }
+        boolean paired() { return this != NO_BYPASS; }
     }
 
     private record Stream(Role role, Side side, boolean inlet, FluidView.Port port) {
@@ -73,7 +73,6 @@ final class ExchangerOverviewPrototypes {
                 overview("shell-duty-reader", State.SHELL_DUTY, 620, 470, false, false),
                 overview("shell-reversed", State.SHELL_REVERSED, 464, 254, true, false),
                 overview("tube-dry", State.TUBE_DRY, 464, 254, true, false),
-                overview("tube-single-valve-save", State.TUBE_LEGACY, 464, 254, true, false),
                 overview("no-bypass-waiting-and-idle", State.NO_BYPASS, 464, 254, false, false),
                 constructionSheet(true),
                 constructionSheet(false));
@@ -171,8 +170,6 @@ final class ExchangerOverviewPrototypes {
                     texts.get("overview.exchanger.status.fully_open"), true, .42);
             case SHELL_REVERSED -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, -1.08, null, .57,
                     texts.get("overview.exchanger.status.reversed"), true, .82);
-            case TUBE_LEGACY -> new ExchangerOverview.Trim(Side.TUBE, editor, true, Mode.OUTLET_TEMPERATURE,
-                    1.08, .18, .57, null);
             case NO_BYPASS -> null;
         };
     }
