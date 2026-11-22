@@ -140,9 +140,9 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
      * are the default profile of the feed's cuts times one factor per tag ({@code ContentProfile.contents}); no grade is named.
      *
      * @param label   an assay's id or the player's own name for the crude: a label only, never a key
-     * @param factors one factor per tag id, not negative (absent: 1); a factor on a tag placed on the heaviest cut
-     *                ({@code HEAVIEST_CUT}, salt and hydrolysable chloride) has no effect: such a tag has no profile
-     * @param targets per tag placed on the heaviest cut, kg of tag per kg of the feed's oil (its hydrocarbons, the water left
+     * @param factors one factor per tag id, not negative (absent: 1); a factor on a tag spread evenly over the cuts
+     *                ({@code EVEN}, salt and hydrolysable chloride) has no effect: such a tag has no profile
+     * @param targets per tag spread evenly over the cuts, kg of tag per kg of the feed's oil (its hydrocarbons, the water left
      *                out), not negative (WP8b); placed as an assay's targets are; absent: none of the tag
      */
     public record Crude(String label, Map<String, Double> factors, JsonObject unknown, Map<String, Double> targets) {

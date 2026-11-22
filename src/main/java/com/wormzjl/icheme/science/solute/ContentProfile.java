@@ -93,25 +93,31 @@ public final class ContentProfile {
     }
 
     /**
-     * The carrier of a {@link TagKind.Distribution#HEAVIEST_CUT} tag: among the cuts the crude holds (a finite
-     * {@code cutLowerKelvin}, NaN for a compound that is no cut; a share above 0), the one with the largest lower bound whose
-     * share is at least 0.01; if none reaches 0.01, the cut with the largest share (ties: the larger lower bound, then the
-     * lower index); -1 if the crude holds no cut. A cut without a lower bound counts as the lightest: pass 0 K. The tag's
-     * content is then {@code min(cap, target / w[h])} on {@code h} and 0 elsewhere.
+     * An {@link #even} row: kg of the tag per kg of each carrier, and whether the cap cut the target off (then the whole is
+     * below the target, or 0 where no carrier holds a share).
      */
-    public static int heaviest(double[] massShares, double[] cutLowerKelvin) {
-        if (massShares.length != cutLowerKelvin.length) throw new IllegalArgumentException("mass shares and cut bounds differ in length");
-        int best = -1, largest = -1;
-        for (int c = 0; c < massShares.length; c++) {
-            requireShare(massShares[c]);
-            double lower = cutLowerKelvin[c], w = massShares[c];
-            if (Double.isNaN(lower)) continue;
-            if (Double.isInfinite(lower)) throw new IllegalArgumentException("cut lower bound: must be finite or NaN");
-            if (!(w > 0)) continue;
-            if (w >= 0.01 && (best < 0 || lower > cutLowerKelvin[best])) best = c;
-            if (largest < 0 || w > massShares[largest] || w == massShares[largest] && lower > cutLowerKelvin[largest]) largest = c;
-        }
-        return best >= 0 ? best : largest;
+    public record Even(double[] row, boolean capped) {}
+
+    /**
+     * The row of a {@link TagKind.Distribution#EVEN} tag (salt, hydrolysable chloride: dispersed brine and crystals, which
+     * belong to no boiling range): every carrier {@code c} with {@code carries[c]} and a share above 0 holds
+     * {@code min(cap, target / W)} kg per kg, every other carrier 0, {@code W} the sum of those shares in index order. So the
+     * whole ({@link #whole}) is the target where the cap does not cut it. A target at or below 0 gives all zeros, not capped;
+     * a target above 0 with {@code W = 0} gives all zeros, capped. Refuses NaN, a negative share, arrays of unequal length and
+     * a cap not above 0.
+     */
+    public static Even even(double[] massShares, boolean[] carries, double target, double cap) {
+        if (massShares.length != carries.length) throw new IllegalArgumentException("mass shares and carriers differ in length");
+        if (Double.isNaN(target)) throw new IllegalArgumentException("target: NaN");
+        requireCap(cap);
+        double held = 0;
+        for (int c = 0; c < massShares.length; c++) { requireShare(massShares[c]); if (carries[c] && massShares[c] > 0) held += massShares[c]; }
+        var row = new double[massShares.length];
+        if (target <= 0) return new Even(row, false);
+        if (!(held > 0)) return new Even(row, true);
+        double asked = target / held, content = Math.min(cap, asked);
+        for (int c = 0; c < row.length; c++) if (carries[c] && massShares[c] > 0) row[c] = content;
+        return new Even(row, asked > cap);
     }
 
     /** Contents bounded by their sum groups ({@link #bounded}), and per tag whether the bound cut it. */

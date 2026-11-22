@@ -155,7 +155,10 @@ public final class DesalterUnit implements UnitModel {
     /**
      * The oil and the brine after the salt law, with the chlorine-bearing tags' kg/s that entered on the oil and that left it:
      * {@code salt} and {@code hydrolysable_chloride} on each oil carrier lose {@code removal}'s shares and the brine's water
-     * gains them, kg for kg, as the world lands them ({@code TagTransport}).
+     * gains them, kg for kg, as the world lands them ({@code TagTransport}'s entry terms take the share off every oil carrier,
+     * {@code SaltEntry.reading} counts every oil carrier's liquid). An oil carrier's salt counts wherever its liquid went: a
+     * cut dissolved in the brine carries its share of the tag there (the phase split's rule), so the brine's oil carriers
+     * enter and lose the shares too; they stay in the brine either way, so the outlets' totals are the same.
      */
     record Landed(FlowStream oil, FlowStream brine, double in, double removed) {
     }
@@ -165,21 +168,23 @@ public final class DesalterUnit implements UnitModel {
         int water = axis.water(), salt = axis.indexOf("salt"), hydrolysable = axis.indexOf("hydrolysable_chloride");
         if (oil.empty() || oil.tags() == null) return new Landed(oil, brine, 0, 0);
         double[][] kg = oil.tags().kg();
+        double[][] gained = brine.empty() || brine.tags() == null ? null : brine.tags().kg();
         double in = 0, removed = 0;
         double[] moved = new double[kg.length];
         for (int t : new int[]{salt, hydrolysable}) {
             if (t < 0) continue;
             double share = t == salt ? removal.salt() : removal.hydrolysable();
-            for (int c = 0; c < water; c++) {
-                in += kg[t][c];
-                double gone = share * kg[t][c];
-                kg[t][c] -= gone;
-                moved[t] += gone;
-            }
+            for (var rows : gained == null ? new double[][][]{kg} : new double[][][]{kg, gained})
+                for (int c = 0; c < water; c++) {
+                    in += rows[t][c];
+                    double gone = share * rows[t][c];
+                    rows[t][c] -= gone;
+                    moved[t] += gone;
+                }
             removed += moved[t];
         }
         if (!(removed > 0) || brine.empty()) return new Landed(oil, brine, in, 0);
-        double[][] gained = brine.tags() == null ? new double[kg.length][axis.carrierCount()] : brine.tags().kg();
+        if (gained == null) gained = new double[kg.length][axis.carrierCount()];
         for (int t = 0; t < kg.length; t++) gained[t][water] += moved[t];
         return new Landed(oil.withTags(axis.set(kg)), brine.withTags(axis.set(gained)), in, removed);
     }

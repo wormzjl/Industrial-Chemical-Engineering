@@ -180,7 +180,8 @@ class ColumnTagsTest {
         for(int k=0;k<3;k++)credited+=(r.tally().at(r.products()[k])[sulfur]-sulfurGave0[k])+(tags(r,PORTS[k]).total(sulfur)-accounts0[k]);
         var report=new StringBuilder();
         for(int k=0;k<3;k++){var s=station(r,PORTS[k]);double kg=mass(s.account().moles(),mw);report.append(String.format(Locale.ROOT," %s %.4f wt%%",PORTS[k],100*tags(r,PORTS[k]).total(sulfur)/kg));}
-        // Dissolved tags: in no product but the bottoms; the bottoms' salt on its heaviest cut.
+        // Dissolved tags: in no product but the bottoms; the bottoms' salt on the cuts the bottoms hold (the feed's even spread kept
+        // where the bottoms hold its carrier, the rest on their heaviest cut), none on the water.
         double largest=0;String which="";
         for(int t=0;t<axis.tagCount();t++){
             if(axis.tags().get(t).tagClass()!=TagKind.TagClass.DISSOLVED||axis.accountAt(t))continue;
@@ -188,8 +189,9 @@ class ColumnTagsTest {
             var bottoms=tags(r,Port.BOTTOMS);var moles=station(r,Port.BOTTOMS).account().moles();
             for(int c=0;c<moles.length;c++)if(moles[c]>0){double ratio=bottoms.get(t,c)/(moles[c]*mw[c]);if(ratio>largest){largest=ratio;which=axis.tags().get(t).id()+" on "+model.components().get(c);}}
         }
-        int salt=tag(axis,"salt");var bottoms=tags(r,Port.BOTTOMS);var bm=station(r,Port.BOTTOMS).account().moles();int heaviest=axis.heaviestCut(salt,bm);
-        for(int c=0;c<bm.length;c++)if(c!=heaviest)assertEquals(0,bottoms.get(salt,c),"the bottoms' salt only on its heaviest cut, not on "+model.components().get(c));
+        int salt=tag(axis,"salt");var bottoms=tags(r,Port.BOTTOMS);var bm=station(r,Port.BOTTOMS).account().moles();
+        for(int c=0;c<bm.length;c++)if(!(bm[c]>0)||Double.isNaN(axis.cutLowerKelvinAt(c)))assertEquals(0,bottoms.get(salt,c),"the bottoms' salt only on a cut they hold, not on "+model.components().get(c));
+        assertTrue(bottoms.get(salt,axis.heaviestCut(salt,bm))>0,"the heaviest cut holds salt");
         double saltMgClPerKg=1e6*bottoms.total(salt)*(35.453/58.443)/mass(bm,mw);
         // The feed account's sulfur per kg: what the cycles take a uniform share of. The arrivals' differ from the source's where
         // the source's two phases leave it in other shares than it holds them (its light ends carry no sulfur).

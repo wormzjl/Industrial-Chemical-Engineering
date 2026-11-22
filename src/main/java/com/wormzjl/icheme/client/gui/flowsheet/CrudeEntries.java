@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * A feed's crude as an assay sheet states it (batch 2026-11-16-solute-reaction-system, WP8e, the owner's pick 1A): the whole
  * crude's sulfur, nickel, vanadium, asphaltenes, salt, hydrolysable chloride and acid number, each read as a vessel's page
  * reads a stock ({@link StockContents}) on the tags the run gives the feed ({@link SheetTags#crude}). The file keeps what it
- * kept (format 2): a profile tag's factor, a heaviest-cut tag's target. A typed value is solved back to the one factor or
+ * kept (format 2): a profile tag's factor, an even tag's target. A typed value is solved back to the one factor or
  * target that gives it on the feed's present cuts, the others held; when the cuts change later, the factor or target stays
  * and the whole-crude value moves. Minecraft-free.
  */
@@ -76,15 +76,16 @@ public final class CrudeEntries {
 
     /**
      * {@code crude} with entry {@code e} at {@code wanted} (its unit) on the feed's present cuts: its factor (a profile tag) or
-     * its target (a heaviest-cut tag) solved by bisection, every other factor and target held. A value under what the others
-     * give (salt counts the hydrolysable chloride's chlorine too) sets 0; one above what the tag's cap allows sets the most it
-     * can give. Unchanged where the feed holds no oil.
+     * its target (a tag spread evenly over the cuts, whose reading is linear in the target up to its cap) solved by
+     * bisection, every other factor and target held. A value under what the others give (salt counts the hydrolysable
+     * chloride's chlorine too) sets 0; one above what the tag's cap allows sets the most it can give. Unchanged where the feed
+     * holds no oil.
      */
     public static Flowsheet.Crude typed(StockContents.Axis axis, Flowsheet.Crude crude, double[] moles, Entry e, double wanted) {
         if (!(wanted >= 0) || !Double.isFinite(wanted) || reading(axis, crude, moles) == null) return crude;
         var model = axis.tags();
         int t = model.indexOf(e.tag());
-        boolean target = model.tags().get(t).distribution() == TagKind.Distribution.HEAVIEST_CUT;
+        boolean target = model.tags().get(t).distribution() == TagKind.Distribution.EVEN;
         double lo = 0, hi = target ? Math.max(1e-6, crude.targets().getOrDefault(e.tag(), 0.0)) : Math.max(1, crude.factors().getOrDefault(e.tag(), 1.0));
         if (value(reading(axis, with(crude, e.tag(), target, 0), moles), e) >= wanted) return with(crude, e.tag(), target, 0);
         int grow = 0;

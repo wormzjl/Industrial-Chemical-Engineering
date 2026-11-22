@@ -13,7 +13,7 @@ import java.util.Objects;
  * petroleum fraction, hold {@link TagKind.Carrier#WATER} and {@code c} is the water, or (WPK-2b) hold
  * {@link TagKind.Carrier#COMPOUNDS} and {@code c} is neither. {@code cutLowerKelvin[c]}: a cut's
  * lower bound, 0 K for a cut without one, NaN for a compound that is no cut and for the water (the convention
- * {@link ContentProfile#heaviest} reads). A model without tag records has no tags and empty rows: every user takes that
+ * {@link #heaviestCut} reads). A model without tag records has no tags and empty rows: every user takes that
  * without a special case.</p>
  */
 public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
@@ -217,8 +217,8 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
     }
 
     /**
-     * A compound's cut lower bound in the convention {@link ContentProfile#heaviest} reads: its lower bound, 0 K for a cut
-     * without one, NaN for a compound that is no cut (and for the water). The expression of {@code MaterialCatalog.assayContent}.
+     * A compound's cut lower bound in the convention {@link #heaviestCut} reads: its lower bound, 0 K for a cut
+     * without one, NaN for a compound that is no cut (and for the water).
      */
     public static double cutLowerKelvin(boolean petroleumFraction, Double lowerKelvin) {
         return petroleumFraction ? (lowerKelvin == null ? 0 : lowerKelvin) : Double.NaN;

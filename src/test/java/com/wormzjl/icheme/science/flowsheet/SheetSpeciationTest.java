@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A sheet speciates and a crude states its salt (batch 2026-11-16-solute-reaction-system, WP8b; plan 7.4, 8.3, D13, D15): a
- * crude's salt and hydrolysable chloride stand on its heaviest cut at their targets; a drum or a kettle with free water runs
+ * crude's salt and hydrolysable chloride stand evenly on its cuts at their targets; a drum or a kettle with free water runs
  * the world's law ({@link SoluteExchange#speciate}) before its phases split; the column's top splits its acid and base gases
  * on the sour water ({@link TopSplit}); every entry, the mass and the energy close.
  */
@@ -140,10 +140,10 @@ final class SheetSpeciationTest {
 
     /**
      * 10 PTB of salt (1.731e-3 kg of Cl per m³ per PTB, over the dry crude's density at 288.15 K and 1 atm) and 3 wppm of
-     * hydrolysable chloride: both stand on the heaviest cut alone, the whole feed's value per kg of oil is the target, and both
-     * leave the cold drum with the oil.
+     * hydrolysable chloride: both stand at one content on every cut the feed holds (none on the light ends or the water), the
+     * whole feed's value per kg of oil is the target, and both leave the cold drum with the oil.
      */
-    @Test void aCrudeStatesItsSaltAndHydrolysableChlorideOnItsHeaviestCut() {
+    @Test void aCrudeStatesItsSaltAndHydrolysableChlorideEvenlyOnItsCuts() {
         var dry = feed(288.15, 101325, null, Map.of());
         var moles = new double[AXIS.size()];
         for (var e : dry.amounts().entrySet()) moles[place(e.getKey())] += e.getValue();
@@ -158,14 +158,28 @@ final class SheetSpeciationTest {
         double oil = oilMass(in.amountsView());
         for (var target : List.of(Map.entry("salt", salt), Map.entry("hydrolysable_chloride", hydrolysable))) {
             int t = tag(target.getKey());
-            int carriers = 0, at = -1;
-            for (int c = 0; c < AXIS.size(); c++) if (in.tags().get(t, c) != 0) { carriers++; at = c; }
-            assertEquals(1, carriers, target.getKey() + " on one carrier");
-            assertTrue(Double.isNaN(TAGS.cutLowerKelvinAt(WATER)) || at != WATER, "not on the water");
+            int carriers = 0, cuts = 0, at = -1;
+            double content = Double.NaN;
+            for (int c = 0; c < AXIS.size(); c++) {
+                boolean cut = !Double.isNaN(TAGS.cutLowerKelvinAt(c)) && in.amountsView()[c] > 0;
+                if (cut) cuts++;
+                if (in.tags().get(t, c) == 0) continue;
+                carriers++; at = c;
+                assertTrue(cut, target.getKey() + " only on a cut, not on " + AXIS.get(c));
+                double here = in.tags().get(t, c) / (in.amountsView()[c] * TAGS.molarMassAt(c));
+                if (Double.isNaN(content)) content = here;
+                assertEquals(content, here, 1e-12 * content, target.getKey() + ": one content per kg on every cut, " + AXIS.get(c));
+            }
+            assertEquals(cuts, carriers, target.getKey() + " on every cut the feed holds");
             assertEquals(target.getValue(), in.tags().total(t) / oil, CLOSE * target.getValue(), target.getKey() + ": the whole feed's value is the target");
-            double withOil = tagTotal(run.streams().get("oil"), t);
-            assertEquals(in.tags().total(t), withOil, 1e-9 * in.tags().total(t), target.getKey() + " leaves with the oil");
-            System.out.printf(Locale.ROOT, "WP8b %s on %s: %.6g kg/s fed, %.6g by the oil, %.3g by the water%n", target.getKey(), AXIS.get(at), in.tags().total(t), withOil, tagTotal(run.streams().get("water"), t));
+            // It leaves with the oil, but for what rides a light cut dissolved in the water (a dissolved tag goes with its
+            // carrier's liquid, each liquid outlet by its moles): that counts with the water, and is under 1e-5 of the tag.
+            double withOil = tagTotal(run.streams().get("oil"), t), onWaterCuts = 0;
+            var water = run.streams().get("water");
+            if (!water.empty() && water.tags() != null) for (int c = 0; c < WATER; c++) onWaterCuts += water.tags().get(t, c);
+            assertEquals(in.tags().total(t), withOil + onWaterCuts, 1e-9 * in.tags().total(t), target.getKey() + " leaves with the oil and the cuts the water dissolved");
+            assertTrue(onWaterCuts < 1e-5 * in.tags().total(t), target.getKey() + ": the share on the water's cuts is " + onWaterCuts / in.tags().total(t));
+            System.out.printf(Locale.ROOT, "WP8b %s on %d cuts (%.6g kg/kg each, the heaviest %s): %.6g kg/s fed, %.6g by the oil, %.3g by the water (%.3g on its dissolved cuts, %.3g of the fed)%n", target.getKey(), carriers, content, AXIS.get(at), in.tags().total(t), withOil, tagTotal(water, t), onWaterCuts, onWaterCuts / in.tags().total(t));
         }
     }
 
