@@ -44,3 +44,12 @@ Use the existing nozzle centre, face, and adjacent pipe cell as the assembly dat
 ### Drawing review
 
 The same-scale comparison uses the 1.5 m × 9 m Standard exchanger's upper tube outlet. Its model and transmitter supply the base geometry. The flange mate and elbow poses are illustrative pipeline geometry that share a flange plane, outlet centreline and endpoint. The proposed collar follows the faceted shell and blends into the nozzle; the short hex union seats into the rear housing. The enlarged close-ups tint those two features for inspection. The section shows each mating interface and the fixed flange plane. Drawings are available in the worktree under [`tmp/exchanger-nozzle-seating/`](../../tmp/exchanger-nozzle-seating/), with no production model edits.
+
+
+### Photo references after the first sketch
+
+- [Teknoflow exchanger shop photo](https://www.teknoflow.co/wp-content/uploads/2023/03/Heat-Exchanger-Teknoflow-03-rotated.jpeg) shows cylindrical stubs seated close to the curved shell. [Enerquip finished exchanger](https://www.enerquip.com/wp-content/uploads/BEWHeatExchanger-27-copy.jpg) gives the overall scale of a flanged industrial nozzle.
+- [Reinforcing pad close-up](https://www.piping-designer.com/images/photos/reinforcing_pad/DSC01541.JPG) shows the plate contour on a curved tank wall and the straight neck above it. It is a reference for the form of a separate pad.
+- [Rosemount 3144P with attached thermowell](https://www.slevysurplus.com/surplus-equipment/instrumentation-automation/instrumentation-automation/262897693280-rosemount-3144p-temperature-transmitter-3144pd1a2e5m5xa-w-15-300-thermowell) is a bench photo of a real temperature assembly. The narrow metal connection and hex fitting join the housing to the process fitting.
+
+For the next sketch, use the straight nozzle neck as the main silhouette. Where a pad is shown, draw it as a low plate on the shell with a small transition at the neck. Draw the transmitter with a visibly continuous metal neck and a compact hex fitting. This refines the shape proposed above while keeping the flange plane as the assembly datum.
