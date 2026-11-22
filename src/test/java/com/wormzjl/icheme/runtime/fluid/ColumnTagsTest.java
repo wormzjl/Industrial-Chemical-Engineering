@@ -324,9 +324,9 @@ class ColumnTagsTest {
     static double columnEnergy(Rig r){var t=r.world().ledger.column(r.unit()).totals();return t.produced().energy()-t.taken().energy()-t.reboiler()-t.condenser()-t.pumparounds();}
     /** The ledger's conversion energy: constructed less destroyed, J. */
     static double ledgerEnergy(Rig r){var l=r.world().ledger.snapshot();return l.constructed().totalEnergy()-l.destroyed().totalEnergy();}
-    /** The ledger's net moles made over every compound (T3 stage 3). */
     /** The mass the ledger booked as destroyed, kg. */
     static double ledgerDestroyedKg(Rig r){return mass(r.world().ledger.snapshot().destroyed().moles(),r.world().model.molecularWeights());}
+    /** The ledger's net moles made over every compound (T3 stage 3). */
     static double ledgerMoles(Rig r){var l=r.world().ledger.snapshot();double s=0;for(double v:l.constructed().moles())s+=v;for(double v:l.destroyed().moles())s-=v;return s;}
     /** Rig {@code r} run to tick 9000 with the closures every form shares, {@code marker}'s figures kept at tick 3000. */
     private static Rig runTop(Rig r,String label,java.util.function.Function<Rig,double[]> marker) {

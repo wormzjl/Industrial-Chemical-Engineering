@@ -143,7 +143,8 @@ are at or just outside; the data put more sulfur in the diesel and less in the r
 `crude_pc12` reads 5.47 wt%, the dilbit's 7.79: under the 8 wt% cap, which no longer cuts any bundled crude (the draft's
 dilbit read 8.83, capped). The highest residue value read is 5.2 wt% (Al Shaheen above 580 °C); no sheet read reaches
 the cap. The comparison with Kearl and Upper Zakum cut by cut for the heavy crude and dilbit is not made: Kearl's sheet
-was refused. A bitumen blend's residue near 5 to 6 wt% would put the dilbit's 7.79 above real (not checked).
+was refused. **No bitumen blend was read**: all five ExxonMobil URLs answered 403. So the dilbit's `crude_pc12` at
+7.79 wt% sulfur and its largest acid number, 8.1, lie above every value read (5.2 wt% and 0.9) and are unchecked.
 
 | Pin | r2 | r3 | Bound |
 |---|---|---|---|
@@ -185,7 +186,22 @@ above 550 °C is 0.00 to 0.16 for the metals (mean 0.08), 0.01 to 0.36 for the a
 the Conradson carbon; the form, taking `crude_pc10` as uniform, gives 0.40. What `crude_pc11` against `crude_pc12`
 holds is not constrained. Highest read: nickel 62 mg/kg, vanadium 134 mg/kg (above 580 °C), asphaltenes 10 wt%; caps
 2000 mg/kg, 5000 mg/kg and 60 wt%: no real cut reaches one, none cuts a bundled crude (dilbit `crude_pc12` asphaltenes
-0.475). The proposed change and its pins wait for the main thread (sent with the twelve values).
+0.475).
+
+**Decision (main thread, 2026-11-22): keep r 0.2, 0.5, 1** for nickel, vanadium and asphaltenes; `content-profile-r2`
+stays, no data changed, no pin restated. The main thread's reading, an estimate: the slice is the bottom 30 K of
+`crude_pc10`, not its mean. With r on the line through the cut mids (r10 at 600 °C, 0.5 at 700 °C), the slice's mean is
+the line at 565 °C, `r10 - 0.35 (0.5 - r10)`: r10 0.2 gives 0.095, over the mean above 550 °C (0.4987 on the medium
+crude's shares) a slice ratio of 0.190. Checked here on the medium crude's shares: the sheets' 0.08 (metals) and 0.25
+(asphaltenes) give r10 0.158 and 0.224; their ranges, 0.00 to 0.16 and 0.01 to 0.36, give 0.130 to 0.188 and 0.133 to
+0.271. r10 0.2 lies inside what the one constraint allows for both; 0.05 and 0.12 would match the cut's mean to its
+lightest slice. Not taken, recorded (kg per kg of cut, medium crude's anchors; `crude_pc01` to `crude_pc09` 0 in both):
+
+| Tag | r2 `crude_pc10`, `crude_pc11`, `crude_pc12` | not taken | r10 |
+|---|---|---|---|
+| nickel | 2.97445e-5, 7.43613e-5, 1.48723e-4 | 8.57357e-6, 8.57357e-5, 1.71471e-4 | 0.05 |
+| vanadium | 7.93187e-5, 1.98297e-4, 3.96593e-4 | 2.28628e-5, 2.28628e-4, 4.57257e-4 | 0.05 |
+| asphaltenes | 0.0793187, 0.198297, 0.396593 | 0.051215, 0.213396, 0.426792 | 0.12 |
 
 ## The 700 K rig: the window, the heat per kg (follow-up 4, option B)
 
@@ -339,6 +355,8 @@ A real hot desalter is held above its feed's bubble pressure for the same reason
   tests, 2 failures (the sample rates and the 700 K heat per kg, pinned after it); `SampleMaterialsTest` and
   `ColumnTagsTest` again (a temporary print of the four rates): 20 tests, 1 failure (the rates, pinned from the print);
   `SampleMaterialsTest` again: 0 failures. The 700 K trace pair and the 423 K report: temporary methods, removed.
+- The batch branch at 7f959b458 (`main` 0.36.0) merged in (8c9b50532): `compileJava compileTestJava` only, no test run.
+  The sulfur pins above were measured before that merge; no pinned class was rerun on main's code.
 - Not run, left to the batch's final lane: the rest of the picks (about 900 classes, the 143 `columnGates` among them);
   `LanguageFilesTest` and `UnitTextTest` (no language file changed). Printed references that read a cut's sulfur or acid
   number move and are re-recorded there.
@@ -346,5 +364,6 @@ A real hot desalter is held above its feed's bubble pressure for the same reason
 ## What is left
 
 - The batch's final lane over the unrun picks.
-- The 700 K rig's draw alternates (above): a rig artifact, candidate cause not checked.
+- Open, not worked on: the 700 K rig's draw alternates 2.5 mol and 0 between cycles; cause a candidate, not checked.
+- No bitumen blend read (Kearl refused): the dilbit's heaviest sulfur and acid values are unchecked.
 - The dilbit's flatter sulfur profile (above) would need a second constant per crude; not proposed.
