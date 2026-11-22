@@ -125,6 +125,39 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
         return target;
     }
     /**
+     * The weights of an even spread of tag {@code t} over a liquid of {@code moles} (the even re-spread,
+     * CONTENTS_DISPLAY_REVIEW.md): {@code into[c] = moles[c] * molarMassAt(c)}, the carrier's mass, on a cut (a
+     * {@link #cutLowerKelvinAt} that is a number) that carries the tag and holds moles; 0 on every other carrier (the water, a
+     * pure compound). {@code into} is overwritten, so a caller may reuse it.
+     */
+    public void cutMassWeights(int t, double[] moles, double[] into) {
+        for (int c = 0; c < into.length; c++)
+            into[c] = carries[t][c] && moles[c] > 0 && !Double.isNaN(cutLowerKelvin[c]) ? moles[c] * molarMass[c] : 0;
+    }
+
+    /**
+     * Spread {@code amount} over the carriers by {@code weights} (the even re-spread): each carrier with a weight above 0
+     * gets {@code amount * w[c] / W}, {@code W} the weights' sum in index order, added to {@code into[c]}; the last such
+     * carrier takes {@code amount} less what the others got, never below 0, so the amount lands whole on carriers that held
+     * none of it. False, and {@code into} unchanged, where no weight is above 0. Pure; allocates nothing.
+     */
+    public static boolean spread(double amount, double[] weights, double[] into) {
+        double whole = 0;
+        int last = -1;
+        for (int c = 0; c < weights.length; c++) if (weights[c] > 0) { whole += weights[c]; last = c; }
+        if (last < 0 || !(whole > 0)) return false;
+        double given = 0;
+        for (int c = 0; c < last; c++) {
+            if (!(weights[c] > 0)) continue;
+            double share = amount * (weights[c] / whole);
+            into[c] += share;
+            given += share;
+        }
+        into[last] += Math.max(0, amount - given);
+        return true;
+    }
+
+    /**
      * {@code a} less {@code b} on this axis (WP7a): an account's row keeps its sign, every other row is never below 0 (what an
      * account gives beyond what it holds is the caller's to report).
      */

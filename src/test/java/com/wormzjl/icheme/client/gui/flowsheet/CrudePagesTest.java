@@ -226,6 +226,19 @@ final class CrudePagesTest {
             }
         }
         assertTrue(checked > 0, "the residue's carriers carry tags");
+        // The even re-spread: the residue's salt stands the same per kg on every cut, a trace cut's too, none above the cap.
+        double first = Double.NaN;
+        var shown = new StringBuilder();
+        for (var carrier : contents.carriers()) {
+            double salt = carrier.kgPerKg("salt");
+            if (!(salt > 0) || carrier.component().equals("Water")) continue;
+            assertTrue(salt <= .05, carrier.component() + " salt " + salt + " kg/kg: at or below the cap");
+            if (Double.isNaN(first)) first = salt;
+            assertEquals(first, salt, 1e-9 * first, carrier.component() + ": the same salt per kg as every cut");
+            if (shown.length() < 400) shown.append(String.format(Locale.ROOT, " %s=%.6g", carrier.component(), salt));
+        }
+        assertFalse(Double.isNaN(first), "the residue's cuts carry salt");
+        System.out.println("PASTE_EVEN RESIDUE salt kg/kg" + shown);
         var axis = StreamContents.axis(model);
         var reading = CrudeEntries.reading(axis, names, crude, moles);
         assertEquals(contents.sulfur(), reading.sulfur(), 1e-9 * contents.sulfur(), "the whole crude's sulfur is the copied stream's");

@@ -318,8 +318,8 @@ final class SheetTagsTest {
 
     /**
      * Paste A: a crude's stated carriers are checked against the data. A tag on a compound that does not carry it refuses the
-     * feed with the tag's and the compound's names; a content above the tag's cap stands exactly (a stream's own tags exceed
-     * it on a trace cut); a compound the model has no record of adds nothing.
+     * feed with the tag's and the compound's names; a content above the tag's cap stands exactly (the cap bounds the profile's
+     * placement, not a copied stream's tags); a compound the model has no record of adds nothing.
      */
     @Test void aStatedContentTheDataCannotHoldRefusesTheFeedByName() {
         var moles = new double[TAGS.carrierCount()];

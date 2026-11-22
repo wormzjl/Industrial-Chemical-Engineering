@@ -81,8 +81,8 @@ public final class SheetTags {
                 int c = components.indexOf(on.getKey());
                 if (c < 0 || c >= carriers || !(on.getValue() > 0)) continue;
                 // A hand-edited file may state a tag on a compound that does not carry it. No cap: the cap bounds the profile's
-                // placement, and a stream's own tags exceed it on a cut it holds a trace of (TagSplit.split keeps a dissolved
-                // tag on such a cut whole; CONTENTS_DISPLAY_REVIEW.md, Left).
+                // placement, not a copied stream's own tags, which are what the engine gave it (CONTENTS_DISPLAY_REVIEW.md,
+                // paste A and the even re-spread).
                 if (!model.carriesAt(t, c)) throw new FlowsheetFailure("crude.content.carrier", entry.getKey(), on.getKey());
                 contents[t][c] = on.getValue();
             }

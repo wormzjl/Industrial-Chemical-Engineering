@@ -63,7 +63,10 @@ class TagSplitTest {
         assertEquals(.05, out[BOTTOMS][a][PC05], 0);
         assertEquals(.4, out[BOTTOMS][a][PC11], 0);
         assertEquals(0, out[DISTILLATE][a][PC05] + out[DRAW][a][PC05]);
-        assertEquals(3e-3 + 1e-3, out[BOTTOMS][salt][PC11], 1e-18, "the evaporated water's salt on the bottoms' heaviest cut");
+        // Salt is spread evenly (the even re-spread): the evaporated water's and pc11's, over the bottoms' cuts by their mass.
+        double m05 = PRODUCTS[BOTTOMS][PC05] * AXIS.molarMassAt(PC05), m11 = PRODUCTS[BOTTOMS][PC11] * AXIS.molarMassAt(PC11);
+        assertEquals((3e-3 + 1e-3) * (m05 / (m05 + m11)), out[BOTTOMS][salt][PC05], 1e-18, "pc05's share of the bottoms' cut mass");
+        assertEquals(out[BOTTOMS][salt][PC05] / m05, out[BOTTOMS][salt][PC11] / m11, 1e-12 * out[BOTTOMS][salt][PC11] / m11, "the same per kg");
         assertEquals(0, out[BOTTOMS][salt][WATER]);
         // Ammonium: carried by the water alone, no cut of the bottoms carries it: it rides its carrier.
         assertEquals(2e-4, out[DISTILLATE][tag("ammonium")][WATER], 0);
@@ -110,6 +113,35 @@ class TagSplitTest {
         var none = TagSplit.split(AXIS, in, pooled, products, -1);
         assertEquals(1e-3, none.kept()[s][N2], 0, "no bottoms: it stays at the inlet");
         assertEquals(0, none.kept()[n][N2]);
+    }
+
+    /**
+     * The even re-spread (CONTENTS_DISPLAY_REVIEW.md): a bottoms that holds a trace of a light cut (1e-9 of its moles) gives
+     * every one of its cuts the same salt per kg, the water's salt joining the pool, and the salt's total is the pooled amount
+     * to the bit; asphaltenes, dissolved but spread by the profile, keep today's rule: whole on the trace cut.
+     */
+    @Test void anEvenTagStandsEvenlyOnTheBottomsCutsWhateverTheirTrace() {
+        var in = new double[AXIS.tagCount()][5];
+        int salt = tag("salt"), a = tag("asphaltenes");
+        in[salt][PC02] = 5e-4; in[salt][PC05] = 1e-3; in[salt][PC11] = 2e-3; in[salt][WATER] = 3e-3;
+        in[a][PC02] = .01;
+        var products = new double[][]{row(.3, 2 - 2e-9, 2.7, 0, 1.5), row(0, 0, 0, .1, 0), row(0, 2e-9, .3, 3.9, 0)};
+        var split = TagSplit.split(AXIS, in, POOLED, products, BOTTOMS);
+        var out = split.products();
+        double pooled = 0, total = 0;
+        for (int c = 0; c < 5; c++) pooled += in[salt][c];
+        for (int c = 0; c < 5; c++) total += out[BOTTOMS][salt][c];
+        assertEquals(pooled, total, 0, "the salt's total is what was pooled, to the bit");
+        for (int k = 0; k < 2; k++) for (int c = 0; c < 5; c++) assertEquals(0, out[k][salt][c], "a dissolved tag in the bottoms alone");
+        assertEquals(0, out[BOTTOMS][salt][WATER], "the water's salt joins the pool");
+        double perKg = out[BOTTOMS][salt][PC11] / (products[BOTTOMS][PC11] * AXIS.molarMassAt(PC11));
+        for (int c : new int[]{PC02, PC05})
+            assertEquals(perKg, out[BOTTOMS][salt][c] / (products[BOTTOMS][c] * AXIS.molarMassAt(c)), 1e-12 * perKg, "the same salt per kg on " + c);
+        double cutMass = 0;
+        for (int c : new int[]{PC02, PC05, PC11}) cutMass += products[BOTTOMS][c] * AXIS.molarMassAt(c);
+        assertEquals(pooled / cutMass, perKg, 1e-12 * perKg, "the pooled salt over the bottoms' cut mass");
+        assertEquals(.01, out[BOTTOMS][a][PC02], 0, "a dissolved tag spread by the profile stays whole on its cut");
+        assertCloses(in, split, "even: ");
     }
 
     /**
