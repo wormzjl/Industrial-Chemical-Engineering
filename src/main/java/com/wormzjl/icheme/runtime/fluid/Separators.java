@@ -75,6 +75,18 @@ final class Separators implements IslandCoordinator.Ports {
         }
     }
 
+    /**
+     * The field's drops at desalter {@code r}: {@link DesalterField#field} at its committed oil's carrier viscosity;
+     * {@link Separation#FIELD} where it holds no oil (nothing settles through).
+     */
+    private static Separation.Drops fieldDrops(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, PassiveNetwork.Reservoir r) {
+        var state = r.state();
+        if (!com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.holdsPhase(state, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL)) return Separation.FIELD;
+        var inventory = r.inventory();
+        return DesalterField.field(model.phaseCarrierViscosity(state, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL,
+                new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace(), model.particles(inventory.tags(), inventory.moles())));
+    }
+
     /** The field's injection key of desalter {@code id}: its identity negated, so it meets no node's or connection's. */
     static long fieldKey(long id) {
         return -id;
@@ -108,7 +120,7 @@ final class Separators implements IslandCoordinator.Ports {
                 }
             }
             if (drops == null) drops = new HashMap<>();
-            drops.put(r.id(), power > 0 ? Separation.FIELD : Separation.NO_FIELD);
+            drops.put(r.id(), power > 0 ? fieldDrops(model, r) : Separation.NO_FIELD);
             if (power > 0) {
                 if (heat == null) heat = new ArrayList<>(graph.scheduledTransfers());
                 heat.add(new ScheduledTransfer.Injection(fieldKey(r.id()), node, new double[r.inventory().moles().length], power));

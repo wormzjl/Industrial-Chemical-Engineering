@@ -26,7 +26,7 @@ import java.util.List;
  * oil and brine out. A liquid-full lying vessel ({@code diameter} by {@code length}, the constructor's 3.5 by 16 m by
  * default) at its inlet's pressure less a drop, or at a set pressure. Its field ({@code field} "on", the default) draws
  * {@link DesalterField#power} over its plan area at the vessel's temperature, and that power enters the liquid; the drops
- * settle as {@link Separation#FIELD}. With the field off, or a gas phase in the vessel (gas shorts the grids, the world's
+ * settle as {@link DesalterField#field} gives them at the oil's carrier viscosity. With the field off, or a gas phase in the vessel (gas shorts the grids, the world's
  * rule, with a notice), there is no power and the drops are {@link Separation#NO_FIELD}. The oil outlet carries the water
  * the oil layer does not settle and the brine the oil its water layer does not (the world's {@link Separation#carried}, on
  * {@link DesalterField#numbers}); a gas leaves with the oil. The water's ions leave with the brine.
@@ -106,12 +106,12 @@ public final class DesalterUnit implements UnitModel {
             var oil = outlets.get(0).empty() ? outlets.get(1) : sum(thermo, pressure, outlets.get(0), outlets.get(1));
             var water = outlets.get(2);
             double qOil = oil.empty() ? 0 : oil.state().volume(), qWater = water.empty() ? 0 : water.state().volume();
-            double[] numbers = DesalterField.numbers(thermo.model(), held.state(), shape.fluidGeometry(), power > 0 ? Separation.FIELD : Separation.NO_FIELD, qOil, qWater,
+            double[] numbers = DesalterField.numbers(thermo.model(), held.state(), shape.fluidGeometry(), power > 0, qOil, qWater,
                     thermo.model().particles(held.tags(), held.amountsView()));
             report.reading("settling_water", numbers[0]);
             report.reading("settling_oil", numbers[1]);
             // WP6 P5b: the salt law at entry on the oil that entered, at the unit's own N. A desalter's brine drop is its water
-            // drop (FIELD and NO_FIELD), and the law's area and flow are the oil layer's as Separation.numbers takes them, so
+            // drop (the field's and NO_FIELD), and the law's area and flow are the oil layer's as Separation.numbers takes them, so
             // the law's v_s A / Q is numbers[0].
             var removal = Double.isFinite(numbers[0]) ? Desalting.removal(numbers[0], washRatio(thermo, held)) : Desalting.Removal.NONE;
             var landed = land(thermo, oil, water, removal);

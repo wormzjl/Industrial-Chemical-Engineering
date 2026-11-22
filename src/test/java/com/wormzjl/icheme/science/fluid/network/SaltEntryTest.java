@@ -103,7 +103,7 @@ class SaltEntryTest {
         var axis = MODEL.tagModel(); int salt = axis.indexOf("salt"), hyd = axis.indexOf("hydrolysable_chloride");
         var readings = new ArrayList<SaltEntry.Reading>(); var entries = new ArrayList<TagPlan.Entry>();
         for (int k = 0; k < intervals; k++) {
-            var removal = SaltEntry.plan(MODEL, committed, 0, drops);
+            var removal = SaltEntry.plan(MODEL, committed, 0, mu -> drops);
             var plan = removal == null || !(removal.salt() > 0) ? TagPlan.EMPTY : TagPlan.EMPTY.withEntries(Map.of(VESSEL, new TagPlan.Entry(removal.salt(), removal.hydrolysable(), removal.number(), removal.wash())));
             var result = solve(committed.graph(), plan);
             // The salt and the chlorine over oil and water: start + fed = end + left, to 1e-12 of the mass moved.

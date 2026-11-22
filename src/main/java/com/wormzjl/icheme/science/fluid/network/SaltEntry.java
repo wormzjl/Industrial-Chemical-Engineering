@@ -37,9 +37,10 @@ public final class SaltEntry {
 
     /**
      * The removal at vessel {@code node} (index {@code at} in {@code last}'s graph, whose committed state it is) from the last
-     * interval {@code last}, its brine drop {@code drops.brine()}; null where it is no vessel, holds no oil, or nothing moved.
+     * interval {@code last}, its brine drop {@code drops.apply(mu).brine()} at the oil's carrier viscosity {@code mu} in that
+     * state; null where it is no vessel, holds no oil, or nothing moved.
      */
-    public static Desalting.Removal plan(FluidThermodynamics model, PassiveIntervalSolver.Result last, int at, Separation.Drops drops) {
+    public static Desalting.Removal plan(FluidThermodynamics model, PassiveIntervalSolver.Result last, int at, java.util.function.DoubleFunction<Separation.Drops> drops) {
         if (last == null || !(last.advancedSeconds() > 0)) return null;
         var graph = last.graph(); var node = graph.reservoirs().get(at);
         var inventory = node.inventory(); var state = node.state();
@@ -77,7 +78,7 @@ public final class SaltEntry {
         boolean heavyWater = waterDensity >= oilDensity;
         double lower = heavyWater ? waterVolume : oilVolume, split = geometry.heightAt(lower), top = geometry.heightAt(waterVolume + oilVolume);
         double area = heavyWater ? geometry.planArea((Math.max(split, 0) + Math.max(top, 0)) / 2) : geometry.planArea((-geometry.bootDepth() + split) / 2);
-        double speed = Separation.settling(drops.brine(), waterDensity - oilDensity, viscosity, oilDensity);
+        double speed = Separation.settling(drops.apply(viscosity).brine(), waterDensity - oilDensity, viscosity, oilDensity);
         return Desalting.removal(speed, area, flow, wash);
     }
 

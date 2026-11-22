@@ -44,3 +44,49 @@ The campaign seed by seed against `main`'s 0.36.0 release lane (`3381895ea`), me
 - The selected classes, once, through `record.init.gradle -PlaneTests` with 4 workers: 239 classes, 1562 tests, 0 failures, 0 errors, 0 skipped (measured). They include `StillRuntimeTest` with the new test.
 - The lane's GameTest step, alone (`bash tools/merge-lane/lane.sh head gametest`): "All 142 required tests passed", BUILD SUCCESSFUL (measured). The server no longer crashes, and the GameTests after `pollution_ignite` ran too. The lane did not stamp the step, because the working tree held the fix uncommitted: the step ran on the code of c3b376105, before it was committed.
 - Not run: the campaign (due by path) and a second lane (owner: "Fix only").
+
+## The coalescence law
+
+Owner, 2026-11-22: "Approve, 50 µm" (the mixed drop) and "Approve" (both drops, on this thread). Code `21fad9a23`; code guide `solutes-reactions.md` and `runtime-units.md` in the documents commit after it.
+
+**Expected physics.** The mixing valve leaves fine water drops in the oil. In the field they merge by collisions. The time between two collisions goes as the oil's viscosity to the power 0.968 and does not depend on the drop's size (Ramirez-Argaez, Abreu-Lopez, Gracia-Fadrique and Dutta, Processes 9 (2021) 1226, eq. 28, CC BY; after Bresciani et al., Chem. Eng. Technol. 33 (2010) 237). Each doubling of a drop's volume takes a time in that proportion. Over the vessel's fixed residence time, `ln(d / d0)` therefore goes as the viscosity to the power -0.968: a thicker (colder or heavier) oil grows smaller drops, which settle more slowly and take less salt.
+
+**What the code did.** `Separation.FIELD` was a constant 2.2 mm at every viscosity. So a cold desalter removed almost as much salt as a hot one (the main thread's hand sweep on the medium crude: 86.4 % at 60 °C, 89.7 % at 120 °C).
+
+**The law.** `DesalterField.field(mu) = Drops(d, FIELD.oil, d)`, with `d = MIXED_DROP exp(GROWTH (DESIGN_VISCOSITY / mu)^COALESCENCE_EXPONENT)`, clamped to at least `NO_FIELD`'s 0.1 mm and at most `FIELD`'s 2.2 mm. The water drop and the brine drop are the one physical drop.
+
+| Constant | Value | Where it comes from |
+|---|---|---|
+| `MIXED_DROP` | 5e-5 m (50 µm) | owner's choice |
+| `COALESCENCE_EXPONENT` | 0.968 | Ramirez-Argaez et al. (2021), eq. 28 |
+| `GROWTH` | ln(2.2e-3 / 5e-5) = 3.78419 | full drop at the design viscosity |
+| `DESIGN_VISCOSITY` | 1.47e-3 Pa s | the engine's oil carrier viscosity at the design point (medium crude, 393.15 K, 5 % wash), 1.4413e-3 to 1.4631e-3 Pa s over `SaltEntryTest`'s intervals (measured with a one-off print, removed), rounded up to three significant figures so that every design-point interval is at the full drop. The brief expected about 1.39e-3; the main thread accepted 1.47e-3. |
+
+Drops by the law (pinned in `DesalterFieldTest.theFieldsDropFollowsTheOilsViscosity`, to 1e-6 m): 4.07 mPa s gives 0.2052 mm, 2.63 gives 0.4313 mm, 1.86 gives 1.0178 mm, 1.60 gives 1.6330 mm, 1.47 and below give 2.2 mm, 7.9 gives 0.1051 mm, and from 8.49 mPa s it is the 0.1 mm floor. A viscosity that is not finite or not above 0 gives `FIELD`. The test also checks that the drop never grows as the oil thickens, both clamps, the guard, and one drop for the water and the brine.
+
+**Where it applies.** Each site computes the viscosity once per pass, from the committed state its drops already came from. Nothing new is solved, nothing runs on the tick, and no saved field or packet changes.
+
+- The salt law: `SaltEntry.plan(model, last, at, DoubleFunction<Drops>)` applies the function to the oil carrier viscosity it computes already. `Reactions.drops` returns `mu -> DesalterField.drops(desalter, powered, state, mu)`, and `DesalterField.drops` now takes that viscosity.
+- The world's separation: `Separators` takes `field(mu)` at a powered desalter, at its committed oil's carrier viscosity, and `FIELD` where it holds no oil.
+- The sheet unit and its sizing: `DesalterField.numbers` takes whether the field holds and applies `field` at the oil layer's viscosity, which it computed already (`DesalterUnit`, `DesalterSizing`).
+- `Separation.FIELD`'s javadoc now says it is the drop at the design viscosity and below.
+
+**Removal against temperature** (the sheet unit `DesalterUnit` on the medium crude, 5 % wash, powered, at 10 bar; one temporary test in `DesalterUnitTest`, run once and reverted; measured):
+
+| Feed | Unit | N (water) | Salt in, mg NaCl/kg | Salt out, mg NaCl/kg | Removed |
+|---|---|---|---|---|---|
+| 60 °C | 333.17 K | 0.2070 | 150.01 | 128.00 | 14.67 % |
+| 80 °C | 353.18 K | 1.2524 | 150.01 | 76.89 | 48.74 % |
+| 100 °C | 373.20 K | 6.5691 | 150.01 | 29.64 | 80.24 % |
+| 120 °C | 393.21 K | 17.5998 | 150.01 | 14.87 | 90.09 % (unchanged) |
+| 140 °C | 413.23 K | 18.0388 | 150.01 | 14.64 | 90.24 % |
+
+**Moved references: none** (measured). The 503 selected classes printed 4227 lines; diffed against the lane's `printed.txt`, every desalter and salt line is the same, apart from map print order and timestamps. These include `SaltEntryTest` P3B_DESALTER, `SaltEntryEngineTest` P3B_DESIGN, P3B_DRUM and P3B_RELOAD, `DesalterUnitTest` WP6 (N 17.600, 90.1 %, sizing N 16.000 GREEN) and `DesaltingTest` P3B_LAW. Every pinned desalter case runs at 120 °C on the medium crude, at or below 1.47 mPa s. The sizer's default readings and the tutorial recording do not move (they are at that point). No other constant was retuned.
+
+**Texts (read, none changed).** `en_us.json` states no drop size. Its sizer limit `desalter_cold`, "Temperature, viscous oil", is now more true. The Field Guide states nothing about the drop or temperature. Two code-guide lines said the field's drop was the constant `FIELD`. They are corrected at the main thread's word: `solutes-reactions.md` (the salt law's brine drop) and `runtime-units.md` (`Separators`). Their snapshot lines are `21fad9a23`, 2026-11-23, and their line counts are corrected to that commit: `SaltEntry` 135, `DesalterField` 112, `Reactions` 1042, `Separators` 133, `Stills` 895, and `ColumnUnit` 224 (that one was already 224 at the old snapshot).
+
+**Runs.**
+- `testClasses compileFluidGameTestJava`: passed.
+- `affected.mjs select --since 60cbc70f5`: `test` 490/650, `holdGates` 9/10. They ran once at 4 workers: 503 classes, 3172 tests, 0 failures, 0 errors, 0 skipped (measured).
+- `SaltEntryTest` ran once before that to read the viscosity (2 tests, 0 failures). The temporary sweep test ran once.
+- Not run: the regression step, due only because `Separation.java` changed, and that change is javadoc only; and the GameTests, the lane and the campaign (not for this task).
