@@ -176,7 +176,7 @@ class BottomSiteTest {
     private static double massChange(double[] moles) { double s = 0; for (int c = 0; c < M; c++) s += moles[c] * MODEL.molecularWeight(c); return s; }
 
     /**
-     * T3 stage 3 (the brief's numbers, tmp plug.mjs to full digits): the residue at 633.15 K for 300 s, by the cracking
+     * T3 stage 3 (the brief's numbers, tools/cracking-law/plug.mjs to full digits): the residue at 633.15 K for 300 s, by the cracking
      * record alone, cracks 0.334287 % of the bottoms and takes 1.471266 kJ/kg; the products by the plan's yields keep the
      * mass to the bit's rounding.
      */
