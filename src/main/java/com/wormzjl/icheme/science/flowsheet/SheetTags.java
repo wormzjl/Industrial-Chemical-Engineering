@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.plant.column.TagSplit;
 import com.wormzjl.icheme.science.plant.column.TopSplit;
 import com.wormzjl.icheme.science.solute.ContentProfile;
 import com.wormzjl.icheme.science.solute.PhaseSplit;
+import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagSet;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,11 +26,12 @@ public final class SheetTags {
     /**
      * A feed's tags from its crude (D13), kg/s on the sheet's axis: {@link ContentProfile#contents} of the tag model's default
      * profile with the crude's factors (absent: 1) and each tag's cap, times each carrier's mass flow of {@code moles} (mol/s).
-     * A tag placed on the heaviest cut ({@code HEAVIEST_CUT}: salt, hydrolysable chloride) has no profile and takes no factor:
-     * its target (kg per kg of the feed's oil, the water left out; WP8b) stands on the feed's heaviest cut
-     * ({@link ContentProfile#heaviest} on the oil's own mass shares) at {@code min(cap, target / w_heaviest)} per kg of that cut,
-     * as an assay's target does ({@code MaterialCatalog.assayContent}); nothing where the feed holds no cut. A factor or a target
-     * for a tag the data has no record of, or a target for a tag with a profile, refuses the feed with the tag's name.
+     * A tag spread evenly ({@code EVEN}: salt, hydrolysable chloride) has no profile and takes no factor: its target (kg per
+     * kg of the feed's oil, the water left out; WP8b) stands at one content on every cut the feed holds
+     * ({@link ContentProfile#even} on the oil's own mass shares), {@code min(cap, target / W)} per kg of each, {@code W} the cuts'
+     * summed share of the oil, as an assay's target does ({@code MaterialCatalog.assayContent}); nothing where the feed holds no
+     * cut. A factor or a target for a tag the data has no record of, or a target for a tag with a profile, refuses the feed with
+     * the tag's name.
      */
     public static TagSet crude(FlowThermo thermo, Flowsheet.Crude crude, double[] moles) {
         return crude(thermo.tagModel(), crude, moles);
@@ -55,13 +57,14 @@ public final class SheetTags {
         for (int c = 0; c < carriers; c++) if (c != water) oil += moles[c] * model.molarMassAt(c);
         var shares = new double[carriers];
         if (oil > 0) for (int c = 0; c < carriers; c++) if (c != water) shares[c] = moles[c] * model.molarMassAt(c) / oil;
-        int heaviest = ContentProfile.heaviest(shares, model.cutLowerKelvin());
-        for (int t = 0; t < tags; t++) if (model.tags().get(t).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HEAVIEST_CUT) Arrays.fill(contents[t], 0);
+        for (int t = 0; t < tags; t++) if (model.tags().get(t).distribution() == TagKind.Distribution.EVEN) Arrays.fill(contents[t], 0);
         for (var entry : crude.targets().entrySet()) {
             int t = -1;
             for (int i = 0; i < tags && t < 0; i++) if (model.tags().get(i).id().equals(entry.getKey())) t = i;
-            if (t < 0 || model.tags().get(t).distribution() != com.wormzjl.icheme.science.solute.TagKind.Distribution.HEAVIEST_CUT) throw new FlowsheetFailure("crude.tag", entry.getKey());
-            if (heaviest >= 0 && entry.getValue() > 0) contents[t][heaviest] = Math.min(caps[t], entry.getValue() / shares[heaviest]);
+            if (t < 0 || model.tags().get(t).distribution() != TagKind.Distribution.EVEN) throw new FlowsheetFailure("crude.tag", entry.getKey());
+            var cuts = new boolean[carriers];
+            for (int c = 0; c < carriers; c++) cuts[c] = model.carriesAt(t, c) && !Double.isNaN(model.cutLowerKelvinAt(c));
+            contents[t] = ContentProfile.even(shares, cuts, entry.getValue(), caps[t]).row();
         }
         var kg = new double[tags][carriers];
         for (int t = 0; t < tags; t++) for (int c = 0; c < carriers; c++) kg[t][c] = contents[t][c] * moles[c] * model.molarMassAt(c);

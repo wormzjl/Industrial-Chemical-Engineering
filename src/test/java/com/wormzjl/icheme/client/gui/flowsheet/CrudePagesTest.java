@@ -121,20 +121,20 @@ final class CrudePagesTest {
             double shown = CrudeEntries.value(CrudeEntries.reading(axis, feed.crude(), moles), e);
             for (double factor : new double[]{1.5, .4}) {
                 double wanted = Double.parseDouble(SheetUnits.number(e.digits(), shown * factor));
-                boolean heaviestCut = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HEAVIEST_CUT;
-                double floor = CrudeEntries.value(CrudeEntries.reading(axis, CrudeEntries.with(feed.crude(), e.tag(), heaviestCut, 0), moles), e);
+                boolean even = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
+                double floor = CrudeEntries.value(CrudeEntries.reading(axis, CrudeEntries.with(feed.crude(), e.tag(), even, 0), moles), e);
                 var next = CrudeEntries.typed(axis, feed.crude(), moles, e, wanted);
                 if (wanted < floor) {
                     // Salt counts the hydrolysable chloride's chlorine too: under what that gives, the salt's target is 0.
                     System.out.printf(Locale.ROOT, "WP8E_TYPED %s %s under its floor %.2f: set 0%n", e.tag(), SheetUnits.number(e.digits(), wanted), floor);
-                    assertEquals(0, heaviestCut ? next.targets().get(e.tag()) : next.factors().get(e.tag()), 0, e.tag());
+                    assertEquals(0, even ? next.targets().get(e.tag()) : next.factors().get(e.tag()), 0, e.tag());
                     continue;
                 }
                 String back = SheetUnits.number(e.digits(), CrudeEntries.value(CrudeEntries.reading(axis, next, moles), e));
                 System.out.printf(Locale.ROOT, "WP8E_TYPED %s %s -> %s (factors %s, targets %s)%n", e.tag(), SheetUnits.number(e.digits(), wanted), back, next.factors(), next.targets());
                 assertEquals(SheetUnits.number(e.digits(), wanted), back, e.tag() + " typed " + wanted);
-                boolean target = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HEAVIEST_CUT;
-                assertTrue(target ? next.targets().containsKey(e.tag()) : next.factors().containsKey(e.tag()), e.tag() + ": a factor for a profile tag, a target for a heaviest-cut tag");
+                boolean target = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
+                assertTrue(target ? next.targets().containsKey(e.tag()) : next.factors().containsKey(e.tag()), e.tag() + ": a factor for a profile tag, a target for an even tag");
             }
         }
         // The cuts change: twice the heaviest component's share. The sulfur factor stays; its whole-crude value moves.

@@ -207,6 +207,15 @@ library added for other compounds moves no identity of a view without them. Assa
   water, for the pH) below 1e-9 of the stock's moles; a stock without tags reads its default contents (`stated` false).
   `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
   a column's parts.
+- A crude's contents (plan 5.1, D13): a tag's `distribution` (`TagKind.Distribution`) is `profile` (the default: a factor
+  on the cuts' default profile, `ContentProfile.contents`, a target fitted by `ContentProfile.fit`) or `even` (salt and
+  hydrolysable chloride: dispersed brine belongs to no boiling range, so a target stands at `min(cap, target / W)` on every
+  cut the crude holds, `W` the cuts' summed mass share, `ContentProfile.even`; no profile, no factor). The one rule serves
+  `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil). Where a carrier's liquid is gone
+  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it.
+  The `sulfur` and `acid` tags' default profile is each cut's `corrosion` block (`sulfur_mass_percent / 100`,
+  `acid_number * 1e-3`; `corrosion-form-r3`, smooth forms of the mid boiling point scaled to the medium crude,
+  `tools/fouling-corrosion/cut-forms.mjs`); each assay states its own whole-crude sulfur and acid number as targets.
 - A tag's burn product (WP9 P5): a `solutes` record's optional `burns_to` (`TagKind.BurnsTo`: a component id and its moles
   per mole of the tag's unit); absent, the air books nothing of it. The sulfur tag's is one sulfur dioxide (`sulfur-r2`).
   Solute revisions are in no fluid identity.

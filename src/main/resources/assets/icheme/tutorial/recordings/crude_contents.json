@@ -2,8 +2,8 @@
   "crude": "medium_crude",
   "contents": {
     "salt_ptb": 45.73967778608047,
-    "hydrolysable_chloride_mg_per_kg": 15.169699999999995,
-    "sulfur_wt_percent": 1.4999999999999996,
+    "hydrolysable_chloride_mg_per_kg": 15.169699999999994,
+    "sulfur_wt_percent": 1.4999999999999998,
     "asphaltenes_wt_percent": 3.999999999999999,
     "resins_wt_percent": 5.999999999999998,
     "nickel_mg_per_kg": 15.000025061700413,
@@ -12,7 +12,7 @@
   "column": {
     "top_ph": 0.9412112003843964,
     "top_carbon_steel_mm_per_year": 14.356417652321628,
-    "bottom_carbon_steel_mm_per_year": 0.36374557291045
+    "bottom_carbon_steel_mm_per_year": 0.4127327343385511
   },
   "cracking_kelvin": 613.0,
   "sulfur_dioxide_kg_per_kg_sulfur": 1.9979354436301262

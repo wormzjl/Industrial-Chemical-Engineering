@@ -81,7 +81,7 @@
     "transparency": 0.12,
     "estimated": true
   },
-  "revision": "generated-r2",
+  "revision": "generated-r3",
   "amounts_by_component": {
     "Methane": 0.0004,
     "Ethane": 0.0016,
@@ -108,6 +108,7 @@
       "sulfur_mass_percent": 0.2,
       "resins_mass_percent": 3,
       "asphaltenes_mass_percent": 0.1,
+      "acid_number": 0.1,
       "chloride_mg_per_kg": 91,
       "hydrolysable_share": 0.1667
     }

@@ -7,7 +7,7 @@ import {cutBins, compose, blend, standardDensity, tbpYields, cutYields, solveA, 
 import {mixtureViscosity, wholeLiquidLnFactor} from './lib/mixture.mjs';
 import {writeJson, isMain} from './lib/out.mjs';
 
-export const REVISION = 'generated-r2';
+export const REVISION = 'generated-r3';
 export const T0_CRUDE = 309.22; // K, the N-pentane NBP: the C6+ distribution starts here
 export const T0_BITUMEN = 473.15; // K, raw bitumen's own initial boiling point (200 C)
 export const DILBIT_BITUMEN_FRACTION = 0.76; // E11
@@ -27,16 +27,18 @@ const DILBIT = {id: 'oil_sand_dilbit', label: 'Oil-sand dilbit', apiReal: 21.5, 
 /**
  * Each grade's whole-crude contents (batch 2026-11-16-solute-reaction-system, WP3b): its sulfur is the specification's; its
  * resins and asphaltenes, wt%, the ECCC fresh oil named (Bakken 1969.1, Alaska North Slope [2015] 2713.1, Western Canadian
- * Select 2709.1, Cold Lake Blend Winter [2015] 2712); 50 PTB of salt, 150 mg of NaCl or 91 mg of chloride per kg, one sixth
- * hydrolysable. The catalog fits the tags' factors to these targets on the grade's own cut amounts.
+ * Select 2709.1, Cold Lake Blend Winter [2015] 2712); its acid number, mg KOH/g, the grade's own (r3, batch
+ * 2026-11-16-solute-reaction-system tag spread: the values the fouling and corrosion plan took for the four grades); 50 PTB of
+ * salt, 150 mg of NaCl or 91 mg of chloride per kg, one sixth hydrolysable. The catalog fits the tags' factors to these targets
+ * on the grade's own cut amounts.
  */
 export const CONTENT = {
-  light_crude: {resins: 3, asphaltenes: 0.1}, medium_crude: {resins: 6, asphaltenes: 4},
-  heavy_crude: {resins: 11, asphaltenes: 12}, oil_sand_dilbit: {resins: 13, asphaltenes: 13},
+  light_crude: {resins: 3, asphaltenes: 0.1, acid: 0.1}, medium_crude: {resins: 6, asphaltenes: 4, acid: 0.3},
+  heavy_crude: {resins: 11, asphaltenes: 12, acid: 1.5}, oil_sand_dilbit: {resins: 13, asphaltenes: 13, acid: 2.5},
 };
 export const CHLORIDE_MG_PER_KG = 91, HYDROLYSABLE_SHARE = 0.1667;
 const contentBlock = (id, sulfur) => ({targets: {sulfur_mass_percent: sulfur, resins_mass_percent: CONTENT[id].resins, asphaltenes_mass_percent: CONTENT[id].asphaltenes,
-  chloride_mg_per_kg: CHLORIDE_MG_PER_KG, hydrolysable_share: HYDROLYSABLE_SHARE}});
+  acid_number: CONTENT[id].acid, chloride_mg_per_kg: CHLORIDE_MG_PER_KG, hydrolysable_share: HYDROLYSABLE_SHARE}});
 
 const rho15 = rho60 => rho60 * Math.exp(613.9723 / rho60 ** 2 * 0.5556); // API MPMS 11.1 crude expansion, 60 F -> 15 C
 const binsJson = b => b.map(v => Number.isFinite(v) ? +v.toFixed(3) : null);

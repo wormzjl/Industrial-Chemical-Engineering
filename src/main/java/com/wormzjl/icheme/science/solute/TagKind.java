@@ -44,11 +44,11 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
     /** A tag's charge in the speciation law. JSON {@code "cation"}, {@code "anion"}; absent: {@link #NONE}. */
     public enum Ion { NONE, CATION, ANION }
     /**
-     * How a crude's amount is spread: {@link #PROFILE}, a factor on the cuts' default profile; {@link #HEAVIEST_CUT}, all on
-     * the heaviest cut that holds at least 1 % of the crude's mass ({@link ContentProfile#heaviest}), with no profile.
-     * JSON {@code "profile"}, {@code "heaviest_cut"}; absent: {@link #PROFILE}.
+     * How a crude's amount is spread: {@link #PROFILE}, a factor on the cuts' default profile; {@link #EVEN}, the same
+     * content on every cut the crude holds ({@link ContentProfile#even}), with no profile. JSON {@code "profile"},
+     * {@code "even"}; absent: {@link #PROFILE}.
      */
-    public enum Distribution { PROFILE, HEAVIEST_CUT }
+    public enum Distribution { PROFILE, EVEN }
 
     /**
      * The solid a particulate tag becomes in a vessel: a {@code solids} record of the same resource set, its particle size in

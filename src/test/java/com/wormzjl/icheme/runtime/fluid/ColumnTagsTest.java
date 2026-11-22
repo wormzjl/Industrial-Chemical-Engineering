@@ -34,9 +34,11 @@ class ColumnTagsTest {
         /** WP7c: by node, the moles its boundaries moved on the world list (into the island positive), where {@link #coordinator} is set. */
         final Map<Long,double[]> movedMoles=new HashMap<>();IslandCoordinator coordinator;List<String> worldList;double[] marks;
         /** WP7d: by node, the energy its boundaries moved, J (into the island positive), where {@link #coordinator} is set. */
-        final Map<Long,Double> movedEnergy=new HashMap<>();double ledgerEnergy;double[] madeHcl=new double[2];
+        final Map<Long,Double> movedEnergy=new HashMap<>();double ledgerEnergy;double[] madeHcl=new double[2],madeH2s=new double[2];
         /** T3 stage 3: the ledger's net moles made over all compounds between the marks (tick 3000 to 9000). */
         double madeMoles;
+        /** Option B of the 700 K trace: the mass the ledger booked as destroyed between the marks, kg (the cracking's reactants). */
+        double destroyedKg;
         Tally(IslandCoordinator.Ports inner,int tags){this.inner=inner;this.tags=tags;}
         public boolean ready(long island,PassiveNetwork graph,long start){return inner.ready(island,graph,start);}
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
@@ -180,7 +182,8 @@ class ColumnTagsTest {
         for(int k=0;k<3;k++)credited+=(r.tally().at(r.products()[k])[sulfur]-sulfurGave0[k])+(tags(r,PORTS[k]).total(sulfur)-accounts0[k]);
         var report=new StringBuilder();
         for(int k=0;k<3;k++){var s=station(r,PORTS[k]);double kg=mass(s.account().moles(),mw);report.append(String.format(Locale.ROOT," %s %.4f wt%%",PORTS[k],100*tags(r,PORTS[k]).total(sulfur)/kg));}
-        // Dissolved tags: in no product but the bottoms; the bottoms' salt on its heaviest cut.
+        // Dissolved tags: in no product but the bottoms; the bottoms' salt on the cuts the bottoms hold (the feed's even spread kept
+        // where the bottoms hold its carrier, the rest on their heaviest cut), none on the water.
         double largest=0;String which="";
         for(int t=0;t<axis.tagCount();t++){
             if(axis.tags().get(t).tagClass()!=TagKind.TagClass.DISSOLVED||axis.accountAt(t))continue;
@@ -188,8 +191,9 @@ class ColumnTagsTest {
             var bottoms=tags(r,Port.BOTTOMS);var moles=station(r,Port.BOTTOMS).account().moles();
             for(int c=0;c<moles.length;c++)if(moles[c]>0){double ratio=bottoms.get(t,c)/(moles[c]*mw[c]);if(ratio>largest){largest=ratio;which=axis.tags().get(t).id()+" on "+model.components().get(c);}}
         }
-        int salt=tag(axis,"salt");var bottoms=tags(r,Port.BOTTOMS);var bm=station(r,Port.BOTTOMS).account().moles();int heaviest=axis.heaviestCut(salt,bm);
-        for(int c=0;c<bm.length;c++)if(c!=heaviest)assertEquals(0,bottoms.get(salt,c),"the bottoms' salt only on its heaviest cut, not on "+model.components().get(c));
+        int salt=tag(axis,"salt");var bottoms=tags(r,Port.BOTTOMS);var bm=station(r,Port.BOTTOMS).account().moles();
+        for(int c=0;c<bm.length;c++)if(!(bm[c]>0)||Double.isNaN(axis.cutLowerKelvinAt(c)))assertEquals(0,bottoms.get(salt,c),"the bottoms' salt only on a cut they hold, not on "+model.components().get(c));
+        assertTrue(bottoms.get(salt,axis.heaviestCut(salt,bm))>0,"the heaviest cut holds salt");
         double saltMgClPerKg=1e6*bottoms.total(salt)*(35.453/58.443)/mass(bm,mw);
         // The feed account's sulfur per kg: what the cycles take a uniform share of. The arrivals' differ from the source's where
         // the source's two phases leave it in other shares than it holds them (its light ends carry no sulfur).
@@ -320,6 +324,8 @@ class ColumnTagsTest {
     static double columnEnergy(Rig r){var t=r.world().ledger.column(r.unit()).totals();return t.produced().energy()-t.taken().energy()-t.reboiler()-t.condenser()-t.pumparounds();}
     /** The ledger's conversion energy: constructed less destroyed, J. */
     static double ledgerEnergy(Rig r){var l=r.world().ledger.snapshot();return l.constructed().totalEnergy()-l.destroyed().totalEnergy();}
+    /** The mass the ledger booked as destroyed, kg. */
+    static double ledgerDestroyedKg(Rig r){return mass(r.world().ledger.snapshot().destroyed().moles(),r.world().model.molecularWeights());}
     /** The ledger's net moles made over every compound (T3 stage 3). */
     static double ledgerMoles(Rig r){var l=r.world().ledger.snapshot();double s=0;for(double v:l.constructed().moles())s+=v;for(double v:l.destroyed().moles())s-=v;return s;}
     /** Rig {@code r} run to tick 9000 with the closures every form shares, {@code marker}'s figures kept at tick 3000. */
@@ -328,14 +334,16 @@ class ColumnTagsTest {
         world.runTo(3000);
         if(marker!=null)r.tally().marks=marker.apply(r);
         int hclIndex=names.indexOf("HydrogenChloride");r.tally().madeHcl[0]=world.ledger.snapshot().constructed().moles()[hclIndex]-world.ledger.snapshot().destroyed().moles()[hclIndex];
-        var tags0=world(r);var moles0=worldMoles(r);var el0=elements(r);double column0=columnEnergy(r),ledger0=ledgerEnergy(r),ledgerMoles0=ledgerMoles(r),taken0=r.world().ledger.column(r.unit()).totals().taken().energy();
+        int h2sIndex=names.indexOf("HydrogenSulfide");if(h2sIndex>=0)r.tally().madeH2s[0]=world.ledger.snapshot().constructed().moles()[h2sIndex]-world.ledger.snapshot().destroyed().moles()[h2sIndex];
+        var tags0=world(r);var moles0=worldMoles(r);var el0=elements(r);double column0=columnEnergy(r),ledger0=ledgerEnergy(r),ledgerMoles0=ledgerMoles(r),destroyedKg0=ledgerDestroyedKg(r),taken0=r.world().ledger.column(r.unit()).totals().taken().energy();
         world.runTo(9000);
         var tags1=world(r);var moles1=worldMoles(r);var el1=elements(r);
         r.tally().madeHcl[1]=world.ledger.snapshot().constructed().moles()[hclIndex]-world.ledger.snapshot().destroyed().moles()[hclIndex];
+        if(h2sIndex>=0)r.tally().madeH2s[1]=world.ledger.snapshot().constructed().moles()[h2sIndex]-world.ledger.snapshot().destroyed().moles()[h2sIndex];
         // Energy: the ledger's conversions (WP7c's gases at their products' prices, WP7d's heat), checked by each test; the
         // column's own totals are printed beside them (their condenser total also holds the outlets' booking differences).
         double column=columnEnergy(r)-column0,ledger=ledgerEnergy(r)-ledger0,through=Math.abs(r.world().ledger.column(r.unit()).totals().taken().energy()-taken0);
-        r.tally().ledgerEnergy=ledger;r.tally().madeMoles=ledgerMoles(r)-ledgerMoles0;
+        r.tally().ledgerEnergy=ledger;r.tally().madeMoles=ledgerMoles(r)-ledgerMoles0;r.tally().destroyedKg=ledgerDestroyedKg(r)-destroyedKg0;
         var supplied=r.tally().at(r.source());
         double worstTag=0,worstMole=0;
         // The scale of each tag: what the source supplied, what the ledger converted of it (WP7c, WP7d), the totals.
@@ -477,20 +485,25 @@ class ColumnTagsTest {
         var r=runTop(topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,700,3600),"bottom700",ColumnTagsTest::bottoms);
         var world=r.world();var axis=world.model.tagModel();int n=axis.tagCount();var at=r.tally().marks;var now=bottoms(r);
         int fines=tag(axis,"coke_fines");
-        double gotF=now[n+fines]-at[n+fines],coke=gotF/.6,heat=T3_HEAT700;
-        double moles=now[2*n]-at[2*n],energy=now[2*n+1]-at[2*n+1];
+        double gotF=now[n+fines]-at[n+fines],coke=gotF/.6;
         var table=world.ledger.column(r.unit());
         double share=r.ops().solidShare(r.unit()),asymptote=com.wormzjl.icheme.science.integrity.ColumnWear.asymptote(share);
-        double perMole=(energy+heat)/moles;
-        double gas=r.tally().madeMoles*rowEnergy(r),booked=gas-r.tally().ledgerEnergy;
-        System.out.printf(Locale.ROOT,"WP7D_BOTTOM700 residence %.1f s; fines credited %.6e kg, coke %.6e kg, deposit %.6e kg, heat %.6e J; trays' share %.4e, asymptote 0 -> %.4e, fouling %.6e; heat the ledger booked %.9e J%n",
-                r.ops().residence(r.unit()),gotF,coke,.4*coke,heat,share,asymptote,table.trayFouling(),booked);
+        double gas=r.tally().madeMoles*rowEnergy(r),booked=gas-r.tally().ledgerEnergy,perKg=booked/r.tally().destroyedKg;
+        System.out.printf(Locale.ROOT,"WP7D_BOTTOM700 residence %.1f s; fines credited %.6e kg, coke %.6e kg, deposit %.6e kg; trays' share at the last cycle %.4e, asymptote 0 -> %.4e, fouling %.6e; heat the ledger booked %.9e J over %.9e kg destroyed: %.9e J/kg%n",
+                r.ops().residence(r.unit()),gotF,coke,.4*coke,share,asymptote,table.trayFouling(),booked,r.tally().destroyedKg,perKg);
+        System.out.printf(Locale.ROOT,"T3_BOTTOM700 moles made %.9e (hydrogen sulfide %.9e) at %.9e J/mol = %.9e J; the ledger's energy %.9e J%n",
+                r.tally().madeMoles,r.tally().madeH2s[1]-r.tally().madeH2s[0],rowEnergy(r),gas,r.tally().ledgerEnergy);
         assertTrue(gotF>0,"coke fines in the bottoms");
-        assertTrue(share>0&&table.trayFouling()>0,"the deposit fouls the trays");
-        assertEquals(heat,booked,1e-6*heat,"the heat taken off the bottoms: the cracking's alone, the coke carries none (moved pin, was 0)");
+        // The window, not the last cycle: the rig's sump passes some cycles whole (residence 0, no solid share then).
+        assertTrue(.4*coke>0&&table.trayFouling()>0,"the deposit fouls the trays");
+        assertEquals(T3_HEAT700_PER_KG,perKg,1e-6*T3_HEAT700_PER_KG,"the heat taken off the bottoms per kg the cracking took: the cracking's alone, the coke carries none");
     }
-    /** T3 stage 3's moved pins: the heat the sump's cracking took over ticks 3000 to 9000 in the 620 K and 700 K rigs, J. */
-    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700=1.033347164e6;
+    /**
+     * T3 stage 3's moved pins: the heat the sump's cracking took over ticks 3000 to 9000 in the 620 K and 700 K rigs, J. The
+     * 700 K rig's summed heat (1.033347164e6 J on fit-r1, 1.024019329e6 on form-r2) summed an unsettled draw, so since the tag
+     * spread's follow-up 4 it is pinned per kg the ledger booked as destroyed, J/kg.
+     */
+    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.374877047e5;
 
     /**
      * T3 stage 3: a column whose table has no off-gas (the light ends leave with the distillate) keeps the cracking's gas in
