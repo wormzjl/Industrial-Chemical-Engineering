@@ -62,7 +62,7 @@ public final class StreamContents {
         var a = state.aqueousAmountsView();
         for (double n : a) aqueous += n;
         int water = axis.tags().water();
-        return new StockContents.Stock(s.tags(), s.amounts(), oil, state.labelVolume(FluidThermodynamics.OIL), aqueous,
+        return new StockContents.Stock(s.tags(), s.amounts(), oil, aqueous,
                 water < 0 ? 0 : Math.max(0, a[water]) * axis.tags().molarMassAt(water), axis.kw(state.temperature()));
     }
 }

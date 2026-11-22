@@ -131,7 +131,7 @@ public final class TankOutlets {
         }
         var moles=new double[n];double oilMoles=0,aqueousMoles=0;
         for(int c=0;c<n;c++){moles[c]=rows[0][c]+rows[1][c]+rows[2][c];oilMoles+=rows[0][c];aqueousMoles+=rows[1][c];}
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.set(kg),moles,oilMoles,leaving.phaseVolumes()[0],
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.set(kg),moles,oilMoles,
                 aqueousMoles,rows[1][water]*model.molarMassAt(water),axis.kw(state.temperature()));
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
@@ -202,7 +202,7 @@ public final class TankOutlets {
         for(double n:state.liquidAmountsView())oil+=n;
         var a=state.aqueousAmountsView();for(double n:a)aqueous+=n;
         int water=axis.tags().water();
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),inventory.moles(),oil,state.labelVolume(FluidThermodynamics.OIL),
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),inventory.moles(),oil,
                 aqueous,Math.max(0,a[water])*axis.tags().molarMassAt(water),axis.kw(state.temperature()));
         var view=FluidView.Contents.of(com.wormzjl.icheme.science.solute.StockContents.of(axis,stock));
         if(view==null||components==null)return view;

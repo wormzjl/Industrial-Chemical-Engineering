@@ -598,8 +598,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /**
      * The contents of unit {@code unit}'s streams on {@code axis} (the owner's 2026-11-22 "show the whole stream content below
      * the composition"): the feed's held stock where it states tags, and each product's last cycle (its newest credit: the
-     * product's moles and the tags the cycle gave them); the whole stream's readings ({@code StockContents.of}, salt in PTB on
-     * the oil's standard volume) and each carrier's own tags. The sour water reads the column's sour pH. A read of cached
+     * product's moles and the tags the cycle gave them); the whole stream's readings ({@code StockContents.of}, salt in mg of
+     * sodium chloride per kg of oil) and each carrier's own tags. The sour water reads the column's sour pH. A read of cached
      * cycle data on the presentation bucket: no flash, no solve. Empty where the column does not run or states no tags.
      */
     List<OperationView.Tagged> contents(long unit,com.wormzjl.icheme.science.solute.StockContents.Axis axis) {
@@ -627,7 +627,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         int water=axis.tags().water();double oil=0;
         for(int c=0;c<moles.length;c++)if(axis.oil()[c])oil+=Math.max(0,moles[c]);
         double aqueous=Math.max(0,moles[water]);
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,Double.NaN,aqueous,aqueous*axis.tags().molarMassAt(water),Double.NaN);
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,aqueous,aqueous*axis.tags().molarMassAt(water),Double.NaN);
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
         if(!Double.isNaN(ph))reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(reading.sulfur(),reading.nickel(),reading.vanadium(),reading.asphaltenes(),reading.resins(),
@@ -637,8 +637,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var shares=new ArrayList<OperationView.Share>();
             for(int t=0;t<axis.tags().tagCount()&&shares.size()<OperationView.MAX_TAGS;t++){double v=c.at(t);if(v>0&&Double.isFinite(v))shares.add(new OperationView.Share(axis.tags().tags().get(t).id(),v));}
             if(shares.isEmpty()||carriers.size()>=OperationView.MAX_CARRIERS)continue;
-            int i=c.carrier();double rho=axis.standardDensity()[i];
-            carriers.add(new OperationView.Carrier(this.axis.get(i),shares,axis.oil()[i]&&rho>0?rho:Double.NaN,i==water));
+            int i=c.carrier();
+            carriers.add(new OperationView.Carrier(this.axis.get(i),shares,i==water));
         }
         return new OperationView.Tagged(kind,index,reading,carriers);
     }

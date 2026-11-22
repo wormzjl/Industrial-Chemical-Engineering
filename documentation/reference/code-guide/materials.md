@@ -200,19 +200,28 @@ library added for other compounds moves no identity of a view without them. Assa
 - A stock's readings (WP9 P1 of batch 2026-11-16-solute-reaction-system): `science/solute/StockContents.of(Axis, Stock)`,
   pure. The oil is the hydrocarbon carriers (formula with carbon and no N, O, S or Cl), by their whole moles; sulfur,
   asphaltenes, resins and `cracked` in wt% of it, nickel, vanadium, hydrolysable chloride and coke fines in mg/kg, the acid
-  number in mg KOH/g, salt in PTB (the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's
-  standard volume from each property record's standard liquid density, `CHLORINE_PER_PTB` = 1.7307e-3 kg Cl/m³; the
-  stock's own oil liquid volume where a carrier has none), the free water's pH by `Speciation.acidSidePh` on the speciation
+  number in mg KOH/g, salt in mg of sodium chloride per kg (the chlorine of `salt` and `hydrolysable_chloride` on the oil
+  carriers over the oil's kg, times 58.443 / 35.453; no density enters), the free water's pH by `Speciation.acidSidePh` on the speciation
   plan's strong acid and base (compound plus ion tag) and caustic. A row is NaN without its tag, or with the oil (the free
   water, for the pH) below 1e-9 of the stock's moles; a stock without tags reads its default contents (`stated` false).
+  Each tag's shown unit and its scale from kg per kg are in one place, `science/solute/TagUnits` (sulfur, nitrogen,
+  asphaltenes, resins and the cracked share in wt%; salt in mg of sodium chloride per kg; the acid number in mg KOH/g as
+  "mg/g"; every other tag in mg/kg): the readings, the Contents table and a carrier's hover, the crude's entries, the
+  desalter's meters and the column pages read it.
   `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
   a column's parts.
 - A crude's contents (plan 5.1, D13): a tag's `distribution` (`TagKind.Distribution`) is `profile` (the default: a factor
-  on the cuts' default profile, `ContentProfile.contents`, a target fitted by `ContentProfile.fit`) or `even` (salt and
-  hydrolysable chloride: dispersed brine belongs to no boiling range, so a target stands at `min(cap, target / W)` on every
-  cut the crude holds, `W` the cuts' summed mass share, `ContentProfile.even`; no profile, no factor). The one rule serves
+  on the cuts' default profile, `ContentProfile.contents`, a target fitted by `ContentProfile.fit`) or `holdup` (salt and
+  hydrolysable chloride: dispersed brine belongs to the oil as a whole, so a target stands at `min(cap, target * h / H)` on
+  every cut the crude holds, `h` the cut's holdup weight and `H` the cuts' summed mass share times their weights,
+  `ContentProfile.holdup`; no profile, no factor). The weight is the cut content block's `holdup_weight`
+  (`MaterialCatalog.holdupWeights`, `TagModel.holdupAt`; 1 where absent), written by `tools/crude-grades/content-profile.mjs`
+  from viscosity and oil-water tension: a construction, not a measurement. The one rule serves
   `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil). Where a carrier's liquid is gone
-  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it.
+  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it. A `holdup` tag stranded on the
+  heaviest cut keeps its weights in a vessel: `TagTransport.strand` pools it off every cut and every carrier without liquid
+  (not the water while it holds liquid) and spreads it over the cuts with liquid by liquid mass times weight
+  (`TagModel.cutWeights`, `TagModel.spread`).
   The `sulfur` and `acid` tags' default profile is each cut's `corrosion` block (`sulfur_mass_percent / 100`,
   `acid_number * 1e-3`; `corrosion-form-r3`, smooth forms of the mid boiling point scaled to the medium crude,
   `tools/fouling-corrosion/cut-forms.mjs`); each assay states its own whole-crude sulfur and acid number as targets.

@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A sheet speciates and a crude states its salt (batch 2026-11-16-solute-reaction-system, WP8b; plan 7.4, 8.3, D13, D15): a
- * crude's salt and hydrolysable chloride stand evenly on its cuts at their targets; a drum or a kettle with free water runs
+ * crude's salt and hydrolysable chloride stand on its cuts by their holdup weights at their targets; a drum or a kettle with free water runs
  * the world's law ({@link SoluteExchange#speciate}) before its phases split; the column's top splits its acid and base gases
  * on the sour water ({@link TopSplit}); every entry, the mass and the energy close.
  */
@@ -143,7 +143,7 @@ final class SheetSpeciationTest {
      * hydrolysable chloride: both stand at one content on every cut the feed holds (none on the light ends or the water), the
      * whole feed's value per kg of oil is the target, and both leave the cold drum with the oil.
      */
-    @Test void aCrudeStatesItsSaltAndHydrolysableChlorideEvenlyOnItsCuts() {
+    @Test void aCrudeStatesItsSaltAndHydrolysableChlorideOnItsCutsByTheirHoldupWeights() {
         var dry = feed(288.15, 101325, null, Map.of());
         var moles = new double[AXIS.size()];
         for (var e : dry.amounts().entrySet()) moles[place(e.getKey())] += e.getValue();
@@ -166,9 +166,10 @@ final class SheetSpeciationTest {
                 if (in.tags().get(t, c) == 0) continue;
                 carriers++; at = c;
                 assertTrue(cut, target.getKey() + " only on a cut, not on " + AXIS.get(c));
-                double here = in.tags().get(t, c) / (in.amountsView()[c] * TAGS.molarMassAt(c));
+                // The holdup weight: the content per kg stands in the ratio of each cut's weight.
+                double here = in.tags().get(t, c) / (in.amountsView()[c] * TAGS.molarMassAt(c) * TAGS.holdupAt(c));
                 if (Double.isNaN(content)) content = here;
-                assertEquals(content, here, 1e-12 * content, target.getKey() + ": one content per kg on every cut, " + AXIS.get(c));
+                assertEquals(content, here, 1e-12 * content, target.getKey() + ": one content per kg and weight on every cut, " + AXIS.get(c));
             }
             assertEquals(cuts, carriers, target.getKey() + " on every cut the feed holds");
             assertEquals(target.getValue(), in.tags().total(t) / oil, CLOSE * target.getValue(), target.getKey() + ": the whole feed's value is the target");

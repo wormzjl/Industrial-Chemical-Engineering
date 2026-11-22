@@ -170,7 +170,10 @@ Tags book with the moles: an inlet's account takes the tag pass's bookings at it
 what its plan carried (`PortPlan.tags`, the account's tags per mole). An island whose pass did not run (no node held
 tags) books its moles' default tags. The cycle splits the feed's tags with `TagSplit`: a bound or acid-gas tag and
 every account follow their carrier's split (rule A, closed to the bit); a dissolved tag goes to the bottoms, on its cut
-where the bottoms hold it, else on the bottoms' heaviest cut that carries it (`TagModel.heaviestCut`). A credit carries
+where the bottoms hold it, else on the bottoms' heaviest cut that carries it (`TagModel.heaviestCut`). A dissolved tag
+spread `holdup` (salt, hydrolysable chloride) is pooled whole and placed on the bottoms' cuts that carry it by their mass
+times their holdup weight (`TagModel.cutWeights`, `TagModel.spread`), so each cut's kg per kg stands in the ratio of the
+weights. A credit carries
 the tags and solids it gave.
 
 Before `TagSplit`, on a world model whose tag axis has a speciation plan (`TagModel.speciation`), the acid and base gases

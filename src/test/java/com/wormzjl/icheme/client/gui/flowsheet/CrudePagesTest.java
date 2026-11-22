@@ -91,14 +91,16 @@ final class CrudePagesTest {
         System.out.println(line);
         // The hydrolysable chloride is the file's target, 91 mg/kg x 0.1667, as Cl.
         assertEquals("15.2", door.values().get("crude/hydrolysable_chloride"));
-        // Salt is the Contents' PTB of both chloride tags: 45.7 for the bundled medium crude (38.1 of it the salt tag's).
-        assertEquals("45.7", door.values().get("crude/salt"));
-        // Typing that 45.7 writes back the same two tags: the salt target to the shown digits, the hydrolysable target held.
+        // Salt is the Contents' salt of both chloride tags, as sodium chloride: 150.0 mg/kg for the bundled medium crude (125.0
+        // of it the salt tag's; 45.7 and 38.1 PTB before the owner's metric units).
+        assertEquals("150.0", door.values().get("crude/salt"));
+        // Typing that 150.0 writes back the same two tags: the salt target to the shown digits, the hydrolysable target held.
         var axis = StreamContents.axis(SheetFixture.FLUIDS.model());
         var feed = Samples.CRUDE.sheet().streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
         var salt = CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
-        var typed = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles(feed), salt, 45.7);
-        assertEquals(91e-6 * (1 - .1667), typed.targets().get("salt"), .2e-6, "the salt target, to the 0.1 PTB shown (0.2 mg/kg)");
+        var typed = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles(feed), salt, 150.0);
+        assertEquals("mg/kg", salt.unit());
+        assertEquals(91e-6 * (1 - .1667), typed.targets().get("salt"), .04e-6, "the salt target, to the 0.1 mg/kg of sodium chloride shown (0.03 mg of Cl per kg)");
         assertEquals(91e-6 * .1667, typed.targets().get("hydrolysable_chloride"), 0, "the hydrolysable target held");
         SimulatorColumnsTest.assertDoorFits(texts.measure, door, "the crude feed's door");
         // A feed that states no crude: a key that states one, and no entry.
@@ -121,7 +123,7 @@ final class CrudePagesTest {
             double shown = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles), e);
             for (double factor : new double[]{1.5, .4}) {
                 double wanted = Double.parseDouble(SheetUnits.number(e.digits(), shown * factor));
-                boolean even = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
+                boolean even = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HOLDUP;
                 double floor = CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), CrudeEntries.with(feed.crude(), e.tag(), even, 0), moles), e);
                 var next = CrudeEntries.typed(axis, SheetFixture.FLUIDS.axis(), feed.crude(), moles, e, wanted);
                 if (wanted < floor) {
@@ -133,7 +135,7 @@ final class CrudePagesTest {
                 String back = SheetUnits.number(e.digits(), CrudeEntries.value(CrudeEntries.reading(axis, SheetFixture.FLUIDS.axis(), next, moles), e));
                 System.out.printf(Locale.ROOT, "WP8E_TYPED %s %s -> %s (factors %s, targets %s)%n", e.tag(), SheetUnits.number(e.digits(), wanted), back, next.factors(), next.targets());
                 assertEquals(SheetUnits.number(e.digits(), wanted), back, e.tag() + " typed " + wanted);
-                boolean target = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.EVEN;
+                boolean target = axis.tags().tags().get(axis.tags().indexOf(e.tag())).distribution() == com.wormzjl.icheme.science.solute.TagKind.Distribution.HOLDUP;
                 assertTrue(target ? next.targets().containsKey(e.tag()) : next.factors().containsKey(e.tag()), e.tag() + ": a factor for a profile tag, a target for an even tag");
             }
         }
@@ -226,11 +228,25 @@ final class CrudePagesTest {
             }
         }
         assertTrue(checked > 0, "the residue's carriers carry tags");
+        // The re-spread: the residue's salt stands on every cut in the ratio of its holdup weight, a trace cut's too, none above the cap.
+        double first = Double.NaN;
+        var shown = new StringBuilder();
+        for (var carrier : contents.carriers()) {
+            double salt = carrier.kgPerKg("salt");
+            if (!(salt > 0) || carrier.component().equals("Water")) continue;
+            assertTrue(salt <= .05, carrier.component() + " salt " + salt + " kg/kg: at or below the cap");
+            double perWeight = salt / tagModel.holdupAt(names.indexOf(carrier.component()));
+            if (Double.isNaN(first)) first = perWeight;
+            assertEquals(first, perWeight, 1e-9 * first, carrier.component() + ": the same salt per kg and weight as every cut");
+            if (shown.length() < 400) shown.append(String.format(Locale.ROOT, " %s=%.6g", carrier.component(), salt));
+        }
+        assertFalse(Double.isNaN(first), "the residue's cuts carry salt");
+        System.out.println("PASTE_EVEN RESIDUE salt kg/kg" + shown);
         var axis = StreamContents.axis(model);
         var reading = CrudeEntries.reading(axis, names, crude, moles);
         assertEquals(contents.sulfur(), reading.sulfur(), 1e-9 * contents.sulfur(), "the whole crude's sulfur is the copied stream's");
         assertEquals(contents.nickel(), reading.nickel(), 1e-9 * contents.nickel(), "and its nickel");
-        System.out.printf(Locale.ROOT, "PASTE_A RESIDUE %d tags on %d carriers: sulfur %.4f wt%%, nickel %.2f mg/kg, salt %.3f PTB%n",
+        System.out.printf(Locale.ROOT, "PASTE_A RESIDUE %d tags on %d carriers: sulfur %.4f wt%%, nickel %.2f mg/kg, salt %.3f mg NaCl/kg%n",
                 crude.carriers().size(), contents.carriers().size(), reading.sulfur(), reading.nickel(), reading.salt());
         // A typed value scales the stated sulfur by one ratio: each carrier's sulfur moves by the same factor; 0 clears it.
         var sulfur = CrudeEntries.entries(axis).getFirst();

@@ -20,9 +20,9 @@ import java.util.Map;
  * The desalter's page (batch 2026-11-16-solute-reaction-system, WP6 P4; the owner's pick A, -Donly=desalter-) from the
  * shipped code: the view's {@link FluidView.Desalter} read by {@link DeviceMeters#desalting()}, its Desalting group placed
  * by {@link DeviceColumn#rows}, the status word {@link DesalterStatus#clause} gives in the client's words. The default
- * desalter (3.5 m by 16 m) on the medium crude at 120 °C (91 mg/kg of chloride, 0.1667 hydrolysable: 38.11 PTB of the
- * {@code salt} tag and 7.63 of {@code hydrolysable_chloride}, 45.74 together as the Contents count it), the shares from
- * {@code Desalting.removal} (P4b): running (N 17.60, 4.96 % wash: 4.53 PTB out, 90.1 % removed), nothing entered (empty
+ * desalter (3.5 m by 16 m) on the medium crude at 120 °C (91 mg/kg of chloride, 0.1667 hydrolysable: 125.0 mg of sodium
+ * chloride per kg of the {@code salt} tag and 25.0 of {@code hydrolysable_chloride}, 150.0 together as the Contents count it),
+ * the shares from {@code Desalting.removal} (P4b): running (N 17.60, 4.96 % wash: 14.9 mg/kg out, 90.1 % removed), nothing entered (empty
  * meters), no field and gassing (N 0.15), no wash water. The field's
  * draw and store in the Power group. At 464 by 254 and in a 320 by 240 window (its 304 by 224 image), both doors: opened and
  * scrolled to the end.
@@ -44,8 +44,8 @@ final class DesalterPrototypes {
                 new State("no-wash", law(true, false, 17.60, 0), 22.9, 96, 0.0, 99, 0));
     }
 
-    /** The salt-tag and hydrolysable chlorine of the medium crude, PTB on its standard volume (DesalterUnitTest's 38.11 and 45.74 together). */
-    static final double SALT = 38.11, HYDROLYSABLE = 7.63;
+    /** The salt-tag and hydrolysable chlorine of the medium crude, mg of sodium chloride per kg of oil (75.8 and 15.2 mg of Cl per kg; 150.0 together). */
+    static final double SALT = 125.0, HYDROLYSABLE = 25.0;
 
     /** The readings {@code DesalterStatus.readings} gives for the law's shares at settling number {@code n} and wash ratio {@code wash}. */
     static FluidView.Desalter law(boolean powered, boolean gas, double n, double wash) {
@@ -150,8 +150,8 @@ final class DesalterPrototypes {
             var inventory = com.wormzjl.icheme.client.gui.common.VesselComposition.inventory(state, ids, List.of(.189, .018));
             var held = contents.withCarriers(List.of(new FluidView.Contents.Carrier("crude_pc04", List.of(new FluidView.Contents.Tag("sulfur", .015),
                     new FluidView.Contents.Tag("nickel", 1.5e-5), new FluidView.Contents.Tag("vanadium", 4e-5), new FluidView.Contents.Tag("asphaltenes", .04), new FluidView.Contents.Tag("salt", 3.8e-6),
-                    new FluidView.Contents.Tag("hydrolysable_chloride", 3.6e-6)), 820.0, false),
-                    new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("salt", 3e-4)), null, true)));
+                    new FluidView.Contents.Tag("hydrolysable_chloride", 3.6e-6)), false),
+                    new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("salt", 3e-4)), true)));
             java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> t.get(key, args);
             java.util.function.Function<String, String> names = id -> id.equals("Water") ? "Water" : "Crude cut 4";
             var units = new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(DisplayUnit.TemperatureUnit.CELSIUS, DisplayUnit.PressureUnit.BAR, DisplayUnit.FlowRateUnit.PER_HOUR);

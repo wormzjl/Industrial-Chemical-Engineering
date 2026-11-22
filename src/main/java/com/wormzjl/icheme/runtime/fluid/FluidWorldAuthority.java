@@ -1110,8 +1110,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
     void stillFuelChanged(long pot){owned();data.setDirty();Long island=registry.owner(pot);if(island!=null)runtime.coordinator().controlsMoved(List.of(island));}
     /** The network package's formulas (atoms of C, H, N, O, S) in {@code model}'s conserved order, by component name. */
     static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.formulas(catalog,model);}
-    /** {@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#standardLiquidDensities}. */
-    static double[] standardLiquidDensities(MaterialCatalog catalog,String packageId){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.standardLiquidDensities(catalog,packageId);}
     /** The stock readings' axis of {@code model} ({@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#contents}); null where the catalog cannot give them. */
     static com.wormzjl.icheme.science.solute.StockContents.Axis contentsAxis(MaterialCatalog catalog,FluidThermodynamics model) {
         try {

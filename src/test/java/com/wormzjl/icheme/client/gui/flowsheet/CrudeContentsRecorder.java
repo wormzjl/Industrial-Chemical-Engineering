@@ -112,7 +112,7 @@ public final class CrudeContentsRecorder {
         root.addProperty("crude", r.crude());
         var c = new JsonObject();
         var k = r.contents();
-        c.addProperty("salt_ptb", k.salt());
+        c.addProperty("salt_mg_per_kg", k.salt());
         c.addProperty("hydrolysable_chloride_mg_per_kg", k.hydrolysableChloride());
         c.addProperty("sulfur_wt_percent", k.sulfur());
         c.addProperty("asphaltenes_wt_percent", k.asphaltenes());

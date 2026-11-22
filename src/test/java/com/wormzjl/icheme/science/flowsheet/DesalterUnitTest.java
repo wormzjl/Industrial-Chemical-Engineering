@@ -179,17 +179,13 @@ final class DesalterUnitTest {
     }
 
     /**
-     * {@code chlorine} kg/s over {@code s}'s oil at its standard volume (each carrier's standard liquid density, 60 °F; the
-     * water left out), in PTB, as StockContents counts it.
+     * {@code chlorine} kg/s over {@code s}'s oil (kg/s, the water left out), in mg of sodium chloride per kg of oil, as
+     * StockContents counts it.
      */
-    private static double ptb(FlowStream s, double chlorine) {
-        var p = CATALOG.requirePackage(NETWORK);
-        double volume = 0;
-        for (int c = 0; c < TAGS.water(); c++) {
-            double kg = s.amountsView()[c] * THERMO.molarMass(c);
-            if (kg > 0) volume += kg / p.properties().get(p.components().indexOf(AXIS.get(c))).density();
-        }
-        return chlorine / volume / com.wormzjl.icheme.science.solute.StockContents.CHLORINE_PER_PTB;
+    private static double salt(FlowStream s, double chlorine) {
+        double kg = 0;
+        for (int c = 0; c < TAGS.water(); c++) kg += Math.max(0, s.amountsView()[c] * THERMO.molarMass(c));
+        return com.wormzjl.icheme.science.solute.TagUnits.salt(chlorine, kg);
     }
 
     private static double oilShare(FlowStream s, String id) {
@@ -211,8 +207,8 @@ final class DesalterUnitTest {
         System.out.printf(Locale.ROOT, "WP6 P5b %s: N %.3f, W %.4f, E %.4f, X salt %.4f, X hyd %.4f; Cl on the oil in %.6g kg/s, out %.6g, removed %.6g (reading %.6g of %.6g); Cl on the brine %.6g%n",
                 where, law.number(), law.wash(), law.meeting(), law.salt(), law.hydrolysable(), in[0], out[0], in[0] - out[0], readings.get("chloride_removed"), readings.get("chloride_in"), gone[1]);
         System.out.printf(Locale.ROOT, "WP6 P5b %s: chlorine on the brine's cuts %.3g kg/s, %.3g of what entered on the oil%n", where, gone[0], in[0] > 0 ? gone[0] / in[0] : 0);
-        System.out.printf(Locale.ROOT, "WP6 P5b %s, PTB on the standard volume: salt in %.2f (salt tag %.2f), out %.2f (salt tag %.2f), removed %.1f %% (reading %.1f %%)%n", where,
-                ptb(feed, in[0]), ptb(feed, saltIn), ptb(oil, out[0]), ptb(oil, oilShare(oil, "salt")), 100 * (1 - out[0] / in[0]), 100 * readings.getOrDefault("salt_removed", Double.NaN));
+        System.out.printf(Locale.ROOT, "WP6 P5b %s, mg NaCl per kg of oil: salt in %.2f (salt tag %.2f), out %.2f (salt tag %.2f), removed %.1f %% (reading %.1f %%)%n", where,
+                salt(feed, in[0]), salt(feed, saltIn), salt(oil, out[0]), salt(oil, oilShare(oil, "salt")), 100 * (1 - out[0] / in[0]), 100 * readings.getOrDefault("salt_removed", Double.NaN));
         // Chlorine closes over the unit: what the feed carried on every carrier, on the two outlets.
         assertEquals(in[1], out[1] + gone[1], CLOSE * in[1] + Double.MIN_NORMAL, where + ": chlorine over the unit");
         assertEquals(in[0], readings.get("chloride_in"), CLOSE * in[0] + Double.MIN_NORMAL, where + ": the reading of what entered");

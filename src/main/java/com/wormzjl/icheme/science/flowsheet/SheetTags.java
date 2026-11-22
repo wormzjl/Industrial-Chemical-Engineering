@@ -26,10 +26,10 @@ public final class SheetTags {
     /**
      * A feed's tags from its crude (D13), kg/s on the sheet's axis: {@link ContentProfile#contents} of the tag model's default
      * profile with the crude's factors (absent: 1) and each tag's cap, times each carrier's mass flow of {@code moles} (mol/s).
-     * A tag spread evenly ({@code EVEN}: salt, hydrolysable chloride) has no profile and takes no factor: its target (kg per
-     * kg of the feed's oil, the water left out; WP8b) stands at one content on every cut the feed holds
-     * ({@link ContentProfile#even} on the oil's own mass shares), {@code min(cap, target / W)} per kg of each, {@code W} the cuts'
-     * summed share of the oil, as an assay's target does ({@code MaterialCatalog.assayContent}); nothing where the feed holds no
+     * A holdup tag ({@code HOLDUP}: salt, hydrolysable chloride) has no profile and takes no factor: its target (kg per
+     * kg of the feed's oil, the water left out; WP8b) stands on every cut the feed holds by the cut's holdup weight
+     * ({@link ContentProfile#holdup} on the oil's own mass shares), {@code min(cap, target * h / H)} per kg of each, {@code H}
+     * the cuts' summed share of the oil times their weights, as an assay's target does ({@code MaterialCatalog.assayContent}); nothing where the feed holds no
      * cut. A factor or a target for a tag the data has no record of, or a target for a tag with a profile, refuses the feed with
      * the tag's name. A tag the crude states per carrier ({@link Flowsheet.Crude#carriers}, a pasted stream's own) stands
      * exactly at its stated kg per kg on each carrier the feed holds, and on no other; a carrier the feed does not hold adds
@@ -63,14 +63,15 @@ public final class SheetTags {
         for (int c = 0; c < carriers; c++) if (c != water) oil += moles[c] * model.molarMassAt(c);
         var shares = new double[carriers];
         if (oil > 0) for (int c = 0; c < carriers; c++) if (c != water) shares[c] = moles[c] * model.molarMassAt(c) / oil;
-        for (int t = 0; t < tags; t++) if (model.tags().get(t).distribution() == TagKind.Distribution.EVEN) Arrays.fill(contents[t], 0);
+        for (int t = 0; t < tags; t++) if (model.tags().get(t).distribution() == TagKind.Distribution.HOLDUP) Arrays.fill(contents[t], 0);
+        var holdup = model.holdup();
         for (var entry : crude.targets().entrySet()) {
             int t = -1;
             for (int i = 0; i < tags && t < 0; i++) if (model.tags().get(i).id().equals(entry.getKey())) t = i;
-            if (t < 0 || model.tags().get(t).distribution() != TagKind.Distribution.EVEN) throw new FlowsheetFailure("crude.tag", entry.getKey());
+            if (t < 0 || model.tags().get(t).distribution() != TagKind.Distribution.HOLDUP) throw new FlowsheetFailure("crude.tag", entry.getKey());
             var cuts = new boolean[carriers];
             for (int c = 0; c < carriers; c++) cuts[c] = model.carriesAt(t, c) && !Double.isNaN(model.cutLowerKelvinAt(c));
-            contents[t] = ContentProfile.even(shares, cuts, entry.getValue(), caps[t]).row();
+            contents[t] = ContentProfile.holdup(shares, cuts, holdup, entry.getValue(), caps[t]).row();
         }
         for (var entry : crude.carriers().entrySet()) {
             int t = model.indexOf(entry.getKey());
@@ -81,8 +82,8 @@ public final class SheetTags {
                 int c = components.indexOf(on.getKey());
                 if (c < 0 || c >= carriers || !(on.getValue() > 0)) continue;
                 // A hand-edited file may state a tag on a compound that does not carry it. No cap: the cap bounds the profile's
-                // placement, and a stream's own tags exceed it on a cut it holds a trace of (TagSplit.split keeps a dissolved
-                // tag on such a cut whole; CONTENTS_DISPLAY_REVIEW.md, Left).
+                // placement, not a copied stream's own tags, which are what the engine gave it (CONTENTS_DISPLAY_REVIEW.md,
+                // paste A and the even re-spread).
                 if (!model.carriesAt(t, c)) throw new FlowsheetFailure("crude.content.carrier", entry.getKey(), on.getKey());
                 contents[t][c] = on.getValue();
             }

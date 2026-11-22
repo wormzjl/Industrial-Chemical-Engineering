@@ -250,16 +250,40 @@ class TagTransportTest {
         amounts[salt][water] = 1; amounts[ammonium][water] = .2; amounts[asphaltenes][pc11] = .3;
         var liquid = new double[mw.length]; liquid[pc05] = 1; liquid[pc11] = 1;
         TagTransport.strand(tags, amounts, liquid);
-        assertEquals(0, amounts[salt][water]); assertEquals(1, amounts[salt][pc11], "the heaviest cut with liquid takes the salt");
+        // Salt is re-spread (the holdup weight): over the cuts with liquid by their liquid mass times their weight.
+        assertEquals(0, amounts[salt][water]);
+        double w05 = mw[pc05] * tags.holdupAt(pc05), w11 = mw[pc11] * tags.holdupAt(pc11);
+        assertEquals(w11 / (w05 + w11), amounts[salt][pc11], 1e-15, "the cuts with liquid take the salt by mass and weight");
+        assertEquals(1, amounts[salt][pc05] + amounts[salt][pc11], 1e-15);
         assertEquals(.2, amounts[ammonium][water], "ammonium has no carrier with liquid that may take it (D-e)");
         assertEquals(.3, amounts[asphaltenes][pc11], "asphaltenes stay");
         liquid[pc11] = 0;
-        amounts[salt][water] = 1; amounts[salt][pc11] = 0;
+        amounts[salt][water] = 1; amounts[salt][pc11] = 0; amounts[salt][pc05] = 0;
         TagTransport.strand(tags, amounts, liquid);
         assertEquals(1, amounts[salt][pc05], "the next heaviest with liquid"); assertEquals(.3, amounts[asphaltenes][pc11], "stay never moves");
         var none = new double[mw.length]; amounts[salt][water] = 1; amounts[salt][pc05] = 0;
         TagTransport.strand(tags, amounts, none);
         assertEquals(1, amounts[salt][water], "with no liquid at all it stays");
+    }
+
+    /**
+     * The re-spread with the holdup weight (CONTENTS_DISPLAY_REVIEW.md): a vessel whose light cut is almost all vapour (1e-9
+     * of a mole of it liquid) holds its salt over its liquid cuts in the ratio of their holdup weights, not a share sized to
+     * the light cut's whole moles on its trace of liquid; the brine's salt on the water stays while the water holds liquid,
+     * to the bit.
+     */
+    @Test void aVesselHoldsItsSaltByWeightOverItsLiquidCutsAndTheBrineKeepsItsOwn() {
+        int salt = tag("salt");
+        var amounts = new double[tags.tagCount()][mw.length];
+        amounts[salt][pc05] = .5; amounts[salt][pc11] = .5; amounts[salt][water] = .7;
+        var liquid = new double[mw.length]; liquid[pc05] = 1e-9; liquid[pc11] = 1; liquid[water] = 2;
+        TagTransport.strand(tags, amounts, liquid);
+        assertEquals(.7, amounts[salt][water], 0, "the brine's salt stays on the water");
+        assertEquals(1, amounts[salt][pc05] + amounts[salt][pc11], 0, "the cuts' salt, whole");
+        double perKg = amounts[salt][pc11] / (liquid[pc11] * mw[pc11] * tags.holdupAt(pc11));
+        assertEquals(perKg, amounts[salt][pc05] / (liquid[pc05] * mw[pc05] * tags.holdupAt(pc05)), 1e-12 * perKg, "the same salt per kg and weight on the trace cut");
+        assertTrue(tags.holdupAt(pc05) < tags.holdupAt(pc11), "the bundled weights rise");
+        assertEquals(0, amounts[salt][nitrogen]);
     }
 
     // 10.
@@ -438,7 +462,8 @@ class TagTransportTest {
             assertEquals(amounts[1] - reacted * ratio, end.total(caustic), 1e-15, "caustic left");
             assertTrue(end.total(hydrolysable) == 0 || end.total(caustic) == 0, "the smaller is used up exactly");
             assertEquals(total(start, tags, salt) + reacted, end.total(salt), 1e-15, "salt by the chlorine");
-            assertEquals(end.get(salt, pc11) - start.inventory().tags().get(salt, pc11), reacted, 1e-15, "on the carrier the chloride sat on");
+            // The salt made stands on the oil's cuts (the even re-spread spreads it over the cuts with liquid, not on pc11 alone).
+            assertEquals(end.get(salt, pc05) + end.get(salt, pc11) - start.inventory().tags().get(salt, pc05) - start.inventory().tags().get(salt, pc11), reacted, 1e-15, "on the oil's cuts");
             double chlorine = total(start, tags, hydrolysable) + total(start, tags, salt);
             assertEquals(chlorine, end.total(hydrolysable) + end.total(salt), 1e-15 * chlorine, "chlorine exact");
         }

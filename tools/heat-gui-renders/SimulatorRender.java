@@ -1513,14 +1513,62 @@ public final class SimulatorRender {
         sheet(out, "wp8e-door", DW, DH, titles, doors);
     }
 
-    /** Prints the CRUDE feed's salt and hydrolysable chloride per kg of oil, the Crude group's Salt (the Contents' PTB), and what typing 45.7 PTB writes. */
+    /**
+     * The even re-spread (CONTENTS_DISPLAY_REVIEW.md): the RESIDUE's stream door on WP8e's sample (the CRUDE feed states the
+     * medium crude) at the least window, its lightest cut row hovered, so the hover shows the cut's own salt; prints each
+     * cut's salt per kg. {@code -Donly=even}.
+     */
+    private static void evenRespread(Path out) throws Exception {
+        var plain = sample();
+        var streams = new ArrayList<Flowsheet.Stream>();
+        for (var s : plain.streams()) {
+            if (s.id().equals("CRUDE")) {
+                var f = s.feed();
+                var crude = new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667));
+                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), crude), s.route(), s.unknown());
+            }
+            streams.add(s);
+        }
+        var sheet = new Flowsheet(plain.basis(), plain.units(), streams, plain.settings(), plain.sizing(), plain.unknown());
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        var contents = com.wormzjl.icheme.client.gui.flowsheet.StreamContents.contents(FLUIDS.model(), run.streams().get("RESIDUE"));
+        var line = new StringBuilder("even RESIDUE salt kg/kg:");
+        for (var carrier : contents.carriers()) if (carrier.kgPerKg("salt") > 0) line.append(String.format(java.util.Locale.ROOT, " %s=%.6g", carrier.component(), carrier.kgPerKg("salt")));
+        System.out.println(line);
+        BiConsumer<GuiPrototypes.Door, Skin> hovered = (d, skin) -> {
+            var view = new Door.View();
+            view.phase = 0;
+            view.phasePicked = true;
+            var door = StreamDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "RESIDUE", view);
+            slottedDoor(d, door);
+            var box = DoorFrame.back(d.c, d.skin, door, d.w, d.h);
+            var g = DoorFrame.glass(door, d.w, d.h);
+            var slots = new com.wormzjl.icheme.client.gui.common.kit.Rect(g.x() + 3, g.y() + 3, g.w() - 6, g.h() - 7);
+            for (var slot : door.glass().slots(slots)) {
+                if (slot.button()) d.skin.button(d.c, slot.rect(), slot.text(), slot.latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+                else d.skin.field(d.c, slot.rect(), slot.text(), slot.hint() == null ? "" : slot.hint(), false);
+            }
+            int hx = box.x() + 20;
+            for (int y = box.y(); y < box.bottom(); y++) {
+                var hint = door.glass().hint(box, hx, y);
+                if (hint == null || hint.isBlank()) continue;
+                if (d.skin == PanelSkin.LIGHT) System.out.println("even hover at y " + y + ": " + hint.replace('\n', '|'));
+                tooltip(d, hint, d.w - 4, y + 12);
+                break;
+            }
+        };
+        sheet(out, "even-respread-residue-light-cut", 464, 254, List.of("RESIDUE: its lightest cut's row hovered"), List.of(hovered));
+    }
+
+    /** Prints the CRUDE feed's salt and hydrolysable chloride per kg of oil, the Crude group's Salt (the Contents' mg of sodium chloride per kg), and what typing 150.0 writes. */
     private static void wp8eCrude(Flowsheet sheet) {
         var axis = com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(CATALOG, FLUIDS.model());
         var feed = sheet.streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
         var moles = new double[FLUIDS.axis().size()];
         for (var e : feed.amounts().entrySet()) moles[FLUIDS.axis().indexOf(e.getKey())] = e.getValue();
         var salt = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
-        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, FLUIDS.axis(), feed.crude(), moles, salt, 45.7))) {
+        for (var crude : List.of(feed.crude(), com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.typed(axis, FLUIDS.axis(), feed.crude(), moles, salt, 150.0))) {
             var model = axis.tags();
             var tags = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(model, FLUIDS.axis(), crude, moles);
             double oil = 0, s = 0, h = 0;
@@ -1532,7 +1580,7 @@ public final class SimulatorRender {
                 h += tags.get(th, c);
             }
             var r = com.wormzjl.icheme.client.gui.flowsheet.CrudeEntries.reading(axis, FLUIDS.axis(), crude, moles);
-            System.out.printf(java.util.Locale.ROOT, "wp8e CRUDE targets %s factors %s: salt %.4g kg/kg oil (%.1f mg/kg), hydrolysable_chloride %.4g kg/kg (%.1f mg/kg); Contents salt %.2f PTB, hydrolysable %.1f mg/kg%n",
+            System.out.printf(java.util.Locale.ROOT, "wp8e CRUDE targets %s factors %s: salt %.4g kg/kg oil (%.1f mg/kg), hydrolysable_chloride %.4g kg/kg (%.1f mg/kg); Contents salt %.2f mg NaCl/kg, hydrolysable %.1f mg/kg%n",
                     crude.targets(), crude.factors(), s / oil, 1e6 * s / oil, h / oil, 1e6 * h / oil, r.salt(), r.hydrolysableChloride());
         }
     }
@@ -1588,6 +1636,10 @@ public final class SimulatorRender {
             return;
         }
         // -Donly=wp8e: the simulator's pages of batch 2026-11-16-solute-reaction-system, WP8e, on the sample with a crude feed.
+        if ("even".equals(System.getProperty("only"))) {
+            evenRespread(out);
+            return;
+        }
         if ("wp8e".equals(System.getProperty("only"))) {
             wp8e(out);
             return;

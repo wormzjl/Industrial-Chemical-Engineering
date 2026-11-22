@@ -19,11 +19,19 @@ import java.util.Objects;
 public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
                        @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids, boolean[] accounts,
                        @org.jetbrains.annotations.Nullable SaltPlan salts, @org.jetbrains.annotations.Nullable AccountPlan accountPlan,
-                       @org.jetbrains.annotations.Nullable CrackingPlan cracking) {
+                       @org.jetbrains.annotations.Nullable CrackingPlan cracking, double[] holdup) {
     /** An axis without a speciation plan, a solid plan, a salt plan, an account, an account plan or a cracking plan. */
     public TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin) {
         this(tags, profile, molarMass, carries, cutLowerKelvin, null, null, new boolean[tags.size()], null, null, null);
     }
+    /** An axis whose holdup weights are all 1 (mass alone spreads a holdup tag). */
+    public TagModel(List<TagKind> tags, double[][] profile, double[] molarMass, boolean[][] carries, double[] cutLowerKelvin,
+                    @org.jetbrains.annotations.Nullable SpeciationPlan speciation, @org.jetbrains.annotations.Nullable SolidPlan solids, boolean[] accounts,
+                    @org.jetbrains.annotations.Nullable SaltPlan salts, @org.jetbrains.annotations.Nullable AccountPlan accountPlan,
+                    @org.jetbrains.annotations.Nullable CrackingPlan cracking) {
+        this(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, accountPlan, cracking, ones(molarMass.length));
+    }
+    private static double[] ones(int n) { var out = new double[n]; java.util.Arrays.fill(out, 1); return out; }
     public TagModel {
         tags = List.copyOf(tags);
         molarMass = molarMass.clone(); cutLowerKelvin = cutLowerKelvin.clone();
@@ -41,8 +49,22 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
         profile = p; carries = k;
         if (accounts.length != tags.size()) throw new IllegalArgumentException("accounts: one flag per tag");
         accounts = accounts.clone();
+        if (holdup.length != n) throw new IllegalArgumentException("holdup weights: one per compound");
+        for (double h : holdup) if (!(h > 0) || Double.isInfinite(h)) throw new IllegalArgumentException("holdup weight: must be finite and above 0");
+        holdup = holdup.clone();
         Objects.requireNonNull(tags);
     }
+
+    /**
+     * The same axis with its holdup weights (the holdup weight, CONTENTS_DISPLAY_REVIEW.md): per compound the weight a
+     * {@link TagKind.Distribution#HOLDUP} tag is spread by beside the cut's mass ({@code MaterialCatalog.holdupWeights}).
+     */
+    public TagModel withHoldup(double[] holdup) {
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, accountPlan, cracking, holdup);
+    }
+    /** Compound {@code c}'s holdup weight: 1 where its record states none. */
+    public double holdupAt(int c) { return holdup[c]; }
+    @Override public double[] holdup() { return holdup.clone(); }
 
     /** The tag count. */
     public int tagCount() { return tags.size(); }
@@ -125,6 +147,39 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
         return target;
     }
     /**
+     * The weights of a holdup spread of tag {@code t} over a liquid of {@code moles} (the even re-spread and the holdup
+     * weight, CONTENTS_DISPLAY_REVIEW.md): {@code into[c] = moles[c] * molarMassAt(c) * holdupAt(c)}, the carrier's mass
+     * times its holdup weight, on a cut (a {@link #cutLowerKelvinAt} that is a number) that carries the tag and holds moles;
+     * 0 on every other carrier (the water, a pure compound). {@code into} is overwritten, so a caller may reuse it.
+     */
+    public void cutWeights(int t, double[] moles, double[] into) {
+        for (int c = 0; c < into.length; c++)
+            into[c] = carries[t][c] && moles[c] > 0 && !Double.isNaN(cutLowerKelvin[c]) ? moles[c] * molarMass[c] * holdup[c] : 0;
+    }
+
+    /**
+     * Spread {@code amount} over the carriers by {@code weights} (the even re-spread): each carrier with a weight above 0
+     * gets {@code amount * w[c] / W}, {@code W} the weights' sum in index order, added to {@code into[c]}; the last such
+     * carrier takes {@code amount} less what the others got, never below 0, so the amount lands whole on carriers that held
+     * none of it. False, and {@code into} unchanged, where no weight is above 0. Pure; allocates nothing.
+     */
+    public static boolean spread(double amount, double[] weights, double[] into) {
+        double whole = 0;
+        int last = -1;
+        for (int c = 0; c < weights.length; c++) if (weights[c] > 0) { whole += weights[c]; last = c; }
+        if (last < 0 || !(whole > 0)) return false;
+        double given = 0;
+        for (int c = 0; c < last; c++) {
+            if (!(weights[c] > 0)) continue;
+            double share = amount * (weights[c] / whole);
+            into[c] += share;
+            given += share;
+        }
+        into[last] += Math.max(0, amount - given);
+        return true;
+    }
+
+    /**
      * {@code a} less {@code b} on this axis (WP7a): an account's row keeps its sign, every other row is never below 0 (what an
      * account gives beyond what it holds is the caller's to report).
      */
@@ -142,32 +197,32 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
      * compound, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSpeciation(@org.jetbrains.annotations.Nullable SpeciationPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids, accounts, salts, accountPlan, cracking);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, plan, solids, accounts, salts, accountPlan, cracking, holdup);
     }
     /**
      * The same axis with its solid plan ({@link SolidPlan}, WP4c): which tag becomes which solid in a vessel, its flag and
      * its heat, read by the exchange at an interval's start and by the tag pass that books it. Null: none.
      */
     public TagModel withSolids(@org.jetbrains.annotations.Nullable SolidPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan, accounts, salts, accountPlan, cracking);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, plan, accounts, salts, accountPlan, cracking, holdup);
     }
     /** The same axis with its accounts: per tag, whether it is one ({@link #accountAt}). */
     public TagModel withAccounts(boolean[] accounts) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, accountPlan, cracking);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, accountPlan, cracking, holdup);
     }
     /**
      * The same axis with its salt plan ({@link SaltPlan}, WP4d-4): which salt is a solid in a vessel, its law, its accounts and
      * its two compounds, read by the exchange at an interval's start, the tag pass and the island's list. Null: none.
      */
     public TagModel withSalts(@org.jetbrains.annotations.Nullable SaltPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, plan, accountPlan, cracking);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, plan, accountPlan, cracking, holdup);
     }
     /**
      * The same axis with its account plan ({@link AccountPlan}, WPK-2): per {@code account} record its tag, its molar mass
      * and its compound on the model, read by the exchange at an interval's start and the tag pass that books it. Null: none.
      */
     public TagModel withAccountPlan(@org.jetbrains.annotations.Nullable AccountPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, plan, cracking);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, plan, cracking, holdup);
     }
     /**
      * The same axis with its cracking plan ({@link CrackingPlan}, T2): the thermal cracking law's yields, heats and hydrogen on
@@ -175,7 +230,7 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
      * Null: none.
      */
     public TagModel withCracking(@org.jetbrains.annotations.Nullable CrackingPlan plan) {
-        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, accountPlan, plan);
+        return new TagModel(tags, profile, molarMass, carries, cutLowerKelvin, speciation, solids, accounts, salts, accountPlan, plan, holdup);
     }
     /**
      * The accounts of the axis {@code tags} under the catalog's records {@code reactions}: each tag that an acid's or a base's

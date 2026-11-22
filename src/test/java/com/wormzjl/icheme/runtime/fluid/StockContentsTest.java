@@ -57,7 +57,7 @@ class StockContentsTest {
     private static StockContents.Stock stock(TagSet tags, double[] n, double waterKg, double kw) {
         double oil = 0;for (int c = 0; c < n.length; c++) if (c != MODEL.tagModel().water()) oil += n[c];
         double water = n[MODEL.tagModel().water()];
-        return new StockContents.Stock(tags, n, oil, 1, water, waterKg, kw);
+        return new StockContents.Stock(tags, n, oil, water, waterKg, kw);
     }
 
     @Test
@@ -70,7 +70,6 @@ class StockContentsTest {
         assertFalse(AXIS.oil()[component("HydrogenChloride")]);assertFalse(AXIS.oil()[component("Ammonia")]);
         assertEquals(component("HydrogenChloride"), AXIS.acidCompound());assertEquals(component("Ammonia"), AXIS.baseCompound());
         assertEquals(tag("acid_chloride"), AXIS.acidIon());assertEquals(tag("ammonium"), AXIS.baseIon());assertEquals(tag("caustic"), AXIS.caustic());
-        for (int c = 0; c < x.length; c++) if (AXIS.oil()[c]) assertTrue(AXIS.standardDensity()[c] > 0, MODEL.components().get(c) + ": a standard density");
     }
 
     /** The medium crude reads its assay's targets; nickel and vanadium (no target) the whole crude's mass-weighted contents. */
@@ -90,14 +89,13 @@ class StockContentsTest {
             assertEquals(expected, id.equals("nickel") ? r.nickel() : r.vanadium(), 1e-9 * expected, id + ", mg/kg");
             assertTrue(expected > 1 && expected < 400, id + " " + expected);
         }
-        // Salt in PTB on the oil's standard volume: the chlorine over the volume by hand, from the catalog's densities.
-        double standard = 0;var rho = FluidWorldAuthority.standardLiquidDensities(CATALOG, PACKAGE);
-        for (int c = 0; c < n.length; c++) if (c != MODEL.tagModel().water()) standard += n[c] * MODEL.tagModel().molarMassAt(c) / rho[c];
-        double ptb = chlorine * 1e-6 * oil / standard / StockContents.CHLORINE_PER_PTB;
-        assertEquals(ptb, r.salt(), 1e-9 * ptb, "salt, PTB");
-        assertEquals(1.7307e-3, StockContents.CHLORINE_PER_PTB, 1e-7, "plan 5.1's 1.73 mg of Cl per litre");
-        System.out.printf(Locale.ROOT, "WP9P1_MEDIUM sulfur %.4f wt%% nickel %.3f vanadium %.3f mg/kg asphaltenes %.3f resins %.3f wt%% hydrolysable %.3f mg/kg acid %.4f mg KOH/g salt %.3f PTB (standard density %.1f kg/m3)%n",
-                r.sulfur(), r.nickel(), r.vanadium(), r.asphaltenes(), r.resins(), r.hydrolysableChloride(), r.acidNumber(), r.salt(), oil / standard);
+        // Salt in mg of sodium chloride per kg of oil: the assay's 91 mg of Cl per kg (salt and hydrolysable chloride) times
+        // 58.443 / 35.453, 150.0 mg/kg; no density enters.
+        double salt = chlorine * 58.443 / 35.453;
+        assertEquals(salt, r.salt(), 1e-9 * salt, "salt, mg NaCl/kg");
+        assertEquals(150.0, r.salt(), .05, "the medium crude's 91 mg of Cl per kg as sodium chloride");
+        System.out.printf(Locale.ROOT, "WP9P1_MEDIUM sulfur %.4f wt%% nickel %.3f vanadium %.3f mg/kg asphaltenes %.3f resins %.3f wt%% hydrolysable %.3f mg/kg acid %.4f mg KOH/g salt %.3f mg NaCl/kg (chlorine %.6g kg/kg)%n",
+                r.sulfur(), r.nickel(), r.vanadium(), r.asphaltenes(), r.resins(), r.hydrolysableChloride(), r.acidNumber(), r.salt(), r.salt() / 1e6 * 35.453 / 58.443);
     }
 
     @Test
@@ -121,7 +119,7 @@ class StockContentsTest {
         double[][] cases = {{.00274, 0, 2.56}, {.00274, .00137, 2.86}, {.00274, .00274, 7.00}};
         for (var k : cases) {
             var n = new double[MODEL.componentCount()];n[water] = perKg;n[component("HydrogenChloride")] = k[0];n[component("Ammonia")] = k[1];
-            var r = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, 0, perKg, 1, kw));
+            var r = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw));
             assertNotNull(r);
             assertTrue(Double.isNaN(r.sulfur()) && Double.isNaN(r.salt()) && Double.isNaN(r.nickel()), "no oil: no oil rows");
             assertFalse(r.oil());assertFalse(r.stated());
@@ -130,12 +128,12 @@ class StockContentsTest {
         // The same acid as its ion: an account counts with the compound.
         var n = new double[MODEL.componentCount()];n[water] = perKg;
         var kg = new double[MODEL.tagModel().tagCount()][MODEL.tagModel().carrierCount()];kg[tag("acid_chloride")][water] = .00274 * MODEL.tagModel().tags().get(tag("acid_chloride")).molarMass();
-        assertEquals(2.56, StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 0, 0, perKg, 1, kw)).ph(), .01, "the ion tag alone");
+        assertEquals(2.56, StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 0, perKg, 1, kw)).ph(), .01, "the ion tag alone");
         // A debt on the account (negative ions in transit) still reads: 0.00274 mol of compound less 0.001 mol owed.
         n[component("HydrogenChloride")] = .00274;kg[tag("acid_chloride")][water] = -.001 * MODEL.tagModel().tags().get(tag("acid_chloride")).molarMass();
-        double ph = StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 0, 0, perKg, 1, kw)).ph();
+        double ph = StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 0, perKg, 1, kw)).ph();
         assertEquals(-Math.log10(.00174), ph, .01, "the debt is taken off the compound");
-        assertNull(StockContents.of(AXIS, new StockContents.Stock(null, new double[MODEL.componentCount()], 0, 0, 0, 0, kw)), "nothing held: none");
+        assertNull(StockContents.of(AXIS, new StockContents.Stock(null, new double[MODEL.componentCount()], 0, 0, 0, kw)), "nothing held: none");
     }
 
     @Test
@@ -151,7 +149,7 @@ class StockContentsTest {
     @Test
     void aTagMissingFromTheAxisReadsNothingAndThrowsNothing() {
         var a = AXIS;
-        var lacking = new StockContents.Axis(a.tags(), a.oil(), a.standardDensity(), -1, a.nickel(), a.vanadium(), a.asphaltenes(), a.resins(), -1, -1, a.hydrolysable(), a.fines(), a.acid(), -1, -1, -1, -1, -1);
+        var lacking = new StockContents.Axis(a.tags(), a.oil(), -1, a.nickel(), a.vanadium(), a.asphaltenes(), a.resins(), -1, -1, a.hydrolysable(), a.fines(), a.acid(), -1, -1, -1, -1, -1);
         var n = crude(0);var r = StockContents.of(lacking, stock(tags(n), n, 0, Double.NaN));
         assertTrue(Double.isNaN(r.sulfur()) && Double.isNaN(r.cracked()) && Double.isNaN(r.salt()));
         assertTrue(r.nickel() > 0);
@@ -159,24 +157,25 @@ class StockContentsTest {
         assertTrue(Double.isNaN(StockContents.of(lacking, stock(tags(wet), wet, 18, AXIS.kw(298.15))).ph()), "no acid, base or caustic on the axis: no pH");
     }
 
-    /** Salt in PTB against a hand value: 50 PTB of chlorine on one cut of an oil of 1 m3, with no standard density (the stock's own volume). */
+    /**
+     * Salt against a hand value: 40 mg of Cl per kg as salt and 10 as hydrolysable chloride on one cut, 50 mg of Cl per kg,
+     * read as 50 x 58.443 / 35.453 = 82.42 mg of sodium chloride per kg of oil.
+     */
     @Test
-    void saltInPtbAgainstAHandValue() {
-        var a = AXIS;var noDensity = new double[a.standardDensity().length];Arrays.fill(noDensity, Double.NaN);
-        var own = new StockContents.Axis(a.tags(), a.oil(), noDensity, a.sulfur(), a.nickel(), a.vanadium(), a.asphaltenes(), a.resins(), a.cracked(), a.salt(), a.hydrolysable(),
-                a.fines(), a.acid(), a.acidCompound(), a.acidIon(), a.baseCompound(), a.baseIon(), a.caustic());
+    void saltInMgOfSodiumChloridePerKgAgainstAHandValue() {
         int cut = component("crude_pc10");var n = new double[MODEL.componentCount()];n[cut] = 1000;
+        double oil = StockContents.oilKg(AXIS, n);
         var kg = new double[MODEL.tagModel().tagCount()][MODEL.tagModel().carrierCount()];
-        kg[tag("salt")][cut] = 40 * StockContents.CHLORINE_PER_PTB;kg[tag("hydrolysable_chloride")][cut] = 10 * StockContents.CHLORINE_PER_PTB;
-        var r = StockContents.of(own, new StockContents.Stock(MODEL.tagModel().set(kg), n, 1000, 1, 0, 0, Double.NaN));
-        assertEquals(50, r.salt(), 1e-9, "50 PTB on the stock's own 1 m3");
-        double standard = 1000 * MODEL.tagModel().molarMassAt(cut) / AXIS.standardDensity()[cut];
-        assertEquals(50 / standard, StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 1000, 1, 0, 0, Double.NaN)).salt(), 1e-9, "on its standard volume");
+        kg[tag("salt")][cut] = 40e-6 * oil;kg[tag("hydrolysable_chloride")][cut] = 10e-6 * oil;
+        var r = StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 1000, 0, 0, Double.NaN));
+        assertEquals(50 * 58.443 / 35.453, r.salt(), 1e-9, "50 mg of Cl per kg as sodium chloride");
+        assertEquals(82.42, r.salt(), .005);
     }
 
-    /** A vessel of the medium crude: its view reads the same numbers; hot, its PTB stays on the standard volume. */
+    /** A vessel of the medium crude: its view reads the same numbers; hot, its salt is the same (no density enters). */
     @Test
     void aVesselOfTheMediumCrudePublishesItsContents() {
+        double cold = Double.NaN;
         for (double kelvin : new double[]{300, 523.15}) {
             var spec = new FluidDeviceSpec(1, kelvin, 100e5, preset().moleFractions()).withContents(preset().contents());
             var device = PhysicalFluidTopology.Device.builder(1, new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0), TopologyCompiler.Kind.GENERATOR,
@@ -187,10 +186,9 @@ class StockContentsTest {
             var view = TankOutlets.contents(AXIS, vessel);
             assertNotNull(view);assertTrue(view.stated());assertNull(view.ph(), "no free water");
             assertEquals(target("sulfur_mass_percent"), view.sulfur(), 1e-9 * view.sulfur(), kelvin + " K: sulfur");
-            double own = node.state().labelVolume(FluidThermodynamics.OIL);double standard = 0;var n = node.inventory().moles();
-            for (int c = 0; c < n.length; c++) if (AXIS.oil()[c]) standard += n[c] * MODEL.tagModel().molarMassAt(c) / AXIS.standardDensity()[c];
-            System.out.printf(Locale.ROOT, "WP9P1_VESSEL %.2f K: salt %.3f PTB on the standard volume %.6f m3; the oil liquid's own volume %.6f m3 (%.1f %% more): %.3f PTB on it%n",
-                    kelvin, view.salt(), standard, own, 100 * (own / standard - 1), view.salt() * standard / own);
+            if (Double.isNaN(cold)) cold = view.salt();
+            else assertEquals(cold, view.salt(), 1e-9 * cold, kelvin + " K: the salt per kg of oil, as cold");
+            System.out.printf(Locale.ROOT, "WP9P1_VESSEL %.2f K: salt %.3f mg NaCl/kg%n", kelvin, view.salt());
         }
         assertNull(TankOutlets.contents(AXIS, PassiveNetwork.emptyVessel(1, 64, 25, 5, MODEL)), "an empty vessel: none");
         assertNull(TankOutlets.contents(null, PassiveNetwork.emptyVessel(1, 64, 25, 5, MODEL)), "no axis: none");
@@ -199,7 +197,7 @@ class StockContentsTest {
     }
     /**
      * WP9 P4: a generator's view reads its own fixed node: the medium crude's preset shows its assay (the page's rows: sulfur
-     * 1.50 wt%, nickel 15.0 and vanadium 40.0 mg/kg, asphaltenes 4.00 wt%, salt 45.7 PTB) on the state its spec was flashed
+     * 1.50 wt%, nickel 15.0 and vanadium 40.0 mg/kg, asphaltenes 4.00 wt%, salt 150.0 mg/kg) on the state its spec was flashed
      * to; water alone reads its pH alone, as a vessel of water does; a generator of gas reads none (its key off).
      */
     @Test
@@ -210,7 +208,7 @@ class StockContentsTest {
         var view = TankOutlets.contents(AXIS, crude);
         assertNotNull(view);assertTrue(view.stated());assertNull(view.ph(), "no free water");
         java.util.function.BiFunction<Double, Integer, String> shown = (v, d) -> String.format(Locale.ROOT, "%." + d + "f", v);
-        assertEquals(java.util.List.of("1.50", "15.0", "40.0", "4.00", "45.7"), java.util.List.of(shown.apply(view.sulfur(), 2), shown.apply(view.nickel(), 1),
+        assertEquals(java.util.List.of("1.50", "15.0", "40.0", "4.00", "150.0"), java.util.List.of(shown.apply(view.sulfur(), 2), shown.apply(view.nickel(), 1),
                 shown.apply(view.vanadium(), 1), shown.apply(view.asphaltenes(), 2), shown.apply(view.salt(), 1)), "the assay as the page shows it");
         var x = new double[MODEL.componentCount()];x[MODEL.tagModel().water()] = 1;
         var water = TankOutlets.contents(AXIS, new FluidDeviceSpec(1, 298.15, 101325, x).initialize(device, MODEL, () -> {}));

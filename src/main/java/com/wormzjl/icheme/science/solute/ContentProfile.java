@@ -93,31 +93,43 @@ public final class ContentProfile {
     }
 
     /**
-     * An {@link #even} row: kg of the tag per kg of each carrier, and whether the cap cut the target off (then the whole is
-     * below the target, or 0 where no carrier holds a share).
+     * A {@link #holdup} row: kg of the tag per kg of each carrier, and whether the cap cut the target off on some carrier
+     * (then the whole is below the target, or 0 where no carrier holds a share).
      */
-    public record Even(double[] row, boolean capped) {}
+    public record Spread(double[] row, boolean capped) {}
 
     /**
-     * The row of a {@link TagKind.Distribution#EVEN} tag (salt, hydrolysable chloride: dispersed brine and crystals, which
-     * belong to no boiling range): every carrier {@code c} with {@code carries[c]} and a share above 0 holds
-     * {@code min(cap, target / W)} kg per kg, every other carrier 0, {@code W} the sum of those shares in index order. So the
-     * whole ({@link #whole}) is the target where the cap does not cut it. A target at or below 0 gives all zeros, not capped;
-     * a target above 0 with {@code W = 0} gives all zeros, capped. Refuses NaN, a negative share, arrays of unequal length and
-     * a cap not above 0.
+     * The row of a {@link TagKind.Distribution#HOLDUP} tag (salt, hydrolysable chloride: dispersed brine and crystals, which
+     * belong to the oil as a whole, not to a boiling range): every carrier {@code c} with {@code carries[c]} and a share above
+     * 0 holds {@code min(cap, target * h[c] / H)} kg per kg, every other carrier 0, {@code H} the sum of
+     * {@code share[c] * h[c]} over those carriers in index order and {@code h} the carriers' holdup weights (the cuts' content
+     * blocks, {@code holdup_weight}; 1 where none is stated). With every weight 1 it is the same content on every cut, to the
+     * bit. So the whole ({@link #whole}) is the target where the cap does not cut it. A target at or below 0 gives all zeros,
+     * not capped; a target above 0 with {@code H = 0} gives all zeros, capped. Refuses NaN, a negative share, a weight not
+     * finite and above 0 on a carrier that holds a share, arrays of unequal length and a cap not above 0.
      */
-    public static Even even(double[] massShares, boolean[] carries, double target, double cap) {
-        if (massShares.length != carries.length) throw new IllegalArgumentException("mass shares and carriers differ in length");
+    public static Spread holdup(double[] massShares, boolean[] carries, double[] holdup, double target, double cap) {
+        if (massShares.length != carries.length || holdup.length != carries.length) throw new IllegalArgumentException("mass shares, carriers and weights differ in length");
         if (Double.isNaN(target)) throw new IllegalArgumentException("target: NaN");
         requireCap(cap);
         double held = 0;
-        for (int c = 0; c < massShares.length; c++) { requireShare(massShares[c]); if (carries[c] && massShares[c] > 0) held += massShares[c]; }
+        for (int c = 0; c < massShares.length; c++) {
+            requireShare(massShares[c]);
+            if (!(carries[c] && massShares[c] > 0)) continue;
+            if (!(holdup[c] > 0) || Double.isInfinite(holdup[c])) throw new IllegalArgumentException("holdup weight: must be finite and above 0");
+            held += massShares[c] * holdup[c];
+        }
         var row = new double[massShares.length];
-        if (target <= 0) return new Even(row, false);
-        if (!(held > 0)) return new Even(row, true);
-        double asked = target / held, content = Math.min(cap, asked);
-        for (int c = 0; c < row.length; c++) if (carries[c] && massShares[c] > 0) row[c] = content;
-        return new Even(row, asked > cap);
+        if (target <= 0) return new Spread(row, false);
+        if (!(held > 0)) return new Spread(row, true);
+        boolean capped = false;
+        for (int c = 0; c < row.length; c++) {
+            if (!(carries[c] && massShares[c] > 0)) continue;
+            double asked = target * holdup[c] / held;
+            if (asked > cap) capped = true;
+            row[c] = Math.min(cap, asked);
+        }
+        return new Spread(row, capped);
     }
 
     /** Contents bounded by their sum groups ({@link #bounded}), and per tag whether the bound cut it. */

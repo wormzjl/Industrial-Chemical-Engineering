@@ -18,7 +18,7 @@ import java.util.Objects;
 public final class CrudeContentsData {
     public static final String PATH = "/assets/icheme/tutorial/recordings/crude_contents.json";
 
-    /** The Contents rows in the page's units: salt PTB, hydrolysable chloride mg/kg, sulfur, asphaltenes, resins wt%, nickel, vanadium mg/kg. */
+    /** The Contents rows in the page's units: salt mg of sodium chloride per kg, hydrolysable chloride mg/kg, sulfur, asphaltenes, resins wt%, nickel, vanadium mg/kg. */
     public record Contents(double salt, double hydrolysableChloride, double sulfur, double asphaltenes, double resins, double nickel, double vanadium) {
     }
 
@@ -41,7 +41,7 @@ public final class CrudeContentsData {
             var c = root.getAsJsonObject("contents");
             var col = root.getAsJsonObject("column");
             loaded = new Recording(root.get("crude").getAsString(),
-                    new Contents(c.get("salt_ptb").getAsDouble(), c.get("hydrolysable_chloride_mg_per_kg").getAsDouble(), c.get("sulfur_wt_percent").getAsDouble(),
+                    new Contents(c.get("salt_mg_per_kg").getAsDouble(), c.get("hydrolysable_chloride_mg_per_kg").getAsDouble(), c.get("sulfur_wt_percent").getAsDouble(),
                             c.get("asphaltenes_wt_percent").getAsDouble(), c.get("resins_wt_percent").getAsDouble(), c.get("nickel_mg_per_kg").getAsDouble(),
                             c.get("vanadium_mg_per_kg").getAsDouble()),
                     new Column(col.get("top_ph").getAsDouble(), col.get("top_carbon_steel_mm_per_year").getAsDouble(), col.get("bottom_carbon_steel_mm_per_year").getAsDouble()),
