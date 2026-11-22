@@ -323,6 +323,75 @@ values agree within 1 % (crude_pc12's factor 5.50 against 5.51).
 - `vessel-overview-built-drum-contents-hover{,-light-cut,-minimum}.png`;
 - `even-respread-residue-light-cut{,-dark}.png` (also in `tmp/even-respread/render/`).
 
+## Uniform units
+
+The owner, 2026-11-22: "try keep the tag's displayed unit unform when you can"; for the desalter and the crude's salt entry,
+"convert it to mg/kg"; and no imperial units anywhere in the game.
+
+**The rule.** Each tag's shown unit and its scale from kg per kg are in one class, `science/solute/TagUnits`. The stock
+readings (`StockContents.of`), the Contents table and a carrier's hover (`ContentsTable`), the crude's entries
+(`CrudeEntries`), the desalter's meters (`DeviceMeters.desalting`, `DesalterDoor`, `DesalterStatus`), the Operation page
+and the tutorial's contents card all read it.
+
+| Tag | Unit |
+|---|---|
+| Sulfur, nitrogen, asphaltenes, resins, cracked share | wt% |
+| Nickel, vanadium, hydrolysable chloride (as Cl), coke fines, every tag with no row of its own | mg/kg |
+| Salt | mg of sodium chloride per kg: the chlorine of `salt` and `hydrolysable_chloride` times 58.443 / 35.453 |
+| Acid number | mg KOH/g, shown "mg/g" (unchanged) |
+| pH | none (unchanged) |
+
+Salt is per kg of oil, so no density enters. The cut's standard density existed only for the per-volume reading. It left
+`FluidView.Contents.Carrier`, `OperationView.Carrier` and the Operation snapshot's wire (`icheme-27`, the batch's own and
+unreleased; the FORMATS paragraph is restated). `StockContents.ptb`, `standardVolume`, `CHLORINE_PER_PTB`, the stock's
+oil liquid volume and `StockAxes`' standard densities are gone. What is stored does not change: the crude's salt target
+stays kg of chlorine per kg of oil, and the copy's JSON stays kg per kg.
+
+**What moved on the screen** (shown values only; no kg/kg value moved):
+
+| Reading | Before | Now |
+|---|---|---|
+| Medium crude, salt (stream, vessel, generator, crude entry, card) | 45.7 PTB | 150.0 mg/kg |
+| Desalter, salt in / out (sheet, 5 % wash, 120 °C) | 45.7 / 4.5 PTB | 150.0 / 14.9 mg/kg |
+| Desalter, salt in / out (P4b design point, N 17.60, W 4.96 %) | 45.74 / 4.53 PTB | 150.01 / 14.86 mg/kg |
+| Removed | 90.1 % | 90.1 % |
+| Sample column bottoms (`ColumnTagsTest` CONTENTS_COLUMN) | 160.32 PTB | 468.14 mg/kg |
+| Pasted RESIDUE feed (`CrudePagesTest` PASTE_A) | | 205.106 mg/kg |
+| Drum V-101, crude_pc02 hover salt | 6.8 PTB | 25.5 mg/kg |
+| RESIDUE, crude_pc04 hover salt | 10.0 PTB | 34.7 mg/kg |
+| A cut's nitrogen on its hover | mg/kg | wt% |
+| The recording's `salt_ptb` 45.73967778608047 | | `salt_mg_per_kg` 150.01023890784978 |
+
+The salt in mg/kg is 91 mg of Cl per kg (the assay's salt and hydrolysable chloride) times 1.64846. The underlying
+chlorine did not move: the medium crude's whole-crude chlorine is 9.100e-5 kg per kg of oil before and after. In the
+re-recorded tutorial file only the salt field changed name and value; the hydrolysable chloride moved by one unit in the
+last place (15.169699999999994 to …995). Read: step 3 does not change that row's arithmetic (`unit.scale() * sum / oilKg`,
+the same order as before); the recording was last written before the holdup weight, which moved the per-cut amounts that
+the sum adds. T-101's bottom rate is bit-identical (0.41273273021111645).
+
+**No imperial units.** The player-facing texts restated:
+- `contents_salt.hint`, `desalt_salt_in.hint`, `desalt_salt_out.hint`: mg of sodium chloride per kg of oil, the
+  hydrolysable chloride counted.
+- `equipment_constructor.surface.hint`: tubes of 19 mm on a 25 mm pitch (19.05 and 25.4 mm); 1,260 D² and 75 D² unchanged.
+- The FCC converter's feed: m³/h only (`vessel.fcc_converter.feed`, `equipment_constructor.fcc_converter.feed`, its hint:
+  about 330 m³/h at 9.6 m across, which was 50,000 barrels a day). `FccConverterDesign` drops the barrels argument.
+- Kept, as names and not units: "barrel compressor" and "barrel casing" (a compressor type), the tutorial's "barrel" card
+  (a barrel of crude as a picture), a column's or chimney's "foot" (its base).
+
+**The layout.** A meter's "mg/kg" is wider than "PTB": on the desalter's Desalting group (464 × 254 and 320 × 240) and
+the sheet desalter's door the kit puts it under the label ("Salt in / mg/kg") instead of after the box, its fallback for
+a unit wider than the unit slot. The boxes stay in line.
+
+**Tests.** `affected.mjs select --since HEAD` picked 568 classes (521 test, 11 holdGates, 36 equipmentGates); 58 that
+read a changed reading, unit, record or text were run (55 by a name search over the picks, less `LanguageFilesTest`
+and `UnitTextTest`, which wait for the translation commit, plus `AssemblyColumnTest`, `ConstructorColumnTest` and
+`CrossflowEquipmentTest` for the FCC feed line). 644 tests ran: 643 passed; `DesalterDoorTest` failed in its own parsing (it split a meter's "value unit" text, and an empty meter whose unit moved into the label left nothing to split). Fixed, that class ran again: 2 of 2 pass. No total moved.
+
+**Renders** (`tmp/contents-display/`, light and dark on each sheet): `vessel-overview-built-drum-contents*.png` (the drum's
+Contents, its cut hovers and the water's), `desalter-*-464x254*.png` and `desalter-*-320x240*.png`, `desalter-door.png`
+and `-dark`, `wp8e-*.png` and `even-respread-residue-light-cut*.png` (the simulator's stream doors),
+`operation-compositions-contents*.png`.
+
 ## Left
 
 - The tutorial recording pins T-101's bottom carbon steel rate to 1e-9 relative (`SampleMaterialsTest`), but one tear

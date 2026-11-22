@@ -200,11 +200,14 @@ library added for other compounds moves no identity of a view without them. Assa
 - A stock's readings (WP9 P1 of batch 2026-11-16-solute-reaction-system): `science/solute/StockContents.of(Axis, Stock)`,
   pure. The oil is the hydrocarbon carriers (formula with carbon and no N, O, S or Cl), by their whole moles; sulfur,
   asphaltenes, resins and `cracked` in wt% of it, nickel, vanadium, hydrolysable chloride and coke fines in mg/kg, the acid
-  number in mg KOH/g, salt in PTB (the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's
-  standard volume from each property record's standard liquid density, `CHLORINE_PER_PTB` = 1.7307e-3 kg Cl/m³; the
-  stock's own oil liquid volume where a carrier has none), the free water's pH by `Speciation.acidSidePh` on the speciation
+  number in mg KOH/g, salt in mg of sodium chloride per kg (the chlorine of `salt` and `hydrolysable_chloride` on the oil
+  carriers over the oil's kg, times 58.443 / 35.453; no density enters), the free water's pH by `Speciation.acidSidePh` on the speciation
   plan's strong acid and base (compound plus ion tag) and caustic. A row is NaN without its tag, or with the oil (the free
   water, for the pH) below 1e-9 of the stock's moles; a stock without tags reads its default contents (`stated` false).
+  Each tag's shown unit and its scale from kg per kg are in one place, `science/solute/TagUnits` (sulfur, nitrogen,
+  asphaltenes, resins and the cracked share in wt%; salt in mg of sodium chloride per kg; the acid number in mg KOH/g as
+  "mg/g"; every other tag in mg/kg): the readings, the Contents table and a carrier's hover, the crude's entries, the
+  desalter's meters and the column pages read it.
   `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
   a column's parts.
 - A crude's contents (plan 5.1, D13): a tag's `distribution` (`TagKind.Distribution`) is `profile` (the default: a factor
