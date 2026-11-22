@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-11-22
+
 ### Added
 
 - Added a client-wide information display setting, defaulting to Normal. Detailed mode shows thermodynamic property advisories across equipment and simulator screens (`2b5ddef20`, `59702ab61`, `22f3ce280`, `2026-11-20-information-detail`).

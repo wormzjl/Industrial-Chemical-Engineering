@@ -14,27 +14,27 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-22-release-0360/](2026-11-22-release-0360/README.md) | Equipment, operations GUI, Field Guide and release gate fixes | In progress since 2026-11-22 |
-| [2026-11-21-gas-turbine-model/](2026-11-21-gas-turbine-model/README.md) | Turbine geometry, shared stacks and matched exhaust cladding | In progress, updated 2026-11-22 |
-| [2026-11-21-combustion-engine-model/](2026-11-21-combustion-engine-model/README.md) | V-bank engine skids, jacketed exhaust and textured radiators with animated fans | In progress since 2026-11-21 |
-| [2026-11-21-equipment-sizing-overviews/](2026-11-21-equipment-sizing-overviews/README.md) | Single-dimension sizing, equipment Overviews, compressor startup and cooler fan motion | In progress since 2026-11-21 |
-| [2026-11-21-equipment-default-gui/](2026-11-21-equipment-default-gui/README.md) | Immediate equipment screens before the first process reading | In progress since 2026-11-21 |
-| [2026-11-21-tower-inlet-model/](2026-11-21-tower-inlet-model/README.md) | Factory instrument and wiring removal on both cooling tower models | In progress since 2026-11-21 |
-| [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Exchanger Overview, bypass stations, nozzle joints and instrument wiring | In progress, updated 2026-11-22 |
-| [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | In progress since 2026-11-21 |
-| [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge, firing load and coil duty | In progress since 2026-11-21 |
-| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower controls and basin readings, electrical displays | In progress since 2026-11-20 |
-| [2026-11-20-boundary-overview/](2026-11-20-boundary-overview/README.md) | Boundary equipment Overview, accepted streams and flare readouts | In progress since 2026-11-20 |
-| [2026-11-20-pollution-and-command-order/](2026-11-20-pollution-and-command-order/README.md) | Pollution visibility, toxic references and same-interval command precedence | In progress since 2026-11-20 |
-| [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel and remaining process Overviews, shared composition cards | In progress since 2026-11-20 |
-| [2026-11-20-column-designer-readouts/](2026-11-20-column-designer-readouts/README.md) | Column compositions, flow rates and JSON copy, member specs and the test-world simulator | In progress since 2026-11-20 |
-| [2026-11-20-furnace-fuel-buffer/](2026-11-20-furnace-fuel-buffer/README.md) | One minute of rated furnace firing on methane | In progress since 2026-11-20 |
-| [2026-11-20-information-detail/](2026-11-20-information-detail/README.md) | Client-wide information levels for process GUIs | In progress since 2026-11-20 |
-| [2026-11-20-equipment-gui-controls/](2026-11-20-equipment-gui-controls/README.md) | Equipment rotary selectors and aqueous phase labels | In progress since 2026-11-20 |
-| [2026-11-20-interaction-queue-audit/](2026-11-20-interaction-queue-audit/README.md) | Immediate input and queued engine actions | In progress since 2026-11-20 |
-| [2026-11-20-column-operation-gui/](2026-11-20-column-operation-gui/README.md) | Column readouts, outlet names, setpoints and run switch | In progress since 2026-11-20 |
-| [2026-11-19-column-boundaries/](2026-11-19-column-boundaries/README.md) | Column assembly invalidation at boundary valves | In progress since 2026-11-19 |
-| [2026-11-19-air-cooler-inlet/](2026-11-19-air-cooler-inlet/README.md) | Air cooler connectors and pipe reflection fixes for 20 equipment kinds | In progress since 2026-11-19 |
+| [2026-11-22-release-0360/](2026-11-22-release-0360/README.md) | Equipment, operations GUI, Field Guide and release gate fixes | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-gas-turbine-model/](2026-11-21-gas-turbine-model/README.md) | Turbine geometry, shared stacks and matched exhaust cladding | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-combustion-engine-model/](2026-11-21-combustion-engine-model/README.md) | V-bank engine skids, jacketed exhaust and textured radiators with animated fans | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-equipment-sizing-overviews/](2026-11-21-equipment-sizing-overviews/README.md) | Single-dimension sizing, equipment Overviews, compressor startup and cooler fan motion | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-equipment-default-gui/](2026-11-21-equipment-default-gui/README.md) | Immediate equipment screens before the first process reading | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-tower-inlet-model/](2026-11-21-tower-inlet-model/README.md) | Factory instrument and wiring removal on both cooling tower models | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-exchanger-overview/](2026-11-21-exchanger-overview/README.md) | Exchanger Overview, bypass stations, nozzle joints and instrument wiring | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-scrollbar-style/](2026-11-21-scrollbar-style/README.md) | Shared scrollbars in both panel themes | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-21-furnace-gui-review/](2026-11-21-furnace-gui-review/README.md) | Furnace Overview, receiver charge, firing load and coil duty | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-cooling-overview/](2026-11-20-cooling-overview/README.md) | Cooler Overviews, tower controls and basin readings, electrical displays | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-boundary-overview/](2026-11-20-boundary-overview/README.md) | Boundary equipment Overview, accepted streams and flare readouts | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-pollution-and-command-order/](2026-11-20-pollution-and-command-order/README.md) | Pollution visibility, toxic references and same-interval command precedence | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-equipment-overview/](2026-11-20-equipment-overview/README.md) | Vessel and remaining process Overviews, shared composition cards | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-column-designer-readouts/](2026-11-20-column-designer-readouts/README.md) | Column compositions, flow rates and JSON copy, member specs and the test-world simulator | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-furnace-fuel-buffer/](2026-11-20-furnace-fuel-buffer/README.md) | One minute of rated furnace firing on methane | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-information-detail/](2026-11-20-information-detail/README.md) | Client-wide information levels for process GUIs | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-equipment-gui-controls/](2026-11-20-equipment-gui-controls/README.md) | Equipment rotary selectors and aqueous phase labels | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-interaction-queue-audit/](2026-11-20-interaction-queue-audit/README.md) | Immediate input and queued engine actions | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-20-column-operation-gui/](2026-11-20-column-operation-gui/README.md) | Column readouts, outlet names, setpoints and run switch | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-19-column-boundaries/](2026-11-19-column-boundaries/README.md) | Column assembly invalidation at boundary valves | Implemented 2026-11-22 (0.36.0) |
+| [2026-11-19-air-cooler-inlet/](2026-11-19-air-cooler-inlet/README.md) | Air cooler connectors and pipe reflection fixes for 20 equipment kinds | Implemented 2026-11-22 (0.36.0) |
 | [2026-11-19-release-0353/](2026-11-19-release-0353/README.md) | Equipment and unloaded-plant release preparation | Implemented 2026-11-19 (0.35.3) |
 | [2026-11-18-furnace-model/](2026-11-18-furnace-model/README.md) | Furnace leg faces and burner fuel pipe joints | Implemented 2026-11-19 (0.35.3) |
 | [2026-11-18-junction-lag/](2026-11-18-junction-lag/README.md) | Junction thermal fronts, rollback and watch-world hold causes | Abandoned 2026-11-19, implementation reverted |
@@ -44,7 +44,7 @@ Status words:
 | [2026-11-18-default-equipment-names/](2026-11-18-default-equipment-names/README.md) | Constructor-built equipment takes a default plant tag (P-101) as its name | In progress since 2026-11-18 (built and tested; GameTest not run, not seen in a client) |
 | [2026-11-18-co2-column-input/](2026-11-18-co2-column-input/README.md) | CO2 in the gas intake's air; a column with CO2 in its feed solves, dry ice decided by the crystal equilibrium of its products and coldest tray | In progress since 2026-11-18 (built and tested; owner items O1, O2) |
 | [2026-11-18-respirator/](2026-11-18-respirator/README.md) | A respirator worn on the head or a Curios slot, with a consumable filter, against polluted air | In progress since 2026-11-18 (built and tested; not seen in a client) |
-| [2026-11-18-equipment-reflections/](2026-11-18-equipment-reflections/README.md) | Shared vessel satin finish, pipe rendering and column lower access | Base in 0.35.3. In progress, updated 2026-11-22 |
+| [2026-11-18-equipment-reflections/](2026-11-18-equipment-reflections/README.md) | Shared vessel satin finish, pipe rendering and column lower access | Implemented 2026-11-22 (0.36.0) |
 | [2026-11-18-tutorial-photos/](2026-11-18-tutorial-photos/README.md) | Redistributable photographs in the Field Guide: a thumbnail row per chapter and a viewer | In progress since 2026-11-18 |
 | [2026-11-18-pollution-propagation/](2026-11-18-pollution-propagation/README.md) | Air pollution drifts upward (horizontal spread unchanged); bench and a faster, bit-identical step | In progress since 2026-11-18; P1 and P2 built, not merged |
 | [2026-11-18-column-test-world-speed/](2026-11-18-column-test-world-speed/README.md) | The column test world's build: the line search on a flat grid, same lines, 72 s to 3.4 s; the sizing kept and started from the Create World screen | Implemented 2026-11-19 (0.35.3) |

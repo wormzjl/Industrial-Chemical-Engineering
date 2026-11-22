@@ -51,3 +51,7 @@ All 33 junction reference lines were emitted. Against the recovery-lane referenc
 - The coupled E-102 pressure-drop reference moved from 0.108 to 0.0564 bar, and the residue path total moved from 0.425 to 0.373 bar, each with the existing 0.005 bar tolerance. The reference uses the current fixed-proportion bay catalog.
 - Both targeted paired-bypass GameTests passed. Removing the external feed disarms the paired valves, and reconnecting it restores the target. The separate-chunk test removes the feed with both heat nodes unloaded. The save-and-restart review fixture restored the metered valves and temperature target before the first engine decision.
 - The owner deferred the solver holds. Verification covered selected checks. Logs and GUI renders are in `tmp/release-0360-fixes/`.
+
+## Integration decision
+
+The owner requested integration after the affected Java checks and paired-bypass GameTests passed. This release uses the original final lane record and the targeted verification of the correction commits. Solver hold investigation was deferred by the owner.
