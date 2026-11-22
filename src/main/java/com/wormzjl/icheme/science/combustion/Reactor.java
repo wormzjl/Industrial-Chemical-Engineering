@@ -54,9 +54,6 @@ final class Reactor {
     /** The carbon used of {@code state}, mol/s. */
     double carbon(double[] state) { double c = 0; for (int k = 0; k < surface.length; k++) c += state[species + k]; return c; }
 
-    /** The total gas moles of {@code state}: the species and the inerts, not the carbon. */
-    double gasMoles(double[] state) { double n = inert; for (int i = 0; i < species; i++) n += state[i]; return n; }
-
     /**
      * The temperature of {@code state}: isothermal, or where {@code sum n_i H_i(T) + inerts H(T) + C (T - T_in) - carbon H_C(T)}
      * is the feed's enthalpy (the carbon used entering at the gas temperature), by Newton from the last temperature found.

@@ -115,12 +115,4 @@ public final class LightCrackingPlan {
         double volume = total * IdealGasThermo.R * kelvin / pascal;
         mechanism.rates(held, inert, kelvin, pascal, volume, 0, out, new Mechanism.Tally());
     }
-
-    /** The equilibrium constant of step {@code j} in concentrations, mol/m³ to the power of its change of moles (the mod's own: {@link Mechanism#lnK}). */
-    public double concentrationConstant(int j, double kelvin) {
-        double change = 0;
-        for (double v : nu[j]) change += v;
-        double kp = DeterministicMath.exp(mechanism.lnK(j, kelvin));
-        return kp * DeterministicMath.pow(Mechanism.STANDARD_PASCAL / (IdealGasThermo.R * kelvin), change);
-    }
 }

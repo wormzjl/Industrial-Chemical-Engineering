@@ -5,6 +5,8 @@ import com.wormzjl.icheme.science.material.IdealGasThermo;
 import java.util.Map;
 
 /**
+ * A test-side reference model (moved from {@code src/main} in the tooling cleanup of batch 2026-11-16-solute-reaction-system:
+ * the game reaches no stirred zone).
  * A stirred zone (CK-1): its volume is {@code residenceSeconds N R T / P} at its own state; its steady state is where
  * {@code F(state) = feed - state + (the step changes, the surface rates)} is 0. A zone may have more than one steady state:
  * the one returned is defined by the march of {@code d state / d theta = F} from the start until {@code |F|} is at rest
@@ -30,7 +32,7 @@ public final class Stirred {
         int m = reactor.size();
         var in = reactor.feedState(); var change = new double[m];
         StiffMarch.Field residual = (y, out) -> {
-            double volume = residenceSeconds * reactor.gasMoles(y) * IdealGasThermo.R * reactor.temperature(y) / pascal;
+            double volume = residenceSeconds * gasMoles(reactor, y) * IdealGasThermo.R * reactor.temperature(y) / pascal;
             reactor.change(y, volume, surface, change);
             for (int i = 0; i < m; i++) out[i] = in[i] - y[i] + change[i];
         };
@@ -64,6 +66,13 @@ public final class Stirred {
         java.util.Arrays.fill(start, 0, in.length, 0);
         start[co] = c - burnt; start[co2] = burnt; start[water] = steam; start[h2] = h / 2 - steam; start[o2] = o / 2;
         return start;
+    }
+
+    /** The total gas moles of {@code state}: the species and the inerts, not the carbon. */
+    private static double gasMoles(Reactor reactor, double[] state) {
+        double n = reactor.inert;
+        for (int i = 0; i < reactor.species; i++) n += state[i];
+        return n;
     }
 
     private static int find(Mechanism mechanism, Map<String, Double> formula) {
