@@ -48,3 +48,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Compiled the six smaller compressor profiles in an offline overlay and drew same-scale elevations, before-and-after views and both exhaust options.
 - 2026-11-22. Matched the round exhaust outlet to the turbine casing finish and labelled the offline drawings by MW duty.
 - 2026-11-22. Seated the horizontal casing split against a bolted exhaust flange pair and rendered the joint on the 50 MW preview.
+- 2026-11-22. Installed the full-bore exhaust joint and casing finish in the game model, updated placement revision 9 and drew the native 50 MW joint.

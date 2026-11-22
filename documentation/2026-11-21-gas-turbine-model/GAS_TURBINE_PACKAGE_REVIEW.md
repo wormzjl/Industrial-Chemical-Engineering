@@ -182,3 +182,11 @@ The revised offline drawings identify each rating by rated shaft duty in MW. The
 With the diffuser and outlet sleeve drawn in one casing finish, the horizontal split flange ended visibly on a smooth surface without a mating part. The revised preview seats both split flanges against a pair of shallow circumferential flanges where the diffuser and round sleeve meet. The flange rims and recessed gasket sit outside the existing gas opening. The fasteners use the equipment mesh's relief bolt faces. The round sleeve still meets the rectangular duct at the existing adapter. Bolted rear exhaust interfaces appear in the manufacturer examples. [GE Energy exhaust system service guide](https://www.gevernova.com/content/dam/gepower-pgdp/global/en_US/documents/technical/ger/ger-4610-exhaust-system-upgrade-options-for-hdgt.pdf)
 
 The offline source compiled and exported for all eight ratings, both exhaust routes and both detail levels. The 32 export comparisons retain the rectangular duct geometry, package envelope, and process and shaft connection coordinates. The joint and revised split ledge add 126–372 faces at Normal detail and 126–204 at Low. The 50 MW before-and-after drawing is `tmp/gas-turbine-small-compressor-preview/turbine-exhaust-outlet-joint.png`.
+
+### Production exhaust joint
+
+The turbine package now draws the approved full-bore flange joint and paints the round sleeve with the same body material as the casing. Both flange faces share one bolt circle. The joint uses the production diffuser dimensions for each rating.
+
+Placement comparisons covered all 64 combinations of rating, exhaust route and heading. Package dimensions, interior cells, process ports, shafts and stack mouths match revision 8. The ring adds three shell cells at 15 MW and six at 30, 130 and 300 MW per placement. Layout revision 9 enables the existing refresh path. The five turbine reference rows use the new revision.
+
+The standard drawing launcher could not write the sandboxed Gradle cache lock. The changed production source compiled directly for Java 21 and the native exporter produced 32 meshes across both exhaust routes and detail levels. The 50 MW close-up and package drawings are in `tmp/gas-turbine-installed-joint/`. Model tests and the client were deferred to the owner.
