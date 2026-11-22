@@ -205,10 +205,10 @@ class FluidCheckpointCodecTest {
         // schema 27 (the same batch, W2): a spec's ambient flag (1 byte) on each of the five specs and one more field count.
         // Schema 29 (batch 2026-11-16-fouling-corrosion, WP2): a spec's material of construction by name, 29 bytes for the
         // five carbon steel devices (2,085 at 52 entries). Schema 30 (batch 2026-11-17-three-phase-separator): a vessel
-        // geometry's demister flag (1 byte) on each spec, 2,091 at 52 entries. Schema 31 (batch 2026-11-16-solute-reaction-system,
+        // geometry's demister flag (1 byte) on each spec, 2,091 at 52 entries. Schema 34 (batch 2026-11-16-solute-reaction-system,
         // WP2c): a spec's stated contents, a total's tag masses and the restated totals' removed tags, each an empty list (1 byte):
         // 9 bytes for the six specs, the two totals and the restated record; its hydrogen chloride (WP4b) is the 53rd entry of
-        // the list (3 bytes): 2,103 at 53 entries. WP6 P2, in schema 31: a spec's grid plan area (8 bytes), 48 bytes for the
+        // the list (3 bytes): 2,103 at 53 entries. WP6 P2, in schema 34: a spec's grid plan area (8 bytes), 48 bytes for the
         // six specs: 2,151.
         assertTrue(perDevice<2_160,"the facts and events of five devices: "+bytes.length+" bytes with the basis, "+perDevice+" without the basis and the two full compositions, "+count+" entries");
         assertTrue(assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(Arrays.copyOf(bytes,bytes.length+1),0,key->key.on(model))).getMessage().contains("trailing bytes"));

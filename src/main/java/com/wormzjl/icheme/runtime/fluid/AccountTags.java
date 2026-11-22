@@ -5,7 +5,7 @@ import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
 
 /**
- * An account's tags by tag id (batch 2026-11-16-solute-reaction-system, WP7a and WP7b; facts schema 31): per id kg per
+ * An account's tags by tag id (batch 2026-11-16-solute-reaction-system, WP7a and WP7b; facts schema 34): per id kg per
  * compound of the world list, an account's debt below 0. A column station's account and a batch still's head and vent
  * accounts hold one; null states none (the account's moles at the default profile). Immutable: the arrays are copied in and
  * out. An id the current catalog lacks is kept and written back as read (a fact is never discarded).

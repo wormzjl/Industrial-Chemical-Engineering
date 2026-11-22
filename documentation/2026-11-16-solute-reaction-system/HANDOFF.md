@@ -97,3 +97,19 @@ Second wrap-up (the owner: "wrapup now", 2026-11-18), state of the three desalte
 - Reported, WP6 P3b: the WIP commit f14372e0d on `claude/solute-t2-ab78eb` (25 files, not merged); its message lists the build file by file. Built and compiling: the pure law `Desalting`, `SaltEntry` (plan and reading), `TagPlan.Entry`, the per-link conversion in `TagTransport` (counter `saltEntryTerms`), plan kind 7 in the checkpoint codec (state format 54), the desalters' power from the electric stores, and the two T4 leftovers. `DesaltingTest` (the 54 m² numbers: N 9.96) and `SaltEntryTest` (the built desalter in the engine) passed alone; the 961-class selection was stopped after 110 classes with no failure. Left: the rest of the selection (with `CertifiedReactionsTest` and `DecokeTest`), any moved pins, the final commit. Not built: a heater test that its HCl falls; a drum with the 0.1 mm brine drop.
 
 State at the end of the second wrap-up: batch tip holds WP6 P4a; three WIP commits are not merged (1a69a5457 WP8e stage 2, f14372e0d WP6 P3b, c6736ad31 WP6 P5a); the desalter in the batch still removes no salt. All four threads idle; no wake-up scheduled; nothing pushed. Next, on the owner's approval per thread: finish P3b (the selection, the final commit), merge it; then P4 part 2b and P5 (the layer share, part B).
+
+## 9. Resumed 2026-11-22
+
+The owner: "resume all, you will need fresh threads". The four threads of section 1 are retired (idle, their contexts expired). Three fresh threads, each in a new worktree cut from its WIP commit:
+
+| Thread | Package | From | Model |
+|---|---|---|---|
+| `solute-salt-law` | WP6 P3b, the salt law at entry | f14372e0d | Opus high |
+| `solute-desalter-unit` | WP6 P5 part A, then part B after P3b merges | c6736ad31 | Opus medium |
+| `solute-sim-pages` | WP8e stage 2, then WP6 P4 part 2b after P3b merges | 1a69a5457 | Opus medium |
+
+- The batch holds `main` 0.35.3 (merge 51ccf8436). Formats now: facts schema 34 (31 is not read), state format 54, protocol `icheme-10`, `mod_version` 0.35.3. Schema 34 and `icheme-10` are not reserved on `main`: the owner decides whether a reservation commit goes there.
+- The merge scripts and the list of resolutions are in `tmp/merge-main/r2/` of the main thread's worktree.
+- Each thread merges the batch tip before its final commit. After P3b is merged, the names in `tmp/solute-build/rec/p3b-names.md` go to the other two threads.
+- Not started and not approved: thermal cracking on a sheet, T5.
+- Open for the owner: the column's wear table keeps the batch's one row "Wall" where `main` renamed its rows to "Corrosion allowance left" and "Corrosion rate" (the group plate is "Corrosion" from `main`); at the least window a unit's Design tab shows the sketch without its stream table.

@@ -13,7 +13,7 @@ import java.util.Objects;
  * outlets (generators carrying the still's outlet valve) and its liquid burners (a void at FUEL); 0 for one it has not.</li>
  * <li>Its design as built: the pot's volume, heater, built-in condenser and column trays (0 for none).</li>
  * <li>The head's two accounts: what reached the head and has not yet left by DISTILLATE or VENT (moles per world component,
- * energy J, at the vapour's enthalpy as it left the pot), and their tags by id ({@link AccountTags}, facts schema 31, batch
+ * energy J, at the vapour's enthalpy as it left the pot), and their tags by id ({@link AccountTags}, facts schema 34, batch
  * 2026-11-16-solute-reaction-system WP7b; null states none: the moles at the default profile).</li>
  * <li>The fire: the heat left in the burning item (J; a solid heater), the firing (0 to 1 of the rating: the damper, the
  * burners' setting or the power setting) and the reflux valve (the reflux ratio, {@code +Infinity} closed).</li>
@@ -23,7 +23,19 @@ import java.util.Objects;
 public record StillUnit(long id,long water,long distillate,long vent,long burners,
                         double volume,BatchStill.Heater heater,boolean condenser,int stages,
                         Account head,Account venting,double burning,double firing,double reflux,double heated,double condensed,
-                        AccountTags headTags,AccountTags ventingTags) {
+                        String fuelStack,AccountTags headTags,AccountTags ventingTags) {
+    /** A still with no tags stated on its accounts. */
+    public StillUnit(long id,long water,long distillate,long vent,long burners,double volume,BatchStill.Heater heater,
+                     boolean condenser,int stages,Account head,Account venting,double burning,double firing,double reflux,
+                     double heated,double condensed,String fuelStack) {
+        this(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,fuelStack,null,null);
+    }
+    /** A still without the fuel field: older saved records lack it. Their pot cell owns the inventory until migration. */
+    public StillUnit(long id,long water,long distillate,long vent,long burners,double volume,BatchStill.Heater heater,
+                     boolean condenser,int stages,Account head,Account venting,double burning,double firing,double reflux,
+                     double heated,double condensed,AccountTags headTags,AccountTags ventingTags) {
+        this(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,null,headTags,ventingTags);
+    }
     /** The reflux ratio a still is built with. */
     public static final double DEFAULT_REFLUX=2;
     /** The firing a still is built with: its fire or power off until the player sets it. */
@@ -48,18 +60,19 @@ public record StillUnit(long id,long water,long distillate,long vent,long burner
     /** A still as built: empty accounts, its fire out, the valve at {@link #DEFAULT_REFLUX}. */
     public static StillUnit built(long id,long water,long distillate,long vent,long burners,BatchStill.Design design,int components) {
         return new StillUnit(id,water,distillate,vent,burners,design.volume(),design.heater(),design.condenser(),design.stages(),
-                Account.empty(components),Account.empty(components),0,DEFAULT_FIRING,DEFAULT_REFLUX,0,0);
+                Account.empty(components),Account.empty(components),0,DEFAULT_FIRING,DEFAULT_REFLUX,0,0,design.heater()==BatchStill.Heater.SOLID?"":null);
     }
     public BatchStill.Design design(){return new BatchStill.Design(volume,heater,condenser,stages);}
     public boolean closedValve(){return reflux==Double.POSITIVE_INFINITY;}
     /** The accounts' moles and energy replaced; their tags kept. */
-    public StillUnit withAccounts(Account head,Account venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,headTags,ventingTags);}
+    public StillUnit withAccounts(Account head,Account venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
     /** The accounts' tags replaced (WP7b). */
-    public StillUnit withTags(AccountTags head,AccountTags venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,this.head,this.venting,burning,firing,reflux,heated,condensed,head,venting);}
-    public StillUnit withBurning(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,value,firing,reflux,heated,condensed,headTags,ventingTags);}
-    public StillUnit withFiring(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,value,reflux,heated,condensed,headTags,ventingTags);}
-    public StillUnit withReflux(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,value,heated,condensed,headTags,ventingTags);}
-    public StillUnit withTotals(double heated,double condensed){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,headTags,ventingTags);}
+    public StillUnit withTags(AccountTags head,AccountTags venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,this.head,this.venting,burning,firing,reflux,heated,condensed,fuelStack,head,venting);}
+    public StillUnit withBurning(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,value,firing,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
+    public StillUnit withFiring(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,value,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
+    public StillUnit withReflux(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,value,heated,condensed,fuelStack,headTags,ventingTags);}
+    public StillUnit withTotals(double heated,double condensed){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
+    public StillUnit withFuelStack(String stack){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,stack,headTags,ventingTags);}
     /** Whether an account's tags must be stated before the still leaves (WP7b): none stated on moles held. */
     public boolean implicitTags(){return headTags==null&&holds(head)||ventingTags==null&&holds(venting);}
     private static boolean holds(Account a){for(double n:a.moles())if(n!=0)return true;return false;}
