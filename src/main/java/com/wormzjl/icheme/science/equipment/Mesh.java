@@ -88,7 +88,8 @@ public final class Mesh {
         /** Paintable gas turbine skins with the relief atlas, and plain turbine fittings. */
         TURBINE_CASING(1, Paint.BODY), TURBINE_CASTING(1, Paint.BODY),
         /** The machined screw ring on a heavy-frame combustor end cover. */
-        TURBINE_END_COVER(1, -1);
+        TURBINE_END_COVER(1, -1),
+        BARE_STEELWORK(1, -1);
 
         private final double period;
         private final int channel;
@@ -437,6 +438,7 @@ public final class Mesh {
         Transform transform = Transform.IDENTITY;
         int part = -1;
         boolean equipment;
+        boolean unpaintedSteelwork;
     }
 
     private final Drawing drawing;
@@ -490,6 +492,11 @@ public final class Mesh {
         return facets;
     }
 
+    /** Use the fixed plant steel finish for structural work drawn by the shared equipment kit. */
+    void unpaintedSteelwork() {
+        drawing.unpaintedSteelwork = true;
+    }
+
     // ---- Primitives, in the local frame -------------------------------------------------------------------------
 
     /**
@@ -497,6 +504,7 @@ public final class Mesh {
      * for a projection along the facet's main box axis at the material's period).
      */
     void add(List<double[]> polygon, double[] inside, Shading shading, Material material, TextureCoordinate u, TextureCoordinate v) {
+        if (drawing.unpaintedSteelwork && material == Material.STEELWORK) material = Material.BARE_STEELWORK;
         var transform = drawing.transform;
         var normal = newell(polygon);
         double[] centroid = new double[3];

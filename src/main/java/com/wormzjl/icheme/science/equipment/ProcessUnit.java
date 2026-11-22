@@ -1524,7 +1524,7 @@ public final class ProcessUnit {
      * of radius {@code rs} with a bolted flange at each end and a disc pack in its middle, one moving part turning at
      * {@code speed} rev/s, in an open guard of bars on {@code floor} so it shows turning.
      */
-    void loadShaft(double x, double y, double z0, double z1, double rs, double floor, double speed) {
+    void loadShaft(double x, double y, double z0, double z1, double rs, double floor, double speed, boolean hood) {
         var f = Frame.of(new double[]{x, y, 0}, 2, 1);
         double rf = Math.max(rs + .05, 2.4 * rs), t = Math.max(.03, .5 * rs), zm = (z0 + z1) / 2;
         mesh.part(motions.size());
@@ -1539,16 +1539,54 @@ public final class ProcessUnit {
         }
         mesh.part(-1);
         motions.add(Motion.turning(new double[]{x, y, zm}, new double[]{0, 0, 1}, speed, 0));
-        // The open guard: a hoop frame at each end on the floor, bars along its top and sides.
         double g = rf + .08, bar = .025;
-        for (double z : new double[]{z0 + bar, z1 - bar})
-            for (int side = -1; side <= 1; side += 2)
-                box(new double[]{x + side * g - bar, floor, z - bar}, new double[]{x + side * g + bar, y + g, z + bar}, Material.GUARD, false);
-        for (double z : new double[]{z0 + bar, z1 - bar})
-            box(new double[]{x - g - bar, y + g - bar, z - bar}, new double[]{x + g + bar, y + g + bar, z + bar}, Material.GUARD, false);
-        for (double[] p : new double[][]{{-g, y + g}, {g, y + g}, {-g, y}, {g, y}, {0, y + g}})
-            box(new double[]{x + p[0] - bar, p[1] - bar, z0}, new double[]{x + p[0] + bar, p[1] + bar, z1}, Material.GUARD, false);
+        if (hood) shaftGuard(f, floor, g, z0, z1);
+        else {
+            // Two open end frames, with longitudinal bars between them.
+            for (double z : new double[]{z0 + bar, z1 - bar})
+                for (int side : new int[]{-1, 1})
+                    box(new double[]{x + side * g - bar, floor, z - bar}, new double[]{x + side * g + bar, y + g, z + bar}, Material.GUARD, false);
+            for (double z : new double[]{z0 + bar, z1 - bar})
+                box(new double[]{x - g - bar, y + g - bar, z - bar}, new double[]{x + g + bar, y + g + bar, z + bar}, Material.GUARD, false);
+            for (double[] p : new double[][]{{-g, y + g}, {g, y + g}, {-g, y}, {g, y}, {0, y + g}})
+                box(new double[]{x + p[0] - bar, p[1] - bar, z0}, new double[]{x + p[0] + bar, p[1] + bar, z1}, Material.GUARD, false);
+        }
         solids.add(Solid.box(new double[]{x - g, floor, z0}, new double[]{x + g, y + g, z1}));
+    }
+
+    /** A formed crown, slotted side plates and feet keep the shaft visible from the side. */
+    private void shaftGuard(Frame axis, double floor, double radius, double start, double end) {
+        double x = axis.origin()[0], y = axis.origin()[1];
+        double thickness = Math.min(.024, .15 * radius), bottom = y - .78 * radius;
+        double openingBottom = y - .52 * radius, openingTop = y - .08 * radius;
+        double lip = .035, span = end - start;
+        var radial = new Mesh.Radial(axis.origin(), axis.axis());
+        var inside = axis.along((start + end) / 2);
+        for (int panel = 0; panel < 6; panel++) {
+            double a = panel * Math.PI / 6, b = (panel + 1) * Math.PI / 6;
+            mesh.add(List.of(axis.at(a, radius, start), axis.at(b, radius, start),
+                             axis.at(b, radius, end), axis.at(a, radius, end)),
+                    inside, radial, Material.BARE_STEELWORK, null, null);
+        }
+        for (int side : new int[]{-1, 1}) {
+            double edge = x + side * radius, inner = edge - side * thickness;
+            double left = Math.min(edge, inner), right = Math.max(edge, inner);
+            mesh.box(new double[]{left, bottom, start}, new double[]{right, openingBottom, end}, ALL_FACES, Material.BARE_STEELWORK);
+            mesh.box(new double[]{left, openingTop, start}, new double[]{right, y, end}, ALL_FACES, Material.BARE_STEELWORK);
+            for (int panel = 0; panel <= 4; panel++) {
+                double z = start + panel * span / 4;
+                mesh.box(new double[]{left, openingBottom, Math.max(start, z - lip)},
+                        new double[]{right, openingTop, Math.min(end, z + lip)}, ALL_FACES, Material.BARE_STEELWORK);
+            }
+            double seat = edge - side * (.062 + .15 * radius);
+            double footLeft = Math.min(edge, seat), footRight = Math.max(edge, seat);
+            for (double z : new double[]{start + .10, end - .10}) {
+                mesh.box(new double[]{footLeft, floor, z - .078},
+                        new double[]{footRight, floor + BASE_PLATE, z + .078}, ALL_FACES & ~4, Material.BARE_STEELWORK);
+                mesh.box(new double[]{footLeft, floor + BASE_PLATE, z - .05},
+                        new double[]{footRight, bottom, z + .05}, ALL_FACES & ~12, Material.BARE_STEELWORK);
+            }
+        }
     }
 
     /**

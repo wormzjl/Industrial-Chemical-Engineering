@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 11;
+    private static final int TURBINE_LAYOUT_REVISION = 12;
     private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
     private static final double CYLINDER_BANK_ANGLE = Math.toRadians(25);
     /** The fuel line's speed at the rated fuel, m/s: a liquid's 1.5, a gas's 20 at its supply's pressure. */
@@ -484,7 +484,7 @@ final class PrimeMoverDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, zb1, zf, rf, 0));
         // The load shaft turning in its open guard (owner: visible turning parts), then the half coupling under its guard.
         double shaft = ProcessUnit.shaftRadius(m.power() / 1e3, m.speed()), zl = zf + .5 + .2 * s, face = Math.ceil(zl + .2 + shaft - 1e-9);
-        u.loadShaft(ax, ys, zf, zl, shaft, deck, ProcessUnit.shown(m.speed()));
+        u.loadShaft(ax, ys, zf, zl, shaft, deck, ProcessUnit.shown(m.speed()), false);
         u.coupling(ax, ys, zl, face, 1, shaft, deck, ProcessUnit.shown(m.speed()), EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT);
         // The torsional damper turning on the crankshaft's free end.
         u.damper(ax, ys, zb0 - .08 - .05 * s, zb0, .22 * width, ProcessUnit.shown(m.speed()));
@@ -656,14 +656,20 @@ final class PrimeMoverDesign extends UnitDesign {
             u.mesh.disc(can, coverRadius, coverEnd, canSides, 1, Material.FLANGE);
             if (!low)
                 u.mesh.bolts(can, 2 * coverRadius, .45 * radius, coverRadius, coverEnd, 1, 6, Material.BOLT);
-            double unionEnd = coverEnd + .05 + branchRadius;
-            pipework.prism(can, 1.35 * branchRadius, coverEnd, unionEnd, pipeSides, Material.FLANGE);
-            pipework.annulus(can, branchRadius, 1.35 * branchRadius, unionEnd, pipeSides, 1, Material.FLANGE);
-            var from = can.along(unionEnd - .01);
-            var to = ring.at(phi, ringRadius, 0);
-            double[] run = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
-            double length = Math.sqrt(run[0] * run[0] + run[1] * run[1] + run[2] * run[2]);
-            pipework.prism(new Frame(from, times(run, 1 / length), tangent), branchRadius, 0, length, pipeSides, Material.PIPE);
+            // Every fitting clocks toward the shaft in its cover frame, between the center and bolt circle.
+            int branchSides = low ? 4 : 6;
+            var fitting = new Frame(can.at(Math.PI / 2, .28 * coverRadius, coverEnd), can.axis(), tangent);
+            double neckRadius = 1.12 * branchRadius, unionRadius = 1.4 * branchRadius;
+            double neckEnd = .024 + branchRadius, unionEnd = neckEnd + 1.5 * branchRadius;
+            pipework.prism(fitting, neckRadius, -.003, neckEnd, branchSides, Material.INSTRUMENT_STEEL);
+            pipework.prism(fitting, unionRadius, neckEnd, unionEnd, branchSides, Material.FLANGE);
+            pipework.annulus(fitting, neckRadius, unionRadius, neckEnd, branchSides, -1, Material.FLANGE);
+            pipework.annulus(fitting, branchRadius, unionRadius, unionEnd, branchSides, 1, Material.FLANGE);
+            // Keep a straight lead past the union before returning to the header at its same-clocked vertex.
+            var lead = fitting.along(unionEnd + 6.5 * branchRadius);
+            var takeoff = ring.at(phi, ringRadius, 0);
+            bentInjectorTube(pipework, branchRadius, branchSides, 2.5 * branchRadius,
+                    fitting.along(unionEnd - .005), lead, takeoff);
         }
         double valveX = combustorFuelValve(u, x, y, rc, width, deck, fuelZ, fuelDiameter);
         u.smoothPipe(headerRadius, pipeSides, new double[]{valveX, y, fuelZ},
@@ -745,7 +751,7 @@ final class PrimeMoverDesign extends UnitDesign {
         bentInjectorTube(pipework, tubeRadius, sides, .18 * coverRadius, takeoff, gap, overRim, union.along(unionEnd));
     }
 
-    /** Round the two turns and carry the same pipe section through each straight and bend. */
+    /** Round the turns and carry the same pipe section through each straight and bend. */
     private static void bentInjectorTube(Mesh pipework, double tubeRadius, int sides, double bend, double[]... points) {
         var start = points[0];
         var direction = Mesh.unit(Mesh.sub(points[1], start));
@@ -973,7 +979,7 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.prism(cover, bossRadius, wall - .115 * rc, wall + .040 * rc, sides, Material.TURBINE_CASTING);
         u.mesh.prism(cover, 1.08 * bossRadius, wall + .040 * rc, coverFace, sides, Material.INSTRUMENT_STEEL);
         u.mesh.annulus(cover, bossRadius, 1.08 * bossRadius, wall + .040 * rc, sides, -1, Material.INSTRUMENT_STEEL);
-        u.mesh.disc(cover, 1.08 * bossRadius, coverFace, sides, 1, Material.SERVICE_COVER);
+        u.mesh.disc(cover, 1.08 * bossRadius, coverFace, sides, 1, Material.INSTRUMENT_STEEL);
 
         double x = casing.origin()[0], y = casing.origin()[1];
         double boxX = x + 1.10 * rc, boxZ = turbine.station(.90);
@@ -1019,8 +1025,8 @@ final class PrimeMoverDesign extends UnitDesign {
         int sides = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
         u.mesh.prism(tap, fitting, -.14 * rc, .060 * rc, 6, Material.INSTRUMENT_STEEL);
         u.mesh.annulus(tap, .70 * fitting, fitting, .060 * rc, 6, 1, Material.INSTRUMENT_STEEL);
-        u.mesh.prism(tap, .70 * fitting, .060 * rc, .113 * rc, 6, Material.SERVICE_CASE);
-        u.mesh.annulus(tap, tube, .70 * fitting, .113 * rc, 6, 1, Material.SERVICE_CASE);
+        u.mesh.prism(tap, .70 * fitting, .060 * rc, .113 * rc, 6, Material.INSTRUMENT_STEEL);
+        u.mesh.annulus(tap, tube, .70 * fitting, .113 * rc, 6, 1, Material.INSTRUMENT_STEEL);
         var gland = Frame.of(new double[]{raceway, boxTop, glandZ}, 1, 1);
         u.mesh.prism(gland, 1.5 * tube, 0, .037 * rc, 6, Material.INSTRUMENT_STEEL);
         u.mesh.annulus(gland, tube, 1.5 * tube, .037 * rc, 6, 1, Material.INSTRUMENT_STEEL);
@@ -1165,14 +1171,14 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.box(new double[]{rail - .42, deck - .015, pack - .77},
                 new double[]{rail + .42, deck + .075, pack + .77}, Mesh.ALL_FACES, Material.STEELWORK);
         u.mesh.box(new double[]{rail - .32, deck + .075, pack - .70},
-                new double[]{rail + .39, filterSeat, pack + .70}, Mesh.ALL_FACES & ~4, Material.SERVICE_CASE);
+                new double[]{rail + .39, filterSeat, pack + .70}, Mesh.ALL_FACES & ~4, Material.TURBINE_CASTING);
         for (double z : new double[]{pack - .42, pack + .42}) {
             var bowl = Frame.of(new double[]{rail + .06, 0, z}, 1, 1);
             u.mesh.cylinder(bowl, .185, filterSeat, filterHead, 8, Material.MOTOR_PLAIN);
             u.mesh.cylinder(bowl, .216, filterHead, filterHead + .085, 8, Material.INSTRUMENT_STEEL);
         }
         u.mesh.box(new double[]{rail + .02, filterSeat + .19, pack - .46},
-                new double[]{rail + .20, filterSeat + .37, pack + .46}, Mesh.ALL_FACES, Material.SERVICE_COVER);
+                new double[]{rail + .20, filterSeat + .37, pack + .46}, Mesh.ALL_FACES, Material.INSTRUMENT_STEEL);
         // Changeover lever on the bridge between the two filter bowls.
         var selector = Frame.of(new double[]{rail + .19, filterSeat + .28, pack}, 0, 1);
         u.mesh.cylinder(selector, .105, 0, .075, 8, Material.INSTRUMENT_STEEL);
@@ -1235,7 +1241,7 @@ final class PrimeMoverDesign extends UnitDesign {
             u.mesh.cylinder(Frame.of(new double[]{wall, tapY, z}, 0, 1),
                     .092, 0, .19, 8, Material.INSTRUMENT_STEEL);
             u.mesh.cylinder(Frame.of(new double[]{wall + .18, tapY, z}, 0, 1),
-                    .068, 0, .12, 6, Material.SERVICE_CASE);
+                    .068, 0, .12, 6, Material.INSTRUMENT_STEEL);
             u.pipe(.032, sides, Material.INSTRUMENT_CONDUIT, false,
                     new double[]{wall + .29, tapY, z}, new double[]{racewayX, tapY, z},
                     new double[]{racewayX, y + .17 * rc, z}, new double[]{racewayX, y + .17 * rc, glandZ},
@@ -1339,6 +1345,7 @@ final class PrimeMoverDesign extends UnitDesign {
 
     /** An exposed frame with its intake, integral exhaust, and rear shaft connection. */
     private static void buildTurbine(ProcessUnit u) {
+        u.mesh.unpaintedSteelwork();
         var m = model(u.shape);
         var dimensions = TurbineDimensions.of(m);
         boolean largeFrame = m.power() >= 130e6;
@@ -1436,9 +1443,9 @@ final class PrimeMoverDesign extends UnitDesign {
 
         side(u, Role.FUEL, ax + width / 2, ys, fuelZ, fuelDiameter);
         // The coupling at the back; the base on its plinth.
-        // The load shaft turning in its open guard (owner: visible turning parts), then the half coupling under its guard.
+        // The slotted shaft hood keeps the turning flanges visible ahead of the half coupling.
         double shaft = ProcessUnit.shaftRadius(m.power() / 1e3, m.speed()), zl = zg1 + .6 + .2 * s, face = Math.ceil(zl + .2 + shaft - 1e-9);
-        u.loadShaft(ax, ys, zg1, zl, shaft, deck, ProcessUnit.shown(m.speed()));
+        u.loadShaft(ax, ys, zg1, zl, shaft, deck, ProcessUnit.shown(m.speed()), true);
         u.coupling(ax, ys, zl, face, 1, shaft, deck, ProcessUnit.shown(m.speed()), EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT);
         u.box(new double[]{ax - half, PLINTH, ductZ - .05}, new double[]{ax + half, deck, zg0}, Material.STEELWORK, true);
         u.box(new double[]{ax - half, PLINTH, zi0}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);

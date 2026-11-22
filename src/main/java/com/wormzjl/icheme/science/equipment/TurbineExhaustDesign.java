@@ -29,6 +29,8 @@ final class TurbineExhaustDesign {
         // The visual outside diameter is independent of the gas-side hydraulic area.
         double stackRadius = Math.max(.24, .70 * new PrimeMover(model).stackDiameter() / 2);
         double barrelRadius = stackRadius + Math.clamp(.45 * stackRadius, .18, .42);
+        // Widen the compact stack within its existing lower barrel and duct footprint.
+        double upperRadius = heavy ? stackRadius : stackRadius + .65 * (barrelRadius - stackRadius);
         double anchorRadius = barrelRadius + Math.min(.09, .12 * stackRadius);
         double ys = dimensions.shaftY();
         double foundation = PrimeMoverDesign.PLINTH, deck = foundation + .2;
@@ -89,7 +91,7 @@ final class TurbineExhaustDesign {
             u.driverBase(ax - foundationHalf - .18, ax + foundationHalf + .18, plinthBack, padInlet, foundation, 0);
         var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
         // Use the upper stack's angular grid at every joint, including in low detail.
-        int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * stackRadius));
+        int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * upperRadius));
         double stackTop = Math.max(exhaustHeight + Math.max(.45, .46 * stackRadius) + 4, 6 + 5.57 * dimensions.scale());
         if (heavy) {
             double housingHalf = recovery ? boilerHalf : foundationHalf - .04;
@@ -129,13 +131,13 @@ final class TurbineExhaustDesign {
         pipework.prism(vertical, anchorRadius, foundation, anchorTop, sides, Material.FLANGE);
         pipework.annulus(vertical, barrelRadius, anchorRadius, anchorTop, sides, 1, Material.FLANGE);
         sideEntry(u.mesh, vertical, sides, barrelRadius, anchorTop, barrelTop, breechStart, breechHalf, breechFloor, breechRoof);
-        pipework.frustum(vertical, barrelRadius, stackRadius, barrelTop, stackBase, sides, EXHAUST_SKIN);
+        pipework.frustum(vertical, barrelRadius, upperRadius, barrelTop, stackBase, sides, EXHAUST_SKIN);
         u.solids.add(Solid.rod(vertical.origin(), 1, foundation, anchorTop, anchorRadius, 0));
         u.solids.add(Solid.rod(vertical.origin(), 1, anchorTop, barrelTop, barrelRadius, 0));
-        u.solids.add(Solid.cone(vertical.origin(), 1, barrelTop, stackBase, barrelRadius, stackRadius, 0));
+        u.solids.add(Solid.cone(vertical.origin(), 1, barrelTop, stackBase, barrelRadius, upperRadius, 0));
         double ductEnd = stackZ + Math.sqrt(barrelRadius * barrelRadius - breechHalf * breechHalf);
         u.solids.add(Solid.box(new double[]{ax - breechHalf, breechFloor, ductEnd}, new double[]{ax + breechHalf, breechRoof, breechStart}));
-        stack(u, vertical, stackRadius, stackBase, stackTop, sides);
+        stack(u, vertical, upperRadius, stackBase, stackTop + 1.25 + dimensions.scale(), sides);
     }
 
     /** Open stack barrel, rim and recessed liner, with its smoke mouth at the rim height. */
@@ -279,7 +281,7 @@ final class TurbineExhaustDesign {
         mesh.box(new double[]{x - .015, bottom, z - half}, new double[]{x + .06, top, z + half},
                 Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
         mesh.box(new double[]{x + .06, bottom + .075, z - half + .075},
-                new double[]{x + .102, top - .075, z + half - .075}, Mesh.ALL_FACES & ~1, Material.SERVICE_COVER);
+                new double[]{x + .102, top - .075, z + half - .075}, Mesh.ALL_FACES & ~1, EXHAUST_SKIN);
         var hinge = Frame.of(new double[]{x + .13, 0, z - half + .08}, 1, 1);
         for (double y : new double[]{bottom + .26, top - .26})
             mesh.cylinder(hinge, .055, y - .09, y + .09, 8, Material.INSTRUMENT_STEEL);

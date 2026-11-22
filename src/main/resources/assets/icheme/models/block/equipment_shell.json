@@ -14,6 +14,7 @@
     "grating": "icheme:block/equipment_grating",
     "handrail": "icheme:block/equipment_handrail",
     "steelwork": "icheme:block/painted_steelwork",
+    "bare_steelwork": "icheme:block/equipment_steelwork",
     "machine": "icheme:block/painted_machine",
     "turbine_casing": "icheme:block/turbine_casing_relief",
     "turbine_casting": "icheme:block/pump_casting",
