@@ -153,6 +153,40 @@ was refused. A bitumen blend's residue near 5 to 6 wt% would put the dilbit's 7.
 | Tutorial `crude_contents.json` bottom carbon steel rate | 0.41772645794 | 0.41273273434 mm/y | 1e-9 |
 | `ColumnTagsTest` 700 K heat booked | 1.024019329e6 J (summed) | 6.374877047e5 J per kg destroyed (option B, below) | 1e-6 |
 
+## The other tags against the same sheets (scope extension)
+
+The owner extended the rule to every crude tag with a profile over the cuts. From the same four sheets (no other source):
+acid number on the kerosene and the residues; total nitrogen, nickel, vanadium, C7 asphaltenes and Conradson carbon on
+the vacuum distillate (375-550 °C) and the residues (above 375, 550 and 580 °C); basic nitrogen on the distillate only.
+No sheet gives resins: the resins form stays, not checked against cut data. Whole-crude anchors are not touched.
+
+**Acid number** (`corrosion-form-r2` constants kept). Cut / whole, mg KOH/g: Oman (0.58) kerosene 0.03 / 0.052, above
+375 °C 0.9 / 1.55, above 550 °C 0.5 / 0.86. The form on the medium crude: 0.091, 1.63, 0.63; with one factor per crude
+the residuals are -0.46, 0.05, 0.42. The other three crudes (whole 0.05 to 0.13) report 0.1 on every residue, the
+sheets' resolution, and a kerosene at or above their whole; fitted together they flatten the form (centre 985 K, width
+385 K) on rounding alone. Oman alone, three points for three constants, is met exactly by centre 770 K, width 155 K: not
+a fit. So the form stays: the one informative sheet agrees within a factor of 1.6, and its peak above 375 °C (the
+distillate by difference about 1.3) supports a vacuum gas oil peak. Highest value read 0.9 against the 20 mg KOH/g
+reader bound; the dilbit's largest cut after its factor is 8.1, far above anything read (Kearl was refused, so not
+checked against a bitumen blend).
+
+**Nitrogen** (`content-profile-r2` kept). Shares of the whole on the sheets: vacuum distillate 0.16 to 0.38, above
+550 °C 0.57 to 0.81, below 375 °C 0.02 to 0.12 by balance; the form on the medium crude 0.25, 0.69, 0.07. Conc / whole
+with one factor per crude (distillate, above 375, above 550): rms 0.156 in ln (residuals within 0.32). The best two
+constants (start 635 K, power 1.25) give 0.097 but put no nitrogen below 362 °C, against the 2 to 12 % the sheets'
+balances leave there. Highest read 0.47 wt% (Oman above 580 °C) against the 2 wt% cap; the medium crude's `crude_pc12`
+0.755 wt%.
+
+**Nickel, vanadium, asphaltenes** (the residue split r, 0.2, 0.5, 1 on `crude_pc10` to `crude_pc12`). The distillate
+holds no metals on any sheet (0 to 1 mg/kg), so r = 0 below `crude_pc10` holds; it holds 1 to 6 % of the C7 asphaltenes
+(the form: 0). Above 550 °C: 0.97 to 1.03 of each metal, 0.95 to 1.00 of the asphaltenes. The only split inside the
+residue the sheets give is the 550-580 °C slice (the bottom 30 K of `crude_pc10`): its concentration over the mean
+above 550 °C is 0.00 to 0.16 for the metals (mean 0.08), 0.01 to 0.36 for the asphaltenes (mean 0.25), 0.15 to 0.28 for
+the Conradson carbon; the form, taking `crude_pc10` as uniform, gives 0.40. What `crude_pc11` against `crude_pc12`
+holds is not constrained. Highest read: nickel 62 mg/kg, vanadium 134 mg/kg (above 580 °C), asphaltenes 10 wt%; caps
+2000 mg/kg, 5000 mg/kg and 60 wt%: no real cut reaches one, none cuts a bundled crude (dilbit `crude_pc12` asphaltenes
+0.475). The proposed change and its pins wait for the main thread (sent with the twelve values).
+
 ## The 700 K rig: the window, the heat per kg (follow-up 4, option B)
 
 - **The checks read the window, not the last cycle.** `aHotLongSumpCokesAndItsDepositFoulsTheTrays` asserts the
