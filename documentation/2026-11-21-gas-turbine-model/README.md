@@ -1,6 +1,6 @@
 # Gas turbine model
 
-Status all eight package models installed at layout revision 11 and compiled in the worktree on 2026-11-22. Owner model checks and plant performance measurements remain open. Lane equipment. Class DEFECT. Worktree branch `claude/large-column-surface-shader-f22680`.
+Status all eight package models installed at layout revision 12 and compiled in the worktree on 2026-11-22. Owner model checks and plant performance measurements remain open. Lane equipment. Class DEFECT. Worktree branch `claude/large-column-surface-shader-f22680`.
 
 The design starts with [close-range photos of assembled turbines](GAS_TURBINE_MODEL_REVIEW.md#exterior-photos-for-modeling), anchored to the owner's turbine-hall photo. Supporting manufacturer references cover all nine turbine models and the steam-coil option. The mod uses its own shaft ratings and separately placed generators.
 
@@ -53,3 +53,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Previewed a rounded full-bore exhaust adapter, plant-standard support steelwork and compact casing service details. Compared 32 offline meshes and 64 placement combinations.
 - 2026-11-22. Previewed a continuous 50 MW compressor taper and swept injectors, tapered compact combustor adapters, paintable casing relief, and brushed steel recovery enclosures and stacks. All 64 placement records match the preceding preview.
 - 2026-11-22. Installed the approved refined geometry, reinforced casing maps and brushed stainless exhaust. Matched the 32 preview meshes, confirmed the 64 placement interfaces and recorded layout revision 11.
+- 2026-11-22. Widened and raised the compact stacks, corrected the steam arrow and injector branches, and installed a slotted shaft hood, gray supports and plain-metal mechanical covers. Recorded layout revision 12.
