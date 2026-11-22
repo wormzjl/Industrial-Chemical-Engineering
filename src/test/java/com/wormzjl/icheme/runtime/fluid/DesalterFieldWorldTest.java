@@ -83,7 +83,7 @@ class DesalterFieldWorldTest {
         w.runTo(3000);
         var held = node(w, id);
         assertFalse(FluidThermodynamics.holdsPhase(held.state(), FluidThermodynamics.GAS), "its nitrogen dissolved");
-        assertEquals(0, held.inventory().carried().waterInOil(), "the field's 1.3 mm drops settle the water");
+        assertEquals(0, held.inventory().carried().waterInOil(), "the field's 2.2 mm drops settle the water");
         assertTrue(stores.powered(id));
         assertEquals(ElectricStores.Kind.DESALTER, stores.view(id).kind());
         // The refill off: each slice the store's loss is the liquid's gain, until the store runs short and stops.

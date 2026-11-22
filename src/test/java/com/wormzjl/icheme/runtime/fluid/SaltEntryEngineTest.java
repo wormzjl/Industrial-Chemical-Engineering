@@ -41,8 +41,8 @@ class SaltEntryEngineTest {
     private static final int OIL = 10, BRINE = 11, IN = 12, DRUM_OIL_PIPE = 13, DRUM_BRINE_PIPE = 14, DRUM_IN = 15;
     private static final double T = 393.15, SECONDS = 60, LONG = 600;
     /**
-     * The oil outlet's pump draws {@code OIL_FLOW} m³/s, the oil flow that gives N near the law's 9.98 on this vessel's oil
-     * layer (60.7 m² at its mid-height at the settled level, v_s 0.0333 m/s); the brine pump the 5 % wash water at the oil's and the water's densities
+     * The oil outlet's pump draws {@code OIL_FLOW} m³/s, the oil flow that gave N near the law's 9.98 with the 1.3 mm drop of before 2026-11-22 and gives 16.68 with the field's 2.2 mm on this vessel's oil
+     * layer (60.7 m² at its mid-height at the settled level, v_s 0.056 m/s); the brine pump the 5 % wash water at the oil's and the water's densities
      * (818.5 and 943.6 kg/m³). The vessel's gas cap settles its pressure where the feed line brings what the pumps draw.
      */
     private static final double OIL_FLOW = .2042, WATER_FLOW = .05 * OIL_FLOW * 818.5 / 943.6;
@@ -172,8 +172,8 @@ class SaltEntryEngineTest {
     }
 
     /**
-     * The design point: 0.204 m³/s of oil through the built desalter with its field on and 5 % wash water. Ten intervals of
-     * 600 s settle the oil it holds (its 745 s residence: each interval leaves 0.553 of the excess, 1.2 % of the salt out at
+     * The design point: 0.204 m³/s of oil through the built desalter with its field on and 5 % wash water. Fourteen intervals of
+     * 600 s settle the oil it holds (its 745 s residence: each interval leaves 0.553 of the excess, 0.3 % of the salt out at
      * the last); over the last, the salt and the hydrolysable chloride on the oil it draws are 1 - X of what the feed brings,
      * X the law's at the planned N and W, within 2 %, and what the vessel's oil lost is the rest, exactly. The oil out's PTB
      * counts both tags: the plan's 7.6 PTB took X_salt for all of it, the hydrolysable chloride leaves at X_hyd.
@@ -182,7 +182,7 @@ class SaltEntryEngineTest {
         var committed = solve(graph(false), TagPlan.EMPTY);
         TagPlan plan = null; PassiveIntervalSolver.Result last = null;
         PassiveIntervalSolver.Result before = null;
-        for (int k = 0; k < 10; k++) { plan = plan(committed); before = committed; last = solve(committed.graph(), LONG, plan); committed = last; }
+        for (int k = 0; k < 14; k++) { plan = plan(committed); before = committed; last = solve(committed.graph(), LONG, plan); committed = last; }
         var e = plan.entry(VESSEL);
         assertNotNull(e, "the desalter has an entry");
         double meeting = Desalting.meeting(e.wash()), n = e.number(), h = Desalting.HYDROLYSABLE * n;
@@ -196,7 +196,7 @@ class SaltEntryEngineTest {
         System.out.printf(Locale.ROOT, "P3B_DESIGN oil %.4f m3/s, %s; salt out/in %.5f (law %.5f; per kg of oil %.5f, the oil out over in %.5f), hydrolysable out/in %.5f (law %.5f); PTB in %.3f, out %.3f (law %.3f; X_salt on all of it %.3f)%n",
                 oilFlow(last, OIL), entry(e), salt, 1 - xs, perKgSalt, oilOutOverIn, hydrolysable, 1 - xh, in.salt(), out.salt(), expected, in.salt() * (1 - xs));
         assertEquals(OIL_FLOW, oilFlow(last, OIL), .01 * OIL_FLOW, "the pump draws the design flow");
-        assertEquals(9.98, n, .02 * 9.98, "the design N");
+        assertEquals(16.68, n, .02 * 16.68, "the design N");
         assertEquals(.05, e.wash(), .002, "W");
         assertEquals(e.salt(), xs, 1e-12, "the plan's X_salt is the law's"); assertEquals(e.hydrolysable(), xh, 1e-12, "the plan's X_hyd is the law's");
         // The oil the vessel holds is still settling: what it lost over the last interval is the rest, exactly.

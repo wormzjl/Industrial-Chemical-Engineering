@@ -135,8 +135,8 @@ final class DesalterUnitTest {
 
     /**
      * The sizing at the design basis's flow (its factor times the run's): the default 3.5 by 16 m desalter's settling number falls by
-     * that share against the run's and stays over 9; the vessel at 120 °C and 5 % wash water meets its Should rows; the
-     * field's power stands under the transformer's rating. Auto takes the least plan area that settles 9.
+     * that share against the run's and stays over 15; the vessel at 120 °C and 5 % wash water meets its Should rows; the
+     * field's power stands under the transformer's rating. Auto takes the least plan area that settles 15.
      */
     @Test void itsSizingReadsTheSettlingNumberAtDesignFlow() {
         var feed = crude(.05, 0);
@@ -156,14 +156,14 @@ final class DesalterUnitTest {
         var auto = com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.pass(sheet, run, THERMO, com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.Entries.DEFAULT).units().get("V");
         System.out.printf(Locale.ROOT, "WP6 P5a sizing: N %.3f at design flow (x%.2f) against %.3f at the run's; lamp %s; Auto %s, lamp %s%n", n, design, atRun, rating.lamp(), auto.size(), auto.rating().lamp());
         assertEquals(atRun / design, n, 1e-6 * n, "the settling number at design flow");
-        assertTrue(n >= 9);
+        assertTrue(n >= 15);
         for (var limit : List.of(com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_COLD, com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_HOT,
                 com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_WASH_LOW, com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_WASH_HIGH, com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_POWER))
             assertNotNull(rating.reading(limit), limit.name());
         var size = (com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size) auto.size();
         assertNotNull(size);
-        assertTrue(auto.rating().reading(com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_SETTLE).value() >= 9);
-        assertTrue(size.area() <= fixed.area(), "Auto's plan area is no larger than the default's, which settles 9");
+        assertTrue(auto.rating().reading(com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_SETTLE).value() >= 15);
+        assertTrue(size.area() <= fixed.area(), "Auto's plan area is no larger than the default's, which settles 15");
     }
 
     /** Chlorine (kg/s) of {@code salt} and {@code hydrolysable_chloride} on a stream's oil carriers (every carrier but the water), and on all. */
@@ -226,9 +226,9 @@ final class DesalterUnitTest {
 
     @Test void thePoweredDesalterTakesTheLawsShareOfTheSaltToTheBrine() {
         var law = salted(run("{}", crude(.05, 0)), "powered");
-        // E N / (1 + N) at N 10.5 and W 5 %: 0.92 x 0.91.
-        assertTrue(law.salt() > .8, "most of the salt leaves at N 10.5 and 5 % wash");
-        assertTrue(law.hydrolysable() < law.salt(), "the hydrolysable chloride settles at a tenth of the number");
+        // E N / (1 + N) at N 17.6 and W 5 %: 0.98 x 0.95.
+        assertTrue(law.salt() > .9, "most of the salt leaves at N 17.6 and 5 % wash");
+        assertTrue(law.hydrolysable() < law.salt(), "the hydrolysable chloride settles at a fifth of the number");
     }
 
     @Test void withItsFieldOffTheFineBrineDropTakesLittle() {

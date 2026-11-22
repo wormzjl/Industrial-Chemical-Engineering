@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * The sheet desalter's Desalting meters (batch 2026-11-16-solute-reaction-system, WP6 P5c): Salt in, the inlet's Contents salt
  * (the chlorine of {@code salt} and {@code hydrolysable_chloride} over the oil's standard volume, as a stream's and a vessel's
  * page read it), Salt out, in times one less the unit's Removed. The medium crude's assay (91 mg/kg of chloride, 0.1667 of it
- * hydrolysable) with 5 % wash water at 120 °C through the default vessel: 45.7 to 10.3 PTB, 77.6 % removed. A dry feed
+ * hydrolysable) with 5 % wash water at 120 °C through the default vessel: 45.7 to 4.5 PTB, 90.1 % removed. A dry feed
  * removes nothing; a feed that states no salt leaves the meters empty.
  */
 class DesalterDoorTest {
@@ -72,8 +72,8 @@ class DesalterDoorTest {
         var values = meters(crude(.05, ASSAY));
         double in = Double.parseDouble(values.get(0)), out = Double.parseDouble(values.get(1)), removed = Double.parseDouble(values.get(2));
         assertEquals(45.7, in, .05, "salt in, PTB");
-        assertEquals(10.3, out, .05, "salt out, PTB");
-        assertEquals(77.6, removed, .05, "removed, %");
+        assertEquals(4.5, out, .05, "salt out, PTB");
+        assertEquals(90.1, removed, .05, "removed, %");
         assertEquals(in * (1 - removed / 100), out, .1, "out is in times one less removed");
     }
 

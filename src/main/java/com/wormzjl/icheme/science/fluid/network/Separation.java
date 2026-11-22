@@ -34,8 +34,12 @@ public final class Separation {
      * practice's 0.15 to 0.2 mm. A desalter's field makes its own water drop larger.
      */
     public static final Drops DROPS=new Drops(5e-4,2e-4,1e-4);
-    /** A powered desalter's drops (owner, 2026-11-18): its field merges the water and brine drops to 1.3 mm. */
-    public static final Drops FIELD=new Drops(1.3e-3,2e-4,1.3e-3);
+    /**
+     * A powered desalter's drops (owner, 2026-11-18): its field merges the water and brine drops, to 2.2 mm (owner,
+     * 2026-11-22: nearer to practice; 1.3 mm before): the default 3.5 by 16 m desalter settles N 17.6 on 0.184 m³/s of the
+     * medium crude at 120 °C, 95 % of the brine the wash water met.
+     */
+    public static final Drops FIELD=new Drops(2.2e-3,2e-4,2.2e-3);
     /** An unpowered or gassing desalter's drops (owner, 2026-11-18): the mixing valve's fine 0.1 mm water and brine. */
     public static final Drops NO_FIELD=new Drops(1e-4,2e-4,1e-4);
     /** Souders and Brown's K of a standing vessel without a demister, m/s (GPSA's 0.107 m/s halved). */

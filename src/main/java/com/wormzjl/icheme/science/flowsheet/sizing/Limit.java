@@ -215,8 +215,8 @@ public enum Limit {
     DRUM_SETTLE_OIL(SHOULD, least(1), "", "World: `Separation`"),
 
     // ---- Electric desalters (batch 2026-11-16-solute-reaction-system, WP6 P5a: the WP6 survey's rows) ----
-    /** The oil layer's settling number with the field's drops at design flow: 9 settles 90 % of the water (the plan's 1.3 mm drop, medium crude at 120 °C). A Should: the world settles at any number (D14). */
-    DESALTER_SETTLE(SHOULD, least(9), "", "World: `Separation`; target: WP6 survey"),
+    /** The oil layer's settling number with the field's drops at design flow: 15 settles 94 % of the water (the field's 2.2 mm drop, medium crude at 120 °C; 9 and 1.3 mm before 2026-11-22). A Should: the world settles at any number (D14). */
+    DESALTER_SETTLE(SHOULD, least(15), "", "World: `Separation`; target: WP6 survey"),
     /** The vessel's temperature: colder, the oil is too viscous for the drops to settle. */
     DESALTER_COLD(SHOULD, least(110), "°C", "This plan: WP6 survey"),
     /** The vessel's temperature: hotter, the oil conducts and the field's power runs past the transformer's rating. */

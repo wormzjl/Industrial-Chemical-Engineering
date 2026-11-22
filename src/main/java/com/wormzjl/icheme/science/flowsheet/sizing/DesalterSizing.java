@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * An electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a; the WP6 survey's rows): its diameter and tangent
  * length on the constructor's grid. At design flow the oil layer's settling number, on the world's law
- * ({@link DesalterField#numbers}) with the field's drops, is at least {@link Limit#DESALTER_SETTLE}'s 9 (90 % of the water
+ * ({@link DesalterField#numbers}) with the field's drops, is at least {@link Limit#DESALTER_SETTLE}'s 15 (94 % of the water
  * settled); the vessel stands at 110 to 150 °C and its feed carries 3 to 8 % wash water; the field's power at the vessel's
  * temperature is read against the transformer's rating. Auto takes the least plan area that meets every limit.
  */

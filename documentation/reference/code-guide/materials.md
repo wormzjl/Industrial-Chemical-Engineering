@@ -344,12 +344,12 @@ library added for other compounds moves no identity of a view without them. Assa
   intervals). Path independent at steady passage: two sides at 393.15 K and 373.15 K take what one at 373.15 K takes. No
   heat, no reverse reaction, no salt in a vessel (WP4d-4). `saltPostings` counts the posting links.
 - The salt leaves the oil as it enters a vessel (plan 8.1, WP6 P3b). `science/solute/Desalting.removal(v_s, A, Q, W)` is
-  the pure law: `N = v_s A / Q`, `E = 1 - exp(-W / 0.02)`, `X_salt = E N / (1 + N)`, `X_hyd = E n / (1 + n)` with
-  `n = 0.1 N`; no oil flow gives `X = E`. `science/fluid/network/SaltEntry.plan` reads its inputs from a vessel's last
+  the pure law: `N = v_s A / Q`, `E = 1 - exp(-W / 0.0125)`, `X_salt = E N / (1 + N)`, `X_hyd = E n / (1 + n)` with
+  `n = 0.2 N`; no oil flow gives `X = E`. `science/fluid/network/SaltEntry.plan` reads its inputs from a vessel's last
   committed interval (a reservoir with a geometry, not fixed, open, a pool or a tower, holding oil): `W` the free water's
   mass over the oil's (water left out) over every link into it, `Q` the oil volume that left per second (what entered
   where nothing left), `v_s` from `Separation.settling` with the brine drop of `DesalterField.drops` (a desalter's field
-  on: 1.3 mm; off, or any other vessel: 0.1 mm), the oil's density and viscosity (with its particles), the water's
+  on: 2.2 mm; off, or any other vessel: 0.1 mm), the oil's density and viscosity (with its particles), the water's
   density, and `A` the oil layer's plan area at its mid-height. `Reactions` evaluates it per vessel site and plans a
   `TagPlan.Entry` (`X_salt`, `X_hyd`, `N`, `W`) where a share is above 0, under the 1 % rule; `powered` reads the
   authority's electric stores. In the tag pass `salt` and `hydrolysable_chloride` are solved alone per carrier

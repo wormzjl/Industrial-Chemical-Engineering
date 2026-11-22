@@ -12,19 +12,26 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * <li>{@code N = v_s A / Q}: {@code v_s} the brine drop's settling speed in the vessel's oil (the caller's, Stokes with
  * Schiller and Naumann's drag, the separator's own function, {@code Separation.settling}, with the brine drop), {@code A} the
  * oil layer's plan area, {@code Q} the oil's volume flow through the vessel.</li>
- * <li>{@code E = 1 - exp(-W / 0.02)}: {@code W} the free water's mass over the oil's in what entered over the interval.</li>
+ * <li>{@code E = 1 - exp(-W / 0.0125)}: {@code W} the free water's mass over the oil's in what entered over the interval.</li>
  * <li>{@code X_salt = E N / (1 + N)} of the {@code salt} on the oil cuts that entered; {@code X_hyd = E n / (1 + n)},
- * {@code n = 0.1 N}, of the {@code hydrolysable_chloride}. Each lands on the vessel's water as the same tag, kg for kg.</li>
+ * {@code n = 0.2 N}, of the {@code hydrolysable_chloride}. Each lands on the vessel's water as the same tag, kg for kg.</li>
  * </ul>
  */
 public final class Desalting {
     private Desalting() {
     }
 
-    /** The wash water ratio at which {@code E} reaches {@code 1 - 1/e}: 2 % by mass (plan 8.1). */
-    public static final double WASH_SCALE = 0.02;
-    /** The hydrolysable chloride's settling number over the salt's (the brief: {@code n = 0.1 N}; a stage removes 40 to 50 % of the chlorides other than sodium's). */
-    public static final double HYDROLYSABLE = 0.1;
+    /**
+     * The wash water ratio at which {@code E} reaches {@code 1 - 1/e}: 1.25 % by mass (owner, 2026-11-22: nearer to practice;
+     * plan 8.1 had 2 %). 3, 5 and 8 % wash water meet 91, 98 and 99.8 % of the brine.
+     */
+    public static final double WASH_SCALE = 0.0125;
+    /**
+     * The hydrolysable chloride's settling number over the salt's: {@code n = 0.2 N} (owner, 2026-11-22: nearer to practice;
+     * the brief had 0.1). A stage at N 17.6 removes 76 % of the chlorides other than sodium's against 93 % of the salt: a
+     * desalter takes the sodium chloride more readily than the magnesium and calcium chlorides.
+     */
+    public static final double HYDROLYSABLE = 0.2;
 
     /**
      * A vessel's removal at entry: its settling number {@code N}, the wash water ratio {@code W} and the brine's share that
@@ -39,7 +46,7 @@ public final class Desalting {
         }
     }
 
-    /** {@code E = 1 - exp(-W / 0.02)}, 0 for {@code W} at or below 0. */
+    /** {@code E = 1 - exp(-W / 0.0125)}, 0 for {@code W} at or below 0. */
     public static double meeting(double wash) {
         if (!(wash > 0)) return 0;
         return 1 - DeterministicMath.exp(-wash / WASH_SCALE);
