@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 14;
+    private static final int TURBINE_LAYOUT_REVISION = 15;
     /** Unpainted brushed-metal sheet, using the seamless stainless texture. */
     private static final Material EXHAUST_SKIN = Material.STAINLESS_LINE;
     private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
@@ -1488,127 +1488,72 @@ final class PrimeMoverDesign extends UnitDesign {
         boolean heavy = largest || model.name().equals("HD-130");
         // The visual outside diameter is independent of the gas-side hydraulic area.
         double stackRadius = Math.max(.24, .70 * new PrimeMover(model).stackDiameter() / 2);
-        double barrelRadius = stackRadius + Math.clamp(.45 * stackRadius, .18, .42);
-        double upperRadius = heavy ? stackRadius : stackRadius + .65 * (barrelRadius - stackRadius);
-        double anchorLip = Math.min(.09, .12 * stackRadius);
+        double flare = Math.clamp(.45 * stackRadius, .18, .42);
+        double upperRadius = heavy ? stackRadius : stackRadius + .65 * flare;
         double ys = dimensions.shaftY();
         double foundation = PLINTH, deck = foundation + .2;
-        double foundationHalf = Math.max(.43 * dimensions.width() + .12, barrelRadius + anchorLip + .04);
+        double housingHalf = Math.max(.66 * dimensions.width(),
+                stackRadius + flare + Math.min(.09, .12 * stackRadius) + .04);
         double exhaustHeight = Math.max(ys + .28 * dimensions.width() + .35, 2 * stackRadius + .5);
-        double ductHeight = recovery ? exhaustHeight : Math.max(exhaustHeight, ys + diffuserHalf);
+        double housingRoof = exhaustHeight + Math.max(1.2, .6 * dimensions.height());
         double inletEnd = neck - .25 - Math.max(1.1, .8 * stackRadius);
-        double padInlet = inletEnd - (recovery ? 6.4 * dimensions.scale() + 2.3 : 0);
-        double padEnd = padInlet - (2 * stackRadius + 1.1);
-        double plinthBack = padEnd - .10;
-        double stackZ = (padEnd + padInlet) / 2;
-        double housingHalfDepth = padInlet - stackZ - .10;
-        double boilerHalf = Math.max(foundationHalf, .66 * dimensions.width());
-        double boilerRoof = exhaustHeight + Math.max(1.2, .6 * dimensions.height());
+        double recoveryLength = 6.4 * dimensions.scale() + 2.3;
+        double padInlet = inletEnd - (recovery ? recoveryLength : 0);
+        double stackZ = padInlet - (stackRadius + .55);
+        double rearDepth = stackRadius + .65, plinthBack = stackZ - rearDepth;
+        double housingHalfDepth = stackRadius + .45, housingFront = stackZ + housingHalfDepth;
 
-        double breechHalf = .90 * barrelRadius;
-        double breechFloor = deck + .18;
-        // Preserve at least the area of the drawn round exhaust outlet, including on the smallest stack.
-        double breechRoof = Math.max(ductHeight, breechFloor + Math.PI * diffuserHalf * diffuserHalf / (2 * breechHalf));
-        double breechStart = padInlet + .35;
+        // The diffuser expands in one run to the full housing section on either route.
+        double diffuserEnd = recovery ? inletEnd : housingFront;
+        loft(u, across(ax - diffuserHalf, ys - diffuserHalf, ax + diffuserHalf, ys + diffuserHalf, neck),
+                across(ax - housingHalf, deck, ax + housingHalf, housingRoof, diffuserEnd),
+                new double[]{ax, (ys + housingRoof) / 2, (neck + diffuserEnd) / 2}, EXHAUST_SKIN);
+        u.solids.add(Solid.box(new double[]{ax - diffuserHalf, Math.max(ys - diffuserHalf, deck), diffuserEnd},
+                new double[]{ax + diffuserHalf, ys + diffuserHalf, neck}));
+        u.mesh.box(new double[]{ax - housingHalf, foundation, diffuserEnd}, new double[]{ax + housingHalf, deck, diffuserEnd},
+                32, EXHAUST_SKIN);
 
         if (recovery) {
             double steamSize = steamNozzle(model);
             double feedSize = PipeSizes.od(Math.sqrt(4 * designSteam(model) / 1000 / WATER_SPEED / Math.PI), .05, .4);
             double header = Math.max(.18, Math.max(steamSize, feedSize) / 2 + .06);
             double feedZ = Math.floor(padInlet + .8) + .5;
-            double casingStart = stackZ + housingHalfDepth;
-            loft(u, across(ax - diffuserHalf, ys - diffuserHalf, ax + diffuserHalf, ys + diffuserHalf, neck),
-                    across(ax - boilerHalf, deck, ax + boilerHalf, boilerRoof, inletEnd),
-                    new double[]{ax, (ys + boilerRoof) / 2, (neck + inletEnd) / 2}, EXHAUST_SKIN);
-            u.solids.add(Solid.box(new double[]{ax - diffuserHalf, ys - diffuserHalf, inletEnd},
-                    new double[]{ax + diffuserHalf, ys + diffuserHalf, neck}));
-            u.box(new double[]{ax - boilerHalf, foundation, casingStart}, new double[]{ax + boilerHalf, boilerRoof, inletEnd},
+            u.box(new double[]{ax - housingHalf, foundation, housingFront}, new double[]{ax + housingHalf, housingRoof, inletEnd},
                     Mesh.ALL_FACES & ~(16 | 32), EXHAUST_SKIN, true);
-            u.mesh.box(new double[]{ax - boilerHalf, foundation, inletEnd}, new double[]{ax + boilerHalf, deck, inletEnd},
-                    32, EXHAUST_SKIN);
-            waterPort(u, Role.STEAM, ax, Math.floor(inletEnd - .8) + .5, boilerHalf, boilerRoof, header, steamSize);
-            waterPort(u, Role.FEEDWATER, ax, feedZ, boilerHalf, boilerRoof, header, feedSize);
-            u.driverBase(ax - boilerHalf - .18, ax + boilerHalf + .18, plinthBack, inletEnd, foundation, 0);
-        } else {
-            loft(u, across(ax - diffuserHalf, ys - diffuserHalf, ax + diffuserHalf, ys + diffuserHalf, neck),
-                    across(ax - breechHalf, breechFloor, ax + breechHalf, breechRoof, breechStart),
-                    new double[]{ax, (ys + (breechFloor + breechRoof) / 2) / 2, (neck + breechStart) / 2}, EXHAUST_SKIN);
-            double half = Math.min(diffuserHalf, breechHalf);
-            u.solids.add(Solid.box(new double[]{ax - half, Math.max(ys - diffuserHalf, breechFloor), breechStart},
-                    new double[]{ax + half, Math.min(ys + diffuserHalf, breechRoof), neck}));
+            waterPort(u, Role.STEAM, ax, Math.floor(inletEnd - .8) + .5, housingHalf, housingRoof, header, steamSize);
+            waterPort(u, Role.FEEDWATER, ax, feedZ, housingHalf, housingRoof, header, feedSize);
         }
 
-        double lowerRadius = barrelRadius;
-        double stackPadFront = padInlet;
-        if (!heavy && !recovery) {
-            // Leave room for the duct and the foundation without moving the stack centre.
-            double rearLimit = Math.floor(plinthBack + 1e-9);
-            double availableRadius = Math.min(stackZ - rearLimit - anchorLip - .10, breechStart - stackZ - .10);
-            lowerRadius = Math.clamp(1.25 * barrelRadius, barrelRadius, Math.max(barrelRadius, availableRadius));
-            plinthBack = Math.min(plinthBack, stackZ - lowerRadius - anchorLip - .10);
-            stackPadFront = Math.max(padInlet, stackZ + lowerRadius + anchorLip + .10);
-        }
-        if (!recovery) {
-            double padHalf = Math.max(foundationHalf + .18, lowerRadius + anchorLip + .14);
-            u.driverBase(ax - padHalf, ax + padHalf, plinthBack, stackPadFront, foundation, 0);
-        }
+        // The short direct-stack plinth fits the turbine's established transverse grid.
+        double padHalf = recovery ? housingHalf + .18 : Math.min(housingHalf + .18, ax);
+        u.driverBase(ax - padHalf, ax + padHalf, plinthBack, inletEnd, foundation, 0);
+
         var vertical = Frame.of(new double[]{ax, 0, stackZ}, 1, 1);
-        // Use the upper stack's angular grid at every joint, including in low detail.
         int sides = u.mesh.detail().sides(ProcessUnit.sides(2 * upperRadius));
         double stackTop = Math.max(exhaustHeight + Math.max(.45, .46 * stackRadius) + 4, 6 + 5.57 * dimensions.scale());
-        if (heavy || recovery) {
-            double housingHalf = recovery ? boilerHalf : foundationHalf - .04;
-            double housingRoof = recovery ? boilerRoof : Math.max(boilerRoof, breechRoof + .32 * stackRadius);
-            double shoulder = heavy ? .84 * stackRadius
-                    : Math.max(.6, .75 * (Math.max(housingHalf, housingHalfDepth) - upperRadius));
-            double collarBase = housingRoof + shoulder;
-            double mouthHeight = heavy ? stackTop + (largest ? 3 : 0) : stackTop + 1.25 + dimensions.scale();
-            double stackBase = stackHousingConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
-                    housingHalfDepth, upperRadius, breechStart, breechHalf, breechFloor, breechRoof, collarBase, recovery);
-            stack(u, vertical, upperRadius, stackBase, mouthHeight, sides);
-            if (!heavy) return;
-            double ring = mouthHeight - 2;
-            double rearClearance = stackZ - Math.floor(plinthBack + 1e-9);
-            heavyStackAccess(u, ax, stackZ, housingHalf, housingRoof, stackRadius, collarBase, stackBase,
-                    ring, sides, rearClearance);
-            stackServiceDetails(u, vertical, sides, foundation, housingHalf, housingHalfDepth, housingRoof,
-                    stackRadius, collarBase, stackBase, ring, mouthHeight);
-            if (recovery) {
-                double joint = stackZ + housingHalfDepth;
-                expansionJoint(u, ax, joint, housingHalf, foundation, housingRoof);
-                inspectionDoor(u.mesh, ax + boilerHalf, (joint + inletEnd) / 2, foundation + .25, .54, 1.46);
-            }
-            return;
-        }
+        double shoulder = heavy ? .84 * stackRadius
+                : Math.max(.6, .75 * (Math.max(housingHalf, housingHalfDepth) - upperRadius));
+        double collarBase = housingRoof + shoulder;
+        double mouthHeight = heavy ? stackTop + (largest ? 3 : 0) : stackTop + 1.25 + dimensions.scale();
+        double stackBase = stackHousingConnection(u, vertical, sides, foundation, housingHalf, housingRoof,
+                housingHalfDepth, upperRadius, collarBase);
+        stack(u, vertical, upperRadius, stackBase, mouthHeight, sides);
+        if (!heavy) return;
 
-        double anchorRadius = lowerRadius + anchorLip;
-        double footHalf = Math.min(.09, .16 * breechHalf);
-        // Place the inner corners clear of the full anchor flange, while the feet bear on the duct floor.
-        double innerFoot = breechHalf - 2 * footHalf;
-        double footClearance = anchorRadius + .04;
-        double footBack = Math.max(padInlet - .24,
-                stackZ + Math.sqrt(footClearance * footClearance - innerFoot * innerFoot));
-        for (int side : new int[]{-1, 1}) {
-            double postX = ax + side * (breechHalf - footHalf);
-            u.box(new double[]{postX - footHalf, foundation, footBack},
-                    new double[]{postX + footHalf, breechFloor, footBack + 2 * footHalf},
-                    Mesh.ALL_FACES & ~(4 | 8), Material.STEELWORK, true);
+        double ring = mouthHeight - 2;
+        // The platform uses the smaller of the two rear cell clearances so either route can use the same deck.
+        double directStackZ = inletEnd - (stackRadius + .55);
+        double recoveryStackZ = directStackZ - recoveryLength;
+        double rearClearance = Math.min(directStackZ - Math.floor(directStackZ - rearDepth + 1e-9),
+                recoveryStackZ - Math.floor(recoveryStackZ - rearDepth + 1e-9));
+        heavyStackAccess(u, ax, stackZ, housingHalf, housingRoof, stackRadius, collarBase, stackBase,
+                ring, sides, rearClearance);
+        stackServiceDetails(u, vertical, sides, foundation, housingHalf, housingHalfDepth, housingRoof,
+                stackRadius, collarBase, stackBase, ring, mouthHeight);
+        if (recovery) {
+            expansionJoint(u, ax, housingFront, housingHalf, foundation, housingRoof);
+            inspectionDoor(u.mesh, ax + housingHalf, (housingFront + inletEnd) / 2, foundation + .25, .54, 1.46);
         }
-
-        double anchorTop = foundation + Math.max(.09, .04 * stackRadius);
-        double barrelTop = breechRoof + Math.max(.14, .10 * lowerRadius);
-        double stackBase = barrelTop + Math.max(.56, 3 * (lowerRadius - upperRadius));
-        var pipework = u.mesh.pipework();
-        pipework.prism(vertical, anchorRadius, foundation, anchorTop, sides, Material.FLANGE);
-        pipework.annulus(vertical, lowerRadius, anchorRadius, anchorTop, sides, 1, Material.FLANGE);
-        sideEntry(u.mesh, vertical, sides, lowerRadius, anchorTop, barrelTop, breechStart, breechHalf, breechFloor, breechRoof);
-        pipework.frustum(vertical, lowerRadius, upperRadius, barrelTop, stackBase, sides, EXHAUST_SKIN);
-        u.solids.add(Solid.rod(vertical.origin(), 1, foundation, anchorTop, anchorRadius, 0));
-        u.solids.add(Solid.rod(vertical.origin(), 1, anchorTop, barrelTop, lowerRadius, 0));
-        u.solids.add(Solid.cone(vertical.origin(), 1, barrelTop, stackBase, lowerRadius, upperRadius, 0));
-        double ductEnd = stackZ + Math.sqrt(lowerRadius * lowerRadius - breechHalf * breechHalf);
-        u.solids.add(Solid.box(new double[]{ax - breechHalf, breechFloor, ductEnd}, new double[]{ax + breechHalf, breechRoof, breechStart}));
-        stack(u, vertical, upperRadius, stackBase, stackTop + 1.25 + dimensions.scale(), sides);
     }
 
     /** Open stack barrel, rim and recessed liner, with its smoke mouth at the rim height. */
@@ -1627,15 +1572,9 @@ final class PrimeMoverDesign extends UnitDesign {
     /** The outlet housing supports a rectangular-to-round transition and the barrel's flanged collar. */
     private static double stackHousingConnection(ProcessUnit u, Frame vertical, int sides, double foundation,
                                                  double halfWidth, double roof, double halfDepth, double stackRadius,
-                                                 double breechStart, double breechHalf, double breechFloor, double breechRoof,
-                                                 double collarBase, boolean recovery) {
+                                                 double collarBase) {
         double x = vertical.origin()[0], z = vertical.origin()[2];
         double face = z + halfDepth;
-        if (!recovery) {
-            u.box(new double[]{x - breechHalf, breechFloor, face}, new double[]{x + breechHalf, breechRoof, breechStart},
-                    Mesh.ALL_FACES & ~(16 | 32), EXHAUST_SKIN, true);
-            breechOpening(u.mesh, x, face, halfWidth, foundation, roof, breechHalf, breechFloor, breechRoof, 32);
-        }
         u.box(new double[]{x - halfWidth, foundation, z - halfDepth}, new double[]{x + halfWidth, roof, face},
                 Mesh.ALL_FACES & ~(4 | 8 | 32), EXHAUST_SKIN, true);
 
@@ -1765,7 +1704,7 @@ final class PrimeMoverDesign extends UnitDesign {
 
     /** Shallow full-section convolutions over the flush rectangular connection. */
     private static void expansionJoint(ProcessUnit u, double x, double z, double half, double bottom, double roof) {
-        double[] stations = {-.075, .015, .11, .21, .31, .405, .495};
+        double[] stations = {0, .09, .185, .285, .385, .48, .57};
         double[] beads = {.012, .108, .015, .115, .015, .105, .012};
         for (int i = 1; i < stations.length; i++) {
             double low = beads[i - 1], high = beads[i];
@@ -1873,62 +1812,6 @@ final class PrimeMoverDesign extends UnitDesign {
 
     private static double stiffenerProjection(double radius) {
         return .07 + .035 * radius;
-    }
-
-    /** Close the end wall around the rectangular breeching opening. */
-    private static void breechOpening(Mesh mesh, double x, double z, double half, double bottom, double top,
-                                       double openingHalf, double openingBottom, double openingTop, int face) {
-        mesh.box(new double[]{x - half, bottom, z}, new double[]{x + half, openingBottom, z}, face, EXHAUST_SKIN);
-        mesh.box(new double[]{x - half, openingTop, z}, new double[]{x + half, top, z}, face, EXHAUST_SKIN);
-        mesh.box(new double[]{x - half, openingBottom, z}, new double[]{x - openingHalf, openingTop, z}, face, EXHAUST_SKIN);
-        mesh.box(new double[]{x + openingHalf, openingBottom, z}, new double[]{x + half, openingTop, z}, face, EXHAUST_SKIN);
-    }
-
-    /** Cut an opening in the upstream (+Z) half of the barrel. The duct shares each cut edge with the barrel. */
-    private static void sideEntry(Mesh mesh, Frame frame, int sides, double radius, double base, double top,
-                                  double start, double half, double floor, double roof) {
-        var shell = mesh.pipework();
-        var shading = new Mesh.Radial(frame.origin(), frame.axis());
-        double left = frame.origin()[0] - half, right = frame.origin()[0] + half;
-        for (int i = 0; i < sides; i++) {
-            var a = frame.at(2 * Math.PI * i / sides, radius, 0);
-            var b = frame.at(2 * Math.PI * (i + 1) / sides, radius, 0);
-            boolean upstream = i < sides / 4 || i >= 3 * sides / 4;
-            if (!upstream || a[0] >= right || b[0] <= left) {
-                barrelPanel(shell, shading, a, b, base, top);
-                continue;
-            }
-
-            var cutA = a[0] < left ? atX(a, b, left) : a;
-            var cutB = b[0] > right ? atX(a, b, right) : b;
-            barrelPanel(shell, shading, cutA, cutB, base, floor);
-            barrelPanel(shell, shading, cutA, cutB, roof, top);
-            if (a[0] < left) barrelPanel(shell, shading, a, cutA, base, top);
-            if (b[0] > right) barrelPanel(shell, shading, cutB, b, base, top);
-
-            for (double y : new double[]{floor, roof}) {
-                mesh.flat(List.of(new double[]{cutA[0], y, start}, new double[]{cutB[0], y, start},
-                                atHeight(cutB, y), atHeight(cutA, y)),
-                        new double[]{0, y == floor ? -1 : 1, 0}, EXHAUST_SKIN);
-            }
-            if (a[0] <= left) ductSide(mesh, cutA, start, floor, roof, -1);
-            if (b[0] >= right) ductSide(mesh, cutB, start, floor, roof, 1);
-        }
-    }
-
-    private static void barrelPanel(Mesh mesh, Mesh.Radial shading, double[] a, double[] b, double bottom, double top) {
-        mesh.add(List.of(atHeight(a, bottom), atHeight(b, bottom), atHeight(b, top), atHeight(a, top)),
-                shading.centre(), shading, EXHAUST_SKIN, null, null);
-    }
-
-    private static void ductSide(Mesh mesh, double[] edge, double start, double floor, double roof, int side) {
-        mesh.flat(List.of(new double[]{edge[0], floor, start}, new double[]{edge[0], roof, start},
-                        atHeight(edge, roof), atHeight(edge, floor)), new double[]{side, 0, 0}, EXHAUST_SKIN);
-    }
-
-    private static double[] atX(double[] a, double[] b, double x) {
-        double fraction = (x - a[0]) / (b[0] - a[0]);
-        return new double[]{x, 0, a[2] + fraction * (b[2] - a[2])};
     }
 
     private static double[] atHeight(double[] point, double y) {
