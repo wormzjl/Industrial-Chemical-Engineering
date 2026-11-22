@@ -27,10 +27,12 @@ public final class SaltEntry {
 
     /**
      * What the law did at a vessel over an interval, kg: the {@code salt} and {@code hydrolysable_chloride} that entered on the
-     * oil carriers, what of each left the oil for the water, and the wash water ratio {@code W}.
+     * oil carriers, what of each left the oil for the water, the wash water ratio {@code W}, and the moles of each carrier the
+     * same links moved in (index by carrier, the water's left 0; empty for {@link #NONE}): the basis a page states PTB on
+     * ({@code StockContents.ptb}).
      */
-    public record Reading(double saltIn, double saltRemoved, double hydrolysableIn, double hydrolysableRemoved, double wash) {
-        public static final Reading NONE = new Reading(0, 0, 0, 0, 0);
+    public record Reading(double saltIn, double saltRemoved, double hydrolysableIn, double hydrolysableRemoved, double wash, double[] oilIn) {
+        public static final Reading NONE = new Reading(0, 0, 0, 0, 0, new double[0]);
     }
 
     /**
@@ -103,6 +105,7 @@ public final class SaltEntry {
         var end = graph.reservoirs().get(at).state(); int aqueous = end.slot(FluidThermodynamics.AQUEOUS);
         boolean free = aqueous >= 0 && end.amountsView(aqueous)[water] > 0;
         double saltIn = 0, hydIn = 0;
+        var oilIn = new double[water + 1];
         var transfers = transfers(last);
         for (var pipe : graph.pipes()) {
             var moved = transfers.get(pipe.id());
@@ -119,12 +122,13 @@ public final class SaltEntry {
                     if (!(total[c] > 0)) continue;
                     double liquid = moles[c] * (((oil < 0 ? 0 : state.amountsView(oil)[c]) + (aq < 0 ? 0 : state.amountsView(aq)[c])) / total[c]);
                     double share = liquid > 0 ? (rows[0][c] + rows[1][c]) / liquid : 0;
+                    oilIn[c] += rows[0][c] + rows[1][c];
                     if (salt >= 0) saltIn += tags.get(salt, c) * share;
                     if (hydrolysable >= 0) hydIn += tags.get(hydrolysable, c) * share;
                 }
             }
         }
         double xs = free ? entry.salt() : 0, xh = free ? entry.hydrolysable() : 0;
-        return new Reading(saltIn, xs * saltIn, hydIn, xh * hydIn, entry.wash());
+        return new Reading(saltIn, xs * saltIn, hydIn, xh * hydIn, entry.wash(), oilIn);
     }
 }

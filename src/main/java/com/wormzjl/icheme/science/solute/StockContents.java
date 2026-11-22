@@ -98,6 +98,28 @@ public final class StockContents {
         public boolean oil() { return !Double.isNaN(sulfur) || !Double.isNaN(asphaltenes) || !Double.isNaN(salt); }
     }
 
+    /**
+     * The standard volume of the oil carriers in {@code moles} (m³ at 60 °F, each carrier's standard liquid density): the
+     * basis of PTB. NaN where an oil carrier present has no standard density (a stock then takes its oil liquid's own volume).
+     */
+    public static double standardVolume(Axis axis, double[] moles) {
+        var model = axis.tags();
+        double volume = 0;
+        for (int c = 0; c < moles.length && c < axis.oil().length; c++) {
+            if (!axis.oil()[c]) continue;
+            double kg = amount(moles[c]) * model.molarMassAt(c), rho = axis.standardDensity()[c];
+            if (rho > 0 && Double.isFinite(rho)) volume += kg / rho;
+            else if (kg > 0) return Double.NaN;
+        }
+        return volume;
+    }
+
+    /** {@code chlorine} kg on the oil carriers of {@code moles} in PTB, as the Contents' salt row states it; NaN where the standard volume is none. */
+    public static double ptb(Axis axis, double chlorine, double[] moles) {
+        double volume = standardVolume(axis, moles);
+        return volume > 0 ? chlorine / volume / CHLORINE_PER_PTB : Double.NaN;
+    }
+
     /** The readings of {@code stock} on {@code axis}; null where it holds no moles, or neither an oil liquid nor free water above {@link #TRACE}. */
     public static @Nullable Reading of(Axis axis, Stock stock) {
         var model = axis.tags();
@@ -111,18 +133,11 @@ public final class StockContents {
         if (!oil && !wet) return null;
         boolean stated = stock.tags() != null;
         var held = stated ? stock.tags() : model.defaults(moles);
-        double oilKg = 0, standardVolume = 0;
-        boolean standard = true;
-        for (int c = 0; c < moles.length; c++) {
-            if (!axis.oil()[c]) continue;
-            double kg = amount(moles[c]) * model.molarMassAt(c);
-            oilKg += kg;
-            double rho = axis.standardDensity()[c];
-            if (rho > 0 && Double.isFinite(rho)) standardVolume += kg / rho;
-            else if (kg > 0) standard = false;
-        }
+        double oilKg = 0;
+        for (int c = 0; c < moles.length; c++) if (axis.oil()[c]) oilKg += amount(moles[c]) * model.molarMassAt(c);
         boolean basis = oil && oilKg > 0 && Double.isFinite(oilKg);
-        double volume = standard ? standardVolume : stock.oilLiquidVolume();
+        double standardVolume = standardVolume(axis, moles);
+        double volume = Double.isNaN(standardVolume) ? stock.oilLiquidVolume() : standardVolume;
         double chlorine = sum(axis, held, axis.salt()) + sum(axis, held, axis.hydrolysable());
         double salt = !basis || axis.salt() < 0 || !(volume > 0) ? Double.NaN : chlorine / volume / CHLORINE_PER_PTB;
         double ph = wet ? ph(axis, held, moles, stock.aqueousWaterKg(), stock.kw()) : Double.NaN;

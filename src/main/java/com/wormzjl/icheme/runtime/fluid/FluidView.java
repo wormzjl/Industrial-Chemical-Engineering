@@ -292,12 +292,12 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     /**
      * A desalter's readings (batch 2026-11-16-solute-reaction-system, WP6 P4; the owner's pick A): whether its field's store
      * is powered, whether gas stands between its grids (the field shorts), and over the last slice the wash water's share of
-     * the oil that entered by mass, the salt that entered and left with the oil (PTB) and the share removed, each null where
+     * the oil that entered by mass (kg/kg, above 1 where more water than oil came), the salt that entered and left with the oil (PTB) and the share removed, each null where
      * not known (no salt law yet, or nothing entered). Display data: no protocol number.
      */
     public record Desalter(boolean powered,boolean gas,Double wash,Double saltIn,Double saltOut,Double removed) {
         public Desalter {
-            if(!share(wash)||!share(removed)||saltIn!=null&&!(saltIn>=0&&Double.isFinite(saltIn))||saltOut!=null&&!(saltOut>=0&&Double.isFinite(saltOut)))
+            if(wash!=null&&!(wash>=0&&Double.isFinite(wash))||!share(removed)||saltIn!=null&&!(saltIn>=0&&Double.isFinite(saltIn))||saltOut!=null&&!(saltOut>=0&&Double.isFinite(saltOut)))
                 throw new IllegalArgumentException("Invalid desalter presentation");
         }
         /** Whether its field holds: its store powered and no gas between its grids. */

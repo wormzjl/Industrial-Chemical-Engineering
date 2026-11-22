@@ -27,14 +27,14 @@ import static org.junit.jupiter.api.Assertions.*;
  * mechanism cell (3A) and a reacting unit's Reactions group (4A), on the sample crude unit with the medium crude's contents.
  */
 final class CrudePagesTest {
-    /** The sample with its crude feed stating the medium crude and the assay's hydrolysable chloride (WP8c's sample). */
+    /** The sample with its crude feed stating the bundled medium crude's chloride: 91 mg/kg, 0.1667 of it hydrolysable (the `salt` and `hydrolysable_chloride` targets, as Cl). */
     static Flowsheet crudeSample() {
         var sheet = SheetFixture.sample();
         var streams = new ArrayList<Flowsheet.Stream>();
         for (var s : sheet.streams()) {
             if (s.id().equals("CRUDE")) {
                 var f = s.feed();
-                var crude = new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("hydrolysable_chloride", 91e-6 * .1667));
+                var crude = new Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(), Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667));
                 s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), crude), s.route(), s.unknown());
             }
             streams.add(s);
@@ -91,6 +91,15 @@ final class CrudePagesTest {
         System.out.println(line);
         // The hydrolysable chloride is the file's target, 91 mg/kg x 0.1667, as Cl.
         assertEquals("15.2", door.values().get("crude/hydrolysable_chloride"));
+        // Salt is the Contents' PTB of both chloride tags: 45.7 for the bundled medium crude (38.1 of it the salt tag's).
+        assertEquals("45.7", door.values().get("crude/salt"));
+        // Typing that 45.7 writes back the same two tags: the salt target to the shown digits, the hydrolysable target held.
+        var axis = StreamContents.axis(SheetFixture.FLUIDS.model());
+        var feed = Samples.CRUDE.sheet().streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed();
+        var salt = CrudeEntries.entries(axis).stream().filter(e -> e.name().equals("salt")).findFirst().orElseThrow();
+        var typed = CrudeEntries.typed(axis, feed.crude(), moles(feed), salt, 45.7);
+        assertEquals(91e-6 * (1 - .1667), typed.targets().get("salt"), .2e-6, "the salt target, to the 0.1 PTB shown (0.2 mg/kg)");
+        assertEquals(91e-6 * .1667, typed.targets().get("hydrolysable_chloride"), 0, "the hydrolysable target held");
         SimulatorColumnsTest.assertDoorFits(texts.measure, door, "the crude feed's door");
         // A feed that states no crude: a key that states one, and no entry.
         var plain = StreamDoors.door(Samples.PLAIN.context(texts), "CRUDE", new Door.View());
