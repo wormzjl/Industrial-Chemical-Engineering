@@ -17,6 +17,7 @@ import com.wormzjl.icheme.science.flowsheet.WiredUnit;
 import com.wormzjl.icheme.science.fluid.network.DesalterField;
 import com.wormzjl.icheme.science.fluid.network.Separation;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.solute.Desalting;
 
 import java.util.List;
 
@@ -109,6 +110,17 @@ public final class DesalterUnit implements UnitModel {
                     thermo.model().particles(held.tags(), held.amountsView()));
             report.reading("settling_water", numbers[0]);
             report.reading("settling_oil", numbers[1]);
+            // WP6 P5b: the salt law at entry on the oil that entered, at the unit's own N. A desalter's brine drop is its water
+            // drop (FIELD and NO_FIELD), and the law's area and flow are the oil layer's as Separation.numbers takes them, so
+            // the law's v_s A / Q is numbers[0]; it is passed as the law's speed over a unit area and flow.
+            var removal = Double.isFinite(numbers[0]) ? Desalting.removal(numbers[0], 1, 1, washRatio(thermo, held)) : Desalting.Removal.NONE;
+            var landed = land(thermo, oil, water, removal);
+            oil = landed.oil();
+            water = landed.brine();
+            report.reading("chloride_in", landed.in());
+            report.reading("chloride_removed", landed.removed());
+            // The share of the chloride that entered on the oil which left with the brine; none where no salt entered (the door's empty Removed).
+            if (landed.in() > 0) report.reading("salt_removed", landed.removed() / landed.in());
             double waterInOil = Separation.carried(numbers[0], qWater, qOil), oilInWater = Separation.carried(numbers[1], qOil, qWater);
             report.reading("water_in_oil", waterInOil);
             report.reading("oil_in_water", oilInWater);
@@ -121,12 +133,55 @@ public final class DesalterUnit implements UnitModel {
         }));
     }
 
-    /** The free water over the oil a vessel holds, by mass, %: the wash water's share. 0 with no oil. */
+    /** The wash water's share of the oil, %: {@link #washRatio} in per cent. */
     static double wash(FlowThermo thermo, FlowStream held) {
+        return 100 * washRatio(thermo, held);
+    }
+
+    /**
+     * The salt law's {@code W} on what entered ({@code SaltEntry.plan}'s form): the free (aqueous) water's mass over the oil
+     * phase's, its water left out, kg/kg. 0 with no oil.
+     */
+    static double washRatio(FlowThermo thermo, FlowStream held) {
         var state = held.state();
         if (state == null) return 0;
-        double oil = thermo.model().phaseMass(state, FluidThermodynamics.OIL), water = thermo.model().phaseMass(state, FluidThermodynamics.AQUEOUS);
-        return oil > 0 ? 100 * water / oil : 0;
+        var mw = thermo.model().molecularWeights();
+        int water = mw.length - 1, oilSlot = state.slot(FluidThermodynamics.OIL), aqueous = state.slot(FluidThermodynamics.AQUEOUS);
+        double oil = 0, free = aqueous < 0 ? 0 : state.amountsView(aqueous)[water] * mw[water];
+        if (oilSlot >= 0) for (int c = 0; c < water; c++) oil += state.amountsView(oilSlot)[c] * mw[c];
+        return oil > 0 ? free / oil : 0;
+    }
+
+    /**
+     * The oil and the brine after the salt law, with the chlorine-bearing tags' kg/s that entered on the oil and that left it:
+     * {@code salt} and {@code hydrolysable_chloride} on each oil carrier lose {@code removal}'s shares and the brine's water
+     * gains them, kg for kg, as the world lands them ({@code TagTransport}).
+     */
+    record Landed(FlowStream oil, FlowStream brine, double in, double removed) {
+    }
+
+    static Landed land(FlowThermo thermo, FlowStream oil, FlowStream brine, Desalting.Removal removal) {
+        var axis = thermo.tagModel();
+        int water = axis.water(), salt = axis.indexOf("salt"), hydrolysable = axis.indexOf("hydrolysable_chloride");
+        if (oil.empty() || oil.tags() == null) return new Landed(oil, brine, 0, 0);
+        double[][] kg = oil.tags().kg();
+        double in = 0, removed = 0;
+        double[] moved = new double[kg.length];
+        for (int t : new int[]{salt, hydrolysable}) {
+            if (t < 0) continue;
+            double share = t == salt ? removal.salt() : removal.hydrolysable();
+            for (int c = 0; c < water; c++) {
+                in += kg[t][c];
+                double gone = share * kg[t][c];
+                kg[t][c] -= gone;
+                moved[t] += gone;
+            }
+            removed += moved[t];
+        }
+        if (!(removed > 0) || brine.empty()) return new Landed(oil, brine, in, 0);
+        double[][] gained = brine.tags() == null ? new double[kg.length][axis.carrierCount()] : brine.tags().kg();
+        for (int t = 0; t < kg.length; t++) gained[t][water] += moved[t];
+        return new Landed(oil.withTags(axis.set(kg)), brine.withTags(axis.set(gained)), in, removed);
     }
 
     /** {@code own} less its share {@code lost}, with {@code gained} of {@code other}: one outlet's stream. Amounts, enthalpy, solids and tags each add. */

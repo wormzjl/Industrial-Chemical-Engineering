@@ -20,7 +20,9 @@ final class DesalterDoor {
         r.group("pressure", r.choice("pressure_mode", "inlet", "inlet", "set"),
                 r.text("pressure_mode", "inlet").equals("set") ? r.entry("pressure", x.text("door.pressure"), UnitDoors.Quantity.PRESSURE) : r.entry("drop", x.text("door.drop"), UnitDoors.Quantity.PRESSURE));
         r.readings(Door.meter(x.text("door.wash"), r.reading("wash", 1, 1), "%"), Door.meter(x.text("door.settling"), r.reading("settling_water", 1, 1), ""),
-                Door.meter(x.text("door.power"), r.reading("power", 1e3, 1), "kW"), Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()));
+                Door.meter(x.text("door.power"), r.reading("power", 1e3, 1), "kW"), Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()),
+                // WP6 P5b: the world's Desalting words (gui.icheme.fluid.desalt_*); empty where no salt entered.
+                Door.meter("desalt_removed", x.t().get("fluid.desalt_removed"), r.reading("salt_removed", .01, 1), "%"));
     }
 
     /** A size in metres: the plain entry with its unit. */
