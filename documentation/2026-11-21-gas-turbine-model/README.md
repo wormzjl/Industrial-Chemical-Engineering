@@ -46,3 +46,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Added three variable-stator rings and a linked compressor drive in the heavy-frame preview. Checked the exported layout and injector orientation.
 - 2026-11-22. Compared the six smaller compressors with Solar, Siemens Energy and GE references and recorded proposed casing profiles and guide-vane details.
 - 2026-11-22. Compiled the six smaller compressor profiles in an offline overlay and drew same-scale elevations, before-and-after views and both exhaust options.
+- 2026-11-22. Matched the round exhaust outlet to the turbine casing finish and labelled the offline drawings by MW duty.

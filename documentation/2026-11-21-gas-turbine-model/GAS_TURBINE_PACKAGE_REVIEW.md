@@ -170,3 +170,9 @@ The six smaller ratings use the [case profiles in the model plan](GAS_TURBINE_MO
 The offline source compiled and was exported for both routes and both detail levels. The comparison of 32 exported views found matching visible bounds and process and shaft coordinates. The eight HD‑130 and HD‑300 meshes match the previous heavy-frame preview. Compared with the earlier model, the six smaller previews add 32–358 faces at Normal and 32–202 at Low. Narrow service tubing accounts for 180 of the additional faces on AE‑35 at Normal and 88 at Low. These counts describe the preview mesh. The model suite and the game client are reserved for the owner's checks.
 
 The elevation sheet compares all six ratings at one scale. The close-up sheet pairs the previous casing with the revised Normal and Low meshes. The package sheet shows IND‑5 and AE‑50 with Direct stack and Heat recovery. The images and source overlay are in `tmp/gas-turbine-small-compressor-preview/`.
+
+### Exhaust outlet finish and drawing labels
+
+The short circular sleeve passes turbine exhaust from the diffuser to the rectangular duct. Use the same casing material and finish on the circular sleeve and the turbine body. The adapter plate and rectangular duct retain their separate finishes.
+
+The revised offline drawings identify each rating by rated shaft duty in MW. The 50 MW heat-recovery close-up compares the outlet finish from the same viewpoint. Across the 32 exports for all ratings, both exhaust routes and both detail levels, only the outlet sleeve material changed. Mesh vertices, face counts and exported connections matched the preceding preview.
