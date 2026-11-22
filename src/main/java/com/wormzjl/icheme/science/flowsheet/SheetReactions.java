@@ -57,7 +57,11 @@ public final class SheetReactions {
      * not on a sheet.
      */
     public static List<Reaction> heldBack(FlowThermo thermo, Reaction.Site site) {
-        var catalog = thermo.catalog();
+        return heldBack(thermo.catalog(), site);
+    }
+
+    /** {@link #heldBack(FlowThermo, Reaction.Site)} on {@code catalog} (a page reads it with no {@link FlowThermo}); none without one. */
+    public static List<Reaction> heldBack(@Nullable com.wormzjl.icheme.science.material.MaterialCatalog catalog, Reaction.Site site) {
         if (catalog == null) return List.of();
         return catalog.reactions().stream().filter(r -> r.sites().contains(site)
                 && (r.law() instanceof Reaction.Cracking || r.law() instanceof Reaction.ThresholdDeposit || r.law() instanceof Reaction.Equilibrium)).toList();

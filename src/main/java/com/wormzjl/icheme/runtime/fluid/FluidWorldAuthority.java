@@ -1044,33 +1044,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** A solid still's slot changed: its pot's island reads the fire again at its next slice (a wake, no solve). */
     void stillFuelChanged(long pot){owned();data.setDirty();Long island=registry.owner(pot);if(island!=null)runtime.coordinator().controlsMoved(List.of(island));}
     /** The network package's formulas (atoms of C, H, N, O, S) in {@code model}'s conserved order, by component name. */
-    static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model) {
-        String id=com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog);
-        var values=catalog.formulas(id);var names=catalog.conservedComponents(id);
-        var out=new double[model.componentCount()][];var components=model.components();
-        for(int c=0;c<out.length;c++){int i=names.indexOf(components.get(c));out[c]=i<0?new double[MaterialCatalog.FORMULA_ELEMENTS.size()]:values[i];}
-        return out;
-    }
-    /**
-     * The stock readings' axis of {@code model} (WP9 P1): its tag model, the package's formulas and standard liquid densities
-     * in its conserved order, by component name; null where the catalog cannot give them.
-     */
-    /**
-     * Package {@code packageId}'s standard liquid densities, kg/m³, in its conserved order: each property record's
-     * {@code standard_liquid_density_kg_per_m3} (at its standard temperature, 60 °F for the cuts), NaN for the water.
-     */
-    static double[] standardLiquidDensities(MaterialCatalog catalog,String packageId) {
-        var p=catalog.requirePackage(packageId);var names=catalog.conservedComponents(packageId);var out=new double[names.size()];
-        for(int k=0;k<names.size()-1;k++)out[k]=p.properties().get(p.components().indexOf(names.get(k))).density();
-        out[out.length-1]=Double.NaN;
-        return out;
-    }
+    static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.formulas(catalog,model);}
+    /** {@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#standardLiquidDensities}. */
+    static double[] standardLiquidDensities(MaterialCatalog catalog,String packageId){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.standardLiquidDensities(catalog,packageId);}
+    /** The stock readings' axis of {@code model} ({@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#contents}); null where the catalog cannot give them. */
     static com.wormzjl.icheme.science.solute.StockContents.Axis contentsAxis(MaterialCatalog catalog,FluidThermodynamics model) {
         try {
-            String id=com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog);
-            var names=catalog.conservedComponents(id);var components=model.components();
-            var densities=onModel(standardLiquidDensities(catalog,id),names,components,Double.NaN);
-            return com.wormzjl.icheme.science.solute.StockContents.Axis.of(model.tagModel(),formulas(catalog,model),densities);
+            return com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(catalog,model);
         } catch(RuntimeException failure) {
             IChemE.LOGGER.error("contents status=AXIS_OFF detail={}",String.valueOf(failure));
             return null;

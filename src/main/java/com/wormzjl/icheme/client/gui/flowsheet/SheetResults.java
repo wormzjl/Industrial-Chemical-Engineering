@@ -47,6 +47,18 @@ public record SheetResults(Flowsheet sheet, FlowsheetRun run) {
         return Double.NaN;
     }
 
+    /** Every reading of a unit, its own report's first, then its parts' in the run's order (a key the first holds stays its). */
+    public java.util.Map<String, Double> readings(String unit) {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        var whole = run.reports().get(unit);
+        if (whole != null) out.putAll(whole.readings());
+        for (var id : ids(unit)) {
+            var report = run.reports().get(id);
+            if (report != null) report.readings().forEach(out::putIfAbsent);
+        }
+        return out;
+    }
+
     /** A reading of one part, {@code unit/part}, or NaN. */
     public double part(String unit, String part, String key) {
         var report = run.reports().get(unit + "/" + part);
