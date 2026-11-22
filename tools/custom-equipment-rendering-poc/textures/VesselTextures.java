@@ -10,6 +10,7 @@ import java.io.File;
  *   not be visually presented"; batch 2026-11-15-equipment-visual-design, RELIEF_SPRITES_PLAN.md).</li>
  *   <li>vessel_head.png 64x64: a pressed head, seamless, without its tangent line weld (the same rule).</li>
  *   <li>vessel_support.png 32x32: 2 m of painted support steel, darker, plain.</li>
+ *   <li>painted_shell.png and painted_head.png 128x128: 4 m of neutral satin paint, at the same texel scale as laid pipe.</li>
  *   <li>equipment_*.png (process equipment task 2026-10-16), one per remaining Mesh.Material: 32x32 for 1 m of pipe and
  *   flange, 16x16 for the other 1 m parts (opening, grating, handrail, steelwork, machine, motor, actuator, feed, drain).
  *   The cladding sprites, with their band straps, are written by tools/pbr-textures/equipment_textures.py since
@@ -52,6 +53,7 @@ public class VesselTextures {
      * mean shows the paint itself ({@code Paint.SPRITE_VALUE} must match).
      */
     static final double NEUTRAL = 236;
+    private static final int SATIN_SIZE = 128;
 
     /**
      * A painted metal surface, light and neutral for the tint (owner requests 2026-10-16: "a bit more shiny & metallic",
@@ -76,20 +78,50 @@ public class VesselTextures {
         return v << 16 | v << 8 | v;
     }
 
-    /** The painted shell: the painted metal, seamless. */
+    /** The rolled shell has short axial grain. */
     static BufferedImage paintedShell() {
-        var image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
-        for (int y = 0; y < 64; y++)
-            for (int x = 0; x < 64; x++) image.setRGB(x, y, grey(metal(x, y, 64, 25, 1, 1)));
+        return satinSheet(25, 12);
+    }
+
+    /** The pressed head uses more even grain for the different projection faces. */
+    static BufferedImage paintedHead() {
+        return satinSheet(26, 29);
+    }
+
+    /** Combine grain at several scales and keep the tint's neutral mean. Lighting supplies the sheen. */
+    private static BufferedImage satinSheet(int seed, int brushRows) {
+        var image = new BufferedImage(SATIN_SIZE, SATIN_SIZE, BufferedImage.TYPE_INT_RGB);
+        var grain = new double[SATIN_SIZE][SATIN_SIZE];
+        double total = 0;
+        for (int y = 0; y < SATIN_SIZE; y++) {
+            for (int x = 0; x < SATIN_SIZE; x++) {
+                double u = (x + .5) / SATIN_SIZE;
+                double v = (y + .5) / SATIN_SIZE;
+                double tone = 2.8 * tileNoise(u, v, 7, 7, seed)
+                        + 4.4 * tileNoise(u, v, 36, brushRows, seed + 1)
+                        + 2.1 * tileNoise(u, v, 51, 48, seed + 2)
+                        + 1.3 * (2 * hash(x, y, seed + 3) - 1);
+                grain[y][x] = tone;
+                total += tone;
+            }
+        }
+        double mean = total / (SATIN_SIZE * SATIN_SIZE);
+        for (int y = 0; y < SATIN_SIZE; y++)
+            for (int x = 0; x < SATIN_SIZE; x++) image.setRGB(x, y, grey(grain[y][x] - mean));
         return image;
     }
 
-    /** The painted head: pressed, seamless. */
-    static BufferedImage paintedHead() {
-        var image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
-        for (int y = 0; y < 64; y++)
-            for (int x = 0; x < 64; x++) image.setRGB(x, y, grey(metal(x, y, 64, 26, 1, 1)));
-        return image;
+    /** Smooth interpolation on a lattice that wraps in both texture directions. */
+    private static double tileNoise(double u, double v, int columns, int rows, int seed) {
+        double x = u * columns, y = v * rows;
+        int left = (int) x, top = (int) y;
+        int right = (left + 1) % columns, bottom = (top + 1) % rows;
+        double fx = x - left, fy = y - top;
+        fx = fx * fx * (3 - 2 * fx);
+        fy = fy * fy * (3 - 2 * fy);
+        double upper = (1 - fx) * hash(left, top, seed) + fx * hash(right, top, seed);
+        double lower = (1 - fx) * hash(left, bottom, seed) + fx * hash(right, bottom, seed);
+        return 2 * ((1 - fy) * upper + fy * lower) - 1;
     }
 
     /** A painted part without seams: steel under a semi-gloss coat, its grain and streaks scaled. */
@@ -110,7 +142,7 @@ public class VesselTextures {
             for (int x = 0; x < w; x++) {
                 double angle = Math.PI * (x + .5) / w - Math.PI / 2, light = .55 + .45 * Math.max(0, Math.cos(angle + .5));
                 for (int y = 0; y < h; y++) {
-                    int texel = shell.getRGB(x % 64, y % 64) & 0xFF, rgb = 0;
+                    int texel = shell.getRGB(x % shell.getWidth(), y % shell.getHeight()) & 0xFF, rgb = 0;
                     for (int c = 0; c < 3; c++) {
                         double tint = Math.min(255, paints[p][c] * 255 / NEUTRAL);
                         rgb = rgb << 8 | clamp(texel * tint / 255 * light);

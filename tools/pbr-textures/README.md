@@ -93,9 +93,10 @@ cp tmp/relief-sprites/sprites/*.png src/main/resources/assets/icheme/textures/bl
 
 `ReflectionClassTest` (client/model) checks every plain `_flat_s` against the finish table, every `_flat` against its
 sprite and the specular channels of both cladding variants.
-The shell model JSON names each as `<material>_flat`, so a shader pack (with `pbr_textures` on) lights them from the maps. The shell seams are gone from
-`vessel_shell`, `painted_shell`, `vessel_head` and `painted_head` (`VesselTextures`, owner 2026-11-15: no weld seams);
-those sprites have no relief and no flat variant.
+The shell model JSON names each as `<material>_flat`, so a shader pack (with `pbr_textures` on) lights them from the maps.
+`painted_shell` and `painted_head` use seamless 128 × 128 satin grain at 32 texels/m with no plate or weld lines.
+`VesselTextures.java` writes their albedos. Regenerate the three flat companions after copying each revised base sprite
+into the texture directory. The unpainted fallback sprites `vessel_shell` and `vessel_head` have no flat variant.
 
 ### Placed pipe finishes
 
