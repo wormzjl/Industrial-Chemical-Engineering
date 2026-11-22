@@ -266,7 +266,7 @@ class MaterialSoluteTest {
         // A content block that states sulfur overrides the corrosion alias on that cut alone.
         var stated=MaterialCatalog.parse(changed(cut,o->o.getAsJsonObject("content").addProperty("sulfur",.05)));
         var names=stated.conservedComponents(WORLD);var row=stated.contentProfile(WORLD)[stated.tagIndex("sulfur")];
-        assertEquals(.05,row[names.indexOf("crude_pc12")]);assertEquals(.0446063,row[names.indexOf("crude_pc11")],1e-15);
+        assertEquals(.05,row[names.indexOf("crude_pc12")]);assertEquals(.0375187,row[names.indexOf("crude_pc11")],1e-15);
     }
 
     // ---------------- the sum bound on resins and asphaltenes (WP3b) ----------------

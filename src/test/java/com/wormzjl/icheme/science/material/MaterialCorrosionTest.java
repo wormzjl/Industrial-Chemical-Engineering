@@ -18,10 +18,11 @@ class MaterialCorrosionTest {
     private static final String WORLD="icheme:refinery";
     private static final String CUT="properties/crude_pc12.json";
     /**
-     * The forms of tools/fouling-corrosion/cut-forms.mjs (corrosion-form-r2), cuts 01 to 12: sulfur
-     * 6.11123 * max(0, (theta - 430) / 670) ^ 1.5 wt%, acid number 0.81997 * exp(-((theta - 740) / 150) ^ 2) mg KOH/g.
+     * The forms of tools/fouling-corrosion/cut-forms.mjs (corrosion-form-r3), cuts 01 to 12: sulfur
+     * 4.50188 * (max(0, (theta - 455) / 645) + 0.035 * (theta - 200) / 900) wt%, acid number
+     * 0.81997 * exp(-((theta - 740) / 150) ^ 2) mg KOH/g.
      */
-    private static final double[] SULFUR={0,0,.000876489,.125816,.347473,.633805,.971846,1.45257,2.23997,3.28733,4.46063,5.74758},
+    private static final double[] SULFUR={.0231906,.0319613,.0405882,.225862,.574586,.923939,1.27284,1.70517,2.32092,3.0364,3.75187,4.46734},
             ACID={.000510497,.00280356,.0120443,.0409523,.113505,.255031,.463292,.724032,.780884,.372902,.0732088,.00590871},
             FOULING={0,0,0,0,0,.0005,.0005,.0005,.0005,.0005,.0018,.0018};
     /** Whole-crude sulfur and acid number of each assay: its content block's targets. */
@@ -36,8 +37,9 @@ class MaterialCorrosionTest {
         for(int i=0;i<12;i++) {
             var c=catalog.corrosion(WORLD,cut(i)).orElseThrow(()->new AssertionError("no corrosion record"));
             assertEquals(SULFUR[i],c.sulfurMassPercent(),cut(i));assertEquals(ACID[i],c.acidNumber(),cut(i));assertEquals(FOULING[i],c.fouling(),cut(i));
-            assertTrue(c.estimated(),cut(i));assertEquals("corrosion-form-r2",c.revision(),cut(i));
+            assertTrue(c.estimated(),cut(i));assertEquals("corrosion-form-r3",c.revision(),cut(i));
             assertTrue(c.source().contains("tools/fouling-corrosion/cut-forms.mjs"),cut(i));
+            assertTrue(c.sulfurMassPercent()>0,cut(i)+": every cut holds some sulfur");
             if(i>0)assertTrue(c.sulfurMassPercent()>=SULFUR[i-1]&&c.fouling()>=FOULING[i-1],"sulfur and fouling rise with the cut");
         }
         // The acid number peaks in the vacuum gas oil (crude_pc09) and falls on both sides.

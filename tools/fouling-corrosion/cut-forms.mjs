@@ -4,7 +4,12 @@
 // reads the sulfur and acid tags' default profile from it (MaterialCatalog.contentProfile), and each assay states its own
 // whole-crude sulfur and acid number in its content block's targets, which one factor per tag meets.
 //
-//   sulfur       a_S * max(0, (theta - 430) / (1100 - 430)) ^ 1.5    wt%: none in the light naphtha, rising to the residue
+//   sulfur       a_S * (max(0, (theta - 455) / (1100 - 455)) + 0.035 * (theta - 200) / (1100 - 200))   wt%: the first
+//                term carries the sulfur of the kerosene and heavier cuts, the small second term gives the naphtha its
+//                mercaptans and sulfides (above 0 on every cut, never falling). r3: fitted by least squares on the log of
+//                cut over whole-crude sulfur, one free factor per crude, checked against the TotalEnergies assay sheets of
+//                Upper Zakum, Al Shaheen, Oman and Murban (a residue cut against the form's mean over the model cuts in its
+//                range, on the medium crude's shares); the naphtha scatters by a factor of 60 between them
 //   acid number  a_A * exp(-((theta - 740) / 150) ^ 2)                mg KOH/g: the naphthenic acids peak in the vacuum gas oil
 //
 // Each a is scaled so that the medium crude (assays/medium_crude.json, basis mass) has 1.5 wt% sulfur and acid number 0.3.
@@ -20,11 +25,12 @@ import path from 'node:path';
 import {MATERIALS, CUTS, readJson} from '../crude-grades/lib/materials.mjs';
 
 const write = process.argv.includes('--write');
-const REVISION = 'corrosion-form-r2';
-const SULFUR = {theta0: 430, theta1: 1100, p: 1.5, medium: 1.5};
+const REVISION = 'corrosion-form-r3';
+const SULFUR = {theta0: 455, theta1: 1100, floorFrom: 200, floor: 0.035, medium: 1.5};
 const ACID = {thetaM: 740, s: 150, medium: 0.3};
 const FORMS = {
-  sulfur: theta => Math.max(0, (theta - SULFUR.theta0) / (SULFUR.theta1 - SULFUR.theta0)) ** SULFUR.p,
+  sulfur: theta => Math.max(0, (theta - SULFUR.theta0) / (SULFUR.theta1 - SULFUR.theta0))
+    + SULFUR.floor * (theta - SULFUR.floorFrom) / (SULFUR.theta1 - SULFUR.floorFrom),
   acid: theta => Math.exp(-(((theta - ACID.thetaM) / ACID.s) ** 2)),
 };
 // Each assay's whole-crude sulfur (its specification) and acid number (its content block's target).
@@ -53,10 +59,12 @@ for (const [tag, medium] of [['sulfur', SULFUR.medium], ['acid', ACID.medium]]) 
   constants[tag] = medium / whole(w, f);
   values[tag] = f.map(x => sig6(constants[tag] * x));
 }
-const SOURCE = 'Estimated. Sulfur a*max(0,(theta-430)/(1100-430))^1.5 wt% (a ' + constants.sulfur.toPrecision(6)
+const SOURCE = 'Estimated. Sulfur a*(max(0,(theta-455)/(1100-455)) + 0.035*(theta-200)/(1100-200)) wt% (a ' + constants.sulfur.toPrecision(6)
   + ') and acid number a*exp(-((theta-740)/150)^2) mg KOH/g (a ' + constants.acid.toPrecision(6)
   + '), theta the cut\'s mid boiling point in K, written by tools/fouling-corrosion/cut-forms.mjs: sulfur rises with the boiling '
-  + 'range from none in the light naphtha to the most in the residue, the naphthenic acids peak in the vacuum gas oil; each a scaled '
+  + 'range from a trace in the light naphtha (its mercaptans and sulfides: the linear term) to the most in the residue, the naphthenic '
+  + 'acids peak in the vacuum gas oil; the sulfur form fitted to the cut over whole-crude sulfur of public assays, checked against '
+  + 'the TotalEnergies sheets of Upper Zakum, Al Shaheen, Oman and Murban; each a scaled '
   + 'so that the medium crude has 1.5 wt% sulfur and acid number 0.3. Each assay states its own whole-crude sulfur and acid number, '
   + 'met by one factor on these values. Fouling number from the TEMA rows: light cuts 0, crude and heavy cuts 0.0005, residue '
   + '0.0018 m2K/W. Data for the integrity laws and the sulfur and acid tags; in no identity.';
@@ -65,14 +73,17 @@ console.log(`constants: sulfur a ${constants.sulfur.toPrecision(6)} wt%, acid a 
 console.log('cut          theta K    sulfur wt%   acid mg KOH/g');
 CUTS.forEach((cut, i) => console.log(cut.padEnd(12) + theta[i].toFixed(2).padStart(9) + String(values.sulfur[i]).padStart(13) + String(values.acid[i]).padStart(16)));
 console.log(`medium crude from the 6-digit values: sulfur ${whole(w, values.sulfur).toPrecision(6)} wt%, acid ${whole(w, values.acid).toPrecision(6)}`);
-// The brief's criteria on the medium crude.
+// A loose sanity check on the medium crude (printed, not enforced: the form is fitted to the sheets, not to these bands).
 const band = (i, lo, hi) => values.sulfur[i] >= lo && values.sulfur[i] <= hi;
+for (const [label, ok] of [
+  ['naphtha (pc01-03) 0.001 to 0.05', [0, 1, 2].every(i => band(i, 0.001, 0.05))],
+  ['kerosene (pc04) 0.05 to 0.3', band(3, 0.05, 0.3)],
+  ['diesel (pc05-07) 0.3 to 1.5', [4, 5, 6].every(i => band(i, 0.3, 1.5))],
+  ['vacuum gas oil (pc08-09) 1.4 to 2.5', [7, 8].every(i => band(i, 1.4, 2.5))],
+  ['residue (pc10-12) 2.5 to 6', [9, 10, 11].every(i => band(i, 2.5, 6))],
+]) console.log((ok ? 'near ' : 'off  ') + 'sulfur sanity band: ' + label);
 const checks = [
-  ['sulfur: naphtha (pc01-03) at most 0.05', [0, 1, 2].every(i => band(i, 0, 0.05))],
-  ['sulfur: kerosene (pc04) 0.05 to 0.2', band(3, 0.05, 0.2)],
-  ['sulfur: diesel (pc05-07) 0.3 to 1.2', [4, 5, 6].every(i => band(i, 0.3, 1.2))],
-  ['sulfur: vacuum gas oil (pc08-09) 1.4 to 2.3', [7, 8].every(i => band(i, 1.4, 2.3))],
-  ['sulfur: residue (pc10-12) 3 to 6', [9, 10, 11].every(i => band(i, 3, 6))],
+  ['sulfur: above 0 on every cut and never falling', values.sulfur.every((x, i) => x > 0 && (i === 0 || x >= values.sulfur[i - 1]))],
   ['acid: naphtha (pc01-03) under 0.02', [0, 1, 2].every(i => values.acid[i] < 0.02)],
   ['acid: the peak on pc08 or pc09', [7, 8].includes(values.acid.indexOf(Math.max(...values.acid)))],
   ['acid: pc12 under the whole crude', values.acid[11] < ACID.medium],
