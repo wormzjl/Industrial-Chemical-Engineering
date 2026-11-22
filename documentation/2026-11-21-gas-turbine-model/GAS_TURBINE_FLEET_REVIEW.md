@@ -1,0 +1,22 @@
+# Gas turbine model review across all ratings
+
+Reviewed 2026-11-22 using the native meshes from `1929cda71`, layout revision 13. The set covers 1.2, 5.7, 15, 30, 35, 50, 130 and 300 MW in both Direct stack and Heat recovery, at Normal and Low detail. The 32-sheet drawing book covers each variant with isometric, side, stack-end and top views. The close-ups show both detail levels around the stack joint and engine instrumentation.
+
+## Findings
+
+| Priority | Affected variants | Finding |
+| --- | --- | --- |
+| High | 300 MW, both exhaust layouts and detail levels. The stiffener interference also occurs at 130 MW. | The 73 mm sampling conduit takes a straight diagonal across the stack shoulder. At 300 MW the shell fully hides it for 0.62–0.69 m of vertical rise. At both heavy ratings the first two shoulder stiffeners also conceal the conduit where it crosses them. The run needs clearance around the shoulder, stiffeners and collar. See `TurbineExhaustDesign.instrumentRun`. |
+| High | 15, 30 and 35 MW Direct stack, both detail levels | The enlarged lower barrel now crosses the two duct feet at their original stations. The area of each foot inside the faceted shell above the anchor ring is 19.2 cm² at 15 MW, 10.0/5.3 cm² at 30 MW, and 11.7/6.6 cm² at 35 MW (Normal/Low). These intersections were absent before the barrel was widened. The 1.2, 5.7 and 50 MW direct barrel skins clear the feet. Locate the feet from the revised shell and duct geometry. See `TurbineExhaustDesign.buildAttached`. |
+| Medium | All eight Heat recovery ratings, both detail levels | The inlet loft ends at the raised deck, while the recovery case starts at the plinth. Both omit the face that would close the resulting 0.20 m strip beneath the duct opening across the casing width. Fit an end panel below the opening. See the recovery branch of `TurbineExhaustDesign.buildAttached`. |
+| Low | 130 and 300 MW, both exhaust layouts and detail levels | The ladder threshold sector and the adjacent ring-platform sectors each put brackets at their shared endpoints. There are 14 same-facing overlapping face pairs per export. The largest pair overlaps 0.060–0.102 m², depending on variant. Grating obscures part of that overlap from above. Let one sector draw each shared bracket. See `TurbineExhaustDesign.heavyStackAccess` and `Access.deck`. |
+| Low | All 32 variants | Four pairs of coplanar faces occur where the casing step annulus covers the end caps on the longitudinal ledges. The largest pair per variant overlaps 0.00119–0.00227 m². Trim the caps to the exposed region. See `PrimeMoverDesign.gasTurbine`. |
+
+## Confirmed across the set
+
+- Every compact heat-recovery stack housing meets the casing at full width and roof height. All 16 heat-recovery meshes are clear of the support caps that previously overlapped the roof.
+- The compact direct-stack duct panels meet the widened lower barrel. The shortest panel along the joint measures 0.100 m.
+- The instrument pickup bends and fittings were checked in the close-ups. The native tube-edge check confirmed the joins in both detail levels, with tube boundary rings limited to the ends buried in the fittings.
+- The 64 north, east, south and west placement records preserve the revision 12 envelope dimensions, fuel, steam and feedwater positions, shaft connections and stack-mouth coordinates.
+
+The drawing book, four overview sheets, four detail sheets and the offline geometry measurements are in `tmp/gas-turbine-fleet-review/`. The review is limited to the static model. In-game flicker and animation remain for the owner's checks. This review includes no production edits.

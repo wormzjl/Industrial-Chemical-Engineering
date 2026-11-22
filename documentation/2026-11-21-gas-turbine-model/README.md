@@ -8,6 +8,8 @@ The [gas turbine exterior design](GAS_TURBINE_MODEL_PLAN.md) maps the owner's fo
 
 The [gas turbine simulation plan](GAS_TURBINE_SIMULATION_PLAN.md) records the existing runtime and simulator laws, proposes the optional exhaust route and heat accounting, and gives a full-load screening point for every rating.
 
+The [model review across all ratings](GAS_TURBINE_FLEET_REVIEW.md) records the findings for both exhaust configurations and detail levels.
+
 The [implementation review](GAS_TURBINE_IMPLEMENTATION_REVIEW.md) records the committed runtime behavior, the owner's inlet wear correction and the verification limits.
 
 The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the current layouts and replaces the earlier separate-exhaust arrangement.
@@ -56,3 +58,4 @@ The [combined package review](GAS_TURBINE_PACKAGE_REVIEW.md) describes the curre
 - 2026-11-22. Widened and raised the compact stacks, corrected the steam arrow and injector branches, and installed a slotted shaft hood, gray supports and plain-metal mechanical covers. Recorded layout revision 12.
 - 2026-11-22. Rebuilt the instrument pickup elbows with joined sweeps and checked both detail levels across 32 exports.
 - 2026-11-22. Carried the heat-recovery casing's full width into the stack housing, widened the compact direct stack bases and removed the coplanar support caps. Recorded layout revision 13.
+- 2026-11-22. Reviewed all eight ratings across both exhaust layouts and both detail levels, with 32 drawing sheets and five geometry findings.
