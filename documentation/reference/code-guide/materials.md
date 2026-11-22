@@ -214,7 +214,7 @@ library added for other compounds moves no identity of a view without them. Assa
   `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil). Where a carrier's liquid is gone
   a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it.
   The `sulfur` and `acid` tags' default profile is each cut's `corrosion` block (`sulfur_mass_percent / 100`,
-  `acid_number * 1e-3`; `corrosion-form-r2`, smooth forms of the mid boiling point scaled to the medium crude,
+  `acid_number * 1e-3`; `corrosion-form-r3`, smooth forms of the mid boiling point scaled to the medium crude,
   `tools/fouling-corrosion/cut-forms.mjs`); each assay states its own whole-crude sulfur and acid number as targets.
 - A tag's burn product (WP9 P5): a `solutes` record's optional `burns_to` (`TagKind.BurnsTo`: a component id and its moles
   per mole of the tag's unit); absent, the air books nothing of it. The sulfur tag's is one sulfur dioxide (`sulfur-r2`).

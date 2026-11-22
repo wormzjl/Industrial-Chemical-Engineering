@@ -68,12 +68,12 @@
     "revision": "niosh-health-naphtha-r2"
   },
   "corrosion": {
-    "sulfur_mass_percent": 0.125816,
+    "sulfur_mass_percent": 0.225862,
     "acid_number": 0.0409523,
     "fouling": 0,
     "estimated": true,
-    "source": "Estimated. Sulfur a*max(0,(theta-430)/(1100-430))^1.5 wt% (a 6.11123) and acid number a*exp(-((theta-740)/150)^2) mg KOH/g (a 0.819970), theta the cut's mid boiling point in K, written by tools/fouling-corrosion/cut-forms.mjs: sulfur rises with the boiling range from none in the light naphtha to the most in the residue, the naphthenic acids peak in the vacuum gas oil; each a scaled so that the medium crude has 1.5 wt% sulfur and acid number 0.3. Each assay states its own whole-crude sulfur and acid number, met by one factor on these values. Fouling number from the TEMA rows: light cuts 0, crude and heavy cuts 0.0005, residue 0.0018 m2K/W. Data for the integrity laws and the sulfur and acid tags; in no identity.",
-    "revision": "corrosion-form-r2"
+    "source": "Estimated. Sulfur a*(max(0,(theta-455)/(1100-455)) + 0.035*(theta-200)/(1100-200)) wt% (a 4.50188) and acid number a*exp(-((theta-740)/150)^2) mg KOH/g (a 0.819970), theta the cut's mid boiling point in K, written by tools/fouling-corrosion/cut-forms.mjs: sulfur rises with the boiling range from a trace in the light naphtha (its mercaptans and sulfides: the linear term) to the most in the residue, the naphthenic acids peak in the vacuum gas oil; the sulfur form fitted to the cut over whole-crude sulfur of public assays, checked against the TotalEnergies sheets of Upper Zakum, Al Shaheen, Oman and Murban; each a scaled so that the medium crude has 1.5 wt% sulfur and acid number 0.3. Each assay states its own whole-crude sulfur and acid number, met by one factor on these values. Fouling number from the TEMA rows: light cuts 0, crude and heavy cuts 0.0005, residue 0.0018 m2K/W. Data for the integrity laws and the sulfur and acid tags; in no identity.",
+    "revision": "corrosion-form-r3"
   },
   "content": {
     "nitrogen": 0.0000178825,

@@ -246,7 +246,7 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 - The cuts' `corrosion.fouling` number is still read into `CorrosionStandard`, but nothing uses it since WP4s.
 - `Metallurgy` and `WallState.Stage` are saved by name later: append, never rename.
 - The crude cuts' `corrosion` sulfur and acid number are smooth forms of the cut's mid boiling point, scaled to the
-  medium crude (`corrosion-form-r2`, `tools/fouling-corrosion/cut-forms.mjs`): the static values a stock without contents
+  medium crude (`corrosion-form-r3`, `tools/fouling-corrosion/cut-forms.mjs`): the static values a stock without contents
   reads (its default profile). A stock with contents reads its tags; each assay meets its own sulfur and acid number by a
   factor on these values.
 - Facts are keyed by device identity. A layout refresh keeps the identity (`world.edit`), so the walls follow; a respec
