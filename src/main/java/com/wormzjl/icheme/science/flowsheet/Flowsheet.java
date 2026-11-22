@@ -144,8 +144,13 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
      *                ({@code EVEN}, salt and hydrolysable chloride) has no effect: such a tag has no profile
      * @param targets per tag spread evenly over the cuts, kg of tag per kg of the feed's oil (its hydrocarbons, the water left
      *                out), not negative (WP8b); placed as an assay's targets are; absent: none of the tag
+     * @param carriers per tag id, its contents on each carrier by component id, kg of tag per kg of the carrier, not negative
+     *                 (a pasted stream's own tags, the owner's 2026-11-22 "the copy function should copy tags as well"):
+     *                 placed exactly, ahead of the factors and targets, for the tags it states; such a tag takes no factor
+     *                 and no target. A tag stated with no carrier is none of it. Absent: none stated, as before the field
      */
-    public record Crude(String label, Map<String, Double> factors, JsonObject unknown, Map<String, Double> targets) {
+    public record Crude(String label, Map<String, Double> factors, JsonObject unknown, Map<String, Double> targets,
+                        Map<String, Map<String, Double>> carriers) {
         public Crude {
             Objects.requireNonNull(label, "label");
             factors = Collections.unmodifiableMap(new LinkedHashMap<>(factors));
@@ -154,7 +159,19 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
                 if (!(entry.getValue() >= 0) || !Double.isFinite(entry.getValue())) throw new IllegalArgumentException("Invalid crude factor " + entry.getKey());
             for (var entry : targets.entrySet())
                 if (!(entry.getValue() >= 0) || !Double.isFinite(entry.getValue())) throw new IllegalArgumentException("Invalid crude target " + entry.getKey());
+            var stated = new LinkedHashMap<String, Map<String, Double>>();
+            for (var tag : carriers.entrySet()) {
+                var row = new LinkedHashMap<>(tag.getValue());
+                for (var entry : row.entrySet())
+                    if (!(entry.getValue() >= 0) || !Double.isFinite(entry.getValue())) throw new IllegalArgumentException("Invalid crude content " + tag.getKey() + " on " + entry.getKey());
+                stated.put(tag.getKey(), Collections.unmodifiableMap(row));
+            }
+            carriers = Collections.unmodifiableMap(stated);
             Objects.requireNonNull(unknown, "unknown");
+        }
+
+        public Crude(String label, Map<String, Double> factors, JsonObject unknown, Map<String, Double> targets) {
+            this(label, factors, unknown, targets, Map.of());
         }
 
         public Crude(String label, Map<String, Double> factors, JsonObject unknown) {
@@ -221,6 +238,6 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
 
     private static @Nullable Feed copy(@Nullable Feed feed) {
         return feed == null ? null : new Feed(feed.temperature(), feed.pressure(), feed.amounts(), feed.solids().stream().map(s -> new Solid(s.material(), s.micrometres(), s.massFlow(), s.unknown().deepCopy())).toList(), feed.unknown().deepCopy(),
-                feed.crude() == null ? null : new Crude(feed.crude().label(), feed.crude().factors(), feed.crude().unknown().deepCopy(), feed.crude().targets()));
+                feed.crude() == null ? null : new Crude(feed.crude().label(), feed.crude().factors(), feed.crude().unknown().deepCopy(), feed.crude().targets(), feed.crude().carriers()));
     }
 }

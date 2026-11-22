@@ -404,18 +404,25 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                 if(c.carrier()>=components.size())continue;
                 var tags=new java.util.ArrayList<Tag>();
                 for(int t=0;t<model.tagCount();t++)if(c.at(t)>0)tags.add(new Tag(model.tags().get(t).id(),c.at(t)));
-                if(!tags.isEmpty()&&out.size()<MAX_CARRIERS)out.add(new Carrier(components.get(c.carrier()),tags.size()>MAX_TAGS?tags.subList(0,MAX_TAGS):tags));
+                double rho=axis.standardDensity()[c.carrier()];
+                Double density=axis.oil()[c.carrier()]&&rho>0&&Double.isFinite(rho)?rho:null;
+                if(!tags.isEmpty()&&out.size()<MAX_CARRIERS)out.add(new Carrier(components.get(c.carrier()),tags.size()>MAX_TAGS?tags.subList(0,MAX_TAGS):tags,density,c.carrier()==model.water()));
             }
             return List.copyOf(out);
         }
         private static Double value(double v){return Double.isFinite(v)?v:null;}
-        /** One carrier's own tags: its component id and, per tag, kg of tag per kg of the carrier. */
-        public record Carrier(String component,List<Tag> tags) {
+        /**
+         * One carrier's own tags: its component id; per tag, kg of tag per kg of the carrier; an oil carrier's standard liquid
+         * density (kg/m³, the basis of its salt's PTB; null for none); whether it is the water.
+         */
+        public record Carrier(String component,List<Tag> tags,Double standardDensity,boolean water) {
             public Carrier {
                 Objects.requireNonNull(component,"Contents carrier without its component");
                 tags=tags==null?List.of():List.copyOf(tags);
                 if(tags.size()>MAX_TAGS)throw new IllegalArgumentException("Too many tags on a contents carrier");
+                if(standardDensity!=null&&!(standardDensity>0&&Double.isFinite(standardDensity)))throw new IllegalArgumentException("Invalid contents carrier density");
             }
+            public Carrier(String component,List<Tag> tags){this(component,tags,null,false);}
             /** Tag {@code id}'s kg per kg of the carrier; 0 where it carries none. */
             public double kgPerKg(String id){for(var t:tags)if(t.id().equals(id))return t.kgPerKg();return 0;}
         }

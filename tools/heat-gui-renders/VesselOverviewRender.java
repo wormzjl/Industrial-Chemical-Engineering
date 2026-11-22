@@ -63,6 +63,7 @@ final class VesselOverviewRender {
         for (boolean compact : new boolean[]{false, true})
             out.add(sheet("drum-contents" + (compact ? "-minimum" : ""), compact, (d, s) -> drawContents(d, null)));
         out.add(sheet("drum-contents-hover", false, (d, s) -> drawContents(d, "crude_pc06")));
+        out.add(sheet("drum-contents-hover-light-cut", false, (d, s) -> drawContents(d, "crude_pc02")));
         out.add(sheet("drum-contents-hover-minimum", true, (d, s) -> drawContents(d, "Water")));
         out.add(new GuiPrototypes.Prototype(PREFIX + "drum-contents-tall", 720, 720, (d, s) -> drawContents(d, null), true));
         out.add(sheet("drum-unsettled", false, (d, s) -> draw(d, drum(true, true), false, false, false)));
@@ -241,16 +242,21 @@ final class VesselOverviewRender {
     }
 
     /**
-     * The drum's inventory of the medium crude (CONTENTS_DISPLAY_REVIEW.md): the whole stream's Contents (sulfur 1.50 wt%,
-     * nickel 15.0 and vanadium 40.0 mg/kg, asphaltenes 4.00 wt%, salt 45.7 PTB, the water's pH 6.20), and each cut's own tags:
-     * the light cut little sulfur, the heavy cut the metals, the asphaltenes and the salt; the water its ammonium and salt.
+     * The drum's inventory of the medium crude (CONTENTS_DISPLAY_REVIEW.md). Each cut's own tags: the sulfur of the corrosion
+     * form r3 (crude_pc02 0.0320, crude_pc04 0.226, crude_pc06 0.924 wt%), the metals and the asphaltenes on the heavy cut, and
+     * the salt (75.8 mg/kg) and hydrolysable chloride (15.2 mg/kg, as Cl) spread evenly over every cut; the water its ammonium
+     * and salt. The whole stream's rows follow from the cuts' 645, 3175 and 1705 kg: sulfur 0.42 wt%, nickel 13.9 and vanadium
+     * 37.0 mg/kg, asphaltenes 3.39 wt%; 91 mg/kg of chloride at about 870 kg/m³ is 45.7 PTB; the water's pH 6.20.
      */
-    static final FluidView.Contents CRUDE_CONTENTS = new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 45.7, 6.2, true).withCarriers(List.of(
-            new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 2e-5), new FluidView.Contents.Tag("salt", 8e-5))),
-            new FluidView.Contents.Carrier("crude_pc02", List.of(new FluidView.Contents.Tag("sulfur", .004))),
-            new FluidView.Contents.Carrier("crude_pc04", List.of(new FluidView.Contents.Tag("sulfur", .012), new FluidView.Contents.Tag("nickel", 2e-6))),
-            new FluidView.Contents.Carrier("crude_pc06", List.of(new FluidView.Contents.Tag("sulfur", .027), new FluidView.Contents.Tag("nickel", 4.5e-5),
-                    new FluidView.Contents.Tag("vanadium", 1.2e-4), new FluidView.Contents.Tag("asphaltenes", .11), new FluidView.Contents.Tag("salt", 1.4e-5)))));
+    static final FluidView.Contents CRUDE_CONTENTS = new FluidView.Contents(.42, 13.9, 37.0, 3.39, null, null, 15.2, null, null, 45.7, 6.2, true).withCarriers(List.of(
+            new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 2e-5), new FluidView.Contents.Tag("salt", 8e-5)), null, true),
+            new FluidView.Contents.Carrier("crude_pc02", List.of(new FluidView.Contents.Tag("sulfur", .00032), new FluidView.Contents.Tag("salt", 75.8e-6),
+                    new FluidView.Contents.Tag("hydrolysable_chloride", 15.2e-6)), 745.0, false),
+            new FluidView.Contents.Carrier("crude_pc04", List.of(new FluidView.Contents.Tag("sulfur", .00226), new FluidView.Contents.Tag("salt", 75.8e-6),
+                    new FluidView.Contents.Tag("hydrolysable_chloride", 15.2e-6)), 820.0, false),
+            new FluidView.Contents.Carrier("crude_pc06", List.of(new FluidView.Contents.Tag("sulfur", .00924), new FluidView.Contents.Tag("nickel", 4.5e-5),
+                    new FluidView.Contents.Tag("vanadium", 1.2e-4), new FluidView.Contents.Tag("asphaltenes", .11), new FluidView.Contents.Tag("salt", 75.8e-6),
+                    new FluidView.Contents.Tag("hydrolysable_chloride", 15.2e-6)), 905.0, false)));
 
     /**
      * The composition glass, the inventory card with {@code contents} under its composition (null: none); where {@code hover}
@@ -309,7 +315,10 @@ final class VesselOverviewRender {
             for (int y = table.y(); y < table.bottom() && wanted != null; y++)
                 if (wanted.equals(reading.rowHint(table, scroll.offset(), table.x() + 20, y))) {
                     d.c.outline(table.x() + 6, y - 1, table.w() - 12, 12, Palette.ACCENT);
-                    GuiPrototypes.hover(d, wanted, table.x() + 40, y + 14);
+                    // As the game's tooltip, kept inside the window: moved left where it would pass the right edge.
+                    int widest = 0;
+                    for (var line : wanted.split("\n")) widest = Math.max(widest, d.m.width(line));
+                    GuiPrototypes.hover(d, wanted, Math.max(4, Math.min(table.x() + 40, d.w - widest - 7)), y + 14);
                     break;
                 }
         }

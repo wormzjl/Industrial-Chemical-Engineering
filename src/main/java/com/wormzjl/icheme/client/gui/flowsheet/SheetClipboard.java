@@ -280,7 +280,29 @@ public final class SheetClipboard {
         }
         double temperature = conditions && !Double.isNaN(held.temperature()) ? held.temperature() : feed.temperature(), pressure = conditions && !Double.isNaN(held.pressure()) ? held.pressure() : feed.pressure();
         // The held crude comes with its parts: a paste of parts that held none states none.
-        var next = placed > 0 ? new Flowsheet.Feed(temperature, pressure, amounts, feed.solids(), feed.unknown(), held.crude()) : feed;
+        var next = placed > 0 ? new Flowsheet.Feed(temperature, pressure, amounts, feed.solids(), feed.unknown(), crude(held)) : feed;
         return new Pasted(next, count, left);
+    }
+
+    /**
+     * The crude a paste states: where the copy carries its carriers' tags, each tag stated exactly on its carriers
+     * ({@link Flowsheet.Crude#carriers}), labelled as the held crude was (else by the copy's source), the held crude's factors
+     * and targets kept for the tags the copy does not state; else the held crude as it is (null: none).
+     */
+    static Flowsheet.@Nullable Crude crude(Held held) {
+        if (held.tags().isEmpty()) return held.crude();
+        var carriers = new java.util.TreeMap<String, Map<String, Double>>();
+        held.tags().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(carrier -> carrier.getValue().forEach((tag, kgPerKg) ->
+                carriers.computeIfAbsent(tag, k -> new LinkedHashMap<>()).put(carrier.getKey(), kgPerKg)));
+        var factors = new LinkedHashMap<String, Double>();
+        var targets = new LinkedHashMap<String, Double>();
+        var unknown = new com.google.gson.JsonObject();
+        if (held.crude() != null) {
+            held.crude().factors().forEach((tag, x) -> { if (!carriers.containsKey(tag)) factors.put(tag, x); });
+            held.crude().targets().forEach((tag, x) -> { if (!carriers.containsKey(tag)) targets.put(tag, x); });
+            unknown = held.crude().unknown().deepCopy();
+        }
+        String label = held.crude() != null ? held.crude().label() : held.source();
+        return new Flowsheet.Crude(label, factors, unknown, targets, carriers);
     }
 }

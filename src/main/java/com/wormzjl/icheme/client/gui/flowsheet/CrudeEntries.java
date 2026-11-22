@@ -16,7 +16,8 @@ import org.jetbrains.annotations.Nullable;
  * reads a stock ({@link StockContents}) on the tags the run gives the feed ({@link SheetTags#crude}). The file keeps what it
  * kept (format 2): a profile tag's factor, an even tag's target. A typed value is solved back to the one factor or
  * target that gives it on the feed's present cuts, the others held; when the cuts change later, the factor or target stays
- * and the whole-crude value moves. Minecraft-free.
+ * and the whole-crude value moves. A tag the crude states per carrier (a pasted stream's own, {@link Flowsheet.Crude#carriers})
+ * keeps its split over the carriers: a typed value scales its stated contents by one ratio, and 0 clears them. Minecraft-free.
  */
 public final class CrudeEntries {
     /** The bisection's steps: a double's mantissa and the doublings of the bracket. */
@@ -59,15 +60,18 @@ public final class CrudeEntries {
         };
     }
 
-    /** The whole crude's readings of {@code crude} on a feed of {@code moles} (mol/s on the axis), null where it holds no oil or the crude names a tag the data lacks. */
-    public static StockContents.@Nullable Reading reading(StockContents.Axis axis, Flowsheet.Crude crude, double[] moles) {
+    /**
+     * The whole crude's readings of {@code crude} on a feed of {@code moles} (mol/s on the axis, whose carriers are
+     * {@code components} by id), null where it holds no oil or the crude names a tag the data lacks.
+     */
+    public static StockContents.@Nullable Reading reading(StockContents.Axis axis, List<String> components, Flowsheet.Crude crude, double[] moles) {
         var model = axis.tags();
         if (moles.length != model.carrierCount()) return null;
         double oil = 0;
         for (int c = 0; c < moles.length; c++) if (c != model.water() && moles[c] > 0) oil += moles[c];
         if (!(oil > 0)) return null;
         try {
-            var tags = SheetTags.crude(model, crude, moles);
+            var tags = SheetTags.crude(model, components, crude, moles);
             return StockContents.of(axis, new StockContents.Stock(tags, moles, oil, Double.NaN, 0, 0, Double.NaN));
         } catch (RuntimeException refused) {
             return null;
@@ -78,28 +82,40 @@ public final class CrudeEntries {
      * {@code crude} with entry {@code e} at {@code wanted} (its unit) on the feed's present cuts: its factor (a profile tag) or
      * its target (a tag spread evenly over the cuts, whose reading is linear in the target up to its cap) solved by
      * bisection, every other factor and target held. A value under what the others give (salt counts the hydrolysable
-     * chloride's chlorine too) sets 0; one above what the tag's cap allows sets the most it can give. Unchanged where the feed
-     * holds no oil.
+     * chloride's chlorine too) sets 0; one above what the tag's cap allows sets the most it can give. A tag the crude states
+     * per carrier is solved as one ratio on its stated contents, its split kept; 0 clears them (the tag stated on no carrier).
+     * Unchanged where the feed holds no oil.
      */
-    public static Flowsheet.Crude typed(StockContents.Axis axis, Flowsheet.Crude crude, double[] moles, Entry e, double wanted) {
-        if (!(wanted >= 0) || !Double.isFinite(wanted) || reading(axis, crude, moles) == null) return crude;
+    public static Flowsheet.Crude typed(StockContents.Axis axis, List<String> components, Flowsheet.Crude crude, double[] moles, Entry e, double wanted) {
+        if (!(wanted >= 0) || !Double.isFinite(wanted) || reading(axis, components, crude, moles) == null) return crude;
         var model = axis.tags();
         int t = model.indexOf(e.tag());
+        boolean stated = crude.carriers().containsKey(e.tag());
         boolean target = model.tags().get(t).distribution() == TagKind.Distribution.EVEN;
-        double lo = 0, hi = target ? Math.max(1e-6, crude.targets().getOrDefault(e.tag(), 0.0)) : Math.max(1, crude.factors().getOrDefault(e.tag(), 1.0));
-        if (value(reading(axis, with(crude, e.tag(), target, 0), moles), e) >= wanted) return with(crude, e.tag(), target, 0);
+        java.util.function.DoubleFunction<Flowsheet.Crude> at = stated ? x -> scaled(crude, e.tag(), x) : x -> with(crude, e.tag(), target, x);
+        double lo = 0, hi = stated ? 1 : target ? Math.max(1e-6, crude.targets().getOrDefault(e.tag(), 0.0)) : Math.max(1, crude.factors().getOrDefault(e.tag(), 1.0));
+        if (value(reading(axis, components, at.apply(0), moles), e) >= wanted) return at.apply(0);
         int grow = 0;
-        while (value(reading(axis, with(crude, e.tag(), target, hi), moles), e) < wanted && grow++ < 60) {
+        while (value(reading(axis, components, at.apply(hi), moles), e) < wanted && grow++ < 60) {
             lo = hi;
             hi *= 2;
         }
         if (grow > 60) return crude;
         for (int i = 0; i < STEPS && hi - lo > Math.ulp(hi); i++) {
             double mid = .5 * (lo + hi);
-            if (value(reading(axis, with(crude, e.tag(), target, mid), moles), e) < wanted) lo = mid;
+            if (value(reading(axis, components, at.apply(mid), moles), e) < wanted) lo = mid;
             else hi = mid;
         }
-        return with(crude, e.tag(), target, hi);
+        return at.apply(hi);
+    }
+
+    /** {@code crude} with tag {@code tag}'s stated contents times {@code ratio}; 0 leaves the tag stated on no carrier. */
+    static Flowsheet.Crude scaled(Flowsheet.Crude crude, String tag, double ratio) {
+        var carriers = new LinkedHashMap<>(crude.carriers());
+        var row = new LinkedHashMap<String, Double>();
+        if (ratio > 0) crude.carriers().get(tag).forEach((component, kgPerKg) -> row.put(component, kgPerKg * ratio));
+        carriers.put(tag, row);
+        return new Flowsheet.Crude(crude.label(), crude.factors(), crude.unknown(), crude.targets(), carriers);
     }
 
     /** {@code crude} with tag {@code tag}'s factor or target {@code x}. */
@@ -108,6 +124,6 @@ public final class CrudeEntries {
         var targets = new LinkedHashMap<>(crude.targets());
         if (target) targets.put(tag, x);
         else factors.put(tag, x);
-        return new Flowsheet.Crude(crude.label(), factors, crude.unknown(), targets);
+        return new Flowsheet.Crude(crude.label(), factors, crude.unknown(), targets, crude.carriers());
     }
 }

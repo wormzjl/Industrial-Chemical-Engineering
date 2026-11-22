@@ -149,8 +149,9 @@ final class DesalterPrototypes {
                     new double[][]{{oilVolume * 850 / .189, 0}, {0, waterVolume * 998 / .018}, {0, 0}}, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 154);
             var inventory = com.wormzjl.icheme.client.gui.common.VesselComposition.inventory(state, ids, List.of(.189, .018));
             var held = contents.withCarriers(List.of(new FluidView.Contents.Carrier("crude_pc04", List.of(new FluidView.Contents.Tag("sulfur", .015),
-                    new FluidView.Contents.Tag("nickel", 1.5e-5), new FluidView.Contents.Tag("vanadium", 4e-5), new FluidView.Contents.Tag("asphaltenes", .04))),
-                    new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("salt", 3e-4)))));
+                    new FluidView.Contents.Tag("nickel", 1.5e-5), new FluidView.Contents.Tag("vanadium", 4e-5), new FluidView.Contents.Tag("asphaltenes", .04), new FluidView.Contents.Tag("salt", 3.8e-6),
+                    new FluidView.Contents.Tag("hydrolysable_chloride", 3.6e-6)), 820.0, false),
+                    new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("salt", 3e-4)), null, true)));
             java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> t.get(key, args);
             java.util.function.Function<String, String> names = id -> id.equals("Water") ? "Water" : "Crude cut 4";
             var units = new com.wormzjl.icheme.client.gui.common.OperationColumn.Units(DisplayUnit.TemperatureUnit.CELSIUS, DisplayUnit.PressureUnit.BAR, DisplayUnit.FlowRateUnit.PER_HOUR);

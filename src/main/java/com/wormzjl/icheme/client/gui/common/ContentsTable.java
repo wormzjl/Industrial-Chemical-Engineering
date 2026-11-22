@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.science.solute.StockContents;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
  * sulfur, nickel, vanadium, asphaltenes and salt where it holds an oil, the free water's pH where it holds free water; resins,
  * the acid number, hydrolysable chloride, coke fines and the cracked share only above 0. A carrier's rows read each of its
  * tags on that carrier alone, in its Contents row's unit (sulfur wt% of the cut, nickel mg/kg of the cut); a tag with no
- * Contents row, and salt on one carrier (as Cl: its PTB needs the oil's volume), in mg/kg of the carrier. Minecraft-free.
+ * Contents row in mg/kg of the carrier; a cut's salt in PTB on its own standard volume, the water's pH first. Minecraft-free.
  */
 public final class ContentsTable {
     /** The acid number's shown unit, mg of KOH per g of oil: "mg/g" keeps the table in three columns at the smallest window; its hover names the KOH. */
@@ -76,22 +77,34 @@ public final class ContentsTable {
 
     /**
      * {@code carrier}'s own rows, in the order of the whole stream's rows, then the tags with no Contents row by id: each row's
-     * key under {@code contents_} (a tag with no row: {@code contents_tag.<id>}), its value on the carrier and its unit.
+     * key under {@code contents_} (a tag with no row: {@code contents_tag.<id>}), its value on the carrier and its unit. A cut's
+     * salt reads PTB on the cut's own standard volume (its salt and hydrolysable chloride, as the whole stream's row counts
+     * both), with the hydrolysable chloride beside it; the water leads with the free water's pH ({@code ph}, null for none) and
+     * reads its dissolved tags in mg/kg of water.
      */
-    public static List<Row> carrierRows(FluidView.Contents.@Nullable Carrier carrier) {
+    public static List<Row> carrierRows(FluidView.Contents.@Nullable Carrier carrier, @Nullable Double ph) {
         if (carrier == null) return List.of();
         var shown = new LinkedHashMap<String, double[]>();
         var other = new ArrayList<Row>();
+        double chlorine = carrier.kgPerKg("salt") + carrier.kgPerKg("hydrolysable_chloride");
+        boolean ptb = carrier.standardDensity() != null && chlorine > 0;
         for (var tag : carrier.tags()) {
-            var unit = UNITS.get(tag.id());
+            var unit = carrier.water() ? null : UNITS.get(tag.id());
             if (unit == null) {
+                if (ptb && tag.id().equals("salt")) continue;
                 other.add(new Row("tag." + tag.id(), format(1e6 * tag.kgPerKg(), 1), "mg/kg"));
                 continue;
             }
             shown.computeIfAbsent(unit.key(), k -> new double[1])[0] += unit.scale() * tag.kgPerKg();
         }
         var rows = new ArrayList<Row>();
-        for (var unit : List.of("sulfur", "nickel", "vanadium", "asphaltenes", "resins", "acid", "hydrolysable_chloride", "coke_fines", "cracked")) {
+        if (carrier.water() && ph != null) rows.add(new Row("ph", format(ph, 2), ""));
+        for (var unit : List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "resins", "acid", "hydrolysable_chloride", "coke_fines", "cracked")) {
+            if (unit.equals("salt")) {
+                // kg of chlorine per kg of the cut, times its kg per m³ at 60 °F, over the kg of chlorine in one PTB per m³.
+                if (ptb) rows.add(new Row("salt", format(chlorine * carrier.standardDensity() / StockContents.CHLORINE_PER_PTB, 1), "PTB"));
+                continue;
+            }
             var u = UNITS.get(unit);
             var value = shown.get(u.key());
             if (value != null) rows.add(new Row(u.key(), format(value[0], u.decimals()), u.unit()));
@@ -108,7 +121,7 @@ public final class ContentsTable {
     public static @Nullable String carrierHint(FluidView.@Nullable Contents contents, String component, String name,
                                                BiFunction<String, Object[], String> tr) {
         if (contents == null) return null;
-        var rows = carrierRows(contents.carrier(component));
+        var rows = carrierRows(contents.carrier(component), contents.ph());
         if (rows.isEmpty()) return null;
         var lines = new ArrayList<String>();
         lines.add(tr.apply(KEY + "carrier", new Object[]{name}));

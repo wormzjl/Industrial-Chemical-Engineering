@@ -369,8 +369,10 @@ public final class StreamDoors {
         if (feed.crude() == null)
             return Door.group(x.text("door.group.crude"), new Column.Line(x.text("door.crude.none"), Palette.MUTED),
                     new Column.Buttons(List.of(Door.key("crude/state", x.text("door.crude.state"), !x.editor().locked(), x.text("hint.crude_state")))));
-        var reading = CrudeEntries.reading(axis, feed.crude(), moles(x, feed));
+        var moles = moles(x, feed);
+        var reading = CrudeEntries.reading(axis, x.fluids().axis(), feed.crude(), moles);
         var rows = new ArrayList<Column.Row>(List.of(new Column.Paragraph(feed.crude().label(), Palette.TEXT)));
+        for (var line : statedLines(x, feed.crude(), moles)) rows.add(new Column.Paragraph(line, Palette.MUTED));
         for (var e : CrudeEntries.entries(axis)) {
             String key = "crude/" + e.tag();
             var entry = Door.entry(key, x.t().get("fluid.contents_" + e.name()), e.unit());
@@ -379,6 +381,25 @@ public final class StreamDoors {
             values.put(key, Double.isFinite(v) ? SheetUnits.number(e.digits(), v) : "");
         }
         return Door.group(x.text("door.group.crude"), rows.toArray(Column.Row[]::new));
+    }
+
+    /**
+     * The lines under a crude's label for the tags it states per carrier (a pasted stream's own): how many it states, and the
+     * stated carriers the feed holds none of, which add nothing. None where it states none.
+     */
+    static List<String> statedLines(SheetContext x, Flowsheet.Crude crude, double[] moles) {
+        if (crude.carriers().isEmpty()) return List.of();
+        var axis = x.fluids().axis();
+        var absent = new java.util.TreeSet<String>();
+        for (var row : crude.carriers().values())
+            for (var on : row.entrySet()) {
+                int c = axis.indexOf(on.getKey());
+                if (on.getValue() > 0 && (c < 0 || !(moles[c] > 0))) absent.add(on.getKey());
+            }
+        var lines = new ArrayList<String>();
+        lines.add(x.text("door.crude.carriers", crude.carriers().size()));
+        if (!absent.isEmpty()) lines.add(x.text("door.crude.carriers_absent", String.join(", ", absent)));
+        return lines;
     }
 
     /** A feed's moles on the axis, mol/s. */
@@ -400,7 +421,7 @@ public final class StreamDoors {
         if (value == null || feed.crude() == null || axis == null) return;
         for (var e : CrudeEntries.entries(axis)) {
             if (!e.tag().equals(tag)) continue;
-            var next = CrudeEntries.typed(axis, feed.crude(), moles(x, feed), e, value);
+            var next = CrudeEntries.typed(axis, x.fluids().axis(), feed.crude(), moles(x, feed), e, value);
             if (!next.equals(feed.crude())) x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), feed.amounts(), feed.solids(), feed.unknown(), next), "entry " + id + " crude/" + tag);
             return;
         }

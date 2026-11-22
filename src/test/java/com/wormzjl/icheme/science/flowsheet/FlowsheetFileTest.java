@@ -151,6 +151,28 @@ final class FlowsheetFileTest {
         assertThrows(FlowsheetFailure.class, () -> FlowsheetFile.read(bytes(json)), "a negative factor is damage");
     }
 
+    /**
+     * Paste A of batch 2026-11-16-solute-reaction-system: a crude's {@code carriers} (per tag, kg per kg of each carrier by
+     * component id) read and write back in the same format; a tag stated on no carrier stays; a file before the field states
+     * none; a negative content is damage.
+     */
+    @Test void aCrudeKeepsItsStatedCarriers() throws IOException {
+        byte[] bytes = Files.readAllBytes(CORPUS.resolve("format-2-crude-carriers.json"));
+        var sheet = FlowsheetFile.read(bytes);
+        var crude = sheet.streams().get(2).feed().crude();
+        assertEquals(java.util.Map.of("sulfur", java.util.Map.of("crude_pc08", .0171, "crude_pc12", .0447),
+                "salt", java.util.Map.of("crude_pc12", 7.58e-5, "Water", 8.0e-5), "nickel", java.util.Map.of()), crude.carriers());
+        assertEquals(java.util.List.of("sulfur", "salt", "nickel"), java.util.List.copyOf(crude.carriers().keySet()), "in the file's order");
+        assertTrue(crude.unknown().has("later"), "a later field stays");
+        assertEquals(tree(bytes), tree(FlowsheetFile.write(sheet)));
+        assertEquals(java.util.Map.of(), sheet.streams().getFirst().feed().crude().carriers(), "a crude before the field states none");
+        assertEquals(0, count(FlowsheetFile.write(FlowsheetFile.read(Files.readAllBytes(CORPUS.resolve("format-2-crude.json")))), "\"carriers\""), "and writes none back");
+        var json = tree(bytes);
+        json.getAsJsonArray("streams").get(2).getAsJsonObject().getAsJsonObject("feed").getAsJsonObject("crude").getAsJsonObject("carriers")
+                .getAsJsonObject("sulfur").addProperty("crude_pc08", -1);
+        assertThrows(FlowsheetFailure.class, () -> FlowsheetFile.read(bytes(json)), "a negative content is damage");
+    }
+
     @Test void aSheetRoundTrips() {
         var sheet = FlowsheetFile.read(imageBytes());
         byte[] written = FlowsheetFile.write(sheet);

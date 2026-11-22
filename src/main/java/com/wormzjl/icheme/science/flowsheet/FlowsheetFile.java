@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The flowsheet file (batch 2026-11-02-process-simulator, plan section 3.9): a sheet's facts as one JSON document, for the player's
@@ -133,7 +134,11 @@ public final class FlowsheetFile {
         return new Flowsheet.Feed(temperature, pressure, amounts, solids, fields.rest, crude == null ? null : crude(crude));
     }
 
-    /** A feed's crude (WP8a, D13): its label and its factors by tag id, each not negative; absent from a file before it: none. */
+    /**
+     * A feed's crude (WP8a, D13): its label and its factors by tag id, each not negative; absent from a file before it: none.
+     * Its {@code carriers} (batch 2026-11-16-solute-reaction-system, a pasted stream's own tags): per tag id, kg per kg of each
+     * carrier by component id; absent: none stated.
+     */
     private static Flowsheet.Crude crude(JsonFields fields) {
         String label = fields.text("label");
         var factors = new LinkedHashMap<String, Double>();
@@ -142,7 +147,15 @@ public final class FlowsheetFile {
         var targets = new LinkedHashMap<String, Double>();
         var placed = fields.optionalObject("targets");
         if (placed != null) for (var tag : new ArrayList<>(placed.rest.keySet())) targets.put(tag, placed.amount(tag));
-        return new Flowsheet.Crude(label, factors, fields.rest, targets);
+        var carriers = new LinkedHashMap<String, Map<String, Double>>();
+        var stated = fields.optionalObject("carriers");
+        if (stated != null) for (var tag : new ArrayList<>(stated.rest.keySet())) {
+            var row = new LinkedHashMap<String, Double>();
+            var on = stated.object(tag);
+            for (var component : new ArrayList<>(on.rest.keySet())) row.put(component, on.amount(component));
+            carriers.put(tag, row);
+        }
+        return new Flowsheet.Crude(label, factors, fields.rest, targets, carriers);
     }
 
     private static Flowsheet.Solid solid(JsonFields fields) {
@@ -259,6 +272,15 @@ public final class FlowsheetFile {
                 var targets = new JsonObject();
                 feed.crude().targets().forEach(targets::addProperty);
                 crude.add("targets", targets);
+            }
+            if (!feed.crude().carriers().isEmpty()) {
+                var carriers = new JsonObject();
+                feed.crude().carriers().forEach((tag, row) -> {
+                    var on = new JsonObject();
+                    row.forEach(on::addProperty);
+                    carriers.add(tag, on);
+                });
+                crude.add("carriers", carriers);
             }
             json.add("crude", JsonFields.beside(crude, feed.crude().unknown()));
         }
