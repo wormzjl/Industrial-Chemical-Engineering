@@ -26,8 +26,8 @@ and `critical_volume` sub-records), pair libraries (`interactions`, with an opti
 *method* (`methods`: the model, the ideal-gas source, the pair libraries in priority order, the missing-pair policy, the
 water model, the column's pressure range, the liquid-mixture term), and a *package*: a method plus an ordered compound
 list, each compound on its default dataset unless the package names another, and the crystals it admits. Assays are
-compositions by compound; presets give operating starting points; `transport`, `solids`, `fuels` and `networks` complete
-the 15 kinds. `MaterialReloadListener` reads the winning resource set, `MaterialCatalog.parse` validates it as one
+compositions by compound; presets give operating starting points; `transport`, `solids`, `fuels`, `networks`, the solute
+tags (`solutes`) and the transformations (`reactions`) complete the 17 kinds. `MaterialReloadListener` reads the winning resource set, `MaterialCatalog.parse` validates it as one
 transaction into an immutable SI catalog whose identities are composed from each record's declared revision (nothing is
 hashed), and `MaterialRuntime` publishes it atomically and pins it per calculation. A package may be viewed on a subset
 of its compounds (`restrict`), and the fluid network takes its package with water as a compound of the cubic
@@ -40,7 +40,8 @@ model continues, value and slope continuous.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`MaterialCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/MaterialCatalog.java) | Parser, validator and immutable store of the 15 kinds. Records `Property` (`criticalMolarVolume`), `CriticalVolume` (`CUBIC_RATIO`), `Pr78` (with `MathiasCopeman`), `Validity`, `Freezing` (`CRYSTAL_ANCHOR_TOLERANCE`), `Thermochemistry` (`ELEMENTS`), `Flammability`, `Combustion`, `Water` (with `Ice`), `Corrosion`, `Assay`, `Package`, `NrtlPair`, `GroupCounts`, `Homomorph`, `FluidAppearance`, nested `FluidData`; private `Method`, `Entry`, `Records`, `Definition`, `build`. Views and lenses: `restrict`, `withWater` (`CUBIC_WATER`), `inferenceView`, `lens`. Identities: `fluidRevision`, `spineRevision`, `propertyRevision` (`MAX_IDENTITY`). Data reads: `requireSpine`, `volumeTranslation`, `viscosity`, `liquidMixture`, `fluidValidity`, `groupCounts`, `henryInWater`, `homomorph`, `modifiedUnifacTables`, `heatingValues`, `formulas`, `conservedComponents`; `bundled()` | 1637 |
+| [`MaterialCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/MaterialCatalog.java) | Parser, validator and immutable store of the 17 kinds. Records `Property` (`criticalMolarVolume`), `CriticalVolume` (`CUBIC_RATIO`), `Pr78` (with `MathiasCopeman`), `Validity`, `Freezing` (`CRYSTAL_ANCHOR_TOLERANCE`), `Thermochemistry` (`ELEMENTS`), `Flammability`, `Combustion`, `Water` (with `Ice`), `Corrosion`, `Content` (`holdupWeight`), `Hazard`, `Assay`, `AssayContent`, `Package`, `NrtlPair`, `GroupCounts`, `Homomorph`, `FluidAppearance`, nested `FluidData`; private `Method`, `Entry`, `Records`, `Definition`, `build`. Views and lenses: `restrict`, `withWater` (`CUBIC_WATER`), `inferenceView`, `lens`. Identities: `fluidRevision`, `spineRevision`, `propertyRevision` (`MAX_IDENTITY`). Data reads: `requireSpine`, `volumeTranslation`, `viscosity`, `liquidMixture`, `fluidValidity`, `groupCounts`, `henryInWater`, `homomorph`, `modifiedUnifacTables`, `heatingValues`, `formulas`, `conservedComponents`, `idealGasThermo`; the solute and reaction reads `tags`, `contentProfile`, `holdupWeights`, `assayContent`, `ionisations`, `equilibria`, `crackingSpecies`, `crackingTable` ([solutes-reactions.md](solutes-reactions.md)); `bundled()` | 2441 |
+| [`IdealGasThermo`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasThermo.java), [`IdealGasThermochemistry`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasThermochemistry.java), [`ReactionEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/material/ReactionEquilibrium.java) | A species' NASA Glenn nine-coefficient thermochemistry (cp, H, S, G) on its formation enthalpy; the record's block and its checks (`LATEST_START_KELVIN`); `lnK` of a reaction, a solid at unit activity | 103, 47, 22 |
 | [`DerivedPairs`](../../../src/main/java/com/wormzjl/icheme/science/material/DerivedPairs.java) | The PR78 kernel of a compound list with every pair derived from the compounds' data: one source per unordered pair, the first that applies (`LIBRARY`, `HYDROGEN`, `HENRY`, `ACTIVITY`, then the others of its class comment), the Huron-Vidal excess and the Mathias-Copeman coefficients; `derive`, `Result` (with `identity`); the activity fits on a parallel first pass | 822 |
 | [`ModifiedUnifac`](../../../src/main/java/com/wormzjl/icheme/science/material/ModifiedUnifac.java) | The modified UNIFAC (Dortmund) table and the activity coefficients it gives from `group_counts`; its water-hydrocarbon block | 337 |
 | [`HenryConstant`](../../../src/main/java/com/wormzjl/icheme/science/material/HenryConstant.java) | A gas's `henry_in_water` sub-record, the IAPWS G7-04 form on the water's Wagner-Pruss line | 55 |
@@ -80,16 +81,16 @@ model continues, value and slope continuous.
 
 1. **Datapack JSON.** Minecraft's resource manager picks the highest-priority file at each path; a replacement is a
    whole record. Bundled files are in [`src/main/resources/data/icheme/materials/`](../../../src/main/resources/data/icheme/materials/);
-   [`materials-index.json`](../../../src/main/resources/materials-index.json) lists all 130 and serves `bundled()` only.
+   [`materials-index.json`](../../../src/main/resources/materials-index.json) lists all 220 and serves `bundled()` only.
 2. **`MaterialReloadListener.prepare`** keys every file as `data/<ns>/<path>`, calls `MaterialCatalog.parse`, then
    `V3ColumnPresets.validate` (each column preset's input and the column's problem check inside
    `MaterialRuntime.with`, a refusal named `<file>: <reason>`). A throw aborts the reload before `apply`. The parser
    imports no solver type.
 3. **`MaterialCatalog.parse`** groups records by kind, refuses duplicate ids per kind and an unknown kind (`bases` with a
-   hint), then validates in order: components (default datasets, catalog-wide aliases), spines, crystals,
+   hint), then validates in order: solids, solute tags and reactions, components (default datasets, catalog-wide aliases), spines, crystals,
    group-interaction tables, properties with their sub-records, water, interactions, methods, transport, assays,
    packages (compound lists after `extends`, then `build`: datasets, pairs, spines, crystals, assays, envelope,
-   identities), presets, solids, fuels and the network record. It returns only a fully valid catalog.
+   identities), presets, fuels and the network record. It returns only a fully valid catalog.
 4. **`apply`** calls `MaterialRuntime.publish` (a volatile write). `IChemE.onServerStopped` calls `reset()`.
 5. **Consumers.**
    - Column: `V3CatalogPropertyPackage` copies a `Package` into its components; it refuses a non-`pr78` package and a
@@ -130,11 +131,12 @@ model continues, value and slope continuous.
 with it. Neither a package record's nor a method record's own `revision` is in any identity: the identity lists the
 method's physics fields, the datasets and the libraries, so a package edit alone, a compound added to a package, or a
 library added for other compounds moves no identity of a view without them. Assays and the `freezing`,
-`thermochemistry`, `flammability`, `combustion`, `hazard` and `corrosion` sub-records are in no identity. `hazard` (`MaterialCatalog.Hazard`: channel TOXIC or CORROSIVE, a reference in ppm, its source and its own revision) and `flammability` feed the pollution standard ([pollution.md](pollution.md)). `corrosion` (`MaterialCatalog.Corrosion`: a crude cut's sulfur, acid number and fouling number, its own revision) feeds the integrity laws' standard ([integrity.md](integrity.md)).
+`thermochemistry`, `flammability`, `combustion`, `hazard`, `corrosion` and `content` sub-records are in no identity. `hazard` (`MaterialCatalog.Hazard`: channel TOXIC or CORROSIVE, a reference in ppm, its source and its own revision) and `flammability` feed the pollution standard ([pollution.md](pollution.md)). `corrosion` (`MaterialCatalog.Corrosion`: a crude cut's sulfur, acid number and fouling number, its own revision) feeds the integrity laws' standard ([integrity.md](integrity.md)).
 
-**Thermochemistry to flame temperatures** (CK-0 of the solute and reaction batch).
-- What carries it: nine gases have an `ideal_gas_thermochemistry` sub-record: methane, oxygen, nitrogen, carbon
-  monoxide, carbon dioxide, hydrogen, the water model, sulfur dioxide and hydrogen chloride. Graphite has
+**Thermochemistry to flame temperatures.**
+- What carries it: 17 gases have an `ideal_gas_thermochemistry` sub-record: methane, oxygen, nitrogen, carbon
+  monoxide, carbon dioxide, hydrogen, the water model, sulfur dioxide, hydrogen chloride, ethane, propane, n-butane,
+  isobutane, ethylene, propylene, butene-1 and isobutene. Graphite has
   `carbon_thermochemistry` on `solids/coke.json`.
 - What the block holds: the NASA Glenn nine-coefficient ranges, to 6 000 K, from `tools/thermo-glenn/`, and the
   standard entropy at 298.15 K and 1 bar. It is in no identity and carries its own revision.
@@ -148,7 +150,8 @@ library added for other compounds moves no identity of a view without them. Assa
 - A property request outside the data range holds cp at the value at the end of the range. The caller gives the
   notice, through `minimumKelvin`/`maximumKelvin`/`outside`.
 - `ReactionEquilibrium.lnK` gives −Σν G/(RT).
-- Nothing else reads these yet. The network's ideal gas is still `ideal_gas_cp` or the spine.
+- Readers: the kinetic mechanism ([combustion.md](combustion.md)), `Flare`, `Reactions` and `LightCrackingPlan`. The
+  network's ideal gas stays `ideal_gas_cp` or the spine.
 
 | Identity | Composed of, in order | Used for |
 |---|---|---|
@@ -197,201 +200,10 @@ library added for other compounds moves no identity of a view without them. Assa
   `tools/heating-values/`; `heatingValues(packageId)` in the network's conserved order (0: burns as an inert);
   `formulas` the atoms of `FORMULA_ELEMENTS` (C, H, N, O, S, then Cl). Chlorine leaves a flame as hydrogen chloride, each
   atom with one hydrogen (`Flare.burntHydrogen`, the tool's Hess sum), so hydrogen chloride burns as an inert.
-- A stock's readings (WP9 P1 of batch 2026-11-16-solute-reaction-system): `science/solute/StockContents.of(Axis, Stock)`,
-  pure. The oil is the hydrocarbon carriers (formula with carbon and no N, O, S or Cl), by their whole moles; sulfur,
-  asphaltenes, resins and `cracked` in wt% of it, nickel, vanadium, hydrolysable chloride and coke fines in mg/kg, the acid
-  number in mg KOH/g, salt in mg of sodium chloride per kg (the chlorine of `salt` and `hydrolysable_chloride` on the oil
-  carriers over the oil's kg, times 58.443 / 35.453; no density enters), the free water's pH by `Speciation.acidSidePh` on the speciation
-  plan's strong acid and base (compound plus ion tag) and caustic. A row is NaN without its tag, or with the oil (the free
-  water, for the pH) below 1e-9 of the stock's moles; a stock without tags reads its default contents (`stated` false).
-  Each tag's shown unit and its scale from kg per kg are in one place, `science/solute/TagUnits` (sulfur, nitrogen,
-  asphaltenes, resins and the cracked share in wt%; salt in mg of sodium chloride per kg; the acid number in mg KOH/g as
-  "mg/g"; every other tag in mg/kg): the readings, the Contents table and a carrier's hover, the crude's entries, the
-  desalter's meters and the column pages read it.
-  `TagModel.perKg` and `TagModel.mol` are the one home of the per-kg and per-mol readings of a stock, the wall's digest and
-  a column's parts.
-- A crude's contents (plan 5.1, D13): a tag's `distribution` (`TagKind.Distribution`) is `profile` (the default: a factor
-  on the cuts' default profile, `ContentProfile.contents`, a target fitted by `ContentProfile.fit`) or `holdup` (salt and
-  hydrolysable chloride: dispersed brine belongs to the oil as a whole, so a target stands at `min(cap, target * h / H)` on
-  every cut the crude holds, `h` the cut's holdup weight and `H` the cuts' summed mass share times their weights,
-  `ContentProfile.holdup`; no profile, no factor). The weight is the cut content block's `holdup_weight`
-  (`MaterialCatalog.holdupWeights`, `TagModel.holdupAt`; 1 where absent), written by `tools/crude-grades/content-profile.mjs`
-  from viscosity and oil-water tension: a construction, not a measurement. The one rule serves
-  `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil). Where a carrier's liquid is gone
-  a dissolved tag strands by its `stranded` (`TagModel.heaviestCut`), whatever placed it. A `holdup` tag stranded on the
-  heaviest cut keeps its weights in a vessel: `TagTransport.strand` pools it off every cut and every carrier without liquid
-  (not the water while it holds liquid) and spreads it over the cuts with liquid by liquid mass times weight
-  (`TagModel.cutWeights`, `TagModel.spread`).
-  The `sulfur` and `acid` tags' default profile is each cut's `corrosion` block (`sulfur_mass_percent / 100`,
-  `acid_number * 1e-3`; `corrosion-form-r3`, smooth forms of the mid boiling point scaled to the medium crude,
-  `tools/fouling-corrosion/cut-forms.mjs`); each assay states its own whole-crude sulfur and acid number as targets.
-- A tag's burn product (WP9 P5): a `solutes` record's optional `burns_to` (`TagKind.BurnsTo`: a component id and its moles
-  per mole of the tag's unit); absent, the air books nothing of it. The sulfur tag's is one sulfur dioxide (`sulfur-r2`).
-  Solute revisions are in no fluid identity.
-- Speciation (plan 7.4 of batch 2026-11-16-solute-reaction-system): a `reactions` record whose law is
-  `Reaction.Ionisation` (kind acid, base or water; the volatile compound and its ion tag; `constant(T) = K_ref exp(slope
-  (1/T − 1/T_ref))`; `strong`; an acid's Bromley B) uses and makes no tag, so the tag pass and `Reactions` skip it;
-  `ionisations()` lists them. `science/solute/Speciation.solve` is the pure law on one holdup's free water: ions
-  `N a/(1 + a)` (acid, `a = K F W/(γ² h)`) or `N b/(1 + b)` (base, `b = K h W F`), the charge balance by bisection on pH
-  from −2 to 15 (80 halvings), three passes with γ (Bromley, A = 0.511 at every temperature) at the last pass's ionic
-  strength; no free water gives no ions and a NaN pH. `SpeciationPlan` (on `TagModel.speciation`) lists a model's acids and
-  bases whose volatile it lists, their ion tags and molar masses, water's product and `caustic`; the interval's start calls
-  the law through `SoluteExchange` ([fluid-interval.md](fluid-interval.md)), and the tag pass books its `SOLUTE` transfer
-  on the ion tag mole for mole (`TagTransport`: all on the water carrier where the vessel holds free water, from every
-  carrier in proportion where not). `IslandCertificate.rate` replays `SOLUTE` as a rate. A unit on accounts solves the
-  law too: a running column's receiver splits the gases of each cycle on its sour water (`TopSplit`,
-  [column-run.md](column-run.md)), its `F` from `SoluteExchange.fugacityPerMole` over given phase amounts. The law on
-  one holdup, steps 1 to 7 without the network, is `SoluteExchange.speciate` (a restate function in, null where nothing
-  moves); the world's vessel and a sheet's drum or kettle (`SheetTags.speciate`, [process-simulator.md](process-simulator.md))
-  both call it. A sheet's column calls `TopSplit.splitWith` with a `Lone` (the products' own shares) for the table.
-- Solids from tags (plan 5.5, WP4c): a tag's `solid` block (material, size in µm, `flag_mass_fraction`) and the heat
-  of the record whose first made tag it is (`enthalpy`: `"none"` or `{"joule_per_kg_made": q}`, q finite and not 0, at
-  most one record per tag, the tag needing a solid block; `Reaction.enthalpyJoulePerKg`; `core_coking-r3` states
-  none, the cracking law carrying the heat) form `SolidPlan` (on `TagModel.solids`, null where no tag has a block), which `SoluteExchange` reads
-  at the interval's start ([fluid-interval.md](fluid-interval.md)).
-- A vessel's salt is a solid (WP4d-4, owner 2026-11-17 "Solid in vessel"): an `equilibrium` law's optional `solid` block
-  (`ammonium_chloride-r2`: `icheme:ammonium_chloride`, 50 µm; the solid 1 530 kg/m³, 1 570 J/kg K) forms `SaltPlan` (on
-  `TagModel.salts`, null where the model lists not both gases). `SoluteExchange.salt` at the interval's start: a dry vessel
-  (after the speciation part) sets its solid to `s = SaltEquilibrium.reacted(T_a, T_b, K/(F_a F_b))`, `T = n + s0`, `F`
-  each gas's fugacity per mole in bar read from the vessel's state (the interval start's refresh closes the vessel to its
-  volume and energy, so the next pass reads the same F within 1.2e-6), no move at or below `SALT_STEADY` (1e-6) of the
-  larger total (`pending()` uses the same); a wet vessel (before the speciation part) dissolves
-  `x = min(s0, max(0, 0.3 W / M - d))`, `d` the smaller of each gas's compound plus account (common ion: with 1 kg of
-  water, 0.056 mol of both gases lowers x by 1 %; one gas alone changes nothing). One `SOLUTE`
-  transfer with the solids gained (+1) or lost (-1) and the internal energy's difference at T and P (no heat); the tag pass
-  moves no tag for it (`TagTransport.salt`); `pending()` names the vessel in its solid part; `IslandSets.salts` lists both
-  gases for a stock holding the solid. The brief's 10 m³ vessel at 373.15 K and 1.5 bar: 2.3467e-2 mol (1.255 g).
-- Accounts (plan 7.5, D15, WP4d-1): the ion tag of an acid's or a base's `ionisation` record (`acid_chloride`,
-  `ammonium`) is an account, `TagModel.accountAt` (`TagModel.accountsOf` over the catalog's records, whether or not a
-  model lists the volatile). Its amount may be below 0, a debt of its compound in transit that a holdup settles; every
-  other tag is refused below 0. `TagSet.of(kg, carriers, accounts)` and `TagModel.set` build a set with a debt;
-  `TagSet.of` without the mask stays strict; `plus`, `rescaled` and `mapped` keep the sign. The tag pass carries a debt as
-  an amount (an account's row is never set to 0 or flushed as roundoff; a negative booking is turned to the other
-  direction, so every `Boundary` stays not negative); stranding moves it as an amount; an at-once record whose used
-  account holds a debt on a carrier reacts the net from the carriers above 0. A ledger total (`MaterialTotal`,
-  `Restated.removedTags`) takes the signed value; `IslandSets.ions` and `Reactions.ions` grow a volatile for an account
-  other than 0; `Reactions`' site evaluation and the corrosion and particle reads see no account. WPK-2: an `account`
-  record (`Reaction.Account`, `{"type":"account","compound":"<component id>"}`, its one used tag the account, no made tag,
-  `MaterialCatalog.checkAccount`: a known compound, one account per compound, a tag that is no ion and no other record's)
-  makes its tag an account too, the account of a compound that does not ionise: `oxygen_account`, `carbon_monoxide_account`,
-  `carbon_dioxide_account`, `hydrogen_account`, `methane_account`, `water_account`, kg at the compound's dataset molar mass,
-  `acid_chloride`'s maximum; WPK-2b (`-r2`): class `bound` (a compound in transit moves with its carrier over every
-  phase, in proportion to the carrier's whole flow) and carried by the water, the cuts and the carrier `compounds`
-  (`TagKind.Carrier.COMPOUNDS`, every component that is neither a cut nor the water), so a dry gas carries one; no other
-  tag rides on a compound. The class is read only by the tag pass (its scope, the stranding of dissolved tags, the
-  systems it shares, a made tag's placement): no digest, profile, release or view reads it. On the water carrier a
-  dissolved tag, and an acid gas where it is liquid, are ions and ride the free water (WP6 P3a, scope `TagTransport.FREE`):
-  a node whose end state holds water in an aqueous phase holds them on that water, and a link it sends moves them with the
-  stream's aqueous row only (an oil port's dissolved water carries none); a node without free water, and its links, use
-  the liquid water, so no ion strands where the only water is dissolved in the oil. Every other carrier's dissolved tag
-  rides its liquids. `AccountPlan` holds per record its tag, molar mass and
-  compound index on the model (-1 where the island does not list it: the account stays); a vessel settles it at an
-  interval's start (`SoluteExchange.account`) and `IslandSets.accounts` grows the compound for a stock holding one.
-- Salts (plan 7.5, WP4d-1): a `reactions` record whose law is `Reaction.Equilibrium` (`constant(T) = exp(intercept −
-  slope / T)`, bar², the product of the two gases' partial pressures over the solid; the salt's molar mass, density and
-  solubility) uses its two gases' accounts, one base's ion and one acid's (`MaterialCatalog.checkEquilibrium`), one mole of
-  each, and makes no tag; `equilibria()` lists them; `ammonium_chloride-r1` (ln K = 34.29 − 21 193 K / T). The window may
-  forbid free water (`Window.freeWaterForbidden`). `science/reaction/SaltEquilibrium` is the pure law: `reacted(pa, pb, K)`
-  (the positive root's part where `pa pb > K`, else 0) and `depositionKelvin`. `Reaction.order` skips it.
-- Thermal cracking (THERMAL_CRACKING_PLAN.md section 5, T1): a `reactions` record whose law is `Reaction.Cracking`
-  (`{"type":"cracking"}`: `size_rate` {`linear`, `offset`}, `reference_kelvin`, `activation_kelvin`, `scale`,
-  `gas_share`, `size_exponent`, `gas` [{`compound`, `share`}], `lightest_liquid`, `heat_joule_per_mole_made`) uses and
-  makes no tag and names its compounds in its law (`MaterialCatalog.checkCracking`: each a component);
-  `thermal_cracking-r1` is the bundled one. `science/reaction/Cracking` is its pure table on a model's species
-  (`MaterialCatalog.crackingSpecies`, `crackingTable`: the conserved list with each formula's carbon and hydrogen, its molar
-  mass and the cut flag): the ladder (the lightest liquid and the cuts by carbon number), and per cut its row of products
-  (fragments 5 to `round(n) - 1` by the lever rule on the ladder, the gas share on the gas compounds; what lands on the cut
-  or above dropped, the row divided by `kept`), `rate(c, T) = scale kRef(n) kept exp(-E (1/T - 1/Tref))`, the heat per kg
-  cracked (`heat` per mole made) and the hydrogen given per kg (atomic masses 12.011 and 1.008, constants of the class);
-  `tools/cracking-law/` is its reference run and writes `CrackingTest`'s fixture. T2 runs it in vessels: the tags
-  `cracked` (bound, on the cuts, no default: the kg of a cut the law has turned over) and `hydrogen_given` (dissolved,
-  `stay`); `asphaltene_reaction-r2` makes 0.825 cores and 0.175 `cracked`, `resin_reaction-r2` 0.55 and 0.45 (cores
-  first, placement `same`). `CrackingPlan` (on `TagModel.cracking`, null without the table or the tag) maps the table on
-  the island's list by compound id: per cut its products, yields, heat and hydrogen, `ready` where every product (and
-  hydrogen sulfide, where the axis has sulfur) is listed; `apply` is the one expression the exchange and the tag pass share.
-  `Reactions` gives a vessel a `TagPlan.Crack` per ready cut (`k = rate(c, T)` where `k × interval ≥ 1e-9`, the 1 % rule)
-  and asks one growth per island for a cut holding `cracked` that is not ready (`IslandSets.held` lists the ladder, the
-  gases and hydrogen sulfide). A heat side gets a passage share per cut (T3, `Reactions.passage`): `X_c = 1 - exp(-k_c tau)`,
-  `k_c` the 3-point Simpson mean of `rate` at the ends and the middle (the first-order records' form; on an Arrhenius rate
-  that rises 68-fold along the pass it is 1.0481 times the exact mean, 4.8 % high, which stands because the warm form only
-  holds below 1 % per pass), `tau` the passage's volume over the whole stream's volume flow (`Reactions.volumeFlow`, the
-  record's kind choosing it over the oil liquid's), the window on the hotter end, kept at or above the screen; saved as
-  plan kind 6. T3 stage 2, the hot coil: a side turns hot where its warm form's largest share reaches `Reactions.HOT`
-  (1 %), warm again below `WARM` (0.5 %); `Site.hot` is engine state, never saved (a reloaded side starts warm), and the
-  plan carries the hot pipes (`TagPlan.hotIds`, dispatch only). In the job, after `Decoke.apply`, `CrackingCoil.apply`
-  runs the plug (`science/reaction/CrackingPlug`) on the committed interval: unknowns `X_c` and `T` along the residence
-  time, `dX_c/dt = k_c(T)(1 - X_c)`, `dT/dt = (wall - sum w_c heat_c k_c (1 - X_c)) / cp`, marched by
-  `science/math/StiffMarch` on `(X_c, T / T_in)`; `w_c` the carrier's mass moved less the spent tags and the cracked mass
-  it carried, per kg of the stream; `cp` the donor stream's mean on its own heat curve (`HeatCurve.sample`, the solver's
-  span) to the outlet temperature. A fired coil's wall heat is even (`Q / tau`) and held at its set point by a secant on
-  `Q = D - q(Q)`, capped by the duty (`CrackingPlug.hold`); an exchanger side gives each cell's heat of its march without
-  reaction over its share of the time. A complete pass sets the pipe's reaction heat `q` (added to a decoke's), the coil's
-  `FiredCoil.reaction` (its demand is `β |ṁ| (h_set - h_in - q)`) and the plan's paid cracking (`TagPlan.paid`, `w_c X_c`
-  kg per kg); an incomplete one leaves the slice warm. Counters `crackingPlugs`, `crackingPlugSteps`. The tag
-  `cracked_paid` (bound, on the cuts, `cracked_paid-r1`) is what a hot coil cracked: `CrackingPlan.spent` and `due` count
-  it, `apply` converts it by the same rows and takes the heat for `cracked` only, `StockContents`' cracked row is the sum.
-  The tag pass and the exchange are in [fluid-interval.md](fluid-interval.md). T3 stage 3 cracks a column's sump by the
-  same plan (`SiteReaction.crack`, called by `BottomSite`): ready cuts turn into their products at once through `apply`,
-  others keep `cracked`: [column-run.md](column-run.md).
-- The light compounds' cracking (THERMAL_CRACKING_PLAN.md section 5.4, T4): nine `kinetic` records of the set
-  `"mechanism":"cracking"` (`Reaction.Kinetic.mechanism`, default `combustion`; a cracking step is a gas step), Sundaram and
-  Froment's primary steps of ethane, propane, n-butane and isobutane, first order, `k = A exp(-E/RT)`, the dehydrogenations
-  reversible on the mod's own `K_c` (`Mechanism.lnK`: the records' formation enthalpies and the Glenn shapes of
-  `tools/thermo-glenn/`). Eight accounts (`<compound>_account`, tag and record, as the decoking burn's) carry their moles.
-  `science/solute/LightCrackingPlan` (on `CrackingPlan.light`, null where a species has no account) holds the steps on a
-  model's list, each species' account and each step's standard heat `sum nu_i Hf_i`. A heat side's switch counts the gas
-  share (`Reactions.gasPassage`: per reactant moved in the gas row, `1 - exp(-tau sum_j k_j)`, Simpson's `k` over the ends)
-  as a cut's; an island with no tag but a reactant has only that share read (`View.light`). In the job the plug marches
-  the steps in the same state (`CrackingPlug.Gas`: extents `xi_j` offset by the reverse room the held atoms allow, the gas
-  amounts from the transfer's gas row per kg moved plus what the cuts make at `X_c`, the other gas inert, the donor's
-  pressure); the heat `-sum xi_j H_j` adds to `q`, and `CrackingCoil.accounts` books `sum_j nu_ij xi_j` as the accounts'
-  kg per kg (`TagPlan.Burn`, summed with a decoking burn on the pipe), settled at the receiver at 0 J. Below the switch
-  the steps make nothing. A cut's n-butane, propane and ethane crack further in the same march.
-- The salt at a dry heat side (plan 7.5, WP4d-2): `Reactions.side` gives a heat side a salt term (`TagPlan.Salt`: the
-  constant `K` at the stream's colder end that is not empty, bar², and that end's pressure, bar) where that end holds gas
-  and lies in the window (a wet end has none) and the island may hold both gases (`View.gases`: the model lists the
-  compound, or a node holds the account other than 0); one `reactionRates` count; the 1 % rule on both numbers. The tag
-  pass (`TagTransport.Planned.settleSalts`, after the shared systems and before the at-once records) solves each account of
-  a live term alone per carrier, then sweeps the live links (a link that moved gas) in flow order: per link, of its gas
-  `n_gas`, each gas's moles `n = compound's gas moles + account kg / M` (a debt an earlier side posted counts),
-  `xi = min((reacted(P n_a / n_gas, P n_b / n_gas, K) / P) n_gas, n_a, n_b)` mol; the two accounts' `xi M` kg are booked as
-  a `DEPOSIT` at the pipe (and in `used`) and posted as a debt on the receiver's water carrier (a fixed receiver: less
-  delivered), whose system is solved again so the next link reads it. Flow order: a link is after another when its donor is
-  reachable from that one's receiver over links that moved anything, not through a fixed node; the lowest pipe id among the
-  links after no other, the lowest in a loop (one sweep: a loop's later debt reaches the earlier side in the next
-  intervals). Path independent at steady passage: two sides at 393.15 K and 373.15 K take what one at 373.15 K takes. No
-  heat, no reverse reaction, no salt in a vessel (WP4d-4). `saltPostings` counts the posting links.
-- The salt leaves the oil as it enters a vessel (plan 8.1, WP6 P3b). `science/solute/Desalting.removal(v_s, A, Q, W)` is
-  the pure law: `N = v_s A / Q`, `E = 1 - exp(-W / 0.0125)`, `X_salt = E N / (1 + N)`, `X_hyd = E n / (1 + n)` with
-  `n = 0.2 N`; no oil flow gives `X = E`. `science/fluid/network/SaltEntry.plan` reads its inputs from a vessel's last
-  committed interval (a reservoir with a geometry, not fixed, open, a pool or a tower, holding oil): `W` the free water's
-  mass over the oil's (water left out) over every link into it, `Q` the oil volume that left per second (what entered
-  where nothing left), `v_s` from `Separation.settling` with the brine drop of `DesalterField.drops` (a desalter's field
-  on: 2.2 mm; off, or any other vessel: 0.1 mm), the oil's density and viscosity (with its particles), the water's
-  density, and `A` the oil layer's plan area at its mid-height. `Reactions` evaluates it per vessel site and plans a
-  `TagPlan.Entry` (`X_salt`, `X_hyd`, `N`, `W`) where a share is above 0, under the 1 % rule; `powered` reads the
-  authority's electric stores. In the tag pass `salt` and `hydrolysable_chloride` are solved alone per carrier
-  (`TagTransport.Planned.entry`): on each link into a vessel with an entry that ends with free water, an oil carrier keeps
-  `1 - X` of what it moves; what converts lands on the receiver's water carrier as the same tag, kg for kg (`sources`), so
-  salt and chlorine close by identity; `saltEntryTerms` counts the planned link shares. `SaltEntry.reading` gives what
-  entered on the oil carriers and what left the oil, for the desalter's page. A standing vessel settles nothing; the
-  hydrolysable chloride is never coupled to the separator's carry-over.
-- The wash of a wet side (WP4d-3): the wall keeps the salt booked at its pipe ([integrity.md](integrity.md)). A heat side
-  whose colder end holds free water and passes liquid water is wet (`Reactions.Site.wet`, with its clean wall's area, `Integrity.cleanWall`); at each
-  dispatch `Reactions.plan(island)` adds to the stored plan, per wet side whose wall holds salt, a `TagPlan.Wash` (`load x
-  area` kg at the record's solubility, 0.3 kg per kg of water); an island without a wet side gets the stored instance. The
-  tag pass (`Planned.settleWashes`, before every system) dissolves `x = min(offer, solubility x free water passed)`, split
-  between the pipe's links by their water, the last taking the remainder, booked per account as a `DEPOSIT` entered and made,
-  landing on the receiver's water as a source (a dry side further on reads the ions). A wash is never kept: a certificate's
-  summary and the codec take `plan.steady()`; `Certificates.qualify` compares the dispatched plan with the plan read now, so
-  an island that is washing is not certified. The cadence tells the coordinator of each island whose wet side holds salt
-  (`plansMoved`). `saltWashes` counts the pipes that washed.
-- The burn of a coked side (CK-2): a `TagPlan.Burn` per pipe holds six account tags and their kg per kg of what passes
-  (`Decoke.term`). The tag pass (`Planned.settleBurns`, after the washes, before every system) gives each link's receiver
-  `m kgPerKg[t]` kg of each account, `m` the link's mass passed: a gain as a `DEPOSIT` entered at the pipe and a source, a
-  loss as a `DEPOSIT` left and a debt, spread over the carriers that carry the account by the mass each moved; a fixed
-  receiver gets it as delivered. Every burn tag must be an account. A burn is never kept (`plan.steady()` drops it).
-  `decokeBurns` counts the pipes that burnt.
+- Solute tags and transformations (`solutes` and `reactions` records, a property record's `content` block with its
+  `holdup_weight`, and its `corrosion` block as the `sulfur` and `acid` profile): the records, the crude's contents, the
+  readings and units, speciation, accounts, salts, cracking and the salt at entry are in
+  [solutes-reactions.md](solutes-reactions.md). Solute and reaction revisions are in no identity.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.
 
@@ -420,7 +232,7 @@ cubic, critical constants, a Mathias-Copeman alpha, group counts), interactions 
 (`eppr78_2022`, `modified_unifac_dortmund`), crystals 2 (`crystal_carbon_dioxide_i`, `crystal_ice_ih`), water 1
 (`water-iapws95-shomate-r4`, with `datum_vaporization_enthalpy`), packages 3, assays 4 (the generated grades of
 `tools/crude-grades/`), presets 9 (one column preset, `medium_crude`, and eight fluid ones), networks 1, transport 5,
-solids 1, fuels 5. The game ships no spine, no E-PPR78 package; the kinds and their code stay. Field reference:
+solids 3, fuels 5, solutes 31, reactions 43. The game ships no spine, no E-PPR78 package; the kinds and their code stay. Field reference:
 [MATERIALS.md](../../../MATERIALS.md) (this chapter and the code win where they differ).
 
 **Test overlays** (outside `data/` on the test classpath): `src/test/resources/materials/tia-juana/`
@@ -485,4 +297,4 @@ Helpers: `MaterialTestBasis`, `SubRecords`, and the catalog extensions `TjlRefer
 - Ethanol's activity fits cost about four times water's, because a pair the group model gives one liquid also scans
   `SCAN_POINTS` points per trial (`DerivedPairs.Context.shape`, `oneLiquid`); a list without ethanol pays nothing.
 
-**Snapshot:** `c004a4c57`, 2026-11-16.
+**Snapshot:** `b4f0e1ce4`, 2026-11-22.

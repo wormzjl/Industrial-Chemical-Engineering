@@ -1,14 +1,16 @@
 # Combustion and gasification
 
-`science/combustion/` is one kinetic model for burning and gasifying, shared by every later user: decoking, burners, flares
-and char beds. It is pure and has no Minecraft code. The design is `COMBUSTION_PLAN.md` revision 2 of batch
-`2026-11-16-solute-reaction-system`. Its first user is decoking (`Decoke`, below).
+Up: [code guide](README.md)
+
+`science/combustion/` is one kinetic model for burning and gasifying coke and gas. It is pure and has no Minecraft
+code. Its users are decoking (`Decoke`, below) and a hot coil's light cracking steps (`Mechanism.of(catalog, CRACKING)`,
+[solutes-reactions.md](solutes-reactions.md)).
 
 ## The mechanism
 
 `Mechanism.of(catalog)` reads the catalog's `kinetic` reaction records of the set `combustion` (`Reaction.Kinetic`, sorted by
-id) and the species' `idealGasThermo` (see [materials.md](materials.md), the thermochemistry section). `Mechanism.of(catalog,
-CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug, materials.md); `Integrity` and
+id) and the species' `idealGasThermo` (see [materials.md](materials.md), the thermochemistry part). `Mechanism.of(catalog,
+CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug, [solutes-reactions.md](solutes-reactions.md)); `Integrity` and
 `Reactions` read only the combustion set.
 
 - **Species:** the gas compounds the steps name, in the sorted order of their component ids: CarbonDioxide,
@@ -18,7 +20,7 @@ CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug,
   CO2 branch), carbon_steam_gasification, hydrogen_oxidation, methane_partial_oxidation, methane_steam_reforming,
   water_gas_shift.
 - **Gas step rate:** `k T^n exp(-E/T) Π c^order`, in mol/(m³ s).
-  - A reversible gas step subtracts `Π_products c^ν / Kc`, with `Kc = K (p°/(R T))^Δν` (K8).
+  - A reversible gas step subtracts `Π_products c^ν / Kc`, with `Kc = K (p°/(R T))^Δν`.
   - A fractional order is linear below 1e-9 mol/m³.
 - **Surface step rate:** `k exp(-E/T) max(0, p - p*)`, in mol of carbon per m² of exposed surface and second, with `p` in
   bar.
@@ -35,7 +37,7 @@ CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug,
   - Volume `τ N_in R T_in / P`, with the surface spread evenly along it.
   - The state holds the species' amounts, then the carbon used by each surface step. It marches over the length, from 0
     to 1.
-- `Stirred.run`:
+- `Stirred.run` (in `src/test`, beside `StirredTest`: no game path uses a stirred zone):
   - Volume `τ N R T / P` at the zone's own state.
   - The steady state is `F = feed - state + change = 0`. It is found by marching `dθ` from the start (`FEED`, or `LIT`)
     until `|F|₂ < 1e-9` of the feed's moles. There is no direct Newton solve: a zone can have more than one steady state,
@@ -53,7 +55,7 @@ CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug,
   - whether the run is complete (a plug: the march reached the zone's end; a stirred zone: it came to rest), and whether a
     gas step ran below its fit
 - `N`, the gas moles, counts the species and the inerts, never the carbon states.
-- A feed of no gas is refused ("feed: no gas"). A feed's diluent (gas without thermochemistry, K12) counts in `N`; its heat is
+- A feed of no gas is refused ("feed: no gas"). A feed's diluent (gas without thermochemistry) counts in `N`; its heat is
   in the feed's constant heat capacity flow.
 
 ## The integrator
@@ -74,7 +76,7 @@ CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug,
 
 ## Decoking
 
-`Decoke` gives a coked heat side's term per kg of what passes (CK-2, K10 to K12 of `COMBUSTION_PLAN.md`).
+`Decoke` gives a coked heat side's term per kg of what passes.
 
 - `Setup.of(model, mechanism, reactions, thermo)`: per species its `account` record's tag on the model's axis and the
   tag's molar mass; per other compound of the model its thermochemistry (an inert) or none (a diluent). Null where a
@@ -82,22 +84,22 @@ CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug,
 - `passage(model, last, pipeId, setup, heatCapacity)`: from the pipe's transfer in an interval, the direction with the
   larger mass. Per species the gas row's moles (`GAS_ROW`) per second plus the donor's account (kg per kg of the donor,
   times the mass flow, over the molar mass), at or above 0; the other gases with thermochemistry are inerts, the rest the
-  diluent. The temperature and pressure are the inlet end's, the donor the gas came from (K14); where the donor is
+  diluent. The temperature and pressure are the inlet end's, the donor the gas came from; where the donor is
   empty at the interval's end, the other end's. A fixed node is never empty. The heat capacity flow is the inlet end's
   frozen heat capacity (its enthalpy on its own phase amounts at `T ± 0.05 K`, `FluidThermodynamics.state`) times the mass flow, less
   the species' and the inerts' `n cp`, at or above 0. The residence time is the pipe's volume over the volume flow of every
-  phase (K11). Null where no gas or no volume passed or both ends are empty.
+  phase. Null where no gas or no volume passed or both ends are empty.
 - `flux(mechanism, feed, pascal, area)`: the surface steps' rates at the feed's state, kg of carbon per m² and second; a
-  side is left out below `NEGLIGIBLE` (1e-9, K10).
+  side is left out below `NEGLIGIBLE` (1e-9).
 - `term(mechanism, passage, area, accountMolarMass, cokeKg)`: `Plug.run` (adiabatic, 1e-4). `kgPerKg[i]` is the change of
   species `i` times its account's molar mass over the mass flow; the coke used is their sum, so the mass of wall and stream
   closes exactly; the heat is the standard heat over the mass flow (the engine's datum is 0 for every gas). The cap (S4)
   `f = min(1, 0.5 cokeKg / (cokePerKg massKg))` scales all three. A clean wall holds at most `CLEAN` (1.2e-6 kg/m²,
-  1 nm of coke, K13). Where the coke left would be at or below `CLEAN × area`, the slice takes all of it:
+  1 nm of coke). Where the coke left would be at or below `CLEAN × area`, the slice takes all of it:
   `f = min(1, cokeKg / (cokePerKg massKg))`. The wall still falls only by what the tag pass books. Null where the coke used
   is not above 0.
 
-In the engine (CK-2b):
+In the engine:
 
 - The screen, `Reactions.screen`, runs at the walls' cadence on the server thread for each heat side whose wall holds
   more than `CLEAN` (`Reactions.cokeLoads`, from `Integrity::cokeLoad`). It makes one passage (without the heat capacity) and one
@@ -121,3 +123,5 @@ In the engine (CK-2b):
   the first slice after a load has no term.
 - The tag pass runs for a plan with a burn even where no node holds a tag (a decoking gas of steam and air holds none
   before its first slice). `Integrity` books the burn ([integrity.md](integrity.md)).
+
+**Snapshot:** `e93e91394`, 2026-11-22.

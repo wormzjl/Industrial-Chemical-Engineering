@@ -40,11 +40,11 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | [`science/plant/still/NetworkStageThermo`](../../../src/main/java/com/wormzjl/icheme/science/plant/still/NetworkStageThermo.java) | `StageThermo` on an island's model: the network's phase evaluator (`HydrocarbonModel`) and, for a liquid that holds water, the engine's TP split (`FluidThermodynamics.flashTP`); the basis is the model's conserved basis where it carries water (water last) | 139 |
 | [`science/column/still/StillColumn`](../../../src/main/java/com/wormzjl/icheme/science/column/still/StillColumn.java) | The column: `solve`, `Profile`, `Split` (`energyPerDistillate`, `liquidShares`, `flashes`, `twoLiquids`), `Bubble`; `TOLERANCE`, `MAX_ITERATIONS`, `STALL_ITERATIONS`, `SWITCH_KELVIN`, `LAYER_ROUNDS`, `MAX_STAGES`, `CLOSED_REFLUX`, `TOTAL_CONDENSER`, `POT_STILL` | 1260 |
 | [`science/column/still/StageThermo`](../../../src/main/java/com/wormzjl/icheme/science/column/still/StageThermo.java) | What the column reads of its thermo: the basis's constants, a phase's H and V, ln φ at a prepared temperature, a wet liquid's TP split (`water`, `flash`) | 68 |
-| [`runtime/fluid/Stills`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Stills.java) | The stills on the `Ports` hook: the pot, outlets, water side and burners, their fenced logs (`Run`), the column jobs (`Solves`), the wakes, `View`, `statusLine`; `FENCE_TICKS`, `APPLY_TICKS`, `CYCLE_TICKS`, `KEEP_TICKS`, `RESPONSE_TICKS`, `HOLD_CYCLES`, `REFILL_CYCLES`, `APPROACH_KELVIN` | 809 |
-| [`runtime/fluid/StillUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/StillUnit.java) | A still's facts: devices, design, head and vent accounts, fire, firing, reflux, totals | 52 |
-| [`runtime/fluid/StillFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/StillFacts.java) | The stills' facts section, by their pots' identities ([runtime-saves.md](runtime-saves.md)) | 47 |
+| [`runtime/fluid/Stills`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Stills.java) | The stills on the `Ports` hook: the pot, outlets, water side and burners, their fenced logs (`Run`), the column jobs (`Solves`), the wakes, `View`, `statusLine`; `FENCE_TICKS`, `APPLY_TICKS`, `CYCLE_TICKS`, `KEEP_TICKS`, `RESPONSE_TICKS`, `HOLD_CYCLES`, `REFILL_CYCLES`, `APPROACH_KELVIN` | 894 |
+| [`runtime/fluid/StillUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/StillUnit.java) | A still's facts: devices, design, head and vent accounts, fire, firing, reflux, totals | 79 |
+| [`runtime/fluid/StillFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/StillFacts.java) | The stills' facts section, by their pots' identities ([runtime-saves.md](runtime-saves.md)) | 54 |
 | `runtime/ProcessSolveJobs.StillCommand` | The column job as a worker command (`StillHead.Job`, the island's model) | |
-| [`science/flowsheet/unit/StillBatch`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/StillBatch.java), [`BatchStillUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/BatchStillUnit.java) | One batch, start to end, on `BatchStill.step` (`Finish`, `SETTLED` among them); the sheet's still as cycle-averaged flows ([simulator-units.md](simulator-units.md)) | 262, 334 |
+| [`science/flowsheet/unit/StillBatch`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/StillBatch.java), [`BatchStillUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/BatchStillUnit.java) | One batch, start to end, on `BatchStill.step` (`Finish`, `SETTLED` among them); the sheet's still as cycle-averaged flows ([simulator-units.md](simulator-units.md)) | 262, 340 |
 
 ## Main flow
 
@@ -135,7 +135,7 @@ moles. The flood check's F-factor is per watt of the condenser's duty.
   the pot at an answer's apply tick and at a fire lit or put out, the outlets at an arrival, an answer or a share change,
   the burners at an answer or a cut change. A certified still island is materialised only at its wakes, its horizon, a
   fence or a save.
-- **Tags** (WP7b). The head and vent accounts carry tags by id (`StillUnit.headTags`, `ventingTags`, `AccountTags`; null:
+- **Tags**. The head and vent accounts carry tags by id (`StillUnit.headTags`, `ventingTags`, `AccountTags`; null:
   the moles at the default profile, made explicit at the first arrival or gift and before removal, `Stills.explicit`). An
   arrival takes the pot's VENT and SPILL tag bookings (an island whose tag pass was skipped, its moles' defaults): a vent
   carries a bound tag and an acid gas with their carrier's vapour, no dissolved tag; a spill carries its liquid's tags.
@@ -162,7 +162,7 @@ moles. The flood check's F-factor is per watt of the condenser's duty.
 ## Formats
 
 A still's settings and accounts are facts (`StillUnit` in `StillFacts`, [runtime-saves.md](runtime-saves.md); numbers in
-[FORMATS.md](../FORMATS.md#saves)); from facts schema 31 each account's tags by id after `condensed`, absent = none stated,
+[FORMATS.md](../FORMATS.md#saves)); from facts schema 37 each account's tags by id inside its own record after its energy (`AccountTags`), absent = none stated,
 mapped by `FluidFacts.Axis.tagsById` on a basis change. The logs, the answers and the wakes are state and not saved: after a
 load an outlet's first plans inside the fence offer the whole account, the arrivals after the fence included (moles and
 tags alike). A refresh moves a still's devices in place, keeping identities, facts and contents
@@ -189,4 +189,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.fluid.network.BatchStillT
 - **A still woken by a dated change** shows the coupling's status text ("an exchanger's other side changed").
 - `Stills` and `ColumnOperation` share the fence and the cycle (`PortAccounts.FENCE_TICKS`, `CYCLE_TICKS`): a change there changes both.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `7a623345f`, 2026-11-22.

@@ -106,7 +106,7 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - `GroundSnapshot` is installed with the field; the map, the meter, `GroundGrowth` and `PollutionEffects.water` read only it.
 - `clear` books the cleared ground as capped.
 - Block changes (`pollution.groundBlocks`): each world pass a column at or above 0.3 gets random picks; a pick removes `icheme:pollution_kills` blocks with no drops and turns the first `icheme:pollution_spoils` block into polluted soil; polluted soil turns back to dirt on a random tick below 0.1. Nothing is taken from the ground.
-- The dirty water intake's draw law (`GroundField.draw`) is built; nothing calls it yet (batch 2026-11-18-ground-pollution, G5, after the solute batch's WP2). A water intake's status names its column's compounds as x = moles / 5.68e7 (`FluidWorldAuthority.groundWater`), display only.
+- The dirty water intake's draw law (`GroundField.draw`) is built; nothing calls it. A water intake's status names its column's compounds as x = moles / 5.68e7 (`FluidWorldAuthority.groundWater`), display only.
 
 ## Ignition, blasts and breaches
 
@@ -133,7 +133,7 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - `FluidDeviceSpec.breached` is a fluid fact (schema 26, [runtime-saves.md](runtime-saves.md)); `wrecked` is one of the integrity facts (schema 29).
 - The monitor adds no control fact: its socket is an ordinary sensor port; `Sensor.Kind.ANALYSER` and `Sensor.Unit.INDEX` are appended and saved by name.
 - The map answer's ground bytes are display only: no protocol number.
-- The map payloads moved the wire protocol to `icheme-2` (`NetworkProtocol#VERSION`); they add no saved format.
+- The map payloads ride `NetworkProtocol#VERSION`; they add no saved format.
 - Rows: [FORMATS.md](../FORMATS.md).
 
 ## Config (`pollution`)
@@ -171,4 +171,4 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - No class outside `compat/curios/` may name a Curios type (`RespiratorDataTest`). Curios is compile-only; no test loads it, and only a dev client with Curios proves the Curios slot and its look.
 - `LargeMapScreen` and `refreshIconsIfOpen` are FTB internals, not its API. A new FTB version that moves them turns the overlay off, not the game.
 
-**Snapshot:** `ee392f794`, 2026-11-20.
+**Snapshot:** `7a623345f`, 2026-11-22.

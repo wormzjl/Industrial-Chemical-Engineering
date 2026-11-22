@@ -23,48 +23,48 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | Class | Role | Lines |
 |---|---|---|
 | **The design framework** | | |
-| `UnitDesign` | One kind's sizes, rows, datasheet `Line`s, `moves`, `outlets`, `build`, `held`, `layoutRevision`; the `Kind` to design map (`of`); `soundGain`, `soundPitch`, `driver`; a machine's design point (`hasDuty`, `duty`, `size`, `length`, `step`, `check`) and ratings (`ratedRpm`, `designSpeed`, `ratedPower`, `pumpRating`, `compressorRating`, `vacuumPump`, `primeMoverModel`, `steamCoil`, `coilSurface`, `coilPassage`, `displacement`) | 556 |
+| `UnitDesign` | One kind's sizes, rows, datasheet `Line`s, `moves`, `outlets`, `build`, `held`, `layoutRevision`; the `Kind` to design map (`of`); `soundGain`, `soundPitch`, `driver`; a machine's design point (`hasDuty`, `duty`, `size`, `length`, `step`, `check`) and ratings (`ratedRpm`, `designSpeed`, `ratedPower`, `pumpRating`, `compressorRating`, `vacuumPump`, `primeMoverModel`, `steamCoil`, `coilSurface`, `coilPassage`, `displacement`) | 574 |
 | `Sizes` | A design's constant sizes, rows, moving parts and `layoutRevision`; `COMPUTED` where the design overrides | 45 |
-| `ProcessUnit` | The shared drawing kit (solids, nozzles, pipes, motors, decks, ladders, stairs, wound stairs, stair towers, tables, the machines' pieces, `shaftEnds`, `terminal`, `moreTerminals`, `serviceCase`, `loadShaft`, `damper`, `openSkirt`, the heaters' parts); `minSupport`, `defaultSupport`; `Bank`, `Fans`, `Motion`, `MOTION_PERIOD`, `Floating`; `of` caches built units | 3098 |
-| `UnitRatings` | `design/`: the datasheet and sizing ratings: `tubeSurface`, `kettleShell`, `bundleFace`, `fans`, `fanDiameter`, `coverage`, `pumpFlow`, `pumpPower`, `pumpDischarge`, `stroke`, `compressorSpeed`, `compressorPower`, `displacement`, `heaterDuty` | 135 |
-| `MachineDuty` | A rotating machine's design point (flow, head, polytropic head, power, poles, `Drive`, `Steam`, exhaust); `NONE`; `POWERS`, `MOTOR_POWERS`, `EXHAUSTS`; `speed` | 184 |
-| `ConstructorDefaults` | Starting sizes for a new constructor choice | 36 |
+| `ProcessUnit` | The shared drawing kit (solids, nozzles, pipes, motors, decks, ladders, stairs, wound stairs, stair towers, tables, the machines' pieces, `shaftEnds`, `terminal`, `moreTerminals`, `serviceCase`, `loadShaft`, `damper`, `openSkirt`, the heaters' parts); `minSupport`, `defaultSupport`; `Bank`, `Fans`, `Motion`, `MOTION_PERIOD`, `Floating`; `of` caches built units | 3218 |
+| `UnitRatings` | `design/`: the datasheet and sizing ratings: `tubeSurface`, `kettleShell`, `bundleFace`, `fans`, `fanDiameter`, `coverage`, `pumpFlow`, `pumpPower`, `pumpDischarge`, `stroke`, `compressorSpeed`, `compressorPower`, `displacement`, `heaterDuty` | 152 |
+| `MachineDuty` | A rotating machine's design point (flow, head, polytropic head, power, poles, `Drive`, `Steam`, exhaust); `NONE`; `POWERS`, `MOTOR_POWERS`, `EXHAUSTS`; `speed` | 204 |
+| `ConstructorDefaults` | Starting sizes for a new constructor choice | 37 |
 | `SentDesign` | A unit's design as Send to block stores it: `tag`, `member`, `count`, `shape`, `column`; `MAX`, `MAX_TAG`, `MAX_COUNT` | 38 |
 | `ExchangerType` | The exchanger configuration catalog (Standard, Low-dP crossflow) shared by construction, sizing and the heat sides | 71 |
 | **Columns** | | |
-| `ColumnTrays` | Trays at the solver's spacing, feed, draws, steam, pumparounds; `components`, `turns` (`Turn`, `SIDE_ROLES`, `MAX_TURNS`), `operating`; `bottomSpace`, `tangentLength`, `trayHeight`; `of(V3ColumnInput)`; `encode`/`decode`, `encodeTurns`/`decodeTurns` | 249 |
+| `ColumnTrays` | Trays at the solver's spacing, feed, draws, steam, pumparounds; `components`, `turns` (`Turn`, `SIDE_ROLES`, `MAX_TURNS`), `operating`; `bottomSpace`, `tangentLength`, `trayHeight`; `of(V3ColumnInput)`; `encode`/`decode`, `encodeTurns`/`decodeTurns` | 278 |
 | `ColumnComponents` | A column's component design: `Condenser` (AIR_COOLER, EXCHANGER, AIR_THEN_WATER), reflux `Pump`, pumparound pumps, `Vacuum`, `ejector`, `kettle`, `Units` (member counts, `MAX_UNITS`), `Choices`, `resolve`, `named` | 290 |
-| `ColumnDesign` | A design a simulator's column saved or sent: trays with components, operating point, diameter (`builtDiameter`); `layout`, `of`, `misfit`, `SideNozzle`, `sides` | 126 |
-| `ColumnOperatingPoint` | The input a design was solved at, a fact of the shape: `of`, `fits`, `input`; `MAX_ID` | 123 |
-| `ColumnStructure` | Cladding, platforms at manways, caged ladders, davit; the process nozzles in their stages' bands on their home sides, turning (`Rows`, `order`), `unplaced`, `sides`, `reboiled`; `plan` (`Rooms`); `davitTop`; `LAYOUTS` | 800 |
+| `ColumnDesign` | A design a simulator's column saved or sent: trays with components, operating point, diameter (`builtDiameter`); `layout`, `of`, `misfit`, `SideNozzle`, `sides` | 138 |
+| `ColumnOperatingPoint` | The input a design was solved at, a fact of the shape: `of`, `fits`, `input`; `MAX_ID` | 167 |
+| `ColumnStructure` | Cladding, platforms at manways, caged ladders, davit; the process nozzles in their stages' bands on their home sides, turning (`Rows`, `order`), `unplaced`, `sides`, `reboiled`; `plan` (`Rooms`); `davitTop`; `LAYOUTS` | 807 |
 | `Access` | Decks, rails, caged ladders and rests (`climbs`, `MAX_CLIMB`, `WALK_THROUGH`), `WoundStair`, player clearances (`PLAYER`, `MIN_DECK`) | 724 |
 | `Manway` | A manway's neck, flange, cover and davit | 92 |
 | **Storage and converters** | | |
 | `TankDesign` | Floating-roof tank on a ringwall: fill height = shell less `FREEBOARD`, wind girder, walkway, stair (`STAIR_SIZE`), the gauge's place, fixed nozzles; `Plan` | 431 |
 | `SphereDesign` | Storage sphere on legs: wound stair (`STAIR_SIZE`), fixed VAPOUR and LIQUID ports | 310 |
-| `DesalterDesign` | Electric desalter: a lying vessel on 1 m saddles (2 to 5 m by 6 to 32 m), feed low through the far head, oil outlet on the crown at the front, brine low on the front head, one transformer at the middle (two at the quarter points over `SECOND_TRANSFORMER` 20 m), each drawn in proportion to its rating (`transformerScale`, the cube root of its plan area over 56 m²), an FE terminal at the centre of each transformer's terminal box (`terminal`, `moreTerminals`); `planArea` D L, `probeStations` | 150 |
+| `DesalterDesign` | Electric desalter: a lying vessel on 1 m saddles (2 to 5 m by 6 to 32 m), feed low through the far head, oil outlet on the crown at the front, brine low on the front head, one transformer at the middle (two at the quarter points over `SECOND_TRANSFORMER` 20 m), each drawn in proportion to its rating (`transformerScale`, the cube root of its plan area over 56 m²), an FE terminal at the centre of each transformer's terminal box (`terminal`, `moreTerminals`); `planArea` D L, `probeStations` | 168 |
 | `TankPlacement` | The fixed placement frames of the supported tank grid | 75 |
-| `ConverterDesign` | Fluid and gas converters: two tanks, the transfer line and cabinet; `rated` (`TURNOVER`), `serviceHousing`, `reliefFoot`, `blanketFoot`, `gaugePlace` | 309 |
+| `ConverterDesign` | Fluid and gas converters: two tanks, the transfer line and cabinet; `rated` (`TURNOVER`), `serviceHousing`, `reliefFoot`, `blanketFoot`, `gaugePlace` | 315 |
 | `TowerBank`, `CoolingTowerDesign` | A tower's cell bank and both cooling towers ([cooling-towers.md](cooling-towers.md)) | 17, 210 |
 | **Heat units** | | |
-| `ExchangerDesign`, `KettleDesign`, `AirCoolerDesign` | TEMA AES exchanger, kettle reboiler, air cooler bank of bays (1.5 to 6 m by 2 to 12 m; two bundles above 3 m) | 91, 94, 281 |
-| `VerticalHeaterDesign`, `CabinHeaterDesign` | API 560 fired heaters | 203, 258 |
+| `ExchangerDesign`, `KettleDesign`, `AirCoolerDesign` | TEMA AES exchanger, kettle reboiler, air cooler bank of bays (1.5 to 6 m by 2 to 12 m; two bundles above 3 m) | 92, 94, 311 |
+| `VerticalHeaterDesign`, `CabinHeaterDesign` | API 560 fired heaters | 216, 278 |
 | **Machines** | | |
-| `PumpDesign`, `CompressorDesign`, `CentrifugalCompressorDesign` | Casings by design point: an OH2 or BB2 pump, an API 618 frame, an API 617 barrel | 319, 296, 228 |
-| `SteamTurbineDesign`, `SteamTurbineTrain` | The one steam turbine kind (`front`, `sections`, `drops`, `DEFAULT_STEAM`, `CONDENSING_EXHAUST`, `DRAFT_STEAM`, `DRAFT_EXHAUST`) and its drawing (stepped barrels, `hood`, `pedestal`, the LP casing) | 404, 578 |
+| `PumpDesign`, `CompressorDesign`, `CentrifugalCompressorDesign` | Casings by design point: an OH2 or BB2 pump, an API 618 frame, an API 617 barrel | 320, 297, 228 |
+| `SteamTurbineDesign`, `SteamTurbineTrain` | The one steam turbine kind (`front`, `sections`, `drops`, `DEFAULT_STEAM`, `CONDENSING_EXHAUST`, `DRAFT_STEAM`, `DRAFT_EXHAUST`) and its drawing (stepped barrels, `hood`, `pedestal`, the LP casing) | 406, 579 |
 | `MotorDesign`, `GearboxDesign` | Motor and generator (terminal box = FE port); a parallel-shaft gearbox | 223, 161 |
-| `VacuumPumpDesign`, `EjectorDesign` | Liquid ring and dry screw vacuum pumps (models from `VacuumPump`); a steam ejector | 286, 119 |
+| `VacuumPumpDesign`, `EjectorDesign` | Liquid ring and dry screw vacuum pumps (models from `VacuumPump`); a steam ejector | 287, 119 |
 | `PlungerPumpDesign` | A triplex plunger pump (models from `PlungerPump`, size the model's number): a monoblock on its base with its power end, cradle, cover, dampener and riser | 224 |
 | `PrimeMoverDesign` | V-bank combustion engines with end radiators and guarded animated fans. Exposed gas turbine packages have an integral stack and optional steam heat recovery. Both exhaust layouts use the same stack geometry for a given duty. | |
 | **Other units** | | |
 | `BatchStillDesign`, `BatchStillOptions` | A batch still (`StillPlan`, `FUEL_BORE`) and its options, a fact of its shape | 475, 107 |
 | `FlareStackDesign`, `ChimneyDesign` | An elevated flare by its tip; a steel stack or a brick chimney | 81, 159 |
-| `CycloneDesign`, `AdsorberDesign`, `StirredReactorDesign` | Cyclones, adsorber beds, a stirred tank reactor | 496, 492, 469 |
-| `TrickleBedReactorDesign`, `EbullatedBedReactorDesign`, `HydroprocessingParts` | The hydroprocessing reactors and their shared parts | 298, 456, 194 |
-| `FccConverterDesign`, `FccConverterLayout`, `FccConverterBuilder` | The FCC converter: its numbers (`fits`) and its drawing | 74, 273, 620 |
-| `DelayedCokerDesign`, `DelayedCokerPlan`, `DelayedCokerDrums`, `DelayedCokerDerrick`, `DelayedCokerStructure` | The delayed coker's sizes and layout, drums, derricks, frame | 60, 181, 296, 194, 111 |
-| `GrateBoilerDesign`, `FixedBedGasifierDesign` | A grate boiler; a Lurgi fixed-bed gasifier | 814, 695 |
-| `FluidizedBedBoilerDesign`, `FluidizedBedBoilerLayout`, `FluidizedBedGasifierDesign`, `FluidizedBedGasifierLayout`, `FluidizedBedParts` | The fluidized beds and their shared parts | 102, 760, 94, 610, 167 |
+| `CycloneDesign`, `AdsorberDesign`, `StirredReactorDesign` | Cyclones, adsorber beds, a stirred tank reactor | 498, 497, 471 |
+| `TrickleBedReactorDesign`, `EbullatedBedReactorDesign`, `HydroprocessingParts` | The hydroprocessing reactors and their shared parts | 300, 457, 195 |
+| `FccConverterDesign`, `FccConverterLayout`, `FccConverterBuilder` | The FCC converter: its numbers (`fits`) and its drawing | 74, 273, 622 |
+| `DelayedCokerDesign`, `DelayedCokerPlan`, `DelayedCokerDrums`, `DelayedCokerDerrick`, `DelayedCokerStructure` | The delayed coker's sizes and layout, drums, derricks, frame | 60, 181, 298, 194, 111 |
+| `GrateBoilerDesign`, `FixedBedGasifierDesign` | A grate boiler; a Lurgi fixed-bed gasifier | 815, 697 |
+| `FluidizedBedBoilerDesign`, `FluidizedBedBoilerLayout`, `FluidizedBedGasifierDesign`, `FluidizedBedGasifierLayout`, `FluidizedBedParts` | The fluidized beds and their shared parts | 102, 761, 94, 613, 167 |
 
 ## Main flow
 
@@ -133,4 +133,4 @@ Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe 
 - `withTrays` and `withFeed` drop a column's components; `withComponents(null)` drops its operating point.
 - New kinds join the simulator (`FlowsheetCatalog`), the reference items and pages (`EquipmentInfoCoverageTest`, `GuideCoverageTest`, [tutorial.md](tutorial.md)); a renamed kind needs a `ShapeRepair` alias and an item alias.
 
-**Snapshot:** `2ecd25052`, 2026-11-22.
+**Snapshot:** `ed057125b`, 2026-11-22.

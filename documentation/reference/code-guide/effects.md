@@ -6,7 +6,7 @@ Up: [code guide](README.md)
 
 - A flare, still, cooling tower, fired heater, chimney or prime mover shows no flame, smoke or plume, the wrong one, or one that clouds paint over.
 - The effects break, flicker or cost frames with Iris, a shader pack, Sodium or Distant Horizons; the F3 line's numbers look wrong.
-- A process sound (valve, vent, fan, falling water, burner, gearbox, kettle, ejector, flare, still, mover, driver) is missing, too loud or never stops; a hand valve does not turn.
+- A process sound (valve, vent, fan, falling water, burner, gearbox, kettle, ejector, a desalter's transformer, flare, still, mover, driver) is missing, too loud or never stops; a hand valve does not turn.
 - Distant Horizons' far terrain shows grey voxels where equipment stands.
 
 ## In one paragraph
@@ -63,4 +63,4 @@ All in `test` except `EffectMarksTest`, which `equipmentGates` runs. `client/fx/
 
 Shader switches and the reflection shader: batch `2026-11-18-equipment-reflections` (`REFLECTION_PASS_REVIEW.md`, section 8 has the shader, switch and fallback table).
 
-**Snapshot:** `df0082bb6`, 2026-11-21 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `7a623345f`, 2026-11-22. Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

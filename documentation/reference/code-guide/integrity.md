@@ -34,18 +34,18 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 |---|---|
 | `science/integrity/Metallurgy` | The four materials (saved by name, append-only, `byName` defaults to carbon steel): allowance, overheating limit, cost index, factors of table 6.3, the hydrogen and oxygen limit lines |
 | `science/integrity/Mechanism` | M1 to M11 and erosion; the status names the governing one |
-| `science/integrity/CorrosionDigest` | The digest record (plan 6.1) |
+| `science/integrity/CorrosionDigest` | The digest record |
 | `science/integrity/CorrosionStandards` | The one builder of a package's standards per compound list, by name (`of`, `on`): the world's walls (`FluidWorldAuthority.corrosionStandards`) and the simulator's Materials tab read the same compounds the same way |
 | `science/flowsheet/metallurgy/SheetMetallurgy` | The process simulator's Materials tab: the same laws on a solved sheet's streams, on the client ([simulator-sizing.md](simulator-sizing.md)) |
-| `science/integrity/StockDigest` | A state and its tags to a digest (WP8d): `of` (static without tags; else sulfur and acid per kg, ions and caustic scaled by the state's moles over the holdup's), `Indices`, `Ions` (the first strong acid's ion, the first base's, water's record); `Integrity.digest` and `SheetMetallurgy` both call it |
-| `science/plant/column/ColumnPartsInput` | What a column's spots read, from a V3 inspection and tagged products (WP8d): `inspected` (top, bottom and reflux T and P, reflux and top vapour kg/s), `Tags`, `product`, `top`, `kw`, `dew`; `ColumnOperation.probes`/`spots` and `SheetMetallurgy.spots` both call it |
+| `science/integrity/StockDigest` | A state and its tags to a digest: `of` (static without tags; else sulfur and acid per kg, ions and caustic scaled by the state's moles over the holdup's), `Indices`, `Ions` (the first strong acid's ion, the first base's, water's record); `Integrity.digest` and `SheetMetallurgy` both call it |
+| `science/plant/column/ColumnPartsInput` | What a column's spots read, from a V3 inspection and tagged products: `inspected` (top, bottom and reflux T and P, reflux and top vapour kg/s), `Tags`, `product`, `top`, `kw`, `dew`; `ColumnOperation.probes`/`spots` and `SheetMetallurgy.spots` both call it |
 | `science/integrity/CorrosionStandard` | Per list: molar masses, sulfur (formula, else the sub-record), acid and fouling numbers, the gases found by exact formula; `digest(...)` |
 | `science/integrity/CorrosionLaw` | M1 to M7 on carbon steel (`rate`), the material's M8, M10, M11, the inside rate (`inside`), M9 (`outside`) |
 | `science/integrity/ErosionLaw` | Wall erosion, trim speed and trim wear, the pump's solids intensity |
 | `science/integrity/FoulingLaw` | `Rf∞` from the digest (`PLACEHOLDER_SHARE`, half the TEMA anchor; an oil's base 0), the exact exponential step, levels of 5e-5, thickness, `DEPOSIT_DENSITY` |
 | `science/reaction/Reaction.ThresholdDeposit`, `science/fluid/network/SurfaceCoking` | An oil side's coke: the threshold law `dRf/dt = s p max(0, F − R)` of the record `surface_coking` (Re, Pr and wall shear on a 20 mm bore; `s` = 500 h / `fouling.asymptoteProcessHours`; `p` from asphaltenes and cores); the oil liquid's properties and precursors at the hotter end |
 | `runtime/fluid/Reactions.depositRate`, `Integrity.deposits` | The rate each heat side's last evaluation gives (m²K/W per process second); the walls read it at each booking |
-| `science/integrity/ColumnParts` | The spots a running column's one wall is read at (WP7e; WP7g): `Kind` (`FEED`, `BOTTOM`, `DRAW`, `TOP`, `CONDENSER`, never saved), `Part` and its `label`, `Stream` (the feed and the outlet ports), `Product`, `Top`; `read` gives each spot its digest through `CorrosionStandard.digest`'s eleven-argument form; `rating` the column's one rating, the largest spot's: see [Columns](#columns) |
+| `science/integrity/ColumnParts` | The spots a running column's one wall is read at: `Kind` (`FEED`, `BOTTOM`, `DRAW`, `TOP`, `CONDENSER`, never saved), `Part` and its `label`, `Stream` (the feed and the outlet ports), `Product`, `Top`; `read` gives each spot its digest through `CorrosionStandard.digest`'s eleven-argument form; `rating` the column's one rating, the largest spot's: see [Columns](#columns) |
 | `science/integrity/WallState` | `SOUND`, `THIN`, `WEEPING`, `THROUGH` at u = 0.5, 0.9, 1; the life in process seconds |
 | `science/machine/Wear.Fault.SOLIDS` | The pump's erosion-class fault; its intensity is `ErosionLaw.solidsIntensity` |
 | `science/material/MaterialCatalog.Corrosion` | The `corrosion` sub-record; `corrosion(...)`, `sulfurShares`, `acidNumbers`, `foulingNumbers` |
@@ -84,7 +84,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    and coke up to the cap; on an oil side the step never lowers the deposit), Δt in process seconds at the time
    factor. One round-robin evaluates up to 256 records whose island booked a new span: the digest of the vessel's node or
    the hotter end of a heat side's passage or a machine's connection, the inside rate and a heat side's erosion on an island
-   that moved solids or carried `coke_fines`. A heat side also digests its colder end (WP5): the wet mechanisms read it,
+   that moved solids or carried `coke_fines`. A heat side also digests its colder end: the wet mechanisms read it,
    the dry ones the hotter end (`CorrosionLaw.inside(material, hot, cold)`), and M13 joins on its salt load; the
    asymptote, `oil` and the erosion keep the hotter end's digest. Another round-robin samples corrosive air
    (`PollutionService.measuredIndex`, `CORROSIVE`) for up to 256 registered walls regardless of their islands' bookings
@@ -107,7 +107,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    carry). After the cadence, a cleaning or a `set`, `flushAndRestate` hands the facts to the ledger, then queues one
    `restate` for each side whose level moved; the registry's next compile of that island reads the level from the ledger
    (`PhysicalRegistry.fouling`). Between steps nothing the solver reads changes; a clean side compiles as before.
-6. The wall's salt (batch 2026-11-16-solute-reaction-system, WP4d-3): `Record.salt`, kg of salt per m² of the side's
+6. The wall's salt: `Record.salt`, kg of salt per m² of the side's
    wetted wall, a fact (`IntegrityFacts.saltLoad`). `booked` moves it by each `DEPOSIT` boundary at the side's passage
    (`sideIdentity`, inverted to the device): the salt record's first used account's moles times the salt's molar mass over
    the clean wall's area (`Integrity.cleanWall`: `pi d L` x channels of the registration's passage, never the compiled
@@ -116,20 +116,20 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    (`FoulingLaw.saltResistance`) adds to the deposit in every read of a level (`level`, `fouling`, `fouled`,
    `foulingLevel`, `PhysicalRegistry.fouling`); the deposit's fact and cap stay the deposit's. The cleaning sets both to 0.
    A wet side washes it back: `Reactions.plan` adds a `TagPlan.Wash` of `load x area` at the dispatch, the tag pass books what
-   the water dissolves as a `DEPOSIT` entered ([materials.md](materials.md)), and the booking lowers the load before the
+   the water dissolves as a `DEPOSIT` entered ([solutes-reactions.md](solutes-reactions.md)), and the booking lowers the load before the
    island's next dispatch (one slice at a time).
-   The wall's coke (WPK-1): `Record.coke`, kg of coke per m² of the clean wall, a fact (`IntegrityFacts.cokeLoad`, 0 to
+   The wall's coke: `Record.coke`, kg of coke per m² of the clean wall, a fact (`IntegrityFacts.cokeLoad`, 0 to
    2.4); its resistance `load / (k_d rho_d)` (`FoulingLaw.cokeResistance`, 0.06 kg/m² per step) adds to the scale and
    the salt in every read of a level. On the static path (a stock without own contents) the rate grows it in `book`. Where
    `Reactions.booksCoke` says the tag pass carries the coking term, `booked` adds each `DEPOSIT` of the surface coking
    record's used tag (`asphaltenes`, direction -1) at the side's passage over the clean wall, up to what the scale leaves
    below the cap; the kilograms above are counted (`cokeOverCap`, `Integrity.cokeOverCapKg`). `Reactions.coking`'s `X`
-   reads the same clean wall. The cleaning clears scale, salt and coke. A burn (CK-2b, [combustion.md](combustion.md))
+   reads the same clean wall. The cleaning clears scale, salt and coke. A burn ([combustion.md](combustion.md))
    lowers the coke: `booked` reads, at a heat side's passage, the `DEPOSIT` boundaries of the account tags whose record's
    compound the combustion mechanism names. It finds them through the axis's account plan, not by name. Entered less
    left, summed and divided by the clean wall's area, comes off the wall's coke. A burn that would take the coke below 0
    sets it to 0; the kilograms beyond are counted (`cokeOverBurn`, `Integrity.cokeOverBurnKg`) and logged once.
-7. The acid side and the salt's attack (batch 2026-11-16-solute-reaction-system, WP5): the digest carries the aqueous
+7. The acid side and the salt's attack: the digest carries the aqueous
    liquid's `ph` (`Speciation.acidSidePh` on the stock's hydrogen chloride and acid account, ammonia and base account,
    caustic and aqueous water; `Integrity.digest` scales the accounts by the state's total over the inventory's moles, the
    junction's relaxation basis) and `steam`. M12 `ACID_CHLORIDE` reads `ph`; M13 `SALT_DEPOSIT` is
@@ -140,13 +140,13 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 A distillation column is no fluid device: its `ColumnUnit` carries its own wear as facts (`trayFouling` 0 to 1,
 `wallLoss` mm, its one wall's, `material`, taken from its shape at Start by `ColumnStarts`), and `ColumnOperation` books
-them in the cycle's own ledger update, beside the totals (plan section 13.1; numbers in `ColumnWear`).
+them in the cycle's own ledger update, beside the totals (numbers in `ColumnWear`).
 
 1. `φ` = the inert solids the cycle moved to the bottoms over the feed mass it took plus those solids.
 2. Fouling: `f` approaches `min(1, φ/0.02)` with `fouling.asymptoteProcessHours`; it never falls by itself. The cycle's
    `Rooms.trays` is `1 − 0.4 f`: `ColumnCycle.step` divides both flood fractions (the FLOODING share and HIGH LOAD) by it;
    1 leaves the cycle as before, bit for bit. `TRAYS_FOULED` (notice) from `f` ≥ 0.5.
-3. Wall, one for the column (WP7g, the owner's decision of 2026-11-18), read at its spots (`ColumnParts.read` on the
+3. Wall, one for the column, read at its spots (`ColumnParts.read` on the
    cycle's own feed and products after `TopSplit` and their tags, read as `Integrity` reads a stock's: the sulfur and acid
    tags per kg of each compound, the acid and base ions and the caustic in mol, water's product from the speciation plan):
    `FEED` the feed the cycle took, at the table's feed temperature for its enthalpy and the feed device's pressure (as the
@@ -184,8 +184,9 @@ stopped, the column runs again), `FluidFactsCompatTest` (the facts, older images
 
 ## Formats
 
-- Fluid facts schema 29: `FluidDeviceSpec.metallurgy` (by name) and the `IntegritySection` (see
-  [runtime-saves.md](runtime-saves.md) and [FORMATS.md](../FORMATS.md)). Rates, mechanisms, asymptotes and the cursor
+- Fluid facts (`FluidFacts.SCHEMA`): `FluidDeviceSpec.metallurgy` (by name) and the `IntegritySection`, per entry its wall
+  loss, fouling, `wrecked`, salt load and coke load (absent 0); a column unit's tray fouling, wall loss and material
+  (`ColumnFacts`). See [runtime-saves.md](runtime-saves.md) and [FORMATS.md](../FORMATS.md). Rates, mechanisms, asymptotes and the cursor
   are state and are not saved; so is the level a side's graph carries (the level is read from the facts).
 - Fluid checkpoint state format 52: an air cooler's law (tag 3) carries its process films; a heat side's films (tag 1) and
   the cooler's process films are followed by the deposit they hold, and each of the two laws ends with the unit's UA as
@@ -243,7 +244,7 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 - The water is the last conserved entry and has no dataset record; its arrays read 0.
 - A compound with sulfur in its formula (H2S, mercaptans, COS) takes the formula's sulfur, never a sub-record.
 - The digest's `wet` and `oil` are flags: a side with both reads the oil's row (base 0).
-- The cuts' `corrosion.fouling` number is still read into `CorrosionStandard`, but nothing uses it since WP4s.
+- The cuts' `corrosion.fouling` number is read into `CorrosionStandard`; no law uses it (an oil side's coke is the threshold law).
 - `Metallurgy` and `WallState.Stage` are saved by name later: append, never rename.
 - The crude cuts' `corrosion` sulfur and acid number are smooth forms of the cut's mid boiling point, scaled to the
   medium crude (`corrosion-form-r3`, `tools/fouling-corrosion/cut-forms.mjs`): the static values a stock without contents
@@ -267,4 +268,4 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 - `Placement.edit` returns null for an unchanged registration: a recompile for a compile-only input goes through
   `FluidWorldAuthority.restate`, the flowmeter's way.
 
-**Snapshot:** `d424a1a27`, 2026-11-19.
+**Snapshot:** `7a623345f`, 2026-11-22.
