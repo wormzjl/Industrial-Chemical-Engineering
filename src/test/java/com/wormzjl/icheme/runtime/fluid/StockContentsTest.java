@@ -245,4 +245,42 @@ class StockContentsTest {
         for (var carrier : view.carriers())
             for (var tag : carrier.tags()) assertFalse(model.accountAt(model.indexOf(tag.id())), tag.id() + ": an account tag");
     }
+
+    /**
+     * A vessel's leaving stream carries the stock's tags by the engine's donor rule (TankOutlets.leaving, the contents
+     * display): a bound tag at the stock's own kg per kg of each carrier whatever phase the stream draws; a dissolved tag with
+     * the carrier's liquid alone, so a gas draw carries none. The medium crude held at 600 K and 2 bar, in two phases.
+     */
+    @Test
+    void aLeavingStreamCarriesTheStocksTagsByTheDonorRule() {
+        var device = PhysicalFluidTopology.Device.builder(1, new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0), TopologyCompiler.Kind.GENERATOR,
+                PhysicalFluidTopology.Direction.EAST, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive()).build();
+        var stock = new FluidDeviceSpec(1, 600, 2e5, preset().moleFractions()).withContents(preset().contents()).initialize(device, MODEL, () -> {});
+        var names = MODEL.components();
+        var whole = TankOutlets.contents(AXIS, stock, names);
+        var state = stock.state();
+        var oil = state.liquidAmountsView().clone();var aq = state.aqueousAmountsView().clone();var gas = state.vaporAmountsView().clone();
+        double gasMoles = 0;for (double n : gas) gasMoles += n;
+        assertTrue(gasMoles > 0, "the stock holds vapour at 600 K");
+        int n = names.size();
+        var liquidRows = new double[3][n];var gasRows = new double[3][n];
+        for (int c = 0; c < n; c++) {liquidRows[0][c] = 1e-3 * oil[c];liquidRows[1][c] = 1e-3 * aq[c];gasRows[2][c] = 1e-3 * gas[c];}
+        var liquid = TankOutlets.leaving(AXIS, stock, new FluidView.Port("LIQUID", 600.0, 2e5, 1, liquidRows, new double[]{1e-3, 0, 0}), names);
+        var vapour = TankOutlets.leaving(AXIS, stock, new FluidView.Port("VAPOR", 600.0, 2e5, 1, gasRows, new double[]{0, 0, 1e-2}), names);
+        assertNotNull(liquid);
+        int checked = 0;
+        for (var carrier : whole.carriers()) {
+            double sulfur = carrier.kgPerKg("sulfur");
+            if (!(sulfur > 0)) continue;
+            int c = names.indexOf(carrier.component());
+            if (oil[c] > 0) {assertEquals(sulfur, liquid.carrier(carrier.component()).kgPerKg("sulfur"), 1e-12 * sulfur, carrier.component() + ": bound, the stock's own");checked++;}
+            if (vapour != null && gas[c] > 0 && vapour.carrier(carrier.component()) != null)
+                assertEquals(sulfur, vapour.carrier(carrier.component()).kgPerKg("sulfur"), 1e-12 * sulfur, carrier.component() + ": bound, in the gas too");
+        }
+        assertTrue(checked > 0, "the cuts carry sulfur");
+        if (vapour != null) for (var carrier : vapour.carriers())
+            assertEquals(0, carrier.kgPerKg("salt"), 0, carrier.component() + ": a dissolved tag stays with the liquid");
+        double salt = 0;for (var carrier : liquid.carriers()) salt += carrier.kgPerKg("salt");
+        assertTrue(salt > 0, "the liquid draw carries the salt");
+    }
 }

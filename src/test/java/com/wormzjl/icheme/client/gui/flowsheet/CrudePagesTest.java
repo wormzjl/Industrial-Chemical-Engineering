@@ -252,16 +252,22 @@ final class CrudePagesTest {
         editor.setFeed("CRUDE", pasted, "paste");
         var door = StreamDoors.door(x, "CRUDE", new Door.View());
         var group = group(door, "Crude");
-        assertTrue(group.rows().stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(texts.get("flowsheet.door.crude.carriers", crude.carriers().size()))), "the stated tags named");
+        assertTrue(group.rows().stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(texts.get("flowsheet.door.crude.carriers", crude.carriers().size()))
+                && texts.get("flowsheet.door.crude.carriers.hint").equals(p.hint())), "the stated tags counted, the sentence in the hover");
         SimulatorColumnsTest.assertDoorFits(texts.measure, door, "the pasted feed's door");
-        var absent = names.stream().filter(n -> !(moles[names.indexOf(n)] > 0)).findFirst().orElseThrow();
+        // The residue holds a trace of every cut: a feed without its lightest cut has one stated cut it does not hold.
+        var absent = names.stream().filter(n -> moles[names.indexOf(n)] > 0 && tagModel.carriesAt(tagModel.indexOf("sulfur"), names.indexOf(n))).findFirst().orElseThrow();
+        var fewer = moles.clone();
+        fewer[names.indexOf(absent)] = 0;
         var more = new LinkedHashMap<>(crude.carriers());
         var row = new LinkedHashMap<>(more.get("sulfur"));
         row.put(absent, .01);
         more.put("sulfur", row);
         var wider = new Flowsheet.Crude(crude.label(), Map.of(), new com.google.gson.JsonObject(), Map.of(), more);
-        assertEquals(0, SheetTags.crude(tagModel, names, wider, moles).get(tagModel.indexOf("sulfur"), names.indexOf(absent)), 0, "adds nothing");
-        assertEquals(List.of(texts.get("flowsheet.door.crude.carriers", more.size()), texts.get("flowsheet.door.crude.carriers_absent", absent)), StreamDoors.statedLines(x, wider, moles));
+        assertEquals(0, SheetTags.crude(tagModel, names, wider, fewer).get(tagModel.indexOf("sulfur"), names.indexOf(absent)), 0, "adds nothing");
+        var lines = StreamDoors.statedLines(x, wider, fewer);
+        assertEquals(List.of(texts.get("flowsheet.door.crude.carriers", more.size()), texts.get("flowsheet.door.crude.carriers_absent", 1)), lines.stream().map(Column.Paragraph::text).toList());
+        assertEquals(texts.get("flowsheet.door.crude.carriers_absent.hint", SheetFixture.FLUIDS.names().apply(absent)), lines.get(1).hint(), "the hover names it");
         var twice = new Flowsheet.Crude(crude.label(), Map.of("sulfur", 2.0), new com.google.gson.JsonObject(), Map.of(), crude.carriers());
         var refused = assertThrows(com.wormzjl.icheme.science.flowsheet.FlowsheetFailure.class, () -> SheetTags.crude(tagModel, names, twice, moles));
         assertEquals("crude.twice", refused.key());

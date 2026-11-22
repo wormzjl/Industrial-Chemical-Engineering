@@ -1425,6 +1425,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private FluidView.@Nullable Contents overviewContents(OverviewSample option) {
         var data = menu.clientData();
         var contents = data == null ? null : data.view().contents();
+        // A vessel's leaving nozzle: what its stream carries by the engine's donor rule, published with it.
+        if (option.port() != null && option.port().contents() != null) return option.port().contents();
         if (contents == null || option.key().equals(ProcessOverviewData.CAPTURED)) return null;
         if (option.inventory() || option.key().equals(ProcessOverviewData.THROUGHFLOW)) return contents;
         return boundaryKind == BoundaryFigure.Kind.GENERATOR && !option.key().endsWith("/in") ? contents : null;

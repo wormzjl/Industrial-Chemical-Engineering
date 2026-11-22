@@ -33,7 +33,8 @@ public final class SheetTags {
      * cut. A factor or a target for a tag the data has no record of, or a target for a tag with a profile, refuses the feed with
      * the tag's name. A tag the crude states per carrier ({@link Flowsheet.Crude#carriers}, a pasted stream's own) stands
      * exactly at its stated kg per kg on each carrier the feed holds, and on no other; a carrier the feed does not hold adds
-     * nothing. Such a tag with a factor or a target too refuses the feed with the tag's name.
+     * nothing. Such a tag with a factor or a target too refuses the feed with the tag's name; a stated content on a compound
+     * that does not carry the tag refuses it with the tag's and the compound's.
      */
     public static TagSet crude(FlowThermo thermo, Flowsheet.Crude crude, double[] moles) {
         return crude(thermo.tagModel(), thermo.axis(), crude, moles);
@@ -78,7 +79,12 @@ public final class SheetTags {
             contents[t] = new double[carriers];
             for (var on : entry.getValue().entrySet()) {
                 int c = components.indexOf(on.getKey());
-                if (c >= 0 && c < carriers) contents[t][c] = on.getValue();
+                if (c < 0 || c >= carriers || !(on.getValue() > 0)) continue;
+                // A hand-edited file may state a tag on a compound that does not carry it. No cap: the cap bounds the profile's
+                // placement, and a stream's own tags exceed it on a cut it holds a trace of (TagSplit.split keeps a dissolved
+                // tag on such a cut whole; CONTENTS_DISPLAY_REVIEW.md, Left).
+                if (!model.carriesAt(t, c)) throw new FlowsheetFailure("crude.content.carrier", entry.getKey(), on.getKey());
+                contents[t][c] = on.getValue();
             }
         }
         var kg = new double[tags][carriers];

@@ -473,6 +473,42 @@ public class OperationColumnTest {
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
+    /**
+     * The owner's 2026-11-22 "show the whole stream content below the composition": a column stream's published contents
+     * stand under its composition card, the Contents heading below its last component row, and a cut's row hovers its own
+     * tags; a stream with none shows no Contents.
+     */
+    @Test
+    void aColumnStreamsContentsStandUnderItsComposition() {
+        var catalog = MaterialCatalog.bundled();
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var bottoms = new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, List.of(
+                new OperationView.Fraction("crude_pc11", .6, .55), new OperationView.Fraction("crude_pc12", .4, .45)),
+                new StreamState(618.15, 265_000, ReadingSource.NOZZLE, List.of(), 95, 52));
+        var distillate = new OperationView.Composition(OperationView.CompositionKind.DISTILLATE, 0, List.of(new OperationView.Fraction("crude_pc01", 1, 1)),
+                new StreamState(332.15, 250_000, ReadingSource.NOZZLE, List.of(), 105, 8.6));
+        var tagged = new OperationView.Tagged(OperationView.CompositionKind.BOTTOMS, 0,
+                new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, Double.NaN, 98.2, Double.NaN, true),
+                List.of(new OperationView.Carrier("crude_pc11", List.of(new OperationView.Share("sulfur", .031), new OperationView.Share("nickel", 7e-5)), 985.0, false)));
+        var view = loaded(designs().getLast()).withReadings(List.of(distillate, bottoms), null, null).withContents(List.of(tagged));
+        int width = 420;
+        var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getFirst(), t, width, M,
+                InformationDetail.NORMAL, Group.OUTPUT, id -> ProcessUi.materialName(catalog.name(id), InformationDetail.NORMAL));
+        var box = new Rect(0, 0, width, reading.height());
+        var painted = new Painted(box);
+        reading.draw(painted, box, 0, M);
+        assertEquals(1, painted.words.stream().filter(word -> word.text().equals("Contents")).count(), "one Contents table: the bottoms'");
+        assertTrue(painted.y("Contents") > painted.y("Crude oil, NBP above 750.0°C"), "under the bottoms' last component");
+        assertEquals(painted.y("Sulfur"), painted.y("2.90"), "the whole stream's sulfur");
+        String hover = null;
+        for (int y = 0; y < reading.height() && hover == null; y++) {
+            var hint = reading.rowHint(box, 0, 20, y);
+            if (hint != null && hint.contains("Sulfur") && hint.contains("3.10")) hover = hint;
+        }
+        assertNotNull(hover, "the residue cut's row hovers its own sulfur, 3.10 wt%");
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
     @Test
     void crudeCompositionShowsEachCutRangeBesideItsShareInBothDetailModes() {
         var catalog = MaterialCatalog.bundled();

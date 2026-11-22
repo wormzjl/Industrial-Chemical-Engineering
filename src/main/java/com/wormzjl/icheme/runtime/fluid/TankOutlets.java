@@ -84,6 +84,64 @@ public final class TankOutlets {
                 directionalSample(port, first ? transfer.forward() : transfer.reverse(), seconds, observation, first, first, pressureAtContact));
     }
 
+    /**
+     * {@code nozzles} with each leaving stream's contents ({@link #leaving}) on the vessel's stock {@code node}; as they are
+     * without an axis or names.
+     */
+    static List<FluidView.VesselNozzle> withContents(List<FluidView.VesselNozzle> nozzles,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Axis axis,
+                                                     PassiveNetwork.Reservoir node,@org.jetbrains.annotations.Nullable List<String> components) {
+        if(axis==null||components==null)return nozzles;
+        var out=new ArrayList<FluidView.VesselNozzle>(nozzles.size());
+        for(var n:nozzles) {
+            var contents=n.leaving()==null?null:leaving(axis,node,n.leaving(),components);
+            out.add(contents==null?n:new FluidView.VesselNozzle(n.cell(),n.face(),n.connected(),n.sampled(),n.entering(),n.leaving().withContents(contents)));
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * What a vessel's leaving stream {@code leaving} carries of its stock {@code node}'s tags, by the engine's donor rule
+     * ({@code TagTransport}): per carrier and scope the stream takes the stock's tag per mole of the carrier in that scope,
+     * times its own moles of it there. A bound tag's scope is every phase; a dissolved tag's the liquids (on the water, its
+     * aqueous row alone where the vessel holds free water); an acid gas's the liquids where the vessel holds liquid of the
+     * carrier, else the gas. The stock's tags or, stating none, its default contents; account tags stay out. The committed
+     * stock and the accepted stream only: no flash, no solve. Null where it reads nothing.
+     */
+    public static FluidView.@org.jetbrains.annotations.Nullable Contents leaving(com.wormzjl.icheme.science.solute.StockContents.Axis axis,PassiveNetwork.Reservoir node,FluidView.Port leaving,List<String> components) {
+        var model=axis.tags();int n=model.carrierCount();
+        if(node.empty()||node.inventory().moles().length!=n||node.state().componentCount()!=n)return null;
+        var rows=leaving.phaseMoles();if(rows[0].length!=n)return null;
+        var state=node.state();var oil=state.liquidAmountsView();var aq=state.aqueousAmountsView();var gas=state.vaporAmountsView();
+        boolean stated=node.inventory().tags()!=null;
+        var held=stated?node.inventory().tags():model.defaults(node.inventory().moles());
+        int water=model.water();boolean freeWater=aq[water]>0;
+        var kg=new double[model.tagCount()][n];
+        for(int t=0;t<model.tagCount();t++) {
+            if(model.accountAt(t))continue;
+            var kind=model.tags().get(t).tagClass();
+            for(int c=0;c<n;c++) {
+                double have=held.get(t,c);if(have==0)continue;
+                double sent,scope;
+                if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.BOUND){sent=rows[0][c]+rows[1][c]+rows[2][c];scope=oil[c]+aq[c]+gas[c];}
+                else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED&&c==water&&freeWater){sent=rows[1][c];scope=aq[c];}
+                else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED||oil[c]+aq[c]>0){sent=rows[0][c]+rows[1][c];scope=oil[c]+aq[c];}
+                else{sent=rows[2][c];scope=gas[c];}
+                if(scope>0&&sent>0)kg[t][c]=have*sent/scope;
+            }
+        }
+        var moles=new double[n];double oilMoles=0,aqueousMoles=0;
+        for(int c=0;c<n;c++){moles[c]=rows[0][c]+rows[1][c]+rows[2][c];oilMoles+=rows[0][c];aqueousMoles+=rows[1][c];}
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.set(kg),moles,oilMoles,leaving.phaseVolumes()[0],
+                aqueousMoles,rows[1][water]*model.molarMassAt(water),axis.kw(state.temperature()));
+        var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
+        if(reading==null)return null;
+        // A stock of no stated tags passes its default contents: the stream reads them, as the stock does, not as stated.
+        if(!stated)reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(reading.sulfur(),reading.nickel(),reading.vanadium(),reading.asphaltenes(),reading.resins(),
+                reading.cracked(),reading.hydrolysableChloride(),reading.cokeFines(),reading.acidNumber(),reading.salt(),reading.ph(),false);
+        var view=FluidView.Contents.of(reading);
+        return view==null?null:view.withCarriers(FluidView.Contents.carriers(axis,com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock),components));
+    }
+
     static FluidView.VesselNozzle unavailable(PhysicalFluidTopology.Contact contact, boolean connected) {
         return new FluidView.VesselNozzle(contact.cell(), contact.direction(), connected, false, null, null);
     }

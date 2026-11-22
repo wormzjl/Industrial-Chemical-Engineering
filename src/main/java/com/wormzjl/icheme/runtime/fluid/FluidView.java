@@ -637,11 +637,22 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * nothing, its mass flow (kg/s, negative against the nozzle's direction), and what it carries per second by phase:
      * mol/s on the menu's axis and m³/s, in the order of {@link PipeTransfer.Stream} (hydrocarbon liquid, water, vapour).
      */
+    /**
+     * A nozzle's accepted stream: rows {@code [oil, aqueous, gas][component]} in mol/s and their volumes in m³/s. {@code contents}
+     * (the contents display of batch 2026-11-16-solute-reaction-system): what a vessel's leaving stream carries of the stock's
+     * tags by the engine's donor rule ({@link TankOutlets#leaving}); null where none was read (an entering stream, a stock of none).
+     */
     public record Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes,
-                       @org.jetbrains.annotations.Nullable SolidInventory solids) {
+                       @org.jetbrains.annotations.Nullable SolidInventory solids,@org.jetbrains.annotations.Nullable Contents contents) {
         public Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes) {
             this(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,null);
         }
+        public Port(String role,Double temperature,Double pressure,double massFlow,double[][] phaseMoles,double[] phaseVolumes,
+                    @org.jetbrains.annotations.Nullable SolidInventory solids) {
+            this(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,solids,null);
+        }
+        /** This stream with {@code value} as its contents (null: none). */
+        public Port withContents(@org.jetbrains.annotations.Nullable Contents value){return new Port(role,temperature,pressure,massFlow,phaseMoles,phaseVolumes,solids,value);}
         public Port {
             if(solids!=null&&solids.empty())solids=null;
             Objects.requireNonNull(role);Objects.requireNonNull(phaseMoles);Objects.requireNonNull(phaseVolumes);

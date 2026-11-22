@@ -33,8 +33,8 @@ import static com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.*;
 /** Illustrative publications drawn through the shipped vessel Overview layout, figure, readings and composition. */
 final class VesselOverviewRender {
     private static final String PREFIX = "vessel-overview-built-";
-    private static final List<String> COMPONENTS = List.of("Methane", "Propane", "N-butane", "Water", "crude_pc02", "crude_pc04", "crude_pc06");
-    private static final List<Double> WEIGHTS = List.of(.01604, .04410, .05812, .01802, .112, .189, .288);
+    private static final List<String> COMPONENTS = List.of("Methane", "Propane", "N-butane", "Water", "crude_pc02", "crude_pc04", "crude_pc06", "crude_pc11");
+    private static final List<Double> WEIGHTS = List.of(.01604, .04410, .05812, .01802, .112, .189, .288, .52);
 
     private VesselOverviewRender() {}
 
@@ -62,7 +62,7 @@ final class VesselOverviewRender {
         // The whole stream's Contents under the inventory's composition, and the heavy cut's row hovered (CONTENTS_DISPLAY_REVIEW.md).
         for (boolean compact : new boolean[]{false, true})
             out.add(sheet("drum-contents" + (compact ? "-minimum" : ""), compact, (d, s) -> drawContents(d, null)));
-        out.add(sheet("drum-contents-hover", false, (d, s) -> drawContents(d, "crude_pc06")));
+        out.add(sheet("drum-contents-hover", false, (d, s) -> drawContents(d, "crude_pc11")));
         out.add(sheet("drum-contents-hover-light-cut", false, (d, s) -> drawContents(d, "crude_pc02")));
         out.add(sheet("drum-contents-hover-minimum", true, (d, s) -> drawContents(d, "Water")));
         out.add(new GuiPrototypes.Prototype(PREFIX + "drum-contents-tall", 720, 720, (d, s) -> drawContents(d, null), true));
@@ -77,6 +77,11 @@ final class VesselOverviewRender {
     }
 
     private static Sample drum(boolean upright, boolean mixed) {
+        return drum(upright, mixed, false);
+    }
+
+    /** The drum; with {@code residue} its oil holds a residue cut too (crude_pc11, above 650 °C), the Contents sheets' heavy cut. */
+    private static Sample drum(boolean upright, boolean mixed, boolean residue) {
         var g = upright ? VesselGeometry.round(VERTICAL_DRUM, 2.4, 4.8, 0, 0)
                 : VesselGeometry.round(HORIZONTAL_DRUM, 2.4, 5.6, .84, .58).withDemister(true);
         double mixFrom = upright ? g.volumeAt(.72) : 0;
@@ -94,8 +99,8 @@ final class VesselOverviewRender {
         markers.add(marker("relief", ACCESSORY, upright ? .71 : .60, .99, TOP, IDLE, "PSV"));
         var bands = mixed ? List.of(new VesselFigure.Band("settling", mixFrom, 2.10, 1.43,
                 List.of("Unsettled liquids", "3.53 m³", "Organic 2.10 m³", "Aqueous 1.43 m³"))) : List.<VesselFigure.Band>of();
-        double[][] moles = {{0, 660, 91, 112, 5758, 16800, 5920}, {0, 0, 0, 4382, 0, 0, 0},
-                {1320, 2380, 50, 0, 0, 0, 0}};
+        double[][] moles = {{0, 660, 91, 112, 5758, 16800, 5920, residue ? 1400 : 0}, {0, 0, 0, 4382, 0, 0, 0, 0},
+                {1320, 2380, 50, 0, 0, 0, 0, 0}};
         return new Sample("Drum", upright ? "V-102" : "V-101", g,
                 view(g, liquid - water, water, g.capacity() - liquid, moles, 321.15, 250_000, 258_700, .12, false),
                 g.height(), .62, Double.NaN, markers, bands, true);
@@ -113,8 +118,8 @@ final class VesselOverviewRender {
                 new VesselFigure.Marker("level_gauge", INSTRUMENT, new VesselFigure.Position(.63, .05), RIGHT, IDLE,
                         "LG", List.of("Sight gauge"), new VesselFigure.Position(.63, 1.05)));
         double oilShare = (level - .24) / (4.20 - .24);
-        double[][] moles = {{0, 0, 0, 0, 0, 800_000 * oilShare, 560_000 * oilShare}, {0, 0, 0, 1_045_000, 0, 0, 0},
-                {0, 0, 0, 0, 0, 0, 0}};
+        double[][] moles = {{0, 0, 0, 0, 0, 800_000 * oilShare, 560_000 * oilShare, 0}, {0, 0, 0, 1_045_000, 0, 0, 0, 0},
+                {0, 0, 0, 0, 0, 0, 0, 0}};
         return new Sample("Floating-roof tank", "TK-101", g,
                 view(g, g.volumeAt(level) - water, water, 0, moles, 294.15, 101_325, landed ? 109_200 : 135_000, .09, true),
                 7, .5, Math.max(level, 1.8), markers, List.of(), false);
@@ -128,8 +133,8 @@ final class VesselOverviewRender {
                 marker("liquid", NOZZLE, .50, -.06, FRONT, OUT, "Liquid out"),
                 marker("pressure", INSTRUMENT, .13, .98, TOP, IDLE, "PT"),
                 marker("level", INSTRUMENT, .87, .98, TOP, IDLE, "LT"));
-        double[][] moles = {{0, 328_000, 177_000, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0},
-                {0, 15_200, 2_700, 0, 0, 0, 0}};
+        double[][] moles = {{0, 328_000, 177_000, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0},
+                {0, 15_200, 2_700, 0, 0, 0, 0, 0}};
         return new Sample("Storage sphere", "TK-102", g,
                 view(g, liquid, 0, g.capacity() - liquid, moles, 297.15, 620_000, 634_200, .07, false),
                 6, .5, Double.NaN, markers, List.of(), false);
@@ -157,9 +162,9 @@ final class VesselOverviewRender {
 
     /** The boot drum of the medium crude with its Contents, as {@link #draw} lays it out; {@code hover} a hovered row's component. */
     private static void drawContents(GuiPrototypes.Door d, String hover) {
-        var s = drum(false, false);
-        draw(d, s, false, false, false, false);
-        drawComposition(d, s, VesselOverview.layout(d.w, d.h), false, false, CRUDE_CONTENTS, hover);
+        var engine = ENGINE;
+        draw(d, engine.sample(), false, false, false, false);
+        drawComposition(d, engine.sample(), VesselOverview.layout(d.w, d.h), false, false, engine.inventory(), hover, engine.nozzles(), engine.rows());
     }
 
     private static void draw(GuiPrototypes.Door d, Sample s, boolean feed, boolean showReadings, boolean mass) {
@@ -238,32 +243,95 @@ final class VesselOverviewRender {
     }
 
     private static void drawComposition(GuiPrototypes.Door d, Sample s, VesselOverview.Layout places, boolean feed, boolean mass) {
-        drawComposition(d, s, places, feed, mass, null, null);
+        drawComposition(d, s, places, feed, mass, null, null, Map.of(), Map.of());
     }
 
+    /** The Contents sheets' drum as the engine holds it: its sample, its inventory's contents and each outlet's contents and rows (mol/s). */
+    private record Engine(Sample sample, FluidView.Contents inventory, Map<String, FluidView.Contents> nozzles, Map<String, double[][]> rows) {}
+
+    private static final Engine ENGINE = engine();
+
     /**
-     * The drum's inventory of the medium crude (CONTENTS_DISPLAY_REVIEW.md). Each cut's own tags: the sulfur of the corrosion
-     * form r3 (crude_pc02 0.0320, crude_pc04 0.226, crude_pc06 0.924 wt%), the metals and the asphaltenes on the heavy cut, and
-     * the salt (75.8 mg/kg) and hydrolysable chloride (15.2 mg/kg, as Cl) spread evenly over every cut; the water its ammonium
-     * and salt. The whole stream's rows follow from the cuts' 645, 3175 and 1705 kg: sulfur 0.42 wt%, nickel 13.9 and vanadium
-     * 37.0 mg/kg, asphaltenes 3.39 wt%; 91 mg/kg of chloride at about 870 kg/m³ is 45.7 PTB; the water's pH 6.20.
+     * The drum with a residue cut (crude_pc11) as the engine holds it (CONTENTS_DISPLAY_REVIEW.md): its moles flashed by the
+     * network's model at the drum's 48 °C and 250 kPa (a generator's node, its own phases), the cuts' tags the default profile's
+     * ({@code SheetTags.crude} with no factor) with the medium crude's chloride as its assay targets (91 mg/kg as Cl, 0.1667 of
+     * it hydrolysable, spread evenly over the cuts), the free water's salt 80 mg/kg (a desalter's brine). The inventory's
+     * contents are {@code TankOutlets.contents}; each outlet draws one of the drum's phases (the vapour out its gas, the liquid
+     * out its oil, the aqueous drain its free water, 0.1 % of each per second) and carries {@code TankOutlets.leaving}, the
+     * tag transport's donor rule. Nickel, vanadium and asphaltenes stand on the residue cut alone, as the profile has them.
      */
-    static final FluidView.Contents CRUDE_CONTENTS = new FluidView.Contents(.42, 13.9, 37.0, 3.39, null, null, 15.2, null, null, 45.7, 6.2, true).withCarriers(List.of(
-            new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 2e-5), new FluidView.Contents.Tag("salt", 8e-5)), null, true),
-            new FluidView.Contents.Carrier("crude_pc02", List.of(new FluidView.Contents.Tag("sulfur", .00032), new FluidView.Contents.Tag("salt", 75.8e-6),
-                    new FluidView.Contents.Tag("hydrolysable_chloride", 15.2e-6)), 745.0, false),
-            new FluidView.Contents.Carrier("crude_pc04", List.of(new FluidView.Contents.Tag("sulfur", .00226), new FluidView.Contents.Tag("salt", 75.8e-6),
-                    new FluidView.Contents.Tag("hydrolysable_chloride", 15.2e-6)), 820.0, false),
-            new FluidView.Contents.Carrier("crude_pc06", List.of(new FluidView.Contents.Tag("sulfur", .00924), new FluidView.Contents.Tag("nickel", 4.5e-5),
-                    new FluidView.Contents.Tag("vanadium", 1.2e-4), new FluidView.Contents.Tag("asphaltenes", .11), new FluidView.Contents.Tag("salt", 75.8e-6),
-                    new FluidView.Contents.Tag("hydrolysable_chloride", 15.2e-6)), 905.0, false)));
+    private static Engine engine() {
+        var hand = drum(false, false, true);
+        var catalog = MaterialCatalog.bundled();
+        var model = com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, catalog.presets().network().packageId());
+        var axis = com.wormzjl.icheme.science.fluid.thermo.StockAxes.contents(catalog, model);
+        var tags = axis.tags();
+        var names = model.components();
+        var phases = hand.view().state().phaseMoles();
+        var x = new double[names.size()];
+        double handTotal = 0;
+        for (int i = 0; i < COMPONENTS.size(); i++) {
+            int c = names.indexOf(COMPONENTS.get(i));
+            for (var phase : phases) {x[c] += phase[i];handTotal += phase[i];}
+        }
+        for (int c = 0; c < x.length; c++) x[c] /= handTotal;
+        var state = hand.view().state();
+        var device = com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device.builder(1,
+                new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0), TopologyCompiler.Kind.GENERATOR,
+                com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.EAST,
+                new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(1, .05, com.wormzjl.icheme.science.fluid.network.PipeResistance.DEFAULT_ROUGHNESS_METRES, 0),
+                new com.wormzjl.icheme.science.fluid.network.FlowControl.Passive()).build();
+        var node = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(1, state.temperature(), state.pressure(), x).initialize(device, model, () -> {});
+        var moles = node.inventory().moles();
+        var crude = new com.wormzjl.icheme.science.flowsheet.Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(),
+                Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667));
+        var kg = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(tags, names, crude, moles).kg();
+        int water = tags.water();
+        var flashed = node.state();
+        var oil = flashed.liquidAmountsView().clone();var aq = flashed.aqueousAmountsView().clone();var gas = flashed.vaporAmountsView().clone();
+        kg[tags.indexOf("salt")][water] = 80e-6 * aq[water] * tags.molarMassAt(water);
+        node = new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(tags.set(kg)));
+        var inventory = com.wormzjl.icheme.runtime.fluid.TankOutlets.contents(axis, node, names);
+        // The drawn drum holds the flashed phases at the hand drum's moles.
+        double total = 0;for (double n : moles) total += n;
+        double scale = handTotal / total;
+        var drawn = new double[3][COMPONENTS.size()];
+        for (int i = 0; i < COMPONENTS.size(); i++) {
+            int c = names.indexOf(COMPONENTS.get(i));
+            drawn[0][i] = scale * oil[c];drawn[1][i] = scale * aq[c];drawn[2][i] = scale * gas[c];
+        }
+        var volumes = state.phaseVolumes();
+        var sample = new Sample(hand.title(), hand.tag(), hand.geometry(),
+                view(hand.geometry(), volumes[0], volumes[1], volumes[2], drawn, state.temperature(), state.pressure(), 258_700, .12, false),
+                hand.shellHeight(), hand.bootCenter(), hand.roofHeight(), hand.markers(), hand.bands(), hand.accessories());
+        var nozzles = new java.util.LinkedHashMap<String, FluidView.Contents>();
+        var rows = new java.util.LinkedHashMap<String, double[][]>();
+        String[] keys = {"vapour", "product", "water"};
+        double[][] phase = {gas, oil, aq};
+        int[] row = {2, 0, 1};
+        for (int k = 0; k < 3; k++) {
+            var sent = new double[3][names.size()];
+            for (int c = 0; c < names.size(); c++) sent[row[k]][c] = 1e-3 * phase[k][c];
+            var port = new FluidView.Port(keys[k], state.temperature(), state.pressure(), 1, sent, new double[]{row[k] == 0 ? 1e-6 : 0, row[k] == 1 ? 1e-6 : 0, row[k] == 2 ? 1e-5 : 0});
+            var contents = com.wormzjl.icheme.runtime.fluid.TankOutlets.leaving(axis, node, port, names);
+            if (contents != null) nozzles.put(keys[k], contents);
+            var onList = new double[3][COMPONENTS.size()];
+            for (int i = 0; i < COMPONENTS.size(); i++) onList[row[k]][i] = scale * sent[row[k]][names.indexOf(COMPONENTS.get(i))];
+            rows.put(keys[k], onList);
+            System.out.println("VESSEL_NOZZLE " + keys[k] + " " + (contents == null ? "none" : com.wormzjl.icheme.client.gui.common.ContentsTable.rows(contents)
+                    + " carriers " + contents.carriers().stream().map(cc -> cc.component() + cc.tags().stream().map(tg -> String.format(Locale.ROOT, " %s=%.4g", tg.id(), tg.kgPerKg())).toList()).toList()));
+        }
+        System.out.println("VESSEL_INVENTORY " + com.wormzjl.icheme.client.gui.common.ContentsTable.rows(inventory) + " carriers "
+                + inventory.carriers().stream().map(cc -> cc.component() + cc.tags().stream().map(tg -> String.format(Locale.ROOT, " %s=%.4g", tg.id(), tg.kgPerKg())).toList()).toList());
+        return new Engine(sample, inventory, nozzles, rows);
+    }
 
     /**
      * The composition glass, the inventory card with {@code contents} under its composition (null: none); where {@code hover}
      * names a component, its row's hover drawn as the game draws it.
      */
     private static void drawComposition(GuiPrototypes.Door d, Sample s, VesselOverview.Layout places, boolean feed, boolean mass,
-                                        FluidView.Contents contents, String hover) {
+                                        FluidView.Contents contents, String hover, Map<String, FluidView.Contents> nozzles, Map<String, double[][]> rows) {
         var outer = places.composition();
         var glass = d.well(outer);
         boolean compact = places.compact();
@@ -290,8 +358,13 @@ final class VesselOverviewRender {
             if (marker.flow() == IN) label = t.get("overview.direction_in", label);
             else if (marker.flow() == OUT) label = t.get("overview.direction_out", label);
             var selected = feed && marker.key().equals("feed") ? CompositionPhase.ORGANIC : null;
-            cards.add(OperationReadouts.vesselCard(marker.key(), label, false, stream(s, marker), selected,
-                    units, words, names, order, compact));
+            var drawnRows = rows.get(marker.key());
+            var sampled = drawnRows == null ? stream(s, marker)
+                    : VesselComposition.stream(drawnRows, s.view().state().temperature(), s.view().state().pressure(), COMPONENTS, WEIGHTS);
+            var leaving = nozzles.get(marker.key());
+            cards.add(OperationReadouts.vesselCard(marker.key(), label, false, sampled, selected,
+                    units, words, names, order, compact).withContents(com.wormzjl.icheme.client.gui.common.ContentsTable.table(leaving, tr),
+                    id -> com.wormzjl.icheme.client.gui.common.ContentsTable.carrierHint(leaving, id, names.apply(id), tr)));
         }
         var reading = CompositionCard.layout(cards, table.w(), d.m, compact || CompositionCard.compactFor(table.w()));
         var scroll = scroll(d, bounds, reading.height());
@@ -333,8 +406,8 @@ final class VesselOverviewRender {
             return VesselComposition.stream(new double[3][COMPONENTS.size()], null, null, COMPONENTS, WEIGHTS);
         double[][] amounts = new double[3][COMPONENTS.size()];
         switch (marker.key()) {
-            case "feed" -> amounts = new double[][]{{0, .014, 0, 0, .108, 0, 0},
-                    {0, 0, 0, .035, 0, 0, 0}, {.026, 0, 0, 0, 0, 0, 0}};
+            case "feed" -> amounts = new double[][]{{0, .014, 0, 0, .108, 0, 0, 0},
+                    {0, 0, 0, .035, 0, 0, 0, 0}, {.026, 0, 0, 0, 0, 0, 0, 0}};
             case "vapour" -> { amounts[2][0] = .026; amounts[2][1] = .012; amounts[0][4] = .0002; }
             case "water" -> amounts[1][3] = .035;
             default -> { amounts[0][4] = .108; amounts[0][5] = .017; }

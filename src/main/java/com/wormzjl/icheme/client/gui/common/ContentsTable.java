@@ -14,8 +14,9 @@ import org.jetbrains.annotations.Nullable;
  * A stream's Contents under its composition (batch 2026-11-16-solute-reaction-system, the owner's 2026-11-22 pick: "show the
  * whole stream content below the composition"), and one carrier's own tags on its row's hover ("when mouse-over a
  * pseudocomponent, show its specific tags"). The whole stream's rows are the vessel's Contents rows ({@link FluidView.Contents}):
- * sulfur, nickel, vanadium, asphaltenes and salt where it holds an oil, the free water's pH where it holds free water; resins,
- * the acid number, hydrolysable chloride, coke fines and the cracked share only above 0. A carrier's rows read each of its
+ * sulfur, nickel, vanadium, asphaltenes and salt where it holds an oil, the hydrolysable chloride under the salt, then resins,
+ * the acid number, coke fines and the cracked share (these four and the hydrolysable chloride only above 0), the free water's
+ * pH last where it holds free water. A carrier's rows read each of its
  * tags on that carrier alone, in its Contents row's unit (sulfur wt% of the cut, nickel mg/kg of the cut); a tag with no
  * Contents row in mg/kg of the carrier; a cut's salt in PTB on its own standard volume, the water's pH first. Minecraft-free.
  */
@@ -41,12 +42,12 @@ public final class ContentsTable {
         row(rows, "vanadium", c.vanadium(), "mg/kg", 1, true);
         row(rows, "asphaltenes", c.asphaltenes(), "wt%", 2, true);
         row(rows, "salt", c.salt(), "PTB", 1, true);
-        row(rows, "ph", c.ph(), "", 2, true);
+        row(rows, "hydrolysable", c.hydrolysableChloride(), "mg/kg", 1, false);
         row(rows, "resins", c.resins(), "wt%", 2, false);
         row(rows, "acid", c.acidNumber(), ACID_UNIT, 2, false);
-        row(rows, "hydrolysable", c.hydrolysableChloride(), "mg/kg", 1, false);
         row(rows, "fines", c.cokeFines(), "mg/kg", 1, false);
         row(rows, "cracked", c.cracked(), "wt%", 2, false);
+        row(rows, "ph", c.ph(), "", 2, true);
         return List.copyOf(rows);
     }
 
@@ -99,7 +100,7 @@ public final class ContentsTable {
         }
         var rows = new ArrayList<Row>();
         if (carrier.water() && ph != null) rows.add(new Row("ph", format(ph, 2), ""));
-        for (var unit : List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "resins", "acid", "hydrolysable_chloride", "coke_fines", "cracked")) {
+        for (var unit : List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "hydrolysable_chloride", "resins", "acid", "coke_fines", "cracked")) {
             if (unit.equals("salt")) {
                 // kg of chlorine per kg of the cut, times its kg per m³ at 60 °F, over the kg of chlorine in one PTB per m³.
                 if (ptb) rows.add(new Row("salt", format(chlorine * carrier.standardDensity() / StockContents.CHLORINE_PER_PTB, 1), "PTB"));
@@ -128,6 +129,21 @@ public final class ContentsTable {
         for (var row : rows)
             lines.add(tr.apply(KEY + "carrier.line", new Object[]{tr.apply(KEY + row.key(), new Object[0]), row.value(), row.unit()}).strip());
         return String.join("\n", lines);
+    }
+
+    /**
+     * A column stream's contents ({@code OperationView.Tagged}, published with the Operation view) as a {@link FluidView.Contents}
+     * with its carriers; null for none.
+     */
+    public static FluidView.@Nullable Contents of(com.wormzjl.icheme.science.plant.column.OperationView.@Nullable Tagged tagged) {
+        if (tagged == null) return null;
+        var whole = FluidView.Contents.of(tagged.reading());
+        if (whole == null) return null;
+        var carriers = new ArrayList<FluidView.Contents.Carrier>();
+        for (var c : tagged.carriers())
+            carriers.add(new FluidView.Contents.Carrier(c.component(), c.tags().stream().map(s -> new FluidView.Contents.Tag(s.id(), s.kgPerKg())).toList(),
+                    c.standardDensity() > 0 ? c.standardDensity() : null, c.water()));
+        return whole.withCarriers(carriers);
     }
 
     /** The whole stream's Contents table under its heading, or null for none; each row's hover is its line's. */

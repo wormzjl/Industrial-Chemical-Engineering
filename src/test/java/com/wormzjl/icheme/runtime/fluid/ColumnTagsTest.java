@@ -207,6 +207,16 @@ class ColumnTagsTest {
         System.out.printf(Locale.ROOT,"WP7A_STATED closure worst %.3e; sulfur credited %.6e kg over %.6e kg of feed taken: %.9f per kg (feed account %.9f, source %.9f);%s; bottoms salt %.1f mg Cl/kg; largest dissolved ratio %.4e (%s); overdrawn %d; certified %d of %d islands %s; sulfur the cycles took %.6e kg%n",
                 worst,credited,taken,credited/taken,feedRatio,r.sourceKgPerKg()[sulfur],report,saltMgClPerKg,largest,which,r.ops().overdrawnTags,certified,world.coordinator.snapshots().size(),refusals,tookSulfur);
         assertEquals(tookSulfur,credited,1e-12*tookSulfur,"the sulfur the cycles credited is what they took of the feed account");
+        // The Operation page's streams (the contents display): each product's last cycle read as a stock, its carriers' own tags.
+        var shown=r.ops().contents(r.unit(),FluidWorldAuthority.contentsAxis(world.catalog,model));
+        var top=shown.stream().filter(x->x.kind()==com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.DISTILLATE).findFirst().orElseThrow();
+        var foot=shown.stream().filter(x->x.kind()==com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow();
+        assertTrue(shown.stream().anyMatch(x->x.kind()==com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.FEED),"the feed's held stock");
+        System.out.printf(Locale.ROOT,"CONTENTS_COLUMN distillate sulfur %.4f wt%%, bottoms sulfur %.4f wt%% nickel %.2f mg/kg salt %.2f PTB; carriers %d and %d%n",
+                top.reading().sulfur(),foot.reading().sulfur(),foot.reading().nickel(),foot.reading().salt(),top.carriers().size(),foot.carriers().size());
+        assertTrue(foot.reading().sulfur()>top.reading().sulfur(),"the bottoms hold more sulfur than the distillate");
+        assertTrue(foot.carriers().stream().anyMatch(c->c.tags().stream().anyMatch(s->s.id().equals("salt"))),"the bottoms carry the salt");
+        assertTrue(top.carriers().stream().noneMatch(c->c.tags().stream().anyMatch(s->s.id().equals("salt"))),"a dissolved tag in no product but the bottoms");
         // A plant whose stated contents still replace its start-up stocks plans other contents each slice: its outlets certify
         // only once they settle (measured: 2e-4 per slice at tick 9000, below 1e-12 by tick 30000); reported, not asserted.
         assertEquals(0,r.ops().overdrawnTags,"no tag overdrawn");

@@ -378,7 +378,9 @@ final class ViewBuilder {
             var tank=TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,result);
             if(active!=null) {
                 var device=active.device();
-                tank=tank.withNozzles(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.nozzleAttached(device,contact)));
+                // Each leaving stream's contents by the engine's donor rule (the contents display): the committed stock and the accepted stream, no flash.
+                tank=tank.withNozzles(TankOutlets.withContents(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.nozzleAttached(device,contact)),
+                        authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex),authority.componentNames));
             }
             view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts)))
                     .withTank(tank).withStatus(withVesselReleases(status,tank));

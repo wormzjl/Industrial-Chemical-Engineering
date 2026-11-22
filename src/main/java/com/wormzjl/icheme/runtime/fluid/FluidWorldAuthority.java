@@ -1617,7 +1617,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var shape=SavedEquipment.at(this,master);
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
-        return columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }
 
     /** The accepted transport across each end of the condenser utility, with parallel flow rates pooled. */

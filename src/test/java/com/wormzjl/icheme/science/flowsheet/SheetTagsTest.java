@@ -316,6 +316,35 @@ final class SheetTagsTest {
         assertEquals(List.of("no_such_tag"), refusal.get().arguments());
     }
 
+    /**
+     * Paste A: a crude's stated carriers are checked against the data. A tag on a compound that does not carry it refuses the
+     * feed with the tag's and the compound's names; a content above the tag's cap stands exactly (a stream's own tags exceed
+     * it on a trace cut); a compound the model has no record of adds nothing.
+     */
+    @Test void aStatedContentTheDataCannotHoldRefusesTheFeedByName() {
+        var moles = new double[TAGS.carrierCount()];
+        int cut = -1, gas = -1;
+        int salt = tag("salt"), sulfur = tag("sulfur");
+        for (int c = 0; c < moles.length; c++) {
+            if (cut < 0 && TAGS.carriesAt(sulfur, c) && TAGS.carriesAt(salt, c)) cut = c;
+            if (gas < 0 && c != TAGS.water() && !TAGS.carriesAt(salt, c)) gas = c;
+        }
+        assertTrue(cut >= 0 && gas >= 0, "a cut that carries both, a compound that carries no salt");
+        moles[cut] = 1;
+        moles[gas] = 1;
+        String cutId = AXIS.get(cut), gasId = AXIS.get(gas);
+        var carried = new Flowsheet.Crude("mine", Map.of(), new com.google.gson.JsonObject(), Map.of(), Map.of("sulfur", Map.of(cutId, .01, "no_such_compound", .5)));
+        var kg = SheetTags.crude(TAGS, AXIS, carried, moles);
+        assertEquals(.01 * TAGS.molarMassAt(cut), kg.get(sulfur, cut), 1e-15, "the stated content, exactly");
+        var notCarried = new Flowsheet.Crude("mine", Map.of(), new com.google.gson.JsonObject(), Map.of(), Map.of("salt", Map.of(gasId, 1e-5)));
+        var refused = org.junit.jupiter.api.Assertions.assertThrows(FlowsheetFailure.class, () -> SheetTags.crude(TAGS, AXIS, notCarried, moles));
+        assertEquals("crude.content.carrier", refused.key());
+        assertEquals(List.of("salt", gasId), refused.arguments());
+        double cap = TAGS.tags().get(sulfur).maximumPerKgCarrier();
+        var above = new Flowsheet.Crude("mine", Map.of(), new com.google.gson.JsonObject(), Map.of(), Map.of("sulfur", Map.of(cutId, 2 * cap)));
+        assertEquals(2 * cap * TAGS.molarMassAt(cut), SheetTags.crude(TAGS, AXIS, above, moles).get(sulfur, cut), 1e-15, "above the cap: exactly as stated");
+    }
+
     private static int tag(String id) {
         for (int t = 0; t < TAGS.tagCount(); t++) if (TAGS.tags().get(t).id().equals(id)) return t;
         throw new AssertionError("no tag " + id);

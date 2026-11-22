@@ -46,13 +46,13 @@ class ContentsTableTest {
         return (key, args) -> texts.get("fluid." + key, args);
     }
 
-    /** The rows as the vessel's Contents table had them: fixed order and units, the optional rows only above 0, the acid number as mg/g. */
+    /** The rows as the vessel's Contents table had them, the hydrolysable chloride under the salt and the pH last: fixed order and units, the optional rows only above 0, the acid number as mg/g. */
     @Test
     void theWholeStreamsRowsReadInFixedUnitsTheOptionalRowsOnlyAbove0() {
         assertEquals(List.of(new ContentsTable.Row("sulfur", "1.50", "wt%"), new ContentsTable.Row("nickel", "15.0", "mg/kg"), new ContentsTable.Row("vanadium", "40.0", "mg/kg"),
                 new ContentsTable.Row("asphaltenes", "4.00", "wt%"), new ContentsTable.Row("salt", "45.7", "PTB"), new ContentsTable.Row("ph", "2.56", "")), ContentsTable.rows(crude()));
         var all = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, 0.4, 15.2, 0.8, 0.45, 45.7, 2.56, true));
-        assertEquals(List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "ph", "resins", "acid", "hydrolysable", "fines", "cracked"),
+        assertEquals(List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "hydrolysable", "resins", "acid", "fines", "cracked", "ph"),
                 all.stream().map(ContentsTable.Row::key).toList());
         assertEquals(new ContentsTable.Row("acid", "0.45", "mg/g"), all.get(7), "mg KOH per g, shown as mg/g");
         assertEquals(List.of(new ContentsTable.Row("ph", "7.00", "")), ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, true)));

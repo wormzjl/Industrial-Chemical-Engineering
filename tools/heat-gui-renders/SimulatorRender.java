@@ -1478,6 +1478,10 @@ public final class SimulatorRender {
         }
         var pasted = new Flowsheet(sheet.basis(), sheet.units(), pastedStreams, sheet.settings(), sheet.sizing(), sheet.unknown());
         System.out.printf("wp8e pasted CRUDE crude: %s%n", pasted.streams().stream().filter(s -> s.id().equals("CRUDE")).findFirst().orElseThrow().feed().crude().carriers().keySet());
+        // The sheet runs again on the pasted feed, so its door's composition and Contents are the pasted feed's, as in game.
+        var pastedRun = FlowsheetEngine.run(pasted, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        System.out.printf("wp8e pasted run: %s, log %s%n", pastedRun.status(), pastedRun.log());
         var titles = List.of("CRUDE: the Crude group", "RESIDUE: its Contents under the composition", "WATER: its Contents under the composition", "H-101: the Reactions group", "T-101: the Reactions group",
                 "CRUDE pasted from RESIDUE: the stated contents");
         List<BiConsumer<GuiPrototypes.Door, Skin>> doors = List.of(
@@ -1486,7 +1490,7 @@ public final class SimulatorRender {
                 contents.apply("WATER", 1),
                 (d, skin) -> scrolledDoor(d, UnitDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "H-101", new Door.View())),
                 (d, skin) -> scrolledDoor(d, ColumnDoors.door(new Scene(sheet, run, 3.6, new Host(false, null)).context(), "T-101", new Door.View())),
-                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(pasted, run, 3.6, new Host(false, null)).context(), "CRUDE", new Door.View())));
+                (d, skin) -> slottedDoor(d, StreamDoors.door(new Scene(pasted, pastedRun, 3.6, new Host(false, null)).context(), "CRUDE", new Door.View())));
         BiConsumer<GuiPrototypes.Door, Skin> materials = scene(host.rated().sheet(), host.finished().run(), host.finished().seconds(), host, s -> {
             s.tab = SimulatorFrame.Tab.METALLURGY;
             s.materials.unit = "T-101";

@@ -372,7 +372,7 @@ public final class StreamDoors {
         var moles = moles(x, feed);
         var reading = CrudeEntries.reading(axis, x.fluids().axis(), feed.crude(), moles);
         var rows = new ArrayList<Column.Row>(List.of(new Column.Paragraph(feed.crude().label(), Palette.TEXT)));
-        for (var line : statedLines(x, feed.crude(), moles)) rows.add(new Column.Paragraph(line, Palette.MUTED));
+        rows.addAll(statedLines(x, feed.crude(), moles));
         for (var e : CrudeEntries.entries(axis)) {
             String key = "crude/" + e.tag();
             var entry = Door.entry(key, x.t().get("fluid.contents_" + e.name()), e.unit());
@@ -384,10 +384,11 @@ public final class StreamDoors {
     }
 
     /**
-     * The lines under a crude's label for the tags it states per carrier (a pasted stream's own): how many it states, and the
-     * stated carriers the feed holds none of, which add nothing. None where it states none.
+     * The lines under a crude's label for the tags it states per carrier (a pasted stream's own): how many it states, and how
+     * many stated carriers the feed holds none of, which add nothing; short on the door, the sentence in each line's hover
+     * (the latter names them). None where it states none.
      */
-    static List<String> statedLines(SheetContext x, Flowsheet.Crude crude, double[] moles) {
+    static List<Column.Paragraph> statedLines(SheetContext x, Flowsheet.Crude crude, double[] moles) {
         if (crude.carriers().isEmpty()) return List.of();
         var axis = x.fluids().axis();
         var absent = new java.util.TreeSet<String>();
@@ -396,9 +397,12 @@ public final class StreamDoors {
                 int c = axis.indexOf(on.getKey());
                 if (on.getValue() > 0 && (c < 0 || !(moles[c] > 0))) absent.add(on.getKey());
             }
-        var lines = new ArrayList<String>();
-        lines.add(x.text("door.crude.carriers", crude.carriers().size()));
-        if (!absent.isEmpty()) lines.add(x.text("door.crude.carriers_absent", String.join(", ", absent)));
+        var lines = new ArrayList<Column.Paragraph>();
+        lines.add(new Column.Paragraph(x.text("door.crude.carriers", crude.carriers().size()), Palette.MUTED, x.text("door.crude.carriers.hint")));
+        if (!absent.isEmpty()) {
+            var named = absent.stream().map(id -> x.fluids().names().apply(id)).toList();
+            lines.add(new Column.Paragraph(x.text("door.crude.carriers_absent", absent.size()), Palette.MUTED, x.text("door.crude.carriers_absent.hint", String.join(", ", named))));
+        }
         return lines;
     }
 
