@@ -816,3 +816,34 @@ Built by an Opus high sub-thread on the main thread's brief (`tmp/drum-hold/P1_B
 **Seen by the sub-thread, for P2.** A step whose flow rises inside it can take more than the duty: 3 673 kW from a 3 500 kW coil, because the firing share is planned on the flow at the step's start. A fuel island that books nothing (a hold) leaves the coil at its last delivery state; before P1 it left it at its last fuel figure.
 
 **The plan for the rest.** [FURNACE_OUTLET_PLAN.md](FURNACE_OUTLET_PLAN.md): P3 (a junction's buffer follows what it holds), then P2 (the coil aims at its outlet junction's end state).
+
+## P3's first form built and measured, not kept, 2026-11-23
+
+The plan's section 3 said a junction's buffer could be minted again at a new mass with nothing booked. The Opus sub-thread built that (`tmp/drum-hold/p3-first-form.diff`, uncommitted) and measured it (`tmp/drum-hold/P3_PROBE_REPORT.md`). The premise was wrong: the buffers hold stream material, and a re-size creates or destroys it.
+
+**Runs (the sub-thread's, read).** 444 `test` classes, 3 052 tests, 10 failed; 12 `holdGates` classes and 1 `equipmentGates` class, none failed. `fluidSolverRegression` was selected and not run.
+
+**The failures, each traced to a re-size (measured with one probed run).**
+
+| Test | Expected | With the first form | What the probe shows |
+|---|---|---|---|
+| `ColumnTagsTest`, methane closes over the world, four rigs | 0.7508, 0.7508, 0.6511, 0.4987 mol | 0.3845, 0.3845, 0.3841, 0.2491 mol | the miss equals the methane the window's re-sizes dropped, to the printed digits |
+| `SteamTurbineConnectionTest`, three cases | residual under 1.1e-5 and 5.6e-6 mol | 1.468 and 24.10 mol | one re-size up (+1.468 mol) and one down (-24.10 mol) |
+| `RegulatingValveHoldTest`, a dry line's old gas washes out | nitrogen under 1e-12 | not reached | a junction minted on gas was re-sized up 529 times (0.0129 to 6.85 kg) when liquid arrived: 30.7 mol created at its composition |
+| `ColumnTagsTest`, heat per kg at 700 K | 6.3749e5 J/kg | 6.5110e5 J/kg | no re-size in the window, five before it; cause not told apart |
+| `ColumnTagsTest`, the wall's pH | under 2 | 2.07 | one re-size in the window, one before; cause not told apart |
+
+- **How often.** Each failing column rig re-sizes 7 or 8 times between ticks 3 000 and 9 000, on two junctions: 10.9 to 15.4 kg dropped and about 1 kg created. A re-size fires at each factor of 2, so a junction whose density keeps moving is re-sized again and again: 752, 535, 247, 79 kg/m3 in four steps.
+- **Tags.** The tag closures pass only because `TagTransport.apply` runs on the graph before the re-size, so the re-size's tag rescale is discarded (read). A junction's tags per kg then jump by the re-size's factor for one interval (inferred, not measured).
+- **On the owner's save** this form would drop about 4.8 t from each of the heater's three outlet junctions, unbooked, at the first solve.
+
+**Read for the next form.** The step equations already take a mass source at a junction: an emptying vessel stands as a junction whose continuity row carries its drain (`StepEquations`, `netMass`), `ConservativeTransport.pinnedFlows` books that drain onto its outflows, and the reconstruction forms every node's end mass, components and solids from the booked flows. Not read: how tags follow such a release, and how the rest test and certificates treat a junction that is releasing.
+
+### Forms for the owner (none built)
+
+1. **The buffer's mass follows its density through its own flows (recommended).** A junction is a fitting of fixed volume. Where it holds more than its volume holds at its present density, the excess leaves with its outflow; where it holds less, it keeps part of its inflow. The solved flows include it, nothing is created or destroyed, and no band or re-mint is needed. The release per step is bounded; the bound is not forced by the physics. Proposed: at most 10 % of the junction's through-flow.
+2. **Keep the first form** and take the buffers out of the closures. Material is created and destroyed at every factor of 2 in density, as measured above.
+3. **Book each re-size as a boundary.** The closures hold, and material still leaves or enters the plant from nowhere, visibly.
+4. **Stop at P1.** The spike of 1.1 to 2.9 K after each feed step and the 58 s lag stay; P2 cannot work.
+
+**Form 1 on the owner's save (computed, not measured).** The three outlet junctions hold about 14.4 t more than their volume holds. With the feed valve on its target of 169 kg/s, the release replaces pumped feed: the column's feed rate does not change, and the pump delivers about 35 kg/s less for about 4 minutes, then about 17 kg/s less until about 9 minutes. In a new world there is no such stock: a line that warms up releases what its expansion displaces.
