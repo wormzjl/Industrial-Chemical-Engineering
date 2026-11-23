@@ -318,6 +318,35 @@ class ColumnRunTest {
         var gram=planned.apply(.001/.028);
         assertTrue(gram.massTarget()>0,"a gram plans a flow: "+gram.massTarget());
     }
+    /**
+     * Batch 2026-11-23-drum-island-hold (D2 (b)): an outlet whose account holds less than a thousandth of one cycle's
+     * design production gives nothing, as one holding round-off does. That is what the take margin leaves of a slice that took
+     * the account (a millionth of the take): planned as a stream of its own, 0.0046 mol at the account's whole energy
+     * residue sent a generator to 728 K behind a valve regulating 1.26e-5 kg/s, and its island accepted no step.
+     */
+    @Test void anOutletHoldingTheTakeMarginsRemainderGivesNothing() {
+        var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
+        world.runTo(3000);
+        var island=world.coordinator.snapshots().stream().filter(s->s.graph().reservoirs().stream().anyMatch(n->n.id()==r.product())).findFirst().orElseThrow();
+        var node=island.graph().reservoirs().stream().filter(n->n.id()==r.product()).findFirst().orElseThrow();
+        var slice=new IslandClock.Slice(100000,100005,1);
+        java.util.function.DoubleFunction<PortPlan> planned=moles->{
+            var u=world.ledger.column(unit);var n=EventPathWorld.nitrogen().composition();double t=0;for(double x:n)t+=x;for(int i=0;i<n.length;i++)n[i]*=moles/t;
+            world.ledger.column(u.withStations(true,u.stations().stream().map(s->s.device()==r.product()?s.withAccount(new Account(n,0)):s).toList()));
+            return ops.plans(island.id(),island.graph(),slice).get(r.product());
+        };
+        // One cycle's design production of this outlet, mol: the design feed of a cycle times the product's share of the feed.
+        var u0=world.ledger.column(unit);var station=u0.stations().stream().filter(s->s.device()==r.product()).findFirst().orElseThrow();var table=u0.state().table();
+        double cycle=u0.setpoints().designFeedRate()*ops.bufferSeconds()/ColumnOperation.BUFFER_CYCLES*table.perFeed(table.product(station.port(),station.index())),least=ColumnOperation.LEAST_CYCLES*cycle;
+        assertTrue(cycle>0,"the outlet has a design production: "+cycle+" mol a cycle");
+        var remainder=planned.apply(.5*least);
+        assertEquals(0,remainder.massTarget(),"half a thousandth of a cycle's design production ("+.5*least+" mol) gives nothing");
+        assertArrayEquals(com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(node.state()),remainder.moles(),"the generator keeps its own state");
+        var more=planned.apply(2*least);
+        assertTrue(more.massTarget()>0,"two thousandths plan a flow: "+more.massTarget());
+        // The remainder of a take of the whole account is far below the floor wherever the account holds under a thousand cycles.
+        assertTrue((1-ColumnOperation.TAKE_MARGIN)*ColumnOperation.BUFFER_CYCLES*2<ColumnOperation.LEAST_CYCLES,"a full buffer's remainder is under the floor");
+    }
     /** Dismantling a running column: a save before its release commits finds every held device's unit, and the unit goes with its ports (merge review, finding 3). */
     @Test void aDismantledColumnLeavesWithItsPorts() {
         var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();

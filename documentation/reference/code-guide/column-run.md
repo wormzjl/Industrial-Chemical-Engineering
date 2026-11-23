@@ -150,7 +150,8 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass. An empty account meters at the design
   feed's molar mass (water for steam); with none the rate is 0 and the status says so.
 - Outlet (`outletPlan`): `available` less credits after the fence; rate = produced × clamp(mass/aim, 0, 2), capped by
-  mass/seconds × `TAKE_MARGIN`. An account holding `TRACE_KG` or less plans 0. Composition is the account's, and so is
+  mass/seconds × `TAKE_MARGIN`. An account holding `TRACE_KG` or less plans 0, and so does one under
+  `LEAST_CYCLES` (a thousandth) of one cycle's design production, which is what the margin leaves of a take. Composition is the account's, and so is
   the enthalpy per mole: its energy less the credits after the fence (`PortPlan.enthalpy`), the table's temperature a
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
 - `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature).

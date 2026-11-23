@@ -66,6 +66,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * singular). The account keeps it until the next production carries it.
      */
     static final double TRACE_KG=1e-9;
+    /**
+     * The least an outlet's account gives, in cycles of its design production (batch 2026-11-23-drum-island-hold, D2 (b)): below
+     * it the account holds what {@link #TAKE_MARGIN} left of a slice that took it, a millionth of the take, and keeps it
+     * until the next production carries it. Planned as a stream of its own, 0.0046 mol left of 4 594 was a flow of
+     * 1.26e-5 kg/s at the account's whole energy residue, 56 983 J/mol where the stream's is 2 700: its generator went to
+     * 728 K, its valve regulated a flow its open line passes a million times over, and its island accepted no step at any
+     * size. A fixed mass would not do: the remainder is 0.25 g there and 7 g on an account of 7 t. The design production
+     * and not the last credit's: an island behind its column plans with no credit at its fence, as that one did.
+     */
+    static final double LEAST_CYCLES=1e-3;
 
     /** At most one solve per this many online ticks (30 s), except a setpoint edit (plan section 6). */
     static final long SOLVE_SPACING=600;
@@ -1588,7 +1598,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             for(var st:u.stations())if(st.device()==node.id())s=st;
             if(s==null)continue;
             if(plans==null)plans=new HashMap<>();
-            plans.put(node.id(),s.port().inlet()?inletPlan(r,s,node,slice):outletPlan(island,r,s,node,slice));
+            plans.put(node.id(),s.port().inlet()?inletPlan(r,s,node,slice):outletPlan(island,u,r,s,node,slice));
         }
         return plans==null?Map.of():plans;
     }
@@ -1614,7 +1624,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * energy is its fluid's on the network's datum, as the island books a generator's: its solids are their own inventory,
      * and an inlet's crystals were melted into the feed's fluid before the cycle split it ({@link #melted}).
      */
-    private PortPlan outletPlan(long island,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
+    private PortPlan outletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         long fence=slice.startTick()-FENCE_TICKS;
         var available=s.account().moles();var solids=s.solids();var log=r==null?null:r.credits.get(s.device());
         double energy=s.account().energy();
@@ -1629,6 +1639,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(!(mass(available)>TRACE_KG))total=0;
         double temperature=node.state().temperature();
         var table=r==null?null:r.tableAt(fence);
+        // What the take margin left of the last take is not a stream ({@link #LEAST_CYCLES}): under a thousandth of the design
+        // production of one cycle, the account's capacity over its cycles (the room a cycle fills, {@code cycle}).
+        int product=table==null?-1:table.product(s.port(),s.index());
+        if(product>=0&&total<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*table.perFeed(product))total=0;
         if(table!=null)for(var p:table.products())if(p.port()==s.port()&&p.index()==s.index())temperature=p.temperature();
         // The port gives on its island's own compound list (V2): a product compound the island does not carry yet first grows
         // the island (a topology event, queued on the engine's tick, grow), and the account holds the moles until then.
