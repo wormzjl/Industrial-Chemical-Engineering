@@ -847,3 +847,42 @@ The plan's section 3 said a junction's buffer could be minted again at a new mas
 4. **Stop at P1.** The spike of 1.1 to 2.9 K after each feed step and the 58 s lag stay; P2 cannot work.
 
 **Form 1 on the owner's save (computed, not measured).** The three outlet junctions hold about 14.4 t more than their volume holds. With the feed valve on its target of 169 kg/s, the release replaces pumped feed: the column's feed rate does not change, and the pump delivers about 35 kg/s less for about 4 minutes, then about 17 kg/s less until about 9 minutes. In a new world there is no such stock: a line that warms up releases what its expansion displaces.
+
+## A trial: every junction solved as a small rigid vessel (not kept)
+
+The owner asked whether junctions as actual reservoirs would make the special cases converge better ("Run the trial"). The sub-thread built the swap as a throwaway diff on the commit, measured it and reverted it. Nothing is committed; the diff is `tmp/drum-hold/junction-vessel-trial.diff` (git-ignored).
+
+**The form.** Inside one interval solve each junction is a closed rigid vessel of its own fixed volume (`holdupTau × area × velocity limit`), filled with the junction's state, and is a junction again at the exit, because the runtime treats every vessel as owned stock with a saved fact.
+
+**The swap is small (measured).** 2 files, +58 / −2: `PassiveNetwork.asVessels` and `asJunctions`, called in `PassiveIntervalSolver.solve`. It stayed inside its scope bound; every class and the replay ran.
+
+**Results against the commit, where every class passed (the sub-thread's runs, each class once).** `test`: 16 classes, 90 tests, 18 failed. `holdGates`: 12 classes, 135 tests, 13 failed.
+
+| Class | Failed | What |
+|---|---|---|
+| `BlanketDrainWorldTest` | 1 | a hold: the interval's substep limit, 6.17 of 12.8 s, 603 accepted and 421 rejected |
+| `HoldClassWorldsTest` | 3 | a hold (line search stalled, a crystal in a warm junction); a junction keeps vapour 0.0098 where liquid alone is expected; 30 refused solid transitions at rest |
+| `JunctionSeedingGateTest` | 1 | the first step is 9.8e-5 s after 2 refused Newtons (at least 10 ms asked) |
+| `RegulatingValveHoldTest` | 2 | flow 0.25 to 0.645 and 0.541 kg/s: the vessels fill |
+| `ExtremeTopologyIslandTest` | 9 | energy ledger 0.5 to 16 %, a component ledger 2.7e-3 |
+| `SteamTurbineConnectionTest` | 3 | energy residual 4 412 and 127 514 J against 2.5 to 3.5 J |
+| `ColumnTagsTest`, `LoadHoldTest`, `VirtualJunctionHoldupTest` | 12 | moved values and ledgers |
+
+**The replay of the owner's save, 100 s (run 53 against run 52, the commit).**
+
+| | Run 52 | Run 53 |
+|---|---|---|
+| Holds | 0 | 42, all `round deadline`, all island 1496 |
+| Failed Newtons | 22 | 0 |
+| Island 1387 (the furnace): slices | 165 | 886 |
+| Island 1387: Newton iterations per slice | 8.6 | 17.9 |
+
+Island 1496 never commits past tick 13 159 (19 931 in run 52). The column's port never opens in run 53 (valve target 0 throughout), so the furnace is not fed and the two runs are not the same scenario from there on. Five islands end `REVALIDATING` where run 52 has them `FULL`.
+
+**What the trial does and does not show.**
+- Measured on this form: convergence is worse where it was measured (iterations per slice doubled, three new holds or stalls in the gates, one island held for the whole replay), and better nowhere. No dry vessel was seen.
+- Not a clean verdict on a native vessel form: the conversion at every entry restates a buffer to fill its volume without booking it (260 of 7 032 entries in the replay, 9.8 t net, 2.65e4 kg in absolute moves), and the energy field changes from `m h` to `m u`. The ledger and closure failures above are the conversion's at least in part. Which failures are the form's own is not separated.
+- Candidates, not checked: the rate solve holds every vessel at a fixed pressure, so nothing balances a line after a valve moves (the port that never opens, island 1496); the balanced start has no junction to balance (`JunctionSeedingGateTest`).
+- A real change would need, beyond the swap: a start and a rate solve that find vessel pressures, the ledgers on the vessel's energy form, line contents as saved inventory, and every stored reference moved.
+
+**Conclusion.** Junctions stay as they are. The owner's question is answered for this form: the code for the swap is small, the consequences are not, and the special cases did not get easier.
